@@ -144,7 +144,10 @@ final class FrontierV3OwnedMiningWork {
         }
         retireColdTools(home, state); retireColdStock(home, state, resources, level.getGameTime());
         var offer = Optional.<MiningJob>empty();
-        if (home.planning != null && home.planning.isDone()) { offer = home.planning.join().job(); home.planning = null; home.preparation = null; }
+        if (home.planning != null && home.planning.isDone()) {
+            offer = home.planning.join().job().filter(job -> economy.state().orElseThrow().permissions().permits(ResidentWorkKind.EXTRACTION, job.actor()));
+            home.planning = null; home.preparation = null;
+        }
         if (offer.isEmpty() && home.planning == null && level.getGameTime() >= home.nextPlan) {
             var people = new ArrayList<Person>();
             for (var declaration : FrontierWorldStateSupport.settlement(bootstrap, owner.owner.subject()).residents()) {

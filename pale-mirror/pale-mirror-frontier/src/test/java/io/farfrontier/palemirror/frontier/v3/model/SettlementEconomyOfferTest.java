@@ -77,6 +77,25 @@ class SettlementEconomyOfferTest {
         assertThrows(IllegalArgumentException.class, () -> new SettlementEconomyEvent.Reviewed(current.revision(), foodOnly, 0,
                 Optional.of(offer(sponsor, guard, 2))).apply(current), "retaining the old delivery never authorizes a new unfunded appointment");
     }
+    @Test void admittedJobSurvivesWithdrawalOfItsStartPermissionWithoutLendingItsWorkerToAnotherFamily() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("test:retained-after-withdrawal"), 139);
+        var home = bootstrap.settlements().getFirst();
+        var active = HumanPopulation.initialProfile(bootstrap, home.residents().get(0), 0);
+        var idle = HumanPopulation.initialProfile(bootstrap, home.residents().get(1), 1);
+        var workers = List.of(new SettlementStaffingPolicy.Worker(active, true, true, false, false),
+                new SettlementStaffingPolicy.Worker(idle, true, true, true, false));
+        var retained = new SettlementStaffingPort.Demand(ResidentWorkKind.FORESTRY, HumanCapability.EXTRACTION, 1, 1, 3, Set.of(active.id()));
+        var competing = new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, 1, 1, 1, Set.of());
+        var next = SettlementStaffingPolicy.allocate(home.id(), ResidentWorkPermissions.none(), workers, List.of(competing, retained));
+        assertEquals(Set.of(active.id()), next.workers(ResidentWorkKind.FORESTRY));
+        assertEquals(Set.of(idle.id()), next.workers(ResidentWorkKind.PRODUCTION));
+        assertEquals(1, next.localReserve(ResidentWorkKind.FORESTRY));
+        var noJob = List.of(new SettlementStaffingPolicy.Worker(active, true, true, true, false), workers.get(1));
+        assertThrows(IllegalArgumentException.class, () -> SettlementStaffingPolicy.allocate(home.id(), next, noJob, List.of(retained)),
+                "a withdrawn permission does not allow inventing a job for an idle worker");
+        var foreign = new SettlementStaffingPort.Demand(ResidentWorkKind.FORESTRY, HumanCapability.EXTRACTION, 1, 1, 3, Set.of(new SubjectId("resident:foreign")));
+        assertThrows(IllegalArgumentException.class, () -> SettlementStaffingPolicy.allocate(home.id(), next, workers, List.of(foreign)));
+    }
     private static GuardRecruitmentOffer offer(CanonicalOwnerId sponsor, SubjectId actor, long sequence) {
         var itemId = new SubjectId("test:funded-sword"); var container = new SubjectId("test:weapons");
         return new GuardRecruitmentOffer(new CanonicalOwnerId(sponsor.world(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, sponsor.subject()),

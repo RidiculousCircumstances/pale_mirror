@@ -74,10 +74,14 @@ public final class SettlementStaffingPolicy {
                 roster.put(resident.id(), old.priority(demand.kind(), resident.id()));
             for (var id : demand.retainedWorkers()) {
                 var resident = byId.containsKey(id) ? byId.get(id).resident() : null;
-                if (resident == null || !resident.settlementId().equals(home) || !old.permits(demand.kind(), id)
+                if (resident == null || !resident.settlementId().equals(home)
                         || byId.get(id).idle()) throw new IllegalArgumentException("staffing demand lost its exact retained worker"
                         + "; home=" + home.value() + "; kind=" + demand.kind() + "; actor=" + id.value()
                         + "; permitted=" + old.permits(demand.kind(), id) + "; assignment=" + byId.get(id));
+                // Permission is an offer to start, not the ownership of a job.
+                // An admitted job can publish after a newer roster withdrew
+                // that offer; retain its actual worker until domain release.
+                roster.put(id, old.permits(demand.kind(), id) ? old.priority(demand.kind(), id) : demand.priority());
             }
             Set<SubjectId> selected = new HashSet<>();
             demand.retainedWorkers().stream().filter(id -> !byId.get(id).away())

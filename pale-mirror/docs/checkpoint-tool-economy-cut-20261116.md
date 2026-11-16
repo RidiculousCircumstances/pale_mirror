@@ -215,3 +215,65 @@ reruns planning nor changes admission. Compile/pilot/style/architecture/package/
 nativeprep PASS in `build/tactical-fork/tool-production-admission-diagnostic-check.log`.
 Next native discriminator will identify the actual admission gate before any
 behavioural repair or longer campaign. Root remains unproved.
+
+### R39: actual admission and retained staffing publication (2026-11-16)
+
+Clean candidate `aba2abfa2`; isolated runtime/DB `natural-tools-r39-20261116` /
+`pm_tools_natural_r39_20261116`. Its newly generated level happens to retain the
+R38 level-name string; no R38 terrain or database was reused.
+The actual producer at tick75551 had permission, five requests (bread included),
+one ready request, selected `spruce_planks`, and `WAITING_STOCK_ROUTE`. This is
+now an observed source/route continuation, not proof of an economic food deficit.
+Before that continuation could be diagnosed further, staffing crashed at17:07:55
+local: retained FORESTRY resident:1-10 was busy but the current permission was
+absent. Native shutdown saved all dimensions17:07:57.717 and quiesced pending0;
+service/JVM gone. The acceleration finally attempted rate20 but RCON was already
+closed; do not claim a successful normal final-rate command or complete trace.
+
+Transfer map for the evidenced staffing correction:
+- `FrontierV3ResidentStaffing.Preparation`: immutable independent economy,
+  authority/body, field/forest/mine/activity publications feed shared allocator.
+- `SettlementStaffingPolicy.allocate`: permissions are an offer to start; actual
+  domain retained workers must survive publication lag even after permission
+  withdrawal. Keep local/known/busy validation; use family priority if the old
+  offer no longer exists. Other families cannot allocate a busy retained worker.
+- Field/forest/mining ready adapters: plans use a frozen old permission. Recheck
+  the actual current permission when taking a completed new offer; existing jobs
+  continue through their domain release protocol. Authority still arbitrates the
+  single activity; this is no cross-owner transaction or compatibility fallback.
+- `SettlementEconomyOfferTest`: exercise permission withdrawal before an admitted
+  job's publication, competing family demand, and invalid idle/foreign retention.
+The longer material-route wait remains unresolved; do not call this fix its root.
+
+R39 trace finalized by shutdown actually has complete START+END,27,191events,
+zero producer errors/loss/gaps/duplicate/conflicting effects;39harvest,162plant,
+153till; placed bread8,spruce31,acacia12. This supersedes the initial uncertainty
+about capture completeness above; final rate20 still was not acknowledged.
+
+The supply wait address aliases meal and production of the same body/generation:
+`executor:carried-supply/<body>/<generation>/<goalRevision>` omits activity/claim
+and goalOrdinal. The hungry actor's no-bread search returns no source and calls
+`clear()->releaseNative(key)`, which can remove the producer's retained route and
+wake. Each planner instance keeps its own waiting=true; no remaining wait can
+wake it. Actual R39 producer resident:1-15 at75551 has bread absent and precisely
+WAITING_STOCK_ROUTE; ResidentEconomy reviews meal then production on that basis.
+Shared wait index and route solver themselves support independent subscribers.
+Correction belongs to `OwnedSupplyPlanning` wait identity (entire execution+
+material goal), not route algorithms, food policy or artificial retries. One
+focused native-adapter unit test retains both actual constructed keys, retires
+the meal, and checks production remains; old identity must fail this behavior.
+Use JDK name UUID over complete tuple so valid maximum-length SubjectIds cannot
+exceed CommandId's bounded namespace:path grammar. Existing route sharing stays.
+
+Local staffing check2: new/independent economy tests pass(3). Seven of nine old
+SettlementStaffingPolicyTest cases fail on obsolete monolithic port composition,
+removed worker-commit behavior or old field fixture (not the retained roster
+branch). Preserve them; no full-test-green claim and no broad legacy rewrite.
+First check failed style on the newly lengthened ready-offer line; split it.
+
+Focused before-fix test `tool-supply-wait-collision-before2.log` fails exactly on
+retained producer subscription after meal retirement. Initial attempt had a
+missing test import, corrected locally. After complete execution/goal identity,
+`tool-staffing-supply-check.log` PASS: independent economy3 + wait-index4 + native
+supply identity1; main/pilot compile, style/architecture, packagedJar/nativeprep.
+No native progress claim yet. No route solver/cost/food-balance relaxation.

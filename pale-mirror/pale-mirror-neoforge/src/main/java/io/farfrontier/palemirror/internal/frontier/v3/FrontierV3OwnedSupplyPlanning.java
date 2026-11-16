@@ -21,6 +21,12 @@ final class FrontierV3OwnedSupplyPlanning {
     }
     record Selection(ActorContainerItemOrder order, ShipmentEndpoint endpoint) { }
     record Result(Optional<Selection> selected, String gate) { }
+    static PedestrianPreparationWaitIndex.Key waitKey(WorldId world, SubjectId home, ActorExecutionId execution, long goalOrdinal, long goalRevision) {
+        var identity = world.value() + "\0" + execution.actorId().value() + "\0" + execution.activityKind().name() + "\0" + execution.activityOwnerId().value()
+                + "\0" + execution.generation() + "\0" + goalOrdinal + "\0" + goalRevision;
+        return new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home),
+                new CommandId("executor:carried-supply/" + UUID.nameUUIDFromBytes(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+    }
     private static final class Planning {
         final Input input;
         final PedestrianPreparationWaitIndex.Key key;
@@ -38,9 +44,7 @@ final class FrontierV3OwnedSupplyPlanning {
         boolean waiting;
         Planning(Input input) {
             this.input = input;
-            key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.home()),
-                    new CommandId("executor:carried-supply/" + ActorBodyId.entityId(input.body().world(), input.execution().actorId())
-                            + "/" + input.execution().generation() + "/" + input.goalRevision()));
+            key = waitKey(input.body().world(), input.home(), input.execution(), input.goalOrdinal(), input.goalRevision());
         }
         private void initialize() {
             var resources = input.stock().resources();
