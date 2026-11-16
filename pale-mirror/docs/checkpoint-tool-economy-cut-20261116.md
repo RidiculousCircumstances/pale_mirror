@@ -320,3 +320,34 @@ forever. This is a concrete static defect, but not established R40 cause. Direct
 planner.query does acquire a live search; missing awaitNative is not proof of no
 search. Native selection diagnostic compile/pilot/style/architecture/package/
 nativeprep PASS in tool-mining-selection-check.log. No behavioural change yet.
+
+### R41 root: iron source cursor stalls on non-path status
+
+Fresh56b393829 world/DBr41, namespacee952ff5f-0f72-4340-a70b-49c48a358ffd;
+all8roots unchanged after savedexit/quiescedpending0at12:34:09.384UTC/JVM0.
+Capture40b0250e-ee7c-410e-9205-e39a70124716 complete28425events, no loss/errors.
+Initial raw wheat-only correctly yields NO_NEEDED_UNADMITTED_PROSPECT.
+At inputtick84783 actual demand becomes raw_iron2+wheat198, requested planks,
+bread, iron_smelting, make_iron_hoe and sticks. Candidate9/256 iron blueprint
+accepted after34 rejects; departure14/earlier14NO_PATH then PLANNING followed by
+UNKNOWN_GEOMETRY at12:31:59.733; stays there through end, no further candidate.
+Thus this is not missing tool demand or coal-worker staffing.
+
+Correction map: KnownPedestrianNavigation.RouteUnavailable currently discards
+`PedestrianRouteResult.awaitable` (missing-data distinction), preserving only
+status. Carry that existing result classification through its exception, with
+explicit PLANNING-only default for manually constructed status failures.
+OwnedMining advances alternative for terminal refusal, suspends only actual
+awaitable dependency. Wrap existing retained source cursor with existing
+PedestrianRoutePlanning.prepare/native wait-index, exactly like supply/production:
+main acquires dependencies, delivered reads resume same candidate; release on
+finished or rejected preparation. No new solver/persistence/job authority.
+Focused edge test distinguishes missing-geometry with/without requested facts,
+PLANNING/NO_PATH/SAFETY_LIMIT and tests actual plannedBetween exception+dependency
+capture. Native rerun still required to prove source/miner/tool progression.
+
+Local tool-mining-continuation-check.log PASS: classification1+wait-index4,
+main/pilot compile/style/architecture/package/nativeprep. Actual classification
+is asserted through plannedBetween and its recorded dependency, not a copy of
+source branch logic. Added bounded routeReason/routeAwaitable to existing trace
+for any remaining native refusal; final packaging check retained separately.

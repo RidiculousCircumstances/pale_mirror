@@ -36,6 +36,8 @@ final class FrontierV3OwnedMining {
         int rejectedBlueprints, rejectedRoutes;
         volatile ActivityTrace.Scope traceScope;
         String traceGate = "DEMAND_SELECTION";
+        String routeReason = "";
+        boolean routeAwaitable;
         List<String> requested = List.of();
         Preparation(Input input) { this.input = input; geometry = input.geometry(); latestGeometry = geometry; }
         Optional<Optional<ExtractionOwnerState.Pending>> advance() {
@@ -46,6 +48,7 @@ final class FrontierV3OwnedMining {
                 facts.put("candidates", candidates == null ? -1 : candidates.size()); facts.put("candidateCursor", candidate);
                 facts.put("directionCursor", direction); facts.put("distance", distance); facts.put("departureCursor", departure);
                 facts.put("blueprintsRejected", rejectedBlueprints); facts.put("routesRejected", rejectedRoutes);
+                facts.put("routeReason", routeReason); facts.put("routeAwaitable", routeAwaitable);
                 if (candidates != null && candidate < candidates.size()) facts.put("material", candidates.get(candidate).material().id());
                 ActivityTrace.record(traceScope, null, "mining-selection", ActivityTrace.Kind.DECISION,
                         result.isEmpty() ? "PREPARING" : result.orElseThrow().isEmpty() ? "NO_CANDIDATE" : "OFFERED", traceGate,
@@ -96,8 +99,10 @@ final class FrontierV3OwnedMining {
                 var knowledge = KnownPedestrianRouteKnowledge.forSettlement(geometry, home, List.of());
                 try { knowledge.plannedBetween(departures.get(departure), target.entrance()); }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) {
-                    traceGate = "ROUTE_" + wait.status();
-                    if (wait.status() == PedestrianRouteResult.Status.NO_PATH) { departure++; rejectedRoutes++; }
+                    traceGate = "ROUTE_" + wait.status() + (wait.awaitable() ? "_WAIT" : "_TERMINAL");
+                    routeReason = Objects.toString(wait.getMessage(), ""); if (routeReason.length() > 256) routeReason = routeReason.substring(0, 256);
+                    routeAwaitable = wait.awaitable();
+                    if (!wait.awaitable()) { departure++; rejectedRoutes++; }
                     return Optional.empty();
                 }
                 var predecessor = Optional.<ExtractionOwnerState.Source>empty();
@@ -134,9 +139,15 @@ final class FrontierV3OwnedMining {
     }
     private static final class Task {
         final Preparation cursor;
-        CompletableFuture<Optional<ExtractionOwnerState.Pending>> planning;
+        final PedestrianPreparationWaitIndex.Key key;
+        boolean waiting;
+        CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Optional<ExtractionOwnerState.Pending>>>> planning;
         CompletableFuture<PersistentExtraction.Receipt> delivery;
-        Task(Input input) { cursor = new Preparation(input); }
+        Task(Input input) {
+            cursor = new Preparation(input);
+            key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.mines().owner().subject()),
+                    new io.farfrontier.palemirror.frontier.v3.api.CommandId("executor:mineral-source-admission"));
+        }
     }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
@@ -169,13 +180,23 @@ final class FrontierV3OwnedMining {
                 var receipt = task.delivery.join(); if (!receipt.accepted()) nextReview.remove(id);
                 home.published(new PersistentExtraction.Projection(receipt.state().revision(), receipt.state())); tasks.remove(id); return;
             }
+            if (task.waiting && !FrontierV3ResidentNavigation.nativeReady(task.key)) return;
+            task.waiting = false;
             if (task.planning == null) {
-                environment.<Optional<ExtractionOwnerState.Pending>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, id), ScheduledExecutionUrgency.ORDINARY,
-                        () -> ImmutablePlanningScope.within(task.cursor::advance)).ifPresent(future -> { task.planning = future; future.whenComplete((ignored, error) -> ready.run()); });
+                var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(task.key);
+                environment.<PedestrianRoutePlanning.Prepared<Optional<Optional<ExtractionOwnerState.Pending>>>>prepareOwnerSlices(task.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
+                    var step = PedestrianRoutePlanning.prepare(view, reads, () -> ImmutablePlanningScope.within(task.cursor::advance));
+                    return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();
+                }).ifPresent(future -> { task.planning = future; future.whenComplete((ignored, error) -> ready.run()); });
                 return;
             }
             if (!task.planning.isDone()) return;
-            var selected = task.planning.join();
+            var step = task.planning.join(); task.planning = null;
+            if (step.observation().result().isEmpty()) {
+                task.waiting = true; FrontierV3ResidentNavigation.awaitNative(task.key, step, ready); return;
+            }
+            var selected = step.observation().result().orElseThrow();
+            FrontierV3ResidentNavigation.releaseNative(task.key);
             if (state.sources() != task.cursor.input.mines().sources() || state.pending().isPresent() || !bindings.managedFields().equals(task.cursor.input.fields())) {
                 tasks.remove(id); nextReview.remove(id); return;
             }

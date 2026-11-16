@@ -16,9 +16,13 @@ public final class KnownPedestrianNavigation {
 
     public static final class RouteUnavailable extends IllegalArgumentException {
         private final PedestrianRouteResult.Status status;
+        private final boolean awaitable;
         public RouteUnavailable(String detail) { this(PedestrianRouteResult.Status.NO_PATH, detail); }
-        public RouteUnavailable(PedestrianRouteResult.Status status, String detail) { super(detail); this.status = status; }
+        public RouteUnavailable(PedestrianRouteResult.Status status, String detail) { this(status, detail, status == PedestrianRouteResult.Status.PLANNING); }
+        public RouteUnavailable(PedestrianRouteResult result) { this(result.status(), result.reason(), result.awaitable()); }
+        private RouteUnavailable(PedestrianRouteResult.Status status, String detail, boolean awaitable) { super(detail); this.status = status; this.awaitable = awaitable; }
         public PedestrianRouteResult.Status status() { return status; }
+        public boolean awaitable() { return awaitable; }
     }
 
     public static List<SurfaceAnchor> route(FrontierBootstrap bootstrap, SurfaceAnchor start, MovementOrder order,
@@ -150,7 +154,7 @@ public final class KnownPedestrianNavigation {
         if (result.awaitable())
             PedestrianRoutePlanning.await(PedestrianRouteRequest.of(geometry, start, target));
         if (result.status() != PedestrianRouteResult.Status.FOUND)
-            throw new RouteUnavailable(result.status(), result.reason());
+            throw new RouteUnavailable(result);
         return result.route();
     }
 
@@ -170,14 +174,14 @@ public final class KnownPedestrianNavigation {
         return estimate(start, target, result);
     }
     private static PedestrianRouteEstimate estimate(SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteResult result) {
-        if (result.status() != PedestrianRouteResult.Status.ESTIMATED) throw new RouteUnavailable(result.status(), result.reason());
+        if (result.status() != PedestrianRouteResult.Status.ESTIMATED) throw new RouteUnavailable(result);
         var estimate = result.estimate().orElseThrow();
         if (!estimate.origin().equals(start) || !estimate.destination().equals(target))
             throw new IllegalArgumentException("planner returned an estimate with foreign endpoints");
         return estimate;
     }
     private static PedestrianPathProof itinerary(SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteResult result) {
-        if (result.status() != PedestrianRouteResult.Status.FOUND) throw new RouteUnavailable(result.status(), result.reason());
+        if (result.status() != PedestrianRouteResult.Status.FOUND) throw new RouteUnavailable(result);
         if (!result.route().getFirst().equals(start) || !result.route().getLast().equals(target))
             throw new IllegalArgumentException("planner returned an itinerary with foreign endpoints");
         return PedestrianPathProof.from(result.route());
@@ -332,7 +336,7 @@ public final class KnownPedestrianNavigation {
         }
         if (best == null && deferred != null) {
             if (!retainedOnly) pendingRequests.forEach(PedestrianRoutePlanning::await);
-            throw new RouteUnavailable(deferred.status(), deferred.reason());
+            throw new RouteUnavailable(deferred);
         }
         if (best == null) throw new RouteUnavailable(failure == null ? "NO_CLEAR_DECLARED_STATION"
                 : failure.reason() + "; start=" + start + "; goals=" + order.legalStations());
