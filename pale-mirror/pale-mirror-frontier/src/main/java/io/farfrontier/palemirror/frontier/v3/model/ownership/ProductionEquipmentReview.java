@@ -29,7 +29,7 @@ final class ProductionEquipmentReview {
             return Optional.of(job.equipment(delivery.progress(delivery.reservation(), Optional.empty()), job.phase() == HouseholdProductionJob.Phase.TAKE
                     ? HouseholdProductionJob.Phase.TO_SOURCE : job.phase() == HouseholdProductionJob.Phase.PLACE ? HouseholdProductionJob.Phase.TO_DESTINATION : job.phase(), tick));
         }
-        if (pending != null && !(pending instanceof ExactEquipmentChange.Reserve)) return Optional.empty();
+        if (pending != null) return Optional.empty();
         if (!input.authority().alive()) {
             if (item.nativePending()) return Optional.empty();
             if (claim == null || !item.reservation().equals(Optional.of(claim)))
@@ -41,14 +41,13 @@ final class ProductionEquipmentReview {
         var grant = input.authority().current().filter(value -> value.execution().equals(job.admission().successor())
                 && value.controller().equals(job.admission().operation().producer()) && input.authority().permitsActuation(value.execution())).orElse(null);
         if (grant == null) return Optional.empty();
-        if (claim == null || pending instanceof ExactEquipmentChange.Reserve) {
+        if (claim == null) {
             if (input.produced().filter(value -> value.owner(delivery.target().world()).equals(delivery.target()) && value.operation().samePlan(job.operation())
                     && value.authority().producer().equals(new CanonicalOwnerId(delivery.target().world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, job.station().id()))).isEmpty()) return Optional.empty();
             if (item.nativePending()) return Optional.empty();
             if (item.currentItem().filter(value -> value.custody().equals(new InventoryCustody.ContainerSlot(job.station().containerId(), job.station().outputSlot()))).isEmpty())
-                return Optional.of(job.equipment(delivery.progress(Optional.empty(), Optional.empty()), job.phase(), tick).clearing(tick)); // A consumer already collected this output.
-            if (item.reservation().isPresent()) return Optional.empty();
-            if (pending instanceof ExactEquipmentChange.Reserve previous && item.revision() == previous.expectedRevision()) return Optional.empty();
+                return Optional.of(relinquish(job, input)); // A consumer already collected this output.
+            if (item.reservation().isPresent()) return Optional.of(relinquish(job, input));
             var reserve = new ExactEquipmentChange.Reserve(item.owner(), operation(item, grant.controller(), OwnerOperationId.Kind.EQUIPMENT_RESERVE),
                     item.revision(), item.item(), job.admission(), delivery.source());
             return Optional.of(job.equipment(delivery.progress(Optional.of(reserve), Optional.of(reserve)), HouseholdProductionJob.Phase.TO_SOURCE, tick));
@@ -78,6 +77,13 @@ final class ProductionEquipmentReview {
     }
     private static OwnerOperationId operation(ExactEquipmentState item, CanonicalOwnerId controller, OwnerOperationId.Kind kind) {
         return new OwnerOperationId(controller, kind, item.acceptedSequences().getOrDefault(controller, 0L) + 1);
+    }
+    private static HouseholdProductionJob relinquish(HouseholdProductionJob job, SettlementProductionReview.Input input) {
+        var controller = job.admission().operation().producer(); var execution = job.admission().successor();
+        var release = new ResidentAuthorityChange.Release(input.authority().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_RELEASE,
+                input.authority().acceptedSequences().getOrDefault(controller, 0L) + 1), execution.generation(), execution);
+        var delivery = (HouseholdProductionJob.EquipmentDelivery) job.output();
+        return job.equipment(delivery.progress(Optional.empty(), Optional.empty()), job.phase(), input.tick()).releasing(release, input.tick());
     }
     private static HouseholdProductionJob transferred(HouseholdProductionJob job, ExactEquipmentState item, ActorContainerItemOrder.Direction direction, boolean applied, long tick) {
         var delivery = (HouseholdProductionJob.EquipmentDelivery) job.output();

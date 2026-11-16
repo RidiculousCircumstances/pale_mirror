@@ -806,3 +806,33 @@ fix, style/architecture/main/pilot/packagedJAR/nativeprep PASS
 (production-pending-receipt-check.log). The arranged canonical receipt tests the
 consumer, not native leases/actor admission. Fresh R61 must establish the complete
 producer delivery and mining continuation with SAME finite setup, not more stock.
+
+### R61: all three manufactured tool classes actually adopted COLD
+
+95fd9096a/namespace9c890e68-f285-4383-a7de-26828069e51a: five completecaptures,
+23295events. New stonepick lot:production-resident-1-27-3 and stoneshovel
+lot:production-resident-1-27-5 were actually carried by producer to ordinary depot,
+then acquired by miners. Six dirt cuts/shovelwear6 and two coal cuts/pickwear2,
+subsequent higher-revision unreserveddepot returns. New ironaxe
+lot:production-resident-1-27-11 performed13 individual OWNER_APPLIED COLD logcuts,
+including confirmed return after the first8; no manufactured tool was fixture-issued.
+The initially blocked pick-first forge sequence now advances. adoption-evidence.json
+and native-analysis.json own exact birth/use/effect/return identities. Setup is
+finitearrangedmaterials, accelerated lifecycle: not rawselfsupply/20TPSperformance/HOT.
+NativeallSaved20:43:25.781/quiesced0at26.011/JVM0/eightrootsunchanged before next edit.
+
+Before HOT, static review found another reachable output race: a consumer can
+reserve first, while producer still holds noncourteous WORK at the same machine
+point. Existing model simply waited for that consumer, blocking its pickup.
+The canonical model regression fails before correction
+(production-output-consumer-race-before.log). Producer now relinquishes its own
+activity immediately when an already reserved/collected output belongs to its
+consumer, without touching that claim or requiring a return to the contested
+point. Pending own requests first wait for their real acknowledgement; refusal
+and positive canonical result remain separate. If the consumer abandons pickup,
+existing acknowledged-output planning/staffing will offer delivery again.
+Nine station tests PASS0skipped plus main/pilot/style/architecture/packagedJAR/
+nativeprep PASS (production-output-consumer-race-check.log). Prior R61 uncontested
+COLD chain is unchanged evidence, not a reason for another confidence replay.
+Next R62 uses same finite basis, warmup to64k, player-free bounded HOT demand,
+then next WORK window at20TPS to observe real physical work with the new tool.

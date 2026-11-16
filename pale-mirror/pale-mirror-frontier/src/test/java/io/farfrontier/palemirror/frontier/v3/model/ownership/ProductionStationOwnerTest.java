@@ -155,6 +155,20 @@ class ProductionStationOwnerTest {
                 Optional.of(completed), Optional.empty(), Optional.of(coldUse));
         var progressed = SettlementProductionReview.review(pendingHome, lateFeedback).orElseThrow().apply(pendingHome).people().get(ACTOR).production().orElseThrow();
         assertEquals(HouseholdProductionJob.Phase.TO_DESTINATION, progressed.phase(), "a positively completed pickup cannot become another wait at its empty source");
+        var consumer = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.ACTOR_EXECUTION, new SubjectId("resident:consumer"));
+        var forest = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.FORESTRY, HOME);
+        var activity = new ResidentAuthorityChange.Acquire(consumer, new OwnerOperationId(forest, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.FORESTRY, new SubjectId("work:consumer"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var consumerClaim = new ExactEquipmentChange.Reserve(restored.initial().owner(), new OwnerOperationId(forest, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1),
+                0, restored.initial().item(), activity, delivery.source());
+        var claimed = restored.initial().apply(consumerClaim);
+        var raced = new SettlementProductionReview.Input(person, f.attendance().authority(), f.attendance().body(), materialsState, economy,
+                Optional.of(machineState), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false,
+                10003, Optional.empty(), Optional.of((StationEquipmentOrigin) restored.source()), Optional.of(claimed), Optional.empty(), Optional.empty());
+        var yielded = SettlementProductionReview.review(household, raced);
+        assertTrue(yielded.isPresent(), "a producer must vacate its output when its consumer already owns the pickup, instead of blocking that consumer");
+        assertEquals(SettlementActivityState.Stage.RELEASING, yielded.orElseThrow().apply(household).people().get(ACTOR).production().orElseThrow().stage());
         var acknowledged = state.machine().acknowledgeOutput(restored);
         assertSame(acknowledged, acknowledged.acknowledgeOutput(restored));
         assertSame(state, review(f, state, stock, 10001, false), "an uncollected exact output cannot be cleared as an empty fungible port");
