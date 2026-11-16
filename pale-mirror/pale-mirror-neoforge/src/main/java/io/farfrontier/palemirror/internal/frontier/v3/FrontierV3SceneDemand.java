@@ -13,11 +13,12 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Read-only aggregate of ordinary current observers for one naturally loaded scene anchor.
+ * Read-only aggregate of ordinary observers and explicit operator HOT demand for one ready scene anchor.
  *
  * <p>This is deliberately neither a lease nor canonical state. It gives physical scene
  * executors one stable answer to the only question player presence may answer: whether the
  * existing canonical owner is currently eligible to use its already-admitted HOT authority.
+ * Diagnostic demand remains distinct from player identities and grants no canonical custody.
  * Individual observers are never projected into members, schedules, progress or lease IDs.</p>
  */
 final class FrontierV3SceneDemand {
@@ -36,7 +37,7 @@ final class FrontierV3SceneDemand {
                 .map(net.minecraft.world.entity.player.Player::getUUID)
                 .sorted(Comparator.comparing(UUID::toString))
                 .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
-        return new Snapshot(true, observers);
+        return new Snapshot(true, observers, FrontierV3HotRegion.activeAt(level, position.getX() >> 4, position.getZ() >> 4));
     }
 
     /**
@@ -48,13 +49,14 @@ final class FrontierV3SceneDemand {
         Objects.requireNonNull(level, "scene observer level");
         List<BlockPos> retainedPositions = List.copyOf(Objects.requireNonNull(positions, "scene observer positions"));
         if (radiusBlocks < 1 || retainedPositions.isEmpty()) return false;
-        return level.players().stream().filter(player -> !player.isSpectator())
+        return retainedPositions.stream().anyMatch(position -> FrontierV3HotRegion.activeAt(level,position.getX() >> 4,position.getZ() >> 4))
+                || level.players().stream().filter(player -> !player.isSpectator())
                 .anyMatch(player -> retainedPositions.stream().anyMatch(position -> player.blockPosition().closerThan(position, radiusBlocks)));
     }
 
     /** A native unload stores the whole entity column, so protect its nearest edge, not one NPC. */
     static boolean observerWithinColumn(ServerLevel level, net.minecraft.world.level.ChunkPos column, int radiusBlocks) {
-        return level.players().stream().filter(player -> !player.isSpectator()).anyMatch(player -> {
+        return FrontierV3HotRegion.activeAt(level,column.x,column.z) || level.players().stream().filter(player -> !player.isSpectator()).anyMatch(player -> {
             double x = Math.clamp(player.getX(), column.getMinBlockX(), column.getMinBlockX() + 16.0);
             double z = Math.clamp(player.getZ(), column.getMinBlockZ(), column.getMinBlockZ() + 16.0);
             double dx = player.getX() - x, dz = player.getZ() - z;
@@ -80,18 +82,18 @@ final class FrontierV3SceneDemand {
             java.util.function.Supplier<List<Candidate>> candidates, Function<Candidate, BlockPosition> demandAnchor) {
         Objects.requireNonNull(level, "scene demand level"); Objects.requireNonNull(candidates, "scene candidates");
         Objects.requireNonNull(demandAnchor, "scene demand anchor");
-        if (level.players().stream().noneMatch(player -> !player.isSpectator())) return List.of();
+        if (!FrontierV3HotRegion.hasDemand(level) && level.players().stream().noneMatch(player -> !player.isSpectator())) return List.of();
         return demandedCandidates(level, candidates.get(), demandAnchor);
     }
 
     /** Immutable bounded input to HOT admission and drain policy; it grants no ownership. */
-    record Snapshot(boolean chunkLoaded, Set<UUID> observerIds) {
+    record Snapshot(boolean chunkLoaded, Set<UUID> observerIds, boolean diagnosticHot) {
         Snapshot {
             observerIds = Set.copyOf(Objects.requireNonNull(observerIds, "scene observer IDs"));
             if (observerIds.size() > 256) throw new IllegalArgumentException("scene observer demand exceeds bounded input");
         }
 
-        static Snapshot unloaded() { return new Snapshot(false, Set.of()); }
-        boolean active() { return chunkLoaded && !observerIds.isEmpty(); }
+        static Snapshot unloaded() { return new Snapshot(false, Set.of(), false); }
+        boolean active() { return chunkLoaded && (!observerIds.isEmpty() || diagnosticHot); }
     }
 }

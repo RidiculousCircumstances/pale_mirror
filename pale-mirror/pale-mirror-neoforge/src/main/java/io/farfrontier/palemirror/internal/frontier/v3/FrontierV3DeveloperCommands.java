@@ -10,7 +10,7 @@ import java.util.function.Supplier;
 /** Closed deterministic developer branch registration; no runtime/manual tick dispatch. */
 public final class FrontierV3DeveloperCommands {
     public enum Key {
-        COMBAT_TRACE, ACTIVITY_TRACE,
+        COMBAT_TRACE, ACTIVITY_TRACE, HOT_REGION,
         BUILDING_AUTHORING,
         TERRAIN_SEARCH,
         COMBAT_RESULT_DELIVERY, MENU_RESULT_DELIVERY
@@ -29,6 +29,7 @@ public final class FrontierV3DeveloperCommands {
                 List.of(
                         new Registration(Key.COMBAT_TRACE, FrontierV3CombatTraceCommands::branch),
                         new Registration(Key.ACTIVITY_TRACE, FrontierV3ActivityTrace::branch),
+                        new Registration(Key.HOT_REGION, FrontierV3HotRegion::branch),
                         new Registration(
                                 Key.BUILDING_AUTHORING, FrontierV3BuildingCommands::branch),
                         new Registration(Key.TERRAIN_SEARCH, FrontierV3TerrainSearchCommands::branch),

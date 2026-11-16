@@ -26,13 +26,14 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 public final class FrontierV3ActivityTrace {
     private static final Map<MinecraftServer, Capture> CAPTURES = new IdentityHashMap<>();
     private static final class Capture {
+        final UUID id = UUID.randomUUID();
         final ActivityTrace.Scope scope;
         final Path directory;
         volatile ActivityTrace.Session session;
         volatile String status = "STARTING";
         volatile CompletableFuture<Void> io;
         long nextSample;
-        boolean stopping;
+        boolean stopping, stopRequested;
         Capture(ActivityTrace.Scope scope, Path directory) { this.scope = scope; this.directory = directory; }
     }
     private FrontierV3ActivityTrace() { }
@@ -53,28 +54,54 @@ public final class FrontierV3ActivityTrace {
                 .then(Commands.literal("stop").executes(c -> export(c.getSource(),true)));
     }
     private static int start(CommandSourceStack source, String home, int minutes, int mib) {
-        var server = source.getServer(); var prior = CAPTURES.get(server);
-        if (prior != null && (!prior.io.isDone() || !prior.stopping && prior.session != null)) return reply(source,"Activity trace already active/exporting; use status/dump/stop");
+        try { begin(source.getServer(), new SubjectId(home), minutes, mib, Map.of()); }
+        catch (IllegalArgumentException | IllegalStateException unavailable) { return reply(source, unavailable.getMessage()); }
+        return reply(source,"Activity trace STARTING; use activity_trace status");
+    }
+    static UUID begin(MinecraftServer server, SubjectId id, int minutes, int mib, Map<String, ?> extraMetadata) {
+        if(FrontierV3HotRegion.busy(server))throw new IllegalStateException("HOT region still owns its trace; wait for release");
+        var prior = CAPTURES.get(server);
+        if (prior != null && (!prior.io.isDone() || !prior.stopping && prior.session != null)) throw new IllegalStateException("Activity trace already active/exporting");
         var host = FrontierV3PersistentHosts.get(server);
-        if (host == null || host.diagnosticRegistration().isEmpty() || host.diagnosticOwners().isEmpty()) return reply(source,"Persistent owners not ready");
-        var id = new SubjectId(home);
-        if (host.bootstrap().settlements().stream().noneMatch(value -> value.id().equals(id))) return reply(source,"Unknown settlement: " + home);
+        if (host == null || host.diagnosticRegistration().isEmpty() || host.diagnosticOwners().isEmpty()) throw new IllegalStateException("Persistent owners not ready");
+        if (host.bootstrap().settlements().stream().noneMatch(value -> value.id().equals(id))) throw new IllegalArgumentException("Unknown settlement: " + id.value());
         var registration = host.diagnosticRegistration().orElseThrow();
         var scope = new ActivityTrace.Scope(registration.incarnation(),registration.owner().world(),id);
         var capture = new Capture(scope,server.getServerDirectory().resolve("debug/pale-mirror/activities")); CAPTURES.put(server,capture);
-        var metadata = Map.of("bootstrapSha256",registration.bootstrapSha256(),"seed",registration.seed(),"pid",ProcessHandle.current().pid(),"evidenceOnly",true,"sampleTicks",100,"retentionMinutes",minutes,"retentionMiB",mib);
+        var metadata = new TreeMap<String,Object>(extraMetadata);
+        metadata.putAll(Map.of("bootstrapSha256",registration.bootstrapSha256(),"seed",registration.seed(),"pid",ProcessHandle.current().pid(),
+                "evidenceOnly",true,"sampleTicks",100,"retentionMinutes",minutes,"retentionMiB",mib));
         capture.io = task(() -> {
             Files.createDirectories(capture.directory); rotate(capture.directory);
             var file = capture.directory.resolve("activity-"+UUID.randomUUID()+".jfr");
             capture.session = ActivityTrace.start(scope,file,Duration.ofMinutes(minutes),mib*1024L*1024,metadata);
             capture.status = "RECORDING " + file;
         },capture);
-        return reply(source,"Activity trace STARTING; use activity_trace status");
+        return capture.id;
+    }
+    static boolean recording(MinecraftServer server, UUID id) {
+        var c=CAPTURES.get(server);return c!=null && c.id.equals(id) && c.session!=null && !c.stopping && ActivityTrace.enabled(c.scope);
+    }
+    static boolean failed(MinecraftServer server, UUID id) {
+        var c=CAPTURES.get(server);return c==null || !c.id.equals(id) || c.io.isCompletedExceptionally();
+    }
+    static boolean finished(MinecraftServer server, UUID id) {
+        var c=CAPTURES.get(server);return c!=null && c.id.equals(id) && (c.stopping || c.session==null) && c.io.isDone();
+    }
+    static void finish(MinecraftServer server, UUID id) {
+        var c=CAPTURES.get(server);if(c!=null && c.id.equals(id))c.stopRequested=true;
     }
     private static int export(CommandSourceStack source, boolean stop) {
         var capture = CAPTURES.get(source.getServer());
         if (capture == null || capture.session == null) return reply(source,"No ready activity trace");
+        if (stop && FrontierV3HotRegion.controls(source.getServer(),capture.id)) {
+            FrontierV3HotRegion.stop(source.getServer(),"TRACE_STOP");return reply(source,"HOT region withdrawing; trace continues through native release");
+        }
         if (capture.stopping || !capture.io.isDone()) return reply(source,status(source.getServer()));
+        scheduleExport(capture,stop);
+        return reply(source,stop?"Activity trace stopping/exporting":"Activity trace exporting snapshot; recording continues");
+    }
+    private static void scheduleExport(Capture capture, boolean stop) {
         if (stop) capture.stopping = true;
         capture.io = task(() -> {
             Path file;
@@ -87,7 +114,6 @@ public final class FrontierV3ActivityTrace {
             capture.status = (stop ? "SAVED " : "RECORDING; last dump ") + file;
             rotate(capture.directory);
         },capture);
-        return reply(source,stop?"Activity trace stopping/exporting":"Activity trace exporting snapshot; recording continues");
     }
     private interface Io { void run() throws Exception; }
     private static CompletableFuture<Void> task(Io work, Capture capture) {
@@ -101,13 +127,15 @@ public final class FrontierV3ActivityTrace {
         });
         return done;
     }
-    private static String status(MinecraftServer server) {
+    static String status(MinecraftServer server) {
         var c=CAPTURES.get(server); if(c==null)return "No activity trace";
         return c.status + (c.session==null?"":" "+c.session.status()) + (c.io.isDone()?"":" I/O pending");
     }
     private static int reply(CommandSourceStack source, String message) { source.sendSuccess(() -> Component.literal(message),false);return 1; }
     @SubscribeEvent public static void tick(ServerTickEvent.Post event) {
-        var c=CAPTURES.get(event.getServer());if(c==null || c.stopping || c.session==null || event.getServer().getTickCount()<c.nextSample)return;
+        var c=CAPTURES.get(event.getServer());if(c==null)return;
+        if(c.stopRequested && !c.stopping && c.session!=null && c.io.isDone())scheduleExport(c,true);
+        if(c.stopping || c.session==null || event.getServer().getTickCount()<c.nextSample)return;
         c.nextSample=event.getServer().getTickCount()+100;
         try { FrontierV3ActivityTraceSampling.sample(event.getServer(),c.scope); }
         catch (RuntimeException failed) {

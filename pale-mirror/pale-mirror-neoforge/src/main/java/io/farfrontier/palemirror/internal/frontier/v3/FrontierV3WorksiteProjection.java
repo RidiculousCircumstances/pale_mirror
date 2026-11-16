@@ -44,7 +44,7 @@ final class FrontierV3WorksiteProjection {
         return queue;
     }
     static boolean requested(ServerLevel level, int chunkX, int chunkZ) {
-        return level.players().stream().anyMatch(player -> player.getChunkTrackingView().contains(chunkX, chunkZ));
+        return FrontierV3HotRegion.requested(level,chunkX,chunkZ) || level.players().stream().anyMatch(player -> player.getChunkTrackingView().contains(chunkX, chunkZ));
     }
     static int pending(ServerLevel level, FrontierWorldState state, net.minecraft.world.level.ChunkPos chunk) {
         return queue(level, state).pending(chunk.toLong());
