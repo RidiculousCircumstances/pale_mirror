@@ -59,3 +59,36 @@ edits while any task game/client JVM is alive.
 
 Status: dependency map recorded; implementation not yet accepted. This document
 does not complete the full migration or broaden scope to weapons/textiles/care.
+
+## Component checkpoint: exact station output (not a native chain receipt)
+
+The installed station now accepts fungible and individual manufacture, with
+AUTOMATIC clocks independent of worker attendance. `StationStockUse.Manufacture`
+consumes actual input lots without creating a fungible tool; its completed
+station retains `StationEquipmentOrigin` and the existing directory admits the
+independent exact owner. Native output is tagged with the same item/owner.
+Source loading retains an adopted birth during the directory publication gap;
+a HOT material intention is released only after the exact child acknowledgement.
+The household job declares either a resource delivery or an exact birth and
+finishes the latter only from that child's published immutable origin.
+
+The neutral equipment source/access port now admits only a workshop's declared
+output for pickup; field and forest consumers retain an ordinary warehouse
+return. Removed the unused output-delivery stub rather than adding another
+coordinator. Existing common body, stock, equipment, navigation and checkpoint
+mechanisms remain the owners. No physical per-effect WAL was introduced.
+
+Local evidence: `build/tactical-fork/tool-output-chain-check2.log` passed the
+station/individual lifecycle tests, main+pilot compilation, `verifyJavaStyle`
+and `verifyArchitecture`. New cases exercise material debit retry/recovery,
+exact-child acknowledgement versus mere completed work, no fungible tool,
+finite-fuel unattended smelting, and wrong-home/input-slot/return rejection.
+Earlier source-access check found and corrected a missing endpoint-home check.
+This is component evidence, not native HOT/COLD acquisition or economic adoption.
+
+Remaining: shared demand and production/staffing wiring, native finite mining,
+and connected fresh-world consumption/deficit recovery. Bread remains the only
+registered planner; do not advertise other recipes as connected yet. The first
+unwired demand draft is abandoned in favour of existing supply/chain allocation.
+Shared `SupplyPlanner` currently rounds a positive sub-batch requirement down;
+fix that arithmetic before integrating four-plank/four-stick upstream recipes.

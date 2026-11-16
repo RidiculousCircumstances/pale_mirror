@@ -110,7 +110,11 @@ public final class EquipmentStockProjection {
         return DEFICITS.get(state.bootstrap(), home, List.of(units, demands), () -> projectDeficits(state, units, demands));
     }
     private static List<Deficit> projectDeficits(FrontierWorldState state, List<Unit> units, List<EquipmentDemand> demands) {
-        var catalog = state.bootstrap().ruleset().tools(); var used = new HashSet<SubjectId>();
+        return deficits(state.bootstrap().ruleset().tools(), units, demands);
+    }
+    /** Shared finite coverage over explicit owner publications, without aggregate state or inventory mutation. */
+    public static List<Deficit> deficits(ToolCatalog catalog, List<Unit> units, List<EquipmentDemand> demands) {
+        var used = new HashSet<SubjectId>();
         var result = new ArrayList<Deficit>();
         for (var demand : demands) {
             int count = 0; long wear = 0;

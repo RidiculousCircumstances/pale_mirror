@@ -42,10 +42,39 @@ final class ProductionOutputCodec {
         var custody=in.readBoolean()?Optional.of(PhysicalReplicaCustodyPayloadCodecs.readLease(in)):Optional.<PhysicalCustodyLease>empty();
         return new ManufacturedEquipmentOrigin(independent,operation,completion,provider,surface,custody);
     }
+    static void station(DataOutputStream out, StationEquipmentOrigin value) throws IOException {
+        authority(out, value.authority()); ProductionOperationCodec.write(out, value.operation()); StationStockCodec.use(out, value.completion());
+        ContainerRecordStateCodec.write(out, Map.of(value.container().id(), value.container()));
+        FrontierWorldStateCodec.writePosition(out, value.surface().position()); out.writeByte(value.surface().status().wireTag());
+        out.writeBoolean(value.physicalCustody().isPresent());
+        if (value.physicalCustody().isPresent()) PhysicalReplicaCustodyPayloadCodecs.writeLease(out, value.physicalCustody().orElseThrow());
+    }
+    static StationEquipmentOrigin station(DataInputStream in) throws IOException {
+        var assignment = authority(in); var operation = ProductionOperationCodec.read(in); var consequence = StationStockCodec.use(in);
+        if (!(assignment instanceof ProductionOutputAuthority.Independent independent) || !(consequence instanceof StationStockUse.Manufacture manufacture))
+            throw new IOException("station equipment lacks its owned output assignment or exact manufacture");
+        var containers = ContainerRecordStateCodec.read(in); if (containers.size() != 1) throw new IOException("station equipment provider count");
+        var provider = containers.values().iterator().next();
+        var surface = new ContainerSurface(provider.id(), FrontierWorldStateCodec.readPosition(in), FrontierWireTags.require(ContainerSurfaceStatus.class, in.readUnsignedByte()));
+        var custody = in.readBoolean() ? Optional.of(PhysicalReplicaCustodyPayloadCodecs.readLease(in)) : Optional.<PhysicalCustodyLease>empty();
+        return new StationEquipmentOrigin(independent, operation, manufacture, provider, surface, custody);
+    }
+    static void produced(DataOutputStream out, ProducedEquipmentOrigin value) throws IOException {
+        switch (value) {
+            case ManufacturedEquipmentOrigin legacy -> { out.writeByte(1); manufactured(out, legacy); }
+            case StationEquipmentOrigin owned -> { out.writeByte(2); station(out, owned); }
+        }
+    }
+    static ProducedEquipmentOrigin produced(DataInputStream in) throws IOException {
+        return switch (in.readUnsignedByte()) {
+            case 1 -> manufactured(in); case 2 -> station(in);
+            default -> throw new IOException("unknown producer origin");
+        };
+    }
     static void admission(DataOutputStream out,Optional<ProductionOutputAdmission> value)throws IOException {
-        out.writeBoolean(value.isPresent());if(value.isPresent()){manufactured(out,value.orElseThrow().request());out.writeBoolean(value.orElseThrow().acknowledged());}
+        out.writeBoolean(value.isPresent());if(value.isPresent()){produced(out,value.orElseThrow().request());out.writeBoolean(value.orElseThrow().acknowledged());}
     }
     static Optional<ProductionOutputAdmission> admission(DataInputStream in)throws IOException {
-        return in.readBoolean()?Optional.of(new ProductionOutputAdmission(manufactured(in),in.readBoolean())):Optional.empty();
+        return in.readBoolean()?Optional.of(new ProductionOutputAdmission(produced(in),in.readBoolean())):Optional.empty();
     }
 }

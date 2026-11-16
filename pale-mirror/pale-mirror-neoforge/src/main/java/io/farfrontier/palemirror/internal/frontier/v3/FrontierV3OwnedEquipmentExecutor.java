@@ -28,10 +28,7 @@ final class FrontierV3OwnedEquipmentExecutor {
         boolean permitted(ExactEquipmentChange.Transfer request, Villager resident) {
             var endpoint = request.endpoint(); var record = container;
             boolean taking = request.visit().direction() == ActorContainerItemOrder.Direction.TAKE;
-            boolean storage = taking ? ResourceStorageSelection.permitsWithdrawal(record, request.expectedItem().economicOwnerId(), Set.of(ResourceStorageRole.WAREHOUSE))
-                    : ResourceStorageSelection.permits(record, request.expectedItem().economicOwnerId(), request.expectedItem().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE));
-            return storage && record.id().equals(endpoint.containerId()) && request.slot().slot() < record.slotCount()
-                    && record.storage().orElseThrow().endpoint().withStation(endpoint.station()).equals(endpoint)
+            return EquipmentSourceAccess.permits(record, request.expectedItem(), endpoint, request.slot().slot(), taking)
                     && surface.containerId().equals(record.id()) && surface.status() == ContainerSurfaceStatus.ACTIVE && surface.fixed()
                     && custody.equals(request.containerCustody()) && custody.status() == PhysicalCustodyLeaseStatus.ACQUIRED
                     && actor.world().equals(request.target().world())
@@ -52,7 +49,7 @@ final class FrontierV3OwnedEquipmentExecutor {
     }
     interface Source {
         Optional<Access> current();
-        Optional<EquipmentContainerMove.Storage> storage(ExactEquipmentChange.Transfer request);
+        Optional<EquipmentContainerMove.Source> storage(ExactEquipmentChange.Transfer request);
         /** Merge the actual actor receipt into the read model by its own owner/revision; never write canonical state here. */
         void published(PersistentExactEquipment.Receipt receipt);
     }

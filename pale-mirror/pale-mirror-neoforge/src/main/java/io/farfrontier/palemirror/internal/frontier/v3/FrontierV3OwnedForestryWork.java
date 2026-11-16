@@ -20,7 +20,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
  * execute its retained tree job; economic staffing supplies actual demand. */
 final class FrontierV3OwnedForestryWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
-    private record Tool(ExactEquipmentState state, EquipmentContainerMove.Storage storage, boolean hot, boolean cold) { }
+    private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold) { }
     private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SettlementEconomyState economy, List<Person> people, List<Tool> tools, long tick) { }
     private record Result(Optional<ForestryJob> job) { }
     private static final class Preparation {
@@ -54,10 +54,13 @@ final class FrontierV3OwnedForestryWork {
                     || worker.hot() && selected.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isPresent()) { tree++; contacts = null; contact = 0; return Optional.empty(); }
             if (!(worker.hot() ? source.hot() : source.cold()) || item.retired() || item.nativePending() || item.reservation().isPresent()
                     || !(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(source.storage().container().id())
-                    || !ResourceStorageSelection.permitsWithdrawal(source.storage().container(), home, Set.of(ResourceStorageRole.WAREHOUSE))
                     || !rules.tools().serviceable(item.item(), new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement(rules.forestry().tool().ability(),
                         rules.forestry().tool().minimumGrade(), Math.multiplyExact(rules.forestry().tool().wear(), selected.tree().remaining())))) { tool++; knowledge = null; return Optional.empty(); }
-            var endpoint = source.storage().container().storage().orElseThrow().endpoint();
+            var declared = EquipmentSourceAccess.pickup(source.storage(), item.item(), input.geometry().bootstrap());
+            if (declared.isEmpty()) { tool++; knowledge = null; return Optional.empty(); }
+            var endpoint = declared.orElseThrow();
+            var returnEndpoint = source.returning().container().storage().orElseThrow().endpoint();
+            var returnSlot = slot.containerId().equals(returnEndpoint.containerId()) ? slot : new InventoryCustody.ContainerSlot(returnEndpoint.containerId(), 0);
             if (knowledge == null) {
                 var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home, worker.body().body().location().supportingSurface()));
                 passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint));
@@ -86,7 +89,7 @@ final class FrontierV3OwnedForestryWork {
                 units = Math.addExact(units, definition.workUnits());
             }
             var work = new ForestryJob.Work(felling, 0, WorkProgress.pending(units, input.tick()), Optional.empty(), Optional.empty());
-            return Optional.of(new Result(Optional.of(new ForestryJob(acquire, ForestryJob.Phase.ADMITTING, claim, endpoint, slot, Optional.empty(), Optional.of(work),
+            return Optional.of(new Result(Optional.of(new ForestryJob(acquire, ForestryJob.Phase.ADMITTING, claim, returnEndpoint, returnSlot, Optional.empty(), Optional.of(work),
                     Optional.empty(), Optional.empty(), worker.body().body().location().supportingSurface(), Optional.empty(), 1, input.tick()))));
         }
     }
@@ -166,8 +169,9 @@ final class FrontierV3OwnedForestryWork {
             var tools = new ArrayList<Tool>();
             for (var item : bindings.homeEquipment(owner.owner.subject())) item.state().ifPresent(value -> {
                 if (!(value.lastItem().custody() instanceof InventoryCustody.ContainerSlot slot)) return;
-                var storage = bindings.equipmentStorages().get(slot.containerId());
-                if (storage != null) tools.add(new Tool(value, storage, resources.state().orElseThrow().sources().hot(slot.containerId()),
+                var storage = bindings.equipmentSources().get(slot.containerId());
+                var returning = EquipmentSourceAccess.returning(bindings.equipmentSources().values(), value.lastItem());
+                if (storage != null && returning.isPresent()) tools.add(new Tool(value, storage, returning.orElseThrow(), resources.state().orElseThrow().sources().hot(slot.containerId()),
                         Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId())).filter(ResourceStockSource::permitsCold).isPresent()));
             });
             home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), level.getGameTime()));
@@ -212,7 +216,7 @@ final class FrontierV3OwnedForestryWork {
         var action = Optional.<ExactEquipmentChange>empty(); var item = tool.state().orElseThrow();
         if (job != null && requiresTransfer(job, item) && arrival.isPresent() && hot.isPresent()) {
             boolean taking = job.phase() == ForestryJob.Phase.TAKE_TOOL;
-            var endpoint = taking ? job.toolClaim().source() : job.toolReturn(); var storage = bindings.equipmentStorages().get(endpoint.containerId());
+            var endpoint = taking ? job.toolClaim().source() : job.toolReturn(); var storage = bindings.equipmentSources().get(endpoint.containerId());
             var slot = taking && item.item().custody() instanceof InventoryCustody.ContainerSlot value ? Optional.of(value) : Optional.<InventoryCustody.ContainerSlot>empty();
             if (!taking && storage != null) {
                 var position = storage.surface().position(); var physical = FrontierV3FixedContainerProviders.inspect(level, new BlockPos(position.x(), position.y(), position.z()), storage.container()).orElse(null);

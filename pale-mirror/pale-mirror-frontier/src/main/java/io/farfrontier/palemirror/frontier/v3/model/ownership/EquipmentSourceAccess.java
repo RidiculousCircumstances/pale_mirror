@@ -1,0 +1,42 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.util.*;
+
+/** Declared equipment sources and ordinary storage returns, shared by work domains. */
+public final class EquipmentSourceAccess {
+    private EquipmentSourceAccess() { }
+    public static Optional<ShipmentEndpoint> pickup(EquipmentContainerMove.Source source, ExactItemStack item, FrontierBootstrap bootstrap) {
+        if (!(item.custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(source.container().id())
+                || !source.container().ownerId().equals(item.economicOwnerId())) return Optional.empty();
+        return switch (source) {
+            case EquipmentContainerMove.Storage storage -> ResourceStorageSelection.permitsWithdrawal(storage.container(), item.economicOwnerId(), Set.of(ResourceStorageRole.WAREHOUSE))
+                    ? Optional.of(storage.container().storage().orElseThrow().endpoint()) : Optional.empty();
+            case EquipmentContainerMove.StationOutput output -> {
+                var spec = output.container().productionStation().orElseThrow();
+                if (slot.slot() != spec.outputSlot()) yield Optional.empty();
+                var facility = FrontierWorldStateSupport.settlement(bootstrap, item.economicOwnerId()).structures().stream()
+                        .filter(value -> value.id().equals(spec.facilityId())).findFirst().orElseThrow();
+                var service = SettlementWorkshopServicePort.forWorkplace(facility, spec.workplaceId());
+                yield Optional.of(new ShipmentEndpoint.ProductionPort(item.economicOwnerId(), spec, ActorContainerItemOrder.StationPort.OUTPUT, service.exteriorApproach()));
+            }
+        };
+    }
+    public static boolean permits(ContainerRecord container, ExactItemStack item, ShipmentEndpoint endpoint, int slot, boolean taking) {
+        if (!endpoint.settlementId().equals(item.economicOwnerId()) || !container.id().equals(endpoint.containerId()) || !container.ownerId().equals(item.economicOwnerId()) || slot < 0 || slot >= container.slotCount()) return false;
+        return switch (endpoint) {
+            case ShipmentEndpoint.Storage storage -> container.storage().filter(value -> value.endpoint().withStation(storage.station()).equals(storage)).isPresent()
+                    && (taking ? ResourceStorageSelection.permitsWithdrawal(container, item.economicOwnerId(), Set.of(ResourceStorageRole.WAREHOUSE))
+                        : ResourceStorageSelection.permits(container, item.economicOwnerId(), item.itemKind(), Set.of(ResourceStorageRole.WAREHOUSE)));
+            case ShipmentEndpoint.ProductionPort port -> taking && port.port() == ActorContainerItemOrder.StationPort.OUTPUT
+                    && container.productionStation().equals(Optional.of(port.spec())) && slot == port.spec().outputSlot();
+            default -> false;
+        };
+    }
+    public static Optional<EquipmentContainerMove.Storage> returning(Collection<EquipmentContainerMove.Source> sources, ExactItemStack item) {
+        return sources.stream().filter(EquipmentContainerMove.Storage.class::isInstance).map(EquipmentContainerMove.Storage.class::cast)
+                .filter(value -> ResourceStorageSelection.permits(value.container(), item.economicOwnerId(), item.itemKind(), Set.of(ResourceStorageRole.WAREHOUSE)))
+                .sorted(Comparator.comparing((EquipmentContainerMove.Storage value) -> !(item.custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(value.container().id())))
+                        .thenComparing(value -> value.container().id())).findFirst();
+    }
+}

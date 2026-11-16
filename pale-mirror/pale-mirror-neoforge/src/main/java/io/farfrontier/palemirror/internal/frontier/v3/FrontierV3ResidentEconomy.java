@@ -39,10 +39,11 @@ final class FrontierV3ResidentEconomy {
     private final FrontierV3OwnedForestry forestry;
     FrontierV3OwnedForestrySources forestrySources() { return forestry.sources(); }
     FrontierV3ResidentEconomy(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
-            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
+            java.util.function.Function<ProducedEquipmentOrigin, CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> manufacture) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         staffing = new FrontierV3ResidentStaffing(bootstrap, bindings, residents, system, ready);
-        stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready);
+        stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture);
         cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready);
         homes = bindings.activities().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
         forestry = new FrontierV3OwnedForestry(bootstrap, bindings, residents, system, ready);
@@ -441,7 +442,14 @@ final class FrontierV3ResidentEconomy {
             var fuel = Optional.<HouseholdProductionJob.Trip>empty();
             if (job != null && station.isPresent()) fuel = refuelling.computeIfAbsent(actor, ignored -> new FrontierV3OwnedFuelPlanning(ready)).advance(environment,
                     new FrontierV3OwnedFuelPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, job, station.orElseThrow()), level.getGameTime());
-            var input = new SettlementProductionReview.Input(activity, authority, body, stock.state().orElseThrow(), economy, station, hot, arrival, coldActor, cold, offer, step, unavailable, level.getGameTime(), fuel);
+            var produced = Optional.<StationEquipmentOrigin>empty();
+            if (job != null && job.output() instanceof HouseholdProductionJob.EquipmentBirth birth) {
+                var item = bindings.equipment().get(birth.target().subject());
+                if (item != null && !item.failed() && item.state().isPresent() && item.owner.equals(birth.target()) && item.seed instanceof StationEquipmentOrigin origin)
+                    produced = Optional.of(origin);
+            }
+            var input = new SettlementProductionReview.Input(activity, authority, body, stock.state().orElseThrow(), economy, station, hot, arrival, coldActor, cold, offer, step,
+                    unavailable, level.getGameTime(), fuel, produced);
             var future = AskPattern.<PersistentSettlementActivity.Command,PersistentSettlementActivity.Receipt>ask(home.actor,
                     reply -> new PersistentSettlementActivity.ProductionReview(input, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             reviews.put(actor, future); future.whenComplete((ignored, error) -> ready.run());

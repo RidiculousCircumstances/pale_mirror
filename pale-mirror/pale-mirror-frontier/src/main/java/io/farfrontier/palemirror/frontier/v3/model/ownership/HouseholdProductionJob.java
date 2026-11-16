@@ -7,8 +7,18 @@ import java.util.*;
 /** Household-owned transport and attendance. The installed station alone owns
  * the processing clock; the stock owner alone owns every carried portion. */
 public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, ProductionStationSpec station, ProductionOperation operation,
-        List<Trip> materials, Trip output, SettlementActivityState.Stage stage, int trip, Phase phase, SurfaceAnchor returnTo,
+        List<Trip> materials, Output output, SettlementActivityState.Stage stage, int trip, Phase phase, SurfaceAnchor returnTo,
         Optional<ResidentAuthorityChange.Release> release, long changedAt, long transitionSequence, Optional<Trip> refuelling) {
+    public sealed interface Output permits Delivery, EquipmentBirth { }
+    public record Delivery(Trip trip) implements Output { public Delivery { Objects.requireNonNull(trip); } }
+    public record EquipmentBirth(CanonicalOwnerId target) implements Output {
+        public EquipmentBirth { if (target.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY) throw new IllegalArgumentException("production birth needs its exact item owner"); }
+    }
+    public HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, ProductionStationSpec station, ProductionOperation operation,
+            List<Trip> materials, Trip output, SettlementActivityState.Stage stage, int trip, Phase phase, SurfaceAnchor returnTo,
+            Optional<ResidentAuthorityChange.Release> release, long changedAt, long transitionSequence, Optional<Trip> refuelling) {
+        this(admission, station, operation, materials, new Delivery(output), stage, trip, phase, returnTo, release, changedAt, transitionSequence, refuelling);
+    }
     public enum Phase {
         TO_SOURCE(1), TAKE(2), TO_DESTINATION(3), PLACE(4), WORK(5);
         private final int tag;
@@ -43,23 +53,37 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
         for (var material : materials) if (!(material.place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation endpoint)
                 || !endpoint.spec().equals(station) || endpoint.port() != ActorContainerItemOrder.StationPort.INPUT && endpoint.port() != ActorContainerItemOrder.StationPort.FUEL)
             throw new IllegalArgumentException("production materials have a foreign machine destination");
-        for (var move : java.util.stream.Stream.concat(materials.stream(), java.util.stream.Stream.concat(java.util.stream.Stream.of(output), refuelling.stream())).toList()) {
+        var transports = new ArrayList<>(materials); refuelling.ifPresent(transports::add);
+        if (output instanceof Delivery delivery) transports.add(delivery.trip());
+        for (var move : transports) {
             if (!move.take().actorId().equals(admission.target().subject()) || !move.take().ownerId().equals(admission.successor().activityOwnerId()))
                 throw new IllegalArgumentException("production trip belongs to another worker or job");
         }
-        if (!(output.take().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation from)
-                || !from.spec().equals(station) || from.port() != ActorContainerItemOrder.StationPort.OUTPUT)
+        if (output instanceof Delivery delivery && (!(delivery.trip().take().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation from)
+                || !from.spec().equals(station) || from.port() != ActorContainerItemOrder.StationPort.OUTPUT))
             throw new IllegalArgumentException("production output has no explicit installed output port");
+        if (output instanceof EquipmentBirth birth && (!birth.target().subject().equals(operation.outputId()) || !birth.target().world().equals(admission.target().world())
+                || operation.outputQuantity() != 1 || trip == materials.size() && phase != Phase.WORK && refuelling.isEmpty()))
+            throw new IllegalArgumentException("equipment work lost its declared birth or entered a fungible output trip");
+    }
+    public List<Trip> transports() {
+        var result = new ArrayList<>(materials); refuelling.ifPresent(result::add);
+        if (output instanceof Delivery delivery) result.add(delivery.trip());
+        return List.copyOf(result);
+    }
+    private Trip delivery() {
+        if (!(output instanceof Delivery delivery)) throw new IllegalArgumentException("individual output is collected through its exact owner");
+        return delivery.trip();
     }
     public ActorContainerItemOrder interaction() {
-        var current = refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : output);
+        var current = refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : delivery());
         if (phase != Phase.TAKE && phase != Phase.PLACE) throw new IllegalArgumentException("production job is not interacting");
         return phase == Phase.TAKE ? current.take() : current.place();
     }
     public SurfaceAnchor target() {
         if (stage == SettlementActivityState.Stage.CLEARING || stage == SettlementActivityState.Stage.RELEASING) return returnTo;
         if (phase == Phase.WORK) return station.workerStation();
-        var current = refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : output);
+        var current = refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : delivery());
         return phase == Phase.TO_SOURCE || phase == Phase.TAKE ? current.take().station() : current.place().station();
     }
     public HouseholdProductionJob active(Phase next, int index, long tick) {

@@ -48,15 +48,7 @@ final class FrontierV3EconomyGraph {
                 .thenComparing(Edge::to).thenComparing(Edge::relation)).toList());
     }
     private void storedInputs() {
-        snapshot.stock().ifPresent(stock -> {
-            var stores = snapshot.stores().stream().filter(container -> ResourceStorageSelection.permitsWithdrawal(container, snapshot.home(),
-                    Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet());
-            for (var account : stock.resources().accounts().values()) if (account.custody() instanceof ResourceCustody.Container container && stores.contains(container.containerId())) {
-                var kinds = new TreeSet<String>();
-                account.lotQuantities().keySet().forEach(id -> kinds.add(stock.resources().lots().get(id).itemKind()));
-                for (var kind : kinds) available.merge(kind, stock.resources().unclaimedQuantity(account.id(), snapshot.home(), kind), Math::addExact);
-            }
-        });
+        snapshot.stock().ifPresent(stock -> available.putAll(OwnedStockAvailability.stored(stock, snapshot.stores())));
     }
     private String item(String kind) {
         String id = "item:" + kind;

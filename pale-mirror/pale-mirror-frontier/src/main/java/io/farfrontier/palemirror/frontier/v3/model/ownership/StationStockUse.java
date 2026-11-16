@@ -7,7 +7,7 @@ import java.util.*;
 /** One station-owned material consequence, independent of native representation.
  * The resource ingress validates the recipe against its registered catalog; this
  * value retains the exact finite input and station operation across delivery. */
-public sealed interface StationStockUse permits StationStockUse.Fuel, StationStockUse.Recipe {
+public sealed interface StationStockUse permits StationStockUse.Fuel, StationStockUse.Recipe, StationStockUse.Manufacture {
     CanonicalOwnerId producer();
     ProductionStationSpec station();
     CustodyAccount expected();
@@ -68,6 +68,42 @@ public sealed interface StationStockUse permits StationStockUse.Fuel, StationSto
             current(this, stock, resources);
             if (!output.economicOwnerId().equals(stock.subject())) throw new IllegalArgumentException("station output changed economic title");
             return resources.transformCold(expected.id(), lots(), Map.of(), output, outputAccount(), outputCustody());
+        }
+    }
+    /** Materials are consumed by the stock owner; the producer retains birth of
+     * the exact output in its own state. It is never inserted in a fungible lot. */
+    record Manufacture(CanonicalOwnerId producer, ProductionStationSpec station, CustodyAccount expected,
+            ProductionOperation operation, ExactItemStack output) implements StationStockUse {
+        public Manufacture {
+            declaration(producer, station, expected, ActorContainerItemOrder.StationPort.INPUT);
+            Objects.requireNonNull(operation); Objects.requireNonNull(output);
+            if (!operation.stationId().equals(station.id()) || !operation.complete() || operation.transformed()
+                    || !(operation.inputCustody() instanceof ProductionOperation.FungibleInput input) || !input.accountId().equals(expected.id()) || !input.claims().isEmpty()
+                    || !operation.outputId().equals(output.id()) || operation.outputQuantity() != 1 || output.count() != 1
+                    || !output.custody().equals(new InventoryCustody.ContainerSlot(station.containerId(), station.outputSlot()))
+                    || !output.condition().durable() || output.condition().damage() != 0
+                    || !(operation.initiator() instanceof ProductionOperation.SettlementInitiator home) || !home.settlementId().equals(output.economicOwnerId()))
+                throw new IllegalArgumentException("manufacture lost its completed operation, materials or fresh exact output");
+        }
+        @Override public Map<SubjectId,Integer> lots() { return ((ProductionOperation.FungibleInput) operation.inputCustody()).lots(); }
+        @Override public Set<SubjectId> accounts() { return Set.of(expected.id()); }
+        @Override public void validate(ProductionCatalog recipes, WorkCatalog work, FungibleResourceLedger resources) {
+            var recipe = recipes.require(operation.recipeId()); recipes.requireEquipment(station.equipmentType()).require(recipe);
+            if (!(recipe.outcome() instanceof ProductionRecipeOutcome.Individual)) throw new IllegalArgumentException("manufacture requires an individual recipe");
+            var kinds = new TreeMap<String,Integer>();
+            lots().forEach((id, quantity) -> {
+                var lot = resources.lots().get(id); if (lot == null) throw new IllegalArgumentException("manufacture lost its input lot");
+                kinds.merge(lot.itemKind(), quantity, Math::addExact);
+            });
+            recipe.requireTransformation(station.capability(), kinds, output.itemKind(), 1);
+            long required = work.require(output.itemKind(), WorkOperation.PRODUCE).workUnits();
+            if (operation.progress().orElseThrow().requiredMilliWork() != Math.multiplyExact(required, 1000L))
+                throw new IllegalArgumentException("manufacture completion differs from its registered work");
+        }
+        @Override public FungibleResourceLedger apply(CanonicalOwnerId stock, FungibleResourceLedger resources) {
+            current(this, stock, resources);
+            if (!output.economicOwnerId().equals(stock.subject())) throw new IllegalArgumentException("manufacture changed economic title");
+            return resources.destroy(expected.id(), lots(), Map.of());
         }
     }
     private static void declaration(CanonicalOwnerId producer, ProductionStationSpec station, CustodyAccount expected, ActorContainerItemOrder.StationPort port) {

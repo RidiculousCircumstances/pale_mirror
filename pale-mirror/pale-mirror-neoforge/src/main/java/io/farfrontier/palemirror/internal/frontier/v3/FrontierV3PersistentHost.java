@@ -29,7 +29,6 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private record AdmitManufactured(ExactEquipmentOwnerRecord.Initialized declaration,CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> reply) implements Command { }
     private record ManufacturedDelivered(FrontierV3SecurityOwners.CreationReceipt receipt) implements Command { }
     private record PendingManufacture(ExactEquipmentOwnerRecord.Initialized declaration,Set<CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> replies) { }
-    private final FrontierV3ProductionOutputDelivery outputDelivery=new FrontierV3ProductionOutputDelivery();
     private final CompletableFuture<FrontierV3SecurityOwners.Rules> securityRules;
     private CompletableFuture<FrontierV3SecurityOwners.Bindings> securityBindings;
     private FrontierV3ResidentSecurity security;
@@ -337,7 +336,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     exactMenuMove=new FrontierV3OwnedExactMenuMove(securityBindings.join(),system,()->ready.run());
                     security = new FrontierV3ResidentSecurity(genesis.bootstrap(), residents, securityBindings.join(), system,
                             level::getGameTime, () -> ready.run());
-                    economy = new FrontierV3ResidentEconomy(genesis.bootstrap(), securityBindings.join(), residents, system, () -> ready.run());
+                    economy = new FrontierV3ResidentEconomy(genesis.bootstrap(), securityBindings.join(), residents, system, () -> ready.run(), this::admitManufactured);
                     courtesy = new FrontierV3OwnedCourtesy(residents, bodies, bodyActivities, securityBindings.join(), () -> ready.run());
                     var fieldSources = economy.fieldSources();
                     securityBindings.join().fieldsRecovered().whenComplete((ignored, error) -> {
@@ -386,12 +385,11 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     void fail(Throwable error) {
         failure = Objects.requireNonNull(error); phase = Phase.FAILED; ownerAddresses.completeExceptionally(error); system.terminate();
     }
-    CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> admitManufactured(ManufacturedEquipmentOrigin source) {
+    CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> admitManufactured(ProducedEquipmentOrigin source) {
         var declared=new ExactEquipmentOwnerRecord.Initialized(worldRegistration(),source,source.initial(genesis.bootstrap().worldId()));
         var reply=new CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>();system.tell(new AdmitManufactured(declared,reply));return reply;
     }
     void outputReady(){ready.run();}
-    FrontierV3ProductionOutputDelivery outputDelivery(){return outputDelivery;}
     FrontierV3SecurityOwners.Bindings equipmentBindings(){return securityBindings!=null && securityBindings.isDone()?securityBindings.join():null;}
     WorldRegistration worldRegistration(){if(stamp==null || phase!=Phase.REGISTERED)throw new IllegalStateException("world registration is not admitted");return stamp.declaration();}
     UUID incarnation() { if (stamp == null) throw new IllegalStateException("world namespace not ready"); return stamp.declaration().incarnation(); }

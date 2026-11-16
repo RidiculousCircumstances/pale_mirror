@@ -6,7 +6,7 @@ import java.util.*;
 
 /** One current owner envelope. Earlier bare change streams require a fresh world. */
 public final class ExactEquipmentOwnerCodec {
-    private static final int FORMAT=4,MAX_BYTES=512*1024;
+    private static final int FORMAT=5,MAX_BYTES=512*1024;
     private ExactEquipmentOwnerCodec() { }
     private interface Writer {void write(DataOutputStream out)throws IOException;}
     private interface Reader<T> {T read(DataInputStream in)throws IOException;}
@@ -32,6 +32,7 @@ public final class ExactEquipmentOwnerCodec {
         switch(value.source()) {
             case ExactEquipmentGenesis source->{out.writeByte(1);ExactEquipmentCodec.menuStorage(out,source.warehouse().orElseThrow());}
             case ManufacturedEquipmentOrigin source->{out.writeByte(2);ProductionOutputCodec.manufactured(out,source);}
+            case StationEquipmentOrigin source -> { out.writeByte(3); ProductionOutputCodec.station(out, source); }
         }
     }
     private static ExactEquipmentOwnerRecord.Initialized declaration(DataInputStream in)throws IOException {
@@ -42,6 +43,7 @@ public final class ExactEquipmentOwnerCodec {
                 yield new ExactEquipmentGenesis(initial.lastItem(),source.container(),source.surface(),source.custody());
             }
             case 2->ProductionOutputCodec.manufactured(in);
+            case 3 -> ProductionOutputCodec.station(in);
             default->throw new IOException("unknown exact equipment creation origin");
         };
         return new ExactEquipmentOwnerRecord.Initialized(world,origin,initial);

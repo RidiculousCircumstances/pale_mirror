@@ -23,9 +23,12 @@ final class FrontierV3OwnedProductionStations {
     private final FrontierBootstrap bootstrap;
     private final ActorSystem<?> system;
     private final Runnable ready;
+    private final FrontierV3SecurityOwners.Bindings bindings;
+    private final java.util.function.Function<ProducedEquipmentOrigin, CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> manufacture;
     FrontierV3OwnedProductionStations(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
-            Map<SubjectId,FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
-        this.bootstrap = bootstrap; this.residents = residents; this.system = system; this.ready = ready;
+            Map<SubjectId,FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
+            java.util.function.Function<ProducedEquipmentOrigin, CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> manufacture) {
+        this.bootstrap = bootstrap; this.residents = residents; this.system = system; this.ready = ready; this.bindings = bindings; this.manufacture = manufacture;
         entries = bindings.stations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Entry::new).toList();
     }
     int size() { return entries.size(); }
@@ -33,6 +36,7 @@ final class FrontierV3OwnedProductionStations {
     private final class Entry {
         final FrontierV3SecurityOwners.StationHandle handle;
         CompletableFuture<PersistentProductionStation.Receipt> reply;
+        CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> creation;
         long stockRevision = -1, authorityRevision = -1, bodyRevision = -1, reviewed = -1;
         Entry(FrontierV3SecurityOwners.StationHandle handle) { this.handle = handle; }
         void advance(ServerLevel level) {
@@ -45,6 +49,37 @@ final class FrontierV3OwnedProductionStations {
             }
             var state = handle.state().orElse(null); var stock = handle.stock.state().orElse(null);
             if (state == null || stock == null || state.machine().operation().isEmpty()) return;
+            var output = state.machine().outputAdmission().orElse(null);
+            if (output != null && (!output.acknowledged() || state.pending().isEmpty())) {
+                if (!output.acknowledged()) {
+                    if (creation == null) {
+                        creation = manufacture.apply(output.request()); creation.whenComplete((ignored, error) -> ready.run()); return;
+                    }
+                    if (!creation.isDone()) return;
+                    FrontierV3SecurityOwners.CreationReceipt born;
+                    try { born = creation.join(); }
+                    catch (CompletionException unavailable) { throw new IllegalStateException("manufactured output unavailable", unavailable.getCause()); }
+                    creation = null;
+                    reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
+                            answer -> new PersistentProductionStation.OutputCreated(born.declaration(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+                    reply.whenComplete((ignored, error) -> ready.run()); return;
+                }
+                var item = bindings.equipment().get(output.target().subject());
+                var current = item == null ? null : item.state().orElse(null);
+                if (current == null || current.revision() == 0 || current.transfer().isPresent() || current.containerMove().pending().isPresent()
+                        || current.currentItem().filter(value -> value.custody().equals(output.request().item().custody())).isPresent()) return;
+                reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
+                        answer -> new PersistentProductionStation.OutputDeparted(output.request(), current, answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+                reply.whenComplete((ignored, error) -> ready.run()); return;
+            }
+            var recipe = bootstrap.ruleset().production().require(state.machine().operation().orElseThrow().recipeId());
+            if (recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC) {
+                if (reviewed >= 0 && level.getGameTime() < state.nextReviewTick() && stockRevision == stock.revision()) return;
+                reviewed = level.getGameTime(); stockRevision = stock.revision();
+                reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
+                        answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.empty(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+                reply.whenComplete((ignored, error) -> ready.run()); return;
+            }
             var worker = residents.get(state.worker().orElseThrow().execution().actorId());
             var authorityView = worker.authorityView().orElse(null);
             var authority = authorityView == null ? null : authorityView.state();
@@ -62,7 +97,6 @@ final class FrontierV3OwnedProductionStations {
                         && FrontierV3SemanticMovement.arrived(level, resident, state.station().workerStation());
             }
             else arrived = FrontierV3BodyVacancy.read(level, body).isPresent() && body.travel().isEmpty() && body.body().location().supportingSurface().equals(state.station().workerStation());
-            var recipe = bootstrap.ruleset().production().require(state.machine().operation().orElseThrow().recipeId());
             var definition = bootstrap.ruleset().workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE);
             int speed = ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), definition, bootstrap.ruleset().workCatalog());
             var attendance = new ProductionStationReview.Attendance(authority, body, arrived, speed);

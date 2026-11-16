@@ -4,7 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.util.Objects;
 
 /** Retained delivery and output-slot handoff; current item facts live only in its independent owner. */
-public record ProductionOutputAdmission(ManufacturedEquipmentOrigin request,boolean acknowledged) {
+public record ProductionOutputAdmission(ProducedEquipmentOrigin request,boolean acknowledged) {
     public ProductionOutputAdmission {Objects.requireNonNull(request);}
     public CanonicalOwnerId target(){return request.owner(request.authority().world().owner().world());}
     public ProductionOutputAdmission acknowledgedBy(ExactEquipmentOwnerRecord.Initialized declaration) {

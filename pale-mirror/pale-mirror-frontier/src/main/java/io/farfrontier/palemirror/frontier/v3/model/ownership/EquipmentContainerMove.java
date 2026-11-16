@@ -23,7 +23,7 @@ public final class EquipmentContainerMove {
         ContainerRecord container();ContainerSurface surface();PhysicalCustodyLease custody();CapacityAuthority capacityAuthority();
     }
     public record StationOutput(ContainerRecord container,ContainerSurface surface,PhysicalCustodyLease custody) implements Source {
-        @Override public CapacityAuthority capacityAuthority(){return CapacityAuthority.KERNEL_PROVIDER;}
+        @Override public CapacityAuthority capacityAuthority(){return CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS;}
         public StationOutput {
             container=Objects.requireNonNull(container).declaration();Objects.requireNonNull(surface);Objects.requireNonNull(custody);
             if(container.productionStation().isEmpty() || !surface.containerId().equals(container.id()) || !surface.fixed() || surface.status()!=ContainerSurfaceStatus.ACTIVE

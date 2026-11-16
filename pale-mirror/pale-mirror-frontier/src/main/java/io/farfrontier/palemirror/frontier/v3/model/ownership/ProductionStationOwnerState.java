@@ -48,5 +48,8 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
         if (pending.isPresent() || machine.operation().isPresent()) throw new IllegalArgumentException("station already has retained work");
         return new Changed(revision, machine.start(operation), Optional.of(grant), Optional.empty(), tick);
     }
-    public boolean adopted(UUID intent, StationStockUse use) { return pending.filter(value -> value.intent().equals(intent) && value.use().equals(use) && value.adopted()).isPresent(); }
+    public boolean adopted(UUID intent, StationStockUse use) {
+        return pending.filter(value -> value.intent().equals(intent) && value.use().equals(use) && value.adopted()).isPresent()
+                && (!(use instanceof StationStockUse.Manufacture) || machine.outputAdmission().filter(ProductionOutputAdmission::acknowledged).isPresent());
+    }
 }

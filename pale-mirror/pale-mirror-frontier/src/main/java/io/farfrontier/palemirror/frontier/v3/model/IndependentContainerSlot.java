@@ -6,7 +6,7 @@ import java.util.Objects;
 
 /** Provider-owned capacity delegation. It contains no current item or quantity. */
 public record IndependentContainerSlot(InventoryCustody.ContainerSlot slot,SubjectId economicOwner,CanonicalOwnerId receiver,Cause cause) {
-    public static IndependentContainerSlot manufactured(io.farfrontier.palemirror.frontier.v3.model.ownership.ManufacturedEquipmentOrigin request) {
+    public static IndependentContainerSlot manufactured(io.farfrontier.palemirror.frontier.v3.model.ownership.ProducedEquipmentOrigin request) {
         return new IndependentContainerSlot((InventoryCustody.ContainerSlot)request.item().custody(),request.item().economicOwnerId(),
                 request.owner(request.authority().world().owner().world()),new Manufacture(request.authority().producer(),request.operation().id()));
     }

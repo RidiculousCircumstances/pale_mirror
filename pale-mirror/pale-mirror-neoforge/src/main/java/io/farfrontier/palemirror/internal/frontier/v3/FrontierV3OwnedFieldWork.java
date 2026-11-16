@@ -21,7 +21,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
  * slices; native contact and immutable owner publications stay in this turn. */
 final class FrontierV3OwnedFieldWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
-    private record Tool(ExactEquipmentState state, EquipmentContainerMove.Storage storage, boolean hot, boolean cold) { }
+    private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold) { }
     private record Input(FrontierWorldState geometry, CultivationOwnerState field, SettlementEconomyState economy, List<Person> people, List<Tool> tools, long tick) { }
     private record ObservedCell(SubjectId site, ResourceFieldLayout.Cell cell) { }
     private record Result(Optional<CultivationJob> job) { }
@@ -75,9 +75,12 @@ final class FrontierV3OwnedFieldWork {
             if (!cycle.hasAvailableWork()) { traceGate = "NO_FIELD_WORK"; field++; tool = 0; knowledge = null; return Optional.empty(); }
             if (!(worker.hot() ? source.hot() : source.cold()) || item.retired() || item.nativePending() || item.reservation().isPresent()
                     || !(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(source.storage().container().id())
-                    || !ResourceStorageSelection.permitsWithdrawal(source.storage().container(), home, Set.of(ResourceStorageRole.WAREHOUSE))
                     || !FieldEquipment.requirements(kind).serviceable(rules.tools(), item.item())) { traceGate = "TOOL_NOT_ELIGIBLE"; tool++; knowledge = null; return Optional.empty(); }
-            var endpoint = source.storage().container().storage().orElseThrow().endpoint();
+            var declared = EquipmentSourceAccess.pickup(source.storage(), item.item(), input.geometry().bootstrap());
+            if (declared.isEmpty()) { tool++; knowledge = null; return Optional.empty(); }
+            var endpoint = declared.orElseThrow();
+            var returnEndpoint = source.returning().container().storage().orElseThrow().endpoint();
+            var returnSlot = slot.containerId().equals(returnEndpoint.containerId()) ? slot : new InventoryCustody.ContainerSlot(returnEndpoint.containerId(), 0);
             if (knowledge == null) {
                 var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home, worker.body().body().location().supportingSurface()));
                 passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint));
@@ -98,7 +101,7 @@ final class FrontierV3OwnedFieldWork {
             var grant = new ResidentAuthorityState.Grant(acquire, acquire.successor());
             var claim = OwnedFieldEquipmentVisit.reserve(item, grant, endpoint, item.acceptedSequences().getOrDefault(controller, 0L) + 1);
             return Optional.of(new Result(Optional.of(new CultivationJob(acquire, id, CultivationJob.Phase.ADMITTING, claim,
-                    new CultivationJob.ToolReturn(endpoint, slot), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                    new CultivationJob.ToolReturn(returnEndpoint, returnSlot), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                     worker.body().body().location().supportingSurface(), Optional.empty(), input.tick()))));
         }
     }
@@ -179,8 +182,9 @@ final class FrontierV3OwnedFieldWork {
             var tools = new ArrayList<Tool>();
             for (var item : bindings.homeEquipment(owner.owner.subject())) item.state().ifPresent(value -> {
                 if (!(value.lastItem().custody() instanceof InventoryCustody.ContainerSlot slot)) return;
-                var storage = bindings.equipmentStorages().get(slot.containerId());
-                if (storage != null) tools.add(new Tool(value, storage, resources.state().orElseThrow().sources().hot(slot.containerId()),
+                var storage = bindings.equipmentSources().get(slot.containerId());
+                var returning = EquipmentSourceAccess.returning(bindings.equipmentSources().values(), value.lastItem());
+                if (storage != null && returning.isPresent()) tools.add(new Tool(value, storage, returning.orElseThrow(), resources.state().orElseThrow().sources().hot(slot.containerId()),
                         Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId())).filter(ResourceStockSource::permitsCold).isPresent()));
             });
             home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), level.getGameTime()));
@@ -219,7 +223,7 @@ final class FrontierV3OwnedFieldWork {
         var action = Optional.<ExactEquipmentChange>empty(); var item = tool.state().orElseThrow();
         if (job != null && OwnedFieldEquipmentVisit.requiresTransfer(job, item) && arrival.isPresent() && hot.isPresent()) {
             boolean taking = job.phase() == CultivationJob.Phase.TAKE_TOOL;
-            var endpoint = taking ? job.toolClaim().source() : job.toolReturn().endpoint(); var storage = bindings.equipmentStorages().get(endpoint.containerId());
+            var endpoint = taking ? job.toolClaim().source() : job.toolReturn().endpoint(); var storage = bindings.equipmentSources().get(endpoint.containerId());
             var slot = taking && item.item().custody() instanceof InventoryCustody.ContainerSlot value ? Optional.of(value) : Optional.<InventoryCustody.ContainerSlot>empty();
             if (!taking && storage != null) {
                 var position = storage.surface().position(); var physical = FrontierV3FixedContainerProviders.inspect(level, new BlockPos(position.x(), position.y(), position.z()), storage.container()).orElse(null);

@@ -801,7 +801,7 @@ final class FrontierV3SecurityOwners {
             var actor=itemAddresses.get(recovered.address().persistenceId());
             if(actor==null)throw new IllegalArgumentException("unsolicited equipment recovery");
             var seed=recovered.declaration().source();var owner=recovered.current().state().owner();
-            if(seed instanceof ManufacturedEquipmentOrigin manufactured)manufactured.physicalCustody().ifPresent(lease->
+            if(seed instanceof ProducedEquipmentOrigin manufactured)manufactured.physicalCustody().ifPresent(lease->
                     bindings.provider(new EquipmentContainerMove.StationOutput(manufactured.container(),manufactured.surface(),lease)));
             if(!homeIds.contains(seed.item().economicOwnerId()))
                 throw new IllegalArgumentException("equipment definition has no declared economic settlement");
@@ -817,9 +817,11 @@ final class FrontierV3SecurityOwners {
         }
         private void admitManufactured(AdmitManufactured message) {
             var declared=message.declaration();
-            if(!opened || !declared.world().equals(registration) || !(declared.source() instanceof ManufacturedEquipmentOrigin manufactured)
+            if(!opened || !declared.world().equals(registration) || !(declared.source() instanceof ProducedEquipmentOrigin manufactured)
                     || !declared.initial().equals(manufactured.initial(bootstrap.worldId())) || !homeIds.contains(manufactured.item().economicOwnerId()))
                 throw new IllegalArgumentException("manufactured resource admission lacks its registered origin and complete initial permission");
+            if (!manufactured.item().condition().equals(bootstrap.ruleset().tools().require(manufactured.item().itemKind()).pristine()))
+                throw new IllegalArgumentException("manufactured resource has another registered tool lifetime");
             var owner=declared.initial().owner();var address=PersistentExactEquipment.address(registration,owner);var known=itemDefinitions.get(owner.subject());
             if(known!=null) {
                 if(!known.equals(declared))throw new IllegalArgumentException("manufactured resource identity already has another creation");
@@ -862,8 +864,9 @@ final class FrontierV3SecurityOwners {
             resources.put(seed.settlement(),new ResourceHandle(seed,owner,actor));getContext().watchWith(actor,new Stopped(owner));
             homeItems.getOrDefault(seed.settlement(), Map.of()).values().forEach(item -> item.actor.tell(new PersistentExactEquipment.BindColdSource(owner, actor)));
             for (var source : seed.sources()) if (source.container().productionStation().isPresent()) {
+                bindings.provider(new EquipmentContainerMove.StationOutput(source.container(), source.surface(), source.custody()));
                 var initial = ProductionStationOwnerState.fresh(registration, seed.settlement(), source.container().productionStation().orElseThrow());
-                var machine = getContext().spawn(PersistentProductionStation.create(incarnation, initial, source, bootstrap.ruleset().production(), bootstrap.ruleset().workCatalog(), actor, stationPublications),
+                var machine = getContext().spawn(PersistentProductionStation.create(incarnation, initial, source, bootstrap.ruleset().production(), bootstrap.ruleset().workCatalog(), bootstrap.ruleset().tools(), actor, stationPublications),
                         "station-" + key(initial.owner().subject()));
                 var handle = new StationHandle(initial.owner(), resources.get(seed.settlement()), machine);
                 stations.put(initial.owner().subject(), handle); homeStations.computeIfAbsent(seed.settlement(), ignored -> new ArrayList<>()).add(handle);

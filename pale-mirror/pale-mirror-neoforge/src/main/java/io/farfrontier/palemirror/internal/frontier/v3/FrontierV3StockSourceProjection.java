@@ -87,6 +87,23 @@ final class FrontierV3StockSourceProjection {
             if (entries.putIfAbsent(slot.slot(), new ContainerExactImage.Entry(state.owner(), state.item())) != null)
                 throw new IllegalArgumentException("exact owners share a source slot");
         }
+        // An adopted manufacture owns its immutable birth until directory recovery.
+        // It must survive a source load in that interval. Once the item is known,
+        // only that owner's current custody participates, including retirement.
+        var stock = owners.resources().get(source.subject());
+        if (stock != null) stock.state().ifPresent(state -> {
+            var uses = new ArrayList<StationStockUse>();
+            state.stationUses().values().forEach(value -> uses.add(value.use()));
+            state.nativeEffects().closed().values().stream().filter(value -> value instanceof ResourceStockNativeChange.Closed closed
+                    && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED).map(value -> value.request().effect())
+                    .filter(StationStockNative.class::isInstance).map(StationStockNative.class::cast).forEach(value -> uses.add(value.use()));
+            for (var use : uses) if (use instanceof StationStockUse.Manufacture manufacture && manufacture.station().containerId().equals(container)
+                    && Optional.ofNullable(owners.equipment().get(manufacture.output().id())).flatMap(FrontierV3SecurityOwners.EquipmentHandle::state).isEmpty()) {
+                var entry = new ContainerExactImage.Entry(new CanonicalOwnerId(source.world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, manufacture.output().id()), manufacture.output());
+                var prior = entries.putIfAbsent(manufacture.station().outputSlot(), entry);
+                if (prior != null && !prior.equals(entry)) throw new IllegalArgumentException("unacknowledged equipment births share a source slot");
+            }
+        });
         return new ContainerExactImage(source, container, entries);
     }
     static boolean matchesExact(Container inventory, ContainerExactImage image) {

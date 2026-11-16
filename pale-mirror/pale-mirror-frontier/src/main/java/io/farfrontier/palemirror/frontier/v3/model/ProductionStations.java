@@ -42,7 +42,7 @@ public record ProductionStations(Map<SubjectId, Machine> machines) {
                     || !(outputAuthority instanceof ProductionOutputAuthority.KernelInventory))throw new IllegalArgumentException("output authority is an immutable fresh installation assignment");
             return new Machine(stationId,combustion,operation,revision,pendingFuel,pendingRecipe,declared,Optional.empty());
         }
-        public Machine retainOutput(io.farfrontier.palemirror.frontier.v3.model.ownership.ManufacturedEquipmentOrigin creation) {
+        public Machine retainOutput(io.farfrontier.palemirror.frontier.v3.model.ownership.ProducedEquipmentOrigin creation) {
             if(outputAdmission.isPresent() || !creation.authority().equals(outputAuthority)
                     || !operation.equals(Optional.of(creation.operation())) || !creation.operation().transformed())
                 throw new IllegalArgumentException("station output creation has no exact completed unassigned operation");
@@ -52,7 +52,7 @@ public record ProductionStations(Map<SubjectId, Machine> machines) {
             var current=outputAdmission.orElseThrow();var next=current.acknowledgedBy(declaration);
             return next==current?this:new Machine(stationId,combustion,operation,Math.incrementExact(revision),pendingFuel,pendingRecipe,outputAuthority,Optional.of(next));
         }
-        public Machine outputDeparted(io.farfrontier.palemirror.frontier.v3.model.ownership.ManufacturedEquipmentOrigin creation) {
+        public Machine outputDeparted(io.farfrontier.palemirror.frontier.v3.model.ownership.ProducedEquipmentOrigin creation) {
             var current=outputAdmission.orElseThrow();
             if(!current.acknowledged() || !current.request().equals(creation))throw new IllegalArgumentException("station cannot release another or unacknowledged output");
             return new Machine(stationId,combustion,operation,Math.incrementExact(revision),pendingFuel,pendingRecipe,outputAuthority,Optional.empty());

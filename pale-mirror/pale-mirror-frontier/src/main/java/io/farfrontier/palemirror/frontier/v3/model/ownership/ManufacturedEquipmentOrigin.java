@@ -8,7 +8,7 @@ import java.util.*;
 /** The producer retains this exact committed creation request until its new owner acknowledges it. */
 public record ManufacturedEquipmentOrigin(ProductionOutputAuthority.Independent authority,ProductionOperation operation,
         ProductionStationRecipeChanged completion,ContainerRecord container,ContainerSurface surface,
-        Optional<PhysicalCustodyLease> physicalCustody) implements ExactEquipmentOrigin {
+        Optional<PhysicalCustodyLease> physicalCustody) implements ProducedEquipmentOrigin {
     public ManufacturedEquipmentOrigin {
         Objects.requireNonNull(authority);Objects.requireNonNull(operation);Objects.requireNonNull(completion);
         Objects.requireNonNull(container);Objects.requireNonNull(surface);Objects.requireNonNull(physicalCustody);

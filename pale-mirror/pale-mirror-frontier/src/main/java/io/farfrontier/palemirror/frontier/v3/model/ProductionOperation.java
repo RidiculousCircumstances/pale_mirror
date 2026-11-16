@@ -113,4 +113,11 @@ public record ProductionOperation(Id id, SubjectId stationId, SubjectId orderId,
         return new ProductionOperation(id, stationId, orderId, recipeId, inputCustody, outputId, inputQuantity,
                 outputQuantity, progress, true, initiator, Optional.empty());
     }
+    /** Stable submitted plan; paid work and transformation are station-owned progress. */
+    public boolean samePlan(ProductionOperation other) {
+        return id.equals(other.id()) && stationId.equals(other.stationId()) && orderId.equals(other.orderId()) && recipeId.equals(other.recipeId())
+                && inputCustody.equals(other.inputCustody()) && outputId.equals(other.outputId()) && inputQuantity == other.inputQuantity()
+                && outputQuantity == other.outputQuantity() && initiator.equals(other.initiator());
+    }
+
 }

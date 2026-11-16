@@ -17,23 +17,25 @@ public final class ProductionStationReview {
         }
     }
     public static Optional<ProductionStationOwnerState.Changed> review(ProductionStationOwnerState state, ResourceStockState stock,
-            Optional<Attendance> attendance, ResourceStockGenesis.Source installed, ProductionCatalog recipes, WorkCatalog work, long tick) {
+            Optional<Attendance> attendance, ResourceStockGenesis.Source installed, ProductionCatalog recipes, WorkCatalog work, io.farfrontier.palemirror.frontier.v3.model.tooling.ToolCatalog tools, long tick) {
         if (tick < 0 || !stock.owner().world().equals(state.owner().world()) || !stock.owner().subject().equals(state.home())) throw new IllegalArgumentException("foreign station input");
         if (!installed.container().ownerId().equals(state.home()) || !installed.container().productionStation().equals(Optional.of(state.station())))
             throw new IllegalArgumentException("station review has another registered installation");
-        if (state.pending().isPresent()) return pending(state, stock, recipes, tick);
+        if (state.pending().isPresent()) return pending(state, stock, installed, recipes, tick);
         var machine = state.machine(); var operation = machine.operation().orElse(null);
         if (operation == null) return Optional.empty();
-        if (!operation.transformed() && attendance.filter(value -> value.authority().owner().subject().equals(state.worker().orElseThrow().execution().actorId())
+        var recipe = recipes.require(operation.recipeId());
+        boolean automatic = recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC;
+        if (!automatic && !operation.transformed() && attendance.filter(value -> value.authority().owner().subject().equals(state.worker().orElseThrow().execution().actorId())
                 && value.authority().owner().world().equals(state.owner().world()) && !value.authority().alive()).isPresent())
             return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine.cancel(operation.id()), Optional.empty(), Optional.empty(), Long.MAX_VALUE));
         if (operation.transformed()) {
+            if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) return Optional.empty();
             var output = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT));
             if (stock.resources().accounts().containsKey(output)) return Optional.empty();
             return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine.release(operation.id()), Optional.empty(), Optional.empty(), Long.MAX_VALUE));
         }
-        var recipe = recipes.require(operation.recipeId());
-        var present = attendance.filter(value -> value.permits(state)).map(value -> new ProductionStationClock.Attendance(value.speedPermille(), Math.addExact(tick, 20)));
+        var present = automatic ? Optional.<ProductionStationClock.Attendance>empty() : attendance.filter(value -> value.permits(state)).map(value -> new ProductionStationClock.Attendance(value.speedPermille(), Math.addExact(tick, 20)));
         long poweredUntil = recipe.requiresCombustion() ? machine.combustion().filter(value -> value.burningAt(tick)).map(FuelCombustion::endsAtTick).orElse(tick) : Long.MAX_VALUE;
         var progress = ProductionStationClock.next(recipes, work, operation, tick, present, poweredUntil);
         var nextOperation = operation.withAttendance(progress, present); if (!operation.equals(nextOperation)) machine = machine.replace(operation, nextOperation);
@@ -43,13 +45,19 @@ public final class ProductionStationReview {
             var input = (ProductionOperation.FungibleInput) nextOperation.inputCustody();
             var expected = stock.resources().accounts().get(input.accountId());
             if (expected == null) throw new IllegalArgumentException("completed machine lost its exact input account");
-            var output = new ResourceLot(nextOperation.outputId(), state.home(), recipe.product().itemKind(), nextOperation.outputQuantity(),
-                    "recipe:" + recipe.id().value(), input.lots().keySet().stream().sorted().toList());
-            var use = new StationStockUse.Recipe(state.owner(), state.station(), expected, nextOperation, output);
+            StationStockUse use = switch (recipe.outcome()) {
+                case ProductionRecipeOutcome.Fungible ignored -> new StationStockUse.Recipe(state.owner(), state.station(), expected, nextOperation,
+                        new ResourceLot(nextOperation.outputId(), state.home(), recipe.product().itemKind(), nextOperation.outputQuantity(),
+                            "recipe:" + recipe.id().value(), input.lots().keySet().stream().sorted().toList()));
+                case ProductionRecipeOutcome.Individual ignored -> new StationStockUse.Manufacture(state.owner(), state.station(), expected, nextOperation,
+                        ProductionIndividualResult.resolve(recipe, tools, nextOperation.outputId(), state.home(),
+                            new InventoryCustody.ContainerSlot(state.station().containerId(), state.station().outputSlot()), Optional.empty()));
+                case ProductionRecipeOutcome.Repair ignored -> throw new IllegalArgumentException("repair requires its retained exact target");
+            };
             use.validate(recipes, work, stock.resources());
             return Optional.of(effect(state, stock, source, installed, machine, use, tick));
         }
-        if (usable && recipe.requiresCombustion() && machine.burnRemaining(tick) == 0 && present.isPresent()) {
+        if (usable && recipe.requiresCombustion() && machine.burnRemaining(tick) == 0 && (automatic || present.isPresent())) {
             var account = stock.resources().accounts().get(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.FUEL)));
             if (account != null && account.claimQuantities().isEmpty()) {
                 var fuel = recipes.fuels().stream().sorted(Comparator.comparing(ProductionCatalog.Fuel::itemKind)).filter(value -> account.lotQuantities().keySet().stream()
@@ -84,7 +92,7 @@ public final class ProductionStationReview {
                 Optional.of(new ProductionStationOwnerState.Effect(UUID.nameUUIDFromBytes((state.owner().world().value() + "|" + state.owner().kind().wireTag() + "|"
                         + state.owner().subject().value() + "|" + Math.incrementExact(state.revision())).getBytes(java.nio.charset.StandardCharsets.UTF_8)), use, cold, hot, false)), tick);
     }
-    private static Optional<ProductionStationOwnerState.Changed> pending(ProductionStationOwnerState state, ResourceStockState stock, ProductionCatalog recipes, long tick) {
+    private static Optional<ProductionStationOwnerState.Changed> pending(ProductionStationOwnerState state, ResourceStockState stock, ResourceStockGenesis.Source installed, ProductionCatalog recipes, long tick) {
         var effect = state.pending().orElseThrow();
         if (effect.hot().isPresent() && effect.adopted()) {
             if (stock.nativeEffects().intention(effect.intent()).isPresent()) return Optional.empty();
@@ -104,6 +112,12 @@ public final class ProductionStationReview {
         if (applied) machine = switch (effect.use()) {
             case StationStockUse.Fuel fuel -> machine.ignited(recipes.requireFuel(fuel.burn().itemKind()), tick);
             case StationStockUse.Recipe ignored -> machine.completeRecipe(machine.operation().orElseThrow());
+            case StationStockUse.Manufacture manufacture -> {
+                var completed = machine.completeRecipe(machine.operation().orElseThrow());
+                yield completed.retainOutput(new StationEquipmentOrigin((ProductionOutputAuthority.Independent) machine.outputAuthority(),
+                        completed.operation().orElseThrow(), manufacture, installed.container(), installed.surface(),
+                        effect.hot().map(value -> value.authority().authority())));
+            }
         };
         else if (effect.use() instanceof StationStockUse.Fuel) machine = new ProductionStations.Machine(machine.stationId(), machine.combustion(), machine.operation(),
                 Math.incrementExact(machine.revision()), Optional.empty(), Optional.empty(), machine.outputAuthority(), machine.outputAdmission());

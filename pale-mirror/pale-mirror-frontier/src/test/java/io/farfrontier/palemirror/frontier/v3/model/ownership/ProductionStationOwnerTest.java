@@ -47,10 +47,110 @@ class ProductionStationOwnerTest {
         return new Fixture(station, installed, stock, new ProductionStationReview.Attendance(authority, body, true, 1000));
     }
     private static ProductionStationOwnerState review(Fixture f, ProductionStationOwnerState state, ResourceStockState stock, long tick, boolean present) {
-        var change = ProductionStationReview.review(state, stock, present ? Optional.of(f.attendance()) : Optional.empty(), f.installed(), RULES.production(), RULES.workCatalog(), tick);
+        var change = ProductionStationReview.review(state, stock, present ? Optional.of(f.attendance()) : Optional.empty(), f.installed(), RULES.production(), RULES.workCatalog(), RULES.tools(), tick);
         if (change.isEmpty()) return state;
         var decoded = ProductionStationOwnerCodec.event(ProductionStationOwnerCodec.event(change.orElseThrow()));
         return ProductionStationOwnerCodec.snapshot(ProductionStationOwnerCodec.snapshot(decoded.apply(state)));
+    }
+    private static Fixture productFixture(String product, ProductionEquipment.Id equipment) {
+        var base = fixture(); var recipe = RULES.production().recipes().stream().filter(value -> value.product().itemKind().equals(product)
+                && !(value.outcome() instanceof ProductionRecipeOutcome.Repair)).findFirst().orElseThrow();
+        var old = base.station().station();
+        var spec = new ProductionStationSpec(old.id(), old.facilityId(), old.containerId(), equipment, recipe.capability(), old.workplaceId(),
+                old.workerStation(), old.socketSurface(), old.facing(), List.of(0, 1), 2, OptionalInt.of(3), OptionalInt.empty());
+        var declaration = ((ProductionOutputAuthority.Independent) base.station().machine().outputAuthority()).world();
+        var station = ProductionStationOwnerState.fresh(declaration, HOME, spec);
+        var lots = new TreeMap<SubjectId, ResourceLot>(); var inputLots = new TreeMap<SubjectId, Integer>(); var consume = new TreeMap<SubjectId, Integer>();
+        ProductionRecipeInputs.select(recipe, kind -> 0L).forEach((kind, quantity) -> {
+            var id = new SubjectId("lot:input-" + inputLots.size());
+            lots.put(id, new ResourceLot(id, HOME, kind, quantity * 2, "finite-test-stock", List.of())); inputLots.put(id, quantity * 2); consume.put(id, quantity);
+        });
+        lots.put(COAL, new ResourceLot(COAL, HOME, "minecraft:coal", 2, "finite-test-fuel", List.of()));
+        var input = new CustodyAccount(ContainerResourceAccounts.id(spec.custody(ActorContainerItemOrder.StationPort.INPUT)), spec.custody(ActorContainerItemOrder.StationPort.INPUT), inputLots, Map.of());
+        var fuel = new CustodyAccount(ContainerResourceAccounts.id(spec.custody(ActorContainerItemOrder.StationPort.FUEL)), spec.custody(ActorContainerItemOrder.StationPort.FUEL), Map.of(COAL, 2), Map.of());
+        var stock = ResourceStockState.fresh(base.stock().owner(), new FungibleResourceLedger(lots, Map.of(), Map.of(input.id(), input, fuel.id(), fuel), Map.of()),
+                base.stock().controllers(), base.stock().sources());
+        var grant = base.station().worker().orElseThrow();
+        var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("production:product")), spec.id(), grant.execution().activityOwnerId(), recipe.id(),
+                new ProductionOperation.FungibleInput(input.id(), consume, Map.of()), new SubjectId("item:product"), recipe.inputUnitsPerBatch(), recipe.product().quantity(),
+                Optional.empty(), false, new ProductionOperation.SettlementInitiator(HOME), Optional.empty());
+        station = station.started(operation, grant, 0).apply(station);
+        var source = new ResourceStockGenesis.Source(new ContainerRecord(spec.containerId(), HOME, spec.inventorySize(), ContainerPurpose.PRODUCTION_STATION, Optional.of(spec)),
+                base.installed().surface(), base.installed().custody());
+        return new Fixture(station, source, stock, base.attendance());
+    }
+    @Test void individualManufactureRetainsOneBirthAcrossRecoveryWithoutInventingAFungibleToolOrSpendingMaterialsTwice() {
+        var f = productFixture("minecraft:iron_hoe", ProductionEquipment.FORGE); var state = f.station(); var stock = f.stock();
+        for (long tick = 0; tick < 10000; tick += 20) {
+            state = review(f, state, stock, tick, true);
+            var effect = state.pending().orElse(null);
+            if (effect == null) continue;
+            var use = effect.cold().orElseThrow(); use.use().validate(RULES.production(), RULES.workCatalog(), stock.resources());
+            stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(ResourceStockCodec.event(ResourceStockCodec.event(use)))));
+            assertSame(stock, stock.apply(use), "delivery retry cannot debit twice");
+            if (use.use() instanceof StationStockUse.Manufacture) { state = review(f, state, stock, tick + 1, false); break; }
+        }
+        var birth = state.machine().outputAdmission().orElseThrow(); assertFalse(birth.acknowledged());
+        assertInstanceOf(StationEquipmentOrigin.class, birth.request());
+        assertEquals(0, stock.resources().totalQuantity(HOME, "minecraft:iron_hoe"));
+        assertEquals(2, stock.resources().totalQuantity(HOME, "minecraft:iron_ingot"));
+        assertEquals(2, stock.resources().totalQuantity(HOME, "minecraft:stick"));
+        assertEquals(RULES.tools().require("minecraft:iron_hoe").pristine(), birth.request().item().condition());
+        var created = new ExactEquipmentOwnerRecord.Initialized(birth.request().authority().world(), birth.request(), birth.request().initial(WORLD));
+        var restored = (ExactEquipmentOwnerRecord.Initialized) ExactEquipmentOwnerCodec.event(ExactEquipmentOwnerCodec.event(created));
+        assertEquals(created, restored); assertTrue(restored.initial().permittedUses().containsKey(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.FORESTRY, HOME)));
+        var unacknowledged = state.machine();
+        assertThrows(IllegalArgumentException.class, () -> unacknowledged.outputDeparted(birth.request()));
+        var job = new HouseholdProductionJob(f.station().worker().orElseThrow().request(), f.station().station(), f.station().machine().operation().orElseThrow(), List.of(),
+                new HouseholdProductionJob.EquipmentBirth(birth.target()), SettlementActivityState.Stage.ACTIVE, 0, HouseholdProductionJob.Phase.WORK,
+                f.attendance().body().body().location().supportingSurface(), Optional.empty(), 10000, 1, Optional.empty());
+        assertTrue(job.transports().isEmpty(), "an exact tool cannot enter a fungible delivery");
+        var person = new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), Optional.empty(), 0, Optional.of(job));
+        var household = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(new SettlementActivityState(HOUSE, 0, Map.of(ACTOR, person), Optional.empty())));
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR))));
+        var machineState = state; var materialsState = stock;
+        java.util.function.Function<Optional<StationEquipmentOrigin>, SettlementProductionReview.Input> observation = proof -> new SettlementProductionReview.Input(person,
+                f.attendance().authority(), f.attendance().body(), materialsState, economy, Optional.of(machineState), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), false, 10000, Optional.empty(), proof);
+        assertTrue(SettlementProductionReview.review(household, observation.apply(Optional.empty())).isEmpty(), "completed station work alone does not acknowledge its child");
+        var released = SettlementProductionReview.review(household, observation.apply(Optional.of((StationEquipmentOrigin) restored.source()))).orElseThrow().apply(household);
+        assertEquals(SettlementActivityState.Stage.CLEARING, released.people().get(ACTOR).production().orElseThrow().stage());
+        var acknowledged = state.machine().acknowledgeOutput(restored);
+        assertSame(acknowledged, acknowledged.acknowledgeOutput(restored));
+        assertSame(state, review(f, state, stock, 10001, false), "an uncollected exact output cannot be cleared as an empty fungible port");
+    }
+    @Test void exactStationPickupUsesOnlyItsDeclaredOutputAndReturnsToOrdinaryStorage() {
+        var f = productFixture("minecraft:iron_hoe", ProductionEquipment.FORGE); var spec = f.station().station();
+        var item = ProductionIndividualResult.resolve(RULES.production().require(f.station().machine().operation().orElseThrow().recipeId()), RULES.tools(),
+                new SubjectId("item:source-tool"), HOME, new InventoryCustody.ContainerSlot(spec.containerId(), spec.outputSlot()), Optional.empty());
+        var endpoint = new ShipmentEndpoint.ProductionPort(HOME, spec, ActorContainerItemOrder.StationPort.OUTPUT, spec.workerStation());
+        assertTrue(EquipmentSourceAccess.permits(f.installed().container(), item, endpoint, spec.outputSlot(), true));
+        assertFalse(EquipmentSourceAccess.permits(f.installed().container(), item, endpoint, spec.outputSlot(), false));
+        assertFalse(EquipmentSourceAccess.permits(f.installed().container(), item, endpoint, spec.inputSlots().getFirst(), true));
+        assertFalse(EquipmentSourceAccess.permits(f.installed().container(), item, new ShipmentEndpoint.ProductionPort(new SubjectId("settlement:other"), spec,
+                ActorContainerItemOrder.StationPort.OUTPUT, spec.workerStation()), spec.outputSlot(), true));
+        var source = new EquipmentContainerMove.StationOutput(f.installed().container(), f.installed().surface(), f.installed().custody());
+        assertTrue(EquipmentSourceAccess.returning(List.of(source), item).isEmpty(), "a workshop output is never a warehouse return");
+    }
+    @Test void automaticSmeltingWaitsForFiniteFuelAndThenAdvancesWithoutAttendance() {
+        var f = productFixture("minecraft:iron_ingot", ProductionEquipment.SMELTER);
+        var fuel = ContainerResourceAccounts.id(f.station().station().custody(ActorContainerItemOrder.StationPort.FUEL));
+        var noFuel = ResourceStockState.fresh(f.stock().owner(), f.stock().resources().destroy(fuel, Map.of(COAL, 2), Map.of()), f.stock().controllers(), f.stock().sources());
+        var state = review(f, f.station(), noFuel, 0, false);
+        state = review(f, state, noFuel, 200, false); assertEquals(0, state.machine().operation().orElseThrow().progress().orElseThrow().completedMilliWork());
+        assertTrue(state.pending().isEmpty()); var stock = f.stock();
+        for (long tick = 201; tick < 5000 && !state.machine().operation().orElseThrow().transformed(); tick += 20) {
+            state = review(f, state, stock, tick, false);
+            if (state.pending().isPresent()) {
+                var use = state.pending().orElseThrow().cold().orElseThrow(); stock = stock.apply(use);
+                state = review(f, state, stock, tick + 1, false);
+            }
+        }
+        assertTrue(state.machine().operation().orElseThrow().transformed());
+        assertEquals(1, stock.resources().totalQuantity(HOME, "minecraft:iron_ingot"));
+        assertEquals(1, stock.resources().totalQuantity(HOME, "minecraft:raw_iron"));
+        assertEquals(1, stock.resources().totalQuantity(HOME, "minecraft:coal"));
     }
     @Test void interruptedBakingSpendsRealFuelCreditsOnlyAttendedWorkAndCreatesOutputOnceAcrossRecovery() {
         var f = fixture(); var state = review(f, f.station(), f.stock(), 0, true);

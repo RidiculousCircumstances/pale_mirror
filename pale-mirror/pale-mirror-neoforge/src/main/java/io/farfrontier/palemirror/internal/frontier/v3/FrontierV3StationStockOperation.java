@@ -25,7 +25,9 @@ final class FrontierV3StationStockOperation {
         if (storage == null) return Optional.empty();
         var before = image(request.before()); var after = image(request.after());
         var slots = new TreeSet<>(source.container().compartmentLayout().slots(request.authority().custody().section()));
-        if (request.use() instanceof StationStockUse.Recipe) slots.add(request.use().station().outputSlot());
+        if (request.use() instanceof StationStockUse.Manufacture manufacture) after.put(request.use().station().outputSlot(),
+                FrontierV3OwnedExactAddress.materializedStack(new CanonicalOwnerId(request.use().producer().world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, manufacture.output().id()), manufacture.output()));
+        if (!(request.use() instanceof StationStockUse.Fuel)) slots.add(request.use().station().outputSlot());
         for (var row : after.entrySet()) if (row.getValue().getCount() > Math.min(storage.inventory().getMaxStackSize(), row.getValue().getMaxStackSize()))
             throw new IllegalArgumentException("station product exceeds its real native stack capacity");
         var writes = FrontierV3PersistentHosts.exactMenuMove(level);

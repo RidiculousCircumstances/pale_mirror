@@ -13,9 +13,11 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** One installed machine. Its retained stock request sleeps in Pekko while
  * native work or persistence completes; no worker thread waits for a peer. */
 public final class PersistentProductionStation extends EventSourcedBehavior<PersistentProductionStation.Command, ProductionStationOwnerState.Changed, ProductionStationOwnerState> {
-    public sealed interface Command permits OwnerStop, Start, Review, Read, StockChanged, Delivered { }
+    public sealed interface Command permits OwnerStop, Start, Review, Read, StockChanged, Delivered, OutputCreated, OutputDeparted { }
     public record Start(ProductionOperation operation, ResidentAuthorityState.Grant worker, long tick, ActorRef<Receipt> reply) implements Command { }
     public record Review(long tick, Optional<ProductionStationReview.Attendance> attendance, ActorRef<Receipt> reply) implements Command { }
+    public record OutputCreated(ExactEquipmentOwnerRecord.Initialized declaration, ActorRef<Receipt> reply) implements Command { }
+    public record OutputDeparted(ProducedEquipmentOrigin request, ExactEquipmentState item, ActorRef<Receipt> reply) implements Command { }
     public record Read(ActorRef<Receipt> reply) implements Command { }
     public record StockChanged(ResourceStockState state) implements Command { }
     private record Delivered(UUID lifetime, ProductionStationOwnerState.Effect effect, PersistentResourceStock.Receipt receipt, Throwable failure) implements Command { }
@@ -27,19 +29,20 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
     private final ResourceStockGenesis.Source installed;
     private final ProductionCatalog recipes;
     private final WorkCatalog work;
+    private final io.farfrontier.palemirror.frontier.v3.model.tooling.ToolCatalog tools;
     private final ActorRef<PersistentResourceStock.Command> stock;
     private final ActorRef<Projection> publications;
     private ResourceStockState resources;
     private ProductionStationOwnerState.Effect delivering, delivered;
     public static Behavior<Command> create(UUID incarnation, ProductionStationOwnerState initial, ResourceStockGenesis.Source installed,
-            ProductionCatalog recipes, WorkCatalog work, ActorRef<PersistentResourceStock.Command> stock, ActorRef<Projection> publications) {
+            ProductionCatalog recipes, WorkCatalog work, io.farfrontier.palemirror.frontier.v3.model.tooling.ToolCatalog tools, ActorRef<PersistentResourceStock.Command> stock, ActorRef<Projection> publications) {
         if (initial.revision() != 0 || !installed.container().productionStation().equals(Optional.of(initial.station()))) throw new IllegalArgumentException("station genesis differs from registered installation");
-        return Behaviors.setup(context -> new PersistentProductionStation(context, incarnation, initial, installed, recipes, work, stock, publications));
+        return Behaviors.setup(context -> new PersistentProductionStation(context, incarnation, initial, installed, recipes, work, tools, stock, publications));
     }
     private PersistentProductionStation(ActorContext<Command> context, UUID incarnation, ProductionStationOwnerState initial, ResourceStockGenesis.Source installed,
-            ProductionCatalog recipes, WorkCatalog work, ActorRef<PersistentResourceStock.Command> stock, ActorRef<Projection> publications) {
+            ProductionCatalog recipes, WorkCatalog work, io.farfrontier.palemirror.frontier.v3.model.tooling.ToolCatalog tools, ActorRef<PersistentResourceStock.Command> stock, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.STATION), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
-        this.context = context; this.initial = initial; this.installed = installed; this.recipes = recipes; this.work = work; this.stock = stock; this.publications = publications;
+        this.context = context; this.initial = initial; this.installed = installed; this.recipes = recipes; this.work = work; this.tools = tools; this.stock = stock; this.publications = publications;
     }
     @Override public ProductionStationOwnerState emptyState() { return initial; }
     @Override public CommandHandler<Command, ProductionStationOwnerState.Changed, ProductionStationOwnerState> commandHandler() {
@@ -48,7 +51,7 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), new Receipt(true, state)))
                 .onCommand(Start.class, (state, command) -> {
                     var prior = state.machine().operation().orElse(null);
-                    if (prior != null && samePlan(prior, command.operation())) {
+                    if (prior != null && prior.samePlan(command.operation())) {
                         if (state.worker().equals(Optional.of(command.worker()))) return Effect().reply(command.reply(), new Receipt(true, state));
                         var next = prior.transformed() || prior.progress().isEmpty() ? prior : prior.withAttendance(prior.progress().orElseThrow().pause(Math.max(command.tick(), prior.progress().orElseThrow().evaluatedAtTick())), Optional.empty());
                         var machine = prior.equals(next) ? state.machine() : state.machine().suspendAttendance(prior, next.progress().orElseThrow());
@@ -60,7 +63,7 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                     ProductionStationOwnerState.Changed change;
                     try {
                         var operation = command.operation(); var recipe = recipes.require(operation.recipeId()); recipes.requireEquipment(state.station().equipmentType()).require(recipe);
-                        if (recipe.processingMode() != ProductionRecipe.ProcessingMode.ATTENDED || !(recipe.outcome() instanceof ProductionRecipeOutcome.Fungible)
+                        if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair
                                 || !(operation.inputCustody() instanceof ProductionOperation.FungibleInput input) || !input.claims().isEmpty() || operation.progress().isPresent() || operation.transformed()
                                 || !(operation.initiator() instanceof ProductionOperation.SettlementInitiator home) || !home.settlementId().equals(state.home()))
                             throw new IllegalArgumentException("station start lacks its declared attended material operation");
@@ -80,9 +83,29 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                     } catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
                 })
+                .onCommand(OutputCreated.class, (state, command) -> {
+                    var retained = state.machine().outputAdmission().orElse(null);
+                    if (retained == null || !retained.request().equals(command.declaration().source())) return Effect().reply(command.reply(), new Receipt(false, state));
+                    var machine = state.machine().acknowledgeOutput(command.declaration());
+                    if (machine.equals(state.machine())) return Effect().reply(command.reply(), new Receipt(true, state));
+                    return Effect().persist(new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(), state.pending(), state.nextReviewTick()))
+                            .thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                })
+                .onCommand(OutputDeparted.class, (state, command) -> {
+                    var retained = state.machine().outputAdmission().orElse(null); var item = command.item();
+                    if (state.pending().isPresent() || retained == null || !retained.acknowledged() || !retained.request().equals(command.request()) || !retained.target().equals(item.owner())
+                            || item.revision() == 0 || item.transfer().isPresent() || item.containerMove().pending().isPresent()
+                            || item.currentItem().filter(value -> value.custody().equals(retained.request().item().custody())).isPresent())
+                        return Effect().reply(command.reply(), new Receipt(false, state));
+                    var machine = state.machine().outputDeparted(retained.request());
+                    if (state.pending().isEmpty()) machine = machine.release(machine.operation().orElseThrow().id());
+                    var worker = machine.operation().isPresent() ? state.worker() : Optional.<ResidentAuthorityState.Grant>empty();
+                    return Effect().persist(new ProductionStationOwnerState.Changed(state.revision(), machine, worker, state.pending(), state.nextReviewTick()))
+                            .thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                })
                 .onCommand(Review.class, (state, command) -> {
                     if (resources == null) return Effect().reply(command.reply(), new Receipt(false, state));
-                    var change = ProductionStationReview.review(state, resources, command.attendance(), installed, recipes, work, command.tick());
+                    var change = ProductionStationReview.review(state, resources, command.attendance(), installed, recipes, work, tools, command.tick());
                     if (change.isEmpty()) return Effect().reply(command.reply(), new Receipt(true, state));
                     return Effect().persist(change.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
                 })
@@ -109,11 +132,6 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                     }
                     delivered = command.effect(); return Effect().none();
                 }).build();
-    }
-    private static boolean samePlan(ProductionOperation left, ProductionOperation right) {
-        return left.id().equals(right.id()) && left.stationId().equals(right.stationId()) && left.orderId().equals(right.orderId()) && left.recipeId().equals(right.recipeId())
-                && left.inputCustody().equals(right.inputCustody()) && left.outputId().equals(right.outputId()) && left.inputQuantity() == right.inputQuantity()
-                && left.outputQuantity() == right.outputQuantity() && left.initiator().equals(right.initiator());
     }
     private void publishAndResume(ProductionStationOwnerState state) { publications.tell(new Projection(state.revision(), state)); resume(state); }
     private void resume(ProductionStationOwnerState state) {

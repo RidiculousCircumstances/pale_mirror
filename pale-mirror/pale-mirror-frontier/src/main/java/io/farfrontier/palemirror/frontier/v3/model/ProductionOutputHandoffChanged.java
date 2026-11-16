@@ -5,7 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.util.Objects;
 
 /** The physical composition relays an addressed durable creation acknowledgement or current departure proof. */
-public record ProductionOutputHandoffChanged(ManufacturedEquipmentOrigin request,Stage stage,CanonicalOwnerId receiver,long equipmentRevision) implements FrontierPayload {
+public record ProductionOutputHandoffChanged(ProducedEquipmentOrigin request,Stage stage,CanonicalOwnerId receiver,long equipmentRevision) implements FrontierPayload {
     public static final String TYPE="frontier.production_output_handoff_changed";
     public enum Stage { ACKNOWLEDGED,DEPARTED }
     public ProductionOutputHandoffChanged {

@@ -9,11 +9,12 @@ import java.util.*;
 final class StationStockCodec {
     private StationStockCodec() { }
     static void use(DataOutputStream out, StationStockUse value) throws IOException {
-        out.writeByte(value instanceof StationStockUse.Fuel ? 1 : 2); ResidentAuthorityCodec.owner(out, value.producer());
+        out.writeByte(switch (value) { case StationStockUse.Fuel ignored -> 1; case StationStockUse.Recipe ignored -> 2; case StationStockUse.Manufacture ignored -> 3; }); ResidentAuthorityCodec.owner(out, value.producer());
         ProductionStationSpecCodec.write(out, value.station()); FungibleResourceStateCodec.writeAccount(out, value.expected());
         switch (value) {
             case StationStockUse.Fuel fuel -> ProductionStationFuelCodec.writeBurn(out, fuel.burn());
             case StationStockUse.Recipe recipe -> { ProductionOperationCodec.write(out, recipe.operation()); lot(out, recipe.output()); }
+            case StationStockUse.Manufacture manufacture -> { ProductionOperationCodec.write(out, manufacture.operation()); ExactItemStateCodec.write(out, manufacture.output()); }
         }
     }
     static StationStockUse use(DataInputStream in) throws IOException {
@@ -22,6 +23,7 @@ final class StationStockCodec {
         return switch (tag) {
             case 1 -> new StationStockUse.Fuel(producer, station, account, ProductionStationFuelCodec.readBurn(in));
             case 2 -> new StationStockUse.Recipe(producer, station, account, ProductionOperationCodec.read(in), lot(in));
+            case 3 -> new StationStockUse.Manufacture(producer, station, account, ProductionOperationCodec.read(in), ExactItemStateCodec.read(in));
             default -> throw new IOException("unknown station stock use");
         };
     }

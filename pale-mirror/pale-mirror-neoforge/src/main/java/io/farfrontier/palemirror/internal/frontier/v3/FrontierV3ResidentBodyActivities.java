@@ -140,7 +140,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.returnTo()));
             passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.station().workerStation()));
             var resources = addresses.resources().get(home.owner.subject());
-            for (var trip : java.util.stream.Stream.concat(job.materials().stream(), java.util.stream.Stream.concat(java.util.stream.Stream.of(job.output()), job.refuelling().stream())).toList()) {
+            for (var trip : job.transports()) {
                 for (var endpoint : List.of(trip.take().containerEndpoint(), trip.place().containerEndpoint())) {
                     var source = resources.sources.get(endpoint.containerId());
                     if (source != null && source.container().storage().isPresent()) passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));

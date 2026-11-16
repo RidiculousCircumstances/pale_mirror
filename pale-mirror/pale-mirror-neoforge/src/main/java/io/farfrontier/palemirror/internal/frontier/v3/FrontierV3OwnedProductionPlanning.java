@@ -110,6 +110,9 @@ final class FrontierV3OwnedProductionPlanning {
                 if (need.port() == ActorContainerItemOrder.StationPort.INPUT) portion.lotQuantities().forEach((id, count) -> inputLots.merge(id, count, Math::addExact));
                 selected = null; material++; return Optional.of(new Result(false, Optional.empty()));
             }
+            if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual)
+                return Optional.of(new Result(true, Optional.of(job(operation(), new HouseholdProductionJob.EquipmentBirth(
+                        new CanonicalOwnerId(input.controller().world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, outputLot))))));
             if (receiving == null) receiving = input.sources().values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), input.controller().subject(), recipe.product().itemKind(),
                     Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).sorted(Comparator.comparing(value -> value.container().id())).toList();
             var budget = PreparationSliceBudget.bounded(128);
@@ -128,12 +131,15 @@ final class FrontierV3OwnedProductionPlanning {
             }
             return Optional.of(new Result(true, Optional.empty()));
         }
-        private HouseholdProductionJob job(ResourceStockGenesis.Source store, SurfaceAnchor point) {
+        private ProductionOperation operation() {
             var allocation = new ProductionOperation.FungibleInput(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.INPUT)),
                     existingOutput == null ? inputLots : ((ProductionOperation.FungibleInput) existingOutput.inputCustody()).lots(), Map.of());
-            var operation = existingOutput != null ? existingOutput : new ProductionOperation(
+            return existingOutput != null ? existingOutput : new ProductionOperation(
                     new ProductionOperation.Id(new SubjectId("production:bread-" + execution.actorId().value().replace(':', '-') + "-" + sequence)), station.id(), claim, recipe.id(), allocation,
                     outputLot, recipe.inputUnitsPerBatch(), recipe.product().quantity(), Optional.empty(), false, new ProductionOperation.SettlementInitiator(input.controller().subject()), Optional.empty());
+        }
+        private HouseholdProductionJob job(ResourceStockGenesis.Source store, SurfaceAnchor point) {
+            var operation = operation();
             var slot = ActorConsumables.freePocket(input.stock().state().resources(), execution.actorId()).orElseThrow();
             var carried = pocket(needs.size()); var output = station.custody(ActorContainerItemOrder.StationPort.OUTPUT); var destination = new ResourceCustody.Container(store.container().id());
             var take = new ActorContainerItemOrder(claim, execution.actorId(), ActorContainerItemOrder.Direction.TAKE,
@@ -143,10 +149,13 @@ final class FrontierV3OwnedProductionPlanning {
             var place = new ActorContainerItemOrder(claim, execution.actorId(), ActorContainerItemOrder.Direction.PLACE,
                     new ActorContainerItemOrder.Portion.Fungible(carried, new ResourceCustody.Actor(execution.actorId()), ContainerResourceAccounts.id(destination), destination, Optional.empty(),
                             recipe.product().itemKind(), Map.of(outputLot, recipe.product().quantity())), new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(store.container().id()), point, slot, needs.size() * 10L + 4, 1);
+            return job(operation, new HouseholdProductionJob.Delivery(new HouseholdProductionJob.Trip(take, place)));
+        }
+        private HouseholdProductionJob job(ProductionOperation operation, HouseholdProductionJob.Output output) {
             var request = new ResidentAuthorityChange.Acquire(input.authority().owner(), new OwnerOperationId(input.controller(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, sequence),
                     input.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, claim,
                             ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.PRODUCTION).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
-            return new HouseholdProductionJob(request, station, operation, trips, new HouseholdProductionJob.Trip(take, place), SettlementActivityState.Stage.ADMITTING, 0,
+            return new HouseholdProductionJob(request, station, operation, trips, output, SettlementActivityState.Stage.ADMITTING, 0,
                     trips.isEmpty() ? HouseholdProductionJob.Phase.WORK : HouseholdProductionJob.Phase.TO_SOURCE, input.body().location().supportingSurface(), Optional.empty(), tick, 1, Optional.empty());
         }
     }
