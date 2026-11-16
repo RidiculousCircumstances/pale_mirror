@@ -38,6 +38,18 @@ class FrontierV3StoredEntityCensusTest {
         assertFalse(new FrontierV3StoredEntityCensus.Result(Map.of(BODY, Set.of(other)), 1).uniqueAt(BODY, expected));
     }
 
+    @Test void loadedNativeInventorySupersedesItsStaleDiskRowButUnknownOrPresentBodiesStayAmbiguous() {
+        var old = new ChunkPos(0, 0); var saved = new ChunkPos(1, 0);
+        var disk = new FrontierV3StoredEntityCensus.Result(Map.of(BODY, Set.of(old, saved)), 1);
+        var current = disk.withLoadedInventory(Map.of(old, Set.of()));
+        assertTrue(current.uniqueAt(BODY, saved));
+        assertEquals(Map.of(old, Set.of(BODY)), current.loadedAbsences(), "the live premise must survive until proof revalidation");
+        assertFalse(disk.withLoadedInventory(Map.of()).uniqueAt(BODY, saved), "unloaded or pending inventories cannot override disk evidence");
+        assertFalse(disk.withLoadedInventory(Map.of(old, Set.of(BODY))).uniqueAt(BODY, saved), "a hidden/unindexed retained body is still a duplicate");
+        assertTrue(new FrontierV3StoredEntityCensus.Result(Map.of(BODY, Set.of(old)), 1)
+                .withLoadedInventory(Map.of(old, Set.of())).sightings().isEmpty(), "live absence alone cannot invent the required saved current body");
+    }
+
     @Test void asynchronousWholeColumnPassRetainsDuplicateIdentityWithoutLoadingChunks() {
         var first = new ChunkPos(0, 0); var second = new ChunkPos(1, 0);
         var reader = new FrontierV3StoredEntityInventoryAccess() {
@@ -65,5 +77,11 @@ class FrontierV3StoredEntityCensusTest {
         var duplicateCurrent = FrontierV3StoredEntityCensus.scanBatch(reader, java.util.List.of(first, second),
                 Set.of(BODY), 0, new java.util.HashMap<>(), Map.of(BODY, row -> false)).join();
         assertEquals(Set.of(first, second), duplicateCurrent.get(BODY), "unclassified rows must still prevent uniqueness");
+        var later = new ChunkPos(2, 0);
+        var afterLoadedSnapshots = FrontierV3StoredEntityCensus.scanBatch(reader, java.util.List.of(first, second, later),
+                Set.of(BODY), 0, new java.util.HashMap<>(), Map.of(),
+                column -> column.chunk().equals(later) ? column : new FrontierV3StoredEntityCensus.Column(column.chunk(), Set.of()),
+                Runnable::run).join();
+        assertEquals(Set.of(later), afterLoadedSnapshots.get(BODY), "two superseded disk rows cannot stop the pass before the actual saved body");
     }
 }

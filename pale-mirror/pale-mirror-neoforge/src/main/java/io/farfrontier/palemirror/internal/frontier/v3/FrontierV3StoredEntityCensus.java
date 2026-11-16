@@ -49,14 +49,22 @@ final class FrontierV3StoredEntityCensus {
                 level.getServer().getWorldPath(LevelResource.ROOT)).resolve("entities");
         Set<UUID> selected = Set.copyOf(targets);
         var exclusions = Map.copyOf(retired);
+        var loadedAbsences = new HashMap<ChunkPos, Set<UUID>>();
         if (!selected.containsAll(exclusions.keySet())) throw new IllegalArgumentException("retired row policy names an unselected entity");
         return access.frontierV3$synchronizeStoredEntities()
                 .thenCompose(ignored -> CompletableFuture.supplyAsync(() -> {
                     try { return FrontierV3SavedEntityColumns.enumerate(directory); }
                     catch (IOException failure) { throw new UncheckedIOException(failure); }
                 }, net.minecraft.Util.ioPool()))
-                .thenCompose(columns -> scanBatch(access, columns, selected, 0, new HashMap<>(), exclusions))
-                .thenApplyAsync(sightings -> new Result(sightings, before.orElseThrow()), level.getServer());
+                .thenCompose(columns -> scanBatch(access, columns, selected, 0, new HashMap<>(), exclusions, column -> {
+                    if (column.targets().isEmpty() || !level.areEntitiesLoaded(column.chunk().toLong())) return column;
+                    var rows = new HashMap<UUID, Set<ChunkPos>>(); column.targets().forEach(id -> rows.put(id, Set.of(column.chunk())));
+                    var current = new Result(rows, before.orElseThrow()).withLoadedInventory(
+                            Map.of(column.chunk(), loadedTargets(level, column.chunk(), column.targets())));
+                    loadedAbsences.putAll(current.loadedAbsences());
+                    return new Column(column.chunk(), current.sightings().keySet());
+                }, level.getServer()))
+                .thenApplyAsync(sightings -> new Result(sightings, before.orElseThrow(), loadedAbsences), level.getServer());
     }
 
     static CompletableFuture<Map<UUID, Set<ChunkPos>>> scanBatch(FrontierV3StoredEntityInventoryAccess access,
@@ -67,6 +75,13 @@ final class FrontierV3StoredEntityCensus {
     static CompletableFuture<Map<UUID, Set<ChunkPos>>> scanBatch(FrontierV3StoredEntityInventoryAccess access,
             List<ChunkPos> columns, Set<UUID> targets, int offset, Map<UUID, Set<ChunkPos>> sightings,
             Map<UUID, java.util.function.Predicate<CompoundTag>> retired) {
+        return scanBatch(access, columns, targets, offset, sightings, retired, java.util.function.Function.identity(), Runnable::run);
+    }
+
+    static CompletableFuture<Map<UUID, Set<ChunkPos>>> scanBatch(FrontierV3StoredEntityInventoryAccess access,
+            List<ChunkPos> columns, Set<UUID> targets, int offset, Map<UUID, Set<ChunkPos>> sightings,
+            Map<UUID, java.util.function.Predicate<CompoundTag>> retired,
+            java.util.function.Function<Column, Column> qualify, java.util.concurrent.Executor owner) {
         if (offset == columns.size()) return CompletableFuture.completedFuture(Map.copyOf(sightings));
         int end = Math.min(columns.size(), offset + BATCH);
         var reads = new ArrayList<CompletableFuture<Column>>(end - offset);
@@ -75,9 +90,9 @@ final class FrontierV3StoredEntityCensus {
             reads.add(access.frontierV3$readOrderedEntityChunk(chunk)
                     .thenApplyAsync(raw -> select(raw, chunk, targets, retired), net.minecraft.Util.backgroundExecutor()));
         }
-        return CompletableFuture.allOf(reads.toArray(CompletableFuture[]::new)).thenCompose(ignored -> {
+        return CompletableFuture.allOf(reads.toArray(CompletableFuture[]::new)).thenComposeAsync(ignored -> {
             for (var read : reads) {
-                var column = read.join();
+                var column = qualify.apply(read.join());
                 for (var id : column.targets()) {
                     var current = sightings.computeIfAbsent(id, unused -> new HashSet<>());
                     if (current.size() < 2) current.add(column.chunk());
@@ -85,8 +100,8 @@ final class FrontierV3StoredEntityCensus {
             }
             if (sightings.values().stream().anyMatch(positions -> positions.size() > 1))
                 return CompletableFuture.completedFuture(Map.copyOf(sightings));
-            return scanBatch(access, columns, targets, end, sightings, retired);
-        });
+            return scanBatch(access, columns, targets, end, sightings, retired, qualify, owner);
+        }, owner);
     }
 
     static Column select(Optional<CompoundTag> raw, ChunkPos chunk, Set<UUID> targets) {
@@ -112,11 +127,37 @@ final class FrontierV3StoredEntityCensus {
         Column { targets = Set.copyOf(targets); }
     }
 
-    record Result(Map<UUID, Set<ChunkPos>> sightings, long writeEpoch) {
+    /** Fully loaded native sections, including hidden/unindexed bodies, supersede
+     * their older disk snapshots. Never consult an unloaded or pending column. */
+    private static Set<UUID> loadedTargets(ServerLevel level, ChunkPos column, Set<UUID> targets) {
+        var manager = ((FrontierV3ServerEntityManagerAccessor) level).frontierV3$getEntityManager();
+        var sections = ((FrontierV3EntityPermanentStorageAccessor) manager).frontierV3$getSectionStorage();
+        return sections.getExistingSectionsInChunk(column.toLong()).flatMap(section -> section.getEntities())
+                .filter(entity -> !entity.isRemoved()).map(net.minecraft.world.entity.Entity::getUUID)
+                .filter(targets::contains).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    record Result(Map<UUID, Set<ChunkPos>> sightings, long writeEpoch, Map<ChunkPos, Set<UUID>> loadedAbsences) {
+        Result(Map<UUID, Set<ChunkPos>> sightings, long writeEpoch) { this(sightings, writeEpoch, Map.of()); }
         Result {
             var copy = new HashMap<UUID, Set<ChunkPos>>();
             sightings.forEach((id, chunks) -> copy.put(id, Set.copyOf(chunks)));
             sightings = Map.copyOf(copy);
+            var absent = new HashMap<ChunkPos, Set<UUID>>();
+            loadedAbsences.forEach((column, ids) -> absent.put(column, Set.copyOf(ids)));
+            loadedAbsences = Map.copyOf(absent);
+        }
+
+        Result withLoadedInventory(Map<ChunkPos, Set<UUID>> loaded) {
+            var current = new HashMap<UUID, Set<ChunkPos>>(); var absent = new HashMap<ChunkPos, Set<UUID>>();
+            sightings.forEach((id, columns) -> {
+                var retained = new HashSet<>(columns);
+                for (var column : columns) if (loaded.containsKey(column) && !loaded.get(column).contains(id)) {
+                    retained.remove(column); absent.computeIfAbsent(column, ignored -> new HashSet<>()).add(id);
+                }
+                if (!retained.isEmpty()) current.put(id, retained);
+            });
+            return new Result(current, writeEpoch, absent);
         }
 
         boolean uniqueAt(UUID entity, ChunkPos expected) {
@@ -126,7 +167,9 @@ final class FrontierV3StoredEntityCensus {
         boolean stillCurrent(ServerLevel level) {
             var current = FrontierV3EntityWriteEpochs.globalStamp(level);
             return current.isPresent() && current.orElseThrow() == writeEpoch
-                    && !FrontierV3DepartureReturnReadFence.anyReadPending(level);
+                    && !FrontierV3DepartureReturnReadFence.anyReadPending(level)
+                    && loadedAbsences.entrySet().stream().allMatch(entry -> level.areEntitiesLoaded(entry.getKey().toLong())
+                        && loadedTargets(level, entry.getKey(), entry.getValue()).isEmpty());
         }
     }
 }
