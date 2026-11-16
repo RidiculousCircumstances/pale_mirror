@@ -716,3 +716,68 @@ tools, forcing actual renewal before this same coal work. SAME finite material
 inputs, no replacement/job issued. Observation warmup ends at the next WORK
 boundary rather than90k/FREE. This explicit setup adjustment cannot establish
 ordinary unarranged replacement timing or sustainable raw-input balance.
+
+## R59 output delivery dependency map (before repair)
+
+Native ab34c7931/8e4e3aea-5693-44b3-b6e0-6837a200b140 manufactured a
+stonepick but output remained unreserved forge slot9/damage0. Both old mining
+classes were at maintenance reserve. DIG prerequisite prevents using pick, while
+occupied forge prevents shovel. Stopped diagnostic early;20TPS/trace saved/native
+allSaved20:03:09.102/quiesced0at.311/JVM0/eightcompiledroots rehashed unchanged.
+No new pick-use/HOT claim. All later fixes must use existing exact owners, not
+resource teleport, forced ordering or mining-owned manufacturing machinery.
+
+Connected repair map: OwnedProductionPlanning returns EquipmentBirth before
+receiving-store selection and recovers only transformed fungible outputs;
+HouseholdProductionJob only has fungible transport; SettlementProductionReview
+clears EquipmentBirth immediately after acknowledged origin; HouseholdProductionCodec
+serializes that path. ResidentEconomy.reviewProduction supplies origin but no
+exact transfer facts/dispatch; ResidentBodyActivities.production must include exact
+receiving storage in passage declarations. Station OutputDeparted already waits
+for actual settled custody and needs no invented completion. StationEquipmentOrigin
+already grants household PRODUCTION exact use. EquipmentVisit lacks explicit
+household/PRODUCTION/PRODUCTION HOT tuple. Reuse Reserve→existing HOT Transfer or
+COLD lease→warehouse PLACE→Release, including retained pending requests/recovery,
+and shared equipment source/native executor/capacity ports. No new actor, WAL,
+solver or guard/forestry-domain dependency. Existing abandoned acknowledged output
+must use the same delivery continuation without manufacture repeated.
+
+### Owned producer delivery repair
+
+EquipmentDelivery replaces birth-only completion. The same household production
+grant retains source/destination, reservation and one pending exact request;
+it reserves actual output, takes it through existing HOT/COLD item ports, walks
+to the declared ordinary warehouse, places, waits for settled custody, releases
+the reservation, then clears the worker. No resource/physical teleport. Already
+collected output is not collected twice. Explicitly refused stale requests
+reconsider instead of becoming an invented wait. Interrupted grants resume the
+same continuation; dead-body custody remains with the shared death/return paths.
+
+Production planning selects receiving storage for individual outputs and also
+picks up abandoned acknowledged output without repeating manufacture. Staffing
+counts an existing acknowledged output as delivery work, not only a ready new
+recipe/fungible output. The body path declares the receiving warehouse passage.
+EquipmentVisit explicitly admits household/PRODUCTION/PRODUCTION. Shared
+OwnedEquipmentTransactions relays only the caller's retained request, existing
+native executor and COLD capacity/exact-image leases; it allocates no actor,
+canonical inventory, scheduling queue or work policy and does not drive another
+controller's transfer. Its transient entries are released with the caller's
+settled request. Household codec FORMAT7 stores the pending delivery; no old
+format reader/migration is added.
+
+Nine actual ProductionStationOwnerTest cases PASS0skipped, including the changed
+birth boundary (producer remains ACTIVE with a retained pickup), pending-request
+snapshot recovery, refused stale reservation progress and existing station/output
+ownership boundaries (production-equipment-delivery-check4.log). Final native-port
+compile/pilot/style/architecture/packagedJAR/nativeprep PASS in
+production-equipment-delivery-native-prep.log. First local checks found a failed
+text test-edit/longline and two constructor/base-type mistakes; these were fixed,
+not masked with compatibility overloads. Actual producer→warehouse, new pick-use
+and HOT adoption still require fresh R60; source checks alone do not prove them.
+
+R58 axe proof update (no repeat run): axe-adoption-receipt.json binds pristine
+birth→damage8 under forest-work:settlement-1-1→COLD FORESTRY OWNER_CLOSED/APPLIED
+PLACE8sprucelogs to depot at19:48:53.290→unreservedreturnrev16at.333. Shared child
+adoption requires stockoutput+equipment work together. Missing per-log points
+may lie in543ms capture gap; absence was not an extraction failure. COLD axe
+output/return is positive, HOT/per-log timing remains unproved.

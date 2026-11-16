@@ -11,7 +11,11 @@ final class HouseholdProductionCodec {
         ResidentAuthorityCodec.change(out, job.admission()); ProductionStationSpecCodec.write(out, job.station()); ProductionOperationCodec.write(out, job.operation());
         out.writeByte(job.materials().size()); for (var trip : job.materials()) trip(out, trip); switch (job.output()) {
             case HouseholdProductionJob.Delivery delivery -> { out.writeByte(1); trip(out, delivery.trip()); }
-            case HouseholdProductionJob.EquipmentBirth birth -> { out.writeByte(2); ResidentAuthorityCodec.owner(out, birth.target()); }
+            case HouseholdProductionJob.EquipmentDelivery delivery -> {
+                out.writeByte(2); ResidentAuthorityCodec.owner(out, delivery.target()); ShipmentStateCodec.endpoint(out, delivery.source()); ShipmentStateCodec.endpoint(out, delivery.destination());
+                out.writeBoolean(delivery.reservation().isPresent()); if (delivery.reservation().isPresent()) ExactEquipmentCodec.change(out, delivery.reservation().orElseThrow());
+                out.writeBoolean(delivery.request().isPresent()); if (delivery.request().isPresent()) ExactEquipmentCodec.change(out, delivery.request().orElseThrow());
+            }
         }
         out.writeUTF(job.stage().name()); out.writeByte(job.trip()); out.writeUTF(job.phase().name()); FrontierWorldStateCodec.writePosition(out, job.returnTo().support());
         out.writeBoolean(job.release().isPresent()); if (job.release().isPresent()) ResidentAuthorityCodec.change(out, job.release().orElseThrow()); out.writeLong(job.changedAt());
@@ -23,7 +27,7 @@ final class HouseholdProductionCodec {
         if (size > 10) throw new IOException("production material trip bound");
         var materials = new ArrayList<HouseholdProductionJob.Trip>(); for (int i = 0; i < size; i++) materials.add(trip(in)); HouseholdProductionJob.Output output = switch (in.readUnsignedByte()) {
             case 1 -> new HouseholdProductionJob.Delivery(trip(in));
-            case 2 -> new HouseholdProductionJob.EquipmentBirth(ResidentAuthorityCodec.owner(in));
+            case 2 -> equipment(in);
             default -> throw new IOException("unknown production output delivery");
         };
         var stage = SettlementActivityState.Stage.valueOf(in.readUTF()); int index = in.readUnsignedByte(); var phase = HouseholdProductionJob.Phase.valueOf(in.readUTF());
@@ -33,6 +37,18 @@ final class HouseholdProductionCodec {
         return new HouseholdProductionJob(admission, station, operation, materials, output, stage, index, phase, returnTo, release, changed, sequence, fuel);
     }
     private static void trip(DataOutputStream out, HouseholdProductionJob.Trip trip) throws IOException { ResourceItemOrderCodec.write(out, trip.take()); ResourceItemOrderCodec.write(out, trip.place()); }
+    private static HouseholdProductionJob.EquipmentDelivery equipment(DataInputStream in) throws IOException {
+        var owner = ResidentAuthorityCodec.owner(in);
+        if (!(ShipmentStateCodec.endpoint(in) instanceof ShipmentEndpoint.ProductionPort source)
+                || !(ShipmentStateCodec.endpoint(in) instanceof ShipmentEndpoint.Storage destination)) throw new IOException("equipment delivery lost its output or warehouse");
+        var reservation = Optional.<ExactEquipmentChange.Reserve>empty();
+        if (in.readBoolean()) {
+            if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.Reserve value)) throw new IOException("equipment delivery lost its reservation");
+            reservation = Optional.of(value);
+        }
+        var request = in.readBoolean() ? Optional.of(ExactEquipmentCodec.change(in)) : Optional.<ExactEquipmentChange>empty();
+        return new HouseholdProductionJob.EquipmentDelivery(owner, source, destination, reservation, request);
+    }
     private static HouseholdProductionJob.Trip trip(DataInputStream in) throws IOException {
         if (!(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder take) || !(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder place))
             throw new IOException("production transport lacks its fixed container ports");

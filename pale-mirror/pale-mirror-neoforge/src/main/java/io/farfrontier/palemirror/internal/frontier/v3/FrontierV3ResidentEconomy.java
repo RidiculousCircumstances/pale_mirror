@@ -172,6 +172,7 @@ final class FrontierV3ResidentEconomy {
         SettlementActivityState previous;
         SettlementEconomyState previousEconomy;
         final List<FrontierV3SecurityOwners.StationHandle> machines;
+        final FrontierV3OwnedEquipmentTransactions equipmentTransactions;
         final Map<SubjectId,FrontierV3OwnedProductionPlanning> producers = new HashMap<>();
         final Map<SubjectId,FrontierV3OwnedFuelPlanning> refuelling = new HashMap<>();
         final Map<SubjectId, Long> reviewedAt = new HashMap<>();
@@ -181,6 +182,7 @@ final class FrontierV3ResidentEconomy {
         ResourceStockChange.Borrow transferAccess;
         Home(FrontierV3SecurityOwners.ActivityHandle home) {
             this.home = home; stock = Objects.requireNonNull(bindings.resources().get(home.owner.subject()));
+            equipmentTransactions = new FrontierV3OwnedEquipmentTransactions(bindings, system, ready, FrontierV3ResidentEconomy.this::facts);
             machines = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(stock.owner)).toList();
             resources = new FrontierV3OwnedResourceExecutor(stock.owner, home.owner, stock.actor, system, new FrontierV3OwnedResourceExecutor.Source() {
                 public Optional<FrontierV3OwnedResourceExecutor.Access> current() {
@@ -466,13 +468,23 @@ final class FrontierV3ResidentEconomy {
             if (job != null && station.isPresent()) fuel = refuelling.computeIfAbsent(actor, ignored -> new FrontierV3OwnedFuelPlanning(ready)).advance(environment,
                     new FrontierV3OwnedFuelPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, job, station.orElseThrow()), level.getGameTime());
             var produced = Optional.<StationEquipmentOrigin>empty();
-            if (job != null && job.output() instanceof HouseholdProductionJob.EquipmentBirth birth) {
-                var item = bindings.equipment().get(birth.target().subject());
-                if (item != null && !item.failed() && item.state().isPresent() && item.owner.equals(birth.target()) && item.seed instanceof StationEquipmentOrigin origin)
+            var equipment = new FrontierV3OwnedEquipmentTransactions.Facts(Optional.empty(), Optional.empty());
+            var equipmentAction = Optional.<ExactEquipmentChange>empty();
+            if (job != null && job.output() instanceof HouseholdProductionJob.EquipmentDelivery delivery) {
+                equipment = equipmentTransactions.advance(level, delivery.target(), delivery.request());
+                var item = bindings.equipment().get(delivery.target().subject());
+                if (item != null && !item.failed() && item.state().isPresent() && item.owner.equals(delivery.target()) && item.seed instanceof StationEquipmentOrigin origin)
                     produced = Optional.of(origin);
+                var grant = authority.current().filter(value -> value.execution().equals(retained.admission().successor())).orElse(null);
+                if (equipment.item().isPresent() && grant != null && delivery.reservation().isPresent() && delivery.request().isEmpty()
+                        && job.trip() == job.materials().size() && job.refuelling().isEmpty()
+                        && (job.phase() == HouseholdProductionJob.Phase.TAKE || job.phase() == HouseholdProductionJob.Phase.PLACE))
+                    equipmentAction = FrontierV3OwnedEquipmentTransactions.prepare(level, bindings, stock, equipment.item().orElseThrow(), delivery.reservation().orElseThrow(), grant,
+                            job.phase() == HouseholdProductionJob.Phase.TAKE ? delivery.source() : delivery.destination(), job.phase() == HouseholdProductionJob.Phase.TAKE,
+                            ServiceAccessDemand.Kind.PRODUCTION, hot, body, coldActor.map(ResourceStockColdChange.Actor::vacancy));
             }
             var input = new SettlementProductionReview.Input(activity, authority, body, stock.state().orElseThrow(), economy, station, hot, arrival, coldActor, cold, offer, step,
-                    unavailable, level.getGameTime(), fuel, produced);
+                    unavailable, level.getGameTime(), fuel, produced, equipment.item(), equipmentAction, equipment.rejected());
             var future = AskPattern.<PersistentSettlementActivity.Command,PersistentSettlementActivity.Receipt>ask(home.actor,
                     reply -> new PersistentSettlementActivity.ProductionReview(input, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             reviews.put(actor, future); future.whenComplete((ignored, error) -> ready.run());

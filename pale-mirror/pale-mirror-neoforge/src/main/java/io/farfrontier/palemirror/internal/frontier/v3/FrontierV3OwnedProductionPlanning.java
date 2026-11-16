@@ -64,8 +64,10 @@ final class FrontierV3OwnedProductionPlanning {
             var rules = input.geometry().bootstrap().ruleset(); var resources = input.stock().state().resources();
             if (needs == null) {
                 var completed = input.stations().stream().filter(value -> !input.busyStations().contains(value.station().id()))
-                        .filter(value -> value.machine().operation().filter(operation -> operation.transformed() && rules.production().require(operation.recipeId()).outcome() instanceof ProductionRecipeOutcome.Fungible).isPresent())
-                        .filter(value -> resources.accounts().containsKey(ContainerResourceAccounts.id(value.station().custody(ActorContainerItemOrder.StationPort.OUTPUT))))
+                        .filter(value -> value.machine().operation().filter(operation -> operation.transformed() && (rules.production().require(operation.recipeId()).outcome() instanceof ProductionRecipeOutcome.Fungible
+                                || value.machine().outputAdmission().filter(ProductionOutputAdmission::acknowledged).isPresent())).isPresent())
+                        .filter(value -> value.machine().outputAdmission().filter(ProductionOutputAdmission::acknowledged).isPresent()
+                                || resources.accounts().containsKey(ContainerResourceAccounts.id(value.station().custody(ActorContainerItemOrder.StationPort.OUTPUT))))
                         .min(Comparator.comparing(value -> value.station().id())).orElse(null);
                 if (completed != null) {
                     station = completed.station(); existingOutput = completed.machine().operation().orElseThrow(); claim = existingOutput.orderId(); outputLot = existingOutput.outputId();
@@ -125,14 +127,12 @@ final class FrontierV3OwnedProductionPlanning {
                 if (need.port() == ActorContainerItemOrder.StationPort.INPUT) portion.lotQuantities().forEach((id, count) -> inputLots.merge(id, count, Math::addExact));
                 selected = null; material++; return Optional.of(new Result(false, Optional.empty()));
             }
-            if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) {
-                note("EQUIPMENT_OFFER_READY");
-                return Optional.of(new Result(true, Optional.of(job(operation(), new HouseholdProductionJob.EquipmentBirth(
-                        new CanonicalOwnerId(input.controller().world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, outputLot))))));
-            }
             note("SELECTING_OUTPUT_STORAGE");
             if (receiving == null) receiving = input.sources().values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), input.controller().subject(), recipe.product().itemKind(),
-                    Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).sorted(Comparator.comparing(value -> value.container().id())).toList();
+                    recipe.outcome() instanceof ProductionRecipeOutcome.Individual ? Set.of(ResourceStorageRole.WAREHOUSE)
+                            : Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                    .filter(value -> !(recipe.outcome() instanceof ProductionRecipeOutcome.Individual) || value.container().storage().orElseThrow().endpoint() instanceof ShipmentEndpoint.Storage)
+                    .sorted(Comparator.comparing(value -> value.container().id())).toList();
             var budget = PreparationSliceBudget.bounded(128);
             while (source < receiving.size()) {
                 var store = receiving.get(source);
@@ -158,6 +158,15 @@ final class FrontierV3OwnedProductionPlanning {
         }
         private HouseholdProductionJob job(ResourceStockGenesis.Source store, SurfaceAnchor point) {
             var operation = operation();
+            if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) {
+                var facility = FrontierWorldStateSupport.settlement(input.geometry().bootstrap(), input.controller().subject()).structures().stream()
+                        .filter(value -> value.id().equals(station.facilityId())).findFirst().orElseThrow();
+                var service = SettlementWorkshopServicePort.forWorkplace(facility, station.workplaceId());
+                var from = new ShipmentEndpoint.ProductionPort(input.controller().subject(), station, ActorContainerItemOrder.StationPort.OUTPUT, service.exteriorApproach());
+                var destination = ((ShipmentEndpoint.Storage) store.container().storage().orElseThrow().endpoint()).withStation(point);
+                return job(operation, new HouseholdProductionJob.EquipmentDelivery(new CanonicalOwnerId(input.controller().world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, outputLot),
+                        from, destination, Optional.empty(), Optional.empty()));
+            }
             var slot = ActorConsumables.freePocket(input.stock().state().resources(), execution.actorId()).orElseThrow();
             var carried = pocket(needs.size()); var output = station.custody(ActorContainerItemOrder.StationPort.OUTPUT); var destination = new ResourceCustody.Container(store.container().id());
             var take = new ActorContainerItemOrder(claim, execution.actorId(), ActorContainerItemOrder.Direction.TAKE,

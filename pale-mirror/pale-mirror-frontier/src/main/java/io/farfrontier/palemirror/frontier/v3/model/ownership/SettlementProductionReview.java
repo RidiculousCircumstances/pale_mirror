@@ -12,12 +12,12 @@ public final class SettlementProductionReview {
             SettlementEconomyState economy, Optional<ProductionStationOwnerState> station, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival,
             Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction, Optional<HouseholdProductionJob> offer,
             Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick, Optional<HouseholdProductionJob.Trip> refuel,
-            Optional<StationEquipmentOrigin> produced) {
+            Optional<StationEquipmentOrigin> produced, Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected) {
         public Input(SettlementActivityState.Person expected, ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources,
                 SettlementEconomyState economy, Optional<ProductionStationOwnerState> station, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival,
                 Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction, Optional<HouseholdProductionJob> offer,
                 Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick, Optional<HouseholdProductionJob.Trip> refuel) {
-            this(expected, authority, body, resources, economy, station, actuation, arrival, coldActor, coldAction, offer, transfer, unavailable, tick, refuel, Optional.empty());
+            this(expected, authority, body, resources, economy, station, actuation, arrival, coldActor, coldAction, offer, transfer, unavailable, tick, refuel, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         }
     }
     public static Optional<SettlementActivityState.Changed> review(SettlementActivityState state, Input input) {
@@ -78,6 +78,16 @@ public final class SettlementProductionReview {
             if (input.authority().lastCompleted().equals(job.release()) || !input.authority().alive()) return changed(state, actor, person.withProduction(Optional.empty()), state.stock());
             return Optional.empty();
         }
+        if (job.output() instanceof HouseholdProductionJob.EquipmentDelivery delivery && job.trip() == job.materials().size() && job.refuelling().isEmpty()
+                && job.stage() == SettlementActivityState.Stage.ACTIVE) {
+            var resumed = input.authority().current().filter(value -> value.controller().equals(state.owner())
+                    && value.execution().activityOwnerId().equals(job.admission().successor().activityOwnerId())
+                    && !value.execution().equals(job.admission().successor())).orElse(null);
+            if (resumed != null) return changed(state, actor, person.withProduction(Optional.of(job.resumed(resumed, input.tick()))), state.stock());
+            var next = ProductionEquipmentReview.advance(job, input, arrived(input, job.target()));
+            if (next.isPresent()) return changed(state, actor, person.withProduction(next), state.stock());
+            if (job.phase() != HouseholdProductionJob.Phase.WORK || delivery.reservation().isPresent()) return Optional.empty();
+        }
         if (!input.authority().alive()) return changed(state, actor, person.withProduction(Optional.empty()), state.stock());
         var retained = job;
         var grant = input.authority().current().filter(value -> value.controller().equals(state.owner()) && value.execution().activityOwnerId().equals(retained.admission().successor().activityOwnerId())).orElse(null);
@@ -94,10 +104,6 @@ public final class SettlementProductionReview {
             return changed(state, actor, person.withProduction(Optional.of(job.releasing(request, input.tick()))), state.stock());
         }
         if (job.phase() == HouseholdProductionJob.Phase.WORK) {
-            if (job.output() instanceof HouseholdProductionJob.EquipmentBirth birth && input.produced().filter(value ->
-                    value.owner(state.owner().world()).equals(birth.target()) && value.operation().samePlan(retained.operation())
-                        && value.authority().producer().equals(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, retained.station().id()))).isPresent())
-                return changed(state, actor, person.withProduction(Optional.of(job.clearing(input.tick()))), state.stock());
             var machine = input.station().filter(value -> value.station().equals(retained.station())).map(ProductionStationOwnerState::machine).orElse(null);
             if (machine != null && machine.operation().filter(value -> value.id().equals(retained.operation().id()) && !value.transformed() && !value.complete()).isPresent()
                     && machine.burnRemaining(input.tick()) == 0 && input.station().orElseThrow().pending().isEmpty()

@@ -102,7 +102,10 @@ class ProductionStationOwnerTest {
         var unacknowledged = state.machine();
         assertThrows(IllegalArgumentException.class, () -> unacknowledged.outputDeparted(birth.request()));
         var job = new HouseholdProductionJob(f.station().worker().orElseThrow().request(), f.station().station(), f.station().machine().operation().orElseThrow(), List.of(),
-                new HouseholdProductionJob.EquipmentBirth(birth.target()), SettlementActivityState.Stage.ACTIVE, 0, HouseholdProductionJob.Phase.WORK,
+                new HouseholdProductionJob.EquipmentDelivery(birth.target(),
+                        new ShipmentEndpoint.ProductionPort(HOME, f.station().station(), ActorContainerItemOrder.StationPort.OUTPUT, f.station().station().workerStation()),
+                        new ShipmentEndpoint.Storage(HOME, new SubjectId("container:tool-depot"), f.station().station().workerStation(), Optional.empty(), f.station().station().workerStation()),
+                        Optional.empty(), Optional.empty()), SettlementActivityState.Stage.ACTIVE, 0, HouseholdProductionJob.Phase.WORK,
                 f.attendance().body().body().location().supportingSurface(), Optional.empty(), 10000, 1, Optional.empty());
         assertTrue(job.transports().isEmpty(), "an exact tool cannot enter a fungible delivery");
         var person = new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), Optional.empty(), 0, Optional.of(job));
@@ -112,10 +115,25 @@ class ProductionStationOwnerTest {
         var machineState = state; var materialsState = stock;
         java.util.function.Function<Optional<StationEquipmentOrigin>, SettlementProductionReview.Input> observation = proof -> new SettlementProductionReview.Input(person,
                 f.attendance().authority(), f.attendance().body(), materialsState, economy, Optional.of(machineState), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), false, 10000, Optional.empty(), proof);
+                Optional.empty(), Optional.empty(), Optional.empty(), false, 10000, Optional.empty(), proof, Optional.of(restored.initial()), Optional.empty(), Optional.empty());
         assertTrue(SettlementProductionReview.review(household, observation.apply(Optional.empty())).isEmpty(), "completed station work alone does not acknowledge its child");
-        var released = SettlementProductionReview.review(household, observation.apply(Optional.of((StationEquipmentOrigin) restored.source()))).orElseThrow().apply(household);
-        assertEquals(SettlementActivityState.Stage.CLEARING, released.people().get(ACTOR).production().orElseThrow().stage());
+        var reserving = SettlementProductionReview.review(household, observation.apply(Optional.of((StationEquipmentOrigin) restored.source()))).orElseThrow().apply(household);
+        var deliveryJob = reserving.people().get(ACTOR).production().orElseThrow();
+        assertEquals(SettlementActivityState.Stage.ACTIVE, deliveryJob.stage(), "birth alone must not abandon a blocked single output slot");
+        assertEquals(HouseholdProductionJob.Phase.TO_SOURCE, deliveryJob.phase());
+        var delivery = (HouseholdProductionJob.EquipmentDelivery) deliveryJob.output();
+        assertEquals(delivery.reservation().orElseThrow(), delivery.request().orElseThrow());
+        assertEquals(reserving, SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(reserving)), "the pending pickup survives checkpoint/recovery");
+        var request = delivery.reservation().orElseThrow();
+        var accepted = restored.initial().apply(request);
+        accepted = accepted.apply(new ExactEquipmentChange.Release(accepted.owner(),
+                new OwnerOperationId(HOUSE, OwnerOperationId.Kind.EQUIPMENT_RELEASE, request.operation().sequence() + 1), request.operation()));
+        var stale = new SettlementProductionReview.Input(reserving.people().get(ACTOR), f.attendance().authority(), f.attendance().body(), materialsState, economy,
+                Optional.of(machineState), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false,
+                10002, Optional.empty(), Optional.of((StationEquipmentOrigin) restored.source()), Optional.of(accepted), Optional.empty(), Optional.of(request));
+        var retry = SettlementProductionReview.review(reserving, stale).orElseThrow().apply(reserving).people().get(ACTOR).production().orElseThrow();
+        assertEquals(HouseholdProductionJob.Phase.WORK, retry.phase(), "a refused stale claim must reconsider instead of waiting forever");
+        assertTrue(((HouseholdProductionJob.EquipmentDelivery) retry.output()).reservation().isEmpty());
         var acknowledged = state.machine().acknowledgeOutput(restored);
         assertSame(acknowledged, acknowledged.acknowledgeOutput(restored));
         assertSame(state, review(f, state, stock, 10001, false), "an uncollected exact output cannot be cleared as an empty fungible port");

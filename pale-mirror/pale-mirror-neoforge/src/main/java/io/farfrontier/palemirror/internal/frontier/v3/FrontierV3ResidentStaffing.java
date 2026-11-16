@@ -56,6 +56,7 @@ final class FrontierV3ResidentStaffing {
                     manufacturing = production.manufacturing().calculate();
                     long ready = production.stations().stream().filter(station -> manufacturing.requests().stream().anyMatch(request -> request.inputsReady()
                             && OwnedProductionDemand.supports(rules.production(), station.station(), request.recipe()))
+                            || station.machine().outputAdmission().filter(ProductionOutputAdmission::acknowledged).isPresent()
                             || station.machine().operation().filter(ProductionOperation::transformed).isPresent()
                                 && production.stock().resources().accounts().containsKey(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)))).count();
                     int target = Math.max(food.bakers(), Math.toIntExact(Math.min(ready, rules.labour().entries().get(ResidentWorkKind.PRODUCTION).targetWorkers())));

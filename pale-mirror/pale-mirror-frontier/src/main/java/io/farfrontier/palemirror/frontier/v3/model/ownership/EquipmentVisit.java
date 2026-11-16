@@ -11,6 +11,7 @@ import java.util.*;
 public record EquipmentVisit(ActorContainerItemOrder.Direction direction, EquipmentServiceRequest service, FixedPosition origin) {
     private record Use(CanonicalOwnerId.Kind controller, ActorActivityKind activity, ServiceAccessDemand.Kind service) { }
     private static final Set<Use> USES = Set.of(
+            new Use(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, ActorActivityKind.PRODUCTION, ServiceAccessDemand.Kind.PRODUCTION),
             new Use(CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, ActorActivityKind.GUARD, ServiceAccessDemand.Kind.GUARD_EQUIPMENT),
             new Use(CanonicalOwnerId.Kind.CULTIVATION, ActorActivityKind.FIELD_HARVEST, ServiceAccessDemand.Kind.FIELD_HARVEST),
             new Use(CanonicalOwnerId.Kind.EXTRACTION, ActorActivityKind.EXTRACTION, ServiceAccessDemand.Kind.EXTRACTION),
