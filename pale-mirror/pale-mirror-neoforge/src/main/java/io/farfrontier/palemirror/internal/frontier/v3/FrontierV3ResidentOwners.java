@@ -121,7 +121,7 @@ final class FrontierV3ResidentOwners {
             }).onMessage(SubscribeController.class, message -> {
                 if (!message.controller().world().equals(bootstrap.worldId()) || message.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_SECURITY
                         && message.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY
-                        && message.controller().kind() != CanonicalOwnerId.Kind.CULTIVATION && message.controller().kind() != CanonicalOwnerId.Kind.FORESTRY)
+                        && message.controller().kind() != CanonicalOwnerId.Kind.CULTIVATION && message.controller().kind() != CanonicalOwnerId.Kind.FORESTRY && message.controller().kind() != CanonicalOwnerId.Kind.EXTRACTION)
                     throw new IllegalArgumentException("resident controller subscription has a foreign owner");
                 var home = bootstrap.settlements().stream().filter(value -> value.id().equals(message.controller().subject())).findFirst().orElseThrow();
                 var old = listeners.putIfAbsent(message.controller(), message.notifications());
@@ -170,9 +170,10 @@ final class FrontierV3ResidentOwners {
             var activityOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, resident.settlementId());
             var securityOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, resident.settlementId());
             var cultivationOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.CULTIVATION, resident.settlementId());
+            var extractionOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.EXTRACTION, resident.settlementId());
             var forestryOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.FORESTRY, resident.settlementId());
             var initialAuthority = ResidentAuthorityState.vacant(authorityId, Map.of(activityOwner, Set.of(ActorActivityKind.PRESENCE, ActorActivityKind.MEAL, ActorActivityKind.PRODUCTION),
-                    securityOwner, Set.of(ActorActivityKind.GUARD), cultivationOwner, Set.of(ActorActivityKind.FIELD_HARVEST), forestryOwner, Set.of(ActorActivityKind.FORESTRY)))
+                    securityOwner, Set.of(ActorActivityKind.GUARD), cultivationOwner, Set.of(ActorActivityKind.FIELD_HARVEST), forestryOwner, Set.of(ActorActivityKind.FORESTRY), extractionOwner, Set.of(ActorActivityKind.EXTRACTION)))
                     .withInitialProfile(HumanPopulation.initialProfile(bootstrap, resident, bootstrap.settlements().stream()
                         .filter(home -> home.id().equals(resident.settlementId())).findFirst().orElseThrow().residents().indexOf(resident)));
             var name = ActorBodyId.entityId(bootstrap.worldId(), resident.id()).toString();

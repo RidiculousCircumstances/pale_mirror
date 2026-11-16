@@ -12,15 +12,23 @@ public final class NativeMiningBlueprint {
     public record Plan(ExtractionLayout layout, Set<SubjectId> areas) {
         public Plan { Objects.requireNonNull(layout); areas = Set.copyOf(areas); }
     }
+    /** Explicit read-only geometry/rights boundary. Its producer owns the source
+     * facts; compiling a ramp grants neither land nor a physical block change. */
+    public record Input(FrontierWorldState geometry, SiteUseState rights, KnownBlockGeometry<NavigationBlockState> ground) {
+        public Input { Objects.requireNonNull(geometry); Objects.requireNonNull(rights); Objects.requireNonNull(ground); }
+    }
     private NativeMiningBlueprint() { }
     public static Optional<Plan> compile(FrontierWorldState state, SubjectId home, NativeMineralTarget target) {
-        var policy = state.bootstrap().ruleset().extraction().nativeSources().orElseThrow();
-        var survey = state.bootstrap().terrain().surveyedTerrain().orElseThrow();
+        return compile(new Input(state, state.siteUses(), new DevelopmentGroundKnowledge(state)), home, target);
+    }
+    public static Optional<Plan> compile(Input state, SubjectId home, NativeMineralTarget target) {
+        var policy = state.geometry().bootstrap().ruleset().extraction().nativeSources().orElseThrow();
+        var survey = state.geometry().bootstrap().terrain().surveyedTerrain().orElseThrow();
         var material = policy.materials().stream().filter(value -> value.id().equals(target.materialId())).findFirst().orElseThrow();
-        var area = state.siteUses().areas().get(target.areaId());
+        var area = state.rights().areas().get(target.areaId());
         if (area == null || area.kind() != SiteUseState.Kind.EXTRACTION || !area.extent().contains(target.source())
-                || !state.siteUses().available(area.id(), area.kind(), home)) return Optional.empty();
-        var origin = state.bootstrap().settlements().stream().filter(value -> value.id().equals(home)).findFirst().orElseThrow();
+                || !state.rights().available(area.id(), area.kind(), home)) return Optional.empty();
+        var origin = state.geometry().bootstrap().settlements().stream().filter(value -> value.id().equals(home)).findFirst().orElseThrow();
         if (Math.abs((long)target.source().x()-origin.anchor().x()) > policy.prospectRadius()
                 || Math.abs((long)target.source().z()-origin.anchor().z()) > policy.prospectRadius()) return Optional.empty();
         long dx = (long)target.entrance().x()-target.source().x(), dz = (long)target.entrance().z()-target.source().z();
@@ -29,7 +37,7 @@ public final class NativeMiningBlueprint {
                 || dz != distance*target.outward().z()) return Optional.empty();
         // Every new walking column descends by one block from the retained actual entrance.
         if (target.entrance().y()-(distance-1) != target.source().y()-1) return Optional.empty();
-        var ground = new DevelopmentGroundKnowledge(state);
+        var ground = state.ground();
         var declared = new LinkedHashMap<BlockPosition,BlockExtraction.Block>();
         var after = new HashMap<BlockPosition,NavigationBlockState>();
         var areas = new HashSet<SubjectId>();
@@ -56,7 +64,7 @@ public final class NativeMiningBlueprint {
                 var point = floor.support().offset(0,height,0); var known = current.apply(point);
                 if (known.isEmpty()) return Optional.empty();
                 if (known.orElseThrow().kind().equals("minecraft:air") || known.orElseThrow().kind().equals("minecraft:cave_air")) continue;
-                var definition = state.bootstrap().ruleset().extraction().definitionFor(
+                var definition = state.geometry().bootstrap().ruleset().extraction().definitionFor(
                         new BlockExtraction.Block(known.orElseThrow().kind(), known.orElseThrow().properties()));
                 if (definition.isEmpty() || !admitArea(state, home, point, areas) || !sourceFacts.add(point)) return Optional.empty();
                 long id = cells.size()+1L;
@@ -75,7 +83,7 @@ public final class NativeMiningBlueprint {
         var head=target.source().offset(0,1,0);var headBlock=current.apply(head);
         if(headBlock.isEmpty())return Optional.empty();
         if(!headBlock.orElseThrow().kind().equals("minecraft:air") && !headBlock.orElseThrow().kind().equals("minecraft:cave_air")) {
-            var header=state.bootstrap().ruleset().extraction().definitionFor(new BlockExtraction.Block(headBlock.orElseThrow().kind(),headBlock.orElseThrow().properties()));
+            var header=state.geometry().bootstrap().ruleset().extraction().definitionFor(new BlockExtraction.Block(headBlock.orElseThrow().kind(),headBlock.orElseThrow().properties()));
             if(header.isEmpty() || !admitArea(state,home,head,areas) || !sourceFacts.add(head))return Optional.empty();
             long id=cells.size()+1L;cells.add(new ExtractionLayout.Cell(id,head,previous,header.orElseThrow(),dependencies));
             var needed=new HashSet<>(dependencies);needed.add(id);dependencies=Set.copyOf(needed);
@@ -131,25 +139,25 @@ public final class NativeMiningBlueprint {
         return new ExtractionLayout(cells,prior.fixedBlocks(),List.copyOf(surfaces),prior.entrance(),prior.storageSocket(),prior.storagePort(),
                 prior.infrastructureIds(),terrain,ids);
     }
-    private static boolean contact(FrontierWorldState state,
+    private static boolean contact(Input state,
             java.util.function.Function<BlockPosition,Optional<NavigationBlockState>> blocks, SurfaceAnchor surface) {
-        return KnownBlockCollision.referenceContact(state.navigationGeometry(),blocks,surface,UnitNavigationProfile.VILLAGER);
+        return KnownBlockCollision.referenceContact(state.geometry().navigationGeometry(),blocks,surface,UnitNavigationProfile.VILLAGER);
     }
-    private static boolean traversable(FrontierWorldState state,
+    private static boolean traversable(Input state,
             java.util.function.Function<BlockPosition,Optional<NavigationBlockState>> blocks, SurfaceAnchor from, SurfaceAnchor to) {
-        NavigationCollisionView collisions = point -> blocks.apply(point).flatMap(block -> KnownBlockCollision.resolve(state.navigationGeometry(),block));
+        NavigationCollisionView collisions = point -> blocks.apply(point).flatMap(block -> KnownBlockCollision.resolve(state.geometry().navigationGeometry(),block));
         for (var origin : NavigationBodyGeometry.contacts(collisions,from,UnitNavigationProfile.VILLAGER,.5,.5))
             for (var target : NavigationBodyGeometry.contacts(collisions,to,UnitNavigationProfile.VILLAGER,.5,.5))
                 if (NavigationBodyGeometry.traversable(collisions,UnitNavigationProfile.VILLAGER,origin,target)) return true;
         return false;
     }
-    private static boolean retain(DevelopmentGroundKnowledge ground,BlockPosition position,Map<BlockPosition,BlockExtraction.Block> result) {
+    private static boolean retain(KnownBlockGeometry<NavigationBlockState> ground,BlockPosition position,Map<BlockPosition,BlockExtraction.Block> result) {
         var sample = ground.at(position).filter(value -> value.permission() == KnownBlockGeometry.Sample.Permission.PUBLIC);
         if (sample.isEmpty()) return false;
         var block = sample.orElseThrow().block();result.put(position,new BlockExtraction.Block(block.kind(),block.properties()));return true;
     }
-    private static boolean admitArea(FrontierWorldState state,SubjectId home,BlockPosition position,Set<SubjectId> areas) {
-        var area=state.siteUses().candidate(home,SiteUseState.Kind.EXTRACTION,position);
+    private static boolean admitArea(Input state,SubjectId home,BlockPosition position,Set<SubjectId> areas) {
+        var area=state.rights().candidate(home,SiteUseState.Kind.EXTRACTION,position);
         if(area.isEmpty())return false;areas.add(area.orElseThrow().id());return true;
     }
 }

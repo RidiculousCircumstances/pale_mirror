@@ -33,9 +33,8 @@ final class FrontierV3StoredForestryImage {
         var reference = TreeReference.declaredBy(tree);
         if (!forest.region().equals(column) || !(forest.trees().contains(tree) || forest.links().stream().anyMatch(value -> value.tree().equals(reference.id())
                 && value.generation() == reference.generation() && value.owner().equals(reference.region())))) return Optional.empty();
-        var fabric = FrontierV3GeneratedStructures.CODEC.optionalFieldOf("baseline").codec().parse(NbtOps.INSTANCE, attachments.getCompound("pale_mirror:generated_structures"))
-                .result().orElseThrow(() -> new IllegalArgumentException("invalid saved structure provenance"));
-        return Optional.of(fabric.map(value -> Set.copyOf(value.cells().keySet())).orElse(Set.of()));
+        // Use the neutral structure grammar shared by every natural source.
+        return Optional.of(FrontierV3StoredFabric.positions(bootstrap, blocks.image()));
     }
     record Projection(CompoundTag raw, Map<Integer, BlockExtraction.Block> presented, Set<Integer> conflicts) {
         Projection { presented = Map.copyOf(presented); conflicts = Set.copyOf(conflicts); }

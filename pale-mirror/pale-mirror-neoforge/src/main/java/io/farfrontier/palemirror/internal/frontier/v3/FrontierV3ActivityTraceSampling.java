@@ -32,6 +32,8 @@ final class FrontierV3ActivityTraceSampling {
         host.diagnosticOwners().ifPresent(owners->{
             var fields=owners.cultivations().get(scope.settlement());
             if(fields!=null)fields.state().ifPresent(state->CultivationActivityTrace.state(scope,state,tick));
+            var mines=owners.extractions().get(scope.settlement());
+            if(mines!=null)mines.state().ifPresent(state->MiningActivityTrace.state(scope,state,tick));
             for(var equipment:owners.homeEquipment(scope.settlement()))equipment.state().ifPresent(state->ActivityTraceOwners.equipment(scope.incarnation(),state));
         });
     }

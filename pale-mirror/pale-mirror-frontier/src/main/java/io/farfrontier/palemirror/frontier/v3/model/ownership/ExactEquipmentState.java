@@ -54,6 +54,7 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
                         && controller.getKey().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY
                         && controller.getKey().kind() != CanonicalOwnerId.Kind.CULTIVATION
                         && controller.getKey().kind() != CanonicalOwnerId.Kind.FORESTRY
+                        && controller.getKey().kind() != CanonicalOwnerId.Kind.EXTRACTION
                     || controller.getValue() < 0)
                 throw new IllegalArgumentException("equipment use requires its declared economic owner's controller");
         }

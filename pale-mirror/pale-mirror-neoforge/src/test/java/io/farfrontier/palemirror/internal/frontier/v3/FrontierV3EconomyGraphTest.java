@@ -42,7 +42,7 @@ class FrontierV3EconomyGraphTest {
                 published ? Optional.of(stock) : Optional.empty(), stores,
                 published ? Optional.of(SettlementActivityState.fresh(HOUSE, List.of(person.id()), RULES.residentLife())) : Optional.empty(), List.of(person),
                 published ? Optional.of(SettlementEconomyState.fresh(ECONOMY, new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(person.id()))))) : Optional.empty(),
-                List.of(bakery, smelter), Optional.empty(), Optional.empty(), List.of());
+                List.of(bakery, smelter), Optional.empty(), Optional.empty(), Optional.empty(), List.of());
     }
     private static FrontierV3EconomyGraph.Node node(FrontierV3EconomyGraph.Graph graph, String id) {
         return graph.nodes().stream().filter(value -> value.id().equals(id)).findFirst().orElseThrow();
@@ -85,7 +85,7 @@ class FrontierV3EconomyGraphTest {
     @Test void noLivingConsumersDoNotAppearBlockedByMissingProductionInputs() {
         var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
         var emptyHome = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), input.tick(), input.rules(), input.bindings(), input.publications(),
-                input.stock(), input.stores(), input.household(), List.of(), input.staffing(), input.stations(), input.fields(), input.forest(), input.equipment());
+                input.stock(), input.stores(), input.household(), List.of(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(), input.equipment());
         var bread = node(FrontierV3EconomyGraph.build(emptyHome), "recipe:" + BakeryRecipes.BREAD.value());
         assertEquals("SATISFIED", bread.observation());
         assertFalse(bread.reasons().contains("INSUFFICIENT_UNCLAIMED_STORED_INPUTS"));

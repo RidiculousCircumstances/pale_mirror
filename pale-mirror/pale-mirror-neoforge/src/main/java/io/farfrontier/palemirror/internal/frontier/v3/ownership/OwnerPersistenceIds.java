@@ -23,6 +23,7 @@ final class OwnerPersistenceIds {
         LAND("land-use", CanonicalOwnerId.Kind.LAND_USE),
         CULTIVATION("cultivation", CanonicalOwnerId.Kind.CULTIVATION),
         FORESTRY("forestry", CanonicalOwnerId.Kind.FORESTRY),
+        EXTRACTION("extraction", CanonicalOwnerId.Kind.EXTRACTION),
         COMBAT("mechanical-combat", CanonicalOwnerId.Kind.COMBAT),
         ENCOUNTER("combat-coordination", CanonicalOwnerId.Kind.COMBAT_COORDINATION),
         WORLD_REGISTRATION("world-registration", CanonicalOwnerId.Kind.WORLD_REGISTRATION);

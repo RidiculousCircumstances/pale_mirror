@@ -1,0 +1,114 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentExtraction;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
+import org.apache.pekko.actor.typed.ActorSystem;
+import org.apache.pekko.actor.typed.javadsl.AskPattern;
+
+/** Observes flushed, still-unloaded source columns and presents retained cuts
+ * before native exposure. It creates neither chunks nor economic output. */
+final class FrontierV3OwnedMiningSources {
+    private static final Comparator<ExtractionGeometryIndex.Chunk> COLUMN_ORDER = Comparator.comparingInt(ExtractionGeometryIndex.Chunk::x).thenComparingInt(ExtractionGeometryIndex.Chunk::z);
+    private static final class Capture {
+        final ExtractionOwnerState.Source expected;
+        final List<ExtractionGeometryIndex.Chunk> columns;
+        final List<BlockPosition> footprint;
+        final Map<ExtractionGeometryIndex.Chunk, FrontierV3StoredTerrainInspection.Snapshot> snapshots = new HashMap<>();
+        final Map<ExtractionGeometryIndex.Chunk, FrontierV3StoredMiningImage> images = new HashMap<>();
+        final Set<BlockPosition> foreign = new HashSet<>();
+        final Map<BlockPosition, BlockExtraction.Block> observed = new HashMap<>();
+        CompletableFuture<FrontierV3StoredTerrainInspection.Snapshot> reading;
+        CompletableFuture<PersistentExtraction.Receipt> delivery;
+        int column, point;
+        Capture(ExtractionOwnerState.Source source) {
+            expected = source;
+            columns = MiningSurface.regions(source.deposit()).stream().map(region -> new ExtractionGeometryIndex.Chunk(region.chunkX(), region.chunkZ())).sorted(COLUMN_ORDER).toList();
+            footprint = MiningSurface.footprint(source.deposit()).stream().sorted(Comparator.comparingInt(BlockPosition::x).thenComparingInt(BlockPosition::y).thenComparingInt(BlockPosition::z)).toList();
+        }
+    }
+    private final FrontierBootstrap bootstrap;
+    private final FrontierV3SecurityOwners.Bindings bindings;
+    private final ActorSystem<?> system;
+    private final Runnable ready;
+    private final Map<SubjectId, Capture> captures = new HashMap<>();
+    private final Map<SubjectId, Integer> cursors = new HashMap<>();
+    FrontierV3OwnedMiningSources(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings, ActorSystem<?> system, Runnable ready) {
+        this.bootstrap = bootstrap; this.bindings = bindings; this.system = system; this.ready = ready;
+    }
+    private CompletableFuture<PersistentExtraction.Receipt> ask(FrontierV3SecurityOwners.ExtractionHandle owner,
+            java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentExtraction.Receipt>, PersistentExtraction.Command> request) {
+        var future = AskPattern.<PersistentExtraction.Command, PersistentExtraction.Receipt>ask(owner.actor, request::apply, Duration.ofSeconds(5), system.scheduler()).toCompletableFuture();
+        future.whenComplete((ignored, error) -> ready.run()); return future;
+    }
+    void advance(ServerLevel level, FrontierV3SecurityOwners.ExtractionHandle owner) {
+        var state = owner.state().orElse(null); if (state == null || state.sources().isEmpty()) return;
+        var id = owner.owner.subject(); var capture = captures.get(id);
+        if (capture != null && capture.delivery != null) {
+            if (!capture.delivery.isDone()) return;
+            if (capture.delivery.isCompletedExceptionally()) { captures.remove(id); return; }
+            var receipt = capture.delivery.join(); owner.published(new PersistentExtraction.Projection(receipt.state().revision(), receipt.state())); captures.remove(id); return;
+        }
+        if (capture == null) {
+            var sources = state.sources().values().stream().sorted(Comparator.comparing(value -> value.deposit().site().id())).toList();
+            int selected = Math.floorMod(cursors.getOrDefault(id, 0), sources.size()); cursors.put(id, selected + 1); var source = sources.get(selected);
+            if (MiningSurface.regions(source.deposit()).stream().anyMatch(region -> bindings.miningColumns().getOrDefault(new ExtractionGeometryIndex.Chunk(region.chunkX(), region.chunkZ()), List.of()).stream()
+                    .noneMatch(declaration -> declaration.owner() == owner && declaration.site().equals(source.deposit().site().id())))) return;
+            if (source.deposit().cells().values().stream().noneMatch(cell -> cell.disposition() == ExtractionDeposit.Disposition.PRESENT)
+                    || source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isPresent()) return;
+            captures.put(id, new Capture(source)); return;
+        }
+        if (!capture.expected.equals(state.sources().get(capture.expected.deposit().site().id())) || capture.columns.stream().anyMatch(column ->
+                !FrontierV3StoredTerrainInspection.unloaded(level, new ChunkPos(column.x(), column.z())))) { captures.remove(id); return; }
+        if (capture.column < capture.columns.size()) {
+            var column = capture.columns.get(capture.column);
+            if (capture.reading == null) {
+                capture.reading = FrontierV3StoredTerrainInspection.inspect(level, new ChunkPos(column.x(), column.z())); capture.reading.whenComplete((ignored, error) -> ready.run()); return;
+            }
+            if (!capture.reading.isDone()) return;
+            var snapshot = capture.reading.join(); capture.reading = null;
+            if (!snapshot.current(level) || snapshot.data().isEmpty()) { captures.remove(id); return; }
+            capture.snapshots.put(column, snapshot); capture.images.put(column, new FrontierV3StoredMiningImage(bootstrap, snapshot.data().orElseThrow(), column)); capture.column++; return;
+        }
+        int end = Math.min(capture.footprint.size(), capture.point + 16);
+        while (capture.point < end) {
+            var point = capture.footprint.get(capture.point++); var image = capture.images.get(new ExtractionGeometryIndex.Chunk(point.x() >> 4, point.z() >> 4));
+            capture.observed.put(point, image.read(point)); if (image.foreign(point)) capture.foreign.add(point);
+        }
+        if (capture.point < capture.footprint.size()) return;
+        if (capture.snapshots.values().stream().anyMatch(snapshot -> !snapshot.current(level))) { captures.remove(id); return; }
+        var observation = new ExtractionOwnerState.SourceCaptured(capture.expected, capture.observed, capture.foreign);
+        capture.delivery = ask(owner, reply -> new PersistentExtraction.Capture(observation, reply));
+    }
+    CompletableFuture<CompoundTag> restore(ServerLevel level, ChunkPos column, CompoundTag raw) {
+        var key = new ExtractionGeometryIndex.Chunk(column.x, column.z); var chain = CompletableFuture.completedFuture(raw);
+        for (var declaration : bindings.miningColumns().getOrDefault(key, List.of()))
+            chain = chain.thenComposeAsync(image -> restore(level, declaration, new ExtractionRegion(declaration.site(), column.x, column.z), image), FrontierV3StoredTerrainInspection.loadExecutor(level));
+        return chain;
+    }
+    private CompletableFuture<CompoundTag> restore(ServerLevel level, FrontierV3SecurityOwners.MiningColumn declaration, ExtractionRegion region, CompoundTag raw) {
+        var owner = declaration.owner();
+        return ask(owner, reply -> new PersistentExtraction.BeginLoad(declaration.site(), region, reply)).thenComposeAsync(receipt -> {
+            if (!receipt.accepted()) throw new IllegalStateException("mining source load lost its admitted source");
+            var source = receipt.state().sources().get(declaration.site()); var surface = source.surface().orElseThrow();
+            boolean owned = surface.saved().keySet().stream().anyMatch(region::contains);
+            if (raw == null && owned) throw new IllegalStateException("saved mining source column disappeared");
+            var image = owned ? new FrontierV3StoredMiningImage(bootstrap, raw, new ExtractionGeometryIndex.Chunk(region.chunkX(), region.chunkZ())).project(source.deposit(), surface)
+                    : new FrontierV3StoredMiningImage.Projection(raw, Map.of(), Map.of());
+            var change = new ExtractionOwnerState.SourcePresented(source, region, image.presented(), image.conflicts());
+            return ask(owner, reply -> new PersistentExtraction.Presented(change, reply)).thenComposeAsync(adopted -> {
+                if (!adopted.accepted()) return restore(level, declaration, region, raw);
+                if (!image.conflicts().isEmpty()) io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_MINING_SOURCE_CONFLICT site={} region={} blocks={}", declaration.site(), region, image.conflicts());
+                return CompletableFuture.completedFuture(image.raw());
+            }, FrontierV3StoredTerrainInspection.loadExecutor(level));
+        }, FrontierV3StoredTerrainInspection.loadExecutor(level));
+    }
+}

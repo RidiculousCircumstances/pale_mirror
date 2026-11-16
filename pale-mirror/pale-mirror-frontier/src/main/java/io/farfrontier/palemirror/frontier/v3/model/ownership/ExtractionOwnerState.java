@@ -1,0 +1,179 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import java.util.*;
+
+/** Home-owned finite surveyed cuts. This is the only mining depletion writer;
+ * land grants, equipment, bodies and cargo keep their independent owners. */
+public record ExtractionOwnerState(CanonicalOwnerId owner, long revision, Map<SubjectId, Source> sources,
+        Optional<Pending> pending, long nextReviewTick, long workSequence, Map<SubjectId, MiningJob> jobs) {
+    public static final int MAX_SOURCES = 128, MAX_WORKERS = 8;
+    public record Source(ExtractionDeposit deposit, SiteUseState.Operation operation, Map<SubjectId, SiteUseState.Area> areas,
+            Set<SiteUseState.Grant> grants, Optional<MiningSurface> surface) {
+        public Source {
+            Objects.requireNonNull(deposit); Objects.requireNonNull(operation); areas = Map.copyOf(areas); grants = Set.copyOf(grants); Objects.requireNonNull(surface);
+            requireLand(deposit.site(), operation, areas);
+            var admittedAreas = areas;
+            if (!grants.stream().map(SiteUseState.Grant::area).collect(java.util.stream.Collectors.toSet()).equals(areas.keySet())
+                    || grants.stream().anyMatch(value -> value.kind() != SiteUseState.Kind.EXTRACTION || !value.holder().equals(deposit.site().settlementId())
+                        || !admittedAreas.get(value.area()).knownBy().contains(value.holder()))) throw new IllegalArgumentException("mine lost its admitted land grants");
+            surface.ifPresent(value -> value.require(deposit));
+        }
+        public Source changed(ExtractionDeposit next, MiningSurface image) {
+            if (!deposit.site().equals(next.site()) || !deposit.development().equals(next.development())) throw new IllegalArgumentException("mine source declaration was replaced");
+            for (var entry : deposit.cells().entrySet()) {
+                var before = entry.getValue(); var after = next.cells().get(entry.getKey());
+                if (after.revision() < before.revision() || before.disposition() != ExtractionDeposit.Disposition.PRESENT && after.disposition() == ExtractionDeposit.Disposition.PRESENT
+                        || !before.extractionOperation().equals(after.extractionOperation()) && before.disposition() != ExtractionDeposit.Disposition.PRESENT)
+                    throw new IllegalArgumentException("mine source depletion cannot be reset or converted to output");
+            }
+            return new Source(next, operation, areas, grants, Optional.of(image));
+        }
+    }
+    public record Pending(ExtractionSite site, SiteUseState.Operation operation, Map<SubjectId, SiteUseState.Area> areas) {
+        public Pending { areas = Map.copyOf(areas); requireLand(site, operation, areas); }
+        public LandUseOwnerState.Admit request() { return new LandUseOwnerState.Admit(site.settlementId(), Map.of(operation, areas.keySet())); }
+    }
+    private static void requireLand(ExtractionSite site, SiteUseState.Operation operation, Map<SubjectId, SiteUseState.Area> areas) {
+        if (!(site.origin() instanceof ExtractionOrigin.Surveyed) || operation.kind() != SiteUseState.Kind.EXTRACTION || !operation.id().equals(site.id())
+                || areas.isEmpty() || areas.size() > SiteUseState.MAX_AREAS
+                || areas.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().id()) || entry.getValue().kind() != SiteUseState.Kind.EXTRACTION
+                    || !entry.getValue().knownBy().contains(site.settlementId()))) throw new IllegalArgumentException("mine requires an exact surveyed source and land declaration");
+        for (var point : MiningSurface.footprint(site.layout())) if (areas.values().stream().noneMatch(area -> area.extent().contains(point)))
+            throw new IllegalArgumentException("mine source or standing clearance crosses its admitted territory");
+    }
+    public ExtractionOwnerState {
+        Objects.requireNonNull(owner); sources = ImmutableLookupMap.copyOf(sources); Objects.requireNonNull(pending); jobs = Map.copyOf(jobs);
+        if (owner.kind() != CanonicalOwnerId.Kind.EXTRACTION || revision < 0 || nextReviewTick < 0 || workSequence < 0 || sources.size() > MAX_SOURCES || jobs.size() > MAX_WORKERS)
+            throw new IllegalArgumentException("invalid independent extraction owner");
+        for (var entry : sources.entrySet()) if (!entry.getKey().equals(entry.getValue().deposit().site().id()) || !owner.subject().equals(entry.getValue().deposit().site().settlementId())
+                || !owner.world().equals(((ExtractionOrigin.Surveyed) entry.getValue().deposit().site().origin()).worldId()))
+            throw new IllegalArgumentException("foreign mine source");
+        var occupied = new HashSet<SubjectId>(); var retained = sources;
+        for (var entry : jobs.entrySet()) {
+            var job = entry.getValue();
+            if (!entry.getKey().equals(job.actor()) || !job.admission().operation().producer().equals(owner)) throw new IllegalArgumentException("foreign mining worker");
+            job.work().ifPresent(work -> {
+                if (!retained.containsKey(work.site()) || !occupied.add(work.site())) throw new IllegalArgumentException("mining worker lost its exclusive source");
+            });
+        }
+        if (pending.filter(value -> retained.containsKey(value.site().id()) || !owner.subject().equals(value.site().settlementId()) || !owner.world().equals(((ExtractionOrigin.Surveyed) value.site().origin()).worldId())).isPresent())
+            throw new IllegalArgumentException("mine offer reuses a source or foreign home");
+    }
+    public static ExtractionOwnerState fresh(CanonicalOwnerId owner) { return new ExtractionOwnerState(owner, 0, Map.of(), Optional.empty(), 0, 0, Map.of()); }
+    private ExtractionOwnerState replace(Source before, Source after) {
+        if (!before.equals(sources.get(before.deposit().site().id()))) throw new IllegalArgumentException("mining source changed during preparation");
+        return new ExtractionOwnerState(owner, Math.incrementExact(revision), ImmutableLookupMap.withEntry(sources, before.deposit().site().id(), after), pending, nextReviewTick, workSequence, jobs);
+    }
+    public sealed interface Change permits Offered, LandAnswered, SourceCaptured, SourceLoading, SourcePresented, BlockObserved, JobChanged, ChildApplied {
+        ExtractionOwnerState apply(ExtractionOwnerState state);
+    }
+    public record Offered(long expectedRevision, Pending proposal, long nextReviewTick) implements Change {
+        public Offered { Objects.requireNonNull(proposal); }
+        public ExtractionOwnerState apply(ExtractionOwnerState state) {
+            if (state.revision() != expectedRevision || state.pending().isPresent()) throw new IllegalArgumentException("stale mining admission proposal");
+            return new ExtractionOwnerState(state.owner(), Math.incrementExact(state.revision()), state.sources(), Optional.of(proposal), nextReviewTick, state.workSequence(), state.jobs());
+        }
+    }
+    public record LandAnswered(Pending expected, Set<SiteUseState.Grant> admitted, long nextReviewTick) implements Change {
+        public LandAnswered { Objects.requireNonNull(expected); admitted = Set.copyOf(admitted); }
+        public ExtractionOwnerState apply(ExtractionOwnerState state) {
+            if (!state.pending().equals(Optional.of(expected))) throw new IllegalArgumentException("mining land reply belongs to another proposal");
+            var sources = state.sources();
+            if (!admitted.isEmpty()) {
+                // The finite cut is authorised for development; its dependency graph
+                // still forbids mining through uncleared blocks or invented passages.
+                var opened = expected.site().layout().cells().stream().map(ExtractionLayout.Cell::id).collect(java.util.stream.Collectors.toSet());
+                var deposit = ExtractionDeposit.initial(expected.site(), opened);
+                sources = ImmutableLookupMap.withEntry(sources, expected.site().id(), new Source(deposit, expected.operation(), expected.areas(), admitted, Optional.empty()));
+            }
+            return new ExtractionOwnerState(state.owner(), Math.incrementExact(state.revision()), sources, Optional.empty(), nextReviewTick, state.workSequence(), state.jobs());
+        }
+    }
+    private static boolean busy(ExtractionOwnerState state, SubjectId site) {
+        return state.jobs().values().stream().flatMap(job -> job.work().stream()).anyMatch(work -> work.site().equals(site)
+                && (work.execution().isPresent() || work.progress().running()));
+    }
+    public record SourceCaptured(Source expected, Map<BlockPosition, BlockExtraction.Block> observed, Set<BlockPosition> foreignFabric) implements Change {
+        public SourceCaptured { Objects.requireNonNull(expected); observed = Map.copyOf(observed); foreignFabric = Set.copyOf(foreignFabric); }
+        public ExtractionOwnerState apply(ExtractionOwnerState state) {
+            if (busy(state, expected.deposit().site().id())) throw new IllegalArgumentException("saved mining capture overtook retained work");
+            var captured = MiningSurface.capture(expected.deposit(), expected.surface(), observed, foreignFabric);
+            return state.replace(expected, expected.changed(captured.deposit(), captured.surface()));
+        }
+    }
+    public record SourceLoading(Source expected, ExtractionRegion region) implements Change {
+        public SourceLoading { Objects.requireNonNull(expected); Objects.requireNonNull(region); }
+        public ExtractionOwnerState apply(ExtractionOwnerState state) {
+            var surface = expected.surface().orElseGet(() -> new MiningSurface(expected.deposit().site().id(), 1, Map.of(), Set.of(), Set.of(), false));
+            return state.replace(expected, expected.changed(expected.deposit(), surface.beginLoad(expected.deposit(), region)));
+        }
+    }
+    public record SourcePresented(Source expected, ExtractionRegion region, Map<BlockPosition, BlockExtraction.Block> presented, Map<BlockPosition, BlockExtraction.Block> conflicts) implements Change {
+        public SourcePresented { Objects.requireNonNull(expected); Objects.requireNonNull(region); presented = Map.copyOf(presented); conflicts = Map.copyOf(conflicts); }
+        public ExtractionOwnerState apply(ExtractionOwnerState state) {
+            var loaded = expected.surface().orElseThrow().loaded(expected.deposit(), region, presented, conflicts);
+            return state.replace(expected, expected.changed(loaded.deposit(), loaded.surface()));
+        }
+    }
+    public record BlockObserved(Source expected, BlockPosition position, BlockExtraction.Block actual) implements Change {
+        public BlockObserved { Objects.requireNonNull(expected); Objects.requireNonNull(position); Objects.requireNonNull(actual); }
+        public ExtractionOwnerState apply(ExtractionOwnerState state) {
+            var deposit = expected.deposit(); var surface = expected.surface().orElse(new MiningSurface(deposit.site().id(), 1, Map.of(), Set.of(), Set.of(), false));
+            if (!MiningSurface.footprint(deposit).contains(position) || surface.cold() || !surface.loading().isEmpty()
+                    || state.jobs().values().stream().flatMap(job -> job.work().stream()).anyMatch(work -> work.site().equals(expected.deposit().site().id()) && work.execution().isPresent())
+                    || surface.desired(deposit, position).equals(Optional.of(actual))) throw new IllegalArgumentException("native mining observation overtook retained work or unchanged source");
+            var image = new HashMap<>(surface.saved()); image.remove(position); var blocked = new HashSet<>(surface.blocked());
+            var declaration = ExtractionWorksiteBlocks.declaredAt(deposit, position);
+            if (declaration.isPresent()) deposit = MiningSurface.external(deposit, declaration.orElseThrow(), actual); else blocked.add(position);
+            var changed = state.replace(expected, expected.changed(deposit, new MiningSurface(surface.site(), surface.generation(), image, blocked, Set.of(), false)));
+            var jobs = new HashMap<>(changed.jobs());
+            for (var job : changed.jobs().values()) if (job.work().filter(work -> work.site().equals(expected.deposit().site().id())).isPresent())
+                jobs.put(job.actor(), job.transition(MiningJob.Phase.DRAIN, job.toolRequest(), Optional.empty(), job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), job.changedAt()));
+            return new ExtractionOwnerState(changed.owner(), changed.revision(), changed.sources(), changed.pending(), changed.nextReviewTick(), changed.workSequence(), jobs);
+        }
+    }
+    public SubjectId jobId(long sequence) {
+        if (sequence < 1) throw new IllegalArgumentException("mining needs a positive work sequence");
+        return new SubjectId("mining-work:" + owner.subject().value().replace(':', '-') + "-" + sequence);
+    }
+    public record JobChanged(SubjectId actor, Optional<MiningJob> expected, Optional<MiningJob> next) implements Change {
+        public JobChanged { Objects.requireNonNull(actor); Objects.requireNonNull(expected); Objects.requireNonNull(next); }
+        public ExtractionOwnerState apply(ExtractionOwnerState state) {
+            if (!Optional.ofNullable(state.jobs().get(actor)).equals(expected) || expected.equals(next)) throw new IllegalArgumentException("mining job changed during preparation");
+            long sequence = state.workSequence();
+            if (expected.isEmpty()) {
+                sequence = Math.incrementExact(sequence);
+                if (!next.orElseThrow().id().equals(state.jobId(sequence)) || next.orElseThrow().phase() != MiningJob.Phase.ADMITTING) throw new IllegalArgumentException("mining admission skipped its owner sequence");
+            } else if (next.filter(value -> !value.id().equals(expected.orElseThrow().id())).isPresent()) throw new IllegalArgumentException("mining replaced its current job identity");
+            next.flatMap(MiningJob::work).filter(work -> work.execution().flatMap(MiningJob.Execution::cold).isPresent()
+                    && expected.flatMap(MiningJob::work).flatMap(MiningJob.Work::execution).isEmpty()).ifPresent(work -> {
+                        var source = state.sources().get(work.site()); var execution = work.execution().orElseThrow();
+                        if (source == null || source.surface().filter(surface -> surface.generation() == execution.sourceGeneration() && surface.permitsCold(source.deposit())).isEmpty())
+                            throw new IllegalArgumentException("COLD mining lost its positive saved source");
+                        work.requireCurrent(source);
+                    });
+            var jobs = new HashMap<>(state.jobs()); if (next.isPresent()) jobs.put(actor, next.orElseThrow()); else jobs.remove(actor);
+            return new ExtractionOwnerState(state.owner(), Math.incrementExact(state.revision()), state.sources(), state.pending(), state.nextReviewTick(), sequence, jobs);
+        }
+    }
+    /** Applied only after BOTH independent stock and tool owners adopted the
+     * exact retained effect. Native acknowledgement comes after this transition. */
+    public record ChildApplied(MiningJob expected, long tick) implements Change {
+        public ChildApplied { Objects.requireNonNull(expected); if (tick < 0) throw new IllegalArgumentException("negative mining consequence tick"); }
+        public ExtractionOwnerState apply(ExtractionOwnerState state) {
+            var work = expected.work().orElseThrow(); var source = state.sources().get(work.site());
+            if (!expected.equals(state.jobs().get(expected.actor())) || expected.phase() != MiningJob.Phase.EFFECT || work.completed().isEmpty() || source == null)
+                throw new IllegalArgumentException("mining consequence lost its exact retained source");
+            work.requireCurrent(source); var child = work.execution().orElseThrow();
+            var deposit = source.deposit().extracted(work.cell(), work.sourceRevision(), child.extraction().operationId());
+            var surface = source.surface().orElseGet(() -> new MiningSurface(deposit.site().id(), 1, Map.of(), Set.of(), Set.of(), false));
+            var sources = ImmutableLookupMap.withEntry(state.sources(), work.site(), source.changed(deposit, surface.extracted(deposit, work.cell(), child.hot().isPresent())));
+            var jobs = new HashMap<>(state.jobs()); jobs.put(expected.actor(), expected.phase(MiningJob.Phase.ACKNOWLEDGE, tick));
+            return new ExtractionOwnerState(state.owner(), Math.incrementExact(state.revision()), sources, state.pending(), state.nextReviewTick(), state.workSequence(), jobs);
+        }
+    }
+}

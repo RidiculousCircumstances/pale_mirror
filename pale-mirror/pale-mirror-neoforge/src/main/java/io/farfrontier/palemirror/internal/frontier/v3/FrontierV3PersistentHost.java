@@ -63,6 +63,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private final List<Runnable> nativeServices;
     private final CompletableFuture<FrontierV3OwnedStockSources> stockSourceAddress = new CompletableFuture<>();
     private final CompletableFuture<FrontierV3OwnedFieldSources> fieldSourceAddress = new CompletableFuture<>();
+    private final CompletableFuture<FrontierV3OwnedMiningSources> miningSourceAddress = new CompletableFuture<>();
+    CompletableFuture<FrontierV3OwnedMiningSources> miningSources() { return miningSourceAddress; }
     private final CompletableFuture<FrontierV3OwnedForestrySources> forestrySourceAddress = new CompletableFuture<>();
     CompletableFuture<FrontierV3OwnedForestrySources> forestrySources() { return forestrySourceAddress; }
     CompletableFuture<FrontierV3OwnedFieldSources> fieldSources() { return fieldSourceAddress; }
@@ -250,6 +252,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         nativeRunning = true;
         try (var turn = FrontierV3HostTiming.beginReadyTurn(metrics)) {
             FrontierV3ResidentNavigation.beginTurn(environment, level.getGameTime());
+            if (securityBindings != null && securityBindings.isDone()) content.projectMining(securityBindings.join(), environment);
             content.observe(level, residents.values(), environment);
             FrontierV3ResidentNavigation.resume(environment);
             nativePass.begin(level.getGameTime());
@@ -346,6 +349,10 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     securityBindings.join().forestsRecovered().whenComplete((ignored, error) -> {
                         if (error == null) forestrySourceAddress.complete(forestrySources); else forestrySourceAddress.completeExceptionally(error);
                     });
+                    var miningSources = economy.miningSources();
+                    securityBindings.join().minesRecovered().whenComplete((ignored, error) -> {
+                        if (error == null) miningSourceAddress.complete(miningSources); else miningSourceAddress.completeExceptionally(error);
+                    });
                     phase = Phase.REGISTERED; return true;
                 }
                 case REGISTERED -> { return true; }
@@ -355,7 +362,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         } catch (RuntimeException error) {
             failure = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
             phase = Phase.FAILED; ownerAddresses.completeExceptionally(failure); stockSourceAddress.completeExceptionally(failure);
-            fieldSourceAddress.completeExceptionally(failure); forestrySourceAddress.completeExceptionally(failure); system.terminate(); return false;
+            fieldSourceAddress.completeExceptionally(failure); forestrySourceAddress.completeExceptionally(failure); miningSourceAddress.completeExceptionally(failure); system.terminate(); return false;
         }
     }
     boolean claimRegisteredHost() {
@@ -417,6 +424,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         stockSourceAddress.completeExceptionally(new IllegalStateException("source host stopped"));
         fieldSourceAddress.completeExceptionally(new IllegalStateException("field source host stopped"));
         forestrySourceAddress.completeExceptionally(new IllegalStateException("forest source host stopped"));
+        miningSourceAddress.completeExceptionally(new IllegalStateException("mining source host stopped"));
         digest.cancel(false); system.terminate();
         try {
             system.getWhenTerminated().toCompletableFuture().get(30, TimeUnit.SECONDS);

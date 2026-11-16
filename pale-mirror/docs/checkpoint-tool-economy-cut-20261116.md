@@ -126,3 +126,43 @@ existing supply cases. No native game run for this batch. The graph registration
 now reports the actual generic non-repair planner; registration still does not
 prove an executed recipe. Independent mineral ownership/execution and connected
 fresh-world/tool-use acceptance remain unfinished.
+
+## Component checkpoint: independent mining path (native result unproved)
+
+Extraction has its own nominal owner and small retained block continuation.
+Finite surveyed ramp/source algorithms receive explicit geometry and actual land
+rights; no old extraction jobs, replica custody or kernel command loop are used.
+The new owner retains prerequisite-aware source depletion, paid work, native or
+COLD effect and the two resource consequences before acknowledgement. Compatible
+successive cells reuse the same borrowed tool/cargo; another tool or output kind
+drains normally. Stock, exact equipment, movement and native operation/checkpoint
+ports remain domain-neutral. Native source loading joins the existing
+stock/fields/forest before-exposure stage and shares saved palette/fabric codecs.
+
+The geometry carrier contains only derived source declarations and the matching
+subset of real land operation grants. Source/load/work scheduling does not create
+another resident authority or invalidate geometry on labour-only updates.
+Manufacturing forecasts now include finite surveyed minerals; raw shortfalls
+survive forecasting and drive land admission/staffing. Mining declares its own
+remaining tool demand. Actual graph publications, diagnostics and shared activity
+tracing identify the source/job/effect rather than infer progress from registration.
+
+Read-only review found two reachable waiting loops: admission stuck on a stale
+UNKNOWN_GEOMETRY snapshot, and external block observation rejected forever while
+work remained running. Preparation now refreshes geometry; an external source
+observation drains unprepared work atomically, while already prepared effects
+retain their existing completion boundary. Source tests found an invalid temporary
+empty development frontier in the proposal path; footprint reading now needs only
+the layout and the shared pending-source grammar retains valid roots.
+
+`build/tactical-fork/tool-mining-owner-check6.log` PASS: the three source/land/
+load counterexamples, main+pilot compilation, JavaStyle/Architecture. Their
+arranged depletion tests only the source boundary, not worker scheduling, native
+loot, acquisition or the economic chain. Earlier failures include local import/
+rename/style errors; they are not evidence of a deployed regression. No game run.
+
+Remaining before native acceptance: carry over append-only face extension of a
+retained mine (the current source-count bound must not replace the existing native
+site policy with a few one-block lifetime sites), then inspect actual economy
+and execute source→smelting→manufacture→consumer work plus deficit/recovery in a
+fresh geographic world. No server deployment or full migration completion claim.

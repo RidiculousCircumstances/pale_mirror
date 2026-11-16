@@ -116,6 +116,6 @@ final class FrontierV3OwnedForestry {
         var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(stock.owner)).flatMap(value -> value.state().stream()).toList();
         var containers = stock.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
         tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), household.state().orElseThrow(), stock.state().orElseThrow(), living, stations, containers, tick,
-                FrontierV3OwnedManufacturing.capture(bootstrap.ruleset(), bindings, id, stock.state().orElseThrow(), containers, household.state().orElseThrow(), stations, living, tick))));
+                FrontierV3OwnedManufacturing.capture(bootstrap, bindings, id, stock.state().orElseThrow(), containers, household.state().orElseThrow(), stations, living, tick))));
     }
 }

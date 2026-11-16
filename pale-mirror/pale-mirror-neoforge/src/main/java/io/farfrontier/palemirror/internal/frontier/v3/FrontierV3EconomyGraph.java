@@ -34,7 +34,7 @@ final class FrontierV3EconomyGraph {
             catch (IllegalArgumentException gap) { demandProblem = gap.getMessage(); }
         }
         for (var recipe : snapshot.rules().production().recipes().stream().sorted(Comparator.comparing(value -> value.id().value())).toList()) recipe(recipe);
-        nutrition(); fields(); forest();
+        nutrition(); fields(); forest(); mining();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
         annotateProducers();
         var metadata = row("schema", 1, "incarnation", snapshot.incarnation().toString(), "world", snapshot.world().value(),
@@ -43,7 +43,7 @@ final class FrontierV3EconomyGraph {
                 "publications", snapshot.publications(), "registeredServices", snapshot.bindings(),
                 "limits", List.of("No route or native reachability checks", "Retained jobs do not prove forward progress",
                         "No historical success inferred; correlate execution with activity_trace", "Missing publications remain unknown",
-                        "Source adapters in this export: cultivation and forestry; other source/consumer domains remain outside observation scope"));
+                        "Source adapters in this export: cultivation, forestry and native mining; other source/consumer domains remain outside observation scope"));
         return new Graph(metadata, List.copyOf(nodes.values()), edges.stream().distinct().sorted(Comparator.comparing(Edge::from)
                 .thenComparing(Edge::to).thenComparing(Edge::relation)).toList());
     }
@@ -166,6 +166,29 @@ final class FrontierV3EconomyGraph {
         node(id, "EXTRACTION", "forestry", service(CanonicalOwnerId.Kind.FORESTRY) ? "CONNECTED" : "NOT_CONNECTED",
                 snapshot.forest().isEmpty() ? "UNKNOWN" : snapshot.forest().orElseThrow().jobs().isEmpty() ? "IDLE" : "RETAINED_WORK", reasons, facts);
         for (var harvest : snapshot.rules().forestry().harvests()) edge(id, item(harvest.outputItem()), "HARVEST_ALTERNATIVE", 1, "item_per_log");
+    }
+    private void mining() {
+        var policy = snapshot.rules().extraction().nativeSources(); if (policy.isEmpty()) return;
+        for (var material : policy.orElseThrow().materials()) {
+            String id = "source:mining/" + material.id(); var reasons = new ArrayList<String>();
+            var facts = row("definition", material.id(), "sourceBlock", material.before(), "forecastIsInventory", false);
+            snapshot.mining().ifPresentOrElse(state -> {
+                var sources = state.sources().values().stream().filter(source -> source.deposit().site().layout().cells().stream()
+                        .anyMatch(cell -> cell.definition().equals(material))).toList();
+                facts.put("admittedCuts", sources.size());
+                facts.put("remainingBlocks", sources.stream().mapToLong(source -> source.deposit().site().layout().cells().stream()
+                        .filter(cell -> cell.definition().equals(material) && source.deposit().cells().get(cell.id()).disposition()
+                            == io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionDeposit.Disposition.PRESENT).count()).sum());
+                facts.put("jobs", state.jobs().values().stream().map(job -> row("actor", job.actor().value(), "execution", job.admission().successor().toString(),
+                        "phase", job.phase().name(), "source", job.work().map(work -> work.site().value()).orElse(""), "changedAt", job.changedAt())).toList());
+                if (sources.isEmpty()) reasons.add("NO_ADMITTED_CUT");
+                if (state.pending().isPresent()) reasons.add("LAND_REPLY_PENDING");
+            }, () -> reasons.add("MINING_PUBLICATION_UNKNOWN"));
+            tool(id, EquipmentRequirements.allOf(Set.of(material.toolRequirement())), "mining tool", reasons);
+            node(id, "EXTRACTION", material.id(), service(CanonicalOwnerId.Kind.EXTRACTION) ? "CONNECTED" : "NOT_CONNECTED",
+                    snapshot.mining().isEmpty() ? "UNKNOWN" : snapshot.mining().orElseThrow().jobs().isEmpty() ? "IDLE" : "RETAINED_WORK", reasons, facts);
+            for (var output : material.coldOutput()) edge(id, item(output.itemKind()), "HARVESTS", output.quantity(), "item_per_block");
+        }
     }
     private void tool(String consumer, EquipmentRequirements requirements, String label, List<String> reasons) {
         String group = consumer + "/tool";

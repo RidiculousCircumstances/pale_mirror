@@ -26,6 +26,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             ActorActivityKind.MEAL, new Capability(FrontierV3ResidentBodyActivities::meal, (addresses, grant) -> true, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::mealCourtesy),
             ActorActivityKind.PRODUCTION, new Capability(FrontierV3ResidentBodyActivities::production, (addresses, grant) -> true, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::productionCourtesy),
             ActorActivityKind.FIELD_HARVEST, new Capability(FrontierV3ResidentBodyActivities::field, FrontierV3ResidentBodyActivities::fieldDeparture, FrontierV3ResidentBodyActivities::fieldBirth, FrontierV3ResidentBodyActivities::fieldCourtesy),
+            ActorActivityKind.EXTRACTION, new Capability(FrontierV3ResidentBodyActivities::mine, FrontierV3ResidentBodyActivities::mineDeparture, FrontierV3ResidentBodyActivities::mineBirth, FrontierV3ResidentBodyActivities::mineCourtesy),
             ActorActivityKind.FORESTRY, new Capability(FrontierV3ResidentBodyActivities::forest, FrontierV3ResidentBodyActivities::forestDeparture, FrontierV3ResidentBodyActivities::forestBirth, FrontierV3ResidentBodyActivities::forestCourtesy),
             ActorActivityKind.GUARD, new Capability(FrontierV3ResidentBodyActivities::guard, FrontierV3ResidentBodyActivities::guardDeparture, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::guardDeparture));
     private final Supplier<FrontierV3SecurityOwners.Bindings> bindings;
@@ -78,6 +79,14 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var job = addresses.forestries().get(grant.controller().subject()).state().orElseThrow().jobs().get(grant.execution().actorId());
         return job.admission().successor().equals(grant.execution()) && job.work().filter(value -> value.completed().isPresent()).isEmpty() && switch (job.phase()) {
             case TO_TOOL, TO_TREE, TO_STORE, TO_RETURN_TOOL, CLEARING -> true;
+            default -> false;
+        };
+    }
+    private static boolean mineCourtesy(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        if (!mineDeparture(addresses, grant)) return false;
+        var job = addresses.extractions().get(grant.controller().subject()).state().orElseThrow().jobs().get(grant.execution().actorId());
+        return job.admission().successor().equals(grant.execution()) && job.work().filter(value -> value.completed().isPresent()).isEmpty() && switch (job.phase()) {
+            case TO_TOOL, TO_FACE, TO_STORE, TO_RETURN_TOOL, CLEARING -> true;
             default -> false;
         };
     }
@@ -199,6 +208,40 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         if (grant.controller().kind() != CanonicalOwnerId.Kind.FORESTRY) throw new IllegalArgumentException("forest body capability has another controller");
         var addresses = bindings.get(); if (addresses == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
         var home = addresses.forestries().get(grant.controller().subject());
+        if (home == null || home.failed() || !home.owner.equals(grant.controller())) return Optional.empty();
+        var job = home.state().map(value -> value.jobs().get(authority.owner().subject())).orElse(null);
+        if (job == null || !job.admission().successor().equals(grant.execution()) || job.goal().isEmpty() || job.toolRequest().isPresent()) return Optional.empty();
+        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), job.actor(), job.phase().wireTag(),
+                job.movementRevision(), List.of(job.goal().orElseThrow()), TraversalCapability.PEDESTRIAN,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+        long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
+            var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.returnTo()));
+            passages.addAll(ShipmentEndpointComposition.passages(geometry, job.toolClaim().source()));
+            passages.addAll(ShipmentEndpointComposition.passages(geometry, job.toolReturn()));
+            job.delivery().ifPresent(delivery -> {
+                var resource = addresses.resources().get(home.owner.subject()); var source = resource == null ? null : resource.sources.get(delivery.containerEndpoint().containerId());
+                if (source != null && source.container().storage().isPresent()) passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));
+            });
+            return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
+                    ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(job.actor()))), authority), passages);
+        }));
+    }
+    private static boolean mineBirth(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var home = addresses.extractions().get(grant.controller().subject());
+        return home != null && home.owner.equals(grant.controller()) && !home.failed() && home.state().isPresent() && !home.coldBusy(grant.execution().actorId());
+    }
+    private static boolean mineDeparture(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var home = addresses.extractions().get(grant.controller().subject());
+        if (home == null || home.failed() || !home.owner.equals(grant.controller()) || home.state().isEmpty()) return false;
+        var job = home.state().orElseThrow().jobs().get(grant.execution().actorId());
+        return job != null && job.id().equals(grant.execution().activityOwnerId()) && job.toolRequest().isEmpty() && job.stock().isEmpty()
+                && job.work().filter(value -> value.execution().isPresent()).isEmpty();
+    }
+    private Optional<FrontierV3OwnedBodyTravel.Goal> mine(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
+        if (grant.controller().kind() != CanonicalOwnerId.Kind.EXTRACTION) throw new IllegalArgumentException("mine body capability has another controller");
+        var addresses = bindings.get(); if (addresses == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
+        var home = addresses.extractions().get(grant.controller().subject());
         if (home == null || home.failed() || !home.owner.equals(grant.controller())) return Optional.empty();
         var job = home.state().map(value -> value.jobs().get(authority.owner().subject())).orElse(null);
         if (job == null || !job.admission().successor().equals(grant.execution()) || job.goal().isEmpty() || job.toolRequest().isPresent()) return Optional.empty();

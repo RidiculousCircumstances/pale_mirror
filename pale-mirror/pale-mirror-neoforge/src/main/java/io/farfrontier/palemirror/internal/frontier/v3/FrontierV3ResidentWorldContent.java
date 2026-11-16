@@ -1,6 +1,10 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
@@ -21,6 +25,7 @@ final class FrontierV3ResidentWorldContent {
     private final Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, Seen> seen = new HashMap<>();
     private Iterator<BlockPosition> demandCursor = Collections.emptyIterator();
     private int actorCursor;
+    private final Map<SubjectId, Map<SubjectId, ExtractionOwnerState.Source>> miningSources = new HashMap<>();
     private long observedAt = Long.MIN_VALUE;
     private record Seen(BodyPosition position, java.lang.ref.WeakReference<LevelChunk> chunk) { }
     private static final int MAX_PENDING = 8192;
@@ -33,6 +38,49 @@ final class FrontierV3ResidentWorldContent {
         fabric = RegionalBlockMap.copyOf(FrontierGrayboxPlan.compileInitialSettlementFabric(bootstrap).cells());
     }
     FrontierWorldState geometry() { return geometry; }
+    /** Derived spatial data only. Keep real source rights consistent with the
+     * represented declarations, without importing household jobs or authority. */
+    void projectMining(FrontierV3SecurityOwners.Bindings bindings, FrontierV3ResidentEnvironment environment) {
+        var land = bindings.land().flatMap(FrontierV3SecurityOwners.LandHandle::state).orElse(null); if (land == null) return;
+        var deposits = geometry.extractionSites().deposits(); var changed = new HashSet<BlockPosition>();
+        var blocked = new HashSet<BlockPosition>(); var seenSources = new HashMap<SubjectId, Map<SubjectId, ExtractionOwnerState.Source>>();
+        for (var handle : bindings.extractions().values()) {
+            var state = handle.state().orElse(null); if (state == null || miningSources.get(handle.owner.subject()) == state.sources()) continue;
+            for (var source : state.sources().values()) {
+                var before = deposits.get(source.deposit().site().id());
+                if (!source.deposit().equals(before)) {
+                    if (!land.rights().operations().getOrDefault(source.operation(), Set.of()).equals(source.grants()))
+                        return; // The land publication may follow the source reply; retain the previous spatial view until it arrives.
+                    if (before != null) changed.addAll(MiningSurface.footprint(before));
+                    changed.addAll(MiningSurface.footprint(source.deposit()));
+                    deposits = ImmutableLookupMap.withEntry(deposits, source.deposit().site().id(), source.deposit());
+                }
+                source.surface().ifPresent(surface -> blocked.addAll(surface.blocked()));
+            }
+            seenSources.put(handle.owner.subject(), state.sources());
+        }
+        // Retain revoked baseline facts. A source capture/load change alone does
+        // not invalidate routes; paid depletion or foreign geometry does.
+        var sites = geometry.extractionSites(); var exclusions = sites.geologicalExclusions().invalidate(blocked);
+        if (deposits == sites.deposits() && exclusions == sites.geologicalExclusions()) { miningSources.putAll(seenSources); return; }
+        var next = new ExtractionSiteState(deposits, Map.of(), 1, exclusions, sites.geology(), sites.knowledge());
+        var operations = new HashMap<>(geometry.siteUses().operations());
+        for (var deposit : deposits.values()) {
+            var operation = new SiteUseState.Operation(SiteUseState.Kind.EXTRACTION, deposit.site().id());
+            var rights = land.rights().operations().get(operation);
+            if (rights == null) throw new IllegalStateException("projected mine lost its operating right");
+            operations.put(operation, rights);
+        }
+        var grants = new HashMap<SubjectId, SiteUseState.Grant>(); operations.values().forEach(rights -> rights.forEach(grant -> {
+            if (!grant.equals(land.rights().grants().get(grant.area()))) throw new IllegalStateException("projected geometry retained an obsolete land grant");
+            grants.put(grant.area(), grant);
+        }));
+        var rights = new SiteUseState(land.rights().revision(), land.rights().areas(), grants, operations);
+        geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().siteUses(rights).extractionSites(next));
+        miningSources.putAll(seenSources);
+        changed.addAll(blocked);
+        if (!changed.isEmpty()) FrontierV3ResidentNavigation.geometryObserved(environment, changed);
+    }
     void observe(ServerLevel level, Collection<FrontierV3ResidentOwners.ResidentHandle> residents, FrontierV3ResidentEnvironment environment) {
         // Ready callbacks reuse this native tick's observation allowance.
         if (observedAt == level.getGameTime()) return;

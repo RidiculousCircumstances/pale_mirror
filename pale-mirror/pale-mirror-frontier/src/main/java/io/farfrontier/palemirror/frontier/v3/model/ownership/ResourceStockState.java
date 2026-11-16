@@ -55,7 +55,8 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
         for(var controller:controllers.entrySet())if(!controller.getKey().world().equals(owner.world())
                 || !controller.getKey().subject().equals(owner.subject()) || controller.getValue().isEmpty()
                 || controller.getKey().kind()!=CanonicalOwnerId.Kind.SETTLEMENT_SECURITY && controller.getKey().kind()!=CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY && controller.getKey().kind()!=CanonicalOwnerId.Kind.CULTIVATION
-                        && controller.getKey().kind()!=CanonicalOwnerId.Kind.FORESTRY)
+                        && controller.getKey().kind()!=CanonicalOwnerId.Kind.FORESTRY
+                        && controller.getKey().kind() != CanonicalOwnerId.Kind.EXTRACTION)
             throw new IllegalArgumentException("resource access controller belongs to another economic scope");
         for (var binding : resources.bindings().values()) {
             var account = resources.accounts().get(binding.accountId());

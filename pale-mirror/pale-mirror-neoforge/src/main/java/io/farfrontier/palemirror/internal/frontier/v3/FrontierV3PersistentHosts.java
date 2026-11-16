@@ -19,12 +19,13 @@ final class FrontierV3PersistentHosts {
     private static final Map<MinecraftServer, CompletableFuture<FrontierV3PersistentHost>> BODY_READ_HOSTS = new IdentityHashMap<>();
     private static final Map<MinecraftServer, Map<net.minecraft.world.level.ChunkPos, List<FrontierV3OwnedStockSources.Declaration>>> STOCK_SOURCE_READS = new IdentityHashMap<>();
     private static final Map<MinecraftServer, Set<net.minecraft.world.level.ChunkPos>> FIELD_SOURCE_READS = new IdentityHashMap<>();
+    private static final Map<MinecraftServer, Set<net.minecraft.world.level.ChunkPos>> MINING_SOURCE_READS = new IdentityHashMap<>();
     private static final Map<MinecraftServer, Set<net.minecraft.world.level.ChunkPos>> FOREST_SOURCE_READS = new IdentityHashMap<>();
     /** Conservative read routing only. No cell, grant, source or work authority.
      * Current natural land parcels are sealed from this exact genesis survey. */
     private static void declareSourceReadScopes(MinecraftServer server, io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap bootstrap) {
         var columns = new HashSet<net.minecraft.world.level.ChunkPos>();
-        if (bootstrap.ruleset().genesis().natural().isPresent() && (bootstrap.ruleset().fields().cultivation().isPresent()
+        if (bootstrap.ruleset().genesis().natural().isPresent() && (bootstrap.ruleset().extraction().nativeSources().isPresent() || bootstrap.ruleset().fields().cultivation().isPresent()
                 || bootstrap.ruleset().forestry().source() == io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.Source.NATIVE_TREES)) {
             int side = bootstrap.ruleset().genesis().natural().orElseThrow().landParcelChunks();
             var parcels = new HashSet<net.minecraft.world.level.ChunkPos>();
@@ -33,6 +34,7 @@ final class FrontierV3PersistentHosts {
             for (var parcel : parcels) for (int x = 0; x < side; x++) for (int z = 0; z < side; z++) columns.add(new net.minecraft.world.level.ChunkPos(parcel.x * side + x, parcel.z * side + z));
         }
         var scope = Set.copyOf(columns);
+        MINING_SOURCE_READS.put(server, bootstrap.ruleset().extraction().nativeSources().isPresent() ? scope : Set.of());
         FIELD_SOURCE_READS.put(server, bootstrap.ruleset().fields().cultivation().isPresent() ? scope : Set.of());
         FOREST_SOURCE_READS.put(server, bootstrap.ruleset().forestry().source() == io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.Source.NATIVE_TREES ? scope : Set.of());
     }
@@ -58,9 +60,10 @@ final class FrontierV3PersistentHosts {
         if (!FrontierV3PhysicalWorld.isPhysical(level)) return read;
         var catalogue = STOCK_SOURCE_READS.getOrDefault(level.getServer(), Map.of());
         boolean possibleField = FIELD_SOURCE_READS.getOrDefault(level.getServer(), Set.of()).contains(column);
+        boolean possibleMining = MINING_SOURCE_READS.getOrDefault(level.getServer(), Set.of()).contains(column);
         boolean possibleForest = FOREST_SOURCE_READS.getOrDefault(level.getServer(), Set.of()).contains(column);
         var address = BODY_READ_HOSTS.get(level.getServer());
-        if (!possibleField && !possibleForest && !catalogue.containsKey(column)) return read; // Genesis precedes active owned sources.
+        if (!possibleField && !possibleForest && !possibleMining && !catalogue.containsKey(column)) return read; // Genesis precedes active owned sources.
         var declarations = catalogue.getOrDefault(column, List.of());
         var hosted = address == null ? BODY_READ_HOSTS.computeIfAbsent(level.getServer(), ignored -> new CompletableFuture<>()) : address;
         var restoring = read.thenCompose(raw -> hosted.thenCompose(host -> host.stockSources().thenComposeAsync(port -> {
@@ -69,6 +72,7 @@ final class FrontierV3PersistentHosts {
             // Independent native source domains share only this before-exposure stage.
             return chain.thenCompose(image -> !possibleField ? CompletableFuture.completedFuture(image) : host.fieldSources().thenComposeAsync(fields -> fields.restore(level, column, image), FrontierV3StoredTerrainInspection.loadExecutor(level)))
                     .thenCompose(image -> !possibleForest ? CompletableFuture.completedFuture(image) : host.forestrySources().thenComposeAsync(forest -> forest.restore(level, column, image), FrontierV3StoredTerrainInspection.loadExecutor(level)))
+                    .thenCompose(image -> !possibleMining ? CompletableFuture.completedFuture(image) : host.miningSources().thenComposeAsync(mines -> mines.restore(level, column, image), FrontierV3StoredTerrainInspection.loadExecutor(level)))
                     .thenApply(Optional::ofNullable);
         }, FrontierV3StoredTerrainInspection.loadExecutor(level))));
         var delivered = new CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>>();
@@ -93,7 +97,7 @@ final class FrontierV3PersistentHosts {
         var binding = PERSISTENT_HOSTS.get(server); return binding == null ? null : binding.host();
     }
     static void stop(MinecraftServer server) {
-        STOCK_SOURCE_READS.remove(server); FIELD_SOURCE_READS.remove(server); FOREST_SOURCE_READS.remove(server);
+        STOCK_SOURCE_READS.remove(server); FIELD_SOURCE_READS.remove(server); FOREST_SOURCE_READS.remove(server); MINING_SOURCE_READS.remove(server);
         var reads = BODY_READ_HOSTS.remove(server);
         if (reads != null) reads.completeExceptionally(new IllegalStateException("world stopped before owner recovery"));
         var hosted = PERSISTENT_HOSTS.remove(server);

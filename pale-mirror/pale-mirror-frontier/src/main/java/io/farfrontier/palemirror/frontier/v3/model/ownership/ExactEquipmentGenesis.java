@@ -23,6 +23,7 @@ public record ExactEquipmentGenesis(ExactItemStack item, ContainerRecord contain
         return ExactEquipmentState.fresh(owner, item,
                 Map.of(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, item.economicOwnerId()), Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.GUARD),
                         new CanonicalOwnerId(world, CanonicalOwnerId.Kind.CULTIVATION, item.economicOwnerId()), Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FIELD_HARVEST),
-                        new CanonicalOwnerId(world, CanonicalOwnerId.Kind.FORESTRY, item.economicOwnerId()), Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FORESTRY)));
+                        new CanonicalOwnerId(world, CanonicalOwnerId.Kind.FORESTRY, item.economicOwnerId()), Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FORESTRY),
+                        new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXTRACTION, item.economicOwnerId()), Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.EXTRACTION)));
     }
 }

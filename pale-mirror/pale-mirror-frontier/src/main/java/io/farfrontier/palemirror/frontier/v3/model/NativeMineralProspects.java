@@ -12,13 +12,16 @@ public final class NativeMineralProspects {
     private static final ImmutableResultView<SubjectId,List<Prospect>> INDEX = new ImmutableResultView<>(64);
     private NativeMineralProspects() { }
     public static List<Prospect> read(FrontierWorldState state, SubjectId home) {
-        return INDEX.get(List.of(state.bootstrap(),state.siteUses().areas()),home, () -> build(state, home));
+        return read(state.bootstrap(), state.siteUses(), home);
     }
-    private static List<Prospect> build(FrontierWorldState state,SubjectId home) {
-        var policy=state.bootstrap().ruleset().extraction().nativeSources().orElseThrow();
-        var survey=state.bootstrap().terrain().surveyedTerrain().orElseThrow().data();
-        var center=state.bootstrap().settlements().stream().filter(value->value.id().equals(home)).findFirst().orElseThrow().anchor();
-        var marketProducts=state.bootstrap().ruleset().goodsTrade().supplyPlanning().commodities().keySet();
+    public static List<Prospect> read(FrontierBootstrap bootstrap, io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState rights, SubjectId home) {
+        return INDEX.get(List.of(bootstrap, rights.areas()), home, () -> build(bootstrap, rights, home));
+    }
+    private static List<Prospect> build(FrontierBootstrap bootstrap, io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState rights, SubjectId home) {
+        var policy=bootstrap.ruleset().extraction().nativeSources().orElseThrow();
+        var survey=bootstrap.terrain().surveyedTerrain().orElseThrow().data();
+        var center=bootstrap.settlements().stream().filter(value->value.id().equals(home)).findFirst().orElseThrow().anchor();
+        var marketProducts=bootstrap.ruleset().goodsTrade().supplyPlanning().commodities().keySet();
         var goalMaterials=policy.materials().stream().filter(material->material.coldOutput().stream().anyMatch(output->marketProducts.contains(output.itemKind()))).toList();
         var materials=new HashMap<Short,BlockExtraction.Definition>();
         for(int i=0;i<survey.palette().size();i++) {
@@ -26,7 +29,7 @@ public final class NativeMineralProspects {
             for(var material:goalMaterials) if(material.before().equals(new BlockExtraction.Block(block.kind(),block.properties()))) materials.put((short)i,material);
         }
         var bins=new HashMap<Bin,Prospect>();
-        var areas=state.siteUses().areas().values().stream().filter(area->area.kind()==io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.EXTRACTION
+        var areas=rights.areas().values().stream().filter(area->area.kind()==io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.EXTRACTION
                 && area.knownBy().contains(home)).sorted(Comparator.comparing(io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Area::id)).toList();
         for(var entry:survey.tiles().entrySet()) {
             int tx=entry.getKey().x()*16,tz=entry.getKey().z()*16;

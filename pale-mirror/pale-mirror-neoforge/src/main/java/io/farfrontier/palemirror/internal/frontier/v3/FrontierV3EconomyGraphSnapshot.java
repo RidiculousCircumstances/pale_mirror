@@ -11,7 +11,7 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
         List<FrontierV3ResidentEconomy.Binding> bindings, List<Publication> publications,
         Optional<ResourceStockState> stock, List<ContainerRecord> stores, Optional<SettlementActivityState> household,
         List<ResidentProfile> living, Optional<SettlementEconomyState> staffing, List<ProductionStationOwnerState> stations,
-        Optional<CultivationOwnerState> fields, Optional<ForestryOwnerState> forest, List<ExactEquipmentState> equipment) {
+        Optional<CultivationOwnerState> fields, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, List<ExactEquipmentState> equipment) {
     record Publication(CanonicalOwnerId owner, long revision, String status) { }
     FrontierV3EconomyGraphSnapshot {
         bindings = List.copyOf(bindings); publications = List.copyOf(publications); stores = List.copyOf(stores);
@@ -37,6 +37,9 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
         var forestry = owners.forestries().get(home);
         var forest = forestry == null ? Optional.<ForestryOwnerState>empty() : forestry.state();
         if (forestry != null) publications.add(new Publication(forestry.owner, forest.map(ForestryOwnerState::revision).orElse(-1L), status(forestry.failed(), forest.isPresent())));
+        var extraction = owners.extractions().get(home);
+        var mining = extraction == null ? Optional.<ExtractionOwnerState>empty() : extraction.state();
+        if (extraction != null) publications.add(new Publication(extraction.owner, mining.map(ExtractionOwnerState::revision).orElse(-1L), status(extraction.failed(), mining.isPresent())));
         var stations = new ArrayList<ProductionStationOwnerState>();
         for (var station : owners.stations().values()) if (station.stock.owner.subject().equals(home)) {
             var state = station.state(); state.ifPresent(stations::add);
@@ -66,7 +69,7 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
         return new FrontierV3EconomyGraphSnapshot(host.incarnation(), host.worldId(), home, tick, host.bootstrap().ruleset(),
                 services.stream().filter(value -> value.owner().subject().equals(home) || homeStations.contains(value.owner())).toList(), publications,
                 stock, resource == null ? List.of() : resource.sources.values().stream().map(value -> value.container()).toList(),
-                household, living, staffing, stations, fields, forest, equipment);
+                household, living, staffing, stations, fields, forest, mining, equipment);
     }
     private static String status(boolean failed, boolean published) { return failed ? "FAILED" : published ? "PUBLISHED" : "PENDING"; }
 }

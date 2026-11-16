@@ -36,6 +36,8 @@ final class FrontierV3ResidentEconomy {
     private final FrontierV3OwnedCultivation cultivation;
     FrontierV3OwnedFieldSources fieldSources() { return cultivation.sources(); }
     private final FrontierV3ResidentStaffing staffing;
+    private final FrontierV3OwnedMining mining;
+    FrontierV3OwnedMiningSources miningSources() { return mining.sources(); }
     private final FrontierV3OwnedForestry forestry;
     FrontierV3OwnedForestrySources forestrySources() { return forestry.sources(); }
     FrontierV3ResidentEconomy(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
@@ -46,6 +48,7 @@ final class FrontierV3ResidentEconomy {
         stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture);
         cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready);
         homes = bindings.activities().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
+        mining = new FrontierV3OwnedMining(bootstrap, bindings, residents, system, ready);
         forestry = new FrontierV3OwnedForestry(bootstrap, bindings, residents, system, ready);
         var registered = new LinkedHashMap<CanonicalOwnerId, RegisteredStep>();
         homes.forEach(home -> register(registered, home.home.owner, home::advance, bootstrap.ruleset().production().recipes().stream().filter(recipe -> !(recipe.outcome() instanceof ProductionRecipeOutcome.Repair))
@@ -56,6 +59,8 @@ final class FrontierV3ResidentEconomy {
         for (int i = 0; i < fieldOwners.size(); i++) { int index = i; register(registered, bindings.cultivations().get(fieldOwners.get(i)).owner, (level, environment, budget) -> cultivation.advance(level, environment, index)); }
         var forestOwners = bindings.forestries().keySet().stream().sorted().toList();
         for (int i = 0; i < forestOwners.size(); i++) { int index = i; register(registered, bindings.forestries().get(forestOwners.get(i)).owner, (level, environment, budget) -> forestry.advance(level, environment, index)); }
+        var miningOwners = bindings.extractions().keySet().stream().sorted().toList();
+        for (int i = 0; i < miningOwners.size(); i++) { int index = i; register(registered, bindings.extractions().get(miningOwners.get(i)).owner, (level, environment, budget) -> mining.advance(level, environment, index)); }
         for (int i = 0; i < bootstrap.settlements().size(); i++) { int index = i;
             register(registered, bindings.economies().get(bootstrap.settlements().get(i).id()).owner, (level, environment, budget) -> staffing.advance(level, environment, index)); }
         steps = registered.values().stream().map(RegisteredStep::step).toList();
@@ -83,7 +88,18 @@ final class FrontierV3ResidentEconomy {
         return ",\"householdReviewTick\":" + home.reviewedAt.getOrDefault(actor, -1L) + ",\"householdReviewPending\":" + home.reviews.containsKey(actor)
                 + ",\"householdNextReview\":" + (due == null ? -1 : due.tick()) + ",\"bodyStockIdle\":" + FrontierV3OwnedBodyStock.idle(bindings, actor)
                 + ",\"householdColdRequest\":" + home.coldPins.containsKey(actor)
-                + (navigation == null ? "" : navigation.diagnostic()) + fieldDiagnostic(resident.declaration().settlementId(), actor) + forestDiagnostic(resident.declaration().settlementId(), actor);
+                + (navigation == null ? "" : navigation.diagnostic()) + fieldDiagnostic(resident.declaration().settlementId(), actor)
+                + forestDiagnostic(resident.declaration().settlementId(), actor) + miningDiagnostic(resident.declaration().settlementId(), actor);
+    }
+    private String miningDiagnostic(SubjectId home, SubjectId actor) {
+        var mine = bindings.extractions().get(home); if (mine == null || mine.state().isEmpty()) return "";
+        var state = mine.state().orElseThrow(); var job = state.jobs().get(actor);
+        return ",\"miningRevision\":" + state.revision() + ",\"miningSources\":" + state.sources().size() + ",\"miningJobs\":" + state.jobs().size()
+                + ",\"miningRemainingBlocks\":" + state.sources().values().stream().mapToLong(source -> source.deposit().cells().values().stream()
+                    .filter(cell -> cell.disposition() == io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionDeposit.Disposition.PRESENT).count()).sum()
+                + ",\"miningLandPending\":" + state.pending().isPresent() + ",\"minerColdBodyPinned\":" + mine.coldBusy(actor)
+                + ",\"minerPhase\":\"" + (job == null ? "NONE" : job.phase()) + "\""
+                + ",\"minerTarget\":" + (job == null ? "null" : job.goal().map(target -> FrontierV3ServerDiagnostic.position(target.support().offset(0, 1, 0))).orElse("null"));
     }
     private String forestDiagnostic(SubjectId home, SubjectId actor) {
         var forest = bindings.forestries().get(home); if (forest == null || forest.state().isEmpty()) return "";
@@ -387,7 +403,7 @@ final class FrontierV3ResidentEconomy {
                 var busy = state.people().values().stream().flatMap(value -> value.production().stream()).map(value -> value.station().id()).collect(java.util.stream.Collectors.toSet());
                 offer = producers.computeIfAbsent(actor, ignored -> new FrontierV3OwnedProductionPlanning(ready)).advance(environment,
                         new FrontierV3OwnedProductionPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, stations, living, state, busy,
-                            FrontierV3OwnedManufacturing.capture(bootstrap.ruleset(), bindings, home.owner.subject(), stock.state().orElseThrow(),
+                            FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.owner.subject(), stock.state().orElseThrow(),
                                 stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), state, stations, living, level.getGameTime())), level.getGameTime());
                 if (offer.isEmpty()) { schedule(actor, producers.get(actor).nextReviewTick(level.getGameTime())); return; }
             }

@@ -14,6 +14,36 @@ final class ExtractionSiteStateCodec {
         MineralGeologyCodec.write(out, state.geology(), state.knowledge());
         out.writeInt(state.deposits().size());
         for (var deposit : state.deposits().values().stream().sorted(Comparator.comparing(value -> value.site().id())).toList()) {
+            writeDeposit(out, deposit);
+        }
+        out.writeLong(state.nextWorkOrdinal()); out.writeInt(state.work().size());
+        for (var job : state.work().values().stream().sorted(Comparator.comparing(ExtractionWork::id)).toList()) ExtractionWorkCodec.write(out, job);
+        out.writeInt(state.geologicalExclusions().positions().size());
+        for (var position : state.geologicalExclusions().positions().stream().sorted(Comparator.comparingInt(BlockPosition::x)
+                .thenComparingInt(BlockPosition::y).thenComparingInt(BlockPosition::z)).toList()) FrontierWorldStateCodec.writePosition(out, position);
+    }
+    static ExtractionSiteState read(DataInputStream in) throws IOException {
+        var geological = MineralGeologyCodec.read(in);
+        var deposits = new LinkedHashMap<SubjectId, ExtractionDeposit>();
+        for (int i = 0, count = count(in, io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_EXTRACTION_SITES); i < count; i++) {
+            var deposit = readDeposit(in);
+            if (deposits.putIfAbsent(deposit.site().id(), deposit) != null) throw new IllegalArgumentException("duplicate extraction site");
+        }
+        long ordinal = in.readLong(); var work = new LinkedHashMap<SubjectId, ExtractionWork>();
+        for (int i = 0, count = count(in, ExtractionSiteState.MAX_WORK); i < count; i++) {
+            var job = ExtractionWorkCodec.read(in);
+            if (work.putIfAbsent(job.id(), job) != null) throw new IllegalArgumentException("duplicate extraction work");
+        }
+        var exclusions = new HashSet<BlockPosition>();
+        // The enclosing payload is byte-bounded; each retained position needs
+        // twelve bytes. Keep the wire grammar, not an arbitrary lifetime edit quota.
+        for (int i = 0, count = count(in, in.available() / (3 * Integer.BYTES)); i < count; i++)
+            if (!exclusions.add(FrontierWorldStateCodec.readPosition(in))) throw new IllegalArgumentException("duplicate geological exclusion");
+        return new ExtractionSiteState(deposits, work, ordinal, new io.farfrontier.palemirror.frontier.v3.model.geometry.KnownBlockExclusions(exclusions),
+                geological.geology(), geological.knowledge());
+    }
+    /** Shared immutable source grammar; independent mining does not retain old jobs. */
+    static void writeDeposit(DataOutputStream out, ExtractionDeposit deposit) throws IOException {
             var site = deposit.site(); var layout = site.layout();
             out.writeUTF(site.id().value()); out.writeUTF(site.settlementId().value());
             ExtractionOriginCodec.write(out,site.origin());
@@ -53,17 +83,8 @@ final class ExtractionSiteStateCodec {
             }
             out.writeLong(deposit.development().revision()); out.writeInt(deposit.development().openedCells().size());
             for (long cell : deposit.development().openedCells().stream().sorted().toList()) out.writeLong(cell);
-        }
-        out.writeLong(state.nextWorkOrdinal()); out.writeInt(state.work().size());
-        for (var job : state.work().values().stream().sorted(Comparator.comparing(ExtractionWork::id)).toList()) ExtractionWorkCodec.write(out, job);
-        out.writeInt(state.geologicalExclusions().positions().size());
-        for (var position : state.geologicalExclusions().positions().stream().sorted(Comparator.comparingInt(BlockPosition::x)
-                .thenComparingInt(BlockPosition::y).thenComparingInt(BlockPosition::z)).toList()) FrontierWorldStateCodec.writePosition(out, position);
     }
-    static ExtractionSiteState read(DataInputStream in) throws IOException {
-        var geological = MineralGeologyCodec.read(in);
-        var deposits = new LinkedHashMap<SubjectId, ExtractionDeposit>();
-        for (int i = 0, count = count(in, io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_EXTRACTION_SITES); i < count; i++) {
+    static ExtractionDeposit readDeposit(DataInputStream in) throws IOException {
             SubjectId id = new SubjectId(in.readUTF()), home = new SubjectId(in.readUTF());
             var origin=ExtractionOriginCodec.read(in);
             var minerals = new HashSet<SubjectId>();
@@ -118,21 +139,7 @@ final class ExtractionSiteStateCodec {
             for (int c = 0, n = count(in, ExtractionLayout.MAX_CELLS); c < n; c++)
                 if (!developed.add(in.readLong())) throw new IllegalArgumentException("duplicate developed cell");
             var development = new io.farfrontier.palemirror.frontier.v3.model.WorkAreaDevelopment(developmentRevision, developed);
-            if (deposits.putIfAbsent(id, new ExtractionDeposit(site, states, geometry, development)) != null)
-                throw new IllegalArgumentException("duplicate extraction site");
-        }
-        long ordinal = in.readLong(); var work = new LinkedHashMap<SubjectId, ExtractionWork>();
-        for (int i = 0, count = count(in, ExtractionSiteState.MAX_WORK); i < count; i++) {
-            var job = ExtractionWorkCodec.read(in);
-            if (work.putIfAbsent(job.id(), job) != null) throw new IllegalArgumentException("duplicate extraction work");
-        }
-        var exclusions = new HashSet<BlockPosition>();
-        // The enclosing payload is byte-bounded; each retained position needs
-        // twelve bytes. Keep the wire grammar, not an arbitrary lifetime edit quota.
-        for (int i = 0, count = count(in, in.available() / (3 * Integer.BYTES)); i < count; i++)
-            if (!exclusions.add(FrontierWorldStateCodec.readPosition(in))) throw new IllegalArgumentException("duplicate geological exclusion");
-        return new ExtractionSiteState(deposits, work, ordinal, new io.farfrontier.palemirror.frontier.v3.model.geometry.KnownBlockExclusions(exclusions),
-                geological.geology(), geological.knowledge());
+            return new ExtractionDeposit(site, states, geometry, development);
     }
     static void writeDefinition(DataOutputStream out, BlockExtraction.Definition definition) throws IOException {
         out.writeUTF(definition.id()); writeBlock(out, definition.before()); writeBlock(out, definition.after());
