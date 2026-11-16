@@ -404,3 +404,38 @@ later-delivered read; no external wait armed; next real future finishes cursor;
 terminal release removes key. Ordinary empty CPU yield stays unpublished. Main/
 pilot/style/architecture/package/nativeprep PASS. Evaluator confirmed separate
 empty-request adoption vs actual waiting; implemented both. No cap increase.
+
+### R44: actual iron source accepted, worker selection is next continuation
+
+Freshf559a4084 / world/DBr44 / namespacea1cd7105-c9cc-49c6-bf01-823d56a8df98.
+Native passes all rejected first-target departure legs and reaches candidate32.
+Actual iron source selected from demand raw_iron2 (inputtick85227); new admitted/
+captured source count2, mineRevision6, remaining34blocks. At~199k native staffing
+permits resident1-1 and1-16 to mine. No readbudget error; acknowledged rate20.
+BUT no MiningJob at200258 and later. No extraction/smelting/tool claim yet.
+Normal savedstop and8rootshashes checked beforeedit; bounded-result retains.
+Trace1b093a9c-4029-4ee7-badd-1de43b2e97e4,73637events, no producererrors; retain
+actual summary completeness flag rather than assuming full capture.
+
+Follow same family continuation map beforeedit: OwnedMiningWork.Preparation still
+polls both worker→tool and tool→face; only NO_PATH advances, reproducing terminal
+UNKNOWN/SAFETY wait defect. Existing common capture/adopt helper now proven, so
+use it for mining worker selection too: preserve person/tool/face cursors between
+prepared route waits and retirement-only CPU checkpoints. Two selected legs are
+one phase until a tool/face/person is abandoned; retire only then. New offers
+still recheck permission and domain owner validates resident/tool/source state.
+Add mining-work-selection meanings to existing ActivityTrace (eligible people,
+faces/tools/cursors, actual source and terminal/wait reason). No separate planner,
+no forced job/tool/source, no new persistence, no per-domain generic duplication.
+Field/forestry terminal-result sweep remains outside this observed mining cut;
+their currently exercised positive work is not evidence all their edges migrated.
+
+Worker continuation now reuses common capture/adopt/wait; mining preparation
+person/tool/face survives intermediate publications. Actual retry cadence applies
+after completed selection, not every continuation. Added worker-selection and
+owner-review input observations (PROPOSED/UNCHANGED/OVERTAKEN, never effect proof)
+so next native trace covers admission and first block without another observation
+restart. No repeated business predicate in trace, actual captured input only.
+Common adapter regression/mainpilot/stylearchitecture/package/nativeprep PASS
+(tool-mining-worker-continuation-check.log); final instrumentation compile/package
+PASS tool-mining-worker-final.log. No native progress claim for worker fix yet.

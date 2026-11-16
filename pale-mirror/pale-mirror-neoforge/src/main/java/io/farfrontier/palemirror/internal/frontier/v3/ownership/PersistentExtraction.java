@@ -108,7 +108,11 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
                     traceTick = Math.max(traceTick, command.input().tick());
                     Optional<ExtractionOwnerState.JobChanged> changed;
                     try { changed = MiningWorkReview.review(state, rules, command.input()); if (changed.isPresent()) changed.orElseThrow().apply(state); }
-                    catch (IllegalArgumentException overtaken) { return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    catch (IllegalArgumentException overtaken) {
+                        MiningActivityTrace.decision(traceScope, state, command.input(), "OVERTAKEN");
+                        return Effect().reply(command.reply(), new Receipt(false, state));
+                    }
+                    MiningActivityTrace.decision(traceScope, state, command.input(), changed.isPresent() ? "PROPOSED" : "UNCHANGED");
                     if (changed.isEmpty()) { resume(state); return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(changed.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
                 })

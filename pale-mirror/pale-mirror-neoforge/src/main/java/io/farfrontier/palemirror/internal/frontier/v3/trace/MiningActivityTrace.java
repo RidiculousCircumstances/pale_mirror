@@ -7,6 +7,19 @@ import java.util.*;
  * cargo, physical motion and resource adoption use their existing producers. */
 public final class MiningActivityTrace {
     private MiningActivityTrace() { }
+    public static void decision(ActivityTrace.Scope scope, ExtractionOwnerState state, MiningWorkReview.Input input, String result) {
+        if (!ActivityTrace.enabled(scope)) return;
+        var job = input.expected().or(() -> input.offer()).orElse(null);
+        var facts = new TreeMap<String, Object>();
+        facts.put("ordinaryWork", input.ordinaryWork()); facts.put("staffing", input.economy().permissions().permits(io.farfrontier.palemirror.frontier.v3.model.ResidentWorkKind.EXTRACTION, input.actor()));
+        facts.put("authorityAlive", input.authority().alive()); facts.put("authorityBusy", input.authority().current().isPresent()); facts.put("authorityPending", input.authority().pending().isPresent());
+        facts.put("toolPending", input.tool().nativePending()); facts.put("toolRetired", input.tool().retired()); facts.put("toolReserved", input.tool().reservation().isPresent());
+        facts.put("toolRevision", input.tool().revision()); facts.put("stockRevision", input.stock().revision()); facts.put("transferUnavailable", input.transferUnavailable());
+        facts.put("hasOffer", input.offer().isPresent()); facts.put("arrival", input.arrival().isPresent()); facts.put("coldActor", input.coldActor().isPresent());
+        if (job != null) { facts.put("expectedAuthorityGeneration", job.admission().expectedGeneration()); facts.put("authorityGeneration", input.authority().generation()); }
+        ActivityTrace.record(scope, job == null ? null : job.admission().successor(), "mining-decision", ActivityTrace.Kind.DECISION, result,
+                "ACTUAL_REVIEW_INPUT", input.actor().value(), input.tick(), state.revision(), input.coldActor().isPresent() ? "COLD" : "UNOBSERVED", facts);
+    }
     public static void state(ActivityTrace.Scope scope, ExtractionOwnerState state, long tick) {
         if (!ActivityTrace.enabled(scope)) return;
         ActivityTrace.record(scope, null, "mines", ActivityTrace.Kind.STATE, state.pending().isPresent() ? "LAND_PENDING" : "CURRENT", "", "mines", tick, state.revision(), "",
