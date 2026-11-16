@@ -439,3 +439,44 @@ restart. No repeated business predicate in trace, actual captured input only.
 Common adapter regression/mainpilot/stylearchitecture/package/nativeprep PASS
 (tool-mining-worker-continuation-check.log); final instrumentation compile/package
 PASS tool-mining-worker-final.log. No native progress claim for worker fix yet.
+
+### R45: worker selection exposes false COLD geometry refusal
+
+Freshfab3c838c world/DBr45 / namespace7886a528-6a26-4267-9b02-68178327c62e.
+Actual worker trace at8330/9155: peopleEligible1, faces1, tools6,
+SOURCE_UNAVAILABLE before any route or ownerreview. Source hasCOLD capture,
+all8resource cells stillPRESENT; that means permitsCold's blocked geometry gate,
+not a missing worker/tool/route. Work continuations no longer silently wait here.
+Final trace report FAILED at102628events (event bound exceeded); retain last
+valid prefix snapshot and raw JFR, do not claim complete end. Normal native save/
+quiescedpending0at13:17:42.095/JVM0;8rootsunchangedcheckedBEFOREedit.
+
+Static exact inconsistency: MiningSurface.footprint includes access floors+3
+clearance, capture rejects undeclared non-air; NativeMiningBlueprint retains
+floor substrate and planned removals only. At final flat work face, intact stone
+atfloor+3 is a legal ceiling (adult needsfloor+1/+2), but capture marks it blocked.
+Use existing natural-volume declarations for exact known non-air clearance
+observations (NATURAL_TERRAIN, not mining cells/protected infrastructure). Keep
+implicit AIR/CAVE_AIR capture and actual intrusion rejection. Never clear or
+normalize ceiling to AIR. No reduced collision/foreign checks.
+Existing deep-ramp parity regression will pass actual surveyed native image to
+MiningSurface.capture, check COLD admission and unchanged stone ceiling, and
+reject an inserted block at genuine standing headroom. Before-fix failure must
+show this model boundary before next native run. No broad primitive test suite.
+
+Before-fix test tool-mining-ceiling-before.log fails exactly on exact native
+predecessor COLD admission (line63), not compile or unrelated setup. Fix retains
+observed non-air access-volume blocks in existing NATURAL_TERRAIN declarations;
+AIR/CAVE_AIR are not fabricated, ceiling is not a removal or output. Actual
+intrusion at entrance head still rejects. Deep-ramp capture+two-way traversal/
+recovery and4owned-source cases PASS tool-mining-ceiling-check.log (plus build's
+existing required smoke cases). Mainpilot/stylearchitecture/package/nativeprep
+PASS. Added sourceCold/blocked/saved counts to actual worker selection trace,
+O(1)onlywhenrecording, no repeated geometry predicate, finalbuildseparate.
+R45 final trace failure(event bound) remains a limitation; no claim of complete
+window. Next run should stop acceleration on first actual mining job/effect,
+close completed trace stages instead of waiting beyond recorder report bound.
+
+Final ceiling candidate compile/pilot/style/architecture/package/nativeprep PASS
+`tool-mining-ceiling-final.log`; source-only diagnostic counts do not rerun COLD
+permission predicate. Native run remains next acceptance boundary.

@@ -57,6 +57,16 @@ class NativeResourceParityTest {
         // Explicit unit removal history. No native production or live runtime is advanced.
         var deposit=ExtractionDeposit.initial(site,plan.layout().cells().stream().map(ExtractionLayout.Cell::id)
                 .collect(java.util.stream.Collectors.toSet()));
+        var image=new HashMap<BlockPosition,BlockExtraction.Block>();
+        io.farfrontier.palemirror.frontier.v3.model.ownership.MiningSurface.footprint(deposit).forEach(point->image.put(point,blockAt(state,point)));
+        var captured=io.farfrontier.palemirror.frontier.v3.model.ownership.MiningSurface.capture(deposit,Optional.empty(),image,Set.of());
+        assertTrue(captured.surface().permitsCold(captured.deposit()),"a traversable surveyed ramp must accept its exact saved native predecessor");
+        var faceCeiling=target.source().offset(0,2,0);
+        assertEquals("minecraft:stone",captured.surface().desired(captured.deposit(),faceCeiling).orElseThrow().kind(),"the legal ceiling must remain stone");
+        assertFalse(plan.layout().cellsByPosition().containsKey(faceCeiling),"preserving a ceiling cannot create an extra resource or removal");
+        var intrusion=new HashMap<>(image);intrusion.put(site.layout().entrance().support().offset(0,1,0),new BlockExtraction.Block("minecraft:stone",Map.of()));
+        var obstructed=io.farfrontier.palemirror.frontier.v3.model.ownership.MiningSurface.capture(deposit,Optional.empty(),intrusion,Set.of());
+        assertFalse(obstructed.surface().permitsCold(obstructed.deposit()),"actual standing-space intrusion must still block COLD work");
         var rights=state.siteUses();
         var operation=new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Operation(
                 io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.EXTRACTION,site.id());

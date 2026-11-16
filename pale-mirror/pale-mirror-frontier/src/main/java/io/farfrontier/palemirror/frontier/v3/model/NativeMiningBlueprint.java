@@ -96,6 +96,20 @@ public final class NativeMiningBlueprint {
                 || !traversable(state,current,previous,faceFloor))return Optional.empty();
         access.add(faceFloor);
         if (cells.size() > policy.cellsPerAdmission()) return Optional.empty();
+        // A legal ceiling above standing height is still part of the exact
+        // saved predecessor. Retain its native volume; do not declare a cut or
+        // assume every clearance probe is AIR (the last face is a flat edge).
+        for (var station : access) for (int height = 1; height <= 3; height++) {
+            var point = station.support().offset(0, height, 0);
+            if (sourceFacts.contains(point) || point.equals(target.source())) continue;
+            var sample = ground.at(point).filter(value -> value.permission() == KnownBlockGeometry.Sample.Permission.PUBLIC);
+            if (sample.isEmpty()) return Optional.empty();
+            var block = sample.orElseThrow().block();
+            if (!block.kind().equals("minecraft:air") && !block.kind().equals("minecraft:cave_air")) {
+                if (!admitArea(state, home, point, areas)) return Optional.empty();
+                declared.put(point, new BlockExtraction.Block(block.kind(), block.properties()));
+            }
+        }
         // Clearance comes from the exact survey and retained removal graph. No AIR substrate is fabricated or projected.
         declared.keySet().removeAll(sourceFacts); declared.remove(target.source());
         return Optional.of(new Plan(ExtractionLayout.surveyed(cells,access,target.entrance(),declared),areas));

@@ -35,6 +35,9 @@ final class FrontierV3OwnedMiningWork {
         int person, tool, face;
         volatile ActivityTrace.Scope traceScope;
         String traceGate = "FILTERING", routeReason = "";
+        String traceSource = "";
+        int traceBlocked = -1, traceSaved = -1;
+        boolean traceCold;
         Preparation(Input input) { this.input = input; geometry = input.geometry(); latestGeometry = geometry; }
         Optional<Result> advance() {
             var result = advanceStep();
@@ -42,7 +45,7 @@ final class FrontierV3OwnedMiningWork {
                 var facts = new TreeMap<String, Object>();
                 facts.put("peopleEligible", people == null ? -1 : people.size()); facts.put("tools", input.tools().size()); facts.put("faces", faces == null ? -1 : faces.size());
                 facts.put("personCursor", person); facts.put("toolCursor", tool); facts.put("faceCursor", face); facts.put("routeReason", routeReason);
-                if (faces != null && face < faces.size()) facts.put("source", faces.get(face).source().deposit().site().id().value());
+                facts.put("source", traceSource); facts.put("sourceCold", traceCold); facts.put("sourceBlocked", traceBlocked); facts.put("sourceSaved", traceSaved);
                 ActivityTrace.record(traceScope, result.flatMap(Result::job).map(job -> job.admission().successor()).orElse(null), "mining-work-selection", ActivityTrace.Kind.DECISION,
                         result.isEmpty() ? "PREPARING" : result.orElseThrow().job().isPresent() ? "OFFERED" : "NO_CANDIDATE", traceGate,
                         "worker-selection", input.tick(), input.mines().revision(), "", facts);
@@ -66,6 +69,10 @@ final class FrontierV3OwnedMiningWork {
             if (face >= faces.size()) { PedestrianRoutePlanning.retireCompletedReadPhase(); person++; tool = 0; face = 0; knowledge = null; return Optional.empty(); }
             if (tool >= input.tools().size()) { PedestrianRoutePlanning.retireCompletedReadPhase(); face++; tool = 0; knowledge = null; return Optional.empty(); }
             var worker = people.get(person); var selected = faces.get(face); var source = input.tools().get(tool); var item = source.state();
+            if (ActivityTrace.enabled(traceScope)) {
+                traceSource = selected.source().deposit().site().id().value(); var surface = selected.source().surface().orElse(null);
+                traceCold = surface != null && surface.cold(); traceBlocked = surface == null ? -1 : surface.blocked().size(); traceSaved = surface == null ? -1 : surface.saved().size();
+            }
             if (!worker.hot() && selected.source().surface().filter(value -> value.permitsCold(selected.source().deposit())).isEmpty()
                     || worker.hot() && selected.source().surface().filter(value -> value.cold() || !value.loading().isEmpty()).isPresent()) {
                 traceGate = "SOURCE_UNAVAILABLE"; PedestrianRoutePlanning.retireCompletedReadPhase(); face++; knowledge = null; return Optional.empty();
