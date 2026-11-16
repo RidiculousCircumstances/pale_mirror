@@ -309,3 +309,22 @@ boundary within its six-minute real-time observation. No iron output, replacemen
 axe/use or HOT acceptance is claimed by R56. Native saved19:28:20.750,
 quiescedpending0 at.997; both task units inactive/MainPID0. All eight compiled
 roots rehashed unchanged BEFORE the next source edit. MAIN was untouched.
+
+## Operational forestry renewal boundary closed with R61/R62
+
+The connected tool-economy cut owns the producer-output and pending-acknowledgement
+repairs, actual mixed mining tool demands and proof identities. R61 (95fd9096a)
+confirmed newpick2coal/wear2, newshovel6dirt/wear6 and newaxe13individualCOLDlogcuts
+with settled unreserveddepot returns. R62 (2e73a5dd2) confirmed actual newironaxe
+lot:production-resident-1-27-11 underresident1-10,8nativeHOTlogcuts/wear8 and
+unreservedreturn. Its20TPSevidence starts20:59:30.880UTC; complete7310eventcapture
+eea7daa5-9da5-4885-89ef-68758d170d77. RegionSTOPPED with0heldTickets/0remainingBodies,
+then nativeallSaved21:04:31.567/quiesced0at.774/JVM0/eightrootsunchanged.
+
+See build/natural-tool-renewal-r62-20261116/hot-adoption-receipt.json and
+hot-stop-receipt.json; docs/checkpoint-tool-economy-cut-20261116.md describes
+scope, counterexamples and gate reuse. These are distinct fresh worlds and must
+not be summed into one uninterrupted economic run. Finite materials arranged for
+this adoption test do not close full iron/fuel self-supply, long-term forestry
+renewal, scale or the paused full migration. No visual/HOTmanufacture matrix claim
+is inferred from new-tool physical work alone. MAIN was not changed.

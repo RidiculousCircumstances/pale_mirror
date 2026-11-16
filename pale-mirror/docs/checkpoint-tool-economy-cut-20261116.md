@@ -836,3 +836,37 @@ nativeprep PASS (production-output-consumer-race-check.log). Prior R61 uncontest
 COLD chain is unchanged evidence, not a reason for another confidence replay.
 Next R62 uses same finite basis, warmup to64k, player-free bounded HOT demand,
 then next WORK window at20TPS to observe real physical work with the new tool.
+
+### R62: new tools perform actual native HOT work at20TPS
+
+Current2e73a5dd2, freshworldtools-r62-natural-seed140-20261116,
+DBpm_tools_natural_r62_20261116, namespace7795e57e-a6d8-434b-8628-20fdc26cb214.
+SAMEfiniteinputbasis; no replacement/job issued. COLDwarmup ended64569ticks;
+HOTarea3424,2208..3679,2463 becameACTIVE20:58:54.879 with256core/400FULL.
+Only next-WORK preparation was accelerated;20TPSack/real evidence start
+20:59:30.880 at72036ticks. HOTregion observed35native residents.
+
+Final completecaptureeea7daa5-9da5-4885-89ef-68758d170d77 contains7310events,
+0errors/no state truncation. Newironaxe lot:production-resident-1-27-11 born
+pristine20:58:41.845, then resident1-10/forest-work:settlement-1-1 actually
+extracted8sprucelogs HOT after20TPSack. First matching itemwear event21:01:05.547,
+OWNER_APPLIED nativecutat.551; unreserveddepotreturn21:02:04.690/revafteruse,
+damage8. Complete hot-adoption-receipt.json owns exact birth/use/effect/return,
+namespace/source/capture. Newstonepick lot:production-resident-1-27-3 also has
+actual HOT cobblecut21:02:25.545 under mining-work:settlement-1-6 and matching
+Actorwear2→3 at.542; no claim of a complete HOT mining return cycle from this.
+
+Live dump was only an early hint, not terminal evidence. Once positive linked
+work/return was visible, main stopped the observer, acknowledged20TPS, stopped
+region, waitedSTOPPED/heldTickets0/remainingBodies0, then saved final complete
+trace. activeMillis331522; no need to spend the remaining timer for reassurance.
+NativeallSaved21:04:31.567/quiescedpending0at.774, alltaskunitsMainPID0;
+eightcompiledroots rehashed unchanged BEFORE any later source/doc edit.
+hot-stop-receipt.json/immutable-exit.json/observation-result.json retain it.
+Tickquery snapshot: target20, average2.9ms/P50.7ms/P956ms/P9943ms over100ticks;
+this is not a sustained throughput/scale benchmark. MAIN remained untouched.
+
+This closes the scoped manufactured-tool delivery plus COLD supplier adoption
+and new-tool HOT-work boundary. Finite arranged iron/cobble/materials are NOT
+full raw-material self-supply or sustainable settlement balance; visual acceptance,
+large scale and remaining paused migration families are not established here.
