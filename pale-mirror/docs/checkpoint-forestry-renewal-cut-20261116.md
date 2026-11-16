@@ -169,3 +169,55 @@ map comparison through the new admission reason and subsequent source adoption.
 mining-field-footprint-check.log:7ExtractionOwnerSource checks PASS including
 current-field admission and unchanged exact-predecessor cases; main/pilot,
 style/architecture, JAR and native environment preparation PASS.
+
+## R53 result and selection-progress correction
+
+Sameff894afca R53 resumed unchanged at20TPS.31completecaptures9855events,
+no new axe or rawiron.1coal11dirt7cobble,2grainharvest+1plant; existinghoe
+188->190damage. Two Offer receipts accepted1432/prepared1403,1435/prepared1434;
+actual sourcecount7->8, so these are not two completed new source admissions.
+Two miners directly inspected in COLD travel reached depot on their reported
+arrival schedule. UNOBSERVED review mode while travelling was not a deadlock.
+Native allSaved17:28:23.893/quiescedpending0at.971/JVM0;8compiledrootsrehashed
+unchanged before any edit. Retained real-time-final-analysis.json/31captures.
+
+Source-selection trace exposed >1000 terminal route rejection counter, chiefly
+NO_CONNECTED_KNOWN_REGION_PATH; this is not a CPU-time measurement or a count
+of independent searches because trace snapshots may repeat. Chronologically
+sorted records establish two actual samecandidate departure resets75->0 and
+100->0. JSONL export order alone is not chronology. The exact changing geometry
+writer was not traced; do not invent it. User accepts fixing this and then
+integrating suppliers' picks/shovels, with a short arranged use setup where
+appropriate instead of waiting through unrelated resource production.
+
+Connected changed path: owned manufacturing immutable shortage -> existing
+NeoForge Preparation -> OwnedMiningSourceSelection -> NativeMiningBlueprint +
+KnownPedestrianRouteKnowledge/plannedBetween -> existing captureStep/read-phase
+retirement/native wait index -> main current source/field guards -> independent
+PersistentExtraction/land -> source capture/work. Model owns pure selection;
+NeoForge retains capture, clock, trace and publication. No second planner,
+executor, actor, persistence protocol or resource authority is introduced.
+
+Three changes: (1) completed negative routes continue in the existing128-unit
+cooperative slice instead of forcing another host round trip; an actual await
+still publishes its exact route dependency. (2) Known forbidden/blocked target
+entrances are rejected before trying the other facility origins; this uses
+geometry facts, not parsing diagnostic reason strings. (3) Search retains its
+immutable image and cursor. Only a selected positive is recompiled against the
+current blueprint and its route rechecked against current navigation. A changed
+selected entrance/layout withdraws the advice; remote changes do not rewind old
+origins. Current source declarations/field-column guard, actor exact pending/
+predecessor/land checks and actual source/work validation remain. A negative
+complete selection is ordinary next-review advice, not timeless proof of absence.
+
+The actual selector moved out of the adapter into the model to exercise these
+boundaries with a controlled route-result port. Tests use adjacent-edge route
+receipts and real source compilation: ready failure followed by ready success
+finishes without another host pass; a remote observation preserves the selected
+origin but still checks its current route; changed selected entrance cannot
+borrow the old positive. They do not prove actual pedestrian movement.
+mining-selection-progress-check3.log:3selector+7sourcechecks, shared native
+preparation-retirement regression, main/pilot compilation, style, architecture,
+JAR/nativeprep PASS. Earlier attempts exposed missing geometry imports and an
+invalid two-point test-route hop; corrected test input, no production relaxation.
+No measured native speedup or new-axe/HOT acceptance claim yet.
