@@ -599,3 +599,33 @@ plugin; invocation corrected to absolute config without codechange. Mainpilot/
 stylearchitecture/jar/nativeprep PASS. No wholemilestone/fullHOT/scale claim.
 Next observation ends on exact newtool pickup+wear linked to COLDfield effect;
 reuse old HOT pickup proof, don't spend a FREE-only8minute HOT window again.
+
+### R49: actual COLD manufactured-tool pickup and work confirmed
+
+Runtime code777d442d0d4f4a4d51d7786206b7af22c3bd1166, freshworld
+ tools-r49-natural-seed140-20261116 / DBpm_tools_natural_r49_20261116,
+namespacee5d8aba3-6e28-4d1a-b8c8-b1407b73ebda. Native12individuallycomplete
+captures/218153events/0producererrors,loss,gaps,conflictingeffects. Deliberate
+between-capture gaps do not establish uninterrupted coverage. No player/HOTregion,
+no ore/replacement/tool/job forced; unchanged finite24wheat4coal starter basis.
+Actual COLD2rawiron/20cobble/23dirt. Manufacture jobproduction-resident-1-15-71
+TAKES2ingots+2sticks+1sprucelog from depot and PLACES forge inputs/fuel; new exact
+ironhoe lot:production-resident-1-15-71 born outputslot9at15:02:22.903UTC.
+Farmer13's fieldjob66 positively settlesActorcustody revision4at15:02:27.561,
+condition250/0. Subsequent farmer25 job67 first WorkUsed wear1 revision13at
+15:02:30.126 is followed by samejob COLD HARVESTED at15:02:30.129/world461209,
+cell164/output1. Capture60964d08-acee-4319-ba1b-77f9f2fe3bfb/sequence2744+2746.
+Thus no inference of use from ownership alone. Same exact tool later used by
+farmers25/13/7:39+19+10=68confirmedharvests, plus7planting events under same jobs.
+Final damage68/250, unreserved depot slot1 revision100at15:03:01.628.
+
+Observer ended on linked actual newtool wear+field effect (not just wall time),
+restored20TPS and normally stopped; nativeallSaved15:03:07.546/quiescedpending0
+at.787, taskserver+observerinactive/MainPID0/MAINclientuntouchedinactive.
+All8compiledroots rehashed unchanged AFTERstop/BEFOREanyfutureedit.
+Retained build/natural-tools-r49-20261116/analysis-result.json contains exact
+firstwear/effect/manufacturinginputs/compiledhashes/12capturereceipts; original
+first-used-tool.json chooses latest matching use, not chronologically first
+(the actual first wear is farmer25job67 as above). Fix's native COLD source scope
+and economic first replacement pickup/use are now positive. No fullHOT/visual,
+sustainedfoodbalance, all supplier-toolrenewal/scale/fullmigration claim.
