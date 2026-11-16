@@ -375,3 +375,32 @@ not justification to force a path or remove geometry validation.
 Shared PedestrianPlanningDemandTest retirement checks/main+pilot/style/architecture/
 package/nativeprep PASS tool-mining-read-retirement-check.log. Only three explicit
 phase-retirement calls added; no new per-helper test or increased memory cap.
+
+### R43: adapter drops retirement-only slice publication
+
+Sourcee4719713b newworld/DBr43 namespaceeb7e2e2f-3b57-4951-a31c-67146a1169f9.
+Same readbudget133118 failure atsourcecandidate9/departure67, nativeallSaved
+12:48:59.110/quiescedpending0.283/JVM0;8rootshashesverifiedunchanged. Previous
+retire calls were insufficient: callback emits only completed result or route
+requests. A terminal rejection's resultempty/requests-empty Prepared carried a
+retirement update, but callback discarded it as a CPU yield. Next slice reused
+old fixed reads, so later wait publication resurrected rejected-prefix facts.
+Primitive memory tests passed without exercising this adapter boundary.
+
+Small coherent correction: native preparation capture publishes retirement-only
+steps as well; existing wait-index adopts those updated reads without arming an
+external wait. Owner cursor already advanced; next ordinary slice resumes it.
+Actual query waits still register/wake, terminal result releases. Shared helper
+belongs to native navigation adapter, not extraction business. Focused regression
+must invoke actual capture/adoption with a retirement-only Optional.empty result,
+verify old reads gone and no wait is armed, then subsequent slice proceeds. No
+new cache, scheduler, generation, increased cap or server-before-local-proof.
+Read-only evaluator reused due same failure repetition; no new implementation agent.
+
+Actual native capture/adoption regression PASS(tool-native-phase-publication-check.log):
+real ResidentCalculations/Pekko future completes retirement-only slice once;
+NativeNavigation adopts it through wait-index, deletes old read but preserves a
+later-delivered read; no external wait armed; next real future finishes cursor;
+terminal release removes key. Ordinary empty CPU yield stays unpublished. Main/
+pilot/style/architecture/package/nativeprep PASS. Evaluator confirmed separate
+empty-request adoption vs actual waiting; implemented both. No cap increase.

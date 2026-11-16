@@ -186,16 +186,17 @@ final class FrontierV3OwnedMining {
             task.waiting = false;
             if (task.planning == null) {
                 var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(task.key);
-                environment.<PedestrianRoutePlanning.Prepared<Optional<Optional<ExtractionOwnerState.Pending>>>>prepareOwnerSlices(task.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
-                    var step = PedestrianRoutePlanning.prepare(view, reads, () -> ImmutablePlanningScope.within(task.cursor::advance));
-                    return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();
-                }).ifPresent(future -> { task.planning = future; future.whenComplete((ignored, error) -> ready.run()); });
+                environment.<PedestrianRoutePlanning.Prepared<Optional<Optional<ExtractionOwnerState.Pending>>>>prepareOwnerSlices(task.key.owner(), ScheduledExecutionUrgency.ORDINARY,
+                        () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(task.cursor::advance)))
+                        .ifPresent(future -> { task.planning = future; future.whenComplete((ignored, error) -> ready.run()); });
                 return;
             }
             if (!task.planning.isDone()) return;
             var step = task.planning.join(); task.planning = null;
             if (step.observation().result().isEmpty()) {
-                task.waiting = true; FrontierV3ResidentNavigation.awaitNative(task.key, step, ready); return;
+                if (step.observation().requests().isEmpty()) FrontierV3ResidentNavigation.retainNativeReads(task.key, step);
+                else { task.waiting = true; FrontierV3ResidentNavigation.awaitNative(task.key, step, ready); }
+                return;
             }
             var selected = step.observation().result().orElseThrow();
             FrontierV3ResidentNavigation.releaseNative(task.key);

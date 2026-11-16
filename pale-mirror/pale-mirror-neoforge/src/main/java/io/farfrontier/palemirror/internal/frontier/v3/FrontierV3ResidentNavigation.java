@@ -53,6 +53,16 @@ final class FrontierV3ResidentNavigation {
     }
     static synchronized PedestrianCalculationMemory nativeReads(PedestrianPreparationWaitIndex.Key key) { return waits.reads(key); }
     static synchronized boolean nativeReady(PedestrianPreparationWaitIndex.Key key) { return waits.ready(key); }
+    /** A cursor's completed phase is a publication even without a final result or new route wait. */
+    static <T> Optional<PedestrianRoutePlanning.Prepared<Optional<T>>> captureStep(PedestrianRoutePlanner view, PedestrianCalculationMemory reads,
+            java.util.function.Supplier<Optional<T>> slice) {
+        var step = PedestrianRoutePlanning.prepare(view, reads, slice);
+        return step.observation().result().isPresent() || !step.observation().requests().isEmpty() || step.update().retiresPrefix() ? Optional.of(step) : Optional.empty();
+    }
+    /** Adopt an advanced CPU cursor's facts without manufacturing an external wait. */
+    static synchronized void retainNativeReads(PedestrianPreparationWaitIndex.Key key, PedestrianRoutePlanning.Prepared<?> step) {
+        wakes.remove(key); waits.retain(key, step);
+    }
     static synchronized void awaitNative(PedestrianPreparationWaitIndex.Key key, PedestrianRoutePlanning.Prepared<?> step, Runnable wake) {
         wakes.put(key, Objects.requireNonNull(wake)); waits.retain(key, step);
         waits.changed(step.acquire(waits.reads(key)), PedestrianRoutePlanning::readFact);
