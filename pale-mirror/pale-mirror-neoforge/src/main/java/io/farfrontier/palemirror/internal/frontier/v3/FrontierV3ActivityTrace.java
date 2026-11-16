@@ -72,7 +72,7 @@ public final class FrontierV3ActivityTrace {
         metadata.putAll(Map.of("bootstrapSha256",registration.bootstrapSha256(),"seed",registration.seed(),"pid",ProcessHandle.current().pid(),
                 "evidenceOnly",true,"sampleTicks",100,"retentionMinutes",minutes,"retentionMiB",mib));
         capture.io = task(() -> {
-            Files.createDirectories(capture.directory); rotate(capture.directory);
+            Files.createDirectories(capture.directory); rotate(capture.directory, Optional.empty());
             var file = capture.directory.resolve("activity-"+UUID.randomUUID()+".jfr");
             capture.session = ActivityTrace.start(scope,file,Duration.ofMinutes(minutes),mib*1024L*1024,metadata);
             capture.status = "RECORDING " + file;
@@ -112,7 +112,7 @@ public final class FrontierV3ActivityTrace {
             }
             ActivityTraceReport.write(file);
             capture.status = (stop ? "SAVED " : "RECORDING; last dump ") + file;
-            rotate(capture.directory);
+            rotate(capture.directory, stop ? Optional.empty() : Optional.of(capture.session.destination));
         },capture);
     }
     private interface Io { void run() throws Exception; }
@@ -146,7 +146,7 @@ public final class FrontierV3ActivityTrace {
         var c=CAPTURES.get(event.getServer());if(c==null || c.stopping)return;c.stopping=true;
         var previous=c.io;
         c.io=previous.handle((ignored,failure)->null).thenCompose(ignored -> task(() -> {
-            if(c.session!=null){var file=c.session.finish();ActivityTraceReport.write(file);c.status="SAVED "+file;}
+            if(c.session!=null){var file=c.session.finish();ActivityTraceReport.write(file);rotate(c.directory,Optional.empty());c.status="SAVED "+file;}
         },c));
     }
     @SubscribeEvent public static void stopped(ServerStoppedEvent event) {
@@ -155,12 +155,14 @@ public final class FrontierV3ActivityTrace {
         catch (InterruptedException interrupted) {Thread.currentThread().interrupt();}
         catch (ExecutionException | TimeoutException failure) { PaleMirrorMod.LOGGER.warn("PMV3_ACTIVITY_TRACE_INCOMPLETE {}",failure.toString()); }
     }
-    /** Called serially by the capture's I/O task; active recording repositories are JFR-owned. */
-    private static void rotate(Path directory) throws java.io.IOException {
+    /** Retain eight exports, excluding JFR's active destination placeholder until recording stops. */
+    static void rotate(Path directory, Optional<Path> activeDestination) throws java.io.IOException {
+        var active = activeDestination.map(path -> path.toAbsolutePath().normalize());
         List<Path> files;
         try(var stream=Files.list(directory)) {
             files=stream.filter(path->path.getFileName().toString().matches("activity-[0-9a-f-]{36}\\.jfr"))
                     .filter(path->Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))
+                    .filter(path->active.filter(path.toAbsolutePath().normalize()::equals).isEmpty())
                     .sorted(Comparator.comparingLong(path->{try{return Files.getLastModifiedTime(path).toMillis();}catch(java.io.IOException ignored){return Long.MAX_VALUE;}})).toList();
         }
         for(int i=0;i<files.size()-8;i++) {
