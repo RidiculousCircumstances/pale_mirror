@@ -23,10 +23,14 @@ final class FrontierV3BodyObservation {
             // hasChunkAt tests the ticket level, not the physical presence of the full
             // chunk. A hidden body's final save may precede the actual terrain unload.
             // Observe the available object without requesting a ticket or generation.
-            var chunk = level.getChunkSource().getChunkNow(support.getX() >> 4, support.getZ() >> 4);
-            if (chunk == null) chunk = level.getChunkSource().getChunkNow(body.getBlockX() >> 4, body.getBlockZ() >> 4);
+            var chunk = level.getChunkSource().getChunkNow(body.getBlockX() >> 4, body.getBlockZ() >> 4);
             if (chunk != null) {
                 var observation = capture(body, chunk, support);
+                if (observation.support().isPresent()) { remember(body, observation); return observation; }
+            }
+            var hinted = level.getChunkSource().getChunkNow(support.getX() >> 4, support.getZ() >> 4);
+            if (hinted != null && hinted != chunk) {
+                var observation = capture(body, hinted, support);
                 if (observation.support().isPresent()) remember(body, observation);
                 return observation;
             }
@@ -39,21 +43,22 @@ final class FrontierV3BodyObservation {
         // Terrain-unload callers also carry getOnPos, which points below a seated
         // passenger's lowered feet. Its verified carrier owns the contact hint.
         if (body.getVehicle() instanceof FrontierV3SeatCarrier) support = body.getVehicle().blockPosition();
-        var result = contact(body, geometry, support);
-        if (result.support().isPresent()) return result;
+        if (body.getVehicle() instanceof FrontierV3SeatCarrier || body.getPose() == net.minecraft.world.entity.Pose.SLEEPING)
+            return contact(body, geometry, support);
         // Minecraft's cached getOnPos is a hint, not a second coordinate authority.
         // A moved body may still name its previous support. Resolve its actual
         // centre column against collision, including fractional/protruding tops.
         int feet = (int) Math.floor(body.getBoundingBox().minY);
         for (int y = feet; y >= feet - 2; y--) {
             var candidate = new net.minecraft.core.BlockPos(body.getBlockX(), y, body.getBlockZ());
-            if (candidate.equals(support)) continue;
             if (geometry instanceof net.minecraft.world.level.chunk.LevelChunk chunk
                     && !chunk.getPos().equals(new net.minecraft.world.level.ChunkPos(candidate))) continue;
-            result = contact(body, geometry, candidate);
+            var result = contact(body, geometry, candidate);
             if (result.support().isPresent()) return result;
         }
-        return unsupported(body);
+        // A real footprint may overhang its centre cell. Keep the native hint
+        // only when the current centre column has no supported contact.
+        return contact(body, geometry, support);
     }
 
     private static Observation contact(Entity body, net.minecraft.world.level.BlockGetter geometry,
@@ -88,9 +93,13 @@ final class FrontierV3BodyObservation {
      * Reads the supplied collision snapshot; a chunk border is unknown, never a load. */
     private static Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> departureContact(
             Entity body,net.minecraft.world.level.BlockGetter geometry,SurfaceAnchor support) {
-        if(body.isPassenger() || body.getX()<support.x() || body.getX()>support.x()+1
-                || body.getZ()<support.z() || body.getZ()>support.z()+1)return Optional.empty();
+        if(body.isPassenger())return Optional.empty();
         var point=new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(support,body.getX(),body.getY(),body.getZ());
+        // contact() already proved current footprint support. At a descending
+        // edge the centre can enter another column before leaving that support.
+        // Recentring would erase the actual native residency boundary crossing.
+        if(body.getX()<support.x() || body.getX()>support.x()+1
+                || body.getZ()<support.z() || body.getZ()>support.z()+1)return Optional.of(point);
         if(body.getX()==support.x()+.5 && body.getZ()==support.z()+.5)return Optional.empty();
         var floor=new net.minecraft.core.BlockPos(support.x(),support.y(),support.z());
         boolean centreSupported=geometry.getBlockState(floor).getCollisionShape(geometry,floor).toAabbs().stream().anyMatch(box->

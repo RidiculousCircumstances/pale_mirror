@@ -7,6 +7,21 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class UnitNavigationProfileTest {
+    @Test void overhangingDepartureNeedsActualFootprintAndSurvivesCheckpointWithoutRecentering() {
+        var support = SurfaceAnchor.at(0, 67, 2447);
+        var contact = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(support, .5, 68, 2448.0814755005763);
+        io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView geometry = position -> Optional.of(
+                position.equals(support.support()) ? io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID
+                        : io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.AIR);
+        assertTrue(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.supports(geometry, UnitNavigationProfile.VILLAGER, contact));
+        var beyondFootprint = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(support, .5, 68, 2448.31);
+        assertFalse(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.supports(geometry, UnitNavigationProfile.VILLAGER, beyondFootprint));
+        assertFalse(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.supports(ignored -> Optional.empty(), UnitNavigationProfile.VILLAGER, contact));
+        var pose = Optional.of(new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("resident:edge"), 1), contact));
+        assertEquals(pose, io.farfrontier.palemirror.frontier.v3.persistence.ActorDeparturePoseCodec.decode(
+                io.farfrontier.palemirror.frontier.v3.persistence.ActorDeparturePoseCodec.encode(pose)));
+    }
     @Test void observedFenceSideCanDepartButCannotCrossFenceReenterOrBecomeCentredArrival() {
         var body = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(
                 new io.farfrontier.palemirror.frontier.v3.api.SubjectId("resident:departure"), 7);

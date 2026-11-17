@@ -12,9 +12,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class BodyPresentationBoundaryTest {
     @Test void closedSupportEdgeUsesActualNativeColumnAlsoAtTheUnadvancedColdJourneyOrigin() {
         for (int boundary : new int[] {16, -16, 2448}) {
+          for (double overhang : new double[] {0, .0814755005763}) {
             var support = SurfaceAnchor.at(0, 63, boundary - 1);
             var id = new ActorBodyId(new SubjectId("resident:boundary"), 1);
-            var pose = new ActorDeparturePose(id, new NavigationContact(support, .5, 64, boundary));
+            var pose = new ActorDeparturePose(id, new NavigationContact(support, .5, 64, boundary + overhang));
             var location = new ActorLocation(support.standingBody(), ActorCondition.HEALTHY, ActorKind.RESIDENT,
                     UnitNavigationProfile.VILLAGER, Optional.of(pose));
             int nativeColumn = Math.floorDiv(boundary, 16);
@@ -25,6 +26,7 @@ class BodyPresentationBoundaryTest {
             var moved = location.withBody(support.offset(0, 0, 1).standingBody());
             assertTrue(moved.departurePose().isEmpty());
             assertEquals(boundary, FrontierV3SceneDemand.presentationPosition(moved).z());
+          }
         }
     }
 }
