@@ -275,3 +275,24 @@ JVM0at12:33:22UTC, eight frozen roots rehashedPASSbefore further edits/builds.
 Pairedstop name and exact hashes/events/recipient snapshot are in
 build/weapons-r79-20261117/evidence.json. No gameplay source changes after this
 accepted candidate; subsequent documentation only preserves the result.
+
+## Ordinary MAIN adoption
+
+Published/installed PM SHA5127a52fa11fd2f465c1d9db80da0015492aa44e57e89d9e486d3ed71e3e1e056c6cd26b11b6395adaec6673e3fecf92f490a404c9e87073115fab97a09a36f188f.
+Visuals byte-identical2fd468cb...; pack181indexedfiles verified.
+Freshnatural-weapons-seed140-20261117/freshDBpm_main_weapons_20261117,
+ordinary full-packJava22/heap2..6GiB/MemoryMax9GiB; no pilot inputs/flags.
+Initial prehook rejected an open-access bootstrap before JVM start; existing
+checkpoint.py requires closed empty-whitelist genesis. The normal closed first
+startup then saved all worlds/quiescedpending0/JVM0 and pairedcapture
+stop-1794919213-74ed92ebPASS. Original access restored; final ExecStartPre restored
+that pair, actualDone/REGISTERED/listening25565/JARchecksum/deployverifyPASS.
+Finalserviceinvocation2d9f07bf35694f27be09accb1065beb4,59independentresidentowners
+recovered/failed0; homeStockReadytrue; ordinary fresh graph need:guard-weapons
+CONNECTED4melee2crossbow. No artificially stocked or appointed guards in MAIN.
+
+build/main-weapons-20261117/deployment-receipt.json owns exact startup, source,
+artifact, checkpoint, access, graph and service facts. Final documentation-only
+descendants change no loaded or packaged gameplay bytes. Source checkout clean;
+outer pack retains its pre-existing index.toml/pack.toml/deploy-verify.sh changes
+and.f0v-baseline, with no new tracked task edit. Both Git histories preserved.
