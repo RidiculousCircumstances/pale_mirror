@@ -97,3 +97,48 @@ build/weapons-r74-20261117. RegionSTOPPED/tickets0/bodies0/SAVED; native stop
 saved all dimensions/quiescedpending0/JVM0; eight frozen roots unchanged.
 Use plain diagnostic rows and test the actual file writer with a published,
 nonempty guard need. No opening java.util, generic serializer or runtime patch.
+
+## R75 second counterexample: decision preparation, not physical walking
+
+Sourceae792d437, freshweapons-r75/namespace6c3b7ea6-c429-4676-8a9f-ba4857d2bc5e.
+HOT capture dc5c298d-5b3b-4402-9bde-7b97fc0abed2 lasted492s/11842events.
+Cotton-thread production and actual worker/farmer/forester walking were observed;
+no guard weapon completion or pickup was proved. Production9/27 remained in
+material-route preparation while native geometry publications kept changing.
+Snapshots/current-resident files and graphs are under build/weapons-r75-20261117.
+The read-only observer initially read an asynchronous export directory too soon;
+it was resumed after waiting for the actual file, without changing simulation.
+RegionSTOPPED/tickets0/bodies0/SAVED, all native dimensions saved/quiescedpending0,
+JVM exited11:04:38UTC, pairedcapturestop-1794913479-8a91a3f9. An exit-root rehash
+was not recorded before the subsequent intended build; no R75 exit-hash claim.
+
+Connected audit found global-observation cancellation in positive preparation:
+production, common supply, fuel, meals, cargo, patrol/search/ranged/melee advice,
+and guard exit/courtesy. Forestry reset its contact index; field work rewound its
+candidate prefix; mining retired still-valid completed route reads. These are
+reachable source-level progress defects beyond the earlier native-result bug.
+
+Corrections retain the business cursor and wait identity while existing CPU
+slices adopt the latest immutable geometry. The same regional route planner and
+calculation-memory fences decide route reuse/rebase; no new scheduler, persistence
+format, global revision or reactive manager. Contact algorithms rebase their view
+without rewinding columns/candidates, and recheck a chosen contact. Negative
+results still expire on changed inputs. Supply selection does not cancel for an
+unrelated actor's stock change; before returning advice it checks the selected
+source/account/lots and actual free pocket against the current owner publication.
+
+These preparations select work/endpoints; they grant no movement or resource
+consequence. Existing independent-owner ingress, native collision and COLD
+trajectory preparation remain the effect boundaries. In particular,
+OwnedBodyTravel's fresh-route checks are retained. Body placement already adopts
+completed advice before refreshing and rechecks the actual native path; it needed
+no change. Guard employment already retains its private candidate cursor while
+refreshing geometry; the audit reused that pattern.
+
+New interaction-scan regression replaces the immutable view between every small
+slice, checks an obstacle introduced ahead, and verifies no scanned column is
+replayed. Existing cooperative route/read-memory, preparation-phase, route,
+post-rotation, architecture/style/compile/package checks passed in
+preparation-refresh-check.log. Complete native progression remains to be checked
+on the corrected fresh candidate; the above R75 result is a counterexample, not
+weapon self-supply acceptance.

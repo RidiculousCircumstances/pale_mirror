@@ -32,7 +32,7 @@ public final class RangedPositions implements CombatPositioning.Strategy {
         private final CombatState combat;
         private final java.util.function.Predicate<SurfaceAnchor> available;
         private final CombatOrder order;
-        private final KnownPedestrianRouteKnowledge knowledge;
+        private KnownPedestrianRouteKnowledge knowledge;
         private final List<CombatOrder> peers;
         private final Set<SurfaceAnchor> failed;
         private final Optional<RangedFollowup> relocation;
@@ -64,6 +64,7 @@ public final class RangedPositions implements CombatPositioning.Strategy {
                         order.targetPosition().z()+(int)Math.round(Math.sin(angle)*radius)));
             }
         }
+        public void rebase(KnownPedestrianRouteKnowledge current) { knowledge=Objects.requireNonNull(current); }
         private static java.util.function.Predicate<SurfaceAnchor> legacyAvailability(FrontierWorldState state,CombatOrder order,long tick) {
             var access=ServiceAccessCoordinator.transientDestinations(state,order.execution().actorId());
             return point->CombatPositioning.available(state,order,point,tick) && access.test(point);
@@ -88,7 +89,10 @@ public final class RangedPositions implements CombatPositioning.Strategy {
             while(route<ranked.size()) {
                 if(!budget.tryAcquire())return pending>0?finish(Optional.empty(),MeleePosition.Reason.ROUTE_PENDING):Optional.empty();
                 var station=ranked.get(route++);
-                try {knowledge.plannedBetween(order.actorPosition(),station);return finish(Optional.of(station),MeleePosition.Reason.RESERVED);}
+                try {
+                    if(!knowledge.clearStation(station))continue;
+                    knowledge.plannedBetween(order.actorPosition(),station);return finish(Optional.of(station),MeleePosition.Reason.RESERVED);
+                }
                 catch(KnownPedestrianNavigation.RouteUnavailable unavailable) {
                     if(unavailable.status()!=PedestrianRouteResult.Status.NO_PATH && ++pending>=rules.melee().routeRequestLimit())
                         return finish(Optional.empty(),MeleePosition.Reason.ROUTE_PENDING);

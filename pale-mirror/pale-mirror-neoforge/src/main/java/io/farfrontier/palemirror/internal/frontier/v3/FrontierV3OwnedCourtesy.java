@@ -190,7 +190,7 @@ final class FrontierV3OwnedCourtesy {
         var geometry = geometry(); var search = searches.get(body);
         int radius = FrontierV3PhysicalPathPolicy.MAX_PATH_NODES + facts.location().navigationProfile().footprintRadius() + 2;
         var area = new WorldBounds(origin.x() - radius, origin.z() - radius, radius * 2 + 1, radius * 2 + 1);
-        if (search != null && (!search.key.equals(key) || !KnownPedestrianRouteKnowledge.sameGeometryInputs(search.geometry, geometry, area))) {
+        if (search != null && !search.key.equals(key)) {
             search.cancel(); searches.remove(body); FrontierV3NativePathPreparations.forget(body, FrontierV3NativePathPreparations.Purpose.COURTESY_PROBE); search = null;
         }
         if (search == null) {

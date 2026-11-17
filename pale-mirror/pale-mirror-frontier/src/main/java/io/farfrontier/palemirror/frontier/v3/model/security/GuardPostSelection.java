@@ -15,7 +15,7 @@ public final class GuardPostSelection {
     private final GuardDuty duty;
     private final long ordinal;
     private final int offset;
-    private final KnownPedestrianRouteKnowledge knowledge;
+    private KnownPedestrianRouteKnowledge knowledge;
     private final SurfaceAnchor actorOrigin;
     private final Set<SurfaceAnchor> reserved;
     private final List<ServiceAccessBoundary> additionalServices;
@@ -46,6 +46,7 @@ public final class GuardPostSelection {
         obligations = ProtectionObligations.prepare(state, duty.home());
     }
     public Set<TerrainColumn> columns() { return Set.copyOf(columns); }
+    public void rebase(KnownPedestrianRouteKnowledge current) { knowledge = Objects.requireNonNull(current); }
     public ProtectionObligations.Read obligations() { return obligations.result(); }
     public Optional<Result> advance(PreparationSliceBudget budget) {
         if (completed != null) return Optional.of(completed);
@@ -96,6 +97,7 @@ public final class GuardPostSelection {
                 if (!budget.tryAcquire()) return Optional.empty();
                 var station = ranked.get(candidate);
                 try {
+                    if (!knowledge.clearStation(station)) { candidate++; continue; }
                     knowledge.plannedBetween(actorOrigin, station);
                     observe(target);
                     completed = new Result(Optional.of(new GuardMission(target.kind(), target.id(), station, ordinal, 0, GuardMission.Stage.PATROL)),

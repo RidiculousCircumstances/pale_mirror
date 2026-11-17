@@ -54,7 +54,7 @@ final class FrontierV3OwnedMiningWork {
         }
         private Optional<Result> advanceStep() {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.mines().owner().subject();
-            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latestGeometry)) { PedestrianRoutePlanning.retireCompletedReadPhase(); geometry = latestGeometry; knowledge = null; }
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latestGeometry)) { geometry = latestGeometry; knowledge = null; }
             if (people == null) {
                 people = input.people().stream().filter(value -> (value.hot() || value.cold().isPresent()) && value.authority().alive()
                         && input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, value.authority().owner().subject())

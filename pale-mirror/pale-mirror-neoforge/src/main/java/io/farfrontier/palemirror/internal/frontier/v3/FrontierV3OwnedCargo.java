@@ -22,7 +22,7 @@ final class FrontierV3OwnedCargo {
         SubjectId actor() { return admission.successor().actorId(); }
     }
     private static final class Plan {
-        final FrontierWorldState geometry;
+        volatile FrontierWorldState geometry, latestGeometry;
         final Job job;
         final CustodyAccount cargo;
         final String kind;
@@ -34,13 +34,16 @@ final class FrontierV3OwnedCargo {
         List<SurfaceAnchor> contacts;
         int store, contact;
         Plan(FrontierWorldState geometry, Job job, CustodyAccount cargo, String kind, ActorActuationFacts facts, ResidentProfile profile, List<ResourceStockGenesis.Source> stores, boolean cold) {
-            this.cold = cold; this.geometry = geometry; this.job = job; this.cargo = cargo; this.kind = kind; this.facts = facts; this.profile = profile; this.stores = stores;
+            this.cold = cold; this.geometry = geometry; latestGeometry = geometry;
+            this.job = job; this.cargo = cargo; this.kind = kind; this.facts = facts; this.profile = profile; this.stores = stores;
         }
         Optional<Optional<ActorContainerItemOrder>> advance() {
+            var latest = latestGeometry;
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
             if (knowledge == null) {
                 var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, job.admission().operation().producer().subject(), facts.location().supportingSurface()));
                 stores.forEach(value -> passages.addAll(ShipmentEndpointComposition.passages(geometry, value.container().storage().orElseThrow().endpoint())));
-                knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, profile, facts, passages); return Optional.empty();
+                knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, profile, facts, passages);
             }
             if (store >= stores.size()) return Optional.of(Optional.empty());
             var selected = stores.get(store); if (contacts == null) contacts = StorageInteractionStations.potential(selected.surface().position());
@@ -106,9 +109,11 @@ final class FrontierV3OwnedCargo {
         if (cargo == null || cargo.lotQuantities().isEmpty()) return Optional.empty();
         var person = residents.get(job.actor()); if (person == null || person.actuationFacts().isEmpty() || person.authorityView().isEmpty()) return Optional.empty();
         if (choice.plan != null && (choice.plan.cold != cold || !choice.plan.job.id().equals(job.id()) || !choice.plan.cargo.equals(cargo)
-                || !KnownPedestrianRouteKnowledge.sameGeometryInputs(choice.plan.geometry, environment.geometry()))) {
+                || choice.plan.geometry.bootstrap() != environment.geometry().bootstrap()
+                || choice.selected.isEmpty() && !choice.plan.facts.equals(person.actuationFacts().orElseThrow()))) {
             if (choice.preparing != null) choice.preparing.cancel(false); choice.preparing = null; choice.plan = null; choice.selected = Optional.empty();
         }
+        if (choice.plan != null) choice.plan.latestGeometry = environment.geometry();
         if (choice.preparing != null && choice.preparing.isDone()) { choice.selected = choice.preparing.join(); choice.preparing = null; }
         if (choice.selected.isPresent()) {
             var source = stock.sources().containers().get(choice.selected.orElseThrow().containerEndpoint().containerId());

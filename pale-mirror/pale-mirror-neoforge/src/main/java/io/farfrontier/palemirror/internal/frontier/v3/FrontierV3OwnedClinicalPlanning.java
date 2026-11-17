@@ -20,10 +20,11 @@ final class FrontierV3OwnedClinicalPlanning {
         final Input input; final SubjectId patient, carer, id, account; final Map<SubjectId, Participant> participants = new HashMap<>();
         final SurfaceAnchor patientStation; final ResidentAuthorityChange.Acquire carerAdmission; final PedestrianPreparationWaitIndex.Key key;
         Optional<ActorContainerItemOrder> supply = Optional.empty(); Map<SubjectId, Integer> lots; KnownPedestrianRouteKnowledge knowledge;
+        volatile FrontierWorldState geometry, latestGeometry;
         List<SurfaceAnchor> contacts; int contact;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> future; boolean waiting;
         Plan(Input input, SubjectId patient, SubjectId carer) {
-            this.input = input; this.patient = patient; this.carer = carer; id = input.clinical().nextSession();
+            this.input = input; geometry = input.geometry(); latestGeometry = geometry; this.patient = patient; this.carer = carer; id = input.clinical().nextSession();
             patientStation = input.people().get(patient).body().body().location().supportingSurface();
             carerAdmission = admit(input, carer, id, false);
             account = new SubjectId("custody:clinical-" + carer.value().replace(':', '-') + "-" + (input.clinical().sequence() + 1));
@@ -31,10 +32,12 @@ final class FrontierV3OwnedClinicalPlanning {
                     new CommandId("clinical-contact:" + id.value().replace(':', '-') + "/" + carer.value().replace(':', '-') + "/" + patient.value().replace(':', '-')));
         }
         Optional<Result> advance(long tick) {
+            var latest = latestGeometry;
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
             if (knowledge == null) {
-                var passages = passages(input, carer); passages.addAll(PedestrianLocalDeparture.interiorPassages(input.geometry(), input.clinical().owner().subject(), patientStation));
-                knowledge = PedestrianLocalDeparture.forOwnedResident(input.geometry(), input.people().get(carer).authority().profile().orElseThrow(), input.facts().get(carer), passages);
-                contacts = StorageInteractionStations.potential(new BlockPosition(patientStation.x(), patientStation.y() + 1, patientStation.z())); return Optional.empty();
+                var passages = passages(input, carer, geometry); passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, input.clinical().owner().subject(), patientStation));
+                knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, input.people().get(carer).authority().profile().orElseThrow(), input.facts().get(carer), passages);
+                contacts = StorageInteractionStations.potential(new BlockPosition(patientStation.x(), patientStation.y() + 1, patientStation.z()));
             }
             if (contact >= contacts.size()) return Optional.of(new Result(Optional.empty()));
             var station = contacts.get(contact);
@@ -84,6 +87,7 @@ final class FrontierV3OwnedClinicalPlanning {
             task = new Plan(input, patient, carer);
         }
         var plan = task;
+        plan.latestGeometry = input.geometry();
         if (plan.lots == null) {
             var carried = ActorCarriedResources.accounts(input.stock().state().resources(), plan.carer).stream().filter(account -> account.claimQuantities().isEmpty())
                     .filter(account -> account.lotQuantities().keySet().stream().anyMatch(lot -> {
@@ -96,7 +100,8 @@ final class FrontierV3OwnedClinicalPlanning {
             } else {
                 var selected = supply.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(plan.input.geometry(), input.clinical().owner().subject(), plan.carerAdmission.successor(), 1, 1,
                         plan.account, input.geometry().bootstrap().ruleset().clinical().bandage(), plan.input.facts().get(plan.carer), input.stock(), input.sources(),
-                        () -> PedestrianLocalDeparture.forOwnedResident(plan.input.geometry(), plan.input.people().get(plan.carer).authority().profile().orElseThrow(), plan.input.facts().get(plan.carer), passages(plan.input, plan.carer)),
+                        current -> PedestrianLocalDeparture.forOwnedResident(current, plan.input.people().get(plan.carer).authority().profile().orElseThrow(),
+                            plan.input.facts().get(plan.carer), passages(plan.input, plan.carer, current)),
                         1, 1, Set.of(), Optional.empty()), tick);
                 gate = selected.gate();
                 if (selected.selected().isEmpty()) { if (selected.gate().equals("NO_REACHABLE_STOCK_SOURCE") || selected.gate().equals("NO_STOCK_POCKET")) clear(); return Optional.empty(); }
@@ -104,7 +109,9 @@ final class FrontierV3OwnedClinicalPlanning {
             }
         }
         gate = "CONTACT_ROUTE";
-        if (plan.waiting && !FrontierV3ResidentNavigation.nativeReady(plan.key)) { gate = "WAITING_CONTACT_GEOMETRY"; return Optional.empty(); } plan.waiting = false;
+        if (plan.waiting && !FrontierV3ResidentNavigation.nativeReady(plan.key)
+                && KnownPedestrianRouteKnowledge.sameGeometryInputs(plan.geometry, plan.latestGeometry)) { gate = "WAITING_CONTACT_GEOMETRY"; return Optional.empty(); }
+        plan.waiting = false;
         if (plan.future != null) {
             if (!plan.future.isDone()) return Optional.empty(); var result = plan.future.join(); plan.future = null;
             if (result.observation().result().isPresent()) { var answer = result.observation().result().orElseThrow(); gate = answer.session().isPresent() ? "OFFERED" : "NO_CONTACT_ROUTE"; clear(); return answer.session(); }
@@ -130,9 +137,9 @@ final class FrontierV3OwnedClinicalPlanning {
         var wound = actual.clinical().wounds().get(plan.patient);
         return wound != null && wound.harmRevision() == plan.input.clinical().wounds().get(plan.patient).harmRevision();
     }
-    static List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(Input input, SubjectId actor) {
-        var result = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(input.geometry(), input.clinical().owner().subject(), input.people().get(actor).body().body().location().supportingSurface()));
-        input.sources().values().stream().filter(value -> value.container().storage().isPresent()).forEach(value -> result.addAll(ShipmentEndpointComposition.passages(input.geometry(), value.container().storage().orElseThrow().endpoint())));
+    static List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(Input input, SubjectId actor, FrontierWorldState current) {
+        var result = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(current, input.clinical().owner().subject(), input.people().get(actor).body().body().location().supportingSurface()));
+        input.sources().values().stream().filter(value -> value.container().storage().isPresent()).forEach(value -> result.addAll(ShipmentEndpointComposition.passages(current, value.container().storage().orElseThrow().endpoint())));
         return result;
     }
     private static ResidentAuthorityChange.Acquire admit(Input input, SubjectId actor, SubjectId id, boolean patient) {

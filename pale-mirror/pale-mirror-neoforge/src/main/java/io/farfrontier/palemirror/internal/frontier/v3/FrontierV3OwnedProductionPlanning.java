@@ -35,6 +35,7 @@ final class FrontierV3OwnedProductionPlanning {
         boolean maintenanceParked;
         ProductionStationSpec station;
         KnownPedestrianRouteKnowledge knowledge;
+        volatile FrontierWorldState geometry, latestGeometry;
         FrontierV3OwnedSupplyPlanning.Selection selected;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> future;
         boolean waiting;
@@ -45,7 +46,8 @@ final class FrontierV3OwnedProductionPlanning {
         List<ResourceStockGenesis.Source> receiving;
         List<SurfaceAnchor> contacts;
         Planning(Input input, long tick) {
-            this.input = input; this.tick = tick; sequence = input.authority().acceptedSequences().getOrDefault(input.controller(), 0L) + 1;
+            this.input = input; geometry = input.geometry(); latestGeometry = geometry;
+            this.tick = tick; sequence = input.authority().acceptedSequences().getOrDefault(input.controller(), 0L) + 1;
             claim = new SubjectId("work:production-" + input.authority().owner().subject().value().replace(':', '-') + "-" + sequence);
             outputLot = new SubjectId("lot:production-" + input.authority().owner().subject().value().replace(':', '-') + "-" + sequence);
             execution = new ActorExecutionId(input.authority().owner().subject(), ActorActivityKind.PRODUCTION, claim, input.authority().generation() + 1);
@@ -53,18 +55,22 @@ final class FrontierV3OwnedProductionPlanning {
                     new CommandId("executor:production-plan/" + claim.value().replace(':', '/')));
         }
         SubjectId pocket(int index) { return new SubjectId("custody:production-" + execution.actorId().value().replace(':', '-') + "-" + sequence + "-" + index); }
-        KnownPedestrianRouteKnowledge knowledge() {
-            var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(input.geometry(), input.controller().subject(), input.body().location().supportingSurface()));
-            passages.addAll(PedestrianLocalDeparture.interiorPassages(input.geometry(), input.controller().subject(), station.workerStation()));
+        KnownPedestrianRouteKnowledge knowledge() { return knowledge(geometry); }
+        KnownPedestrianRouteKnowledge knowledge(FrontierWorldState current) {
+            var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(current, input.controller().subject(), input.body().location().supportingSurface()));
+            passages.addAll(PedestrianLocalDeparture.interiorPassages(current, input.controller().subject(), station.workerStation()));
             input.sources().values().stream().filter(value -> value.container().storage().isPresent()).forEach(value ->
-                    passages.addAll(ShipmentEndpointComposition.passages(input.geometry(), value.container().storage().orElseThrow().endpoint())));
-            return PedestrianLocalDeparture.forOwnedResident(input.geometry(), input.authority().profile().orElseThrow(), input.body(), passages);
+                    passages.addAll(ShipmentEndpointComposition.passages(current, value.container().storage().orElseThrow().endpoint())));
+            return PedestrianLocalDeparture.forOwnedResident(current, input.authority().profile().orElseThrow(), input.body(), passages);
         }
         private Map<String, Integer> materialsAt(ProductionStationSpec candidate) {
             return OwnedProductionDemand.materialsAt(input.stock().state(), input.sources().values().stream().map(ResourceStockGenesis.Source::container).toList(), candidate);
         }
         Optional<Result> advance() {
+            var latest = latestGeometry;
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
             var rules = input.geometry().bootstrap().ruleset(); var resources = input.stock().state().resources();
+            if (needs != null && knowledge == null) knowledge = knowledge();
             if (needs == null) {
                 var completed = input.stations().stream().filter(value -> !input.busyStations().contains(value.station().id()))
                         .filter(value -> value.machine().operation().filter(operation -> operation.transformed() && (rules.production().require(operation.recipeId()).outcome() instanceof ProductionRecipeOutcome.Fungible
@@ -261,10 +267,13 @@ final class FrontierV3OwnedProductionPlanning {
     FrontierV3OwnedProductionPlanning(Runnable ready) { this.ready = ready; supply = new FrontierV3OwnedSupplyPlanning(ready); }
     Optional<HouseholdProductionJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         if (task != null && (!task.input.authority().equals(input.authority()) || !task.input.body().location().equals(input.body().location())
-                || !KnownPedestrianRouteKnowledge.sameGeometryInputs(task.input.geometry(), input.geometry()))) clear();
+                || task.input.geometry().bootstrap() != input.geometry().bootstrap())) clear();
         if (task == null) { if (tick < retryAfter) return Optional.empty(); task = new Planning(input, tick); }
         var cursor = task;
-        if (cursor.waiting && !FrontierV3ResidentNavigation.nativeReady(cursor.key)) return Optional.empty(); cursor.waiting = false;
+        cursor.latestGeometry = input.geometry();
+        if (cursor.waiting && !FrontierV3ResidentNavigation.nativeReady(cursor.key)
+                && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, cursor.latestGeometry)) return Optional.empty();
+        cursor.waiting = false;
         if (cursor.future != null) {
             if (!cursor.future.isDone()) return Optional.empty(); var step = cursor.future.join(); cursor.future = null;
             if (step.observation().result().isPresent()) {
@@ -278,8 +287,8 @@ final class FrontierV3OwnedProductionPlanning {
         }
         if (cursor.needs != null && cursor.material < cursor.needs.size() && cursor.selected == null) {
             var need = cursor.needs.get(cursor.material);
-            var result = supply.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(cursor.input.geometry(), cursor.input.controller().subject(), cursor.execution,
-                    cursor.material * 10L + 2, cursor.material + 1, cursor.pocket(cursor.material), need.kind(), cursor.input.body(), cursor.input.stock(), cursor.input.sources(),
+            var result = supply.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(cursor.geometry, cursor.input.controller().subject(), cursor.execution,
+                    cursor.material * 10L + 2, cursor.material + 1, cursor.pocket(cursor.material), need.kind(), cursor.input.body(), input.stock(), input.sources(),
                     cursor::knowledge, need.count(), need.count(), Set.of(), Optional.of(cursor.station.workerStation())), tick);
             cursor.supplyGate = result.gate(); cursor.note("SELECTING_MATERIAL_SOURCE");
             if (result.selected().isEmpty()) {

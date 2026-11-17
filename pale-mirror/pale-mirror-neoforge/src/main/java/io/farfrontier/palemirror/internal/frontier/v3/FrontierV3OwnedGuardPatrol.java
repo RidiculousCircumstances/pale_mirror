@@ -23,26 +23,29 @@ final class FrontierV3OwnedGuardPatrol {
         final Input input;
         final PedestrianPreparationWaitIndex.Key key;
         KnownPedestrianRouteKnowledge knowledge;
+        volatile FrontierWorldState geometry, latestGeometry;
         GuardPostSelection selection;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Selected>>> future;
         boolean waiting;
         Planning(Input input) {
-            this.input = input;
+            this.input = input; geometry = input.geometry(); latestGeometry = geometry;
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.duty().home()),
                     new CommandId("executor:guard-post/"
                             + io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(input.body().world(), input.duty().execution().actorId())
                             + "/" + input.duty().execution().generation() + "/" + input.duty().revision()));
         }
         Optional<Selected> advance() {
+            var latest = latestGeometry;
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
             if (knowledge == null) {
-                knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(input.geometry(), input.duty().home(), List.of()).forProfile(input.body().location().navigationProfile());
-                return Optional.empty();
+                knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(geometry, input.duty().home(), List.of()).forProfile(input.body().location().navigationProfile());
             }
             if (selection == null) {
-                selection = new GuardPostSelection(input.geometry(), input.duty(), input.ordinal(), input.roster(), knowledge,
+                selection = new GuardPostSelection(geometry, input.duty(), input.ordinal(), input.roster(), knowledge,
                         input.body().location().supportingSurface(), input.services());
                 return Optional.empty();
             }
+            selection.rebase(knowledge);
             try { return selection.advance(PreparationSliceBudget.bounded(128)).map(value -> new Selected(value, knowledge, selection.obligations())); }
             catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                 if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) throw unavailable;
@@ -69,10 +72,12 @@ final class FrontierV3OwnedGuardPatrol {
         var roster = home.appointments().values().stream().map(GuardRecruitmentState.Appointment::duty).sorted(Comparator.comparing(GuardDuty::id)).toList();
         var current = new Input(environment.geometry(), duty, body, roster, List.copyOf(services), ordinal);
         if (task != null && !matches(task.input, current)) clear();
-        if (negative != null && matches(negative, current) && tick < retryAfter) return idle("NO_REACHABLE_POST");
+        if (negative != null && matches(negative, current)
+                && KnownPedestrianRouteKnowledge.sameGeometryInputs(negative.geometry(), current.geometry()) && tick < retryAfter) return idle("NO_REACHABLE_POST");
         if (task == null) task = new Planning(current);
-        var selected = task;
-        if (selected.waiting && !FrontierV3ResidentNavigation.nativeReady(selected.key)) return idle("WAITING_POST_ROUTE");
+        var selected = task; selected.latestGeometry = current.geometry();
+        if (selected.waiting && !FrontierV3ResidentNavigation.nativeReady(selected.key)
+                && KnownPedestrianRouteKnowledge.sameGeometryInputs(selected.geometry, selected.latestGeometry)) return idle("WAITING_POST_ROUTE");
         selected.waiting = false;
         if (selected.future != null) {
             if (!selected.future.isDone()) return idle("PREPARING_POST");
@@ -119,7 +124,7 @@ final class FrontierV3OwnedGuardPatrol {
                 && old.body().location().supportingSurface().equals(current.body().location().supportingSurface())
                 && old.body().location().navigationProfile().equals(current.body().location().navigationProfile())
                 && old.reservations().equals(current.reservations()) && old.services().equals(current.services())
-                && KnownPedestrianRouteKnowledge.sameGeometryInputs(old.geometry(), current.geometry());
+                && old.geometry().bootstrap() == current.geometry().bootstrap();
     }
     private static Result idle(String gate) { return new Result(Optional.empty(), Optional.empty(), Optional.empty(), gate); }
     void clear() {

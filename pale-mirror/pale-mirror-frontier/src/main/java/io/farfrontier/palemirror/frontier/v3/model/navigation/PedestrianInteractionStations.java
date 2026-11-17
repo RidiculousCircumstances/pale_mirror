@@ -5,9 +5,9 @@ import java.util.*;
 
 /** Known legal standing contacts around an interaction; no path, arrival or effect permission. */
 public final class PedestrianInteractionStations {
-    /** Private immutable-geometry scan. A slice charges columns and individual surfaces. */
+    /** Private scan over immutable geometry views. A slice charges columns and individual surfaces. */
     public static final class Search {
-        private final PedestrianRouteGeometry geometry;
+        private PedestrianRouteGeometry geometry;
         private final SurfaceAnchor target;
         private final int radius;
         private final Set<SurfaceAnchor> reserved;
@@ -24,6 +24,12 @@ public final class PedestrianInteractionStations {
         public Optional<List<SurfaceAnchor>> advance(int budget) {
             if (budget < 1) throw new IllegalArgumentException("empty interaction scan slice");
             return advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(budget));
+        }
+        /** A newer immutable view does not rewind the finite column cursor.
+         * Collected points remain advice; consumers recheck their chosen contact. */
+        public void rebase(PedestrianRouteGeometry current) {
+            if (!geometry.bounds().equals(current.bounds())) throw new IllegalArgumentException("interaction scan changed its world bounds");
+            geometry = Objects.requireNonNull(current);
         }
         public Optional<List<SurfaceAnchor>> advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget slice) {
             if (complete != null) return Optional.of(complete);

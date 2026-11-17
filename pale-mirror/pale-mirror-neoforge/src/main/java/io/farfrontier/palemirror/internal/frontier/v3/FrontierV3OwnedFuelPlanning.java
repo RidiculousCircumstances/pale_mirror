@@ -25,8 +25,7 @@ final class FrontierV3OwnedFuelPlanning {
     FrontierV3OwnedFuelPlanning(Runnable ready) { this.ready = ready; supply = new FrontierV3OwnedSupplyPlanning(ready); }
     Optional<HouseholdProductionJob.Trip> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         if (basis != null && (!basis.job().equals(input.job()) || !basis.authority().equals(input.authority())
-                || !basis.body().equals(input.body()) || !basis.stock().supply().equals(input.stock().supply())
-                || !basis.sources().equals(input.sources()) || !KnownPedestrianRouteKnowledge.sameGeometryInputs(basis.geometry(), input.geometry()))) clear();
+                || !basis.body().equals(input.body()) || basis.geometry().bootstrap() != input.geometry().bootstrap())) clear();
         if (!eligible(input, tick)) { clear(); return Optional.empty(); }
         if (basis == null) { if (tick < retryAfter) return Optional.empty(); basis = input; }
         if (fuel == null) {
@@ -48,8 +47,8 @@ final class FrontierV3OwnedFuelPlanning {
         var job = input.job(); var execution = job.admission().successor();
         var pocket = new SubjectId("custody:bread-refuel-" + execution.actorId().value().replace(':', '-') + "-" + execution.generation() + "-" + job.transitionSequence());
         var captured = basis;
-        var selected = supply.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(basis.geometry(), input.controller().subject(), execution,
-                300, job.transitionSequence(), pocket, need.orElseThrow().item(), basis.body(), input.stock(), input.sources(), () -> knowledge(captured),
+        var selected = supply.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(input.geometry(), input.controller().subject(), execution,
+                300, job.transitionSequence(), pocket, need.orElseThrow().item(), basis.body(), input.stock(), input.sources(), current -> knowledge(captured, current),
                 Math.toIntExact(need.orElseThrow().quantity()), 1, Set.of(), Optional.of(job.station().workerStation())), tick);
         if (selected.selected().isEmpty()) return Optional.empty();
         var take = selected.selected().orElseThrow().order();
@@ -67,12 +66,12 @@ final class FrontierV3OwnedFuelPlanning {
                 && input.authority().permitsActuation(job.admission().successor()) && machine.burnRemaining(tick) == 0 && input.station().pending().isEmpty()
                 && machine.operation().filter(value -> value.id().equals(job.operation().id()) && !value.transformed() && !value.complete()).isPresent();
     }
-    private static KnownPedestrianRouteKnowledge knowledge(Input input) {
-        var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(input.geometry(), input.controller().subject(), input.body().location().supportingSurface()));
-        passages.addAll(PedestrianLocalDeparture.interiorPassages(input.geometry(), input.controller().subject(), input.job().station().workerStation()));
+    private static KnownPedestrianRouteKnowledge knowledge(Input input, FrontierWorldState current) {
+        var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(current, input.controller().subject(), input.body().location().supportingSurface()));
+        passages.addAll(PedestrianLocalDeparture.interiorPassages(current, input.controller().subject(), input.job().station().workerStation()));
         input.sources().values().stream().filter(value -> value.container().storage().isPresent()).forEach(value ->
-                passages.addAll(ShipmentEndpointComposition.passages(input.geometry(), value.container().storage().orElseThrow().endpoint())));
-        return PedestrianLocalDeparture.forOwnedResident(input.geometry(), input.authority().profile().orElseThrow(), input.body(), passages);
+                passages.addAll(ShipmentEndpointComposition.passages(current, value.container().storage().orElseThrow().endpoint())));
+        return PedestrianLocalDeparture.forOwnedResident(current, input.authority().profile().orElseThrow(), input.body(), passages);
     }
     void clear() { if (fuel != null) fuel.cancel(false); fuel = null; basis = null; supply.clear(); }
 }

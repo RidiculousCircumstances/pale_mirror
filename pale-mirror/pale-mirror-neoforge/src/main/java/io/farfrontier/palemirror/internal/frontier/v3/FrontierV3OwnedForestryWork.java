@@ -35,7 +35,7 @@ final class FrontierV3OwnedForestryWork {
         Preparation(Input input) { this.input = input; geometry = input.geometry(); latestGeometry = geometry; }
         Optional<Result> advance() {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.forest().owner().subject();
-            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latestGeometry)) { geometry = latestGeometry; knowledge = null; contacts = null; contact = 0; }
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latestGeometry)) { geometry = latestGeometry; knowledge = null; }
             if (people == null) {
                 people = input.people().stream().filter(value -> (value.hot() || value.cold().isPresent()) && value.authority().alive()
                         && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, value.authority().owner().subject())
@@ -77,6 +77,7 @@ final class FrontierV3OwnedForestryWork {
                     .comparingLong((SurfaceAnchor value) -> value.manhattanDistance(endpoint.station())).thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z)).toList(); }
             if (contact >= contacts.size()) { tool++; contacts = null; contact = 0; knowledge = null; return Optional.empty(); }
             var station = contacts.get(contact);
+            if (!knowledge.clearStation(station)) { contact++; return Optional.empty(); }
             try { knowledge.plannedBetween(endpoint.station(), station); }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) { if (wait.status() == PedestrianRouteResult.Status.NO_PATH) contact++; return Optional.empty(); }
             var claim = new ExactEquipmentChange.Reserve(item.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_RESERVE,

@@ -774,7 +774,7 @@ final class FrontierV3OwnedGuard {
             GuardRecruitmentState.Appointment appointment, FrontierV3SecurityOwners.EquipmentHandle resource) {
         var expected = appointment.retirement().orElseThrow(); var duty = appointment.duty();
         var geometry = environment.geometry();
-        if (exitGeometry != null && !KnownPedestrianRouteKnowledge.sameGeometryInputs(exitGeometry, geometry)) {
+        if (exitUnavailable && exitGeometry != null && !KnownPedestrianRouteKnowledge.sameGeometryInputs(exitGeometry, geometry)) {
             releaseExitPreparation(); gate = "REFRESHING_SERVICE_EXIT_GEOMETRY"; return;
         }
         if (exitExpected != null && !expected.equals(exitExpected)) releaseExitPreparation();

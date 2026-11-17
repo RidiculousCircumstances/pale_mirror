@@ -6,6 +6,26 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianInteractionStationsTest {
+    @Test void changedGeometryBetweenSlicesKeepsTheCursorAndRejectsANewObstacleAhead() {
+        var visits = new HashMap<TerrainColumn, Integer>();
+        java.util.function.Function<Set<SurfaceAnchor>, PedestrianRouteGeometry> capture = blocked -> new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-10,-10,21,21); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x,63,z); }
+            public List<SurfaceAnchor> surfacesAt(int x, int z) {
+                visits.merge(new TerrainColumn(x,z), 1, Integer::sum); return List.of(supportAt(x,z));
+            }
+            public boolean blocked(SurfaceAnchor point) { return blocked.contains(point); }
+        };
+        var scan = new PedestrianInteractionStations.Search(capture.apply(Set.of()), SurfaceAnchor.at(0,63,0), 2, Set.of());
+        assertTrue(scan.advance(8).isEmpty());
+        var obstacle = SurfaceAnchor.at(2,63,0); Optional<List<SurfaceAnchor>> result = Optional.empty();
+        for (int turn=0; turn<100 && result.isEmpty(); turn++) {
+            scan.rebase(capture.apply(Set.of(obstacle))); result = scan.advance(1);
+        }
+        assertFalse(result.orElseThrow().contains(obstacle), "a later obstacle cannot inherit the earlier open geometry");
+        assertTrue(result.orElseThrow().contains(SurfaceAnchor.at(0,63,2)));
+        assertTrue(visits.values().stream().allMatch(count -> count == 1), "fresh views cannot rewind already scanned columns");
+    }
     @Test void blockedCardinalNeighboursDoNotHideTheRemainingLegalInteractionArea() {
         var target=SurfaceAnchor.at(0,63,0);
         var geometry=new PedestrianRouteGeometry() {

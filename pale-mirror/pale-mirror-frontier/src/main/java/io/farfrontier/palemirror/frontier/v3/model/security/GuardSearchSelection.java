@@ -11,7 +11,7 @@ public final class GuardSearchSelection {
     public record Statistics(int sampled, int entrances, int withinEnvelope, int idleExcluded, int candidates, int noPath) { }
     public record Result(Optional<SurfaceAnchor> station, Statistics statistics, int routeEdges) { }
     private final FrontierWorldState geometry;
-    private final KnownPedestrianRouteKnowledge knowledge;
+    private KnownPedestrianRouteKnowledge knowledge;
     private final SurfaceAnchor origin, contact;
     private final SecurityState.Response response;
     private final boolean probe;
@@ -64,6 +64,7 @@ public final class GuardSearchSelection {
         return new Result(station, new Statistics(sampled, entranceCount, withinEnvelope, idleExcluded, available, noPath), routeEdges);
     }
     public Set<TerrainColumn> columns() { return Set.copyOf(columns); }
+    public void rebase(KnownPedestrianRouteKnowledge current) { knowledge = Objects.requireNonNull(current); radial.rebase(current.geometry()); }
     public Optional<Result> advance(PreparationSliceBudget budget) {
         if (completed != null) return Optional.of(completed);
         while (!doorsDone) {
@@ -102,6 +103,7 @@ public final class GuardSearchSelection {
                 candidate = next;
             }
             try {
+                if (!knowledge.clearStation(candidate)) { candidate = null; continue; }
                 var route = knowledge.plannedBetween(origin, candidate);
                 completed = result(Optional.of(candidate), route.size() - 1); return Optional.of(completed);
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {

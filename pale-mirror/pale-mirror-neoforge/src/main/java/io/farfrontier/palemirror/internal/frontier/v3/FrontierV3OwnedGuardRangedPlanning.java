@@ -25,21 +25,25 @@ final class FrontierV3OwnedGuardRangedPlanning {
         final Input input;
         final PedestrianPreparationWaitIndex.Key key;
         KnownPedestrianRouteKnowledge knowledge;
+        volatile FrontierWorldState geometry, latestGeometry;
         FrontierV3OwnedGuardPlanning.Reaction reaction;
         RangedPositions.Search search;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> future;
         boolean waiting;
         Planning(Input input) {
             this.input = input; var common = input.common(); var duty = common.appointment().duty();
+            geometry = common.geometrySource(); latestGeometry = geometry;
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT, duty.home()),
                     new CommandId("executor:guard-ranged/" + ActorBodyId.entityId(common.body().world(), duty.execution().actorId())
                             + "/" + duty.execution().generation() + "/" + duty.revision()));
         }
         Optional<Result> advance() {
+            var latest = latestGeometry;
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
             var c = input.common(); var duty = c.appointment().duty(); var rules = c.geometrySource().bootstrap().ruleset();
             if (knowledge == null) {
-                knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(c.geometrySource(), duty.home(), List.of()).forProfile(c.body().location().navigationProfile());
-                reaction = c.reaction(); return Optional.empty();
+                knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(geometry, duty.home(), List.of()).forProfile(c.body().location().navigationProfile());
+                reaction = c.reaction();
             }
             if (reaction.order().isEmpty()) return Optional.of(result(Optional.empty(), Optional.empty(), "RANGED_NO_CURRENT_CONTACT",
                     reaction.mission().response().isPresent() ? FrontierV3OwnedGuardPlanning.Purpose.INVESTIGATION : FrontierV3OwnedGuardPlanning.Purpose.COVERAGE));
@@ -83,6 +87,7 @@ final class FrontierV3OwnedGuardRangedPlanning {
                 search = new RangedPositions.Search(rules, c.combat().mechanics(), order, knowledge, c.peers(), c.tick(), c.failed(),
                         point -> GuardCombatStations.available(c.home(), duty.execution(), point) && service.test(point), holding);
             }
+            search.rebase(knowledge);
             var choice = search.advance(PreparationSliceBudget.bounded(128)); if (choice.isEmpty()) return Optional.empty();
             var selected = choice.orElseThrow();
             if (selected.station().isEmpty()) {
@@ -111,8 +116,9 @@ final class FrontierV3OwnedGuardRangedPlanning {
     Optional<Result> advance(FrontierV3ResidentEnvironment environment, Input input) {
         if (task != null && !matches(task.input, input)) clear();
         if (task == null) task = new Planning(input);
-        var selected = task;
-        if (selected.waiting && !FrontierV3ResidentNavigation.nativeReady(selected.key)) return Optional.empty();
+        var selected = task; selected.latestGeometry = input.common().geometrySource();
+        if (selected.waiting && !FrontierV3ResidentNavigation.nativeReady(selected.key)
+                && KnownPedestrianRouteKnowledge.sameGeometryInputs(selected.geometry, selected.latestGeometry)) return Optional.empty();
         selected.waiting = false;
         if (selected.future != null) {
             if (!selected.future.isDone()) return Optional.empty();
@@ -144,7 +150,7 @@ final class FrontierV3OwnedGuardRangedPlanning {
                 && x.targetIncarnation() == y.targetIncarnation() && a.stationary() == b.stationary()
                 && a.sight().target().equals(b.sight().target()) && a.sight().targetPosition().equals(b.sight().targetPosition())
                 && a.sight().visible() == b.sight().visible() && a.sight().clearShot() == b.sight().clearShot() && a.sight().withinRange() == b.sight().withinRange()
-                && KnownPedestrianRouteKnowledge.sameGeometryInputs(x.geometrySource(), y.geometrySource());
+                && x.geometrySource().bootstrap() == y.geometrySource().bootstrap();
     }
     void clear() {
         if (task != null) { if (task.future != null) task.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(task.key); task = null; }

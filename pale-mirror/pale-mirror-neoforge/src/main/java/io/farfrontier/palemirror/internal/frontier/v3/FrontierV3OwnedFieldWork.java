@@ -55,7 +55,6 @@ final class FrontierV3OwnedFieldWork {
             var latest = latestGeometry;
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
                 geometry = latest; knowledge = null;
-                if (rejectedRoute) { person = 0; tool = 0; field = 0; rejectedRoute = false; }
             }
             var home = input.field().owner().subject(); var rules = input.geometry().bootstrap().ruleset();
             if (people == null) {
