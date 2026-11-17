@@ -76,6 +76,15 @@ public final class PedestrianRoutePlanning {
     public static <T> Prepared<T> prepare(PedestrianRoutePlanner view, java.util.function.Supplier<T> calculation) {
         return prepare(view, PedestrianCalculationMemory.empty(), calculation);
     }
+    /** A calculation replayed from its root retains the prefix it actually
+     * revisits, rather than every historical position queried under this key.
+     * Input memory remains readable; concurrent late deliveries are preserved
+     * by the ordinary addressed Update publication. Cursor-based callers instead
+     * retire an explicitly completed phase. */
+    public static <T> Prepared<T> prepareReplay(PedestrianRoutePlanner view, PedestrianCalculationMemory memory,
+            java.util.function.Supplier<T> calculation) {
+        return prepare(view, memory, () -> { retireCompletedReadPhase(); return calculation.get(); });
+    }
     public static <T> Prepared<T> prepare(PedestrianRoutePlanner view, PedestrianCalculationMemory memory,
             java.util.function.Supplier<T> calculation) {
         var context = CONTEXT.get();

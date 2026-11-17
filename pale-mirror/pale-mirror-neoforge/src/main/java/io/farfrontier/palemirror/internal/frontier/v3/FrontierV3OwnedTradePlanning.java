@@ -59,6 +59,7 @@ final class FrontierV3OwnedTradePlanning {
             var budget = PreparationSliceBudget.bounded(128);
             while (budget.tryAcquire()) {
                 var result = one();
+                if (result.isPresent()) PedestrianRoutePlanning.retireCompletedReadPhase();
                 var progress = new HashMap<String, Object>(Map.of("gate", result.isEmpty() ? "WAITING_ROUTE" : candidate >= candidates.size() ? "EXHAUSTED" : pickup == null ? "SELECTING_SOURCE" : "SELECTING_RECEIVER",
                         "candidates", candidates.size(), "candidate", candidate, "source", sourceIndex, "sourceContact", sourceContact, "receiver", destinationIndex, "receiverContact", destinationContact, "lastRefusal", lastRefusal));
                 progress.putAll(valuation); observed = Map.copyOf(progress);
@@ -172,6 +173,7 @@ final class FrontierV3OwnedTradePlanning {
             if (result.observation().result().isPresent()) {
                 var selected = result.observation().result().orElseThrow().job();
                 if (selected.isPresent()) { clear(); return selected.filter(value -> value.agreement().expiresAt() > tick); }
+                FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
                 if (cursor.candidate >= cursor.candidates.size()) { clear(); retryAfter = tick + Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()); } return Optional.empty();
             }
             cursor.waiting = true; FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); return Optional.empty();

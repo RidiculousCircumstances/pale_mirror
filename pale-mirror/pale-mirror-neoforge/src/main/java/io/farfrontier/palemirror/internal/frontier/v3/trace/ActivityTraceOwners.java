@@ -32,14 +32,14 @@ public final class ActivityTraceOwners {
         if (!ActivityTrace.enabled(scope)) return;
         if (change instanceof ResourceCargoChange cargo)
             ActivityTrace.record(scope, cargo.permit().carrier().execution(), "cargo-handoff", ActivityTrace.Kind.EVENT, cargo.operation().kind().name(), "ACCEPTED",
-                    cargo.permit().delivery().value(), -1, revision, "BOOKKEEPING", Map.of("role", cargo.role().name(), "stock", cargo.target().subject().value(), "item", cargo.permit().claim().itemKind(), "quantity",
+                    addressedOperation(cargo), -1, revision, "BOOKKEEPING", Map.of("role", cargo.role().name(), "stock", cargo.target().subject().value(), "item", cargo.permit().claim().itemKind(), "quantity",
                             cargo.permit().claim().quantity()));
         else if (change instanceof ResourceStockChange.Closed closed && closed.observed().request() instanceof ResourceStockChange.Transfer transfer
                 && transfer.order() instanceof ActorContainerItemOrder order)
             transfer(scope, transfer.access().activity().execution(), order, "OWNER_CLOSED", closed.observed().outcome().name(), "HOT", revision,
                     closed.operation().toString());
         else if (change instanceof ResourceStockColdChange.Transfer cold)
-            transfer(scope, cold.access().activity().execution(), cold.order(), "OWNER_CLOSED", "APPLIED", "COLD", revision, cold.operation().toString());
+            transfer(scope, cold.access().activity().execution(), cold.order(), "OWNER_CLOSED", "APPLIED", "COLD", revision, addressedOperation(cold));
         else if (change instanceof ResourceExtractionAccrued extraction)
             ActivityTrace.record(scope, extraction.access().activity().execution(), "resource", ActivityTrace.Kind.EVENT, "EXTRACTION_ACCRUED", "APPLIED",
                     extraction.operation().toString(), -1, revision, extraction.effect().nativeResult().isPresent() ? "HOT" : "COLD",
@@ -52,6 +52,7 @@ public final class ActivityTraceOwners {
         else if (change instanceof ResourceStockChange.Release release)
             ActivityTrace.record(scope, release.access().activity().execution(), "stock-access", ActivityTrace.Kind.STATE, "RELEASED", "", release.access().client().toString(), -1, revision, "", Map.of());
     }
+    private static String addressedOperation(ResourceStockChange change) { return change.target() + "/" + change.operation(); }
     public static void finance(UUID incarnation, FinanceChange change, long revision) {
         var scope = new ActivityTrace.Scope(incarnation, change.target().world(), change.operation().producer().subject());
         if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "finance", ActivityTrace.Kind.EVENT, change.operation().kind().name(), "ACCEPTED",

@@ -63,7 +63,7 @@ final class FrontierV3ResidentNavigation {
     }
     /** Reuse acknowledged delivery before consulting the mutable shared result cache. */
     static synchronized <T> T movementRead(PedestrianPreparationWaitIndex.Key key, java.util.function.Supplier<T> query) {
-        var step = PedestrianRoutePlanning.prepare(PedestrianRoutePlanning.readView(), waits.reads(key), query);
+        var step = PedestrianRoutePlanning.prepareReplay(PedestrianRoutePlanning.readView(), waits.reads(key), query);
         awaitNative(key, step, ready);
         return step.observation().result();
     }

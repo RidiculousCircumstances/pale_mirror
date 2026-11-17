@@ -113,7 +113,8 @@ public final class PedestrianCalculationMemory {
             var values = new ArrayList<>(reads.values());
             long units = values.stream().mapToLong(Read::retainedUnits).sum();
             if (units > MAX_RETAINED_UNITS)
-                throw new IllegalStateException("unfinished pedestrian calculation exceeds retained fact budget: " + units);
+                throw new IllegalStateException("unfinished pedestrian calculation exceeds retained fact budget: " + units
+                        + "; reads=" + values.size() + "; largest=" + values.stream().max(Comparator.comparingLong(Read::retainedUnits)).orElseThrow().query());
             return values.isEmpty() ? EMPTY : new PedestrianCalculationMemory(values);
         }
     }

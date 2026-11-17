@@ -36,7 +36,10 @@ public final class PedestrianPreparationWaitIndex {
             var fact = facts.apply(change.request());
             for (var key : keys) {
                 var wait = waits.get(key); var reads = wait.reads();
-                if (fact.isPresent()) reads = reads.including(fact.orElseThrow());
+                if (fact.isPresent()) {
+                    try { reads = reads.including(fact.orElseThrow()); }
+                    catch (IllegalStateException invalid) { throw new IllegalStateException("pedestrian delivery failed for " + key, invalid); }
+                }
                 waits.put(key, new Wait(wait.requests(), reads)); ready.add(key);
             }
         }

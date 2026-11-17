@@ -78,6 +78,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             var budget = PreparationSliceBudget.bounded(128);
             while (budget.tryAcquire()) {
                 var result = advanceOne();
+                if (result.isPresent()) PedestrianRoutePlanning.retireCompletedReadPhase();
                 observation = new Observation(need, sourceIndex, sourceContact, receiverIndex, receiverContact,
                         result.isEmpty() ? "WAITING_ROUTE" : need >= needs.size() ? "NO_DELIVERY" : pickup == null ? "SELECTING_SOURCE" : "SELECTING_RECEIVER");
                 if (result.isEmpty() || result.orElseThrow().job().isPresent() || need >= needs.size()) return result;
@@ -168,6 +169,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                     if (job.orElseThrow().cargo() instanceof LogisticsJob.Materials material) try { material.trip().take().requireSourceEvidence(input.stock().resources()); } catch (IllegalArgumentException changed) { return Optional.empty(); }
                     return job;
                 }
+                FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
                 if (cursor.need >= cursor.needs.size()) { clear(); retryAfter = tick + Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()); }
                 return Optional.empty();
             }

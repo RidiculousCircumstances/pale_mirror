@@ -7,6 +7,27 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlanningDemandTest {
+    @Test void rootReplayedMovementDoesNotAccumulateHistoricalPositionsButKeepsTheRevisitedPrefix() {
+        var geometry = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 8192, 4); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        PedestrianRoutePlanner computed = (g, from, to) -> new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, List.of(from, to), 1, 1, "ADJACENT");
+        var memory = PedestrianCalculationMemory.empty();
+        for (int position = 0; position < 5000; position++) {
+            var start = SurfaceAnchor.at(position, 63, 1); var target = start.offset(1, 0, 0);
+            var step = PedestrianRoutePlanning.prepareReplay(computed, memory, () -> PedestrianRoutePlanning.query(geometry, start, target));
+            memory = step.update().applyTo(memory);
+            assertEquals(PedestrianRouteResult.Status.FOUND, step.observation().result().status());
+            assertEquals(1, memory.completedReads().size(), "old positions are not the current calculation prefix");
+        }
+        var start = SurfaceAnchor.at(4999, 63, 1); var target = start.offset(1, 0, 0);
+        PedestrianRoutePlanner absent = (g, from, to) -> { throw new AssertionError("acknowledged current prefix was discarded"); };
+        var replay = PedestrianRoutePlanning.prepareReplay(absent, memory, () -> PedestrianRoutePlanning.query(geometry, start, target));
+        assertEquals(PedestrianRouteResult.Status.FOUND, replay.observation().result().status());
+        assertEquals(1, replay.update().applyTo(memory).completedReads().size());
+    }
     @Test void explicitCursorCheckpointRetiresOnlyTheConsumedPrefixAcrossNestedPreparations() {
         var geometry = ground(PedestrianGeometryRevision.initial());
         var first = PedestrianRouteRequest.of(geometry, SurfaceAnchor.at(1, 63, 1), SurfaceAnchor.at(2, 63, 1));

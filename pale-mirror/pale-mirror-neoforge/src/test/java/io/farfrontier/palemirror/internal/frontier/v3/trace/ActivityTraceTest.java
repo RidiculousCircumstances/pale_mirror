@@ -21,6 +21,29 @@ class ActivityTraceTest {
     private static ActivityTrace.Session start(Path file) throws java.io.IOException {
         return ActivityTrace.start(SCOPE,file,Duration.ofMinutes(1),1024*1024,Map.of("fixture",true));
     }
+    @Test void twoStockOwnersAcceptingOneCargoAreDistinctButRedeliveryToOneOwnerIsStillDetected(@TempDir Path dir) throws Exception {
+        var buyer = SCOPE.settlement(); var seller = new SubjectId("settlement:2"); var actor = new SubjectId("resident:carrier");
+        var trade = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.TRADE, buyer);
+        var source = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, seller);
+        var destination = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, buyer);
+        var id = new SubjectId("trade:one"); var lot = new SubjectId("lot:seller");
+        var acquire = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),
+                new OwnerOperationId(trade, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.TRADE_TRANSPORT, id, ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var pickup = new ShipmentEndpoint.Storage(seller, new SubjectId("container:seller"), SurfaceAnchor.at(0, 63, 0), Optional.empty(), SurfaceAnchor.at(0, 63, 0));
+        var receiving = new ShipmentEndpoint.Storage(buyer, new SubjectId("container:buyer"), SurfaceAnchor.at(4, 63, 0), Optional.empty(), SurfaceAnchor.at(4, 63, 0));
+        var permit = new ResourceCargoPermit(id, source, destination, new ResidentAuthorityState.Grant(acquire, acquire.successor()),
+                ContainerResourceAccounts.id((ResourceCustody.Container) pickup.custody()), new SubjectId("custody:carrier"),
+                new ClaimAllocation(new SubjectId("claim:cargo"), id, seller, "minecraft:wheat", 3, Map.of(lot, 3), ClaimPurpose.GOODS_TRADE), pickup, receiving, Map.of(lot, new SubjectId("lot:buyer")));
+        var operation = new OwnerOperationId(trade, OwnerOperationId.Kind.CARGO_ADMIT, 1);
+        var from = new ResourceCargoChange.Admit(source, operation, permit, ResourceCargoChange.Role.SOURCE);
+        var to = new ResourceCargoChange.Admit(destination, operation, permit, ResourceCargoChange.Role.DESTINATION);
+        var file = dir.resolve("two-stocks.jfr");
+        try (var trace = start(file)) { for (var request : List.of(from, to, from)) ActivityTraceOwners.stock(SCOPE, request, 1); }
+        var report = ActivityTraceReport.write(file);
+        assertEquals(2, report.getAsJsonObject("confirmedEvents").get("cargo-handoff:CARGO_ADMIT:ACCEPTED").getAsInt());
+        assertEquals(1, report.get("duplicateEffects").getAsInt()); assertEquals(0, report.get("conflictingEffects").getAsInt());
+    }
     @Test void commandConsumesNamespacedHomeBeforeOptionalRetentionArguments() throws Exception {
         var root=io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActivityTrace.branch().build();
         var argument=(com.mojang.brigadier.tree.ArgumentCommandNode<?,?>)root.getChild("start").getChild("settlement");
