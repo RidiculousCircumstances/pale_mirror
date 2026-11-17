@@ -36,6 +36,7 @@ final class FrontierV3OwnedTradePlanning {
         long outward;
         boolean waiting;
         String lastRefusal = "NONE";
+        Map<String, Object> valuation = Map.of();
         volatile Map<String, Object> observed = Map.of("gate", "CREATED");
         Planning(Input input) {
             this.input = input; geometry = input.geometry(); latest = geometry;
@@ -58,8 +59,9 @@ final class FrontierV3OwnedTradePlanning {
             var budget = PreparationSliceBudget.bounded(128);
             while (budget.tryAcquire()) {
                 var result = one();
-                observed = Map.of("gate", result.isEmpty() ? "WAITING_ROUTE" : candidate >= candidates.size() ? "EXHAUSTED" : pickup == null ? "SELECTING_SOURCE" : "SELECTING_RECEIVER",
-                        "candidates", candidates.size(), "candidate", candidate, "source", sourceIndex, "sourceContact", sourceContact, "receiver", destinationIndex, "receiverContact", destinationContact, "lastRefusal", lastRefusal);
+                var progress = new HashMap<String, Object>(Map.of("gate", result.isEmpty() ? "WAITING_ROUTE" : candidate >= candidates.size() ? "EXHAUSTED" : pickup == null ? "SELECTING_SOURCE" : "SELECTING_RECEIVER",
+                        "candidates", candidates.size(), "candidate", candidate, "source", sourceIndex, "sourceContact", sourceContact, "receiver", destinationIndex, "receiverContact", destinationContact, "lastRefusal", lastRefusal));
+                progress.putAll(valuation); observed = Map.copyOf(progress);
                 if (result.isEmpty() || result.orElseThrow().job().isPresent() || candidate >= candidates.size()) return result;
             }
             return Optional.of(new Step(Optional.empty()));
@@ -102,7 +104,10 @@ final class FrontierV3OwnedTradePlanning {
                 catch (KnownPedestrianNavigation.RouteUnavailable pending) { if (pending.awaitable()) return Optional.empty(); sourceContact++; return empty(); }
                 pickup = source.container().storage().orElseThrow().endpoint().withStation(point); return empty();
             }
-            if (destinationIndex >= destinations.size()) { next(); return empty(); } var destination = destinations.get(destinationIndex);
+            if (destinationIndex >= destinations.size()) {
+                sourceContact++; pickup = null; destinationIndex = 0; destinationContact = 0; destinationPoints = null; return empty();
+            }
+            var destination = destinations.get(destinationIndex);
             if (destinationPoints == null) destinationPoints = StorageInteractionStations.potential(destination.surface().position());
             if (destinationContact >= destinationPoints.size()) { destinationIndex++; destinationContact = 0; destinationPoints = null; return empty(); }
             var point = destinationPoints.get(destinationContact);
@@ -119,12 +124,21 @@ final class FrontierV3OwnedTradePlanning {
             var expense = GoodsTransportValuation.estimate(life, food, foodPrice, duration, 1);
             long tripCost = Math.addExact(expense.resourceExpense().raw(), Math.multiplyExact(expense.workerTicks(), sourcing.labourValuePerTick()));
             int quantity = portion.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
-            if (Math.addExact(choice.ask().limit().raw(), Math.ceilDiv(tripCost, quantity)) > choice.bid().limit().raw()) { lastRefusal = "BUYER_DELIVERED_PRICE_LIMIT"; next(); return empty(); }
+            valuation = Map.of("quantity", quantity, "askRaw", choice.ask().limit().raw(), "bidRaw", choice.bid().limit().raw(), "resourceExpenseRaw", expense.resourceExpense().raw(),
+                    "economicTripCostRaw", tripCost, "outwardBlocks", outward, "homewardBlocks", homeward, "returnBlocks", returning, "journeyTicks", duration);
+            // The existing commercial limit includes provisions. Labour is an
+            // opportunity cost for make-or-buy below, never another price charge.
+            if (choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(quantity))).compareTo(choice.bid().limit()) > 0) {
+                lastRefusal = "BUYER_DELIVERED_PRICE_LIMIT"; destinationContact++; return empty();
+            }
             var offer = new SourcingMarket.Offer(id.value(), choice.ask().itemKind(), quantity, choice.ask().limit().raw(), choice.ask().limit().raw(), deliveryTicks, tripCost);
             var plan = input.manufacturing().calculate(new SourcingMarket(input.finance().ledger().availableToReserve(buyer.owner().subject()).raw(), sourcing.switchingSavingsPermille(), Map.of(), List.of(offer)));
             long purchased = plan.supply().preferredPurchaseQuantities().getOrDefault(choice.ask().itemKind(), 0L);
-            if (purchased < 1) { lastRefusal = "MAKE_OR_BUY_NO_FUNDED_PURCHASE"; next(); return empty(); }
+            if (purchased < 1) { lastRefusal = "MAKE_OR_BUY_NO_FUNDED_PURCHASE"; destinationContact++; return empty(); }
             quantity = Math.toIntExact(Math.min(quantity, purchased));
+            if (choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(quantity))).compareTo(choice.bid().limit()) > 0) {
+                lastRefusal = "BUYER_DELIVERED_PRICE_LIMIT_AFTER_FUNDING"; destinationContact++; return empty();
+            }
             portion = FungibleResourceCustodySupport.selectAtAccount(seller.stock().resources(), portion.accountId(), seller.trade().owner().subject(), choice.ask().itemKind(), quantity).orElseThrow();
             var deal = new TradeAgreement(id, buyer.owner(), buyer.participant().party(), seller.trade().owner(), seller.trade().participant().party(), choice.ask().itemKind(), quantity, choice.ask().limit(), new FixedScalar(tripCost),
                     buyer.sequence() + 1, input.tick(), Math.min(buyer.quoteExpires(), seller.trade().quoteExpires()));
