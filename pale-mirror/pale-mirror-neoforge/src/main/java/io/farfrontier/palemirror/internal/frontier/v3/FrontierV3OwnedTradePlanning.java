@@ -35,6 +35,8 @@ final class FrontierV3OwnedTradePlanning {
         ShipmentEndpoint pickup;
         long outward;
         boolean waiting;
+        String lastRefusal = "NONE";
+        volatile Map<String, Object> observed = Map.of("gate", "CREATED");
         Planning(Input input) {
             this.input = input; geometry = input.geometry(); latest = geometry;
             long sequence = input.buyer().sequence() + 1;
@@ -55,7 +57,10 @@ final class FrontierV3OwnedTradePlanning {
         Optional<Step> advance() {
             var budget = PreparationSliceBudget.bounded(128);
             while (budget.tryAcquire()) {
-                var result = one(); if (result.isEmpty() || result.orElseThrow().job().isPresent() || candidate >= candidates.size()) return result;
+                var result = one();
+                observed = Map.of("gate", result.isEmpty() ? "WAITING_ROUTE" : candidate >= candidates.size() ? "EXHAUSTED" : pickup == null ? "SELECTING_SOURCE" : "SELECTING_RECEIVER",
+                        "candidates", candidates.size(), "candidate", candidate, "source", sourceIndex, "sourceContact", sourceContact, "receiver", destinationIndex, "receiverContact", destinationContact, "lastRefusal", lastRefusal);
+                if (result.isEmpty() || result.orElseThrow().job().isPresent() || candidate >= candidates.size()) return result;
             }
             return Optional.of(new Step(Optional.empty()));
         }
@@ -114,11 +119,11 @@ final class FrontierV3OwnedTradePlanning {
             var expense = GoodsTransportValuation.estimate(life, food, foodPrice, duration, 1);
             long tripCost = Math.addExact(expense.resourceExpense().raw(), Math.multiplyExact(expense.workerTicks(), sourcing.labourValuePerTick()));
             int quantity = portion.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
-            if (Math.addExact(choice.ask().limit().raw(), Math.ceilDiv(tripCost, quantity)) > choice.bid().limit().raw()) { next(); return empty(); }
+            if (Math.addExact(choice.ask().limit().raw(), Math.ceilDiv(tripCost, quantity)) > choice.bid().limit().raw()) { lastRefusal = "BUYER_DELIVERED_PRICE_LIMIT"; next(); return empty(); }
             var offer = new SourcingMarket.Offer(id.value(), choice.ask().itemKind(), quantity, choice.ask().limit().raw(), choice.ask().limit().raw(), deliveryTicks, tripCost);
             var plan = input.manufacturing().calculate(new SourcingMarket(input.finance().ledger().availableToReserve(buyer.owner().subject()).raw(), sourcing.switchingSavingsPermille(), Map.of(), List.of(offer)));
             long purchased = plan.supply().preferredPurchaseQuantities().getOrDefault(choice.ask().itemKind(), 0L);
-            if (purchased < 1) { next(); return empty(); }
+            if (purchased < 1) { lastRefusal = "MAKE_OR_BUY_NO_FUNDED_PURCHASE"; next(); return empty(); }
             quantity = Math.toIntExact(Math.min(quantity, purchased));
             portion = FungibleResourceCustodySupport.selectAtAccount(seller.stock().resources(), portion.accountId(), seller.trade().owner().subject(), choice.ask().itemKind(), quantity).orElseThrow();
             var deal = new TradeAgreement(id, buyer.owner(), buyer.participant().party(), seller.trade().owner(), seller.trade().participant().party(), choice.ask().itemKind(), quantity, choice.ask().limit(), new FixedScalar(tripCost),
@@ -138,6 +143,7 @@ final class FrontierV3OwnedTradePlanning {
                 knowledge = null; }
     }
     private final Runnable ready; private Planning task; private long retryAfter;
+    private Map<String, Object> lastObservation = Map.of("gate", "NOT_STARTED");
     FrontierV3OwnedTradePlanning(Runnable ready) { this.ready = ready; }
     Optional<TradeJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         if (task != null && (task.input.authority().generation() != input.authority().generation()
@@ -162,5 +168,9 @@ final class FrontierV3OwnedTradePlanning {
             return result.observation().result().isPresent() || !result.observation().requests().isEmpty() ? Optional.of(result) : Optional.empty();
         }).ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, failure) -> ready.run()); }); return Optional.empty();
     }
-    void clear() { var old = task; task = null; if (old != null) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }
+    Map<String, Object> observation() {
+        var current = task; var result = new HashMap<String, Object>(current == null ? lastObservation : current.observed);
+        result.put("retained", current != null); result.put("waiting", current != null && current.waiting); result.put("preparationPending", current != null && current.future != null && !current.future.isDone()); return Map.copyOf(result);
+    }
+    void clear() { var old = task; if (old != null) lastObservation = old.observed; task = null; if (old != null) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }
 }

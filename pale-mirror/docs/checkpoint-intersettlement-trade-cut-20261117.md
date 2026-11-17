@@ -119,3 +119,22 @@ check both retained addresses before transfer, another actor's exclusion and
 terminal removal. Focused quote/drop correction PASS31s in
 build/trade-quote-drop-correction-20261117.log. Changed native validation requires
 fresh R83 world/database; failed R82 is never migrated or reused on changed code.
+
+R83 proved nonempty live quotations and both independent trade/finance owners
+without the R82 persistence failure. Its initial buyer had 128 stored breads:
+actual nutrition target29 was satisfied, so no wheat purchase was requested.
+That is a legitimate economic refusal, not missing trade proof. The final pilot
+basis therefore retains bread16 at each town (seller wheat768, buyer wheat0),
+creating an ordinary finite baking shortage rather than forcing a job or quote.
+R83 stopped normally at17:51:56, pending=0/JVM+ports0, all eight exit roots equal.
+No delivered goods or MAIN adoption are claimed from it.
+
+Static HOT/COLD review also found that a foreign source must enter the existing
+body stock-input index at cargo admission, before its first carried account or
+its private COLD preparation pin. ResourceCargoState.carriers supplies that
+neutral derived relationship; terminal receipts remove it. This is separate
+from exported-outbox busy pinning, so admission does not prevent ordinary HOT
+birth for an idle carrier. Existing cargo cases check early participation,
+absence of a premature busy pin and terminal cleanup. Preparation/price refusal
+cursors now use the existing activity_trace trade-selection component.
+Affected source/body-edge check PASS27s: build/trade-source-body-edge-20261117.log.

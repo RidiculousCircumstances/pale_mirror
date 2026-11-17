@@ -107,6 +107,9 @@ final class FrontierV3OwnedTrade {
                             finance, manufacturing(level.getGameTime()), sellers, level.getGameTime()), level.getGameTime()).orElse(null);
                 }
                 owner.opportunity = prepared != null;
+                var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+                if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "trade-selection", ActivityTrace.Kind.DECISION, prepared == null ? "PREPARING" : "OFFER", "", actor.value(), level.getGameTime(), state.revision(),
+                        "ADVISORY", planning.observation());
                 if (prepared == null || !economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor)) return;
                 offer = Optional.of(prepared); job = prepared;
             } else {

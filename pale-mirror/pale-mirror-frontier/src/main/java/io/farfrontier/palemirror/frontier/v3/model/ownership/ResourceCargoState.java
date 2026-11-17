@@ -62,6 +62,12 @@ public record ResourceCargoState(Map<CanonicalOwnerId, Entry> entries) {
         }
         return Set.copyOf(owners);
     }
+    /** Admission already makes the source a participant in body mode changes:
+     * its private COLD preparation pin can precede the first carried account. */
+    public Set<SubjectId> carriers() {
+        return entries.values().stream().filter(entry -> entry.phase() == Phase.RESERVED || entry.phase() == Phase.EXPORTED || entry.phase() == Phase.IMPORTED)
+                .map(entry -> entry.permit().actor()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
     public Set<SubjectId> pinnedActors() {
         return entries.values().stream().filter(e -> e.phase() == Phase.EXPORTED).map(e -> e.permit().actor()).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }

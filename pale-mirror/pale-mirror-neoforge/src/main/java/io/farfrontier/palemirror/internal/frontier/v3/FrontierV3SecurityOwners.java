@@ -549,7 +549,7 @@ final class FrontierV3SecurityOwners {
             var known=new LinkedHashSet<ResourceHandle>();input.ifPresent(known::add);known.addAll(actorStocks(actor));return List.copyOf(known);
         }
         private static Set<SubjectId> stockActors(PersistentResourceStock.Indexed view) {
-            var actors=new HashSet<>(view.actors().keySet());actors.addAll(view.busyActors());return Set.copyOf(actors);
+            var actors=new HashSet<>(view.actors().keySet());actors.addAll(view.busyActors());actors.addAll(view.state().cargo().carriers());return Set.copyOf(actors);
         }
         private void stockActors(ResourceHandle handle,Set<SubjectId> before,Set<SubjectId> after) {
             for(var actor:before)if(!after.contains(actor))actorStocks.computeIfPresent(actor,(ignored,current)-> {
