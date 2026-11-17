@@ -90,3 +90,31 @@ diagnostic failure (`response_too_large`), paired same-code restart, corrected
 observer, actual shot/authority trace and unchanged eight loaded roots. The
 native observer treats unavailable diagnostic fields as UNKNOWN. R72 does not
 establish manufactured replacement pickup; R73 is the focused final follow-up.
+
+R73 source034da0d27 closes that follow-up. Complete COLD/HOT captures
+6f276f29-8cc0-42de-9c73-903591d56140 and
+5105f213-a9ab-4cbe-834d-2e5bd52ba7b6 link actual cloth_arrows output
+lot:production-resident-1-27-7 to the replacement shot. Economically appointed
+resident:1-22 took 32 initial arrows, returned from clinical suspension with
+generation 2 -> 4, fired all 32, took 28 manufactured arrows and fired one of
+that exact lot. Native and canonical ammunition were both 27; crossbow damage
+was 33. No internal capture holes, JFR loss, producer errors or duplicate effects.
+
+The first HOT approach to equipment did not complete within the diagnostic
+observation. Shared COLD travel arranged the already-appointed guard's arrival
+at the warehouse; no actor teleport or forced appointment was used. Weapon
+pickup, shooting, replacement pickup and the replacement shot were native HOT.
+That initial HOT approach delay remains a separate investigation, not a result
+established by this ammunition cut. All eight loaded roots stayed unchanged.
+Normal stop saved all dimensions and retained paired image
+stop-1794910124-221fc9a4; quiescence reported three pending operations, not zero.
+The source and effect lineage receipts are in
+build/ammunition-r73-20261117/ammunition-evidence.json.
+
+Ordinary MAIN adoption uses fresh natural-ammunition-seed140-20261117,
+DB pm_main_ammunition_20261117, namespace5817322b-8437-441f-b7fc-38c2494363f8,
+without pilot input. Its closed bootstrap saved/quiesced with pending0, paired
+capture/restore passed, then original access was restored. Exact installed and
+published JAR, service, fresh graph and deployment verification are retained in
+build/main-ammunition-20261117/deployment-receipt.json. No full migration,
+weapon manufacture, scale or graphical acceptance claim follows from this cut.
