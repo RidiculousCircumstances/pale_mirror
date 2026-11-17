@@ -7,7 +7,7 @@ import java.util.*;
 /** Cultivation declares known upcoming work; shared equipment economics supplies it. */
 public final class OwnedFieldEquipmentDemand {
     private OwnedFieldEquipmentDemand() { }
-    public static List<EquipmentDemand> read(FrontierRuleset rules, CultivationOwnerState field, List<ResidentProfile> living, boolean foodMissing) {
+    public static List<EquipmentDemand> read(FrontierRuleset rules, CultivationOwnerState field, List<ResidentProfile> living, Map<ResourceSiteKind, Long> missing) {
         int workers = Math.toIntExact(Math.min(living.stream().filter(value -> value.capability(HumanCapability.AGRICULTURE) > 0).count(),
                 rules.labour().entries().get(ResidentWorkKind.AGRICULTURE).targetWorkers()));
         if (workers == 0) return List.of();
@@ -18,7 +18,7 @@ public final class OwnedFieldEquipmentDemand {
             for (var cell : cycle.layout().cells()) {
                 var condition = cycle.cell(cell.id());
                 if (!condition.soil().cultivable() && !condition.soil().untilled()) continue;
-                if (!FieldWorkDemand.allowed(cycle, cell.id(), foodMissing) && condition.crop() != ResourceFieldCycle.Crop.GROWING) continue;
+                if (!FieldWorkDemand.allowed(cycle, cell.id(), missing.getOrDefault(kind, 0L) > 0) && condition.crop() != ResourceFieldCycle.Crop.GROWING) continue;
                 cells.merge(tool, 1, Math::addExact);
                 long labourWear = tool.wear();
                 if (condition.soil().untilled()) labourWear = Math.addExact(labourWear, ResourceFieldCycle.Soil.catalog().step(condition.soil()).tool().wear());

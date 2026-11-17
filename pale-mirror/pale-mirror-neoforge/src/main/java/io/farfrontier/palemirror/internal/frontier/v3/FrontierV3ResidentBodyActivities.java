@@ -28,6 +28,8 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             ActorActivityKind.FIELD_HARVEST, new Capability(FrontierV3ResidentBodyActivities::field, FrontierV3ResidentBodyActivities::fieldDeparture, FrontierV3ResidentBodyActivities::fieldBirth, FrontierV3ResidentBodyActivities::fieldCourtesy),
             ActorActivityKind.EXTRACTION, new Capability(FrontierV3ResidentBodyActivities::mine, FrontierV3ResidentBodyActivities::mineDeparture, FrontierV3ResidentBodyActivities::mineBirth, FrontierV3ResidentBodyActivities::mineCourtesy),
             ActorActivityKind.FORESTRY, new Capability(FrontierV3ResidentBodyActivities::forest, FrontierV3ResidentBodyActivities::forestDeparture, FrontierV3ResidentBodyActivities::forestBirth, FrontierV3ResidentBodyActivities::forestCourtesy),
+            ActorActivityKind.CLINICAL_CARE, new Capability(FrontierV3ResidentBodyActivities::clinical, FrontierV3ResidentBodyActivities::clinicalDeparture, FrontierV3ResidentBodyActivities::clinicalBirth,
+                    FrontierV3ResidentBodyActivities::clinicalDeparture),
             ActorActivityKind.GUARD, new Capability(FrontierV3ResidentBodyActivities::guard, FrontierV3ResidentBodyActivities::guardDeparture, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::guardDeparture));
     private final Supplier<FrontierV3SecurityOwners.Bindings> bindings;
     FrontierV3ResidentBodyActivities(Supplier<FrontierV3SecurityOwners.Bindings> bindings) { this.bindings = bindings; }
@@ -89,6 +91,15 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             case TO_TOOL, TO_FACE, TO_STORE, TO_RETURN_TOOL, CLEARING -> true;
             default -> false;
         };
+    }
+    @Override public Optional<VitalityRecovery> recovery(SubjectId actor) {
+        var addresses = bindings.get(); if (addresses == null) return Optional.empty();
+        var home = addresses.residentHome(actor); var handle = addresses.clinicals().get(home);
+        if (handle == null || handle.state().isEmpty()) return Optional.empty();
+        if (handle.failed()) throw new IllegalStateException("clinical recovery owner stopped");
+        var request = Optional.ofNullable(handle.state().orElseThrow().recovery().get(actor));
+        if (request.filter(value -> !value.source().equals(handle.owner)).isPresent()) throw new IllegalArgumentException("foreign clinical recovery source");
+        return request;
     }
     @Override public Optional<FrontierV3OwnedBodyTravel.Goal> goal(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry) {
         var grant = authority.current().orElse(null); if (grant == null || !authority.permitsActuation(grant.execution())) return Optional.empty();
@@ -163,6 +174,42 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             }
             return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
                     ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(grant.execution().actorId()))), authority), passages);
+        }));
+    }
+    private static boolean clinicalBirth(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var handle = addresses.clinicals().get(grant.controller().subject());
+        return handle != null && !handle.failed() && handle.owner.equals(grant.controller()) && handle.state().flatMap(ClinicalOwnerState::session)
+                .filter(session -> session.id().equals(grant.execution().activityOwnerId()) && session.participant(grant.execution().actorId()) != null
+                    && session.participant(grant.execution().actorId()).grant().equals(grant)
+                    && session.stock().filter(use -> use.request() instanceof ResourceStockColdChange).isEmpty()).isPresent();
+    }
+    private static boolean clinicalDeparture(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var handle = addresses.clinicals().get(grant.controller().subject());
+        if (handle == null || handle.failed() || !handle.owner.equals(grant.controller())) return false;
+        return handle.state().flatMap(ClinicalOwnerState::session).filter(session -> session.id().equals(grant.execution().activityOwnerId())
+                && session.participant(grant.execution().actorId()) != null && session.participant(grant.execution().actorId()).grant().equals(grant)
+                && session.stock().isEmpty()).isPresent();
+    }
+    private Optional<FrontierV3OwnedBodyTravel.Goal> clinical(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
+        if (grant.controller().kind() != CanonicalOwnerId.Kind.CLINICAL) throw new IllegalArgumentException("clinical body capability has another controller");
+        var addresses = bindings.get(); if (addresses == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
+        var handle = addresses.clinicals().get(grant.controller().subject());
+        if (handle == null || handle.failed() || !handle.owner.equals(grant.controller())) return Optional.empty();
+        var session = handle.state().flatMap(ClinicalOwnerState::session).orElse(null); var actor = authority.owner().subject();
+        if (session == null || session.participant(actor) == null || !session.participant(actor).grant().equals(grant)
+                || session.phase() == ClinicalOwnerState.Phase.ADMITTING || session.phase() == ClinicalOwnerState.Phase.RELEASING) return Optional.empty();
+        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(session.id(), actor, session.phase().wireTag(), 1,
+                List.of(session.station(actor)), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+        long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
+            var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, handle.owner.subject(), session.participant(actor).returnTo()));
+            passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, handle.owner.subject(), session.station(actor)));
+            session.supply().ifPresent(supply -> {
+                var source = addresses.resources().get(handle.owner.subject()).sources.get(supply.containerEndpoint().containerId());
+                if (source != null) passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));
+            });
+            return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
+                    ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(actor))), authority), passages);
         }));
     }
     private static boolean fieldBirth(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {

@@ -38,6 +38,7 @@ final class FrontierV3OwnedCultivation {
     FrontierV3OwnedFieldSources sources() { return sources; }
     private final List<FrontierV3SecurityOwners.CultivationHandle> homes;
     private final Map<SubjectId, Task> tasks = new HashMap<>();
+    private final Map<SubjectId, Integer> cropCursors = new HashMap<>();
     private final Map<SubjectId, Review> reviews = new HashMap<>();
     private final Map<SubjectId, CompletableFuture<PersistentCultivation.Receipt>> growth = new HashMap<>();
     FrontierV3OwnedCultivation(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
@@ -116,19 +117,26 @@ final class FrontierV3OwnedCultivation {
             if (authority.alive() && resident.bodyView().orElseThrow().state().body().location().condition().status() == ActorLifeStatus.ALIVE)
                 living.add(authority.profile().orElseThrow());
         }
-        var definition = bootstrap.ruleset().workCatalog().require(bootstrap.ruleset().fields().cultivationCrop().resourceKind(), WorkOperation.HARVEST);
+        var crops = bootstrap.ruleset().fields().cultivationCrops();
+        int cropIndex = Math.floorMod(cropCursors.getOrDefault(id, 0), crops.size()); var crop = crops.get(cropIndex);
+        var definition = bootstrap.ruleset().workCatalog().require(crop.resourceKind(), WorkOperation.HARVEST);
         var workers = living.stream().filter(resident -> resident.capability(definition.capability()) > 0).toList();
         var stores = resource.sources.values().stream().filter(source -> ResourceStorageSelection.permits(source.container(), id,
-                bootstrap.ruleset().fields().cultivationCrop().resourceKind(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                crop.resourceKind(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
                 .map(source -> source.surface().position()).toList();
-        if (stores.isEmpty()) return;
+        if (stores.isEmpty()) { cropCursors.put(id, cropIndex + 1); return; }
+        var machines = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(resource.owner)).flatMap(value -> value.state().stream()).toList();
+        var containers = resource.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
+        var manufacturing = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, id, stock, containers, household, machines, living, level.getGameTime());
         var geometry = environment.geometry(); var rights = land.state().orElseThrow().rights(); var layouts = bindings.managedFields(); long tick = level.getGameTime();
         if (current.fields().cycles().entrySet().stream().anyMatch(entry -> !entry.getValue().layout().equals(layouts.get(entry.getKey())))) return;
         task = new Task(current, () -> {
             var demand = HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, household, stock, 0, tick);
             var input = FieldDevelopmentLand.Input.owned(geometry, current.fields(), rights, layouts);
-            return new CultivationLandPlanning(input, current, demand, workers, SettlementDailySchedule.from(bootstrap.ruleset().residentLife()), stores);
+            var needed = OwnedCropDemand.read(bootstrap.ruleset(), demand, manufacturing.calculate().rawShortfalls());
+            return new CultivationLandPlanning(input, current, crop, needed.getOrDefault(crop, 0L), workers, SettlementDailySchedule.from(bootstrap.ruleset().residentLife()), stores);
         });
+        cropCursors.put(id, cropIndex + 1);
         tasks.put(id, task); reviews.put(id, new Review(stock.revision(), household.revision(), level.getGameTime() + bootstrap.ruleset().cadence().strategicReviewInterval()));
         prepare(environment, home, task);
     }

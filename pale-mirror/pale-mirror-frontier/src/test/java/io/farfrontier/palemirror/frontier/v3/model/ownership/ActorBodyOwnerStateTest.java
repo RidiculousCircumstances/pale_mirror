@@ -32,6 +32,23 @@ class ActorBodyOwnerStateTest {
         return new ActorBodyInspected(body, ActorBodyInspected.Source.INDEXED_LIVING, at.body(), at.condition().health(), to,
                 at.condition().health(), Optional.empty(), Optional.empty(), Optional.empty());
     }
+    @Test void coldRecoveryRequiresItsLivingPreimageAndActualVacancyAndRetainsAnExactRetryReceipt() {
+        var before = fresh(); var location = before.body().location();
+        before = new ActorBodyOwnerState(new ActorBodyState(OWNER, location.withObserved(location.body(), new ActorCondition(ActorLifeStatus.ALIVE, FixedScalar.whole(8))), before.body().recovery()), Optional.empty());
+        var clinic = new CanonicalOwnerId(OWNER.world(), CanonicalOwnerId.Kind.CLINICAL, new SubjectId("settlement:test"));
+        var recovery = new VitalityRecovery(clinic, OWNER, new CommandId("test:recovery"), FixedScalar.whole(8), FixedScalar.whole(9), FixedScalar.whole(20), 200);
+        var vacancy = new ActorColdTravel.Vacancy(OWNER, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var change = event(before, new ActorBodyOwnerEvent.ColdRecovered(recovery, vacancy));
+        var after = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(before.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(change)), BOUNDS)));
+        assertEquals(FixedScalar.whole(9), after.body().location().condition().health()); assertSame(after, after.apply(change, BOUNDS));
+        var stale = new ActorBodyOwnerEvent(OWNER, UUID.randomUUID(), after.sequence(), change.change());
+        assertThrows(IllegalArgumentException.class, () -> after.apply(stale, BOUNDS));
+        var live = running();
+        assertThrows(IllegalArgumentException.class, () -> live.apply(event(live, new ActorBodyOwnerEvent.ColdRecovered(recovery, vacancy)), BOUNDS), "COLD recovery cannot mutate a current native incarnation");
+        var dead = new ActorBodyOwnerState(new ActorBodyState(OWNER, location.deadAt(location.body()), FencedRecoveryState.empty()), Optional.empty());
+        assertThrows(IllegalArgumentException.class, () -> dead.apply(event(dead, new ActorBodyOwnerEvent.ColdRecovered(recovery, vacancy)), BOUNDS), "recovery cannot resurrect a dead body");
+        assertThrows(IllegalArgumentException.class, () -> new VitalityRecovery(clinic, OWNER, new CommandId("test:overheal"), FixedScalar.whole(8), FixedScalar.whole(21), FixedScalar.whole(20), 200));
+    }
     @Test void cancellingUnstartedBirthFencesLatePresenceWithoutInventingASavedDeparture() throws Exception {
         var before=fresh();before=before.apply(event(before,new ActorBodyOwnerEvent.Prepared(BODY)),BOUNDS);
         var cancelled=event(before,new ActorBodyOwnerEvent.PreparationCancelled(BODY));

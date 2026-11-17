@@ -25,7 +25,7 @@ class OwnedFieldLandPlanningTest {
         var stores = geometry.inventory().containers().values().stream().filter(value -> ResourceStorageSelection.permits(value, home.id(), "minecraft:wheat",
                 Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(value -> geometry.inventory().surfaces().get(value.id()).position()).toList();
         var input = FieldDevelopmentLand.Input.owned(geometry, fields.fields(), geometry.siteUses(), Map.of());
-        var selected = finish(new CultivationLandPlanning(input, fields, demand, workers, SettlementDailySchedule.from(rules.residentLife()), stores));
+        var selected = finish(new CultivationLandPlanning(input, fields, ResourceSiteKind.WHEAT_FIELD, demand.wheatMissing(), workers, SettlementDailySchedule.from(rules.residentLife()), stores));
         assertFalse(selected.fields().declarations().isEmpty()); assertTrue(selected.request().isPresent());
         var forecast = new FieldWorkForecast(bootstrap, SettlementDailySchedule.from(rules.residentLife()), workers, rules.fields().cultivationCrop(), stores);
         var cell = selected.fields().cycles().values().iterator().next().layout().cells().getFirst();
@@ -42,7 +42,22 @@ class OwnedFieldLandPlanningTest {
                 Map.of(activity, Set.of(ActorActivityKind.PRODUCTION)));
         var covered = HouseholdFoodDemand.calculate(rules, workers, household, supplied, 1, 0);
         assertEquals(0, covered.wheatMissing());
-        assertTrue(finish(new CultivationLandPlanning(input, fields, covered, workers, SettlementDailySchedule.from(rules.residentLife()), stores)).fields().declarations().isEmpty());
+        assertTrue(finish(new CultivationLandPlanning(input, fields, ResourceSiteKind.WHEAT_FIELD, covered.wheatMissing(), workers, SettlementDailySchedule.from(rules.residentLife()), stores)).fields().declarations().isEmpty());
+    }
+    @Test void textileDemandDevelopsCottonWithoutAnyFoodShortfallOrFreeCrop() {
+        var geometry = NaturalFirstFieldTest.world(new SurfaceClimate("test:cotton", 300, 200, true, false));
+        var bootstrap = geometry.bootstrap(); var home = bootstrap.settlements().getFirst(); var rules = bootstrap.ruleset();
+        var workers = home.residents().stream().map(value -> HumanPopulation.initialProfile(bootstrap, value, 0)).toList();
+        var registration = new WorldRegistration(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:root")), UUID.randomUUID(), bootstrap.seed(), "a".repeat(64));
+        var fields = CultivationOwnerState.fresh(registration, home.id());
+        var stores = geometry.inventory().containers().values().stream().filter(value -> ResourceStorageSelection.permits(value, home.id(), "pale_mirror:cotton",
+                Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(value -> geometry.inventory().surfaces().get(value.id()).position()).toList();
+        var input = FieldDevelopmentLand.Input.owned(geometry, fields.fields(), geometry.siteUses(), Map.of());
+        var selected = finish(new CultivationLandPlanning(input, fields, ResourceSiteKind.COTTON_FIELD, 8, workers, SettlementDailySchedule.from(rules.residentLife()), stores));
+        assertFalse(selected.fields().declarations().isEmpty());
+        assertTrue(selected.fields().declarations().values().stream().allMatch(value -> value.kind() == ResourceSiteKind.COTTON_FIELD));
+        assertTrue(selected.fields().cycles().values().stream().flatMap(value -> value.cellStates().values().stream()).allMatch(value -> value.crop() == ResourceFieldCycle.Crop.ABSENT && !value.accounted()));
+        assertTrue(finish(new CultivationLandPlanning(input, fields, ResourceSiteKind.COTTON_FIELD, 0, workers, SettlementDailySchedule.from(rules.residentLife()), stores)).fields().declarations().isEmpty());
     }
     private static CultivationLandPlanning.Result finish(CultivationLandPlanning plan) {
         for (int portion = 0; portion < 8192; portion++) { var ready = plan.advance(128); if (ready.isPresent()) return ready.orElseThrow(); }

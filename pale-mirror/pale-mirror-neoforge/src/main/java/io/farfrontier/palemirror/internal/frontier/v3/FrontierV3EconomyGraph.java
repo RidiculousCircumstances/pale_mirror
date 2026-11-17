@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
@@ -34,7 +36,7 @@ final class FrontierV3EconomyGraph {
             catch (IllegalArgumentException gap) { demandProblem = gap.getMessage(); }
         }
         for (var recipe : snapshot.rules().production().recipes().stream().sorted(Comparator.comparing(value -> value.id().value())).toList()) recipe(recipe);
-        nutrition(); fields(); forest(); mining();
+        nutrition(); clinical(); fields(); forest(); mining();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
         annotateProducers();
         var metadata = row("schema", 1, "incarnation", snapshot.incarnation().toString(), "world", snapshot.world().value(),
@@ -127,6 +129,22 @@ final class FrontierV3EconomyGraph {
                 food == null ? "UNKNOWN" : food.breadMissing() > 0 ? "DEMAND" : "SATISFIED", food == null ? List.of("DEMAND_PUBLICATION_UNKNOWN") : List.of(), facts);
         edge(item(FoodCatalog.BREAD), "need:nutrition", "CONSUMED_BY", 0, "metabolism");
     }
+    private void clinical() {
+        var state = snapshot.clinical().orElse(null); var facts = row("livingResidents", snapshot.living().size());
+        if (state != null) {
+            facts.put("wounds", state.wounds().values().stream().sorted(Comparator.comparing(io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalWound::actor))
+                    .map(wound -> row("actor", wound.actor().value(), "untreated", wound.untreated(), "dressed", wound.dressed(), "harmRevision", wound.harmRevision())).toList());
+            facts.put("dressings", state.dressings()); facts.put("recoveryPending", state.recovery().keySet().stream().sorted().map(SubjectId::value).toList());
+            state.session().ifPresent(session -> facts.put("session", row("id", session.id().value(), "phase", session.phase().name(), "stockPending", session.stock().isPresent(),
+                    "participants", session.participants().values().stream().sorted(Comparator.comparing(ClinicalOwnerState.Participant::actor))
+                        .map(person -> row("actor", person.actor().value(), "role", person.role().name(), "execution", person.admission().successor().toString())).toList())));
+            snapshot.stock().ifPresent(stock -> facts.put("bandageTarget", OwnedClinicalDemand.bandages(snapshot.rules().clinical(), state, snapshot.living(), stock)));
+        }
+        node("need:clinical", "CONSUMER", "first aid and treatment", service(CanonicalOwnerId.Kind.CLINICAL) ? "CONNECTED" : "NOT_CONNECTED",
+                state == null ? "UNKNOWN" : state.session().isPresent() ? "RETAINED_WORK" : state.wounds().isEmpty() ? "IDLE" : "DEMAND",
+                state == null ? List.of("CLINICAL_PUBLICATION_UNKNOWN") : List.of(), facts);
+        edge(item(snapshot.rules().clinical().bandage()), "need:clinical", "CONSUMED_BY", 1, "bandage_per_attended_dressing");
+    }
     private void fields() {
         for (var policy : snapshot.rules().fields().crops()) {
             var kind = policy.kind(); String id = "source:field:" + kind.name();
@@ -141,7 +159,7 @@ final class FrontierV3EconomyGraph {
             } else reasons.add("FIELD_PUBLICATION_UNKNOWN");
             var requirements = FieldEquipment.requirements(kind);
             tool(id, requirements, "field tool", reasons);
-            var facts = row("crop", kind.name(), "cells", cells, "jobs", jobs, "economicAreaCrop", snapshot.rules().fields().cultivationCrop() == kind);
+            var facts = row("crop", kind.name(), "cells", cells, "jobs", jobs, "economicAreaCrop", policy.marketArea());
             if (food != null && kind.resourceKind().equals("minecraft:wheat")) facts.put("missingOutput", food.wheatMissing());
             node(id, "EXTRACTION", kind.name(), service(CanonicalOwnerId.Kind.CULTIVATION) ? "CONNECTED" : "NOT_CONNECTED",
                     state == null ? "UNKNOWN" : jobs.isEmpty() ? "IDLE" : "RETAINED_WORK", reasons, facts);

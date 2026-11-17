@@ -24,6 +24,7 @@ final class FrontierV3ResidentEconomy {
     private final Runnable ready;
     private final List<Home> homes;
     private int cursor;
+    private boolean medicalRecovered;
     @FunctionalInterface private interface ReadyStep { void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget); }
     record Binding(CanonicalOwnerId owner, Set<ProductionRecipe.Id> plannedRecipes) {
         Binding { plannedRecipes = Set.copyOf(plannedRecipes); }
@@ -34,6 +35,7 @@ final class FrontierV3ResidentEconomy {
     private final List<ReadyStep> steps;
     private final FrontierV3OwnedProductionStations stations;
     private final FrontierV3OwnedCultivation cultivation;
+    private final FrontierV3OwnedClinical clinical;
     FrontierV3OwnedFieldSources fieldSources() { return cultivation.sources(); }
     private final FrontierV3ResidentStaffing staffing;
     private final FrontierV3OwnedMining mining;
@@ -46,6 +48,7 @@ final class FrontierV3ResidentEconomy {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         staffing = new FrontierV3ResidentStaffing(bootstrap, bindings, residents, system, ready);
         stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture);
+        clinical = new FrontierV3OwnedClinical(bootstrap, bindings, residents, system, ready);
         cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready);
         homes = bindings.activities().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
         mining = new FrontierV3OwnedMining(bootstrap, bindings, residents, system, ready);
@@ -58,6 +61,8 @@ final class FrontierV3ResidentEconomy {
         for (int i = 0; i < fieldOwners.size(); i++) { int index = i; register(registered, bindings.cultivations().get(fieldOwners.get(i)).owner, (level, environment, budget) -> cultivation.advance(level, environment, index)); }
         var forestOwners = bindings.forestries().keySet().stream().sorted().toList();
         for (int i = 0; i < forestOwners.size(); i++) { int index = i; register(registered, bindings.forestries().get(forestOwners.get(i)).owner, (level, environment, budget) -> forestry.advance(level, environment, index)); }
+        var clinicalOwners = bindings.clinicals().keySet().stream().sorted().toList();
+        for (int i = 0; i < clinicalOwners.size(); i++) { int index = i; register(registered, bindings.clinicals().get(clinicalOwners.get(i)).owner, (level, environment, budget) -> clinical.advance(level, environment, index)); }
         var miningOwners = bindings.extractions().keySet().stream().sorted().toList();
         for (int i = 0; i < miningOwners.size(); i++) { int index = i; register(registered, bindings.extractions().get(miningOwners.get(i)).owner, (level, environment, budget) -> mining.advance(level, environment, index)); }
         for (int i = 0; i < bootstrap.settlements().size(); i++) { int index = i;
@@ -72,6 +77,10 @@ final class FrontierV3ResidentEconomy {
         if (registered.putIfAbsent(owner, new RegisteredStep(new Binding(owner, plannedRecipes), step)) != null) throw new IllegalArgumentException("duplicate resident economy owner adapter");
     }
     void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) {
+        if (!medicalRecovered) {
+            if (bindings.clinicals().values().stream().anyMatch(value -> value.state().isEmpty())) return;
+            medicalRecovered = true;
+        }
         int count = steps.size(); if (count == 0) return;
         var budget = new FrontierV3PhysicalTransitionBudget(500_000L, System::nanoTime);
         for (int visited = 0; visited < count && budget.tryStart(); visited++) {

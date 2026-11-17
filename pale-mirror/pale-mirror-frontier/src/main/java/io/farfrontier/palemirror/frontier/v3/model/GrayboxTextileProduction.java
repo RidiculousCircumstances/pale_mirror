@@ -48,7 +48,7 @@ final class GrayboxTextileProduction {
         return new FrontierRuleset("frontier-v3-textiles-terrain-r32", base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
                 work, trade, base.initialSettlementStocks(), labour, base.expedition(), base.extraction(), base.execution(), production,
-                base.fields().withCrop(new FieldBalance.CropPolicy(ResourceSiteKind.COTTON_FIELD, 8, 8, 64)), base.tools(), base.worldLayout(), base.forestry());
+                base.fields().withCrop(new FieldBalance.CropPolicy(ResourceSiteKind.COTTON_FIELD, 8, 8, 64, true)), base.tools(), base.worldLayout(), base.forestry());
     }
     private GrayboxTextileProduction() { }
 }

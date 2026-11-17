@@ -21,6 +21,7 @@ final class FrontierV3OwnedBodyTravel {
         }
     }
     interface Source {
+        default Optional<VitalityRecovery> recovery(io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) { return Optional.empty(); }
         Optional<Goal> goal(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry);
     }
     private record Route(Goal goal, List<SurfaceAnchor> path) { }

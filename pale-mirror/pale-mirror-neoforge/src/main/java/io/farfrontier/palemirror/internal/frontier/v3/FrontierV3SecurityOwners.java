@@ -17,7 +17,8 @@ final class FrontierV3SecurityOwners {
         @Override public void close() { recruitment.close(); equipment.close(); combat.close(); encounter.close();resources.close(); }
     }
     sealed interface Command permits Open, Stop, ChildStopped, Continue, Published, EquipmentPublished, CombatPublished, EconomyPublished,
-            ResidentPublished, ActivityPublished, StationPublished, CultivationPublished, ForestryPublished, ExtractionPublished, LandPublished, EncounterPublished, ResourcePublished,Stopped,EquipmentStopped,EquipmentPage,AdmitManufactured { }
+            ResidentPublished, ActivityPublished, StationPublished, ClinicalPublished, CultivationPublished, ForestryPublished, ExtractionPublished, LandPublished, EncounterPublished, ResourcePublished,Stopped,
+                    EquipmentStopped,EquipmentPage,AdmitManufactured { }
     record Open(ActorRef<Bindings> reply) implements Command { }
     record Stop() implements Command { }
     private record ChildStopped(ActorRef<?> child) implements Command { }
@@ -37,6 +38,7 @@ final class FrontierV3SecurityOwners {
     private record EncounterPublished(PersistentEncounter.Projection projection) implements Command { }
     private record EconomyPublished(PersistentSettlementEconomy.Projection projection) implements Command { }
     private record LandPublished(PersistentLandUse.Projection projection) implements Command { }
+    private record ClinicalPublished(PersistentClinical.Projection projection) implements Command { }
     private record CultivationPublished(PersistentCultivation.Projection projection) implements Command { }
     private record ExtractionPublished(PersistentExtraction.Projection projection) implements Command { }
     private record ForestryPublished(PersistentForestry.Projection projection) implements Command { }
@@ -134,6 +136,20 @@ final class FrontierV3SecurityOwners {
             view = next;
             next.state().jobs().forEach((actor, job) -> job.work().flatMap(MiningJob.Work::execution).filter(execution -> execution.cold().isPresent())
                     .ifPresent(execution -> preparingWork.remove(actor, execution.intent())));
+        }
+    }
+    static final class ClinicalHandle {
+        final CanonicalOwnerId owner; final ActorRef<PersistentClinical.Command> actor;
+        private volatile PersistentClinical.Projection view; private volatile boolean failed;
+        ClinicalHandle(CanonicalOwnerId owner, ActorRef<PersistentClinical.Command> actor) { this.owner = owner; this.actor = actor; }
+        Optional<ResourceStockChange> refusedStock() { return Optional.ofNullable(view).flatMap(PersistentClinical.Projection::refusedStock); }
+        Optional<ClinicalOwnerState> state() { return Optional.ofNullable(view).map(PersistentClinical.Projection::state); }
+        boolean failed() { return failed; }
+        synchronized void published(PersistentClinical.Projection next) {
+            if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign clinical publication");
+            if (view != null && next.sequence() < view.sequence()) return;
+            if (view != null && next.sequence() == view.sequence() && !view.state().equals(next.state())) throw new IllegalStateException("conflicting clinical publication");
+            view = next;
         }
     }
     static final class CultivationHandle {
@@ -347,6 +363,10 @@ final class FrontierV3SecurityOwners {
         private volatile Map<SubjectId, EconomyHandle> economies = Map.of();
         private volatile Map<SubjectId, ActivityHandle> activities = Map.of();
         private volatile Map<SubjectId, StationHandle> stations = Map.of();
+        private volatile Map<SubjectId, ClinicalHandle> clinicals = Map.of();
+        Map<SubjectId, ClinicalHandle> clinicals() { return clinicals; }
+        private volatile Map<SubjectId, SubjectId> residentHomes = Map.of();
+        SubjectId residentHome(SubjectId actor) { return Objects.requireNonNull(residentHomes.get(actor), "undeclared resident home"); }
         private volatile Map<SubjectId, CultivationHandle> cultivations = Map.of();
         private volatile Map<SubjectId, ExtractionHandle> extractions = Map.of();
         private volatile Map<ExtractionGeometryIndex.Chunk, List<MiningColumn>> miningColumns = Map.of();
@@ -513,6 +533,8 @@ final class FrontierV3SecurityOwners {
         private final Map<SubjectId, EconomyHandle> economies = new LinkedHashMap<>();
         private final Map<SubjectId, ActivityHandle> activities = new LinkedHashMap<>();
         private final Map<SubjectId, StationHandle> stations = new LinkedHashMap<>();
+        private final Map<SubjectId, ClinicalHandle> clinicals = new LinkedHashMap<>();
+        private final ActorRef<PersistentClinical.Projection> clinicalPublications;
         private final Map<SubjectId, CultivationHandle> cultivations = new LinkedHashMap<>();
         private final Map<SubjectId, Map<SubjectId, ResourceFieldLayout>> homeManagedFields = new HashMap<>();
         private final ActorRef<PersistentCultivation.Projection> cultivationPublications;
@@ -567,6 +589,7 @@ final class FrontierV3SecurityOwners {
                 throw new IllegalArgumentException("bounded equipment genesis has duplicate items");
             publications = context.messageAdapter(PersistentSettlementSecurity.Projection.class, Published::new);
             stationPublications = context.messageAdapter(PersistentProductionStation.Projection.class, StationPublished::new);
+            clinicalPublications = context.messageAdapter(PersistentClinical.Projection.class, ClinicalPublished::new);
             cultivationPublications = context.messageAdapter(PersistentCultivation.Projection.class, CultivationPublished::new);
             extractionPublications = context.messageAdapter(PersistentExtraction.Projection.class, ExtractionPublished::new);
             forestryPublications = context.messageAdapter(PersistentForestry.Projection.class, ForestryPublished::new);
@@ -671,6 +694,10 @@ final class FrontierV3SecurityOwners {
                 }
                 if (opened && extractions.values().stream().allMatch(value -> value.state().isPresent())) bindings.minesRecovered.complete(null);
                 ready.run(); return this;
+            }).onMessage(ClinicalPublished.class, message -> {
+                var handle = clinicals.get(message.projection().state().owner().subject()); handle.published(message.projection());
+                message.projection().state().recovery().keySet().forEach(bindings::nativeBodyReady);
+                ready.run(); return this;
             }).onMessage(CultivationPublished.class, message -> {
                 var handle = cultivations.get(message.projection().state().owner().subject()); handle.published(message.projection());
                 var state = handle.state().orElseThrow();
@@ -708,6 +735,7 @@ final class FrontierV3SecurityOwners {
                 if (household != null) household.actor.tell(new PersistentSettlementActivity.AuthorityChanged(publication));
                 var cultivation = cultivations.get(person.declaration().settlementId()); if (cultivation != null) cultivation.actor.tell(new PersistentCultivation.AuthorityChanged(publication));
                 var mine = extractions.get(person.declaration().settlementId()); if (mine != null) mine.actor.tell(new PersistentExtraction.AuthorityChanged(publication));
+                var clinical = clinicals.get(person.declaration().settlementId()); if (clinical != null) clinical.actor.tell(new PersistentClinical.AuthorityChanged(publication));
                 var forest = forestries.get(person.declaration().settlementId()); if (forest != null) forest.actor.tell(new PersistentForestry.AuthorityChanged(publication));
                 if(publication.state().death().isPresent())bindings.nativeBodyReady(publication.state().owner().subject());
                 bindings.responseReady(person.declaration().settlementId()); return this;
@@ -759,6 +787,7 @@ final class FrontierV3SecurityOwners {
                 for (var station : homeStations.getOrDefault(handle.owner.subject(), List.of())) station.actor.tell(new PersistentProductionStation.StockChanged(publication.state()));
                 var cultivation = cultivations.get(handle.owner.subject()); if (cultivation != null) cultivation.actor.tell(new PersistentCultivation.StockChanged(publication.state()));
                 var mine = extractions.get(handle.owner.subject()); if (mine != null) mine.actor.tell(new PersistentExtraction.StockChanged(publication.state()));
+                var clinical = clinicals.get(handle.owner.subject()); if (clinical != null) clinical.actor.tell(new PersistentClinical.StockChanged(publication.state()));
                 var forest = forestries.get(handle.owner.subject()); if (forest != null) forest.actor.tell(new PersistentForestry.StockChanged(publication.state()));
                 bindings.responseReady(publication.state().owner().subject());ready.run();return this;
             }).onMessage(CombatPublished.class, message -> {
@@ -778,6 +807,7 @@ final class FrontierV3SecurityOwners {
                 var owner = message.owner();
                 if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_SECURITY) homes.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY) activities.get(owner.subject()).failed = true;
+                else if (owner.kind() == CanonicalOwnerId.Kind.CLINICAL) clinicals.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.LAND_USE) land.failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.CULTIVATION) {
                     cultivations.get(owner.subject()).failed = true;
@@ -838,6 +868,8 @@ final class FrontierV3SecurityOwners {
             while(offset<end){spawn(bootstrap.settlements().get(offset-inputs));offset++;}
             if(offset<total){getContext().getSelf().tell(new Continue());return;}
             bindings.homes=Map.copyOf(homes);bindings.economies=Map.copyOf(economies);bindings.activities=Map.copyOf(activities);bindings.stations=Map.copyOf(stations);bindings.cultivations=Map.copyOf(cultivations);
+                    bindings.clinicals=Map.copyOf(clinicals);
+            bindings.residentHomes=residents.values().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(person->person.declaration().id(),person->person.declaration().settlementId()));
             bindings.extractions=Map.copyOf(extractions);bindings.forestries=Map.copyOf(forestries);bindings.equipment.putAll(items);
             bindings.equipmentStorages.putAll(declaredStorages);bindings.equipmentSources.putAll(declaredStorages);bindings.encounters=Map.copyOf(encounters);bindings.resources=Map.copyOf(resources);
             var byContainer=new HashMap<SubjectId,List<ResourceHandle>>();
@@ -947,6 +979,13 @@ final class FrontierV3SecurityOwners {
             }
         }
         private void spawn(Settlement home) {
+            var medicalOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.CLINICAL, home.id());
+            var medicalPeople = home.residents().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(person -> person.id(), person -> residents.get(person.id()).authority()));
+            var medical = getContext().spawn(PersistentClinical.create(incarnation, ClinicalOwnerState.fresh(medicalOwner, medicalPeople.keySet()), bootstrap.ruleset().clinical(),
+                    medicalPeople, resources.get(home.id()).actor, clinicalPublications), "clinical-" + key(home.id()));
+            clinicals.put(home.id(), new ClinicalHandle(medicalOwner, medical)); getContext().watchWith(medical, new Stopped(medicalOwner));
+            home.residents().stream().flatMap(person -> residents.get(person.id()).authorityView().stream()).forEach(view -> medical.tell(new PersistentClinical.AuthorityChanged(view)));
+            resources.get(home.id()).state().ifPresent(value -> medical.tell(new PersistentClinical.StockChanged(value)));
             if (land != null) {
                 var initial = CultivationOwnerState.fresh(registration, home.id());
                 var fieldPeople = home.residents().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(person -> person.id(), person -> residents.get(person.id()).authority()));

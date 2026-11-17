@@ -17,13 +17,14 @@ final class FrontierV3OwnedManufacturing {
     }
     record Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
             List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
-            List<ResidentProfile> living, Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<Minerals> mining, long tick) {
+            List<ResidentProfile> living, ClinicalOwnerState clinical, Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<Minerals> mining, long tick) {
         Input {
             stores = List.copyOf(stores); equipment = List.copyOf(equipment); stations = List.copyOf(stations); living = List.copyOf(living);
         }
         OwnedProductionDemand.Result calculate() {
             var food = HouseholdFoodDemand.calculate(rules, living, activities, stock, stations.size(), tick);
-            var fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, food.wheatMissing() > 0)).orElse(List.of());
+            var initialCrops = OwnedCropDemand.read(rules, food, Map.of());
+            var fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, initialCrops)).orElse(List.of());
             var sources = new ArrayList<>(forest.map(this::timberCapacity).orElse(List.of()));
             sources.addAll(mining.map(this::mineralCapacity).orElse(List.of()));
             long fuel = HouseholdFuelDemand.missingBurnTicks(rules, living, activities, stock, stations, stores, tick);
@@ -32,6 +33,8 @@ final class FrontierV3OwnedManufacturing {
                     && stations.stream().anyMatch(station -> station.station().capability() == ProductionStationSpec.Capability.BAKING);
             var needs = new ArrayList<>(fields); needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()));
             var result = plan(food, needs, sources);
+            var cropNeeds = OwnedCropDemand.read(rules, food, result.rawShortfalls());
+            fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, cropNeeds)).orElse(List.of());
             long logs = Math.max(Math.ceilDiv(fuel, burn), timberMissing(result));
             var withTimber = new ArrayList<>(fields); withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs, continuingTimber)).orElse(List.of()));
             withTimber.addAll(mining.map(value -> OwnedMiningEquipmentDemand.read(rules, value.sources(), living, result.rawShortfalls())).orElse(List.of()));
@@ -42,7 +45,7 @@ final class FrontierV3OwnedManufacturing {
         }
         private OwnedProductionDemand.Result plan(HouseholdFoodDemand.Demand food, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources) {
             return OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(rules, home, stock, stores, needs, equipment, activities, stations,
-                    living, Map.of(FoodCatalog.BREAD, food.breadTarget()), sources, tick));
+                    living, Map.of(FoodCatalog.BREAD, food.breadTarget(), rules.clinical().bandage(), OwnedClinicalDemand.bandages(rules.clinical(), clinical, living, stock)), sources, tick));
         }
         private List<SupplyPlanner.Process> mineralCapacity(Minerals input) {
             var labour = new TreeMap<String, Long>();
@@ -81,7 +84,7 @@ final class FrontierV3OwnedManufacturing {
     }
     static Input capture(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings, SubjectId home, ResourceStockState stock,
             List<ContainerRecord> stores, SettlementActivityState activities, List<ProductionStationOwnerState> stations, List<ResidentProfile> living, long tick) {
-        return new Input(bootstrap.ruleset(), home, stock, stores, bindings.homeEquipment(home).stream().flatMap(value -> value.state().stream()).toList(), activities, stations, living,
+        return new Input(bootstrap.ruleset(), home, stock, stores, bindings.homeEquipment(home).stream().flatMap(value -> value.state().stream()).toList(), activities, stations, living, bindings.clinicals().get(home).state().orElseThrow(),
                 Optional.ofNullable(bindings.cultivations().get(home)).flatMap(FrontierV3SecurityOwners.CultivationHandle::state),
                 Optional.ofNullable(bindings.forestries().get(home)).flatMap(FrontierV3SecurityOwners.ForestryHandle::state),
                 Optional.ofNullable(bindings.extractions().get(home)).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state)

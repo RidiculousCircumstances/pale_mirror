@@ -73,8 +73,10 @@ final class FrontierV3ResidentStaffing {
                     var living = input.people().stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
                             .map(person -> person.authority().profile().orElseThrow()).toList();
                     var food = HouseholdFoodDemand.calculate(rules, living, production.household(), production.stock(), production.bakeries(), input.tick());
-                    long available = field.fields().cycles().values().stream().mapToLong(cycle -> cycle.layout().cells().stream()
-                            .filter(cell -> FieldWorkDemand.allowed(cycle, cell.id(), food.wheatMissing() > 0)).count()).sum();
+                    if (manufacturing == null) manufacturing = production.manufacturing().calculate();
+                    var crops = OwnedCropDemand.read(rules, food, manufacturing.rawShortfalls());
+                    long available = field.fields().cycles().entrySet().stream().mapToLong(entry -> entry.getValue().layout().cells().stream()
+                            .filter(cell -> FieldWorkDemand.allowed(entry.getValue(), cell.id(), crops.getOrDefault(field.fields().declarations().get(entry.getKey()).kind(), 0L) > 0)).count()).sum();
                     int target = Math.toIntExact(Math.min(available, rules.labour().entries().get(ResidentWorkKind.AGRICULTURE).targetWorkers()));
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE, target, target,
                             rules.labour().entries().get(ResidentWorkKind.AGRICULTURE).priority(), field.jobs().keySet()));
@@ -109,13 +111,26 @@ final class FrontierV3ResidentStaffing {
                 }
                 phase++; return Optional.empty();
             }
+            var clinical = input.production().map(value -> value.manufacturing().clinical());
+            if (phase == 5) {
+                if (clinical.isPresent() && rules.labour().entries().containsKey(ResidentWorkKind.MEDICAL)) {
+                    var value = clinical.orElseThrow();
+                    var retained = value.session().map(session -> Set.of(session.carer())).orElse(Set.of());
+                    int target = value.wounds().values().stream().anyMatch(wound -> wound.untreated() > 0) || !retained.isEmpty() ? 1 : 0;
+                    demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.MEDICAL, HumanCapability.MEDICINE, target, target,
+                            rules.labour().entries().get(ResidentWorkKind.MEDICAL).priority(), retained));
+                }
+                phase++; return Optional.empty();
+            }
+            var patients = clinical.map(OwnedClinicalDemand::patients).orElse(Set.of());
             var workers = input.people().stream().map(person -> new SettlementStaffingPolicy.Worker(person.authority().profile().orElseThrow(),
-                    person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE, true,
+                    person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE, !patients.contains(person.authority().owner().subject()),
                     !guards.contains(person.authority().owner().subject()) && person.authority().current().isEmpty()
                         && person.authority().pending().isEmpty() && person.authority().continuations().isEmpty()
                         && input.cultivation().filter(value -> value.jobs().containsKey(person.authority().owner().subject())).isEmpty()
                         && input.forestry().filter(value -> value.jobs().containsKey(person.authority().owner().subject())).isEmpty()
                         && input.extraction().filter(value -> value.jobs().containsKey(person.authority().owner().subject())).isEmpty()
+                        && clinical.flatMap(ClinicalOwnerState::session).filter(value -> value.participants().containsKey(person.authority().owner().subject())).isEmpty()
                         && input.production().flatMap(value -> Optional.ofNullable(value.household().people().get(person.authority().owner().subject())))
                             .flatMap(SettlementActivityState.Person::production).isEmpty(), false)).toList();
             var permissions = SettlementStaffingPolicy.allocate(home, input.economy().permissions(), workers, demands);

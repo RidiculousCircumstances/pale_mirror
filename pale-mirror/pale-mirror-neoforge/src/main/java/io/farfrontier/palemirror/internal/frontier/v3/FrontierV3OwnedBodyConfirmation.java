@@ -84,8 +84,7 @@ final class FrontierV3OwnedBodyConfirmation implements FrontierV3OperationConfir
         send(); return false;
     }
     private UUID identity(CommandId id) {
-        return UUID.nameUUIDFromBytes((resident.bodyId().world().value() + "/" + resident.bodyId().subject().value()
-                + "/" + id.value()).getBytes(StandardCharsets.UTF_8));
+        return io.farfrontier.palemirror.frontier.v3.model.ownership.BodyOperationIdentity.of(resident.bodyId(), id);
     }
     private void send() {
         var retained = request;

@@ -40,12 +40,14 @@ final class FrontierV3ResidentBodies {
         final FrontierV3ResidentOwners.ResidentHandle resident;
         final FrontierV3OwnedBodyConfirmation confirmation;
         final FrontierV3OwnedBodyTravel travel;
+        final FrontierV3OwnedVitality vitality;
         final FrontierV3OwnedBodyPlacement placement;
         final FrontierV3OwnedActorHandoff handoff;
         Throwable conflict;
         volatile boolean fatality;
         Body(FrontierV3ResidentOwners.ResidentHandle resident, ActorSystem<?> system, Runnable ready, FrontierV3OwnedBodyTravel.Source motion) {
             this.resident = resident; confirmation = new FrontierV3OwnedBodyConfirmation(resident, system, ready);
+            vitality = new FrontierV3OwnedVitality(resident, confirmation, motion);
             travel = new FrontierV3OwnedBodyTravel(resident, confirmation, motion, ready);
             placement = new FrontierV3OwnedBodyPlacement(resident, ready);
             handoff = new FrontierV3OwnedActorHandoff(resident.bodyId(), resident.authority(), system, new FrontierV3OwnedActorHandoff.Source() {
@@ -243,6 +245,7 @@ final class FrontierV3ResidentBodies {
                         actor.value(), currentBody.authorityEpoch(), nativeBody.chunkPosition());
                 return;
             }
+            if (body.vitality.advance(level, nativeBody)) return;
             observe(level, body, state, nativeBody); return;
         }
         if(currentBody!=null && currentBody.phase()==FencedRecoveryPhase.PREPARED
@@ -285,6 +288,7 @@ final class FrontierV3ResidentBodies {
                 return;
             }
         }
+        if (body.vitality.advance(level, null)) return;
         if (body.travel.advance(level, environment)) return;
         var support = state.location().supportingSurface();
         if (!FrontierV3SceneDemand.observe(level, support.support()).active()

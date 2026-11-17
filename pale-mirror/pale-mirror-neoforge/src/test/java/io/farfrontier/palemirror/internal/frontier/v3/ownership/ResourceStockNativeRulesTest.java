@@ -9,6 +9,31 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResourceStockNativeRulesTest {
+    @Test void medicalActivityUsesActualAdmissionRulesAndCannotImpersonateAnotherRegisteredFamily() {
+        var world = new WorldId("test:clinical-stock"); var home = new SubjectId("settlement:clinical"); var actor = new SubjectId("resident:clinical");
+        var clinic = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.CLINICAL, home);
+        var authorityId = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor);
+        var stockId = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home);
+        var authority = ResidentAuthorityState.vacant(authorityId, Map.of(clinic, Set.of(ActorActivityKind.CLINICAL_CARE)));
+        var acquire = new ResidentAuthorityChange.Acquire(authorityId, new OwnerOperationId(clinic, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.CLINICAL_CARE, new SubjectId("clinical:one"), io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var stock = OwnedStockFixtures.fresh(stockId, FungibleResourceLedger.empty(), Map.of(clinic, Set.of(ActorActivityKind.CLINICAL_CARE)));
+        var access = new ResourceStockChange.Borrow(stockId, new OwnerOperationId(clinic, OwnerOperationId.Kind.RESOURCE_BORROW, 1), clinic, new ResidentAuthorityState.Grant(acquire, acquire.successor()));
+        try (var residents = new ResidentAuthorityRules(1); var resources = new ResourceStockRules(1)) {
+            assertTrue(residents.admits(authority, acquire)); assertTrue(resources.admits(stock, access));
+            var occupied = authority.opened(acquire).completed(); assertFalse(residents.admits(occupied, acquire));
+            var borrowed = stock.apply(access);
+            var release = new ResourceStockChange.Release(stockId, new OwnerOperationId(clinic, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), access);
+            assertTrue(resources.admits(borrowed, release));
+            var forged = new ResidentAuthorityChange.Acquire(authorityId, acquire.operation(), 0, Optional.empty(),
+                    new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, acquire.activity().owner(), acquire.activity().interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+            assertFalse(residents.admits(authority, forged));
+            var forgedAccess = new ResourceStockChange.Borrow(stockId, access.operation(), clinic, new ResidentAuthorityState.Grant(forged, forged.successor()));
+            assertFalse(resources.admits(stock, forgedAccess));
+            assertFalse(resources.admits(borrowed, access), "a declared medical owner still cannot replace its retained loan");
+        }
+    }
     @Test void declaredMiningClientCanBorrowAndReleaseThroughTheActualRulesWithoutReplacingARetainedLoan() {
         var world = new WorldId("test:stock-mining-client"); var home = new SubjectId("settlement:mine");
         var stock = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home);

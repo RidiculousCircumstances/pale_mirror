@@ -19,6 +19,7 @@ public final class ResourceStockTransferScope {
             case PRODUCTION -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, true);
             case EXTRACTION -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.EXTRACTION, false);
             case FORESTRY -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.FORESTRY, false);
+            case CLINICAL_CARE -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.CLINICAL, false);
             case FIELD_HARVEST -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.CULTIVATION, false);
             default -> throw new IllegalArgumentException("unregistered resource transfer activity");
         }

@@ -11,23 +11,25 @@ public final class CultivationLandPlanning {
     public record Result(ResourceSiteState fields, Optional<LandUseOwnerState.Admit> request) { }
     private final FieldDevelopmentLand.Input input;
     private final CultivationOwnerState owner;
-    private final HouseholdFoodDemand.Demand demand;
+    private final long missing;
     private final ResourceSiteKind crop;
     private final List<ResourceSite> fields;
     private final FieldWorkForecast forecast;
     private final FieldDevelopmentLand.Preparation survey;
     private Result completed;
     private FieldDevelopmentLand.Survey proof;
-    public CultivationLandPlanning(FieldDevelopmentLand.Input input, CultivationOwnerState owner, HouseholdFoodDemand.Demand demand,
+    public CultivationLandPlanning(FieldDevelopmentLand.Input input, CultivationOwnerState owner, ResourceSiteKind crop, long missing,
             List<ResidentProfile> workers, SettlementDailySchedule schedule, List<BlockPosition> storagePositions) {
-        this.input = input; this.owner = owner; this.demand = demand; crop = input.bootstrap().ruleset().fields().cultivationCrop();
+        this.input = input; this.owner = owner; this.missing = missing; this.crop = Objects.requireNonNull(crop);
+        input.bootstrap().ruleset().fields().require(crop);
+        if (missing < 0) throw new IllegalArgumentException("negative crop demand");
         if (input.resourceSites() != owner.fields() || workers.stream().anyMatch(worker -> !worker.settlementId().equals(owner.owner().subject())))
             throw new IllegalArgumentException("cultivation advice lost its current owner or worker view");
         fields = owner.fields().descriptors(input.bootstrap()).values().stream().filter(field -> field.kind() == crop).sorted(Comparator.comparing(ResourceSite::id)).toList();
         forecast = new FieldWorkForecast(input.bootstrap(), schedule, workers, crop, storagePositions);
         var rules = input.bootstrap().ruleset().fields().cultivation().orElseThrow();
-        int area = fields.stream().mapToInt(field -> field.layout().cells().size()).sum();
-        int limit = workers.isEmpty() || demand.wheatMissing() == 0 ? 0 : Math.min(rules.maximumNewCells(), Math.max(0, rules.maximumCells() - area));
+        int area = owner.fields().cycles().values().stream().mapToInt(field -> field.layout().cells().size()).sum();
+        int limit = workers.isEmpty() || missing == 0 ? 0 : Math.min(rules.maximumNewCells(), Math.max(0, rules.maximumCells() - area));
         survey = FieldDevelopmentLand.prepare(input, owner.owner().subject(), crop, fields, limit);
     }
     public boolean current(FieldDevelopmentLand.Input actual) {
@@ -55,7 +57,7 @@ public final class CultivationLandPlanning {
         for (var cell : selected.cells()) candidates.add(new CultivationAreaPlanner.Cell(cell.crop(), CultivationAreaPlanner.Land.NEW,
                 FieldAgronomy.yield(input.bootstrap(), crop, cell.crop()), forecast.lead(new FieldSupplyCapacity.Cell(cell.crop(),
                         new ResourceFieldCycle.CellState(cell.condition(), ResourceFieldCycle.Crop.ABSENT, 0, false, false), true, crop)), false, false));
-        boolean safe = demand.wheatMissing() == 0;
+        boolean safe = missing == 0;
         var policy = input.bootstrap().ruleset(); long day = policy.residentLife().dayTicks();
         long stability = Math.multiplyExact((long) rules.stableDemandDays(), day);
         // Demand stability governs investment, not the biological deadline.
@@ -63,7 +65,7 @@ public final class CultivationLandPlanning {
         // viable slow crop is not excluded before a farmer can be appointed.
         long horizon = Math.max(stability, policy.goodsTrade().supplyPlanning().economics()
                 .map(economics -> Math.multiplyExact(day, economics.horizonDays())).orElse(day));
-        var decision = new CultivationAreaPlanner().plan(new CultivationAreaPlanner.Request(demand.wheatMissing(), demand.wheatMissing(), horizon, !safe, safe, rules, candidates));
+        var decision = new CultivationAreaPlanner().plan(new CultivationAreaPlanner.Request(missing, missing, horizon, !safe, safe, rules, candidates));
         var next = owner.fields();
         for (var field : fields) next = next.planSowing(field.id(), field.layout().cells().stream().filter(cell -> decision.sow().contains(cell.crop()))
                 .map(ResourceFieldLayout.Cell::id).collect(java.util.stream.Collectors.toSet()));

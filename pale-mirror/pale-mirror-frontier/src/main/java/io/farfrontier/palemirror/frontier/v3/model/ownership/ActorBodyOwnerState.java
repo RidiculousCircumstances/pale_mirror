@@ -20,6 +20,12 @@ public record ActorBodyOwnerState(ActorBodyState body, Optional<ActorBodyOwnerEv
         if (sequence() != event.predecessorSequence()
                 || lastAccepted.filter(previous -> previous.operation().equals(event.operation())).isPresent())
             throw new IllegalArgumentException("body operation has a stale predecessor or reused identity");
+        if (!body.owner().equals(event.owner())) throw new IllegalArgumentException("foreign body recovery operation");
+        if (event.change() instanceof ActorBodyOwnerEvent.ColdRecovered recovered) {
+            recovered.vacancy().require(body); recovered.request().require(body);
+            var next = new ActorBodyState(body.owner(), body.location().withPhysicalObservation(body.location().body(), body.location().condition().withHealth(recovered.request().after()), body.location().departurePose()), body.recovery());
+            return new ActorBodyOwnerState(next, Optional.of(event), travel);
+        }
         if (event.change() instanceof ActorBodyOwnerEvent.TravelStarted started) {
             if (travel.isPresent()) throw new IllegalArgumentException("body already retains a COLD trajectory");
             started.travel().vacancy().require(body);
