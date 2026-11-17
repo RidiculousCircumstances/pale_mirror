@@ -11,7 +11,7 @@ fallback, new global planner, artificial production order or resource injection.
 Packaged product2e73, MAIN natural-resident-economy-seed140-20261117, seed140,
 namespace d97fb7af-159f-4ca9-96e5-b9f36dd86816. Unarranged initial capital/resources
 from ordinary genesis; no pilot fixture or inventory adjustment. Activity trace
-037a5ed8-3ec0-4b00-a633-058cc9884e92, 82419 events/zero errors, retained under
+037a5ed8-3ec0-4b00-a633-058cc9884e92, 82419 events/zero producer errors; statesTruncated=true so not a complete capture, retained under
 build/self-supply-20261117. Accelerated COLD26308..194690 at500TPS; restored20TPS.
 This is lifecycle evidence, not normal-time throughput or visual acceptance.
 Native wheat/log/coal/dirt/cobble work occurred; no new equipment or iron extraction
@@ -53,8 +53,7 @@ in immutable-exit.json before edits. Paired checkpoint retained by service hook.
    old worlds are not supported. Checks cover real boundary counterexamples;
    native verification follows only after coherent implementation.
 
-Next: batch correction and focused boundaries; inspect ordinary raw progression
-on changed fresh geographic candidate; then connect repair and verify renewal.
+Next: verify connected native renewal on the changed fresh geographic candidate.
 Broader trade/clinical/population/roads and complete migration remain separate.
 
 ## Connected source, native verification still pending
@@ -88,3 +87,11 @@ removes existing nonbread material stocks and wears existing supplier tools
 This creates finite capital pressure, not a normal-life balance benchmark; native
 resource provenance and subsequent work must still demonstrate actual progress.
 Ordinary MAIN does not enable this flag, and pilot classes stay out of the JAR.
+
+## R63 native discriminator and connected correction
+
+Fresh seed140/worldself-supply-r63-natural-seed140-20261117/DBpm_self_supply_r63_20261117/namespace509fb5e5-a331-40aa-b88f-7b77d9012879. No materials/replacement tools/jobs added; retained complete short captures in build/self-supply-r63-20261117/stages. Actual rawironlot:mineral-mining-work-settlement-1-10 became ingotlot:production-resident-1-27-21. Bread batches5/9/10 confirmed3wheat per bread. Three manufactured stonehoes subsequently accumulated actual COLD field work/wear. This is causal chain evidence, not stability/HOT/normal-life balance.
+
+At04:01:13UTC a maintenance-target Reserve refusal hit the old output-only retry transition: WORK with outstanding material trips, violating the retained cursor. ExactEquipmentGenesis lacked household PRODUCTION permission although StationEquipmentOrigin already supplied it. Add the same declared household uses to genesis; rejected target pickup resets TO_SOURCE while output retry retains WORK. Existing repair demand test now uses actual genesis admission rather than a manually permissive exact state; one counterexample checks refused target pickup with an outstanding material trip. Focused demand7/station12/architecture10/main+pilot/style/jar/package PASS28s in repair-target-rejection-check.log.
+
+R63 native dimensions saved, operation quiescedpending0, JVM exited, eight frozen roots unchanged. Failed participant prevented a completed paired checkpoint receipt; after-stop capture correctly rejected this world. Native/DB retained unchanged for diagnosis. No restart of that failed basis. R64 uses a fresh world/database.

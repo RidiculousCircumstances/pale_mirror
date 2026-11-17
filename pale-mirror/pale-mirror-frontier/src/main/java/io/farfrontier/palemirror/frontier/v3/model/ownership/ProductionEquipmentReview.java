@@ -25,7 +25,8 @@ final class ProductionEquipmentReview {
         }
         if (pending != null && input.equipmentRejected().filter(pending::equals).isPresent() && !item.nativePending()) {
             if (pending instanceof ExactEquipmentChange.Reserve)
-                return Optional.of(job.equipment(delivery.progress(Optional.empty(), Optional.empty()), HouseholdProductionJob.Phase.WORK, tick));
+                return Optional.of(job.equipment(delivery.progress(Optional.empty(), Optional.empty()),
+                        job.maintenance().isPresent() ? HouseholdProductionJob.Phase.TO_SOURCE : HouseholdProductionJob.Phase.WORK, tick));
             return Optional.of(job.equipment(delivery.progress(delivery.reservation(), Optional.empty()), job.phase() == HouseholdProductionJob.Phase.TAKE
                     ? HouseholdProductionJob.Phase.TO_SOURCE : job.phase() == HouseholdProductionJob.Phase.PLACE ? HouseholdProductionJob.Phase.TO_DESTINATION : job.phase(), tick));
         }

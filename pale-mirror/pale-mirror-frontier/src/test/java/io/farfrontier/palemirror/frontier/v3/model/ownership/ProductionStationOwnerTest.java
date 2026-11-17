@@ -516,6 +516,37 @@ class ProductionStationOwnerTest {
         assertEquals(w.stock().resources().totalQuantity(HOME, "minecraft:cobblestone") - 1, stock.resources().totalQuantity(HOME, "minecraft:cobblestone"));
         assertEquals(0, stock.resources().totalQuantity(HOME, "minecraft:stone_hoe"), "repair does not mint a fungible tool or a second owner");
     }
+    @Test void rejectedRepairTargetLoanCannotSkipOutstandingMaterialTrips() {
+        var f = repairFixture(); var w = f.world(); var spec = w.station().station(); var grant = w.station().worker().orElseThrow();
+        var source = new ShipmentEndpoint.Storage(HOME, new SubjectId("container:repair-source"), spec.workerStation(), Optional.empty(), spec.workerStation());
+        var input = f.complete().inputCustody().materials().orElseThrow(); var pocket = new SubjectId("custody:repair-material");
+        var lots = input.lots(); var material = w.stock().resources().lots().get(lots.keySet().iterator().next()).itemKind();
+        var take = new ActorContainerItemOrder(grant.execution().activityOwnerId(), ACTOR, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(new ResourceCustody.Container(source.containerId())), new ResourceCustody.Container(source.containerId()),
+                    pocket, new ResourceCustody.Actor(ACTOR), Optional.empty(), material, lots),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(source.containerId()), source.station(), new ActorItemSlot.Pocket(0), 2, 1);
+        var place = new ActorContainerItemOrder(take.ownerId(), ACTOR, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(pocket, new ResourceCustody.Actor(ACTOR), input.accountId(), spec.custody(ActorContainerItemOrder.StationPort.INPUT), Optional.empty(), material, lots),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(spec, ActorContainerItemOrder.StationPort.INPUT), spec.workerStation(), new ActorItemSlot.Pocket(0), 4, 1);
+        var request = new ExactEquipmentChange.Reserve(f.target().owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 2), f.target().revision(),
+                f.target().item(), grant.request(), source);
+        var port = new ShipmentEndpoint.ProductionPort(HOME, spec, ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET, spec.workerStation());
+        var output = new HouseholdProductionJob.EquipmentDelivery(f.target().owner(), new ShipmentEndpoint.ProductionPort(HOME, spec, ActorContainerItemOrder.StationPort.OUTPUT, spec.workerStation()),
+                source, Optional.empty(), Optional.empty());
+        var job = new HouseholdProductionJob(grant.request(), spec, f.complete(), List.of(new HouseholdProductionJob.Trip(take, place)), output,
+                SettlementActivityState.Stage.ACTIVE, 0, HouseholdProductionJob.Phase.TO_SOURCE, source.station(), Optional.empty(), 0, 1, Optional.empty(),
+                Optional.of(new HouseholdProductionJob.Maintenance(new HouseholdProductionJob.EquipmentDelivery(f.target().owner(), source, port, Optional.of(request), Optional.of(request)), false)));
+        var person = new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), Optional.empty(), 0, Optional.of(job));
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR))));
+        var inputFacts = new SettlementProductionReview.Input(person, w.attendance().authority(), w.attendance().body(), w.stock(), economy, Optional.of(w.station()),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, 1, Optional.empty(), Optional.empty(), Optional.of(f.target()),
+                Optional.empty(), Optional.of(request));
+        var next = ProductionEquipmentReview.advance(job, inputFacts, false).orElseThrow();
+        assertEquals(HouseholdProductionJob.Phase.TO_SOURCE, next.phase()); assertEquals(0, next.trip());
+        assertTrue(next.maintenance().orElseThrow().transport().request().isEmpty());
+        assertFalse(next.maintenance().orElseThrow().delivered()); assertEquals(job.materials(), next.materials());
+    }
     @Test void closedUnusedRepairUnblocksExactOwnerWithoutRestorationAndDoesNotTreatTimeoutAsCancellation() {
         var f = repairFixture(); var target = f.target().apply(f.prepared()); var w = f.world();
         assertThrows(IllegalArgumentException.class, () -> new EquipmentMaintenance.Cancelled(f.prepared(),

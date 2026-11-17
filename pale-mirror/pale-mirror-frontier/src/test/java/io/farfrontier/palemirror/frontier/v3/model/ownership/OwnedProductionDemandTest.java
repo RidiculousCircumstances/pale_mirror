@@ -53,7 +53,11 @@ class OwnedProductionDemandTest {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var before = new ExactItemStack(new SubjectId("item:worn-hoe"), HOME, "minecraft:stone_hoe", 1, new InventoryCustody.ContainerSlot(STORE, 0), new ItemCondition(131, 130));
         var owner = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, before.id());
-        var item = ExactEquipmentState.fresh(owner, before, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var store = ContainerRecord.storage(STORE, HOME, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(
+                new ShipmentEndpoint.Storage(HOME, STORE, FLOOR, Optional.empty(), FLOOR), ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        var surface = new ContainerSurface(STORE, FLOOR.support().offset(0, 1, 0), ContainerSurfaceStatus.ACTIVE);
+        var custody = new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(STORE), STORE, ReferenceContainerCustody.PROVIDER_ID, 1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
+        var item = new ExactEquipmentGenesis(before, store, surface, custody).initial(BOOTSTRAP.worldId());
         var need = new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 20, 10);
         var selected = demand(Map.of("minecraft:cobblestone", 1), new ResourceCustody.Container(STORE), need, false, List.of(item));
         var repair = selected.requests().stream().filter(value -> value.recipe().outcome() instanceof ProductionRecipeOutcome.Repair).findFirst().orElseThrow();
