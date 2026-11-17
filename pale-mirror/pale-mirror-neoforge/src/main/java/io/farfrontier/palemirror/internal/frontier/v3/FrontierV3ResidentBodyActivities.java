@@ -186,6 +186,11 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
     }
     private static boolean tradeBirth(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         var job = tradeJob(addresses, grant); if (job == null) return false;
+        for (var declared : List.of(job.cargo().source(), job.cargo().destination())) {
+            var stock = addresses.resources().get(declared.subject());
+            if (stock == null || stock.failed() || !stock.owner.equals(declared) || stock.state().isEmpty()) return false;
+            if (stock.state().orElseThrow().cargo().carriers().contains(job.actor()) && !addresses.stockInputs(job.actor()).contains(stock)) return false;
+        }
         return addresses.trades().get(grant.controller().subject()).state().orElseThrow().resource().filter(ResourceStockColdChange.class::isInstance).isEmpty()
                 && job.phase() != TradeJob.Phase.EXPORTING && job.phase() != TradeJob.Phase.IMPORTING && job.phase() != TradeJob.Phase.ACKNOWLEDGING;
     }
