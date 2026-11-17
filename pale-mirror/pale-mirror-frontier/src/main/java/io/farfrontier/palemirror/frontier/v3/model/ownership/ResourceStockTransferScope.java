@@ -16,6 +16,7 @@ public final class ResourceStockTransferScope {
         // validates personal custody/ports and never looks up any domain's jobs.
         switch (access.activity().execution().activityKind()) {
             case MEAL, GUARD -> { new ActorSupplyVisit(access.activity().execution(), access.target().subject(), instruction, Optional.empty()); return; }
+            case COURIER -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.LOGISTICS, true);
             case PRODUCTION -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, true);
             case EXTRACTION -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.EXTRACTION, false);
             case FORESTRY -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.FORESTRY, false);

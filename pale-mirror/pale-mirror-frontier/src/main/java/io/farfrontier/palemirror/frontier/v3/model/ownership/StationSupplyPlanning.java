@@ -1,0 +1,49 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.util.*;
+
+/** Production-owned preparation. It promises one finite economically requested
+ * batch and hires nobody until the actual station ports are supplied. */
+public final class StationSupplyPlanning {
+    private StationSupplyPlanning() { }
+    public static int provisioningSpeed(FrontierRuleset rules, ProductionRecipe recipe, Collection<ResidentProfile> workers) {
+        if (recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC) return 1000;
+        var definition = rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE);
+        return workers.stream().filter(worker -> worker.capability(HumanCapability.INDUSTRY) > 0)
+                .mapToInt(worker -> ResidentWorkStatistics.speedPermille(worker, definition, rules.workCatalog())).min().orElse(0);
+    }
+    public static boolean ready(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
+            Collection<ExactEquipmentState> equipment, int speed, long tick) {
+        var order = station.supply().orElse(null);
+        if (order == null || !order.materialsReady(stock, station.station(), station.home())) return false;
+        if (order.maintenance().isPresent()) {
+            var target = order.maintenance().orElseThrow();
+            if (equipment.stream().noneMatch(value -> value.owner().subject().equals(target.id()) && !value.nativePending() && value.reservation().isEmpty()
+                    && value.currentItem().filter(item -> item.custody().equals(new InventoryCustody.ContainerSlot(station.station().containerId(), station.station().maintenanceSlot().orElseThrow()))).isPresent())) return false;
+        }
+        var recipe = rules.production().require(order.recipe()); if (!recipe.requiresCombustion()) return true;
+        long heat = station.machine().burnRemaining(tick);
+        var account = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL));
+        if (stock.resources().accounts().containsKey(account)) for (var fuel : rules.production().fuels())
+            heat = Math.addExact(heat, Math.multiplyExact(stock.resources().unclaimedQuantity(account, station.home(), fuel.itemKind()), fuel.burnTicks()));
+        return heat >= Math.multiplyExact(order.batches(), ProductionFuelPolicy.remainingBurnTicks(rules.workCatalog(), recipe, station.machine(), speed, tick));
+    }
+    public static Optional<StationSupplyOrder> prepare(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
+            List<ContainerRecord> stores, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers, OwnedProductionDemand.Result demand, long tick) {
+        if (station.supply().isPresent() || station.machine().operation().isPresent() || station.pending().isPresent()) return Optional.empty();
+        for (var request : demand.requests()) {
+            if (!request.inputsReady() || !OwnedProductionDemand.supports(rules.production(), station.station(), request.recipe())) continue;
+            if (request.maintenance().filter(item -> !OwnedProductionDemand.maintenanceStationAvailable(equipment, station.station(), item)).isPresent()) continue;
+            int speed = provisioningSpeed(rules, request.recipe(), workers); if (speed == 0) continue;
+            int batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, request.recipe(), request.batches(), speed, tick);
+            if (batches < 1) continue;
+            var allocation = request.recipe().allocate(OwnedProductionDemand.materialsAt(stock, stores, station.station()), batches).orElseThrow();
+            var output = request.maintenance().map(ExactItemStack::id).orElseGet(() -> new SubjectId("lot:station-" + station.owner().subject().value().replace(':', '-') + "-" + (station.revision() + 1)));
+            var order = new StationSupplyOrder(station.owner(), station.revision() + 1, request.recipe().id(), batches, allocation.quantities(), request.maintenance(), output);
+            order.require(rules.production(), station.station()); return Optional.of(order);
+        }
+        return Optional.empty();
+    }
+}

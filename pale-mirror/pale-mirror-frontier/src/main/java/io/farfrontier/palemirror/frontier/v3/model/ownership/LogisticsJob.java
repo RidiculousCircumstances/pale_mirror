@@ -1,0 +1,74 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import java.util.*;
+
+/** Courier relationship and cursor. Actual material and exact custody stay with
+ * their existing owners. A suspended visit retains its cargo and request. */
+public record LogisticsJob(ResidentAuthorityChange.Acquire admission, CanonicalOwnerId requester, SubjectId request,
+        Cargo cargo, Phase phase, SurfaceAnchor returnTo, Optional<ResidentAuthorityChange.Release> release, long transition) {
+    public enum Phase {
+        ADMITTING(1), TO_SOURCE(2), TAKE(3), TO_DESTINATION(4), PLACE(5), CLEARING(6), RELEASING(7);
+        private final int tag; Phase(int tag) { this.tag = tag; } public int tag() { return tag; }
+        public static Phase require(int tag) { for (var phase : values()) if (phase.tag == tag) return phase; throw new IllegalArgumentException("unknown logistics phase"); }
+    }
+    public sealed interface Cargo permits Materials, Equipment {
+        SurfaceAnchor source(); SurfaceAnchor destination();
+    }
+    public record Materials(CargoTrip trip) implements Cargo {
+        public Materials { Objects.requireNonNull(trip); }
+        public SurfaceAnchor source() { return trip.take().station(); }
+        public SurfaceAnchor destination() { return trip.place().station(); }
+    }
+    public record Equipment(CanonicalOwnerId item, ShipmentEndpoint pickup, ShipmentEndpoint receiving,
+            Optional<ExactEquipmentChange.Reserve> reservation, Optional<ExactEquipmentChange> pending) implements Cargo {
+        public Equipment {
+            Objects.requireNonNull(item); Objects.requireNonNull(pickup); Objects.requireNonNull(receiving); Objects.requireNonNull(reservation); Objects.requireNonNull(pending);
+            if (item.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY || !pickup.settlementId().equals(receiving.settlementId())
+                    || reservation.filter(value -> !value.target().equals(item) || !value.source().equals(pickup)).isPresent()
+                    || pending.filter(value -> !value.target().equals(item) || reservation.isEmpty()
+                        || !(value instanceof ExactEquipmentChange.Reserve || value instanceof ExactEquipmentChange.Transfer
+                            || value instanceof ColdEquipmentUse.Prepared || value instanceof ExactEquipmentChange.Release)).isPresent())
+                throw new IllegalArgumentException("courier exact cargo lost its declared item or transfer");
+        }
+        public SurfaceAnchor source() { return pickup.station(); }
+        public SurfaceAnchor destination() { return receiving.station(); }
+        public Equipment progress(Optional<ExactEquipmentChange.Reserve> claim, Optional<ExactEquipmentChange> action) { return new Equipment(item, pickup, receiving, claim, action); }
+    }
+    public LogisticsJob {
+        Objects.requireNonNull(admission); Objects.requireNonNull(requester); Objects.requireNonNull(request); Objects.requireNonNull(cargo);
+        Objects.requireNonNull(phase); Objects.requireNonNull(returnTo); Objects.requireNonNull(release);
+        if (admission.activity().kind() != ActorActivityKind.COURIER || admission.operation().producer().kind() != CanonicalOwnerId.Kind.LOGISTICS
+                || !requester.world().equals(admission.target().world()) || transition < 1 || release.isPresent() != (phase == Phase.RELEASING)
+                || release.filter(value -> !value.execution().equals(admission.successor())).isPresent()) throw new IllegalArgumentException("invalid courier declaration");
+        if (cargo instanceof Materials material && (!material.trip().take().actorId().equals(admission.target().subject())
+                || !material.trip().take().ownerId().equals(admission.successor().activityOwnerId()))) throw new IllegalArgumentException("cargo belongs to another courier job");
+        if (cargo instanceof Equipment item && (!item.item().world().equals(admission.target().world())
+                || item.reservation().filter(value -> !value.activity().target().equals(admission.target()) || !value.activity().activity().equals(admission.activity())).isPresent()
+                || item.pending().filter(value -> !value.operation().producer().equals(admission.operation().producer())).isPresent()))
+            throw new IllegalArgumentException("exact cargo has another activity owner");
+    }
+    public SubjectId actor() { return admission.target().subject(); }
+    public SubjectId id() { return admission.successor().activityOwnerId(); }
+    public ResidentAuthorityState.Grant grant() { return new ResidentAuthorityState.Grant(admission, admission.successor()); }
+    public SurfaceAnchor target() { return switch (phase) {
+        case ADMITTING, TO_SOURCE, TAKE -> cargo.source(); case TO_DESTINATION, PLACE -> cargo.destination(); case CLEARING, RELEASING -> returnTo;
+    }; }
+    public ActorContainerItemOrder interaction() {
+        if (!(cargo instanceof Materials material) || phase != Phase.TAKE && phase != Phase.PLACE) throw new IllegalArgumentException("courier has no material interaction");
+        return phase == Phase.TAKE ? material.trip().take() : material.trip().place();
+    }
+    public LogisticsJob advance(Phase next) { return new LogisticsJob(admission, requester, request, cargo, next, returnTo, Optional.empty(), transition + 1); }
+    public LogisticsJob cargo(Cargo next, Phase nextPhase) { return new LogisticsJob(admission, requester, request, next, nextPhase, returnTo, Optional.empty(), transition + 1); }
+    public LogisticsJob releasing(ResidentAuthorityChange.Release value) { return new LogisticsJob(admission, requester, request, cargo, Phase.RELEASING, returnTo, Optional.of(value), transition + 1); }
+    public LogisticsJob resumed(ResidentAuthorityState.Grant grant) {
+        if (!grant.controller().equals(admission.operation().producer()) || !grant.execution().actorId().equals(actor()) || !grant.execution().activityOwnerId().equals(id()))
+            throw new IllegalArgumentException("foreign courier resumption");
+        var next = cargo;
+        if (cargo instanceof Equipment item && item.pending().isPresent()) throw new IllegalArgumentException("cannot replace an unsettled exact cargo request");
+        // A reservation retains its original admission and ExactEquipmentState accepts the same borrower on resumption.
+        return new LogisticsJob(grant.request(), requester, request, next, phase == Phase.RELEASING ? Phase.CLEARING : phase, returnTo, Optional.empty(), transition + 1);
+    }
+}

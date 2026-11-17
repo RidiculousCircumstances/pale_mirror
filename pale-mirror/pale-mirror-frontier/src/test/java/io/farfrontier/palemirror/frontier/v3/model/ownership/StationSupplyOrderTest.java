@@ -1,0 +1,70 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.persistence.ProductionStationOwnerCodec;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class StationSupplyOrderTest {
+    private static final FrontierRuleset RULES = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
+    private static final FrontierBootstrap BOOT = FrontierBootstrapper.create(new WorldId("test:station-supply"), 140);
+    private static final SubjectId HOME = BOOT.settlements().getFirst().id(), STORE = new SubjectId("container:fuel");
+    private static final ProductionRecipe RECIPE = RULES.production().recipes().stream().filter(value -> value.product().itemKind().equals("minecraft:crossbow") && value.requiresCombustion()
+            && value.outcome() instanceof ProductionRecipeOutcome.Individual).findFirst().orElseThrow();
+    private static final SurfaceAnchor FLOOR = SurfaceAnchor.at(0, 70, 0);
+    private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind, SubjectId subject) { return new CanonicalOwnerId(BOOT.worldId(), kind, subject); }
+    private static ProductionStationOwnerState station() {
+        var spec = new ProductionStationSpec(new SubjectId("station:forge"), new SubjectId("facility:forge"), new SubjectId("container:forge"), ProductionEquipment.FORGE,
+                RECIPE.capability(), new ProductionStationSpec.WorkplaceId("forge"), FLOOR, SurfaceAnchor.at(0, 70, 1), FacilityFacing.NORTH, List.of(0, 1), 2, OptionalInt.of(3), OptionalInt.empty());
+        var registration = new WorldRegistration(owner(CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:supply")), UUID.randomUUID(), 1, "a".repeat(64));
+        var station = ProductionStationOwnerState.fresh(registration, HOME, spec);
+        return station.prepared(new StationSupplyOrder(station.owner(), 1, RECIPE.id(), 1, ProductionRecipeInputs.select(RECIPE, kind -> 0L), Optional.empty(), new SubjectId("item:future-crossbow"))).apply(station);
+    }
+    private static ContainerRecord store() {
+        return ContainerRecord.storage(STORE, HOME, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(new ShipmentEndpoint.Storage(HOME, STORE, FLOOR, Optional.empty(), FLOOR),
+                ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+    }
+    private static ResourceStockState stock(ProductionStationOwnerState station, int fuelAtStation) {
+        var lots = new TreeMap<SubjectId, ResourceLot>(); var inputLots = new TreeMap<SubjectId, Integer>();
+        station.supply().orElseThrow().materials().forEach((kind, quantity) -> {
+            var id = new SubjectId("lot:material-" + inputLots.size()); lots.put(id, new ResourceLot(id, HOME, kind, quantity, "finite-test-input", List.of())); inputLots.put(id, quantity);
+        });
+        var fuel = new SubjectId("lot:planks"); var spare = new SubjectId("lot:spare-planks");
+        lots.put(fuel, new ResourceLot(fuel, HOME, "minecraft:oak_planks", fuelAtStation, "finite-test-fuel", List.of()));
+        lots.put(spare, new ResourceLot(spare, HOME, "minecraft:oak_planks", 32, "finite-test-fuel", List.of()));
+        var input = new CustodyAccount(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.INPUT)), station.station().custody(ActorContainerItemOrder.StationPort.INPUT), inputLots, Map.of());
+        var fuelAccount = new CustodyAccount(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL)), station.station().custody(ActorContainerItemOrder.StationPort.FUEL), Map.of(fuel,
+                fuelAtStation), Map.of());
+        var depot = new CustodyAccount(ContainerResourceAccounts.id(new ResourceCustody.Container(STORE)), new ResourceCustody.Container(STORE), Map.of(spare, 32), Map.of());
+        var stockOwner = owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME);
+        return ResourceStockState.fresh(stockOwner, new FungibleResourceLedger(lots, Map.of(), Map.of(input.id(), input, fuelAccount.id(), fuelAccount, depot.id(), depot), Map.of()),
+                Map.of(owner(CanonicalOwnerId.Kind.LOGISTICS, HOME), Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.COURIER)),
+                ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(stockOwner, STORE), ResourceStockSource.fresh(stockOwner, station.station().containerId()))));
+    }
+    @Test void aSlowAvailableMasterCreatesTheExtraFuelRequestBeforeAppointment() {
+        var initial = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
+        var slow = initial.withCharacteristics(initial.characteristics().withWorkModifiers(ResidentWorkModifiers.initial().with(
+                new ResidentWorkModifiers.Modifier(new SubjectId("modifier:slow"), HumanCapability.INDUSTRY, 100))));
+        int speed = StationSupplyPlanning.provisioningSpeed(RULES, RECIPE, List.of(slow)); assertTrue(speed < 1000);
+        var station = station(); var stock = stock(station, 1);
+        assertTrue(StationSupplyPlanning.ready(RULES, station, stock, List.of(), 1000, 0));
+        assertFalse(StationSupplyPlanning.ready(RULES, station, stock, List.of(), speed, 0));
+        var needs = StationDeliveryNeeds.read(RULES, station, stock, List.of(store()), List.of(), FLOOR, speed, 0);
+        var fuel = needs.stream().filter(value -> value.route() instanceof CargoDeliveryNeed.Supply supply && supply.receiving() instanceof ShipmentEndpoint.ProductionPort port
+                && port.port() == ActorContainerItemOrder.StationPort.FUEL).findFirst().orElseThrow();
+        int extra = ((CargoDeliveryNeed.Material) fuel.payload()).quantity(); assertTrue(extra > 0);
+        assertTrue(StationSupplyPlanning.ready(RULES, station, stock(station, 1 + extra), List.of(), speed, 0));
+        assertTrue(station.worker().isEmpty(), "supplying a slow master must not reserve that resident as a waiting worker");
+    }
+    @Test void supplyOrderSurvivesCurrentCheckpointButCannotOverlapAnotherOrReadOldSchema() {
+        var station = station(); assertEquals(station, ProductionStationOwnerCodec.snapshot(ProductionStationOwnerCodec.snapshot(station)));
+        assertThrows(IllegalArgumentException.class, () -> station.prepared(station.supply().orElseThrow()));
+        var old = ProductionStationOwnerCodec.snapshot(station); old[0] = 2;
+        assertThrows(IllegalArgumentException.class, () -> ProductionStationOwnerCodec.snapshot(old));
+        var forged = new StationSupplyOrder(owner(CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:foreign")), 1, RECIPE.id(), 1,
+                station.supply().orElseThrow().materials(), Optional.empty(), new SubjectId("item:foreign"));
+        assertThrows(IllegalArgumentException.class, () -> forged.require(RULES.production(), station.station()));
+    }
+}

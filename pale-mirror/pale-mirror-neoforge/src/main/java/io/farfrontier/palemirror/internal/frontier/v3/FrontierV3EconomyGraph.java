@@ -36,7 +36,7 @@ final class FrontierV3EconomyGraph {
             catch (IllegalArgumentException gap) { demandProblem = gap.getMessage(); }
         }
         for (var recipe : snapshot.rules().production().recipes().stream().sorted(Comparator.comparing(value -> value.id().value())).toList()) recipe(recipe);
-        nutrition(); clinical(); ammunition(); weapons(); fields(); forest(); mining();
+        nutrition(); clinical(); logistics(); ammunition(); weapons(); fields(); forest(); mining();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
         annotateProducers();
         var metadata = row("schema", 1, "incarnation", snapshot.incarnation().toString(), "world", snapshot.world().value(),
@@ -144,6 +144,20 @@ final class FrontierV3EconomyGraph {
                 state == null ? "UNKNOWN" : state.session().isPresent() ? "RETAINED_WORK" : state.wounds().isEmpty() ? "IDLE" : "DEMAND",
                 state == null ? List.of("CLINICAL_PUBLICATION_UNKNOWN") : List.of(), facts);
         edge(item(snapshot.rules().clinical().bandage()), "need:clinical", "CONSUMED_BY", 1, "bandage_per_attended_dressing");
+    }
+    private void logistics() {
+        var view = snapshot.deliveries(); var facts = row("workCargoSlots", snapshot.rules().goodsTrade().supplyPlanning().workCargoSlots());
+        facts.put("requests", view.needs());
+        view.state().ifPresent(state -> {
+            facts.put("revision", state.revision()); facts.put("stockPending", state.stock().isPresent());
+            facts.put("jobs", state.jobs().values().stream().sorted(Comparator.comparing(LogisticsJob::actor)).map(job -> row("actor", job.actor().value(),
+                    "execution", job.admission().successor().toString(), "requester", job.requester().subject().value(), "request", job.request().value(),
+                    "phase", job.phase().name(), "cargo", job.cargo(), "target", job.target())).toList());
+        });
+        facts.put("stationOrders", snapshot.stations().stream().flatMap(station -> station.supply().stream()).toList());
+        node("need:internal-delivery", "CONSUMER", "internal material and equipment delivery", service(CanonicalOwnerId.Kind.LOGISTICS) ? "CONNECTED" : "NOT_CONNECTED",
+                view.state().isEmpty() ? "UNKNOWN" : !view.state().orElseThrow().jobs().isEmpty() ? "RETAINED_WORK" : view.needs().isEmpty() ? "IDLE" : "DEMAND",
+                view.state().isEmpty() ? List.of("LOGISTICS_PUBLICATION_UNKNOWN") : List.of(), facts);
     }
     private void ammunition() {
         var facts = row("reservePerGuard", snapshot.rules().ranged().reservePerGuard(), "loadSize", snapshot.rules().ranged().loadSize());

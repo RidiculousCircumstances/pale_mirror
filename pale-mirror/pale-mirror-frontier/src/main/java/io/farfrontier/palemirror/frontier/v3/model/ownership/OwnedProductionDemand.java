@@ -108,6 +108,15 @@ public final class OwnedProductionDemand {
                 .filter(job -> job.stage() != SettlementActivityState.Stage.CLEARING && job.stage() != SettlementActivityState.Stage.RELEASING)
                 .forEach(job -> operations.put(job.operation().id(), job.operation()));
         input.stations().stream().flatMap(station -> station.machine().operation().stream()).forEach(operation -> operations.put(operation.id(), operation));
+        input.stations().stream().flatMap(station -> station.supply().stream()).forEach(order -> {
+            var recipe = input.rules().production().require(order.recipe());
+            if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) {
+                var tool = input.rules().tools().require(recipe.product().itemKind());
+                equipment.putIfAbsent(order.output(), new EquipmentStockProjection.Unit(order.output(), tool.itemKind(), tool.pristine()));
+            } else if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair repair) {
+                var target = order.maintenance().orElseThrow(); equipment.put(target.id(), new EquipmentStockProjection.Unit(target.id(), target.itemKind(), repair.repaired(target.condition())));
+            } else promised.merge(recipe.product().itemKind(), (long) Math.multiplyExact(recipe.product().quantity(), order.batches()), Math::addExact);
+        });
         for (var operation : operations.values()) {
             var recipe = input.rules().production().require(operation.recipeId());
             if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) {
@@ -212,6 +221,15 @@ public final class OwnedProductionDemand {
                 missingUnits = Math.max(0, missingUnits - choice.units()); missingWear = Math.max(0, missingWear - choice.useful());
             }
         }
+        // Inputs assigned to a pre-worker order are no longer free stock after
+        // delivery. Keep their still-undelivered demand visible to upstream chains.
+        for (var station : input.stations()) station.supply().ifPresent(order -> {
+            var account = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.INPUT));
+            order.materials().forEach((kind, count) -> {
+                int present = input.stock().resources().accounts().containsKey(account) ? input.stock().resources().unclaimedQuantity(account, input.home(), kind) : 0;
+                targets.merge(kind, (long) Math.max(0, count - present), Math::addExact);
+            });
+        });
         var facts = new TreeMap<String, SupplyPlanner.Stock>();
         input.rules().goodsTrade().supplyPlanning().commodities().forEach((kind, policy) -> facts.put(kind, new SupplyPlanner.Stock(available.getOrDefault(kind, 0), incoming.getOrDefault(kind, 0L),
                 promised.getOrDefault(kind, 0L), targets.getOrDefault(kind, 0L), 0, 0, 1, policy)));

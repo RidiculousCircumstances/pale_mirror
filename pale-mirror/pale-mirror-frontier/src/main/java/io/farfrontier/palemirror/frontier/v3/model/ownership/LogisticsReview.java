@@ -1,0 +1,208 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import java.util.*;
+
+/** One bounded delivery transition. Geometry/receiving selection is prepared
+ * outside this reducer; inventory effects use the existing shared protocols. */
+public final class LogisticsReview {
+    private LogisticsReview() { }
+    public record Input(ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources, SettlementEconomyState economy,
+            Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor,
+            Optional<ResourceStockColdChange.Transfer> coldAction, Optional<ActorItemTransferStep> transfer,
+            Optional<ResourceStockChange> rejectedStock, Optional<LogisticsJob> offer, Optional<LogisticsJob.Cargo> receiving,
+            Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
+            boolean unavailable, long tick) { }
+    public static Optional<LogisticsOwnerState.Changed> review(LogisticsOwnerState state, Input input) {
+        var actor = input.authority().owner().subject(); var job = state.jobs().get(actor); var stock = input.resources();
+        if (!state.residents().contains(actor) || !state.owner().world().equals(input.authority().owner().world())
+                || !stock.owner().subject().equals(state.owner().subject()) || !stock.owner().world().equals(state.owner().world())
+                || !input.economy().owner().subject().equals(state.owner().subject()) || !input.economy().owner().world().equals(state.owner().world()) || input.tick() < 0) return Optional.empty();
+        if (job == null) {
+            var offered = input.offer().orElse(null);
+            if (offered == null || !input.authority().alive() || input.authority().current().isPresent() || input.authority().pending().isPresent()
+                    || !input.authority().continuations().isEmpty() || !input.economy().permissions().permits(ResidentWorkKind.LOGISTICS, actor)
+                    || !offered.admission().target().equals(input.authority().owner()) || !offered.admission().operation().producer().equals(state.owner())
+                    || offered.admission().expectedGeneration() != input.authority().generation() || offered.phase() != LogisticsJob.Phase.ADMITTING
+                    || !offered.returnTo().equals(input.body().body().location().supportingSurface()) || duplicate(state, offered)) return Optional.empty();
+            if (offered.cargo() instanceof LogisticsJob.Materials material) {
+                try { material.trip().take().requireSourceEvidence(stock.resources()); } catch (IllegalArgumentException changed) { return Optional.empty(); }
+            }
+            return change(state, state.changed(offered, state.stock()));
+        }
+        var use = state.stock().filter(value -> LogisticsOwnerState.access(value).activity().execution().actorId().equals(actor)).orElse(null);
+        if (use != null) {
+            if (use instanceof ResourceStockChange.Release release && stock.accepted(release)) return change(state, state.changed(job, Optional.empty()));
+            if (use instanceof ResourceStockColdChange.Transfer cold && stock.accepted(cold)) return change(state, state.changed(transferred(job, true), release(state, stock, use)));
+            if (input.rejectedStock().equals(Optional.of(use))) {
+                if (use instanceof ResourceStockChange.Borrow && !stock.access().containsKey(state.owner()))
+                    return change(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION), Optional.empty()));
+                return change(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION), release(state, stock, use)));
+            }
+            if (use instanceof ResourceStockChange.Transfer prepared) {
+                var closed = Optional.ofNullable(stock.closed().get(state.owner())).filter(value -> value.observed().request().equals(prepared)).orElse(null);
+                var unused = Optional.ofNullable(stock.unattempted().get(state.owner())).filter(value -> value.request().equals(prepared)).orElse(null);
+                if (closed != null || unused != null) return change(state, state.changed(transferred(job, closed != null && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED), release(state, stock, use)));
+                return Optional.empty();
+            }
+            if (use instanceof ResourceStockChange.Borrow access && stock.accepted(access)) {
+                if (!input.authority().permitsActuation(access.activity().execution()) || !arrived(input, job.target())) return change(state, state.changed(job, release(state, stock, use)));
+                if (input.unavailable()) {
+                    var next = job.phase() == LogisticsJob.Phase.TAKE ? job.advance(LogisticsJob.Phase.CLEARING) : job.advance(LogisticsJob.Phase.TO_DESTINATION);
+                    return change(state, state.changed(next, release(state, stock, use)));
+                }
+                var order = job.interaction();
+                if (input.actuation().isEmpty()) {
+                    var cold = input.coldAction().filter(value -> value.access().equals(access) && value.order().equals(order)
+                            && input.coldActor().equals(Optional.of(value.actor()))).orElse(null);
+                    if (cold != null) return change(state, state.changed(job, Optional.of(cold)));
+                } else if (input.transfer().filter(value -> value.observation().actuation().equals(input.actuation().orElseThrow())).isPresent()) {
+                    var prepared = new ResourceStockChange.Transfer(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_TRANSFER,
+                            stock.operationSequences().getOrDefault(new ResourceStockState.Requester(state.owner(), OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1),
+                            access, input.actuation().orElseThrow(), order, input.transfer().orElseThrow());
+                    return change(state, state.changed(job, Optional.of(prepared)));
+                }
+            }
+            return Optional.empty();
+        }
+        if (job.release().isPresent()) {
+            var releasing = job;
+            var resumed = input.authority().current().filter(value -> value.controller().equals(state.owner()) && value.execution().activityOwnerId().equals(releasing.id())
+                    && !value.execution().equals(releasing.admission().successor())).orElse(null);
+            if (resumed != null && input.authority().permitsActuation(resumed.execution())) return change(state, state.changed(job.resumed(resumed), state.stock()));
+            if (input.authority().lastCompleted().equals(job.release()) || !input.authority().alive()) return change(state, state.removed(actor));
+            return Optional.empty();
+        }
+        var retained = job;
+        var grant = input.authority().current().filter(value -> value.controller().equals(state.owner()) && value.execution().activityOwnerId().equals(retained.id())
+                && input.authority().permitsActuation(value.execution())).orElse(null);
+        if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && input.receiving().isPresent() && !job.cargo().equals(input.receiving().orElseThrow())) {
+            var next = input.receiving().orElseThrow();
+            boolean same = job.cargo() instanceof LogisticsJob.Materials material && next instanceof LogisticsJob.Materials replacement && material.trip().take().equals(replacement.trip().take())
+                    || job.cargo() instanceof LogisticsJob.Equipment exact && next instanceof LogisticsJob.Equipment replacementExact && exact.item().equals(replacementExact.item())
+                        && exact.pickup().equals(replacementExact.pickup()) && exact.reservation().equals(replacementExact.reservation()) && exact.pending().equals(replacementExact.pending());
+            if (!same) return Optional.empty();
+            return change(state, state.changed(job.cargo(next, job.phase()), state.stock()));
+        }
+        if (job.cargo() instanceof LogisticsJob.Equipment item) {
+            var next = exact(job, item, input, grant);
+            if (next.isPresent()) return change(state, state.changed(next.orElseThrow(), state.stock()));
+        }
+        if (!input.authority().alive()) {
+            boolean hasCargo = stock.resources().accounts().values().stream().anyMatch(value -> value.custody().equals(new ResourceCustody.Actor(actor)) && !value.lotQuantities().isEmpty());
+            if (!hasCargo && input.equipment().filter(value -> !value.bodyCustodyReleased(actor)).isEmpty()) return change(state, state.removed(actor));
+            return Optional.empty();
+        }
+        if (grant == null) return Optional.empty();
+        if (job.phase() == LogisticsJob.Phase.ADMITTING) return change(state, state.changed(job.advance(LogisticsJob.Phase.TO_SOURCE), state.stock()));
+        if (!grant.execution().equals(job.admission().successor())) return change(state, state.changed(job.resumed(grant), state.stock()));
+        if (job.phase() == LogisticsJob.Phase.CLEARING) {
+            if (!arrived(input, job.returnTo())) return Optional.empty();
+            var request = new ResidentAuthorityChange.Release(input.authority().owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE,
+                    input.authority().acceptedSequences().getOrDefault(state.owner(), 0L) + 1), grant.execution().generation(), grant.execution());
+            return change(state, state.changed(job.releasing(request), state.stock()));
+        }
+        if (!(job.cargo() instanceof LogisticsJob.Materials)) return Optional.empty();
+        if (job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TO_DESTINATION) {
+            if (arrived(input, job.target())) return change(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TO_SOURCE ? LogisticsJob.Phase.TAKE : LogisticsJob.Phase.PLACE), state.stock()));
+            return Optional.empty();
+        }
+        if (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE) {
+            if (!arrived(input, job.target())) return change(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION), state.stock()));
+            if (state.stock().isPresent() || stock.access().containsKey(state.owner()) || stock.pending().containsKey(state.owner())
+                    || input.actuation().isEmpty() && input.coldActor().isEmpty()) return Optional.empty();
+            var access = new ResourceStockChange.Borrow(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_BORROW,
+                    stock.accessSequences().getOrDefault(state.owner(), 0L) + 1), state.owner(), grant);
+            return change(state, state.changed(job, Optional.of(access)));
+        }
+        return Optional.empty();
+    }
+    private static boolean duplicate(LogisticsOwnerState state, LogisticsJob offered) {
+        return state.jobs().values().stream().anyMatch(job -> {
+            if (job.requester().equals(offered.requester()) && job.request().equals(offered.request())) return true;
+            if (job.cargo() instanceof LogisticsJob.Equipment current && offered.cargo() instanceof LogisticsJob.Equipment next) return current.item().equals(next.item());
+            if (job.cargo() instanceof LogisticsJob.Materials current && offered.cargo() instanceof LogisticsJob.Materials next) {
+                var a = (ActorContainerItemOrder.Portion.Fungible) current.trip().take().portion(); var b = (ActorContainerItemOrder.Portion.Fungible) next.trip().take().portion();
+                return a.sourceAccountId().equals(b.sourceAccountId()) && !Collections.disjoint(a.lotQuantities().keySet(), b.lotQuantities().keySet());
+            }
+            return false;
+        });
+    }
+    private static LogisticsJob transferred(LogisticsJob job, boolean applied) {
+        return job.advance(applied ? job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_DESTINATION : LogisticsJob.Phase.CLEARING
+                : job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION);
+    }
+    private static Optional<ResourceStockChange> release(LogisticsOwnerState state, ResourceStockState stock, ResourceStockChange use) {
+        var access = LogisticsOwnerState.access(use);
+        return Optional.of(new ResourceStockChange.Release(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE,
+                access.operation().sequence() + 1), access));
+    }
+    private static Optional<LogisticsOwnerState.Changed> change(LogisticsOwnerState state, LogisticsOwnerState next) { return Optional.of(new LogisticsOwnerState.Changed(state.revision(), next)); }
+    private static boolean arrived(Input input, SurfaceAnchor target) {
+        if (!input.body().body().owner().equals(new CanonicalOwnerId(input.authority().owner().world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, input.authority().owner().subject()))
+                || input.body().travel().isPresent() || !input.body().body().location().supportingSurface().equals(target)) return false;
+        return input.body().body().recovery().current().containsKey(ActorBodyId.recoveryBindingId(input.authority().owner().subject()))
+                ? input.arrival().filter(value -> value.matches(input.body(), input.authority(), target)).isPresent()
+                : input.coldActor().filter(value -> value.state().equals(input.body())).isPresent();
+    }
+    private static Optional<LogisticsJob> exact(LogisticsJob job, LogisticsJob.Equipment cargo, Input input, ResidentAuthorityState.Grant grant) {
+        var item = input.equipment().filter(value -> value.owner().equals(cargo.item())).orElse(null); if (item == null) return Optional.empty();
+        var claim = cargo.reservation().orElse(null); var request = cargo.pending().orElse(null);
+        if (request instanceof ExactEquipmentChange.Release && item.reservation().filter(value -> value.operation().equals(claim.operation())).isEmpty())
+            return Optional.of(job.cargo(cargo.progress(Optional.empty(), Optional.empty()), LogisticsJob.Phase.CLEARING));
+        if (request instanceof ExactEquipmentChange.Reserve && item.reservation().equals(Optional.of(claim)))
+            return Optional.of(job.cargo(cargo.progress(Optional.of(claim), Optional.empty()), job.phase()));
+        if (request instanceof ExactEquipmentChange.Transfer transfer && !item.nativePending()) {
+            var closed = item.lastSettled().filter(value -> value.observed().transfer().equals(transfer)).orElse(null);
+            if (closed != null) return Optional.of(exactTransferred(job, cargo, item, transfer.visit().direction(), closed.observed().outcome() == ExactEquipmentChange.Outcome.APPLIED));
+        }
+        if (request instanceof ColdEquipmentUse.Prepared transfer && !item.nativePending()) {
+            var closed = item.coldUse().last().filter(value -> value.request().equals(transfer)).orElse(null);
+            if (closed != null) return Optional.of(exactTransferred(job, cargo, item, transfer.source().direction(), closed.applied()));
+        }
+        if (request != null && input.equipmentRejected().equals(Optional.of(request)) && !item.nativePending())
+            return Optional.of(job.cargo(cargo.progress(request instanceof ExactEquipmentChange.Reserve ? Optional.empty() : cargo.reservation(), Optional.empty()),
+                    request instanceof ExactEquipmentChange.Reserve ? LogisticsJob.Phase.CLEARING : job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION));
+        if (request != null) return Optional.empty();
+        if (input.unavailable() && job.phase() == LogisticsJob.Phase.PLACE) return Optional.of(job.advance(LogisticsJob.Phase.TO_DESTINATION));
+        if (claim != null && !item.nativePending() && (!input.authority().alive() && item.bodyCustodyReleased(job.actor())
+                || input.unavailable() && job.phase() == LogisticsJob.Phase.TAKE)) {
+            var release = new ExactEquipmentChange.Release(item.owner(), exactOperation(item, job.admission().operation().producer(), OwnerOperationId.Kind.EQUIPMENT_RELEASE), claim.operation());
+            return Optional.of(job.cargo(cargo.progress(cargo.reservation(), Optional.of(release)), job.phase()));
+        }
+        if (grant == null) return Optional.empty();
+        if (claim == null) {
+            if (job.phase() == LogisticsJob.Phase.CLEARING || job.phase() == LogisticsJob.Phase.RELEASING || job.phase() == LogisticsJob.Phase.ADMITTING || item.nativePending()) return Optional.empty();
+            if (item.reservation().isPresent() || !(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(cargo.pickup().containerId()))
+                return Optional.of(job.advance(LogisticsJob.Phase.CLEARING));
+            var reserve = new ExactEquipmentChange.Reserve(item.owner(), exactOperation(item, grant.controller(), OwnerOperationId.Kind.EQUIPMENT_RESERVE), item.revision(), item.item(), job.admission(), cargo.pickup());
+            return Optional.of(job.cargo(cargo.progress(Optional.of(reserve), Optional.of(reserve)), job.phase()));
+        }
+        if (!item.reservation().equals(Optional.of(claim)) || item.nativePending() || !grant.execution().equals(job.admission().successor())) return Optional.empty();
+        if (job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TO_DESTINATION) {
+            if (arrived(input, job.target())) return Optional.of(job.advance(job.phase() == LogisticsJob.Phase.TO_SOURCE ? LogisticsJob.Phase.TAKE : LogisticsJob.Phase.PLACE));
+        } else if (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE) {
+            boolean taking = job.phase() == LogisticsJob.Phase.TAKE;
+            if (!arrived(input, job.target())) return Optional.of(job.advance(taking ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION));
+            var endpoint = taking ? cargo.pickup() : cargo.receiving(); var action = input.equipmentAction().orElse(null);
+            boolean matches = action instanceof ExactEquipmentChange.Transfer transfer && transfer.reservation().equals(claim.operation()) && transfer.expectedRevision() == item.revision()
+                    && transfer.expectedItem().equals(item.item()) && transfer.endpoint().equals(endpoint) && transfer.visit().direction() == (taking ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE)
+                    && input.actuation().equals(Optional.of(transfer.actuation())) && transfer.actuation().execution().equals(grant.execution())
+                    || action instanceof ColdEquipmentUse.Prepared cold && cold.reservation().equals(claim.operation()) && cold.activity().equals(grant) && cold.expectedRevision() == item.revision()
+                        && cold.source().item().equals(item.item()) && cold.source().endpoint().equals(endpoint) && cold.source().direction() == (taking ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE)
+                        && input.coldActor().filter(value -> value.state().equals(cold.actor()) && value.vacancy().equals(cold.vacancy())).isPresent();
+            if (matches) return Optional.of(job.cargo(cargo.progress(cargo.reservation(), Optional.of(action)), job.phase()));
+        }
+        return Optional.empty();
+    }
+    private static LogisticsJob exactTransferred(LogisticsJob job, LogisticsJob.Equipment cargo, ExactEquipmentState item, ActorContainerItemOrder.Direction direction, boolean applied) {
+        if (direction == ActorContainerItemOrder.Direction.PLACE && applied) {
+            var release = new ExactEquipmentChange.Release(item.owner(), exactOperation(item, job.admission().operation().producer(), OwnerOperationId.Kind.EQUIPMENT_RELEASE), cargo.reservation().orElseThrow().operation());
+            return job.cargo(cargo.progress(cargo.reservation(), Optional.of(release)), job.phase());
+        }
+        return job.cargo(cargo.progress(cargo.reservation(), Optional.empty()), applied || direction == ActorContainerItemOrder.Direction.PLACE ? LogisticsJob.Phase.TO_DESTINATION : LogisticsJob.Phase.TO_SOURCE);
+    }
+    private static OwnerOperationId exactOperation(ExactEquipmentState state, CanonicalOwnerId producer, OwnerOperationId.Kind kind) { return new OwnerOperationId(producer, kind, state.acceptedSequences().getOrDefault(producer, 0L) + 1); }
+}

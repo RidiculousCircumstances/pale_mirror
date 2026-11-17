@@ -30,6 +30,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             ActorActivityKind.FORESTRY, new Capability(FrontierV3ResidentBodyActivities::forest, FrontierV3ResidentBodyActivities::forestDeparture, FrontierV3ResidentBodyActivities::forestBirth, FrontierV3ResidentBodyActivities::forestCourtesy),
             ActorActivityKind.CLINICAL_CARE, new Capability(FrontierV3ResidentBodyActivities::clinical, FrontierV3ResidentBodyActivities::clinicalDeparture, FrontierV3ResidentBodyActivities::clinicalBirth,
                     FrontierV3ResidentBodyActivities::clinicalDeparture),
+            ActorActivityKind.COURIER, new Capability(FrontierV3ResidentBodyActivities::courier, FrontierV3ResidentBodyActivities::courierDeparture, FrontierV3ResidentBodyActivities::courierBirth, FrontierV3ResidentBodyActivities::courierDeparture),
             ActorActivityKind.GUARD, new Capability(FrontierV3ResidentBodyActivities::guard, FrontierV3ResidentBodyActivities::guardDeparture, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::guardDeparture));
     private final Supplier<FrontierV3SecurityOwners.Bindings> bindings;
     FrontierV3ResidentBodyActivities(Supplier<FrontierV3SecurityOwners.Bindings> bindings) { this.bindings = bindings; }
@@ -174,6 +175,43 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             }
             return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
                     ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(grant.execution().actorId()))), authority), passages);
+        }));
+    }
+    private static LogisticsJob courierJob(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        if (grant.controller().kind() != CanonicalOwnerId.Kind.LOGISTICS) return null;
+        var handle = addresses.logistics().get(grant.controller().subject());
+        if (handle == null || handle.failed() || !handle.owner.equals(grant.controller())) return null;
+        return handle.state().map(value -> value.jobs().get(grant.execution().actorId())).filter(value -> value.grant().equals(grant)).orElse(null);
+    }
+    private static boolean courierBirth(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var job = courierJob(addresses, grant); if (job == null) return false;
+        return addresses.logistics().get(grant.controller().subject()).state().orElseThrow().stock()
+                .filter(value -> value instanceof ResourceStockColdChange && LogisticsOwnerState.access(value).activity().execution().actorId().equals(job.actor())).isEmpty();
+    }
+    private static boolean courierDeparture(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var job = courierJob(addresses, grant); if (job == null) return false;
+        return addresses.logistics().get(grant.controller().subject()).state().orElseThrow().stock()
+                .filter(value -> LogisticsOwnerState.access(value).activity().execution().actorId().equals(job.actor())).isEmpty()
+                && (!(job.cargo() instanceof LogisticsJob.Equipment item) || item.pending().isEmpty());
+    }
+    private Optional<FrontierV3OwnedBodyTravel.Goal> courier(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
+        var addresses = bindings.get(); if (addresses == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
+        var job = courierJob(addresses, grant);
+        if (job == null || job.phase() != LogisticsJob.Phase.TO_SOURCE && job.phase() != LogisticsJob.Phase.TO_DESTINATION && job.phase() != LogisticsJob.Phase.CLEARING) return Optional.empty();
+        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), job.actor(), job.phase().tag(), 1,
+                List.of(job.target()), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+        long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
+            var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, grant.controller().subject(), job.returnTo()));
+            passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, grant.controller().subject(), job.target()));
+            if (job.cargo() instanceof LogisticsJob.Equipment item) {
+                passages.addAll(ShipmentEndpointComposition.passages(geometry, item.pickup())); passages.addAll(ShipmentEndpointComposition.passages(geometry, item.receiving()));
+            } else if (job.cargo() instanceof LogisticsJob.Materials material) for (var endpoint : List.of(material.trip().take().containerEndpoint(), material.trip().place().containerEndpoint())) {
+                var source = addresses.resources().get(grant.controller().subject()).sources.get(endpoint.containerId());
+                if (source != null && source.container().storage().isPresent()) passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));
+            }
+            return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
+                    ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(job.actor()))), authority), passages);
         }));
     }
     private static boolean clinicalBirth(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {

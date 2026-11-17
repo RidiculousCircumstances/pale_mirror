@@ -8,7 +8,7 @@ import java.util.*;
 /** Installed machine authority. Worker grants are relationships, not copied
  * resident state; quantities remain exclusively in the declared stock owner. */
 public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home, ProductionStationSpec station, long revision,
-        ProductionStations.Machine machine, Optional<ResidentAuthorityState.Grant> worker, Optional<Effect> pending, long nextReviewTick) {
+        ProductionStations.Machine machine, Optional<ResidentAuthorityState.Grant> worker, Optional<Effect> pending, long nextReviewTick, Optional<StationSupplyOrder> supply) {
     public record Effect(UUID intent, StationStockUse use, Optional<StationStockCold> cold, Optional<StationStockNative> hot, boolean adopted) {
         public Effect {
             Objects.requireNonNull(intent); Objects.requireNonNull(use); Objects.requireNonNull(cold); Objects.requireNonNull(hot);
@@ -17,17 +17,29 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
         }
         public Effect acknowledged() { return new Effect(intent, use, cold, hot, true); }
     }
-    public record Changed(long expectedRevision, ProductionStations.Machine machine, Optional<ResidentAuthorityState.Grant> worker, Optional<Effect> pending, long nextReviewTick) {
+    public ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home, ProductionStationSpec station, long revision,
+            ProductionStations.Machine machine, Optional<ResidentAuthorityState.Grant> worker, Optional<Effect> pending, long nextReviewTick) {
+        this(owner, home, station, revision, machine, worker, pending, nextReviewTick, Optional.empty());
+    }
+    public record Changed(long expectedRevision, ProductionStations.Machine machine, Optional<ResidentAuthorityState.Grant> worker,
+            Optional<Effect> pending, long nextReviewTick, Optional<StationSupplyOrder> supply) {
+        public Changed(long expectedRevision, ProductionStations.Machine machine, Optional<ResidentAuthorityState.Grant> worker, Optional<Effect> pending, long nextReviewTick) {
+            this(expectedRevision, machine, worker, pending, nextReviewTick, Optional.empty());
+        }
         public ProductionStationOwnerState apply(ProductionStationOwnerState state) {
             if (expectedRevision != state.revision()) throw new IllegalArgumentException("stale station transition");
-            return new ProductionStationOwnerState(state.owner(), state.home(), state.station(), Math.incrementExact(state.revision()), machine, worker, pending, nextReviewTick);
+            return new ProductionStationOwnerState(state.owner(), state.home(), state.station(), Math.incrementExact(state.revision()), machine, worker, pending, nextReviewTick, supply);
         }
     }
     public ProductionStationOwnerState {
-        Objects.requireNonNull(owner); Objects.requireNonNull(home); Objects.requireNonNull(station); Objects.requireNonNull(machine); Objects.requireNonNull(worker); Objects.requireNonNull(pending);
+        Objects.requireNonNull(owner); Objects.requireNonNull(home); Objects.requireNonNull(station); Objects.requireNonNull(machine); Objects.requireNonNull(worker); Objects.requireNonNull(pending); Objects.requireNonNull(supply);
         if (owner.kind() != CanonicalOwnerId.Kind.PRODUCTION_STATION || !owner.subject().equals(station.id()) || !machine.stationId().equals(station.id()) || revision < 0 || nextReviewTick < 0
                 || !(machine.outputAuthority() instanceof ProductionOutputAuthority.Independent independent) || !independent.producer().equals(owner)
                 || machine.operation().isPresent() != worker.isPresent()) throw new IllegalArgumentException("station state has a foreign machine, producer or worker relationship");
+        supply.ifPresent(value -> {
+            if (!value.producer().equals(owner) || value.maintenance().filter(item -> !item.economicOwnerId().equals(home)).isPresent() || machine.operation().isPresent() || worker.isPresent() || pending.isPresent())
+                throw new IllegalArgumentException("station supply overlaps active manufacture");
+        });
         worker.ifPresent(value -> {
             if (value.execution().activityKind() != ActorActivityKind.PRODUCTION || value.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY
                     || !value.controller().world().equals(owner.world()) || !value.controller().subject().equals(home)
@@ -43,6 +55,11 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
         var owner = new CanonicalOwnerId(registration.owner().world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, station.id());
         return new ProductionStationOwnerState(owner, home, station, 0, ProductionStations.Machine.installed(station.id())
                 .assignOutput(new ProductionOutputAuthority.Independent(registration, owner)), Optional.empty(), Optional.empty(), Long.MAX_VALUE);
+    }
+    public Changed prepared(StationSupplyOrder order) {
+        if (supply.isPresent() || machine.operation().isPresent() || pending.isPresent() || !order.producer().equals(owner)
+                || order.sequence() != revision + 1) throw new IllegalArgumentException("station cannot replace its supply order");
+        return new Changed(revision, machine, worker, pending, nextReviewTick, Optional.of(order));
     }
     public Changed started(ProductionOperation operation, ResidentAuthorityState.Grant grant, long tick) {
         if (pending.isPresent() || machine.operation().isPresent()) throw new IllegalArgumentException("station already has retained work");

@@ -79,7 +79,7 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
                         && entry.getKey().kind() != CanonicalOwnerId.Kind.CULTIVATION
                         && entry.getKey().kind() != CanonicalOwnerId.Kind.FORESTRY
                         && entry.getKey().kind() != CanonicalOwnerId.Kind.EXTRACTION
-                        && entry.getKey().kind() != CanonicalOwnerId.Kind.CLINICAL)
+                        && entry.getKey().kind() != CanonicalOwnerId.Kind.CLINICAL && entry.getKey().kind() != CanonicalOwnerId.Kind.LOGISTICS)
                 throw new IllegalArgumentException("foreign or non-activity controller");
         }
         if (generation == 0 && (current.isPresent() || !continuations.isEmpty() || lastCompleted.isPresent()))

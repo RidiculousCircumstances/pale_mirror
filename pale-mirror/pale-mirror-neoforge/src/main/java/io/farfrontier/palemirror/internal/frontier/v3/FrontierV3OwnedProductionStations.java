@@ -32,14 +32,16 @@ final class FrontierV3OwnedProductionStations {
         entries = bindings.stations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Entry::new).toList();
     }
     int size() { return entries.size(); }
-    void advance(ServerLevel level, int index) { entries.get(index).advance(level); }
+    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { entries.get(index).advance(level, environment); }
     private final class Entry {
         final FrontierV3SecurityOwners.StationHandle handle;
         CompletableFuture<PersistentProductionStation.Receipt> reply;
         CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> creation;
+        CompletableFuture<Optional<StationSupplyOrder>> supply;
+        long nextSupply;
         long stockRevision = -1, authorityRevision = -1, bodyRevision = -1, reviewed = -1;
         Entry(FrontierV3SecurityOwners.StationHandle handle) { this.handle = handle; }
-        void advance(ServerLevel level) {
+        void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
             if (handle.failed() || handle.stock.failed()) throw new IllegalStateException("production station participant stopped");
             if (reply != null) {
                 if (!reply.isDone()) return;
@@ -48,7 +50,32 @@ final class FrontierV3OwnedProductionStations {
                 finally { reply = null; }
             }
             var state = handle.state().orElse(null); var stock = handle.stock.state().orElse(null);
-            if (state == null || stock == null || state.machine().operation().isEmpty()) return;
+            if (state == null || stock == null) return;
+            if (state.machine().operation().isEmpty()) {
+                if (state.supply().isPresent()) return;
+                if (supply != null) {
+                    if (!supply.isDone()) return; var selected = supply.join(); supply = null;
+                    if (selected.filter(value -> value.sequence() == state.revision() + 1).isPresent()) {
+                        reply = AskPattern.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
+                                answer -> new PersistentProductionStation.Prepare(selected.orElseThrow(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+                        reply.whenComplete((ignored, failure) -> ready.run());
+                    } else nextSupply = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
+                    return;
+                }
+                if (level.getGameTime() < nextSupply) return;
+                var household = bindings.activities().get(state.home()); if (household == null || household.state().isEmpty()) return;
+                var living = household.state().orElseThrow().people().keySet().stream().map(residents::get).flatMap(person -> person.authorityView().stream())
+                        .map(PersistentResidentAuthority.Projection::state).filter(ResidentAuthorityState::alive).map(value -> value.profile().orElseThrow()).toList();
+                var stations = bindings.homeStations(state.home()).stream().flatMap(value -> value.state().stream()).toList();
+                var stores = handle.stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
+                var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, state.home(), stock, stores, household.state().orElseThrow(), stations, living, level.getGameTime());
+                long tick = level.getGameTime();
+                environment.<Optional<StationSupplyOrder>>prepareOwnerSlices(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, state.home()), io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY,
+                        () -> Optional.of(StationSupplyPlanning.prepare(bootstrap.ruleset(), state, stock, stores, input.equipment(), input.living(), input.calculate(), tick)))
+                        .ifPresent(future -> { supply = future; future.whenComplete((ignored, failure) -> ready.run()); });
+                return;
+            }
             var output = state.machine().outputAdmission().orElse(null);
             if (output != null && (!output.acknowledged() || state.pending().isEmpty())) {
                 if (!output.acknowledged()) {

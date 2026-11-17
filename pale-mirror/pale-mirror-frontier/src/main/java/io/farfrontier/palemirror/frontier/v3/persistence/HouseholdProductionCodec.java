@@ -10,6 +10,7 @@ final class HouseholdProductionCodec {
     static void write(DataOutputStream out, HouseholdProductionJob job) throws IOException {
         ResidentAuthorityCodec.change(out, job.admission()); ProductionStationSpecCodec.write(out, job.station()); ProductionOperationCodec.write(out, job.operation());
         out.writeByte(job.materials().size()); for (var trip : job.materials()) trip(out, trip); switch (job.output()) {
+            case HouseholdProductionJob.StationOutput output -> { out.writeByte(3); CombatWire.id(out, output.item()); }
             case HouseholdProductionJob.Delivery delivery -> { out.writeByte(1); trip(out, delivery.trip()); }
             case HouseholdProductionJob.EquipmentDelivery delivery -> {
                 out.writeByte(2); ResidentAuthorityCodec.owner(out, delivery.target()); ShipmentStateCodec.endpoint(out, delivery.source()); ShipmentStateCodec.endpoint(out, delivery.destination());
@@ -30,6 +31,7 @@ final class HouseholdProductionCodec {
         var materials = new ArrayList<HouseholdProductionJob.Trip>(); for (int i = 0; i < size; i++) materials.add(trip(in)); HouseholdProductionJob.Output output = switch (in.readUnsignedByte()) {
             case 1 -> new HouseholdProductionJob.Delivery(trip(in));
             case 2 -> equipment(in);
+            case 3 -> new HouseholdProductionJob.StationOutput(CombatWire.id(in));
             default -> throw new IOException("unknown production output delivery");
         };
         var stage = SettlementActivityState.Stage.valueOf(in.readUTF()); int index = in.readUnsignedByte(); var phase = HouseholdProductionJob.Phase.valueOf(in.readUTF());

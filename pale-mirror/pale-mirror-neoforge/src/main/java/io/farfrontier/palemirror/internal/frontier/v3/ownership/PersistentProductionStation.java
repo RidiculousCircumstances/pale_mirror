@@ -13,7 +13,8 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** One installed machine. Its retained stock request sleeps in Pekko while
  * native work or persistence completes; no worker thread waits for a peer. */
 public final class PersistentProductionStation extends EventSourcedBehavior<PersistentProductionStation.Command, ProductionStationOwnerState.Changed, ProductionStationOwnerState> {
-    public sealed interface Command permits OwnerStop, Start, Review, Read, StockChanged, Delivered, OutputCreated, OutputDeparted { }
+    public sealed interface Command permits OwnerStop, Prepare, Start, Review, Read, StockChanged, Delivered, OutputCreated, OutputDeparted { }
+    public record Prepare(StationSupplyOrder order, ActorRef<Receipt> reply) implements Command { }
     public record Start(ProductionOperation operation, ResidentAuthorityState.Grant worker, long tick, ActorRef<Receipt> reply) implements Command { }
     public record Review(long tick, Optional<ProductionStationReview.Attendance> attendance, Optional<ExactEquipmentState> target, ActorRef<Receipt> reply) implements Command {
         public Review(long tick, Optional<ProductionStationReview.Attendance> attendance, ActorRef<Receipt> reply) { this(tick, attendance, Optional.empty(), reply); }
@@ -51,6 +52,13 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
         return newCommandHandlerBuilder().forAnyState()
                 .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), new Receipt(true, state)))
+                .onCommand(Prepare.class, (state, command) -> {
+                    if (state.supply().equals(Optional.of(command.order()))) return Effect().reply(command.reply(), new Receipt(true, state));
+                    ProductionStationOwnerState.Changed change;
+                    try { command.order().require(recipes, state.station()); change = state.prepared(command.order()); change.apply(state); }
+                    catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                })
                 .onCommand(Start.class, (state, command) -> {
                     var prior = state.machine().operation().orElse(null);
                     if (prior != null && prior.samePlan(command.operation())) {
@@ -69,6 +77,13 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                                 || !(operation.initiator() instanceof ProductionOperation.SettlementInitiator home) || !home.settlementId().equals(state.home()))
                             throw new IllegalArgumentException("station start lacks its declared attended material operation");
                         var input = operation.inputCustody().materials().orElseThrow();
+                        if (state.supply().isPresent()) {
+                            var order = state.supply().orElseThrow(); order.require(recipes, state.station());
+                            if (!order.recipe().equals(operation.recipeId()) || !order.output().equals(operation.outputId())
+                                    || operation.outputQuantity() != Math.multiplyExact(recipe.product().quantity(), order.batches())
+                                    || !order.materialsReady(resources, state.station(), state.home()))
+                                throw new IllegalArgumentException("station start differs from its retained supplied order");
+                        }
                         if ((recipe.outcome() instanceof ProductionRecipeOutcome.Repair) != (operation.inputCustody() instanceof ProductionOperation.RepairInput)
                                 || operation.inputCustody().maintenanceTarget().filter(target -> !target.custody().equals(new InventoryCustody.ContainerSlot(
                                     state.station().containerId(), state.station().maintenanceSlot().orElseThrow()))).isPresent())

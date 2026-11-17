@@ -127,6 +127,37 @@ final class FrontierV3OwnedEquipmentTransactions {
         }
         return Optional.empty();
     }
+    /** Capacity/source advice only. Unknown loading/lease state is not a rejection. */
+    static Optional<Boolean> receiverAvailable(ServerLevel level, FrontierV3SecurityOwners.Bindings bindings,
+            FrontierV3SecurityOwners.ResourceHandle resources, ExactEquipmentState item, ShipmentEndpoint endpoint, boolean hot) {
+        var source = resources.state().orElseThrow().sources().containers().get(endpoint.containerId());
+        var provider = bindings.equipmentSources().get(endpoint.containerId());
+        if (source == null || provider == null || source.phase() == ResourceStockSource.Phase.DETACHED) return Optional.of(false);
+        if (hot) {
+            var at = provider.surface().position(); var position = new BlockPos(at.x(), at.y(), at.z());
+            if (!FrontierV3LoadedWorld.ready(level, position)) return Optional.empty();
+            var nativeContainer = FrontierV3FixedContainerProviders.inspect(level, position, provider.container()).orElse(null);
+            if (nativeContainer == null) return Optional.of(false);
+            if (!nativeContainer.declared()) return Optional.empty();
+            for (int index = 0; index < nativeContainer.inventory().getContainerSize(); index++)
+                if (nativeContainer.inventory().getItem(index).isEmpty() && EquipmentSourceAccess.permits(provider.container(), item.item(), endpoint, index, false)) return Optional.of(true);
+            return Optional.of(false);
+        }
+        if (!source.permitsCold()) return Optional.empty();
+        var capacity = FrontierV3ColdStorageCapacity.captureExact(bindings, resources, source); if (capacity.isEmpty()) return Optional.empty();
+        var exact = FrontierV3StockSourceProjection.currentExact(source.owner(), source.container(), bindings);
+        var sections = new HashSet<ContainerSectionId>();
+        for (int slot = 0; slot < capacity.orElseThrow().layout().capacity(); slot++)
+            if (!exact.slots().containsKey(slot) && EquipmentSourceAccess.permits(provider.container(), item.item(), endpoint, slot, false)
+                    && sections.add(capacity.orElseThrow().layout().sectionAt(slot))) {
+                if (!(item.item().custody() instanceof InventoryCustody.Actor actor)) return Optional.empty();
+                var use = new ContainerColdLease.Claim(source, new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, item.revision() + 1),
+                        actor.actorId(), item.item(), ActorContainerItemOrder.Direction.PLACE, slot, capacity.orElseThrow(), exact, endpoint);
+                try { use.requireCapacity(resources.state().orElseThrow().resources()); return Optional.of(true); }
+                catch (IllegalArgumentException full) { /* Try another declared compartment. */ }
+            }
+        return Optional.of(false);
+    }
     private static OwnerOperationId operation(ExactEquipmentState item, ResidentAuthorityState.Grant grant, OwnerOperationId.Kind kind) {
         return new OwnerOperationId(grant.controller(), kind, item.acceptedSequences().getOrDefault(grant.controller(), 0L) + 1);
     }

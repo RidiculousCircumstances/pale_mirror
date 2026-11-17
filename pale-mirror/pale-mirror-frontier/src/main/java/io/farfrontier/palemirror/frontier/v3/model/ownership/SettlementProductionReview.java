@@ -115,6 +115,14 @@ public final class SettlementProductionReview {
         }
         if (job.phase() == HouseholdProductionJob.Phase.WORK) {
             var machine = input.station().filter(value -> value.station().equals(retained.station())).map(ProductionStationOwnerState::machine).orElse(null);
+            if (job.output() instanceof HouseholdProductionJob.StationOutput) {
+                boolean complete = machine != null && (machine.operation().filter(value -> value.id().equals(retained.operation().id()) && value.transformed()).isPresent()
+                        || machine.operation().isEmpty() && (retained.operation().transformed()
+                            || stock.resources().lots().containsKey(retained.operation().outputId())
+                            || input.produced().filter(value -> value.operation().samePlan(retained.operation())).isPresent()));
+                if (complete && job.maintenance().isEmpty()) return changed(state, actor, person.withProduction(Optional.of(job.clearing(input.tick()))), state.stock());
+                return Optional.empty();
+            }
             if (machine != null && machine.operation().filter(value -> value.id().equals(retained.operation().id()) && !value.transformed() && !value.complete()).isPresent()
                     && machine.burnRemaining(input.tick()) == 0 && input.station().orElseThrow().pending().isEmpty()
                     && input.refuel().isPresent() && state.stock().isEmpty() && !stock.access().containsKey(state.owner()) && !stock.pending().containsKey(state.owner()))

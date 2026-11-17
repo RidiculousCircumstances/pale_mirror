@@ -36,6 +36,7 @@ final class FrontierV3ResidentEconomy {
     private final FrontierV3OwnedProductionStations stations;
     private final FrontierV3OwnedCultivation cultivation;
     private final FrontierV3OwnedClinical clinical;
+    private final FrontierV3OwnedLogistics logistics;
     FrontierV3OwnedFieldSources fieldSources() { return cultivation.sources(); }
     private final FrontierV3ResidentStaffing staffing;
     private final FrontierV3OwnedMining mining;
@@ -48,6 +49,7 @@ final class FrontierV3ResidentEconomy {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         staffing = new FrontierV3ResidentStaffing(bootstrap, bindings, residents, system, ready);
         stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture);
+        logistics = new FrontierV3OwnedLogistics(bootstrap, bindings, residents, system, ready);
         clinical = new FrontierV3OwnedClinical(bootstrap, bindings, residents, system, ready);
         cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready);
         homes = bindings.activities().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
@@ -56,13 +58,15 @@ final class FrontierV3ResidentEconomy {
         var registered = new LinkedHashMap<CanonicalOwnerId, RegisteredStep>();
         homes.forEach(home -> register(registered, home.home.owner, home::advance, bootstrap.ruleset().production().recipes().stream().map(ProductionRecipe::id).collect(java.util.stream.Collectors.toSet())));
         var stationOwners = bindings.stations().keySet().stream().sorted().toList();
-        for (int i = 0; i < stationOwners.size(); i++) { int index = i; register(registered, bindings.stations().get(stationOwners.get(i)).owner, (level, environment, budget) -> stations.advance(level, index)); }
+        for (int i = 0; i < stationOwners.size(); i++) { int index = i; register(registered, bindings.stations().get(stationOwners.get(i)).owner, (level, environment, budget) -> stations.advance(level, environment, index)); }
         var fieldOwners = bindings.cultivations().keySet().stream().sorted().toList();
         for (int i = 0; i < fieldOwners.size(); i++) { int index = i; register(registered, bindings.cultivations().get(fieldOwners.get(i)).owner, (level, environment, budget) -> cultivation.advance(level, environment, index)); }
         var forestOwners = bindings.forestries().keySet().stream().sorted().toList();
         for (int i = 0; i < forestOwners.size(); i++) { int index = i; register(registered, bindings.forestries().get(forestOwners.get(i)).owner, (level, environment, budget) -> forestry.advance(level, environment, index)); }
         var clinicalOwners = bindings.clinicals().keySet().stream().sorted().toList();
         for (int i = 0; i < clinicalOwners.size(); i++) { int index = i; register(registered, bindings.clinicals().get(clinicalOwners.get(i)).owner, (level, environment, budget) -> clinical.advance(level, environment, index)); }
+        var courierOwners = bindings.logistics().keySet().stream().sorted().toList();
+        for (int i = 0; i < courierOwners.size(); i++) { int index = i; register(registered, bindings.logistics().get(courierOwners.get(i)).owner, (level, environment, budget) -> logistics.advance(level, environment, index)); }
         var miningOwners = bindings.extractions().keySet().stream().sorted().toList();
         for (int i = 0; i < miningOwners.size(); i++) { int index = i; register(registered, bindings.extractions().get(miningOwners.get(i)).owner, (level, environment, budget) -> mining.advance(level, environment, index)); }
         for (int i = 0; i < bootstrap.settlements().size(); i++) { int index = i;
@@ -79,6 +83,7 @@ final class FrontierV3ResidentEconomy {
     void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         if (!demandOwnersRecovered) {
             if (bindings.clinicals().values().stream().anyMatch(value -> value.state().isEmpty())
+                    || bindings.logistics().values().stream().anyMatch(value -> value.state().isEmpty())
                     || bindings.economies().values().stream().anyMatch(value -> value.state().isEmpty())
                     || bindings.homes().values().stream().anyMatch(value -> value.view().isEmpty())) return;
             demandOwnersRecovered = true;
@@ -475,12 +480,16 @@ final class FrontierV3ResidentEconomy {
                 FrontierV3WorkPresentation.pulse(resident, io.farfrontier.palemirror.internal.network.ResidentWorkGesture.HANDLE);
             }
             var fuel = Optional.<HouseholdProductionJob.Trip>empty();
-            if (job != null && station.isPresent()) fuel = refuelling.computeIfAbsent(actor, ignored -> new FrontierV3OwnedFuelPlanning(ready)).advance(environment,
+            if (job != null && !(job.output() instanceof HouseholdProductionJob.StationOutput) && station.isPresent()) fuel = refuelling.computeIfAbsent(actor, ignored -> new FrontierV3OwnedFuelPlanning(ready)).advance(environment,
                     new FrontierV3OwnedFuelPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, job, station.orElseThrow()), level.getGameTime());
             var produced = Optional.<StationEquipmentOrigin>empty();
             var equipment = new FrontierV3OwnedEquipmentTransactions.Facts(Optional.empty(), Optional.empty());
             var equipmentAction = Optional.<ExactEquipmentChange>empty();
-            if (job != null && job.output() instanceof HouseholdProductionJob.EquipmentDelivery) {
+            if (job != null && job.output() instanceof HouseholdProductionJob.StationOutput) {
+                var item = bindings.equipment().get(job.operation().outputId());
+                if (item != null && item.state().isPresent() && item.seed instanceof StationEquipmentOrigin origin) produced = Optional.of(origin);
+            }
+            if (job != null && (job.output() instanceof HouseholdProductionJob.EquipmentDelivery || job.maintenance().isPresent())) {
                 var delivery = job.equipmentTransport();
                 equipment = equipmentTransactions.advance(level, delivery.target(), delivery.request());
                 var item = bindings.equipment().get(delivery.target().subject());

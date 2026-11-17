@@ -1,0 +1,149 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.persistence.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Actual shared COLD custody reducers plus counterexamples at admission and
+ * receiving boundaries. These tests make no claim about native game effects. */
+class LogisticsOwnerWorkTest {
+    private static final FrontierBootstrap BOOT = FrontierBootstrapper.create(new WorldId("test:logistics"), 140);
+    private static final SubjectId HOME = BOOT.settlements().getFirst().id();
+    private static final List<ResidentProfile> PEOPLE = BOOT.settlements().getFirst().residents().stream().limit(2).map(value -> HumanPopulation.initialProfile(BOOT, value, 0)).toList();
+    private static final SubjectId ACTOR = PEOPLE.getFirst().id(), OTHER = PEOPLE.getLast().id(), SOURCE = new SubjectId("container:depot"), RECEIVER = new SubjectId("container:forge"), LOT = new SubjectId("lot:iron");
+    private static final SurfaceAnchor FROM = SurfaceAnchor.at(0, 70, 0), TO = SurfaceAnchor.at(3, 73, 0);
+    private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind, SubjectId subject) { return new CanonicalOwnerId(BOOT.worldId(), kind, subject); }
+    private static final CanonicalOwnerId LOGISTICS = owner(CanonicalOwnerId.Kind.LOGISTICS, HOME), STOCK = owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME), HOUSE = owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME);
+    private static ResidentAuthorityChange.Acquire admission(SubjectId actor) {
+        return new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor), new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, new SubjectId("work:courier-" + actor.value().replace(':', '-')), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+    }
+    private static ResidentAuthorityState authority(SubjectId actor, boolean active) {
+        var result = ResidentAuthorityState.vacant(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor), Map.of(LOGISTICS, Set.of(ActorActivityKind.COURIER), HOUSE, Set.of(ActorActivityKind.MEAL)))
+                .withInitialProfile(PEOPLE.stream().filter(person -> person.id().equals(actor)).findFirst().orElseThrow());
+        return active ? result.opened(admission(actor)).completed() : result;
+    }
+    private static LogisticsJob job(SubjectId actor, LogisticsJob.Phase phase, SubjectId request) {
+        var id = admission(actor).successor().activityOwnerId(); var carried = new SubjectId("custody:carry-" + actor.value().replace(':', '-'));
+        var source = new ResourceCustody.Container(SOURCE); var receiver = new ResourceCustody.Container(RECEIVER); var personal = new ResourceCustody.Actor(actor);
+        var take = new ActorContainerItemOrder(id, actor, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(source), source, carried, personal, Optional.empty(), "minecraft:iron_ingot", Map.of(LOT, 2)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(SOURCE), FROM, new ActorItemSlot.Pocket(0), 2, 1);
+        var place = new ActorContainerItemOrder(id, actor, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(carried, personal, ContainerResourceAccounts.id(receiver), receiver, Optional.empty(), "minecraft:iron_ingot", Map.of(LOT, 2)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(RECEIVER), TO, new ActorItemSlot.Pocket(0), 4, 1);
+        return new LogisticsJob(admission(actor), owner(CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:forge")), request, new LogisticsJob.Materials(new CargoTrip(take, place)), phase, FROM, Optional.empty(), 1);
+    }
+    private static ResourceStockState stock() {
+        var source = new ResourceCustody.Container(SOURCE); var account = new CustodyAccount(ContainerResourceAccounts.id(source), source, Map.of(LOT, 4), Map.of());
+        return ResourceStockState.fresh(STOCK, new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, HOME, "minecraft:iron_ingot", 4, "finite-test-input", List.of())), Map.of(), Map.of(account.id(), account), Map.of()),
+                Map.of(LOGISTICS, Set.of(ActorActivityKind.COURIER)), ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(STOCK, SOURCE), ResourceStockSource.fresh(STOCK, RECEIVER))));
+    }
+    private static LogisticsReview.Input input(SubjectId actor, ResidentAuthorityState authority, ResourceStockState stock, SurfaceAnchor at,
+            Optional<LogisticsJob> offer, Optional<ResourceStockColdChange.Transfer> cold, Optional<ResourceStockChange> refused, Optional<LogisticsJob.Cargo> receiving, boolean unavailable) {
+        var bodyOwner = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
+        var body = new ActorBodyOwnerState(new ActorBodyState(bodyOwner, ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var vacancy = new ActorColdTravel.Vacancy(bodyOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        return new LogisticsReview.Input(authority, body, stock, SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(ResidentWorkKind.LOGISTICS, Set.of(ACTOR, OTHER)))),
+                Optional.empty(), Optional.empty(), Optional.of(new ResourceStockColdChange.Actor(body, vacancy)), cold, Optional.empty(), refused, offer, receiving,
+                Optional.empty(), Optional.empty(), Optional.empty(), unavailable, 1);
+    }
+    private static LogisticsOwnerState review(LogisticsOwnerState state, LogisticsReview.Input input) {
+        return LogisticsReview.review(state, input).map(change -> LogisticsOwnerCodec.event(LogisticsOwnerCodec.event(change)).apply(state)).orElse(state);
+    }
+    @Test void competingCouriersCannotPromiseTheSameSourceEvenForDistinctRequests() {
+        var first = job(ACTOR, LogisticsJob.Phase.ADMITTING, new SubjectId("delivery:first"));
+        var state = LogisticsOwnerState.fresh(LOGISTICS, Set.of(ACTOR, OTHER));
+        state = review(state, input(ACTOR, authority(ACTOR, false), stock(), FROM, Optional.of(first), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertEquals(1, state.jobs().size());
+        var second = job(OTHER, LogisticsJob.Phase.ADMITTING, new SubjectId("delivery:second"));
+        var result = review(state, input(OTHER, authority(OTHER, false), stock(), FROM, Optional.of(second), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertEquals(state, result); assertEquals(4, stock().resources().totalQuantity(HOME, "minecraft:iron_ingot"));
+        assertEquals(state, LogisticsOwnerCodec.snapshot(LogisticsOwnerCodec.snapshot(state)));
+    }
+    @Test void coldPickupSettlesOnceAndSuspensionRetainsTheActualCargo() {
+        var job = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:iron"));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1); var stock = stock();
+        var in = input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        state = review(state, in); var access = assertInstanceOf(ResourceStockChange.Borrow.class, state.stock().orElseThrow()); stock = stock.apply(access);
+        var cold = new ResourceStockColdChange.Transfer(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1), access, in.coldActor().orElseThrow(), job.interaction(), stock.sources().containers().get(SOURCE));
+        state = review(state, input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), false));
+        assertEquals(cold, state.stock().orElseThrow());
+        stock = stock.apply(ResourceStockCodec.event(ResourceStockCodec.event(cold))); assertSame(stock, stock.apply(cold));
+        state = review(state, input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertEquals(LogisticsJob.Phase.TO_DESTINATION, state.jobs().get(ACTOR).phase());
+        var release = assertInstanceOf(ResourceStockChange.Release.class, state.stock().orElseThrow()); stock = stock.apply(release);
+        state = review(state, input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        var grant = authority(ACTOR, true);
+        var interrupt = new ResidentAuthorityChange.Acquire(grant.owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), grant.generation(), Optional.of(job.admission().successor()),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("meal:interrupt"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.SUSPEND, Optional.empty());
+        var paused = grant.opened(interrupt); var unchanged = review(state, input(ACTOR, paused, stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertEquals(state, unchanged); assertEquals(4, stock.resources().totalQuantity(HOME, "minecraft:iron_ingot"));
+        var material = (LogisticsJob.Materials) job.cargo(); var cargo = ((ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion()).sourceAccountId();
+        assertEquals(2, stock.resources().accounts().get(cargo).lotQuantities().get(LOT));
+    }
+    @Test void suspensionDuringReleaseCannotLoseAResumedCourierGrant() {
+        var job = job(ACTOR, LogisticsJob.Phase.CLEARING, new SubjectId("delivery:completed")); var authority = authority(ACTOR, true);
+        var oldRelease = new ResidentAuthorityChange.Release(authority.owner(), new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.ACTIVITY_RELEASE, 2),
+                authority.generation(), job.admission().successor());
+        job = job.releasing(oldRelease);
+        var interrupt = new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), authority.generation(),
+                Optional.of(job.admission().successor()), new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("meal:interrupt-release"),
+                    ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.SUSPEND, Optional.empty());
+        var bodyOwner = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
+        authority = authority.opened(interrupt).checkpointed(new ResidentAuthorityChange.Checkpoint(interrupt, ResidentAuthorityChange.Party.ACTIVITY, LOGISTICS))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(interrupt, ResidentAuthorityChange.Party.PHYSICAL, bodyOwner)).completed();
+        var mealRelease = new ResidentAuthorityChange.Release(authority.owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_RELEASE, 2), authority.generation(), authority.current().orElseThrow().execution());
+        authority = authority.opened(mealRelease).checkpointed(new ResidentAuthorityChange.Checkpoint(mealRelease, ResidentAuthorityChange.Party.ACTIVITY, HOUSE))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(mealRelease, ResidentAuthorityChange.Party.PHYSICAL, bodyOwner)).completed();
+        var resume = new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.ACTIVITY_RESUME, 2), authority.generation(), Optional.empty(),
+                job.admission().activity(), ResidentAuthorityChange.Admission.RESUME, Optional.of(job.admission().successor()));
+        authority = authority.opened(resume).checkpointed(new ResidentAuthorityChange.Checkpoint(resume, ResidentAuthorityChange.Party.RESUMING_ACTIVITY, LOGISTICS)).completed();
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);
+        state = review(state, input(ACTOR, authority, stock(), FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertEquals(LogisticsJob.Phase.CLEARING, state.jobs().get(ACTOR).phase());
+        assertEquals(authority.current().orElseThrow(), state.jobs().get(ACTOR).grant());
+        state = review(state, input(ACTOR, authority, stock(), FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertEquals(authority.generation(), state.jobs().get(ACTOR).release().orElseThrow().expectedGeneration());
+        assertNotEquals(oldRelease, state.jobs().get(ACTOR).release().orElseThrow());
+        assertThrows(IllegalArgumentException.class, () -> new CargoDeliveryNeed.Material("minecraft:iron_ingot", 65));
+    }
+    @Test void rejectedDepositReleasesAccessAndKeepsTheActualPortionForAnotherReceiver() {
+        var job = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:iron")); var stock = stock();
+        var pickupAccess = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_BORROW, 1), LOGISTICS, job.grant());
+        stock = stock.apply(pickupAccess);
+        var atSource = input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        stock = stock.apply(new ResourceStockColdChange.Transfer(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1), pickupAccess,
+                atSource.coldActor().orElseThrow(), job.interaction(), stock.sources().containers().get(SOURCE)));
+        stock = stock.apply(new ResourceStockChange.Release(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), pickupAccess));
+        job = job.advance(LogisticsJob.Phase.PLACE);
+        var access = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_BORROW, 3), LOGISTICS, job.grant()); stock = stock.apply(access);
+        var atReceiver = input(ACTOR, authority(ACTOR, true), stock, TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        var receiver = stock.sources().containers().get(RECEIVER);
+        var capacity = new ColdContainerCapacity(owner(CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME), receiver, ContainerCompartmentLayout.stock(1), Set.of());
+        var refused = new ResourceStockColdChange.Transfer(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_TRANSFER, 2), access,
+                atReceiver.coldActor().orElseThrow(), job.interaction(), receiver, Optional.of(capacity));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.of(refused), 1);
+        state = review(state, input(ACTOR, authority(ACTOR, true), stock, TO, Optional.empty(), Optional.empty(), Optional.of(refused), Optional.empty(), false));
+        assertEquals(LogisticsJob.Phase.TO_DESTINATION, state.jobs().get(ACTOR).phase());
+        var released = assertInstanceOf(ResourceStockChange.Release.class, state.stock().orElseThrow()); stock = stock.apply(released);
+        state = review(state, input(ACTOR, authority(ACTOR, true), stock, TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        var trip = ((LogisticsJob.Materials) job.cargo()).trip(); var carried = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
+        var destination = new ResourceCustody.Container(SOURCE);
+        var redirect = new ActorContainerItemOrder(job.id(), ACTOR, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(carried.sourceAccountId(), carried.sourceCustody(), ContainerResourceAccounts.id(destination), destination,
+                        Optional.empty(), carried.itemKind(), carried.lotQuantities()), new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(SOURCE), FROM, trip.place().actorSlot(), 6, 1);
+        state = review(state, input(ACTOR, authority(ACTOR, true), stock, TO, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new LogisticsJob.Materials(new CargoTrip(trip.take(), redirect))), false));
+        assertEquals(FROM, state.jobs().get(ACTOR).target()); assertEquals(2, stock.resources().accounts().get(carried.sourceAccountId()).lotQuantities().get(LOT));
+        assertEquals(4, stock.resources().totalQuantity(HOME, "minecraft:iron_ingot"));
+        var wrong = LogisticsOwnerCodec.snapshot(state); wrong[0] = 0;
+        assertThrows(IllegalArgumentException.class, () -> LogisticsOwnerCodec.snapshot(wrong));
+    }
+}

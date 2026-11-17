@@ -9,7 +9,8 @@ import java.util.*;
 public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, ProductionStationSpec station, ProductionOperation operation,
         List<Trip> materials, Output output, SettlementActivityState.Stage stage, int trip, Phase phase, SurfaceAnchor returnTo,
         Optional<ResidentAuthorityChange.Release> release, long changedAt, long transitionSequence, Optional<Trip> refuelling, Optional<Maintenance> maintenance) {
-    public sealed interface Output permits Delivery, EquipmentDelivery { }
+    public sealed interface Output permits Delivery, EquipmentDelivery, StationOutput { }
+    public record StationOutput(io.farfrontier.palemirror.frontier.v3.api.SubjectId item) implements Output { public StationOutput { Objects.requireNonNull(item); } }
     public record Delivery(Trip trip) implements Output { public Delivery { Objects.requireNonNull(trip); } }
     public record EquipmentDelivery(CanonicalOwnerId target, ShipmentEndpoint source, ShipmentEndpoint destination,
             Optional<ExactEquipmentChange.Reserve> reservation, Optional<ExactEquipmentChange> request) implements Output {
@@ -53,13 +54,7 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
     }
     public record Trip(ActorContainerItemOrder take, ActorContainerItemOrder place) {
         public Trip {
-            Objects.requireNonNull(take); Objects.requireNonNull(place);
-            if (!(take.portion() instanceof ActorContainerItemOrder.Portion.Fungible from) || !(place.portion() instanceof ActorContainerItemOrder.Portion.Fungible to)
-                    || take.direction() != ActorContainerItemOrder.Direction.TAKE || place.direction() != ActorContainerItemOrder.Direction.PLACE
-                    || !take.actorId().equals(place.actorId()) || !take.ownerId().equals(place.ownerId()) || !take.actorSlot().equals(place.actorSlot())
-                    || !from.destinationAccountId().equals(to.sourceAccountId()) || !from.destinationCustody().equals(to.sourceCustody())
-                    || !from.itemKind().equals(to.itemKind()) || !from.lotQuantities().equals(to.lotQuantities()))
-                throw new IllegalArgumentException("production trip lost its exact source, carried portion or deposit");
+            new CargoTrip(take, place);
         }
     }
     public HouseholdProductionJob {
@@ -85,6 +80,8 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
         for (var material : materials) if (!(material.place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation endpoint)
                 || !endpoint.spec().equals(station) || endpoint.port() != ActorContainerItemOrder.StationPort.INPUT && endpoint.port() != ActorContainerItemOrder.StationPort.FUEL)
             throw new IllegalArgumentException("production materials have a foreign machine destination");
+        if (output instanceof StationOutput value && (!value.item().equals(operation.outputId()) || !materials.isEmpty() || refuelling.isPresent()))
+            throw new IllegalArgumentException("station-attendance job cannot retain personal hauling");
         var transports = new ArrayList<>(materials); refuelling.ifPresent(transports::add);
         if (output instanceof Delivery delivery) transports.add(delivery.trip());
         for (var move : transports) {

@@ -36,6 +36,7 @@ public record StationEquipmentOrigin(ProductionOutputAuthority.Independent autho
                 new CanonicalOwnerId(world, CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home), Set.of(ActorActivityKind.PRODUCTION, ActorActivityKind.EQUIPMENT_SERVICE),
                 new CanonicalOwnerId(world, CanonicalOwnerId.Kind.CULTIVATION, home), Set.of(ActorActivityKind.FIELD_HARVEST),
                 new CanonicalOwnerId(world, CanonicalOwnerId.Kind.FORESTRY, home), Set.of(ActorActivityKind.FORESTRY),
-                new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXTRACTION, home), Set.of(ActorActivityKind.EXTRACTION)));
+                new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXTRACTION, home), Set.of(ActorActivityKind.EXTRACTION),
+                        new CanonicalOwnerId(world, CanonicalOwnerId.Kind.LOGISTICS, home), Set.of(ActorActivityKind.COURIER)));
     }
 }
