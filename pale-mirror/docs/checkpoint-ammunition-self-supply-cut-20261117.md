@@ -42,3 +42,37 @@ through transfers, confirmed shot lot IDs and actual native/canonical counts.
 
 No new actor, writer, persistence format, stock authority or scheduler. MAIN
 adoption must use ordinary genesis without any pilot input and a fresh world/DB.
+
+R71 exposed a connected omission during the shooting check: a one-point wound
+started clinical suspension of the guard, but security only acknowledged its own
+retirement requests. The external handoff remained pending after native healing.
+The repair follows the existing authority protocol, not a clinical exception:
+security closes its old stock borrow (retaining any admitted transfer until its
+outcome), acknowledges ACTIVITY, acknowledges RESUMING_ACTIVITY for its exact
+continuation, requests resumption after the patient releases authority, and
+persists the successor GuardDuty execution. A closed old stock service becomes
+one new borrow for that grant. The exact weapon loan and carried resources stay
+owned. Physical effect quiescence remains the shared body owner's responsibility.
+An addressed authority projection read restores the same continuation after owner
+recovery; transient per-duty waits use Pekko timers and bounded appointment maps.
+
+Relevant boundaries: GuardRecruitmentEvent/State/Codec, security's existing
+authority publication handler and stock continuation, and the existing resident
+authority read surface. No body, clinical, combat or equipment permission is
+weakened. Protocol coverage rejects resumption before stock release completion
+and a delayed previous-generation resumption. Native follow-up must establish
+actual guarded-body return and manufactured-lot shooting, not just model states.
+
+R71 component evidence (source e4767ddbe): native COLD manufactured 28 arrows
+as lot:production-resident-1-27-7 via cloth_arrows, with exact intermediate lots
+for cotton/thread/cloth, timber/planks/sticks and smelted iron/arrowheads. Complete
+capture 67b462e6-5042-464f-ad59-16a0c78f714b has no internal sequence holes,
+producer errors or JFR loss. Actual economical archer resident:1-10 took 32
+initial arrows and fired three; both counts became 29 and weapon wear became 3.
+These shots do not establish depletion/reload. Command-summoned enemies were
+rejected by sterile-world entity admission, so the final method uses the existing
+full-pack native client. R71 was normally stopped with saved dimensions/JVM0,
+eight loaded roots unchanged and a retained paired capture; quiescence still
+reported one pending operation. Do not describe that run as a clean whole-chain
+acceptance. Receipts: build/ammunition-r71-20261117/{cold-production-lineage,
+region-final,exit-root-check}.json and native-client-4.log/native-observe.log.

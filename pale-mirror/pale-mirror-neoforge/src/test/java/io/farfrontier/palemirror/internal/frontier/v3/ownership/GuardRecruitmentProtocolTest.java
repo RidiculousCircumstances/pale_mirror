@@ -46,6 +46,61 @@ class GuardRecruitmentProtocolTest {
         assertFalse(GUARD_RULES.admits(disabled, POLICY.tools(), offer(1, 0, 0)));
         assertThrows(IllegalArgumentException.class, () -> disabled.opened(offer(1, 0, 0)));
     }
+    @Test void medicalHandoffClosesOldStockBeforeResumingTheSameArmedDuty() {
+        var stockOwner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME);
+        var clinic = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.CLINICAL, HOME);
+        var base = offer(1, 0, 0);
+        var crossbow = new ExactItemStack(ITEM, HOME, "minecraft:crossbow", 1, SWORD.custody(), new ItemCondition(465, 0));
+        var proposal = new GuardRecruitmentOffer(SECURITY, base.operation(), base.duty(), RESIDENT, 0, EQUIPMENT,
+                crossbow, 0, SOURCE, CombatMethod.CROSSBOW, 3, Optional.of(stockOwner));
+        var home = security().opened(proposal); var pending = home.pending().orElseThrow();
+        var authority = ResidentAuthorityState.vacant(RESIDENT, Map.of(SECURITY, Set.of(ActorActivityKind.GUARD), clinic, Set.of(ActorActivityKind.CLINICAL_CARE)));
+        authority = authority.opened(pending.acquire()).completed();
+        home = home.reserved(proposal.operation()).appointed(proposal.operation(), pending.acquire().successor());
+        var old = home.appointments().get(base.duty()); var access = old.stock().orElseThrow().access();
+        home = home.stockAccessObserved(base.duty(), access, true);
+        var care = new ResidentAuthorityChange.Acquire(RESIDENT, new OwnerOperationId(clinic, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                authority.generation(), authority.current().map(ResidentAuthorityState.Grant::execution),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.CLINICAL_CARE, new SubjectId("test:care"),
+                        ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.CLINICAL_CARE).interruption()),
+                ResidentAuthorityChange.Admission.SUSPEND, Optional.empty());
+        assertTrue(ACTIVITY_RULES.admits(authority, care));
+        authority = authority.opened(care);
+        var release = new ResidentAuthorityChange.Release(RESIDENT, new OwnerOperationId(clinic, OwnerOperationId.Kind.ACTIVITY_RELEASE, 2), 2, care.successor());
+        var resume = new ResidentAuthorityChange.Acquire(RESIDENT, new OwnerOperationId(SECURITY, OwnerOperationId.Kind.ACTIVITY_RESUME,
+                authority.acceptedSequences().get(SECURITY) + 1), 2, Optional.empty(), pending.acquire().activity(),
+                ResidentAuthorityChange.Admission.RESUME, Optional.of(old.duty().execution()));
+        var successor = new ResidentAuthorityState.Grant(resume, resume.successor());
+        var tooEarly = home;
+        assertThrows(IllegalArgumentException.class, () -> tooEarly.resumed(base.duty(), successor), "an active stock grant cannot survive into another generation");
+        home = GuardRecruitmentCodec.event(GuardRecruitmentCodec.event(new GuardRecruitmentEvent.SuspendedStock(base.duty(), care))).apply(home);
+        assertEquals(GuardStockService.Phase.RELEASING, home.appointments().get(base.duty()).stock().orElseThrow().phase());
+        var releasing = home;
+        assertThrows(IllegalArgumentException.class, () -> releasing.resumed(base.duty(), successor), "a requested release is not its completion");
+        home = home.stockReleaseObserved(base.duty(), home.appointments().get(base.duty()).stock().orElseThrow().release().orElseThrow());
+        authority = authority.checkpointed(new ResidentAuthorityChange.Checkpoint(care, ResidentAuthorityChange.Party.ACTIVITY, SECURITY))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(care, ResidentAuthorityChange.Party.PHYSICAL,
+                        new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, PERSON))).completed();
+        authority = authority.opened(release).checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, clinic))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL,
+                        new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, PERSON))).completed();
+        assertTrue(ACTIVITY_RULES.admits(authority, resume));
+        authority = authority.opened(resume);
+        var acknowledgement = new ResidentAuthorityChange.Checkpoint(resume, ResidentAuthorityChange.Party.RESUMING_ACTIVITY, SECURITY);
+        assertTrue(ACTIVITY_RULES.admits(authority, acknowledgement));
+        authority = authority.checkpointed(acknowledgement).completed();
+        var resumed = new GuardRecruitmentEvent.Resumed(base.duty(), authority.current().orElseThrow());
+        home = GuardRecruitmentCodec.event(GuardRecruitmentCodec.event(resumed)).apply(home);
+        var next = home.appointments().get(base.duty());
+        assertEquals(old.reservation(), next.reservation(), "the retained task keeps its exact weapon loan");
+        assertEquals(resume.successor(), next.duty().execution());
+        assertEquals(GuardStockService.Phase.ACQUIRING, next.stock().orElseThrow().phase());
+        assertEquals(authority.current().orElseThrow(), next.stock().orElseThrow().access().activity());
+        assertNotEquals(access, next.stock().orElseThrow().access());
+        assertTrue(ExactEquipmentState.borrowerMatches(pending.reserve(), next.duty().execution()));
+        var current = home;
+        assertThrows(IllegalArgumentException.class, () -> resumed.apply(current), "a delayed old resumption cannot rebase the newer duty again");
+    }
     @Test void competingWorkAndGuardCannotBothReserveTheSameSword() {
         var draft = security().opened(offer(1, 0, 0)).pending().orElseThrow();
         var work = new ResidentAuthorityChange.Acquire(RESIDENT, new OwnerOperationId(WORK, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 2),

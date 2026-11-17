@@ -375,6 +375,42 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         var before=stockAppointment(duty);
         return stockUpdated(before,before.duty(),before.stock().orElseThrow().released(expected),lastOperationSequence);
     }
+    /** Suspend a retained task; its weapon loan and carried quantities remain owned. */
+    public GuardRecruitmentState suspendStock(SubjectId duty, ResidentAuthorityChange.Acquire suspension) {
+        var before = stockAppointment(duty);
+        if (suspension.admission() != ResidentAuthorityChange.Admission.SUSPEND
+                || !suspension.target().equals(new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, before.duty().execution().actorId()))
+                || !suspension.predecessor().equals(Optional.of(before.duty().execution()))
+                || suspension.expectedGeneration() != before.duty().execution().generation())
+            throw new IllegalArgumentException("guard stock suspension lost its exact predecessor");
+        var stock = before.stock().orElseThrow();
+        var release = new ResourceStockChange.Release(stock.access().target(), new OwnerOperationId(owner,
+                OwnerOperationId.Kind.RESOURCE_RELEASE, Math.incrementExact(lastOperationSequence)), stock.access());
+        return stockUpdated(before, before.duty(), stock.releasing(release), release.operation().sequence());
+    }
+    public GuardRecruitmentState resumed(SubjectId duty, ResidentAuthorityState.Grant grant) {
+        var before = appointments.get(duty);
+        if (before == null || !grant.controller().equals(owner) || grant.request().admission() != ResidentAuthorityChange.Admission.RESUME
+                || !grant.request().target().equals(new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, before.duty().execution().actorId()))
+                || !grant.request().continuation().equals(Optional.of(before.duty().execution()))
+                || before.equipmentTransfer().isPresent() || before.retirement().isPresent() || before.storedDeath().isPresent()
+                || before.storedRecall().isPresent() || before.returnDisposal().isPresent() || before.stock().filter(value -> !value.closed()).isPresent())
+            throw new IllegalArgumentException("guard resumption precedes its exact handoff closure");
+        var previous = before.duty();
+        var nextDuty = (previous.phase() == GuardDuty.Phase.RESUPPLYING ? previous.resupplied() : previous).resumed(grant.execution());
+        long operation = lastOperationSequence;
+        Optional<GuardStockService> stock = Optional.empty();
+        if (before.stock().isPresent()) {
+            var old = before.stock().orElseThrow().access();
+            var access = new ResourceStockChange.Borrow(old.target(), new OwnerOperationId(owner, OwnerOperationId.Kind.RESOURCE_BORROW,
+                    Math.incrementExact(operation)), old.client(), grant);
+            stock = Optional.of(GuardStockService.acquiring(access)); operation = access.operation().sequence();
+        }
+        var next = new java.util.LinkedHashMap<>(appointments);
+        next.put(duty, new Appointment(nextDuty, before.equipmentOwner(), before.reservation(), before.equipmentSource(),
+                Optional.empty(), before.lastEquipment(), Optional.empty(), Optional.empty(), Optional.empty(), stock));
+        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, operation, next, pending, lastSettled, security, lastNative);
+    }
     public GuardRecruitmentState supplySelected(SubjectId duty,long dutyRevision,io.farfrontier.palemirror.frontier.v3.model.combat.RangedSupply supply,ShipmentEndpoint endpoint) {
         var before=stockAppointment(duty);var current=before.duty();
         if(current.revision()!=dutyRevision || current.phase()!=GuardDuty.Phase.ON_DUTY || before.equipmentTransfer().isPresent()

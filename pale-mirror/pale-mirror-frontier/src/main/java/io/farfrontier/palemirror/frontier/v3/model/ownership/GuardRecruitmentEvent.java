@@ -6,6 +6,14 @@ import java.util.Objects;
 /** Addressed peer outcomes advance the retained business operation, not an incidental callback generation. */
 public sealed interface GuardRecruitmentEvent {
     GuardRecruitmentState apply(GuardRecruitmentState state);
+    record SuspendedStock(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, ResidentAuthorityChange.Acquire suspension) implements Stock {
+        public SuspendedStock { Objects.requireNonNull(duty); Objects.requireNonNull(suspension); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.suspendStock(duty, suspension); }
+    }
+    record Resumed(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, ResidentAuthorityState.Grant grant) implements GuardRecruitmentEvent {
+        public Resumed { Objects.requireNonNull(duty); Objects.requireNonNull(grant); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.resumed(duty, grant); }
+    }
     sealed interface Stock extends GuardRecruitmentEvent { io.farfrontier.palemirror.frontier.v3.api.SubjectId duty(); }
     record StockAccessObserved(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty,ResourceStockChange.Borrow expected,boolean accepted) implements Stock {
         public StockAccessObserved {Objects.requireNonNull(duty);Objects.requireNonNull(expected);}

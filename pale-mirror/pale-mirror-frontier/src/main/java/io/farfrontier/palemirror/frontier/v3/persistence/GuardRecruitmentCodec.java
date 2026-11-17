@@ -87,12 +87,22 @@ public final class GuardRecruitmentCodec {
             } else if(event instanceof GuardRecruitmentEvent.ReturnDisposalFinished finished) {
                 out.writeByte(34);CombatWire.id(out,finished.duty());ExactEquipmentCodec.change(out,finished.request());out.writeBoolean(finished.closed().isPresent());
                 if(finished.closed().isPresent())ExactEquipmentCodec.change(out,finished.closed().orElseThrow());
+            } else if (event instanceof GuardRecruitmentEvent.SuspendedStock suspended) {
+                out.writeByte(35); CombatWire.id(out, suspended.duty()); ResidentAuthorityCodec.change(out, suspended.suspension());
+            } else if (event instanceof GuardRecruitmentEvent.Resumed resumed) {
+                out.writeByte(36); CombatWire.id(out, resumed.duty()); ResidentAuthorityCodec.grant(out, resumed.grant());
             } else throw new IllegalArgumentException("unsupported guard recruitment event");
         });
     }
     public static GuardRecruitmentEvent event(byte[] bytes) {
         return read(bytes, in -> {
             format(in); int tag = in.readUnsignedByte();
+            if (tag == 35) {
+                var duty = CombatWire.id(in);
+                if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire acquire)) throw new IOException("untyped guard suspension");
+                return new GuardRecruitmentEvent.SuspendedStock(duty, acquire);
+            }
+            if (tag == 36) return new GuardRecruitmentEvent.Resumed(CombatWire.id(in), ResidentAuthorityCodec.grant(in));
             if(tag==33)return new GuardRecruitmentEvent.ReturnDisposalOpened(CombatWire.id(in),in.readLong(),actorDrop(in));
             if(tag==34) {
                 var duty=CombatWire.id(in);var request=actorDrop(in);Optional<EquipmentActorDrop.Closed> closed=Optional.empty();

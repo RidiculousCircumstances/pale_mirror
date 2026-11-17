@@ -27,7 +27,11 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sightings, SelectMission, RetireDead,
             RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable, EconomyChanged, AuthorityPublished, RecallReadUnavailable, PlanServiceExit, ServiceExitObserved, ServiceExitColdObserved,
             SelectPatrol, SelectInvestigation, SelectResponses, SelectColdResponse,StockChanged,StockReply,StockUnavailable,ResumeStockRead,
-            SelectSupply,PrepareSupply,CancelSupply,BeginStockRelease,ReviewRecall,PrepareReturnDisposal,ReturnDisposalReply,ReturnDisposalUnavailable { }
+            SelectSupply,PrepareSupply,CancelSupply,BeginStockRelease,ReviewRecall,PrepareReturnDisposal,ReturnDisposalReply,ReturnDisposalUnavailable,
+            ContinueGuardAuthority,GuardAuthorityRead,GuardAuthorityReply { }
+    private record ContinueGuardAuthority(UUID lifetime, SubjectId duty) implements Command { }
+    private record GuardAuthorityRead(UUID lifetime, SubjectId duty, PersistentResidentAuthority.Projection projection, Throwable failure) implements Command { }
+    private record GuardAuthorityReply(UUID lifetime, SubjectId duty, Object request, Throwable failure) implements Command { }
     public record SelectSupply(GuardRecruitmentEvent.SupplySelected selected,io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts body,ActorRef<Receipt> reply) implements Command {
         public SelectSupply {Objects.requireNonNull(selected);Objects.requireNonNull(body);Objects.requireNonNull(reply);}
     }
@@ -171,6 +175,9 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     private final java.util.Map<SubjectId,ResourceStockChange> stockRequests=new java.util.HashMap<>();
     private final java.util.Map<CanonicalOwnerId,ActorRef<PersistentExactEquipment.Command>> equipmentAddresses;
     private final java.util.Map<CanonicalOwnerId, PersistentExactEquipment.Projection> equipmentReads = new java.util.HashMap<>();
+    private final java.util.Map<SubjectId, PersistentResidentAuthority.Projection> guardAuthorities = new java.util.HashMap<>();
+    private final java.util.Map<SubjectId, Object> guardAuthoritySending = new java.util.HashMap<>();
+    private final java.util.Set<SubjectId> guardAuthorityScheduled = new java.util.HashSet<>();
 
     public static Behavior<Command> create(UUID incarnation, GuardRecruitmentState initial, ToolCatalog tools, GuardRecruitmentRules rules,
             Peers peers, PeerSettings settings, ActorRef<Projection> publications) {
@@ -312,6 +319,26 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                 .onCommand(ResidentChanged.class, this::residentChanged)
                 .onCommand(EconomyChanged.class, this::economyChanged)
                 .onCommand(AuthorityPublished.class, this::authorityPublished)
+                .onCommand(ContinueGuardAuthority.class, (state, command) -> {
+                    if (!lifetime.equals(command.lifetime())) return Effect().none();
+                    guardAuthorityScheduled.remove(command.duty());
+                    if (!state.appointments().containsKey(command.duty())) return Effect().none();
+                    var authority = guardAuthorities.get(command.duty());
+                    if (authority == null) { readGuardAuthority(state, command.duty()); return Effect().none(); }
+                    return residentChanged(state, new ResidentChanged(command.duty(), authority));
+                })
+                .onCommand(GuardAuthorityRead.class, (state, command) -> {
+                    if (!lifetime.equals(command.lifetime())) return Effect().none();
+                    guardAuthoritySending.remove(command.duty(), PersistentResidentAuthority.ReadProjection.class);
+                    if (command.failure() != null) { retryGuardAuthority(command.duty()); return Effect().none(); }
+                    return residentChanged(state, new ResidentChanged(command.duty(), command.projection()));
+                })
+                .onCommand(GuardAuthorityReply.class, (state, command) -> {
+                    if (!lifetime.equals(command.lifetime()) || !guardAuthoritySending.remove(command.duty(), command.request())) return Effect().none();
+                    if (command.failure() != null) retryGuardAuthority(command.duty());
+                    else readGuardAuthority(state, command.duty());
+                    return Effect().none();
+                })
                 .onCommand(PlanServiceExit.class, (state, command) -> {
                     GuardRecruitmentState next;
                     try { next = command.event().apply(state); }
@@ -370,6 +397,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                     for (int index = command.offset(); index < end; index++) {
                         var duty = command.duties().get(index); var appointment = state.appointments().get(duty);
                         if (appointment != null) {
+                            readGuardAuthority(state, duty);
                             resumeStock(state,duty);
                             readEquipment(appointment.equipmentOwner());
                             appointment.storedRecall().ifPresent(waiting -> requestRetirement(duty, GuardRecruitmentState.ReleaseOrigin.UNISSUED_STOCK, waiting.release()));
@@ -764,11 +792,72 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> residentChanged(GuardRecruitmentState state, ResidentChanged command) {
         var appointment = state.appointments().get(command.duty()); if (appointment == null) return Effect().none();
+        var authority = command.projection().state(); var duty = appointment.duty();
+        if (!authority.owner().equals(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, duty.execution().actorId())))
+            throw new IllegalArgumentException("guard handoff received another resident authority");
+        var previous = guardAuthorities.get(command.duty());
+        if (previous != null && previous.sequence() > command.projection().sequence()) return Effect().none();
+        if (previous != null && previous.sequence() == command.projection().sequence() && !previous.equals(command.projection()))
+            throw new IllegalStateException("conflicting guard authority publications");
+        guardAuthorities.put(command.duty(), command.projection());
         if (appointment.retirement().isPresent()) return retirementAuthority(state, command.duty(), GuardRecruitmentState.ReleaseOrigin.RETURNED_ITEM,
                 appointment.retirement().orElseThrow(), command.projection().state(), true);
         if (appointment.storedRecall().isPresent()) return retirementAuthority(state, command.duty(), GuardRecruitmentState.ReleaseOrigin.UNISSUED_STOCK,
                 appointment.storedRecall().orElseThrow().release(), command.projection().state(), true);
+        if (!authority.alive() || appointment.storedDeath().isPresent() || appointment.returnDisposal().isPresent()) return Effect().none();
+        var resumed = authority.current().filter(grant -> grant.controller().equals(state.owner())
+                && grant.request().admission() == ResidentAuthorityChange.Admission.RESUME
+                && grant.request().continuation().equals(Optional.of(duty.execution())));
+        if (resumed.isPresent()) return Effect().persist(new GuardRecruitmentEvent.Resumed(duty.id(), resumed.orElseThrow()))
+                .thenRun(next -> { publish(next); resumeStock(next, duty.id()); });
+        var waiting = authority.pending().orElse(null);
+        if (waiting != null) {
+            boolean predecessor = authority.current().filter(grant -> grant.controller().equals(state.owner()) && grant.execution().equals(duty.execution())).isPresent();
+            boolean resuming = waiting.change() instanceof ResidentAuthorityChange.Acquire acquire
+                    && acquire.admission() == ResidentAuthorityChange.Admission.RESUME
+                    && acquire.continuation().equals(Optional.of(duty.execution()));
+            if (!predecessor && !resuming) return Effect().none();
+            if (appointment.stock().filter(stock -> stock.phase() == GuardStockService.Phase.ACTIVE).isPresent()
+                    && waiting.change() instanceof ResidentAuthorityChange.Acquire acquire && acquire.admission() == ResidentAuthorityChange.Admission.SUSPEND)
+                return Effect().persist(new GuardRecruitmentEvent.SuspendedStock(duty.id(), acquire)).thenRun(next -> {
+                    publish(next); resumeStock(next, duty.id()); retryGuardAuthority(duty.id());
+                });
+            if (appointment.equipmentTransfer().isPresent() || appointment.stock().filter(stock -> !stock.closed()).isPresent()) {
+                retryGuardAuthority(duty.id()); return Effect().none();
+            }
+            if (predecessor && !waiting.activityReady()) sendGuardAuthority(state, duty.id(), new ResidentAuthorityChange.Checkpoint(
+                    waiting.change(), ResidentAuthorityChange.Party.ACTIVITY, state.owner()));
+            else if (resuming && !waiting.resumeReady()) sendGuardAuthority(state, duty.id(), new ResidentAuthorityChange.Checkpoint(
+                    waiting.change(), ResidentAuthorityChange.Party.RESUMING_ACTIVITY, state.owner()));
+        } else if (authority.current().isEmpty() && !authority.continuations().isEmpty()) {
+            var retained = authority.continuations().getFirst();
+            if (retained.controller().equals(state.owner()) && retained.execution().equals(duty.execution()))
+                sendGuardAuthority(state, duty.id(), new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(state.owner(),
+                        OwnerOperationId.Kind.ACTIVITY_RESUME, Math.incrementExact(authority.acceptedSequences().get(state.owner()))), authority.generation(),
+                        Optional.empty(), retained.request().activity(), ResidentAuthorityChange.Admission.RESUME, Optional.of(retained.execution())));
+        }
         return Effect().none();
+    }
+    private void retryGuardAuthority(SubjectId duty) {
+        if (guardAuthorityScheduled.add(duty)) context.scheduleOnce(Duration.ofMillis(200), context.getSelf(), new ContinueGuardAuthority(lifetime, duty));
+    }
+    private void readGuardAuthority(GuardRecruitmentState state, SubjectId duty) {
+        var appointment = state.appointments().get(duty);
+        if (appointment == null || guardAuthoritySending.containsKey(duty)) return;
+        var target = new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, appointment.duty().execution().actorId());
+        guardAuthoritySending.put(duty, PersistentResidentAuthority.ReadProjection.class);
+        context.pipeToSelf(AskPattern.<PersistentResidentAuthority.Command, PersistentResidentAuthority.Projection>ask(peers.residents().get(target),
+                PersistentResidentAuthority.ReadProjection::new, settings.requestTimeout(), context.getSystem().scheduler()),
+                (projection, failure) -> new GuardAuthorityRead(lifetime, duty, projection, failure));
+    }
+    private void sendGuardAuthority(GuardRecruitmentState state, SubjectId duty, Object request) {
+        if (guardAuthoritySending.containsKey(duty)) { retryGuardAuthority(duty); return; }
+        var target = request instanceof ResidentAuthorityChange.Checkpoint checkpoint ? checkpoint.change().target() : ((ResidentAuthorityChange) request).target();
+        guardAuthoritySending.put(duty, request);
+        context.pipeToSelf(AskPattern.<PersistentResidentAuthority.Command, PersistentResidentAuthority.Receipt>ask(peers.residents().get(target),
+                reply -> request instanceof ResidentAuthorityChange.Checkpoint checkpoint ? new PersistentResidentAuthority.Checkpoint(checkpoint, reply)
+                        : new PersistentResidentAuthority.Change((ResidentAuthorityChange) request, reply), settings.requestTimeout(), context.getSystem().scheduler()),
+                (receipt, failure) -> new GuardAuthorityReply(lifetime, duty, request, failure));
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> retirementAuthority(GuardRecruitmentState state, SubjectId duty,
             GuardRecruitmentState.ReleaseOrigin origin, GuardRecruitmentState.Retirement waiting, ResidentAuthorityState authority, boolean fromPublication) {
@@ -878,6 +967,8 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         });
     }
     private void publish(GuardRecruitmentState state) {
+        guardAuthorities.keySet().retainAll(state.appointments().keySet());
+        guardAuthoritySending.keySet().retainAll(state.appointments().keySet());
         if (lastSequenceNumber(context) != state.revision()) throw new IllegalStateException("security journal diverged from its canonical revision");
         publications.tell(new Projection(state.revision(), state));
     }
