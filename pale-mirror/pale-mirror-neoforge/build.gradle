@@ -528,6 +528,7 @@ tasks.named('jar', Jar).configure {
 def distributableJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
 
 tasks.register('verifyPackagedJar') {
+    dependsOn project(':pale-mirror-runtime-libraries').tasks.named('verifyIsolatedRuntime')
     group = 'verification'
     description = 'Fails if the distributable mod jar omits the domain module or PM effect/combat/source-item safety boundaries.'
     dependsOn tasks.named('jar')

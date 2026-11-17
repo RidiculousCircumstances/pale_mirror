@@ -56,6 +56,8 @@ tasks.named('shadowJar') {
     relocate 'org.antlr', 'io.farfrontier.palemirror.internal.thirdparty.antlr'
     relocate 'com.google.common', 'io.farfrontier.palemirror.internal.thirdparty.guava'
     relocate 'com.google.thirdparty', 'io.farfrontier.palemirror.internal.thirdparty.guava_support'
+    // Minecraft's client supplies Codec independently of the dedicated server.
+    relocate 'org.apache.commons.codec', 'io.farfrontier.palemirror.internal.thirdparty.commons_codec'
     mergeServiceFiles()
     append 'reference.conf'
     filesMatching(['META-INF/services/**', 'reference.conf']) {
@@ -81,6 +83,8 @@ tasks.register('verifyIsolatedRuntime') {
     dependsOn tasks.named('shadowJar')
     def artifact = tasks.named('shadowJar').flatMap { it.archiveFile }
     inputs.file(artifact)
+    def moduleLibraries = configurations.runtimeBundle.incoming.artifacts.artifactFiles
+    inputs.files(moduleLibraries)
     doLast {
         new java.util.jar.JarFile(artifact.get().asFile).withCloseable { jar ->
             [
@@ -90,6 +94,7 @@ tasks.register('verifyIsolatedRuntime') {
                     'org/apache/pekko/persistence/r2dbc/snapshot/R2dbcSnapshotStore.class',
                     'io/farfrontier/palemirror/internal/thirdparty/netty/channel/Channel.class',
                     'io/farfrontier/palemirror/internal/thirdparty/r2dbc/spi/ConnectionFactory.class',
+                    'io/farfrontier/palemirror/internal/thirdparty/commons_codec/digest/DigestUtils.class',
                     'META-INF/services/io.farfrontier.palemirror.internal.thirdparty.r2dbc.spi.ConnectionFactoryProvider',
                     'reference.conf'
             ].each { name ->
@@ -97,7 +102,7 @@ tasks.register('verifyIsolatedRuntime') {
             }
             def forbidden = ['io/netty/', 'org/antlr/', 'com/google/common/', 'reactor/',
                              'io/r2dbc/', 'org/postgresql/', 'org/reactivestreams/',
-                             'org/scala-lang/', 'scala/', 'org/slf4j/', 'org/eclipse/jdt/']
+                             'org/scala-lang/', 'scala/', 'org/slf4j/', 'org/eclipse/jdt/', 'org/apache/commons/codec/']
             jar.entries().each { entry ->
                 if (entry.name.endsWith('.class') && forbidden.any { entry.name.startsWith(it) }) {
                     throw new GradleException("Owner runtime leaks a shared/conflicting package: ${entry.name}")
@@ -111,6 +116,15 @@ tasks.register('verifyIsolatedRuntime') {
                 throw new GradleException('Owner runtime lost R2DBC reference configuration')
             }
         }
+        // Exercise JPMS itself alongside an independent Codec and shared Pekko
+        // consumer. The old bundle fails here just like the real game client;
+        // no graphical launch or additional dependency is needed for this seam.
+        def codec = moduleLibraries.files.find { it.name.startsWith('commons-codec-') }
+        def coordination = moduleLibraries.files.find { it.name.startsWith('pekko-coordination_2.13-') }
+        if (codec == null || coordination == null) throw new GradleException('Owner module collision probe is missing its real library inputs')
+        def finder = java.lang.module.ModuleFinder.of(artifact.get().asFile.toPath(), codec.toPath(), coordination.toPath())
+        def roots = finder.findAll().collect { it.descriptor().name() }.toSet()
+        java.lang.ModuleLayer.boot().configuration().resolveAndBind(finder, java.lang.module.ModuleFinder.of(), roots)
     }
 }
 
