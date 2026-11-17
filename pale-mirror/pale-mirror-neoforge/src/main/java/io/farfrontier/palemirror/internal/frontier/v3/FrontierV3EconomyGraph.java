@@ -147,17 +147,32 @@ final class FrontierV3EconomyGraph {
     }
     private void logistics() {
         var view = snapshot.deliveries(); var facts = row("workCargoSlots", snapshot.rules().goodsTrade().supplyPlanning().workCargoSlots());
-        facts.put("requests", view.needs());
+        facts.put("requests", view.needs().stream().map(need -> row("id", need.id().value(), "requester", need.requester().subject().value(),
+                "route", need.route().toString(), "payload", need.payload().toString())).toList());
         view.state().ifPresent(state -> {
             facts.put("revision", state.revision()); facts.put("stockPending", state.stock().isPresent());
             facts.put("jobs", state.jobs().values().stream().sorted(Comparator.comparing(LogisticsJob::actor)).map(job -> row("actor", job.actor().value(),
                     "execution", job.admission().successor().toString(), "requester", job.requester().subject().value(), "request", job.request().value(),
-                    "phase", job.phase().name(), "cargo", job.cargo(), "target", job.target())).toList());
+                    "phase", job.phase().name(), "cargo", cargo(job.cargo()), "target", job.target().toString())).toList());
         });
-        facts.put("stationOrders", snapshot.stations().stream().flatMap(station -> station.supply().stream()).toList());
+        facts.put("stationOrders", snapshot.stations().stream().flatMap(station -> station.supply().stream()).map(order -> row("station", order.producer().subject().value(),
+                "sequence", order.sequence(), "recipe", order.recipe().value(), "batches", order.batches(), "materials", order.materials(),
+                "maintenance", order.maintenance().map(item -> item.id().value()).orElse(""), "output", order.output().value())).toList());
         node("need:internal-delivery", "CONSUMER", "internal material and equipment delivery", service(CanonicalOwnerId.Kind.LOGISTICS) ? "CONNECTED" : "NOT_CONNECTED",
                 view.state().isEmpty() ? "UNKNOWN" : !view.state().orElseThrow().jobs().isEmpty() ? "RETAINED_WORK" : view.needs().isEmpty() ? "IDLE" : "DEMAND",
                 view.state().isEmpty() ? List.of("LOGISTICS_PUBLICATION_UNKNOWN") : List.of(), facts);
+    }
+    private static Map<String, Object> cargo(LogisticsJob.Cargo cargo) {
+        return switch (cargo) {
+            case LogisticsJob.Materials material -> {
+                var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion();
+                yield row("kind", "MATERIAL", "item", portion.itemKind(), "quantity", portion.quantity(), "lots", portion.lotQuantities().entrySet().stream()
+                        .map(value -> row("id", value.getKey().value(), "quantity", value.getValue())).toList(), "source", material.trip().take().containerEndpoint().containerId().value(),
+                        "receiver", material.trip().place().containerEndpoint().containerId().value());
+            }
+            case LogisticsJob.Equipment exact -> row("kind", "EQUIPMENT", "item", exact.item().subject().value(), "source", exact.pickup().containerId().value(),
+                    "receiver", exact.receiving().containerId().value(), "reserved", exact.reservation().isPresent(), "pending", exact.pending().map(value -> value.operation().kind().name()).orElse(""));
+        };
     }
     private void ammunition() {
         var facts = row("reservePerGuard", snapshot.rules().ranged().reservePerGuard(), "loadSize", snapshot.rules().ranged().loadSize());

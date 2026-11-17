@@ -95,3 +95,33 @@ results or journeys are forced. This fixture is absent from ordinary deployment.
 Remaining: final focused counterexample / package checks, native HOT/COLD trace,
 normal frozen-root exit, scoped mechanical commit and ordinary fresh MAIN world
 and database deployment. No changed gameplay bytes deployed yet.
+
+## R80 observation and corrections
+
+Source58443c469, fresh natural seed140 world/DB, namespace
+e4fcb03d-def2-42d6-9cc6-5c834d0249bd. Actual bootstrap completed; HOT region ran
+477.417s with6889traceevents/errors0. Read-only PG receipts show the forge's
+make_crossbow_spruce supply order and five economical courier permissions; no
+courier job had yet been retained. This is not accepted delivery evidence.
+
+The nonempty graph writer failed on newly supplied raw records containing
+Optional. Facts now use explicit primitive rows. The actual writer regression
+uses nonempty station supply and both material/exact cargo; PASS with
+compile/pilot/JAR/isolated-runtime/package/style (8s,
+build/logistics-native-corrections-20261117.log).
+
+Source inspection also found excessive delivery preparation granularity: one
+contact per portion while visiting one actor from the full37-person roster.
+Preparation now batches with existing PreparationSliceBudget128, preserving the
+candidate on a real route wait. Processing visits active/permitted couriers and
+addresses the current short stock borrower directly. An unrelated courier's
+phase publication no longer invalidates the whole preparation. Warehouse reads
+use actual custody accounts through existing accountsAt, not assumed account
+names. New logistics-selection traces expose the existing cursor without
+advancing it. The next native run must establish actual progress and locate any
+remaining gate; R80 did not capture those internal cursor values.
+
+R80 normal exit14:15:15UTC: regionSTOPPED/zero tickets/bodies, traceSAVED, all
+worlds saved, pending0/JVM0 and pairedcheckpointstop-1794924915-2e5bf33bPASS.
+All eight frozen roots rehashed unchanged before corrective edits. MAIN remains
+on the previous weapons artifact. R81 must use a fresh world and DB.

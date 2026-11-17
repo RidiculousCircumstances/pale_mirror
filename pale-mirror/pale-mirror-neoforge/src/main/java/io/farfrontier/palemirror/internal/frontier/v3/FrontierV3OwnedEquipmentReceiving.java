@@ -18,7 +18,7 @@ final class FrontierV3OwnedEquipmentReceiving {
         final Input input; final PedestrianPreparationWaitIndex.Key key;
         volatile FrontierWorldState geometry, latest;
         KnownPedestrianRouteKnowledge knowledge;
-        List<SurfaceAnchor> contacts; int store, contact; boolean waiting;
+        List<SurfaceAnchor> contacts; int store, contact; boolean waiting, routeDeferred;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<ShipmentEndpoint>>> future;
         Planning(Input input) {
             this.input = input; geometry = input.geometry(); latest = geometry;
@@ -26,6 +26,13 @@ final class FrontierV3OwnedEquipmentReceiving {
                     new io.farfrontier.palemirror.frontier.v3.api.CommandId("executor:exact-receiving/" + input.grant().execution().activityOwnerId().value().replace(':', '/') + "/" + input.item().owner().subject().value().replace(':', '/')));
         }
         Optional<ShipmentEndpoint> advance() {
+            routeDeferred = false; var budget = PreparationSliceBudget.bounded(128);
+            while (budget.tryAcquire()) {
+                var result = advanceOne(); if (result.isPresent() || routeDeferred || store >= input.stores().size()) return result;
+            }
+            return Optional.empty();
+        }
+        Optional<ShipmentEndpoint> advanceOne() {
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
             if (knowledge == null) {
                 var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, input.grant().controller().subject(), input.actor().location().supportingSurface()));
@@ -41,7 +48,7 @@ final class FrontierV3OwnedEquipmentReceiving {
             var point = contacts.get(contact);
             if (!knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point)) { contact++; return Optional.empty(); }
             try { knowledge.plannedBetween(input.actor().location().supportingSurface(), point); }
-            catch (KnownPedestrianNavigation.RouteUnavailable pending) { if (!pending.awaitable()) contact++; return Optional.empty(); }
+            catch (KnownPedestrianNavigation.RouteUnavailable pending) { if (!pending.awaitable()) contact++; else routeDeferred = true; return Optional.empty(); }
             return Optional.of(selected.container().storage().orElseThrow().endpoint().withStation(point));
         }
     }
