@@ -8,24 +8,37 @@ import java.util.*;
  * the processing clock; the stock owner alone owns every carried portion. */
 public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, ProductionStationSpec station, ProductionOperation operation,
         List<Trip> materials, Output output, SettlementActivityState.Stage stage, int trip, Phase phase, SurfaceAnchor returnTo,
-        Optional<ResidentAuthorityChange.Release> release, long changedAt, long transitionSequence, Optional<Trip> refuelling) {
+        Optional<ResidentAuthorityChange.Release> release, long changedAt, long transitionSequence, Optional<Trip> refuelling, Optional<Maintenance> maintenance) {
     public sealed interface Output permits Delivery, EquipmentDelivery { }
     public record Delivery(Trip trip) implements Output { public Delivery { Objects.requireNonNull(trip); } }
-    public record EquipmentDelivery(CanonicalOwnerId target, ShipmentEndpoint.ProductionPort source, ShipmentEndpoint.Storage destination,
+    public record EquipmentDelivery(CanonicalOwnerId target, ShipmentEndpoint source, ShipmentEndpoint destination,
             Optional<ExactEquipmentChange.Reserve> reservation, Optional<ExactEquipmentChange> request) implements Output {
         public EquipmentDelivery {
             Objects.requireNonNull(source); Objects.requireNonNull(destination); Objects.requireNonNull(reservation); Objects.requireNonNull(request);
-            if (target.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY || source.port() != ActorContainerItemOrder.StationPort.OUTPUT
+            if (target.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY
                     || !source.settlementId().equals(destination.settlementId())
                     || reservation.filter(value -> !value.target().equals(target) || !value.source().equals(source)).isPresent()
                     || request.filter(value -> !value.target().equals(target) || reservation.isEmpty()
                         || !(value instanceof ExactEquipmentChange.Reserve || value instanceof ExactEquipmentChange.Transfer
-                            || value instanceof ColdEquipmentUse.Prepared || value instanceof ExactEquipmentChange.Release)).isPresent())
+                            || value instanceof ColdEquipmentUse.Prepared || value instanceof ExactEquipmentChange.Release
+                            || value instanceof EquipmentMaintenance.Prepared || value instanceof EquipmentMaintenance.Applied || value instanceof EquipmentMaintenance.Cancelled)).isPresent())
                 throw new IllegalArgumentException("production delivery lost its exact item, output, warehouse or retained request");
         }
         public EquipmentDelivery progress(Optional<ExactEquipmentChange.Reserve> claim, Optional<ExactEquipmentChange> pending) {
             return new EquipmentDelivery(target, source, destination, claim, pending);
         }
+    }
+    public record Maintenance(EquipmentDelivery transport, boolean delivered) {
+        public Maintenance {
+            Objects.requireNonNull(transport);
+            if (!(transport.destination() instanceof ShipmentEndpoint.ProductionPort port) || port.port() != ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET)
+                throw new IllegalArgumentException("repair target has no declared maintenance destination");
+        }
+    }
+    public HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, ProductionStationSpec station, ProductionOperation operation,
+            List<Trip> materials, Output output, SettlementActivityState.Stage stage, int trip, Phase phase, SurfaceAnchor returnTo,
+            Optional<ResidentAuthorityChange.Release> release, long changedAt, long transitionSequence, Optional<Trip> refuelling) {
+        this(admission, station, operation, materials, output, stage, trip, phase, returnTo, release, changedAt, transitionSequence, refuelling, Optional.empty());
     }
     public HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, ProductionStationSpec station, ProductionOperation operation,
             List<Trip> materials, Trip output, SettlementActivityState.Stage stage, int trip, Phase phase, SurfaceAnchor returnTo,
@@ -51,13 +64,19 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
     }
     public HouseholdProductionJob {
         Objects.requireNonNull(admission); Objects.requireNonNull(station); Objects.requireNonNull(operation); materials = List.copyOf(materials); Objects.requireNonNull(output);
-        Objects.requireNonNull(stage); Objects.requireNonNull(phase); Objects.requireNonNull(returnTo); Objects.requireNonNull(release); Objects.requireNonNull(refuelling);
+        Objects.requireNonNull(maintenance); Objects.requireNonNull(stage); Objects.requireNonNull(phase); Objects.requireNonNull(returnTo); Objects.requireNonNull(release); Objects.requireNonNull(refuelling);
         if (admission.activity().kind() != ActorActivityKind.PRODUCTION || !operation.stationId().equals(station.id()) || !operation.orderId().equals(admission.successor().activityOwnerId())
                 || materials.size() > 10 || trip < 0 || trip > materials.size() || changedAt < 0 || transitionSequence < 1
                 || refuelling.isPresent() && (trip != materials.size() || phase == Phase.WORK)
                 || phase == Phase.WORK && trip != materials.size() || release.isPresent() != (stage == SettlementActivityState.Stage.RELEASING)
                 || release.filter(value -> !value.execution().equals(admission.successor())).isPresent())
             throw new IllegalArgumentException("production job lost its grant, station, trip cursor or terminal release");
+        maintenance.ifPresent(value -> {
+            if (!(operation.inputCustody() instanceof ProductionOperation.RepairInput target) || !target.target().id().equals(value.transport().target().subject())
+                    || !value.transport().target().world().equals(admission.target().world())
+                    || !((ShipmentEndpoint.ProductionPort) value.transport().destination()).spec().equals(station))
+                throw new IllegalArgumentException("repair transport has another exact target or station");
+        });
         refuelling.ifPresent(value -> {
             if (!(value.place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation endpoint)
                     || !endpoint.spec().equals(station) || endpoint.port() != ActorContainerItemOrder.StationPort.FUEL)
@@ -76,7 +95,8 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
                 || !from.spec().equals(station) || from.port() != ActorContainerItemOrder.StationPort.OUTPUT))
             throw new IllegalArgumentException("production output has no explicit installed output port");
         if (output instanceof EquipmentDelivery delivery && (!delivery.target().subject().equals(operation.outputId()) || !delivery.target().world().equals(admission.target().world())
-                || !delivery.source().spec().equals(station) || !(operation.initiator() instanceof ProductionOperation.SettlementInitiator initiator)
+                || !(delivery.source() instanceof ShipmentEndpoint.ProductionPort port) || port.port() != ActorContainerItemOrder.StationPort.OUTPUT
+                || !port.spec().equals(station) || !(delivery.destination() instanceof ShipmentEndpoint.Storage) || !(operation.initiator() instanceof ProductionOperation.SettlementInitiator initiator)
                 || !delivery.source().settlementId().equals(initiator.settlementId())
                 || operation.outputQuantity() != 1 || delivery.reservation().filter(value -> !value.activity().target().equals(admission.target())
                     || !value.activity().activity().owner().equals(admission.activity().owner())).isPresent()
@@ -99,6 +119,10 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
     }
     public SurfaceAnchor target() {
         if (stage == SettlementActivityState.Stage.CLEARING || stage == SettlementActivityState.Stage.RELEASING) return returnTo;
+        if (maintenance.filter(value -> !value.delivered()).isPresent()) {
+            var move = maintenance.orElseThrow().transport();
+            return phase == Phase.TO_SOURCE || phase == Phase.TAKE ? move.source().station() : move.destination().station();
+        }
         if (phase == Phase.WORK) return station.workerStation();
         if (output instanceof EquipmentDelivery delivery && trip == materials.size() && refuelling.isEmpty())
             return phase == Phase.TO_SOURCE || phase == Phase.TAKE ? delivery.source().station() : delivery.destination().station();
@@ -109,15 +133,31 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
         return changed(SettlementActivityState.Stage.ACTIVE, next, index, Optional.empty(), refuelling, tick);
     }
     public HouseholdProductionJob equipment(EquipmentDelivery delivery, Phase next, long tick) {
-        return new HouseholdProductionJob(admission, station, operation, materials, delivery, stage, trip, next, returnTo, release, tick,
-                Math.incrementExact(transitionSequence), refuelling);
+        return new HouseholdProductionJob(admission, station, operation, materials, maintenance.isPresent() ? output : delivery, stage, trip, next, returnTo, release, tick,
+                Math.incrementExact(transitionSequence), refuelling, maintenance.map(value -> new Maintenance(delivery, value.delivered())));
+    }
+    public EquipmentDelivery equipmentTransport() { return maintenance.map(Maintenance::transport).orElseGet(() -> (EquipmentDelivery) output); }
+    public HouseholdProductionJob targetDelivered(long tick) {
+        var target = maintenance.orElseThrow();
+        return new HouseholdProductionJob(admission, station, operation, materials, output, stage, 0, materials.isEmpty() ? Phase.WORK : Phase.TO_SOURCE,
+                returnTo, release, tick, Math.incrementExact(transitionSequence), refuelling, Optional.of(new Maintenance(target.transport(), true)));
+    }
+    public HouseholdProductionJob repaired(ProductionOperation completed, long tick) {
+        if (!completed.transformed() || !completed.samePlan(operation) || !(completed.inputCustody() instanceof ProductionOperation.RepairInput))
+            throw new IllegalArgumentException("repair output lost its completed same-item operation");
+        return new HouseholdProductionJob(admission, station, completed, materials, output, stage, trip, phase, returnTo, release, tick,
+                Math.incrementExact(transitionSequence), refuelling, maintenance);
+    }
+    public HouseholdProductionJob maintenanceReleased(long tick) {
+        return new HouseholdProductionJob(admission, station, operation, materials, output, stage, trip, Phase.WORK, returnTo, release, tick,
+                Math.incrementExact(transitionSequence), refuelling, Optional.empty());
     }
     public HouseholdProductionJob clearing(long tick) { return changed(SettlementActivityState.Stage.CLEARING, phase, trip, Optional.empty(), refuelling, tick); }
     public HouseholdProductionJob releasing(ResidentAuthorityChange.Release request, long tick) {
         return changed(SettlementActivityState.Stage.RELEASING, phase, trip, Optional.of(request), refuelling, tick);
     }
     public HouseholdProductionJob resumed(ResidentAuthorityState.Grant grant, long tick) {
-        return new HouseholdProductionJob(grant.request(), station, operation, materials, output, stage, trip, phase, returnTo, Optional.empty(), tick, Math.incrementExact(transitionSequence), refuelling);
+        return new HouseholdProductionJob(grant.request(), station, operation, materials, output, stage, trip, phase, returnTo, Optional.empty(), tick, Math.incrementExact(transitionSequence), refuelling, maintenance);
     }
     public HouseholdProductionJob refuel(Trip delivery, long tick) {
         if (stage != SettlementActivityState.Stage.ACTIVE || phase != Phase.WORK || refuelling.isPresent()) throw new IllegalArgumentException("production is not awaiting a new fuel trip");
@@ -131,7 +171,7 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
     private HouseholdProductionJob changed(SettlementActivityState.Stage nextStage, Phase nextPhase, int nextTrip,
             Optional<ResidentAuthorityChange.Release> nextRelease, Optional<Trip> nextFuel, long tick) {
         return new HouseholdProductionJob(admission, station, operation, materials, output, nextStage, nextTrip, nextPhase, returnTo, nextRelease, tick,
-                Math.incrementExact(transitionSequence), nextFuel);
+                Math.incrementExact(transitionSequence), nextFuel, maintenance);
     }
     public HouseholdProductionJob transferred(long tick) {
         if (phase == Phase.TAKE) return active(Phase.TO_DESTINATION, trip, tick);

@@ -10,9 +10,18 @@ public final class ProductionFuelPolicy {
             ProductionCatalog catalog, WorkCatalog work, ProductionRecipe recipe, ProductionStations.Machine machine,
             ProductionStationSpec station, FungibleResourceLedger resources, SubjectId home,
             java.util.Collection<ContainerRecord> containers, int speedPermille, long tick) {
+        return nextDelivery(catalog, work, recipe, machine, station, resources, home, containers, 1, speedPermille, tick);
+    }
+    /** Initial provisioning must retain the selected batch; running machines
+     * already carry their remaining whole-operation work in the station clock. */
+    public static java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement> nextDelivery(
+            ProductionCatalog catalog, WorkCatalog work, ProductionRecipe recipe, ProductionStations.Machine machine,
+            ProductionStationSpec station, FungibleResourceLedger resources, SubjectId home,
+            java.util.Collection<ContainerRecord> containers, int batches, int speedPermille, long tick) {
+        if (batches < 1 || batches > 64) throw new IllegalArgumentException("invalid bounded production batch");
         if (!recipe.requiresCombustion()) return java.util.Optional.empty();
         if (speedPermille < 1 || speedPermille > 100_000 || tick < 0) throw new IllegalArgumentException("invalid fuel work interval");
-        long required = remainingBurnTicks(work, recipe, machine, speedPermille, tick);
+        long required = Math.multiplyExact(remainingBurnTicks(work, recipe, machine, speedPermille, tick), machine.operation().isEmpty() ? batches : 1);
         long backed = machine.burnRemaining(tick);
         var port = resources.accounts().get(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.FUEL)));
         if (port != null) for (var fuel : catalog.fuels()) backed = Math.addExact(backed, Math.multiplyExact(resources.unclaimedQuantity(port.id(), home, fuel.itemKind()), fuel.burnTicks()));

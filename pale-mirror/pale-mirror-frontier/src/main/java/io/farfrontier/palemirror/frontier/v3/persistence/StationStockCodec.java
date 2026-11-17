@@ -9,12 +9,16 @@ import java.util.*;
 final class StationStockCodec {
     private StationStockCodec() { }
     static void use(DataOutputStream out, StationStockUse value) throws IOException {
-        out.writeByte(switch (value) { case StationStockUse.Fuel ignored -> 1; case StationStockUse.Recipe ignored -> 2; case StationStockUse.Manufacture ignored -> 3; }); ResidentAuthorityCodec.owner(out, value.producer());
+        out.writeByte(switch (value) {
+            case StationStockUse.Fuel ignored -> 1; case StationStockUse.Recipe ignored -> 2;
+            case StationStockUse.Manufacture ignored -> 3; case StationStockUse.Repair ignored -> 4;
+        }); ResidentAuthorityCodec.owner(out, value.producer());
         ProductionStationSpecCodec.write(out, value.station()); FungibleResourceStateCodec.writeAccount(out, value.expected());
         switch (value) {
             case StationStockUse.Fuel fuel -> ProductionStationFuelCodec.writeBurn(out, fuel.burn());
             case StationStockUse.Recipe recipe -> { ProductionOperationCodec.write(out, recipe.operation()); lot(out, recipe.output()); }
             case StationStockUse.Manufacture manufacture -> { ProductionOperationCodec.write(out, manufacture.operation()); ExactItemStateCodec.write(out, manufacture.output()); }
+            case StationStockUse.Repair repair -> { ProductionOperationCodec.write(out, repair.operation()); ExactEquipmentCodec.change(out, repair.maintenance()); }
         }
     }
     static StationStockUse use(DataInputStream in) throws IOException {
@@ -24,6 +28,11 @@ final class StationStockCodec {
             case 1 -> new StationStockUse.Fuel(producer, station, account, ProductionStationFuelCodec.readBurn(in));
             case 2 -> new StationStockUse.Recipe(producer, station, account, ProductionOperationCodec.read(in), lot(in));
             case 3 -> new StationStockUse.Manufacture(producer, station, account, ProductionOperationCodec.read(in), ExactItemStateCodec.read(in));
+            case 4 -> {
+                var operation = ProductionOperationCodec.read(in);
+                if (!(ExactEquipmentCodec.change(in) instanceof EquipmentMaintenance.Prepared target)) throw new IOException("repair lost its exact maintenance fence");
+                yield new StationStockUse.Repair(producer, station, account, operation, target);
+            }
             default -> throw new IOException("unknown station stock use");
         };
     }

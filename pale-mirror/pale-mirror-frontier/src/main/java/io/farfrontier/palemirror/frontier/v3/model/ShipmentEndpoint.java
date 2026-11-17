@@ -51,8 +51,7 @@ public sealed interface ShipmentEndpoint extends ResourceSourceEndpoint permits 
         public ProductionPort {
             Objects.requireNonNull(settlementId); Objects.requireNonNull(spec); Objects.requireNonNull(port);
             Objects.requireNonNull(exteriorApproach);
-            if (port == ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET)
-                throw new IllegalArgumentException("maintenance target is not a shipment resource port");
+            spec.slots(port); // Exact maintenance transport also names this declared port.
         }
         @Override public Kind kind() { return Kind.PRODUCTION_PORT; }
         @Override public ResourceCustody.Container custody() { return spec.custody(port); }
@@ -63,8 +62,8 @@ public sealed interface ShipmentEndpoint extends ResourceSourceEndpoint permits 
             return this;
         }
         @Override public ActorContainerItemOrder.ContainerEndpoint receivingPort() {
-            if (port == ActorContainerItemOrder.StationPort.OUTPUT)
-                throw new IllegalArgumentException("logistics cannot supply a machine output port");
+            if (port == ActorContainerItemOrder.StationPort.OUTPUT || port == ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET)
+                throw new IllegalArgumentException("resource logistics cannot supply an output or exact maintenance port");
             return new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(spec, port);
         }
         @Override public ActorContainerItemOrder.ContainerEndpoint pickupPort() {

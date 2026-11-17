@@ -96,7 +96,7 @@ final class FrontierV3OwnedEquipmentTransactions {
             if (!taking) {
                 var at = provider.surface().position(); var physical = FrontierV3FixedContainerProviders.inspect(level, new BlockPos(at.x(), at.y(), at.z()), provider.container()).orElse(null);
                 if (physical != null && physical.declared()) for (int index = 0; index < physical.inventory().getContainerSize(); index++)
-                    if (physical.inventory().getItem(index).isEmpty()) { slot = new InventoryCustody.ContainerSlot(endpoint.containerId(), index); break; }
+                    if (physical.inventory().getItem(index).isEmpty() && EquipmentSourceAccess.permits(provider.container(), item.item(), endpoint, index, false)) { slot = new InventoryCustody.ContainerSlot(endpoint.containerId(), index); break; }
             }
             if (slot == null || !EquipmentSourceAccess.permits(provider.container(), item.item(), endpoint, slot.slot(), taking)) return Optional.empty();
             var origin = new FixedPosition(new FixedScalar(Math.round(resident.getX() * FixedScalar.SCALE)),
@@ -115,7 +115,7 @@ final class FrontierV3OwnedEquipmentTransactions {
         if (taking && item.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(source.container())) slots.add(slot.slot());
         else if (!taking) {
             var sections = new HashSet<ContainerSectionId>();
-            for (int slot = 0; slot < capacity.orElseThrow().layout().capacity(); slot++) if (!exact.slots().containsKey(slot)
+            for (int slot = 0; slot < capacity.orElseThrow().layout().capacity(); slot++) if (!exact.slots().containsKey(slot) && EquipmentSourceAccess.permits(provider.container(), item.item(), endpoint, slot, false)
                     && sections.add(capacity.orElseThrow().layout().sectionAt(slot))) slots.add(slot);
         }
         for (int slot : slots) {

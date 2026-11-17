@@ -120,7 +120,7 @@ final class ShipmentStateCodec {
                 ProductionStationSpecCodec.write(out, machine.spec());
                 out.writeByte(switch (machine.port()) {
                     case INPUT -> 1; case FUEL -> 2; case OUTPUT -> 3;
-                    case MAINTENANCE_TARGET -> throw new IllegalArgumentException("maintenance is not a logistics resource port");
+                    case MAINTENANCE_TARGET -> 4;
                 });
                 FrontierWorldStateCodec.writePosition(out, machine.exteriorApproach().support());
             }
@@ -156,7 +156,7 @@ final class ShipmentStateCodec {
             var spec = ProductionStationSpecCodec.read(in);
             var port = switch (in.readUnsignedByte()) {
                 case 1 -> ActorContainerItemOrder.StationPort.INPUT; case 2 -> ActorContainerItemOrder.StationPort.FUEL;
-                case 3 -> ActorContainerItemOrder.StationPort.OUTPUT;
+                case 3 -> ActorContainerItemOrder.StationPort.OUTPUT; case 4 -> ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET;
                 default -> throw new IllegalArgumentException("unknown shipment machine port tag");
             };
             var exterior = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));

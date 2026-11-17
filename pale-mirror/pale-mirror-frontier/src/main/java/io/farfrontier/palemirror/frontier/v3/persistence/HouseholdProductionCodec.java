@@ -20,6 +20,8 @@ final class HouseholdProductionCodec {
         out.writeUTF(job.stage().name()); out.writeByte(job.trip()); out.writeUTF(job.phase().name()); FrontierWorldStateCodec.writePosition(out, job.returnTo().support());
         out.writeBoolean(job.release().isPresent()); if (job.release().isPresent()) ResidentAuthorityCodec.change(out, job.release().orElseThrow()); out.writeLong(job.changedAt());
         out.writeLong(job.transitionSequence()); out.writeBoolean(job.refuelling().isPresent()); if (job.refuelling().isPresent()) trip(out, job.refuelling().orElseThrow());
+        out.writeBoolean(job.maintenance().isPresent());
+        if (job.maintenance().isPresent()) { var target = job.maintenance().orElseThrow(); equipment(out, target.transport()); out.writeBoolean(target.delivered()); }
     }
     static HouseholdProductionJob read(DataInputStream in) throws IOException {
         if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("production has no activity admission");
@@ -34,13 +36,18 @@ final class HouseholdProductionCodec {
         var returnTo = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); var release = Optional.<ResidentAuthorityChange.Release>empty();
         if (in.readBoolean()) { if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release value)) throw new IOException("production lost its activity release"); release = Optional.of(value); }
         long changed = in.readLong(), sequence = in.readLong(); var fuel = in.readBoolean() ? Optional.of(trip(in)) : Optional.<HouseholdProductionJob.Trip>empty();
-        return new HouseholdProductionJob(admission, station, operation, materials, output, stage, index, phase, returnTo, release, changed, sequence, fuel);
+        var maintenance = in.readBoolean() ? Optional.of(new HouseholdProductionJob.Maintenance(equipment(in), in.readBoolean())) : Optional.<HouseholdProductionJob.Maintenance>empty();
+        return new HouseholdProductionJob(admission, station, operation, materials, output, stage, index, phase, returnTo, release, changed, sequence, fuel, maintenance);
     }
     private static void trip(DataOutputStream out, HouseholdProductionJob.Trip trip) throws IOException { ResourceItemOrderCodec.write(out, trip.take()); ResourceItemOrderCodec.write(out, trip.place()); }
+    private static void equipment(DataOutputStream out, HouseholdProductionJob.EquipmentDelivery delivery) throws IOException {
+        ResidentAuthorityCodec.owner(out, delivery.target()); ShipmentStateCodec.endpoint(out, delivery.source()); ShipmentStateCodec.endpoint(out, delivery.destination());
+        out.writeBoolean(delivery.reservation().isPresent()); if (delivery.reservation().isPresent()) ExactEquipmentCodec.change(out, delivery.reservation().orElseThrow());
+        out.writeBoolean(delivery.request().isPresent()); if (delivery.request().isPresent()) ExactEquipmentCodec.change(out, delivery.request().orElseThrow());
+    }
     private static HouseholdProductionJob.EquipmentDelivery equipment(DataInputStream in) throws IOException {
         var owner = ResidentAuthorityCodec.owner(in);
-        if (!(ShipmentStateCodec.endpoint(in) instanceof ShipmentEndpoint.ProductionPort source)
-                || !(ShipmentStateCodec.endpoint(in) instanceof ShipmentEndpoint.Storage destination)) throw new IOException("equipment delivery lost its output or warehouse");
+        var source = ShipmentStateCodec.endpoint(in); var destination = ShipmentStateCodec.endpoint(in);
         var reservation = Optional.<ExactEquipmentChange.Reserve>empty();
         if (in.readBoolean()) {
             if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.Reserve value)) throw new IOException("equipment delivery lost its reservation");

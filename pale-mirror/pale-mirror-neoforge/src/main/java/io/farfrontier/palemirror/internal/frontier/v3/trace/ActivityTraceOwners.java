@@ -36,12 +36,34 @@ public final class ActivityTraceOwners {
         else if (change instanceof ResourceExtractionAccrued extraction)
             ActivityTrace.record(scope, extraction.access().activity().execution(), "resource", ActivityTrace.Kind.EVENT, "EXTRACTION_ACCRUED", "APPLIED",
                     extraction.operation().toString(), -1, revision, extraction.effect().nativeResult().isPresent() ? "HOT" : "COLD",
-                    Map.of("item", extraction.part().itemKind(), "quantity", extraction.part().quantity(), "account", extraction.account().value()));
+                    Map.of("item", extraction.part().itemKind(), "quantity", extraction.part().quantity(), "lot", extraction.part().id().value(), "account", extraction.account().value()));
+        else if (change instanceof StationStockCold cold) station(scope, cold.use(), "APPLIED", "COLD", revision);
+        else if (change instanceof ResourceStockNativeChange.Closed closed && closed.observed().request().effect() instanceof StationStockNative nativeUse)
+            station(scope, nativeUse.use(), closed.observed().outcome().name(), "HOT", revision);
         else if (change instanceof ResourceStockChange.Borrow borrow)
             ActivityTrace.record(scope, borrow.activity().execution(), "stock-access", ActivityTrace.Kind.STATE, "BORROWED", "", borrow.client().toString(), -1, revision, "", Map.of());
         else if (change instanceof ResourceStockChange.Release release)
             ActivityTrace.record(scope, release.access().activity().execution(), "stock-access", ActivityTrace.Kind.STATE, "RELEASED", "", release.access().client().toString(), -1, revision, "", Map.of());
     }
+    private static void station(ActivityTrace.Scope scope, StationStockUse use, String outcome, String mode, long revision) {
+        var facts = new TreeMap<String, Object>(); facts.put("station", use.station().id().value());
+        var lots = new TreeMap<String, Integer>(); use.lots().forEach((id, quantity) -> lots.put(id.value(), quantity)); facts.put("inputs", lots);
+        io.farfrontier.palemirror.frontier.v3.model.ProductionOperation operation = null; String phase;
+        switch (use) {
+            case StationStockUse.Fuel fuel -> { phase = "STATION_FUEL"; facts.put("fuel", fuel.burn().itemKind()); facts.put("burnTicks", fuel.burn().durationTicks()); }
+            case StationStockUse.Recipe recipe -> { phase = "STATION_RECIPE"; operation = recipe.operation(); facts.put("item", recipe.output().itemKind()); facts.put("quantity", recipe.output().quantity()); }
+            case StationStockUse.Manufacture manufacture -> { phase = "STATION_MANUFACTURE"; operation = manufacture.operation(); facts.put("item", manufacture.output().itemKind()); facts.put("quantity", 1); }
+            case StationStockUse.Repair repair -> {
+                phase = "STATION_REPAIR"; operation = repair.operation(); facts.put("item", repair.maintenance().after().itemKind());
+                facts.put("beforeDamage", repair.maintenance().before().condition().damage()); facts.put("afterDamage", repair.maintenance().after().condition().damage());
+            }
+        }
+        long tick = -1;
+        if (operation != null) { facts.put("recipe", operation.recipeId().value()); facts.put("output", operation.outputId().value());
+            facts.put("operation", operation.id().value().value()); tick = operation.progress().orElseThrow().evaluatedAtTick(); }
+        ActivityTrace.record(scope, null, "resource", ActivityTrace.Kind.EVENT, phase, outcome, use.producer().toString(), tick, revision, mode, facts);
+    }
+
     private static void transfer(ActivityTrace.Scope scope, ActorExecutionId execution, ActorContainerItemOrder order,
             String phase, String outcome, String mode, long revision, String reference) {
         int quantity = order.portion() instanceof ActorContainerItemOrder.Portion.Fungible value ? value.lotQuantities().values().stream().mapToInt(Integer::intValue).sum() : 0;

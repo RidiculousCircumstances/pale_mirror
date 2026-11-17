@@ -15,7 +15,9 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 public final class PersistentProductionStation extends EventSourcedBehavior<PersistentProductionStation.Command, ProductionStationOwnerState.Changed, ProductionStationOwnerState> {
     public sealed interface Command permits OwnerStop, Start, Review, Read, StockChanged, Delivered, OutputCreated, OutputDeparted { }
     public record Start(ProductionOperation operation, ResidentAuthorityState.Grant worker, long tick, ActorRef<Receipt> reply) implements Command { }
-    public record Review(long tick, Optional<ProductionStationReview.Attendance> attendance, ActorRef<Receipt> reply) implements Command { }
+    public record Review(long tick, Optional<ProductionStationReview.Attendance> attendance, Optional<ExactEquipmentState> target, ActorRef<Receipt> reply) implements Command {
+        public Review(long tick, Optional<ProductionStationReview.Attendance> attendance, ActorRef<Receipt> reply) { this(tick, attendance, Optional.empty(), reply); }
+    }
     public record OutputCreated(ExactEquipmentOwnerRecord.Initialized declaration, ActorRef<Receipt> reply) implements Command { }
     public record OutputDeparted(ProducedEquipmentOrigin request, ExactEquipmentState item, ActorRef<Receipt> reply) implements Command { }
     public record Read(ActorRef<Receipt> reply) implements Command { }
@@ -63,10 +65,14 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                     ProductionStationOwnerState.Changed change;
                     try {
                         var operation = command.operation(); var recipe = recipes.require(operation.recipeId()); recipes.requireEquipment(state.station().equipmentType()).require(recipe);
-                        if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair
-                                || !(operation.inputCustody() instanceof ProductionOperation.FungibleInput input) || !input.claims().isEmpty() || operation.progress().isPresent() || operation.transformed()
+                        if (operation.inputCustody().materials().isEmpty() || !operation.inputCustody().materials().orElseThrow().claims().isEmpty() || operation.progress().isPresent() || operation.transformed()
                                 || !(operation.initiator() instanceof ProductionOperation.SettlementInitiator home) || !home.settlementId().equals(state.home()))
                             throw new IllegalArgumentException("station start lacks its declared attended material operation");
+                        var input = operation.inputCustody().materials().orElseThrow();
+                        if ((recipe.outcome() instanceof ProductionRecipeOutcome.Repair) != (operation.inputCustody() instanceof ProductionOperation.RepairInput)
+                                || operation.inputCustody().maintenanceTarget().filter(target -> !target.custody().equals(new InventoryCustody.ContainerSlot(
+                                    state.station().containerId(), state.station().maintenanceSlot().orElseThrow()))).isPresent())
+                            throw new IllegalArgumentException("repair target lacks its declared maintenance port");
                         var account = resources.resources().accounts().get(input.accountId());
                         if (account == null || !account.custody().equals(state.station().custody(ActorContainerItemOrder.StationPort.INPUT)) || !account.claimQuantities().isEmpty())
                             throw new IllegalArgumentException("station start lost its current input port");
@@ -105,7 +111,7 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                 })
                 .onCommand(Review.class, (state, command) -> {
                     if (resources == null) return Effect().reply(command.reply(), new Receipt(false, state));
-                    var change = ProductionStationReview.review(state, resources, command.attendance(), installed, recipes, work, tools, command.tick());
+                    var change = ProductionStationReview.review(state, resources, command.attendance(), installed, recipes, work, tools, command.tick(), command.target());
                     if (change.isEmpty()) return Effect().reply(command.reply(), new Receipt(true, state));
                     return Effect().persist(change.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
                 })

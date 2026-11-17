@@ -23,7 +23,15 @@ public final class OwnedProductionDemand {
                 throw new IllegalArgumentException("production demand has foreign or negative facts");
         }
     }
-    public record Request(ProductionRecipe recipe, long batches, boolean inputsReady) { }
+    public record Request(ProductionRecipe recipe, long batches, boolean inputsReady, Optional<ExactItemStack> maintenance) {
+        public Request(ProductionRecipe recipe, long batches, boolean inputsReady) { this(recipe, batches, inputsReady, Optional.empty()); }
+        public Request {
+            Objects.requireNonNull(maintenance);
+            if ((recipe.outcome() instanceof ProductionRecipeOutcome.Repair) != maintenance.isPresent() || batches < 1 || maintenance.isPresent() && batches != 1)
+                throw new IllegalArgumentException("repair demand requires one retained exact target");
+        }
+    }
+    private record EquipmentChoice(ProductionRecipe recipe, Optional<ExactItemStack> target, long useful, int units) { }
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply) {
         public Result { requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked); toolDeficits = List.copyOf(toolDeficits); }
@@ -32,8 +40,8 @@ public final class OwnedProductionDemand {
     private final Map<String, Integer> available;
     private final Map<String, Long> incoming = new HashMap<>(), promised = new HashMap<>(), references = new TreeMap<>();
     private final Map<SubjectId, EquipmentStockProjection.Unit> equipment = new LinkedHashMap<>();
-    private final List<ProductionRecipe> recipes;
-    private final List<SupplyPlanner.Process> processes;
+    private final List<ProductionRecipe> recipes, repairRecipes;
+    private final List<SupplyPlanner.Process> processes, valuationProcesses;
     private final Map<String, Long> costs;
     private OwnedProductionDemand(Input input) {
         this.input = input; available = OwnedStockAvailability.stored(input.stock(), input.stores());
@@ -43,6 +51,10 @@ public final class OwnedProductionDemand {
                 .filter(value -> value.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC || input.workers().stream().anyMatch(worker -> worker.capability(HumanCapability.INDUSTRY) > 0))
                 .filter(value -> input.stations().stream().anyMatch(station -> supports(input.rules().production(), station.station(), value)))
                 .sorted(Comparator.comparing(value -> value.id().value())).toList();
+        repairRecipes = input.rules().production().recipes().stream().filter(value -> value.outcome() instanceof ProductionRecipeOutcome.Repair)
+                .filter(value -> input.workers().stream().anyMatch(worker -> worker.capability(HumanCapability.INDUSTRY) > 0))
+                .filter(value -> input.stations().stream().anyMatch(station -> station.station().maintenanceSlot().isPresent()
+                    && supports(input.rules().production(), station.station(), value))).sorted(Comparator.comparing(value -> value.id().value())).toList();
         var baseline = recipes.stream().map(value -> process(value, ProductionRecipeInputs.select(value, kind -> references.get(kind)))).toList();
         var candidates = new ArrayList<>(input.sources()); candidates.addAll(baseline);
         var coveredMaterials = present(); incoming.forEach((kind, quantity) -> coveredMaterials.merge(kind, quantity, Math::addExact));
@@ -55,7 +67,10 @@ public final class OwnedProductionDemand {
             selected.add(process(recipe, materials, reachable));
         }
         processes = new ArrayList<>(input.sources()); processes.addAll(materialAlternatives(selected, reachable));
-        costs = SourcingValuation.costs(processes.stream().map(ProductionCost::from).toList(), references, List.of(),
+        var valued = new ArrayList<>(processes);
+        repairRecipes.forEach(recipe -> valued.add(process(recipe, ProductionRecipeInputs.select(recipe, references::get))));
+        valuationProcesses = List.copyOf(valued);
+        costs = SourcingValuation.costs(valued.stream().map(ProductionCost::from).toList(), references, List.of(),
                 input.rules().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick());
     }
     private List<SupplyPlanner.Process> materialAlternatives(List<SupplyPlanner.Process> candidates, Set<String> reachable) {
@@ -98,6 +113,11 @@ public final class OwnedProductionDemand {
             if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) {
                 var tool = input.rules().tools().require(recipe.product().itemKind());
                 equipment.putIfAbsent(operation.outputId(), new EquipmentStockProjection.Unit(operation.outputId(), tool.itemKind(), tool.pristine()));
+            } else if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair repair) {
+                var target = operation.inputCustody().maintenanceTarget().orElseThrow();
+                var current = input.equipment().stream().filter(value -> value.owner().subject().equals(target.id())).findFirst().orElse(null);
+                if (!operation.transformed() || current != null && current.maintenance().isPresent())
+                    equipment.put(target.id(), new EquipmentStockProjection.Unit(target.id(), target.itemKind(), repair.repaired(target.condition())));
             } else if (!operation.transformed()) promised.merge(recipe.product().itemKind(), (long) operation.outputQuantity(), Math::addExact);
         }
     }
@@ -133,32 +153,70 @@ public final class OwnedProductionDemand {
         var deficits = EquipmentStockProjection.deficits(input.rules().tools(), units, input.equipmentNeeds());
         var targets = new TreeMap<>(input.consumableTargets()); var blocked = new TreeMap<String, String>();
         var capacity = new ProductionChainAllocation(processes, present(), Map.of(), labour(), Map.of(), referencesForPresent());
+        var repairCapacity = new ProductionChainAllocation(valuationProcesses, present(), Map.of(), labour(valuationProcesses), Map.of(), referencesForPresent());
+        var repairs = new ArrayList<Request>(); var repairing = new HashSet<SubjectId>();
         for (var deficit : deficits) {
-            var candidates = recipes.stream().filter(recipe -> recipe.outcome() instanceof ProductionRecipeOutcome.Individual
-                    && deficit.demand().supports(input.rules().tools().require(recipe.product().itemKind())) && useful(recipe, deficit.demand()) > 0).toList();
-            var feasible = new HashSet<ProductionRecipe.Id>();
-            for (var recipe : candidates) if (capacity.allocate(recipe.product().itemKind(), 1, Long.MAX_VALUE, Set.of(recipe.id().value())).quantity() == 1) feasible.add(recipe.id());
-            // Lost productive units must be restorable from actual inputs. A
-            // forecast supplier cannot provide the fuel needed to equip itself.
-            var ready = new HashSet<ProductionRecipe.Id>();
-            if (deficit.immediate()) for (var recipe : candidates) if (input.stations().stream()
-                    .anyMatch(station -> ready(input.rules(), input.stock(), input.stores(), station, recipe, 1000, input.tick()))) ready.add(recipe.id());
-            var selected = candidates.stream().min((a, b) -> {
-                int immediate = Boolean.compare(ready.contains(b.id()), ready.contains(a.id())); if (immediate != 0) return immediate;
-                int backed = Boolean.compare(feasible.contains(b.id()), feasible.contains(a.id())); if (backed != 0) return backed;
-                int cost = BigInteger.valueOf(costs.get(a.id().value())).multiply(BigInteger.valueOf(useful(b, deficit.demand())))
-                        .compareTo(BigInteger.valueOf(costs.get(b.id().value())).multiply(BigInteger.valueOf(useful(a, deficit.demand()))));
-                return cost != 0 ? cost : a.id().value().compareTo(b.id().value());
-            });
-            if (selected.isEmpty()) { blocked.put(deficit.demand().pool(), "NO_LOCAL_MANUFACTURE_CAPABILITY"); continue; }
-            var recipe = selected.orElseThrow(); targets.merge(recipe.product().itemKind(), Math.max(deficit.missingUnits(), Math.ceilDiv(deficit.missingWear(), useful(recipe, deficit.demand()))), Math::addExact);
+            int missingUnits = deficit.missingUnits(); long missingWear = deficit.missingWear();
+            while (missingUnits > 0 || missingWear > 0) {
+                var choices = new ArrayList<EquipmentChoice>();
+                for (var recipe : recipes) if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual
+                        && deficit.demand().supports(input.rules().tools().require(recipe.product().itemKind())) && useful(recipe, deficit.demand()) > 0)
+                    choices.add(new EquipmentChoice(recipe, Optional.empty(), useful(recipe, deficit.demand()), 1));
+                for (var recipe : repairRecipes) {
+                    var definition = input.rules().tools().require(recipe.product().itemKind()); if (!deficit.demand().supports(definition)) continue;
+                    for (var state : input.equipment()) {
+                        if (state.retired() || state.nativePending() || state.reservation().isPresent()) continue;
+                        var item = state.item();
+                        if (repairing.contains(item.id()) || !item.economicOwnerId().equals(input.home()) || !item.itemKind().equals(recipe.product().itemKind())
+                                || item.condition().damage() == 0 || !(item.custody() instanceof InventoryCustody.ContainerSlot slot)) continue;
+                        boolean stored = input.stores().stream().anyMatch(store -> store.id().equals(slot.containerId())
+                                && ResourceStorageSelection.permitsWithdrawal(store, input.home(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)));
+                        boolean parked = input.stations().stream().anyMatch(station -> station.station().containerId().equals(slot.containerId())
+                                && station.station().maintenanceSlot().orElse(-1) == slot.slot() && supports(input.rules().production(), station.station(), recipe));
+                        if (!stored && !parked || input.stations().stream().noneMatch(station -> supports(input.rules().production(), station.station(), recipe)
+                                && maintenanceStationAvailable(input.equipment(), station.station(), item))) continue;
+                        long before = deficit.demand().usableWear(definition, item.condition());
+                        long after = deficit.demand().usableWear(definition, ((ProductionRecipeOutcome.Repair) recipe.outcome()).repaired(item.condition()));
+                        if (after > before && (missingUnits == 0 || before == 0)) choices.add(new EquipmentChoice(recipe, Optional.of(item), after - before, before == 0 ? 1 : 0));
+                    }
+                }
+                boolean immediate = missingUnits > 0;
+                var ready = new HashSet<ProductionRecipe.Id>(); var feasible = new HashSet<ProductionRecipe.Id>();
+                for (var choice : choices) {
+                    var recipe = choice.recipe();
+                    if ((choice.target().isPresent() ? repairCapacity : capacity).allocate(recipe.product().itemKind(), 1, Long.MAX_VALUE, Set.of(recipe.id().value())).quantity() == 1)
+                        feasible.add(recipe.id());
+                    if (immediate && input.stations().stream().anyMatch(station -> ready(input.rules(), input.stock(), input.stores(), station, recipe, 1000, input.tick())))
+                        ready.add(recipe.id());
+                }
+                var selected = choices.stream().min((a, b) -> {
+                    int now = Boolean.compare(ready.contains(b.recipe().id()), ready.contains(a.recipe().id())); if (now != 0) return now;
+                    int backed = Boolean.compare(feasible.contains(b.recipe().id()), feasible.contains(a.recipe().id())); if (backed != 0) return backed;
+                    int cost = BigInteger.valueOf(costs.get(a.recipe().id().value())).multiply(BigInteger.valueOf(b.useful()))
+                            .compareTo(BigInteger.valueOf(costs.get(b.recipe().id().value())).multiply(BigInteger.valueOf(a.useful())));
+                    if (cost != 0) return cost;
+                    int recipe = a.recipe().id().value().compareTo(b.recipe().id().value()); if (recipe != 0) return recipe;
+                    return a.target().map(ExactItemStack::id).map(SubjectId::value).orElse("").compareTo(b.target().map(ExactItemStack::id).map(SubjectId::value).orElse(""));
+                });
+                if (selected.isEmpty()) { blocked.put(deficit.demand().pool(), "NO_LOCAL_MANUFACTURE_CAPABILITY"); break; }
+                var choice = selected.orElseThrow(); var recipe = choice.recipe();
+                if (choice.target().isEmpty()) {
+                    targets.merge(recipe.product().itemKind(), Math.max(missingUnits, Math.ceilDiv(missingWear, choice.useful())), Math::addExact); break;
+                }
+                var target = choice.target().orElseThrow(); repairing.add(target.id());
+                boolean readyNow = input.stations().stream().anyMatch(station -> ready(input.rules(), input.stock(), input.stores(), station, recipe, 1000, input.tick()));
+                repairs.add(new Request(recipe, 1, readyNow, Optional.of(target)));
+                var materials = recipe.allocate(available, 1).map(ProductionMaterialAllocation::quantities).orElseGet(() -> ProductionRecipeInputs.select(recipe, references::get));
+                materials.forEach((kind, count) -> targets.merge(kind, (long) count, Math::addExact));
+                missingUnits = Math.max(0, missingUnits - choice.units()); missingWear = Math.max(0, missingWear - choice.useful());
+            }
         }
         var facts = new TreeMap<String, SupplyPlanner.Stock>();
         input.rules().goodsTrade().supplyPlanning().commodities().forEach((kind, policy) -> facts.put(kind, new SupplyPlanner.Stock(available.getOrDefault(kind, 0), incoming.getOrDefault(kind, 0L),
                 promised.getOrDefault(kind, 0L), targets.getOrDefault(kind, 0L), 0, 0, 1, policy)));
         var plan = new SupplyPlanner().plan(facts, processes, List.of(), new SourcingMarket(0, 0, costs, List.of()));
         var byId = recipes.stream().collect(java.util.stream.Collectors.toMap(recipe -> recipe.id().value(), recipe -> recipe));
-        var requests = new ArrayList<Request>(); var raw = new TreeMap<String, Long>();
+        var requests = new ArrayList<>(repairs); var raw = new TreeMap<String, Long>();
         for (var entry : plan.demands().entrySet()) {
             var demand = entry.getValue(); var recipe = demand.process().map(byId::get).orElse(null);
             if (recipe != null && demand.production() + demand.recoveryProduction() > 0)
@@ -190,10 +248,37 @@ public final class OwnedProductionDemand {
                 .forEach(kind -> result.merge(kind, resources.unclaimedQuantity(account, stock.owner().subject(), kind), Math::addExact));
         return result;
     }
+    public static boolean maintenanceStationAvailable(Collection<ExactEquipmentState> equipment, ProductionStationSpec station, ExactItemStack target) {
+        if (station.maintenanceSlot().isEmpty()) return false;
+        var destination = new InventoryCustody.ContainerSlot(station.containerId(), station.maintenanceSlot().orElseThrow());
+        return equipment.stream().noneMatch(value -> !value.owner().subject().equals(target.id())
+                && value.currentItem().filter(item -> item.custody().equals(destination)).isPresent());
+    }
+    /** One bounded operation with actual inputs and heat. Each current material
+     * trip picks up from one account; aggregate stock is not a pickup promise. */
+    public static int executableBatches(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores,
+            ProductionStationOwnerState station, ProductionRecipe recipe, long requested, int speed, long tick) {
+        if (requested < 1) throw new IllegalArgumentException("production needs positive requested batches");
+        int limit = Math.toIntExact(Math.min(requested, Math.min(64 / recipe.inputUnitsPerBatch(), 64 / recipe.product().quantity())));
+        if (!(recipe.outcome() instanceof ProductionRecipeOutcome.Fungible)) limit = Math.min(1, limit);
+        var pickup = new TreeMap<>(OwnedStockAvailability.singlePickup(stock, stores));
+        var resources = stock.resources(); var home = stock.owner().subject();
+        var input = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.INPUT));
+        if (resources.accounts().containsKey(input)) resources.accounts().get(input).lotQuantities().keySet().stream()
+                .map(id -> resources.lots().get(id).itemKind()).distinct().forEach(kind ->
+                        pickup.merge(kind, resources.unclaimedQuantity(input, home, kind), Math::addExact));
+        for (int batches = limit; batches > 0; batches--) if (recipe.allocate(pickup, batches).isPresent()
+                && ready(rules, stock, stores, station, recipe, batches, speed, tick)) return batches;
+        return 0;
+    }
     public static boolean ready(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores, ProductionStationOwnerState station,
             ProductionRecipe recipe, int speed, long tick) {
+        return ready(rules, stock, stores, station, recipe, 1, speed, tick);
+    }
+    private static boolean ready(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores, ProductionStationOwnerState station,
+            ProductionRecipe recipe, int batches, int speed, long tick) {
         if (station.machine().operation().isPresent() || station.machine().outputAdmission().isPresent() || !supports(rules.production(), station.station(), recipe)) return false;
-        var materials = recipe.allocate(materialsAt(stock, stores, station.station()), 1); if (materials.isEmpty()) return false;
+        var materials = recipe.allocate(materialsAt(stock, stores, station.station()), batches); if (materials.isEmpty()) return false;
         if (!recipe.requiresCombustion()) return true;
         var available = new TreeMap<>(OwnedStockAvailability.stored(stock, stores)); var resources = stock.resources(); var home = stock.owner().subject();
         var input = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.INPUT));
@@ -208,7 +293,7 @@ public final class OwnedProductionDemand {
             if (resources.accounts().containsKey(fuel)) quantity = Math.addExact(quantity, resources.unclaimedQuantity(fuel, home, definition.itemKind()));
             heat = Math.addExact(heat, Math.multiplyExact(quantity, definition.burnTicks()));
         }
-        return heat >= ProductionFuelPolicy.remainingBurnTicks(rules.workCatalog(), recipe, station.machine(), speed, tick);
+        return heat >= Math.multiplyExact(ProductionFuelPolicy.remainingBurnTicks(rules.workCatalog(), recipe, station.machine(), speed, tick), batches);
     }
     public static boolean supports(ProductionCatalog catalog, ProductionStationSpec station, ProductionRecipe recipe) {
         var equipment = catalog.requireEquipment(station.equipmentType());

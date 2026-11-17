@@ -248,7 +248,9 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                     }
                 }
                 var currentWorker = authority.get(actor);
-                if (job.stage() == SettlementActivityState.Stage.ACTIVE && job.phase() == HouseholdProductionJob.Phase.WORK && resources != null && currentWorker != null
+                if (job.stage() == SettlementActivityState.Stage.ACTIVE && job.phase() == HouseholdProductionJob.Phase.WORK && !job.operation().transformed()
+                        && job.maintenance().filter(value -> !value.delivered() || value.transport().reservation().isEmpty() || value.transport().request().isPresent()).isEmpty()
+                        && resources != null && currentWorker != null
                         && currentWorker.permitsActuation(job.admission().successor()) && state.stock().filter(value -> value.resident().equals(actor)).isEmpty()) {
                     var worker = currentWorker.current().orElseThrow(); var machine = machines.get(job.station().id());
                     if (machine != null && machine.machine().operation().filter(value -> value.id().equals(job.operation().id())).isPresent()

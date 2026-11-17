@@ -7,7 +7,7 @@ import java.util.*;
 /** One station-owned material consequence, independent of native representation.
  * The resource ingress validates the recipe against its registered catalog; this
  * value retains the exact finite input and station operation across delivery. */
-public sealed interface StationStockUse permits StationStockUse.Fuel, StationStockUse.Recipe, StationStockUse.Manufacture {
+public sealed interface StationStockUse permits StationStockUse.Fuel, StationStockUse.Recipe, StationStockUse.Manufacture, StationStockUse.Repair {
     CanonicalOwnerId producer();
     ProductionStationSpec station();
     CustodyAccount expected();
@@ -103,6 +103,39 @@ public sealed interface StationStockUse permits StationStockUse.Fuel, StationSto
         @Override public FungibleResourceLedger apply(CanonicalOwnerId stock, FungibleResourceLedger resources) {
             current(this, stock, resources);
             if (!output.economicOwnerId().equals(stock.subject())) throw new IllegalArgumentException("manufacture changed economic title");
+            return resources.destroy(expected.id(), lots(), Map.of());
+        }
+    }
+    /** Consume only the finite repair materials. The existing exact owner
+     * retains the target; this operation never creates an equipment owner. */
+    record Repair(CanonicalOwnerId producer, ProductionStationSpec station, CustodyAccount expected,
+            ProductionOperation operation, EquipmentMaintenance.Prepared maintenance) implements StationStockUse {
+        public Repair {
+            declaration(producer, station, expected, ActorContainerItemOrder.StationPort.INPUT);
+            Objects.requireNonNull(operation); Objects.requireNonNull(maintenance);
+            if (!operation.complete() || operation.transformed() || !operation.samePlan(maintenance.completed()) || !station.equals(maintenance.station())
+                    || !operation.inputCustody().materials().orElseThrow().accountId().equals(expected.id())
+                    || !operation.inputCustody().materials().orElseThrow().claims().isEmpty()
+                    || !producer.world().equals(maintenance.target().world())) throw new IllegalArgumentException("repair lost its completed work, source or exact fence");
+        }
+        @Override public Map<SubjectId, Integer> lots() { return operation.inputCustody().materials().orElseThrow().lots(); }
+        @Override public Set<SubjectId> accounts() { return Set.of(expected.id()); }
+        @Override public void validate(ProductionCatalog recipes, WorkCatalog work, FungibleResourceLedger resources) {
+            var recipe = recipes.require(operation.recipeId()); recipes.requireEquipment(station.equipmentType()).require(recipe);
+            if (!(recipe.outcome() instanceof ProductionRecipeOutcome.Repair repair)
+                    || !recipe.product().itemKind().equals(maintenance.before().itemKind())
+                    || !repair.repaired(maintenance.before().condition()).equals(maintenance.after().condition()))
+                throw new IllegalArgumentException("repair result differs from its registered bounded restoration");
+            var kinds = new TreeMap<String, Integer>();
+            lots().forEach((id, quantity) -> { var lot = resources.lots().get(id); if (lot == null) throw new IllegalArgumentException("repair lost its finite input");
+                kinds.merge(lot.itemKind(), quantity, Math::addExact); });
+            recipe.requireTransformation(station.capability(), kinds, maintenance.after().itemKind(), 1);
+            if (operation.progress().orElseThrow().requiredMilliWork() != Math.multiplyExact(work.require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), 1000L))
+                throw new IllegalArgumentException("repair did not complete its registered work");
+        }
+        @Override public FungibleResourceLedger apply(CanonicalOwnerId stock, FungibleResourceLedger resources) {
+            current(this, stock, resources);
+            if (!maintenance.after().economicOwnerId().equals(stock.subject())) throw new IllegalArgumentException("repair changed economic title");
             return resources.destroy(expected.id(), lots(), Map.of());
         }
     }

@@ -18,19 +18,29 @@ public final class ProductionStationReview {
     }
     public static Optional<ProductionStationOwnerState.Changed> review(ProductionStationOwnerState state, ResourceStockState stock,
             Optional<Attendance> attendance, ResourceStockGenesis.Source installed, ProductionCatalog recipes, WorkCatalog work, io.farfrontier.palemirror.frontier.v3.model.tooling.ToolCatalog tools, long tick) {
+        return review(state, stock, attendance, installed, recipes, work, tools, tick, Optional.empty());
+    }
+    public static Optional<ProductionStationOwnerState.Changed> review(ProductionStationOwnerState state, ResourceStockState stock,
+            Optional<Attendance> attendance, ResourceStockGenesis.Source installed, ProductionCatalog recipes, WorkCatalog work,
+            io.farfrontier.palemirror.frontier.v3.model.tooling.ToolCatalog tools, long tick, Optional<ExactEquipmentState> target) {
         if (tick < 0 || !stock.owner().world().equals(state.owner().world()) || !stock.owner().subject().equals(state.home())) throw new IllegalArgumentException("foreign station input");
         if (!installed.container().ownerId().equals(state.home()) || !installed.container().productionStation().equals(Optional.of(state.station())))
             throw new IllegalArgumentException("station review has another registered installation");
-        if (state.pending().isPresent()) return pending(state, stock, installed, recipes, tick);
+        if (state.pending().isPresent()) return pending(state, stock, installed, recipes, tick, target);
         var machine = state.machine(); var operation = machine.operation().orElse(null);
         if (operation == null) return Optional.empty();
         var recipe = recipes.require(operation.recipeId());
         boolean automatic = recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC;
         if (!automatic && !operation.transformed() && attendance.filter(value -> value.authority().owner().subject().equals(state.worker().orElseThrow().execution().actorId())
-                && value.authority().owner().world().equals(state.owner().world()) && !value.authority().alive()).isPresent())
+                && value.authority().owner().world().equals(state.owner().world()) && (!value.authority().alive()
+                    || value.authority().lastCompleted().filter(completed -> completed instanceof ResidentAuthorityChange.Release release
+                        && release.execution().activityOwnerId().equals(operation.orderId())).isPresent())).isPresent())
             return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine.cancel(operation.id()), Optional.empty(), Optional.empty(), Long.MAX_VALUE));
         if (operation.transformed()) {
             if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) return Optional.empty();
+            if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair && (target.isEmpty() || target.filter(value -> value.maintenance().isPresent()
+                    || value.currentItem().filter(item -> item.custody().equals(new InventoryCustody.ContainerSlot(state.station().containerId(), state.station().outputSlot()))).isPresent()).isPresent()))
+                return Optional.empty();
             var output = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT));
             if (stock.resources().accounts().containsKey(output)) return Optional.empty();
             return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine.release(operation.id()), Optional.empty(), Optional.empty(), Long.MAX_VALUE));
@@ -42,7 +52,10 @@ public final class ProductionStationReview {
         var source = stock.sources().containers().get(state.station().containerId());
         boolean usable = source != null && (source.permitsCold() || source.phase() == ResourceStockSource.Phase.HOT);
         if (usable && nextOperation.complete()) {
-            var input = (ProductionOperation.FungibleInput) nextOperation.inputCustody();
+            var input = nextOperation.inputCustody().materials().orElseThrow();
+            if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair && target.flatMap(ExactEquipmentState::maintenance)
+                    .filter(value -> value.completed().samePlan(nextOperation) && value.before().equals(target.orElseThrow().item())).isEmpty())
+                return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(), Optional.empty(), Math.addExact(tick, 20)));
             var expected = stock.resources().accounts().get(input.accountId());
             if (expected == null) throw new IllegalArgumentException("completed machine lost its exact input account");
             StationStockUse use = switch (recipe.outcome()) {
@@ -52,7 +65,8 @@ public final class ProductionStationReview {
                 case ProductionRecipeOutcome.Individual ignored -> new StationStockUse.Manufacture(state.owner(), state.station(), expected, nextOperation,
                         ProductionIndividualResult.resolve(recipe, tools, nextOperation.outputId(), state.home(),
                             new InventoryCustody.ContainerSlot(state.station().containerId(), state.station().outputSlot()), Optional.empty()));
-                case ProductionRecipeOutcome.Repair ignored -> throw new IllegalArgumentException("repair requires its retained exact target");
+                case ProductionRecipeOutcome.Repair ignored -> new StationStockUse.Repair(state.owner(), state.station(), expected, nextOperation,
+                        target.orElseThrow().maintenance().orElseThrow());
             };
             use.validate(recipes, work, stock.resources());
             return Optional.of(effect(state, stock, source, installed, machine, use, tick));
@@ -92,10 +106,11 @@ public final class ProductionStationReview {
                 Optional.of(new ProductionStationOwnerState.Effect(UUID.nameUUIDFromBytes((state.owner().world().value() + "|" + state.owner().kind().wireTag() + "|"
                         + state.owner().subject().value() + "|" + Math.incrementExact(state.revision())).getBytes(java.nio.charset.StandardCharsets.UTF_8)), use, cold, hot, false)), tick);
     }
-    private static Optional<ProductionStationOwnerState.Changed> pending(ProductionStationOwnerState state, ResourceStockState stock, ResourceStockGenesis.Source installed, ProductionCatalog recipes, long tick) {
+    private static Optional<ProductionStationOwnerState.Changed> pending(ProductionStationOwnerState state, ResourceStockState stock, ResourceStockGenesis.Source installed, ProductionCatalog recipes, long tick, Optional<ExactEquipmentState> target) {
         var effect = state.pending().orElseThrow();
         if (effect.hot().isPresent() && effect.adopted()) {
-            if (stock.nativeEffects().intention(effect.intent()).isPresent()) return Optional.empty();
+            if (stock.nativeEffects().intention(effect.intent()).isPresent()
+                    || effect.use() instanceof StationStockUse.Repair && target.flatMap(ExactEquipmentState::maintenance).isPresent()) return Optional.empty();
             return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), state.machine(), state.worker(), Optional.empty(), tick));
         }
         boolean applied;
@@ -112,6 +127,7 @@ public final class ProductionStationReview {
         if (applied) machine = switch (effect.use()) {
             case StationStockUse.Fuel fuel -> machine.ignited(recipes.requireFuel(fuel.burn().itemKind()), tick);
             case StationStockUse.Recipe ignored -> machine.completeRecipe(machine.operation().orElseThrow());
+            case StationStockUse.Repair ignored -> machine.completeRecipe(machine.operation().orElseThrow());
             case StationStockUse.Manufacture manufacture -> {
                 var completed = machine.completeRecipe(machine.operation().orElseThrow());
                 yield completed.retainOutput(new StationEquipmentOrigin((ProductionOutputAuthority.Independent) machine.outputAuthority(),

@@ -27,6 +27,11 @@ final class FrontierV3StationStockOperation {
         var slots = new TreeSet<>(source.container().compartmentLayout().slots(request.authority().custody().section()));
         if (request.use() instanceof StationStockUse.Manufacture manufacture) after.put(request.use().station().outputSlot(),
                 FrontierV3OwnedExactAddress.materializedStack(new CanonicalOwnerId(request.use().producer().world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, manufacture.output().id()), manufacture.output()));
+        if (request.use() instanceof StationStockUse.Repair repair) {
+            int maintenance = request.use().station().maintenanceSlot().orElseThrow(); slots.add(maintenance);
+            before.put(maintenance, FrontierV3OwnedExactAddress.materializedStack(repair.maintenance().target(), repair.maintenance().before()));
+            after.put(request.use().station().outputSlot(), FrontierV3OwnedExactAddress.materializedStack(repair.maintenance().target(), repair.maintenance().after()));
+        }
         if (!(request.use() instanceof StationStockUse.Fuel)) slots.add(request.use().station().outputSlot());
         for (var row : after.entrySet()) if (row.getValue().getCount() > Math.min(storage.inventory().getMaxStackSize(), row.getValue().getMaxStackSize()))
             throw new IllegalArgumentException("station product exceeds its real native stack capacity");

@@ -78,7 +78,17 @@ public final class SettlementProductionReview {
             if (input.authority().lastCompleted().equals(job.release()) || !input.authority().alive()) return changed(state, actor, person.withProduction(Optional.empty()), state.stock());
             return Optional.empty();
         }
-        if (job.output() instanceof HouseholdProductionJob.EquipmentDelivery delivery && job.trip() == job.materials().size() && job.refuelling().isEmpty()
+        if (job.maintenance().isPresent() && job.stage() == SettlementActivityState.Stage.ACTIVE) {
+            var resumed = input.authority().current().filter(value -> value.controller().equals(state.owner())
+                    && value.execution().activityOwnerId().equals(job.admission().successor().activityOwnerId())
+                    && !value.execution().equals(job.admission().successor())).orElse(null);
+            if (resumed != null) return changed(state, actor, person.withProduction(Optional.of(job.resumed(resumed, input.tick()))), state.stock());
+            var next = job.maintenance().orElseThrow().delivered() ? ProductionMaintenanceReview.advance(job, input)
+                    : ProductionEquipmentReview.advance(job, input, arrived(input, job.target()));
+            if (next.isPresent()) return changed(state, actor, person.withProduction(next), state.stock());
+            if (!job.maintenance().orElseThrow().delivered() || job.maintenance().orElseThrow().transport().request().isPresent()) return Optional.empty();
+        }
+        if (job.maintenance().isEmpty() && job.output() instanceof HouseholdProductionJob.EquipmentDelivery delivery && job.trip() == job.materials().size() && job.refuelling().isEmpty()
                 && job.stage() == SettlementActivityState.Stage.ACTIVE) {
             var resumed = input.authority().current().filter(value -> value.controller().equals(state.owner())
                     && value.execution().activityOwnerId().equals(job.admission().successor().activityOwnerId())

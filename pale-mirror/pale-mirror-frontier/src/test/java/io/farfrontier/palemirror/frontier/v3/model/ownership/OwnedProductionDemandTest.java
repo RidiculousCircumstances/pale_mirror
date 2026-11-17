@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import java.util.*;
@@ -18,7 +19,7 @@ class OwnedProductionDemandTest {
     private static final SurfaceAnchor FLOOR = new SurfaceAnchor(new BlockPosition(0, 64, 0));
     private static ProductionStationOwnerState station(String name, ProductionEquipment.Id equipment, ProductionStationSpec.Capability capability) {
         var spec = new ProductionStationSpec(new SubjectId("station:" + name), new SubjectId("facility:" + name), new SubjectId("container:" + name), equipment, capability,
-                new ProductionStationSpec.WorkplaceId(name), FLOOR, new SurfaceAnchor(new BlockPosition(0, 64, 1)), FacilityFacing.NORTH, List.of(0, 1), 2, OptionalInt.of(3), OptionalInt.empty());
+                new ProductionStationSpec.WorkplaceId(name), FLOOR, new SurfaceAnchor(new BlockPosition(0, 64, 1)), FacilityFacing.NORTH, List.of(0, 1), 2, OptionalInt.of(3), OptionalInt.of(4));
         var registration = new WorldRegistration(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:test")), UUID.randomUUID(), 140, "a".repeat(64));
         return ProductionStationOwnerState.fresh(registration, HOME, spec);
     }
@@ -26,6 +27,10 @@ class OwnedProductionDemandTest {
         return demand(materials, custody, new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 1, 10), false);
     }
     private static OwnedProductionDemand.Result demand(Map<String, Integer> materials, ResourceCustody custody, EquipmentDemand need, boolean futureCoal) {
+        return demand(materials, custody, need, futureCoal, List.of());
+    }
+    private static OwnedProductionDemand.Result demand(Map<String, Integer> materials, ResourceCustody custody, EquipmentDemand need, boolean futureCoal,
+            List<ExactEquipmentState> equipment) {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
         var lots = new TreeMap<SubjectId, ResourceLot>(); var quantities = new TreeMap<SubjectId, Integer>();
@@ -39,10 +44,76 @@ class OwnedProductionDemandTest {
                 new ShipmentEndpoint.Storage(HOME, STORE, FLOOR, Optional.empty(), FLOOR), ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
         var sources = futureCoal ? List.of(new SupplyPlanner.Process("test:coal-prospect", "minecraft:coal", 1, Map.of(), 0, Map.of(), 0,
                 200, 200, 32, 200, Map.of(worker.id().value(), (long) RULES.residentLife().workTicks()))) : List.<SupplyPlanner.Process>of();
-        return OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, stock, List.of(store), List.of(need), List.of(), household,
+        return OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, stock, List.of(store), List.of(need), equipment, household,
                 List.of(station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION),
                         station("wood", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING),
                         station("smelt", ProductionEquipment.SMELTER, ProductionStationSpec.Capability.SMELTING)), List.of(worker), Map.of(), sources, 0));
+    }
+    @Test void repairUsesOneFreeWornTargetAndCannotConsumeAnotherActivitiesLoan() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var before = new ExactItemStack(new SubjectId("item:worn-hoe"), HOME, "minecraft:stone_hoe", 1, new InventoryCustody.ContainerSlot(STORE, 0), new ItemCondition(131, 130));
+        var owner = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, before.id());
+        var item = ExactEquipmentState.fresh(owner, before, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var need = new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 20, 10);
+        var selected = demand(Map.of("minecraft:cobblestone", 1), new ResourceCustody.Container(STORE), need, false, List.of(item));
+        var repair = selected.requests().stream().filter(value -> value.recipe().outcome() instanceof ProductionRecipeOutcome.Repair).findFirst().orElseThrow();
+        assertEquals(Optional.of(before), repair.maintenance()); assertEquals(1, repair.batches()); assertTrue(repair.inputsReady());
+        var authority = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, worker.id());
+        var acquire = new ResidentAuthorityChange.Acquire(authority, new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, new SubjectId("work:other"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var borrowed = item.apply(new ExactEquipmentChange.Reserve(owner, new OwnerOperationId(HOUSE, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), 0, before, acquire,
+                new ShipmentEndpoint.Storage(HOME, STORE, FLOOR, Optional.empty(), FLOOR)));
+        assertTrue(demand(Map.of("minecraft:cobblestone", 1), new ResourceCustody.Container(STORE), need, false, List.of(borrowed)).requests().stream()
+                .noneMatch(value -> value.maintenance().isPresent()), "repair must not steal a retained loan");
+    }
+    private record BatchStock(ResourceStockState stock, List<ContainerRecord> stores) { }
+    @SafeVarargs
+    private static BatchStock batchStock(Map<String, Integer>... warehouses) {
+        var lots = new TreeMap<SubjectId, ResourceLot>(); var accounts = new TreeMap<SubjectId, CustodyAccount>(); var stores = new ArrayList<ContainerRecord>();
+        for (int i = 0; i < warehouses.length; i++) {
+            var store = new SubjectId("container:batch-" + i); var quantities = new TreeMap<SubjectId, Integer>();
+            warehouses[i].forEach((kind, count) -> {
+                var id = new SubjectId("lot:batch-" + lots.size()); lots.put(id, new ResourceLot(id, HOME, kind, count, "finite-test-input", List.of())); quantities.put(id, count);
+            });
+            var account = new SubjectId("custody:batch-" + i); accounts.put(account, new CustodyAccount(account, new ResourceCustody.Container(store), quantities, Map.of()));
+            stores.add(ContainerRecord.storage(store, HOME, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(
+                    new ShipmentEndpoint.Storage(HOME, store, FLOOR, Optional.empty(), FLOOR), ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE)));
+        }
+        return new BatchStock(OwnedStockFixtures.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))), stores);
+    }
+    @Test void batchCannotUseSplitAccountsAsOnePickupOrCreatePartialRecipeOutput() {
+        var f = batchStock(Map.of("minecraft:wheat", 2, "minecraft:coal", 4), Map.of("minecraft:wheat", 1));
+        var recipe = RULES.production().require(BakeryRecipes.BREAD); var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        assertEquals(0, OwnedProductionDemand.executableBatches(RULES, f.stock(), f.stores(), oven, recipe, 20, 1000, 0));
+        f = batchStock(Map.of("minecraft:wheat", 8, "minecraft:coal", 4));
+        assertEquals(2, OwnedProductionDemand.executableBatches(RULES, f.stock(), f.stores(), oven, recipe, 20, 1000, 0));
+    }
+    @Test void initialFuelDeliveryCoversWholeBatchInsteadOfOnlyFirstProduct() {
+        var f = batchStock(Map.of("minecraft:wheat", 64, "minecraft:coal", 32));
+        var recipe = RULES.production().require(BakeryRecipes.BREAD); var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        int batches = OwnedProductionDemand.executableBatches(RULES, f.stock(), f.stores(), oven, recipe, 100, 1000, 0);
+        assertEquals(21, batches);
+        var delivery = ProductionFuelPolicy.nextDelivery(RULES.production(), RULES.workCatalog(), recipe, oven.machine(), oven.station(),
+                f.stock().resources(), HOME, f.stores(), batches, 1000, 0).orElseThrow();
+        long required = Math.multiplyExact(ProductionFuelPolicy.remainingBurnTicks(RULES.workCatalog(), recipe, oven.machine(), 1000, 0), batches);
+        long burn = RULES.production().requireFuel(delivery.item()).burnTicks();
+        assertTrue(delivery.quantity() * burn >= required);
+        assertTrue((delivery.quantity() - 1) * burn < required, "whole-batch provision is the minimum backed fuel");
+        assertEquals(63, batches * recipe.inputUnitsPerBatch());
+        assertEquals(21, recipe.outputForInput(63));
+    }
+    @Test void batchIsBoundedByActualHeatAndInputCapacityWhileIndividualIdentityStaysSingular() {
+        var f = batchStock(Map.of("minecraft:wheat", 64, "minecraft:coal", 1));
+        var recipe = RULES.production().require(BakeryRecipes.BREAD); var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        long heat = RULES.production().requireFuel("minecraft:coal").burnTicks();
+        long perBatch = ProductionFuelPolicy.remainingBurnTicks(RULES.workCatalog(), recipe, oven.machine(), 1000, 0);
+        assertEquals(Math.min(21, heat / perBatch), OwnedProductionDemand.executableBatches(RULES, f.stock(), f.stores(), oven, recipe, Long.MAX_VALUE, 1000, 0));
+        var tools = batchStock(Map.of("minecraft:cobblestone", 64, "minecraft:stick", 64));
+        var hoe = RULES.production().recipes().stream().filter(value -> value.outcome() instanceof ProductionRecipeOutcome.Individual
+                && value.product().itemKind().equals("minecraft:stone_hoe")).findFirst().orElseThrow();
+        var forge = station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        assertEquals(1, OwnedProductionDemand.executableBatches(RULES, tools.stock(), tools.stores(), forge, hoe, 10, 1000, 0));
     }
     private static String diagnostic(OwnedProductionDemand.Result result) {
         return result.requests().stream().map(value -> value.recipe().id().value() + "=" + value.batches() + "/ready:" + value.inputsReady()).toList()

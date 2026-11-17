@@ -51,8 +51,7 @@ final class FrontierV3ResidentEconomy {
         mining = new FrontierV3OwnedMining(bootstrap, bindings, residents, system, ready);
         forestry = new FrontierV3OwnedForestry(bootstrap, bindings, residents, system, ready);
         var registered = new LinkedHashMap<CanonicalOwnerId, RegisteredStep>();
-        homes.forEach(home -> register(registered, home.home.owner, home::advance, bootstrap.ruleset().production().recipes().stream().filter(recipe -> !(recipe.outcome() instanceof ProductionRecipeOutcome.Repair))
-                .map(ProductionRecipe::id).collect(java.util.stream.Collectors.toSet())));
+        homes.forEach(home -> register(registered, home.home.owner, home::advance, bootstrap.ruleset().production().recipes().stream().map(ProductionRecipe::id).collect(java.util.stream.Collectors.toSet())));
         var stationOwners = bindings.stations().keySet().stream().sorted().toList();
         for (int i = 0; i < stationOwners.size(); i++) { int index = i; register(registered, bindings.stations().get(stationOwners.get(i)).owner, (level, environment, budget) -> stations.advance(level, index)); }
         var fieldOwners = bindings.cultivations().keySet().stream().sorted().toList();
@@ -470,18 +469,44 @@ final class FrontierV3ResidentEconomy {
             var produced = Optional.<StationEquipmentOrigin>empty();
             var equipment = new FrontierV3OwnedEquipmentTransactions.Facts(Optional.empty(), Optional.empty());
             var equipmentAction = Optional.<ExactEquipmentChange>empty();
-            if (job != null && job.output() instanceof HouseholdProductionJob.EquipmentDelivery delivery) {
+            if (job != null && job.output() instanceof HouseholdProductionJob.EquipmentDelivery) {
+                var delivery = job.equipmentTransport();
                 equipment = equipmentTransactions.advance(level, delivery.target(), delivery.request());
                 var item = bindings.equipment().get(delivery.target().subject());
                 if (item != null && !item.failed() && item.state().isPresent() && item.owner.equals(delivery.target()) && item.seed instanceof StationEquipmentOrigin origin)
                     produced = Optional.of(origin);
                 var grant = authority.current().filter(value -> value.execution().equals(retained.admission().successor())).orElse(null);
                 if (equipment.item().isPresent() && grant != null && delivery.reservation().isPresent() && delivery.request().isEmpty()
-                        && job.trip() == job.materials().size() && job.refuelling().isEmpty()
+                        && (job.maintenance().filter(value -> !value.delivered()).isPresent()
+                            || job.maintenance().isEmpty() && job.trip() == job.materials().size() && job.refuelling().isEmpty())
                         && (job.phase() == HouseholdProductionJob.Phase.TAKE || job.phase() == HouseholdProductionJob.Phase.PLACE))
                     equipmentAction = FrontierV3OwnedEquipmentTransactions.prepare(level, bindings, stock, equipment.item().orElseThrow(), delivery.reservation().orElseThrow(), grant,
                             job.phase() == HouseholdProductionJob.Phase.TAKE ? delivery.source() : delivery.destination(), job.phase() == HouseholdProductionJob.Phase.TAKE,
                             ServiceAccessDemand.Kind.PRODUCTION, hot, body, coldActor.map(ResourceStockColdChange.Actor::vacancy));
+            }
+            if (equipment.item().flatMap(ExactEquipmentState::maintenance).isPresent() && station.isPresent()) {
+                var fence = equipment.item().orElseThrow().maintenance().orElseThrow();
+                var unused = stock.state().orElseThrow().nativeEffects().closed().values().stream()
+                        .filter(value -> (value instanceof ResourceStockNativeChange.UnusedBeforeNative
+                                || value instanceof ResourceStockNativeChange.Closed closed && closed.observed().outcome() == ResourceStockChange.Outcome.UNUSED)
+                            && value.request().effect() instanceof StationStockNative stationEffect && stationEffect.use() instanceof StationStockUse.Repair repair
+                            && repair.maintenance().equals(fence)).findFirst();
+                if (unused.isPresent()) equipmentAction = Optional.of(new EquipmentMaintenance.Cancelled(fence,
+                        new OwnerOperationId(fence.operation().producer(), OwnerOperationId.Kind.EQUIPMENT_MAINTENANCE_CANCELLED,
+                                equipment.item().orElseThrow().acceptedSequences().get(fence.operation().producer()) + 1), station.orElseThrow(), unused));
+            }
+            if (job != null && job.maintenance().filter(HouseholdProductionJob.Maintenance::delivered).isPresent()
+                    && equipment.item().filter(value -> !value.nativePending() && !value.retired() && value.reservation().isPresent()).isPresent()
+                    && station.flatMap(value -> value.machine().operation()).filter(value -> value.complete() && !value.transformed() && value.samePlan(job.operation())).isPresent()) {
+                var item = equipment.item().orElseThrow(); var completed = station.orElseThrow().machine().operation().orElseThrow();
+                var recipe = bootstrap.ruleset().production().require(completed.recipeId());
+                if (completed.inputCustody().maintenanceTarget().equals(item.currentItem())) {
+                    var after = ProductionIndividualResult.resolve(recipe, bootstrap.ruleset().tools(), item.item().id(), item.item().economicOwnerId(),
+                            new InventoryCustody.ContainerSlot(job.station().containerId(), job.station().outputSlot()), item.currentItem());
+                    equipmentAction = Optional.of(new EquipmentMaintenance.Prepared(item.owner(),
+                            new OwnerOperationId(job.admission().operation().producer(), OwnerOperationId.Kind.EQUIPMENT_MAINTENANCE_PREPARE, item.acceptedSequences().get(job.admission().operation().producer()) + 1),
+                            item.revision(), item.reservation().orElseThrow(), job.station(), completed, after));
+                }
             }
             var input = new SettlementProductionReview.Input(activity, authority, body, stock.state().orElseThrow(), economy, station, hot, arrival, coldActor, cold, offer, step,
                     unavailable, level.getGameTime(), fuel, produced, equipment.item(), equipmentAction, equipment.rejected());

@@ -151,6 +151,10 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             var resources = addresses.resources().get(home.owner.subject());
             if (job.output() instanceof HouseholdProductionJob.EquipmentDelivery delivery)
                 passages.addAll(ShipmentEndpointComposition.passages(geometry, delivery.destination()));
+            job.maintenance().ifPresent(target -> {
+                passages.addAll(ShipmentEndpointComposition.passages(geometry, target.transport().source()));
+                passages.addAll(ShipmentEndpointComposition.passages(geometry, target.transport().destination()));
+            });
             for (var trip : job.transports()) {
                 for (var endpoint : List.of(trip.take().containerEndpoint(), trip.place().containerEndpoint())) {
                     var source = resources.sources.get(endpoint.containerId());

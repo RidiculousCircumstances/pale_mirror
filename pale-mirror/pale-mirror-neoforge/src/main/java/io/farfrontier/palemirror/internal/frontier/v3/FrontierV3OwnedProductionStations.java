@@ -102,7 +102,9 @@ final class FrontierV3OwnedProductionStations {
             var attendance = new ProductionStationReview.Attendance(authority, body, arrived, speed);
             reviewed = level.getGameTime(); stockRevision = stock.revision(); authorityRevision = authorityView.sequence(); bodyRevision = bodyView.sequence();
             reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
-                    answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.of(attendance), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+                    answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.of(attendance),
+                            Optional.ofNullable(bindings.equipment().get(state.machine().operation().orElseThrow().outputId()))
+                                .flatMap(FrontierV3SecurityOwners.EquipmentHandle::state), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             reply.whenComplete((ignored, error) -> ready.run());
         }
     }

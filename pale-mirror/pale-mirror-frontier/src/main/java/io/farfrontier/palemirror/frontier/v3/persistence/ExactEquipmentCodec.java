@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 20, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 21, MAX_BYTES = 128 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs BODIES = ActorBodyPayloadCodecs.create();
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
@@ -87,6 +87,7 @@ public final class ExactEquipmentCodec {
     }
     static void change(DataOutputStream out, ExactEquipmentChange change) throws IOException {
         out.writeByte(switch (change) {
+            case EquipmentMaintenance.Prepared ignored -> 35; case EquipmentMaintenance.Applied ignored -> 36; case EquipmentMaintenance.Cancelled ignored -> 37;
             case ExactEquipmentChange.WorkUsed ignored -> 34; case ExactEquipmentChange.Reserve ignored -> 1; case ExactEquipmentChange.Release ignored -> 2;
             case ExactEquipmentChange.Transfer ignored -> 3; case ExactEquipmentChange.Observed ignored -> 4; case ExactEquipmentChange.Closed ignored -> 5;
             case MeleeEquipmentUse.Prepared ignored -> 6; case MeleeEquipmentUse.Observed ignored -> 7; case MeleeEquipmentUse.Closed ignored -> 8;
@@ -104,6 +105,15 @@ public final class ExactEquipmentCodec {
         switch (change) {
             case ExactEquipmentChange.WorkUsed request -> {
                 ResidentAuthorityCodec.operation(out, request.reservation()); ExactItemStateCodec.write(out, request.use().before()); out.writeInt(request.use().wear()); OwnedWorkEffectCodec.write(out, request.effect());
+            }
+            case EquipmentMaintenance.Prepared request -> {
+                out.writeLong(request.expectedRevision()); change(out, request.claim()); ProductionStationSpecCodec.write(out, request.station());
+                ProductionOperationCodec.write(out, request.completed()); ExactItemStateCodec.write(out, request.after());
+            }
+            case EquipmentMaintenance.Applied result -> { change(out, result.request()); ProductionOperationCodec.write(out, result.completed()); }
+            case EquipmentMaintenance.Cancelled result -> {
+                change(out, result.request()); var station = ProductionStationOwnerCodec.snapshot(result.station()); out.writeInt(station.length); out.write(station);
+                out.writeBoolean(result.unused().isPresent()); if (result.unused().isPresent()) ResourceStockNativeCodec.change(out, result.unused().orElseThrow());
             }
             case ColdEquipmentUse.Prepared request -> {
                 out.writeLong(request.expectedRevision()); ResidentAuthorityCodec.operation(out, request.reservation()); ResidentAuthorityCodec.grant(out, request.activity());
@@ -229,6 +239,26 @@ public final class ExactEquipmentCodec {
         if (depth > 3) throw new IOException("equipment operation nesting bound");
         int tag = in.readUnsignedByte(); var target = ResidentAuthorityCodec.owner(in); var operation = ResidentAuthorityCodec.operation(in);
         return switch (tag) {
+            case 35 -> {
+                long revision = in.readLong();
+                if (!(change(in, depth + 1) instanceof ExactEquipmentChange.Reserve claim)) throw new IOException("repair lost its loan");
+                yield new EquipmentMaintenance.Prepared(target, operation, revision, claim, ProductionStationSpecCodec.read(in), ProductionOperationCodec.read(in), ExactItemStateCodec.read(in));
+            }
+            case 36 -> {
+                if (!(change(in, depth + 1) instanceof EquipmentMaintenance.Prepared request)) throw new IOException("repair lost its exact fence");
+                yield new EquipmentMaintenance.Applied(request, operation, ProductionOperationCodec.read(in));
+            }
+            case 37 -> {
+                if (!(change(in, depth + 1) instanceof EquipmentMaintenance.Prepared request)) throw new IOException("cancelled repair lost its exact fence");
+                int length = in.readInt(); if (length < 1 || length > MAX_BYTES) throw new IOException("repair station proof bound");
+                var station = ProductionStationOwnerCodec.snapshot(in.readNBytes(length));
+                var unused = Optional.<ResourceStockNativeChange.Terminal>empty();
+                if (in.readBoolean()) {
+                    if (!(ResourceStockNativeCodec.change(in, depth + 1) instanceof ResourceStockNativeChange.Terminal closed)) throw new IOException("repair refusal lost its closure");
+                    unused = Optional.of(closed);
+                }
+                yield new EquipmentMaintenance.Cancelled(request, operation, station, unused);
+            }
             case 34 -> new ExactEquipmentChange.WorkUsed(target, operation, ResidentAuthorityCodec.operation(in),
                     new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse(ExactItemStateCodec.read(in), in.readInt()), OwnedWorkEffectCodec.read(in));
             case 31 -> {

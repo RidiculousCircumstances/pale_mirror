@@ -28,8 +28,9 @@ public final class EquipmentSourceAccess {
             case ShipmentEndpoint.Storage storage -> container.storage().filter(value -> value.endpoint().withStation(storage.station()).equals(storage)).isPresent()
                     && (taking ? ResourceStorageSelection.permitsWithdrawal(container, item.economicOwnerId(), Set.of(ResourceStorageRole.WAREHOUSE))
                         : ResourceStorageSelection.permits(container, item.economicOwnerId(), item.itemKind(), Set.of(ResourceStorageRole.WAREHOUSE)));
-            case ShipmentEndpoint.ProductionPort port -> taking && port.port() == ActorContainerItemOrder.StationPort.OUTPUT
-                    && container.productionStation().equals(Optional.of(port.spec())) && slot == port.spec().outputSlot();
+            case ShipmentEndpoint.ProductionPort port -> (taking && port.port() == ActorContainerItemOrder.StationPort.OUTPUT
+                        || port.port() == ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET)
+                    && container.productionStation().equals(Optional.of(port.spec())) && slot == port.spec().slot(port.port());
             default -> false;
         };
     }

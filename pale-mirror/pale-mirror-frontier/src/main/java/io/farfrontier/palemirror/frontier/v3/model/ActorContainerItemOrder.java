@@ -60,6 +60,7 @@ public record ActorContainerItemOrder(SubjectId ownerId, SubjectId actorId, Dire
             public FungibleStation {
                 Objects.requireNonNull(spec, "fungible station declaration");
                 Objects.requireNonNull(port, "fungible station port");
+                if (port == StationPort.MAINTENANCE_TARGET) throw new IllegalArgumentException("maintenance port accepts only its exact target");
             }
             @Override public SubjectId containerId() { return spec.containerId(); }
         }

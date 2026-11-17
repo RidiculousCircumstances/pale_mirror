@@ -131,7 +131,10 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
         coldUse.last().ifPresent(value -> { if (!value.target().equals(owner)) throw new IllegalArgumentException("foreign COLD item closure"); });
         lastAccepted.ifPresent(change -> {
             if (!change.target().equals(owner)) throw new IllegalArgumentException("equipment receipt belongs to another owner");
-            if (change instanceof ColdEquipmentUse.Prepared || change instanceof ColdEquipmentUse.Applied || change instanceof ColdEquipmentUse.Closed) {
+            if (change instanceof EquipmentMaintenance.Prepared prepared) {
+                if (!prepared.before().equals(lastItem) || !reservation.equals(Optional.of(prepared.claim())))
+                    throw new IllegalArgumentException("maintenance marker lost its exact preimage or loan");
+            } else if (change instanceof ColdEquipmentUse.Prepared || change instanceof ColdEquipmentUse.Applied || change instanceof ColdEquipmentUse.Closed) {
                 if (!coldUse.accepted(change)) throw new IllegalArgumentException("equipment receipt lost its COLD continuation");
             } else if(change instanceof EquipmentActorDrop.Prepared || change instanceof EquipmentActorDrop.Observed || change instanceof EquipmentActorDrop.Closed) {
                 if(!actorDrop.accepted(change))throw new IllegalArgumentException("equipment receipt lost its actor drop");
@@ -189,12 +192,30 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
     /** Historical image is not a resurrectable live stack after a proven loss. */
     public ExactItemStack item(){return currentItem().orElseThrow(()->new IllegalStateException("retired exact item has no current stack"));}
     /** Technical closure of item mutations, independent of the borrowing activity. */
+    public Optional<EquipmentMaintenance.Prepared> maintenance() {
+        return lastAccepted.filter(EquipmentMaintenance.Prepared.class::isInstance).map(EquipmentMaintenance.Prepared.class::cast);
+    }
     public boolean nativePending() {
-        return coldUse.pending().isPresent() || transfer.isPresent() || combatPending() || death.pending().isPresent() || actorDrop.pending().isPresent()
+        return maintenance().isPresent() || coldUse.pending().isPresent() || transfer.isPresent() || combatPending() || death.pending().isPresent() || actorDrop.pending().isPresent()
                 || containerMove.pending().isPresent() || groundLoss.pending().isPresent() || playerToss.pending().isPresent() || groundPickup.pending().isPresent();
     }
     public boolean combatPending() { return meleeUse.pending().isPresent() || rangedUse.pending().isPresent(); }
     public ExactEquipmentState apply(ExactEquipmentChange change) {
+        if (lastAccepted.equals(Optional.of(change))) return this;
+        if (change instanceof EquipmentMaintenance.Prepared prepared) {
+            if (!prepared.current(this)) throw new IllegalArgumentException("stale or busy repair target");
+            var sequences = new java.util.HashMap<>(acceptedSequences); sequences.put(change.operation().producer(), change.operation().sequence());
+            return next(lastItem, sequences, reservation, change, Optional.empty(), lastSettled);
+        }
+        if (change instanceof EquipmentMaintenance.Applied || change instanceof EquipmentMaintenance.Cancelled) {
+            var prepared = change instanceof EquipmentMaintenance.Applied applied ? applied.request() : ((EquipmentMaintenance.Cancelled) change).request();
+            if (!maintenance().equals(Optional.of(prepared)) || !prepared.before().equals(lastItem)
+                    || change.operation().sequence() <= acceptedSequences.getOrDefault(change.operation().producer(), Long.MAX_VALUE))
+                throw new IllegalArgumentException("maintenance outcome has another preimage, owner or marker");
+            var sequences = new java.util.HashMap<>(acceptedSequences); sequences.put(change.operation().producer(), change.operation().sequence());
+            return next(change instanceof EquipmentMaintenance.Applied ? prepared.after() : lastItem, sequences, reservation, change, Optional.empty(), lastSettled);
+        }
+        if (maintenance().isPresent()) throw new IllegalArgumentException("station maintenance consequence is outstanding");
         if (change instanceof ExactEquipmentChange.WorkUsed work) {
             if (lastWork.equals(Optional.of(work))) return this;
             if (!work.current(this)) throw new IllegalArgumentException("work consequence lost its completed item or exact loan");
