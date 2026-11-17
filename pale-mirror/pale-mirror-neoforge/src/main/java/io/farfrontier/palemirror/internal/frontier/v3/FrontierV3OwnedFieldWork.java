@@ -64,7 +64,11 @@ final class FrontierV3OwnedFieldWork {
                         && value.authority().current().isEmpty() && value.authority().pending().isEmpty() && value.authority().continuations().isEmpty()
                         && !input.field().jobs().containsKey(value.authority().owner().subject()))
                         .sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
-                fields = input.field().fields().declarations().keySet().stream().sorted().toList();
+                var ordered = new ArrayList<>(input.field().fields().declarations().keySet().stream().sorted().toList());
+                // Every admitted job advances this existing owner sequence. Rotate
+                // the next admission so a busy first crop cannot starve a small field.
+                if (!ordered.isEmpty()) Collections.rotate(ordered, -Math.floorMod(input.field().workSequence(), ordered.size()));
+                fields = List.copyOf(ordered);
                 return Optional.empty();
             }
             if (person >= people.size() || fields.isEmpty()) { traceGate = "CANDIDATES_EXHAUSTED"; return Optional.of(new Result(Optional.empty())); }

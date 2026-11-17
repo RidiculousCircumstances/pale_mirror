@@ -56,3 +56,25 @@ stock rules3, body state7, graph4, crop land2 and architecture10 pass at their
 recorded scopes (see build/clinical-textiles-20261117). Style, architecture,
 main/pilot compilation and package identity gates pass. Native chain and MAIN
 adoption still pending; no live treatment or cotton output claimed yet.
+
+R66 clean source62ef8df78 / worldclinical-r66-natural-seed140-20261117 /
+DBpm_clinical_r66_20261117 / namespacecf62de95-60d4-4b45-bcf1-d231b382b973.
+No material/job fixture. Native graph shows medical target4, both textile
+stations connected, cotton field2cells admitted, but through224762ticks only
+site:cultivation-settlement-1-1 had observed field work. Selection always began
+with the sorted first field. Rotate that admission order by the existing local
+workSequence; no new scheduler/cursor owner or field mutation.
+R66 deliberately stopped after diagnosing starvation: traceSAVED9724/0errors,
+all dimensions saved, operation quiescedpending0, JVM0,8roots unchanged; receipts
+build/clinical-r66-20261117/exit-root-check.json and trace-final.txt. Observer's
+connection-failed ending is this operator stop, not a resident failure. Paired
+capture was blocked by diagnostic harness setup (linked mods, missing launch
+reference, finally non-Far-Frontier unit name); no paired/restore claim forR66,
+no restart of this world. Next fresh runtime uses the existing baseline contract
+with a real mods directory, complete launcher files and accepted service name.
+
+The shared vitality executor retains its one latest completed request locally,
+just as it retains a pending positive observation. Re-observing the same producer
+request after a later equal-sized injury cannot repeat its native effect while
+the medical owner is adopting the previous outcome. This is bounded execution
+receipt memory, not another health store or persistence protocol.

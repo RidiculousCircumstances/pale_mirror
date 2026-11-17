@@ -13,6 +13,7 @@ final class FrontierV3OwnedVitality {
     private final FrontierV3OwnedBodyConfirmation confirmation;
     private final FrontierV3OwnedBodyTravel.Source source;
     private VitalityRecovery retained;
+    private VitalityRecovery completed;
     private ActorBodyOwnerEvent.Change observation;
     FrontierV3OwnedVitality(FrontierV3ResidentOwners.ResidentHandle resident, FrontierV3OwnedBodyConfirmation confirmation, FrontierV3OwnedBodyTravel.Source source) {
         this.resident = resident; this.confirmation = confirmation; this.source = source;
@@ -26,14 +27,14 @@ final class FrontierV3OwnedVitality {
                         io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.EVENT, "RECOVERED", "OWNER_APPLIED", retained.operation().value(), level.getGameTime(), state.sequence(),
                         observation instanceof ActorBodyOwnerEvent.ColdRecovered ? "COLD" : "HOT", Map.of("actor", retained.target().subject().value(), "source", retained.source().kind().name(),
                                 "before", retained.before().raw(), "after", state.body().location().condition().health().raw(), "throughTick", retained.throughTick()));
-                retained = null; observation = null; return false;
+                completed = retained; retained = null; observation = null; return false;
             }
             if (state.body().location().condition().status() != ActorLifeStatus.ALIVE) { retained = null; observation = null; return false; }
             confirmation.change(retained.operation(), observation); return true;
         }
         if (confirmation.pending() || confirmation.pinned()) return false;
         var request = source.recovery(resident.declaration().id()).orElse(null);
-        if (request == null || !request.target().equals(state.body().owner()) || !request.before().equals(state.body().location().condition().health())
+        if (request == null || request.equals(completed) || !request.target().equals(state.body().owner()) || !request.before().equals(state.body().location().condition().health())
                 || state.body().location().condition().status() != ActorLifeStatus.ALIVE) return false;
         request.require(state.body());
         if (nativeBody == null) {
