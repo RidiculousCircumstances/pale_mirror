@@ -240,3 +240,38 @@ Existing regional-read/cancellation/shared-result tests are reused; added actual
 128physical subscriber retirement/replacement case and body/generation/world-key
 counterexamples. Focused checks passed in hot-route-delivery-final-check.log.
 Native progression and guard weapon pickup still need the corrected candidate.
+
+## R79 accepted HOT delivery and weapon supply cut
+
+Mechanicalsourcee31677235, freshnamespace89bf6fbc-8910-4aa6-a339-1ecf85bb9c0e,
+captureff5211c1-d394-479b-b677-81e2e9de91b0/14739events/1127.8sHOT.
+Longest completed continuous routePLANNINGinterval22ticks(1.1s), compared
+with79.2s/72.95s/43.95s inR76. Intermediate nativepathwait maximum24ticks.
+The capture has no sequence holes/JFRloss/producer errors/duplicate/conflicting
+effects. This is the bounded geographic cut, not a universal latency orscale SLA.
+
+At tick19839 the real HOT forge emitted STATION_MANUFACTURE/APPLIED,
+operationproduction:owned-resident-1-15-5, recipepale_mirror:make_crossbow_spruce,
+outputlot:production-resident-1-15-5. Inputs were2iron,1spruceplank,4sticks and
+2string from actually produced lot:production-resident-1-27-1 (so textile output,
+not just the arranged string, entered the weapon). Ordinary output transport
+returned the exact weapon to depot slot20. Security economically appointed
+resident:1-16, reserved that exact weapon and performed its native approach.
+At tick22448 the recipient is ON_DUTY/WATCHING with guardMethodCROSSBOW,
+guardNativeWeaponCurrenttrue, inputEquipmentCustodyACTOR,
+inputEquipmentNativeBorrowerHandCount1, no transfer pending, and the exact
+manufactured ID. It reached its post and continued patrol. Entire approach and
+production ran HOT20TPS; no COLD-arranged arrival or player/actor teleport.
+
+This accepts the shared weapon manufacture->storage->economicappointment->
+HOTapproach->nativehand chain. Melee manufacture and returned-weapon repair use
+the same existing exact output/maintenance owners and have focused demand/last-use
+recall checks; this run is NOT a native claim for every weapon/repair branch.
+Earlier ore/smelting/timber/clinical/ammunition cuts supply unchanged upstream
+evidence; finite fixture inputs are explicitly not proof of raw-input production.
+
+RegionSTOPPED/tickets0/bodies0/SAVED, all native dimensions saved, quiescedpending0,
+JVM0at12:33:22UTC, eight frozen roots rehashedPASSbefore further edits/builds.
+Pairedstop name and exact hashes/events/recipient snapshot are in
+build/weapons-r79-20261117/evidence.json. No gameplay source changes after this
+accepted candidate; subsequent documentation only preserves the result.
