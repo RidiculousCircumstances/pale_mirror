@@ -57,7 +57,7 @@ final class FrontierV3OwnedBodyTravel {
             boolean current = authority.permitsActuation(travel.grant().execution()) && goal.filter(value -> value.grant().equals(travel.grant())
                     && value.order().equals(travel.journey().order())).isPresent();
             var position = travel.journey().route().get(index);
-            boolean hot = FrontierV3SceneDemand.observe(level, position.support()).active();
+            boolean hot = FrontierV3SceneDemand.observe(level, body.location().withBody(position.standingBody())).active();
             if (!current || hot || barrier >= 0 || travel.journey().arrivedBy(now)) {
                 confirmation.change(command("cold-checkpoint", state.sequence()), new ActorBodyOwnerEvent.TravelCheckpointed(travel, now, index));
                 gate = "CHECKPOINTING_COLD_POSITION"; return true;
@@ -66,7 +66,7 @@ final class FrontierV3OwnedBodyTravel {
         }
         var goal = source.goal(authority, body, geometry);
         if (goal.isEmpty() || vacancy.isEmpty() || !authority.permitsActuation(goal.orElseThrow().grant().execution())
-                || FrontierV3SceneDemand.observe(level, body.location().supportingSurface().support()).active()
+                || FrontierV3SceneDemand.observe(level, body.location()).active()
                 || goal.orElseThrow().order().arrivedAt(body.location().supportingSurface())) {
             clear(); blocked = null; gate = vacancy.isEmpty() ? "NO_COLD_CUSTODY" : "IDLE"; return false;
         }

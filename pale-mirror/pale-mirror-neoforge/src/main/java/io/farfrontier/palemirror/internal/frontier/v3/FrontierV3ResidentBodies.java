@@ -249,7 +249,7 @@ final class FrontierV3ResidentBodies {
             observe(level, body, state, nativeBody); return;
         }
         if(currentBody!=null && currentBody.phase()==FencedRecoveryPhase.PREPARED
-                && !FrontierV3SceneDemand.observe(level,state.location().supportingSurface().support()).active()) {
+                && !FrontierV3SceneDemand.observe(level,state.location()).active()) {
             var unused=FrontierV3BodyInsertionPermit.get(level,bootstrap.worldId(),actor);
             if(unused!=null){FrontierV3BodyInsertionPermit.reject(level,ledger,unused);return;}
             var id=new ActorBodyId(actor,currentBody.authorityEpoch());
@@ -290,9 +290,9 @@ final class FrontierV3ResidentBodies {
         }
         if (body.vitality.advance(level, null)) return;
         if (body.travel.advance(level, environment)) return;
-        var support = state.location().supportingSurface();
-        if (!FrontierV3SceneDemand.observe(level, support.support()).active()
-                || !environment.staticVisibilityComplete(new ChunkPos(support.x() >> 4, support.z() >> 4))) return;
+        var presentation = FrontierV3SceneDemand.presentationPosition(state.location());
+        if (!FrontierV3SceneDemand.observe(level, state.location()).active()
+                || !environment.staticVisibilityComplete(new ChunkPos(presentation.x() >> 4, presentation.z() >> 4))) return;
         var binding = state.recovery().current().get(ActorBodyId.recoveryBindingId(actor));
         if (binding == null) {
             long epoch = state.recovery().nextEpoch(ActorBodyId.recoveryBindingId(actor));
