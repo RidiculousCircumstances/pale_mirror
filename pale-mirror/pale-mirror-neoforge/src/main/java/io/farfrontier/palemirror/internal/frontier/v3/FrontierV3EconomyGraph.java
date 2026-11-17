@@ -36,7 +36,7 @@ final class FrontierV3EconomyGraph {
             catch (IllegalArgumentException gap) { demandProblem = gap.getMessage(); }
         }
         for (var recipe : snapshot.rules().production().recipes().stream().sorted(Comparator.comparing(value -> value.id().value())).toList()) recipe(recipe);
-        nutrition(); clinical(); ammunition(); fields(); forest(); mining();
+        nutrition(); clinical(); ammunition(); weapons(); fields(); forest(); mining();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
         annotateProducers();
         var metadata = row("schema", 1, "incarnation", snapshot.incarnation().toString(), "world", snapshot.world().value(),
@@ -159,6 +159,17 @@ final class FrontierV3EconomyGraph {
         node("need:ammunition", "CONSUMER", "guard ammunition reserve", planner && published ? "CONNECTED" : published ? "NOT_CONNECTED" : "UNKNOWN",
                 published ? "OBSERVED" : "UNKNOWN", published ? List.of() : List.of("GUARD_DEMAND_PUBLICATION_UNKNOWN"), facts);
         edge(item(GuardAmmunition.ARROW), "need:ammunition", "CONSUMED_BY", 1, "items_per_shot");
+    }
+    private void weapons() {
+        boolean published = snapshot.security().isPresent() && snapshot.staffing().isPresent();
+        var needs = published ? OwnedGuardEquipmentDemand.read(snapshot.staffing().orElseThrow(), snapshot.security().orElseThrow()) : List.<EquipmentDemand>of();
+        boolean planner = snapshot.bindings().stream().anyMatch(value -> value.owner().kind() == CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY);
+        var facts = row("coverageAccounting", "SHARED_EXACT_ITEMS_AND_PRODUCTION_PROMISES_ONCE", "demands", needs);
+        node("need:guard-weapons", "CONSUMER", "funded guard weapons", planner && published ? "CONNECTED" : published ? "NOT_CONNECTED" : "UNKNOWN",
+                published ? "OBSERVED" : "UNKNOWN", published ? List.of() : List.of("GUARD_DEMAND_PUBLICATION_UNKNOWN"), facts);
+        for (var definition : snapshot.rules().tools().definitions().values())
+            if (needs.stream().anyMatch(need -> need.supports(definition)))
+                edge(item(definition.itemKind()), "need:guard-weapons", "EQUIPS", 1, "weapon_per_guard");
     }
     private void fields() {
         for (var policy : snapshot.rules().fields().crops()) {

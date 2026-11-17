@@ -57,12 +57,16 @@ final class FrontierV3RouteNavigation {
         RETRIES.remove(actor);
         if (leg == null) {
             var route = goal.routeHint();
-            // Try a nearby goal cheaply first, but a local native refusal does
+            // Probe only a short goal cheaply first. A destination inside the
+            // native search radius can still require a long multi-floor detour;
+            // use the known graph to select local legs before exploring it.
+            // A local native refusal does
             // not establish disconnection in the shared known graph. Request its
             // bounded detail before repeating the same failed terminal search.
             // Traffic, unavailable chunks and hard-contract failures keep their
             // own dispositions; they are not missing strategic route detail.
-            if (route.isEmpty() && (local(actor, goal.legalStations()) || permission.nativePlanningOnly())) {
+            if (route.isEmpty() && (permission.nativePlanningOnly()
+                    || shortApproach(actor, goal.legalStations()) || permission.routeKnowledge(goal).isEmpty())) {
                 var direct = FrontierV3MinecraftGoalNavigation.pursue(level, actor, goal.legalStations(),
                         goal.scope(), goal.order(), permission, true);
                 if (permission.nativePlanningOnly() || !refineLocalRefusal(direct)
@@ -171,6 +175,11 @@ final class FrontierV3RouteNavigation {
         return stations.stream().allMatch(s -> Math.abs((long)s.x()-origin.getX()) <= FrontierV3PhysicalPathPolicy.MAX_PATH_NODES
                 && Math.abs((long)s.y()+1-origin.getY()) <= FrontierV3PhysicalPathPolicy.MAX_PATH_NODES
                 && Math.abs((long)s.z()-origin.getZ()) <= FrontierV3PhysicalPathPolicy.MAX_PATH_NODES);
+    }
+    private static boolean shortApproach(Mob actor, List<SurfaceAnchor> stations) {
+        var origin = actor.blockPosition();
+        return stations.stream().allMatch(station -> origin.distManhattan(
+                new net.minecraft.core.BlockPos(station.x(), station.y() + 1, station.z())) <= MAX_LEG_SUPPORTS);
     }
     private static FrontierV3MinecraftGoalNavigation.Result pursueLeg(ServerLevel level, Mob actor, Leg leg,
             FrontierV3GoalNavigation.ProviderPermission permission) {

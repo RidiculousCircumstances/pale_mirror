@@ -32,12 +32,15 @@ final class FrontierV3OwnedManufacturing {
             long burn = rules.forestry().harvests().stream().mapToLong(profile -> rules.production().requireFuel(profile.outputItem()).burnTicks()).min().orElseThrow();
             boolean continuingTimber = food.breadTarget() > 0 && rules.production().require(BakeryRecipes.BREAD).requiresCombustion()
                     && stations.stream().anyMatch(station -> station.station().capability() == ProductionStationSpec.Capability.BAKING);
-            var needs = new ArrayList<>(fields); needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()));
+            var weapons = OwnedGuardEquipmentDemand.read(economy, security);
+            var needs = new ArrayList<>(fields); needs.addAll(weapons);
+            needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()));
             var result = plan(food, needs, sources);
             var cropNeeds = OwnedCropDemand.read(rules, food, result.rawShortfalls());
             fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, cropNeeds)).orElse(List.of());
             long logs = Math.max(Math.ceilDiv(fuel, burn), timberMissing(result));
-            var withTimber = new ArrayList<>(fields); withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs, continuingTimber)).orElse(List.of()));
+            var withTimber = new ArrayList<>(fields); withTimber.addAll(weapons);
+            withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs, continuingTimber)).orElse(List.of()));
             withTimber.addAll(mining.map(value -> OwnedMiningEquipmentDemand.read(rules, value.sources(), living, result.rawShortfalls())).orElse(List.of()));
             return withTimber.equals(needs) ? result : plan(food, withTimber, sources);
         }

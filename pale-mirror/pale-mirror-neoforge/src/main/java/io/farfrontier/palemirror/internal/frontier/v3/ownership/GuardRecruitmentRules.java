@@ -89,6 +89,7 @@ public final class GuardRecruitmentRules implements AutoCloseable {
                                                 || value.duty().phase() == io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.RETURNING),
                         DSL.on(visit).execute((drools, request) -> drools.logicalInsert(new VisitAdmitted(request)))))
                 .addRule(PatternDSL.rule("current economic need recalls a peaceful exact guard role").build(
+                        PatternDSL.pattern(tools),
                         PatternDSL.pattern(recall)
                                 .expr("bounded successor revisions", input -> input.home().revision() < Long.MAX_VALUE && input.appointment().duty().revision() < Long.MAX_VALUE)
                                 .expr("exact economic sponsor and admitted offer lineage", input -> input.policy().owner().equals(new CanonicalOwnerId(
@@ -99,7 +100,8 @@ public final class GuardRecruitmentRules implements AutoCloseable {
                                             && value.equipmentTransfer().isEmpty() && value.retirement().isEmpty() && value.storedDeath().isEmpty() && value.storedRecall().isEmpty()
                                             && input.home().security().response(value.duty().id()).isEmpty();
                                 })
-                                .expr("same staffing release policy or rejected unissued stock access", input -> input.appointment().stock().filter(stock->stock.phase()==GuardStockService.Phase.REFUSED).isPresent()
+                                .expr("staffing, settled unserviceable weapon or rejected unissued stock access", tools, (input, catalog) -> maintenanceRequired(input.appointment(), input.item(), catalog.catalog())
+                                        || input.appointment().stock().filter(stock->stock.phase()==GuardStockService.Phase.REFUSED).isPresent()
                                         || input.item().filter(ExactEquipmentState::storedSourceLost).isPresent()
                                         || io.farfrontier.palemirror.frontier.v3.model.GuardStaffingRelease.requested(
                                         input.policy().permissions(), input.home().appointments().values().stream().map(GuardRecruitmentState.Appointment::duty)
@@ -165,10 +167,17 @@ public final class GuardRecruitmentRules implements AutoCloseable {
             return session.getObjects(VisitAdmitted.class::isInstance).stream().map(VisitAdmitted.class::cast).anyMatch(value -> value.visit().equals(visit));
         } finally { session.dispose(); }
     }
-    public java.util.Optional<RecallPurpose> recall(RecallInput input) {
+    public static boolean maintenanceRequired(GuardRecruitmentState.Appointment appointment, java.util.Optional<ExactEquipmentState> item, ToolCatalog tools) {
+        return appointment.duty().phase() != io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.RETURNING
+                && item.filter(value -> !value.retired() && !value.nativePending() && value.owner().equals(appointment.equipmentOwner())
+                    && value.reservation().filter(loan -> loan.operation().equals(appointment.reservation())
+                        && ExactEquipmentState.borrowerMatches(loan, appointment.duty().execution())).isPresent()
+                    && !GuardEquipment.requirements(appointment.duty().method()).serviceable(tools, value.item())).isPresent();
+    }
+    public java.util.Optional<RecallPurpose> recall(RecallInput input, ToolCatalog tools) {
         var session = pool.newKieSession();
         try {
-            session.insert(input); session.insert(RecallPurpose.RETURN_ISSUED); session.insert(RecallPurpose.RELEASE_UNISSUED);
+            session.insert(input); session.insert(new ToolPolicy(tools)); session.insert(RecallPurpose.RETURN_ISSUED); session.insert(RecallPurpose.RELEASE_UNISSUED);
             if (session.fireAllRules(4) == 4) throw new IllegalStateException("guard recall activation bound exceeded");
             var admitted = session.getObjects(RecallAdmitted.class::isInstance).stream().map(RecallAdmitted.class::cast).toList();
             if (admitted.size() > 1) throw new IllegalStateException("guard recall has competing physical purposes");

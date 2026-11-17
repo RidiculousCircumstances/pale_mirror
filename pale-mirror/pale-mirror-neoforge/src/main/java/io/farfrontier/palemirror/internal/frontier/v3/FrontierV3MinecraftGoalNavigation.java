@@ -181,7 +181,7 @@ final class FrontierV3MinecraftGoalNavigation {
         if (failed != null && failed.groundedAtAttempt() == actor.onGround()
                 && failed.goalOccupants().equals(FrontierV3PedestrianTraffic.goalOccupants(level, actor, legalStations))
                 && level.getGameTime() - failed.lastAttemptAt() < RETRY_TICKS)
-            return failureResult(failed, level.getGameTime());
+            return failureResult(failed);
         // The old custom actuator must not race the Minecraft path. This removes only an
         // ephemeral physical directive; it does not change the canonical work or route.
         if (!FAILURES.containsKey(actor)) FrontierV3ControlledMobMotion.retireLocalActuation(actor);
@@ -591,13 +591,15 @@ final class FrontierV3MinecraftGoalNavigation {
                 : new Failure(legalStations, scope, order, permission, previous.since(), tick, reason, blockReason, actor.onGround(),
                         FrontierV3PedestrianTraffic.goalOccupants(level, actor, legalStations));
         FAILURES.put(actor, next);
-        return failureResult(next, tick);
+        return failureResult(next);
     }
 
-    private static Result failureResult(Failure failure, long tick) {
-        return tick - failure.since() >= RETRY_TICKS
-                ? new Result(Status.BLOCKED, failure.reason(), Optional.of(failure.blockReason()))
-                : new Result(Status.IN_PROGRESS, failure.reason());
+    private static Result failureResult(Failure failure) {
+        // The query has FINISHED. Backoff limits its next physical retry, not
+        // delivery of this outcome. Hiding it as IN_PROGRESS lets a cooperative
+        // retry start before the route owner ever observes a refusal, endlessly
+        // replacing finished searches while the body never moves.
+        return new Result(Status.BLOCKED, failure.reason(), Optional.of(failure.blockReason()));
     }
 
     static boolean pathWithinEnvelope(ServerLevel level, Path path, LocalNavigationEnvelope envelope) {

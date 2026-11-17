@@ -41,11 +41,14 @@ public final class FrontierV3PilotFixtureBootstrap {
             boolean supply = Boolean.getBoolean(FrontierV3GuardSupplyFixture.PROPERTY);
             boolean clinical = Boolean.getBoolean(FrontierV3ClinicalFixture.PROPERTY);
             boolean ammunition = Boolean.getBoolean(FrontierV3AmmunitionSupplyFixture.PROPERTY);
+            boolean weapons = Boolean.getBoolean(FrontierV3WeaponSupplyFixture.PROPERTY);
             boolean food = Boolean.getBoolean(FrontierV3FoodProductionFixture.PROPERTY);
             boolean forestry = Boolean.getBoolean(FrontierV3ForestryRenewalFixture.PROPERTY);
             boolean tools = Boolean.getBoolean(FrontierV3ToolRenewalFixture.PROPERTY) || Boolean.getBoolean(FrontierV3ToolRenewalFixture.SELF_SUPPLY_PROPERTY);
-            if ((supply ? 1 : 0) + (food ? 1 : 0) + (forestry ? 1 : 0) + (tools ? 1 : 0) + (clinical ? 1 : 0) + (ammunition ? 1 : 0) > 1) throw new IllegalArgumentException("select one declared finite stock setup");
-            if (ammunition) FrontierV3AmmunitionSupplyFixture.start(event.getServer(), rules);
+            int inputs = (supply ? 1 : 0) + (food ? 1 : 0) + (forestry ? 1 : 0) + (tools ? 1 : 0) + (clinical ? 1 : 0) + (ammunition ? 1 : 0) + (weapons ? 1 : 0);
+            if (inputs > 1) throw new IllegalArgumentException("select one declared finite stock setup");
+            if (weapons) FrontierV3WeaponSupplyFixture.start(event.getServer(), rules);
+            else if (ammunition) FrontierV3AmmunitionSupplyFixture.start(event.getServer(), rules);
             else if (clinical) FrontierV3ClinicalFixture.start(event.getServer(), rules);
             else if (tools) FrontierV3ToolRenewalFixture.start(event.getServer(), rules);
             else if (forestry) FrontierV3ForestryRenewalFixture.start(event.getServer(), rules);

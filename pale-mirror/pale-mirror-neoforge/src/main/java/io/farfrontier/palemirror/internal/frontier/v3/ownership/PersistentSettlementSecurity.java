@@ -553,7 +553,12 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> observe(GuardRecruitmentState state, GuardRecruitmentEvent event, ActorRef<Receipt> reply) {
         try { event.apply(state); }
         catch (IllegalArgumentException refused) { return Effect().reply(reply, new Receipt(Status.REFUSED, state)); }
-        return Effect().persist(event).thenRun(this::publish).thenReply(reply, next -> new Receipt(Status.CURRENT, next));
+        return Effect().persist(event).thenRun(next -> {
+            publish(next);
+            // A response may have kept a worn weapon on duty. Reconsider the
+            // existing return once security changes; no polling or new borrower.
+            if (maintenanceNeeded(next)) context.getSelf().tell(new ReviewRecall(lifetime));
+        }).thenReply(reply, next -> new Receipt(Status.CURRENT, next));
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> retireStoredDead(GuardRecruitmentState state, RetireStoredDead command) {
         var appointment = state.appointments().get(command.duty()); var item = command.equipment();
@@ -720,12 +725,13 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         if (economicRead == null) return Effect().none();
         if (state.appointments().values().stream().noneMatch(value->value.stock().filter(stock->stock.phase()==GuardStockService.Phase.REFUSED).isPresent()
                     || Optional.ofNullable(equipmentReads.get(value.equipmentOwner())).map(PersistentExactEquipment.Projection::state).filter(ExactEquipmentState::storedSourceLost).isPresent())
+                && !maintenanceNeeded(state)
                 && state.appointments().size() <= Math.min(state.policy().staffingLimit(), economicRead.guardTarget())
                 && state.appointments().values().stream().allMatch(value -> economicRead.permissions().permits(
                     io.farfrontier.palemirror.frontier.v3.model.ResidentWorkKind.GUARD, value.duty().execution().actorId()))) return Effect().none();
         for (var appointment : state.appointments().values().stream().sorted(java.util.Comparator.comparing(value -> value.duty().id())).toList()) {
             var item = Optional.ofNullable(equipmentReads.get(appointment.equipmentOwner())).map(PersistentExactEquipment.Projection::state);
-            var purpose = rules.recall(new GuardRecruitmentRules.RecallInput(state, economicRead, appointment, item));
+            var purpose = rules.recall(new GuardRecruitmentRules.RecallInput(state, economicRead, appointment, item), tools);
             if (purpose.isEmpty()) continue;
             var duty = appointment.duty();
             if (purpose.orElseThrow() == GuardRecruitmentRules.RecallPurpose.RETURN_ISSUED)
@@ -744,6 +750,10 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                     .thenRun(next -> { publish(next); requestRetirement(duty.id(), GuardRecruitmentState.ReleaseOrigin.UNISSUED_STOCK, waiting.release()); });
         }
         return Effect().none();
+    }
+    private boolean maintenanceNeeded(GuardRecruitmentState state) {
+        return state.appointments().values().stream().anyMatch(appointment -> GuardRecruitmentRules.maintenanceRequired(appointment,
+                Optional.ofNullable(equipmentReads.get(appointment.equipmentOwner())).map(PersistentExactEquipment.Projection::state), tools));
     }
     private void readEquipment(CanonicalOwnerId resource) {
         var operationLifetime = lifetime;

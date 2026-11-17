@@ -61,7 +61,8 @@ class StorageEgressRecoveryTest {
                     new EquipmentContainerMove.ProviderRemoval(EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER,original.removal().ticket(),1,1)));
             var unused=observe(request,10,ExactEquipmentChange.Outcome.UNUSED,UUID.randomUUID());item=persist(rules,persist(rules,item,unused),close(unused));
             assertEquals(sword,item.item());assertEquals(Optional.of(claim),item.reservation());assertFalse(item.storedSourceLost());
-            assertTrue(guardRules.recall(new GuardRecruitmentRules.RecallInput(home,policy,home.appointments().get(offer.duty()),Optional.of(item))).isEmpty());
+            assertTrue(guardRules.recall(new GuardRecruitmentRules.RecallInput(home,policy,home.appointments().get(offer.duty()),Optional.of(item)),
+                    FrontierRulesets.installed("frontier-v3-clinical-care-r35").tools()).isEmpty());
             assertFalse(rules.admits(item,observe(request,10,ExactEquipmentChange.Outcome.APPLIED,unused.nativeTicket())));
             request=prepare(item);item=persist(rules,item,request);var ticket=UUID.randomUUID();
             var ambiguous=observe(request,11,ExactEquipmentChange.Outcome.AMBIGUOUS,ticket);item=persist(rules,item,ambiguous);
@@ -73,7 +74,8 @@ class StorageEgressRecoveryTest {
             item=persist(rules,item,close(applied));assertTrue(item.storedSourceLost());assertEquals(request.successor(),item.item());
             assertEquals(Optional.of(claim),item.reservation(),"native execution does not impersonate the borrowing controller");
             assertEquals(Optional.of(GuardRecruitmentRules.RecallPurpose.RELEASE_UNISSUED),guardRules.recall(
-                    new GuardRecruitmentRules.RecallInput(home,policy,home.appointments().get(offer.duty()),Optional.of(item))),"staffing demand still wants this guard; positive source loss is its own recall cause");
+                    new GuardRecruitmentRules.RecallInput(home,policy,home.appointments().get(offer.duty()),Optional.of(item)),
+                    FrontierRulesets.installed("frontier-v3-clinical-care-r35").tools()),"staffing demand still wants this guard; positive source loss is its own recall cause");
             assertTrue(item.bodyCustodyReleased(PERSON));
             var notice=new ResidentDeathNotice(resident,new CanonicalOwnerId(WORLD,CanonicalOwnerId.Kind.PHYSICAL_EXECUTION,PERSON),3,
                     new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(PERSON,1));

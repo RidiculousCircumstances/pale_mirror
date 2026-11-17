@@ -30,10 +30,11 @@ class MeleeEquipmentUseTest {
     private static final ExactEquipmentChange.Reserve LOAN = new ExactEquipmentChange.Reserve(EQUIPMENT,
             new OwnerOperationId(SECURITY, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), 0, SWORD, ACQUIRE, SOURCE);
     private static final ActorActuationId ACTOR = new ActorActuationId(new ActorBodyId(PERSON, 7), ACQUIRE.successor());
-    private static ExactEquipmentState held() {
+    private static ExactEquipmentState held() { return held(0); }
+    private static ExactEquipmentState held(int damage) {
         // Initial component input represents an already completed loan. Pickup
         // correctness belongs to the unchanged equipment transfer checks.
-        return new ExactEquipmentState(EQUIPMENT, SWORD.withCustody(new InventoryCustody.Actor(PERSON)), 1,
+        return new ExactEquipmentState(EQUIPMENT, SWORD.withCondition(new ItemCondition(250, damage)).withCustody(new InventoryCustody.Actor(PERSON)), 1,
                 Map.of(SECURITY, Set.of(ActorActivityKind.GUARD)), Map.of(SECURITY, 1L), Optional.of(LOAN),
                 Optional.empty(), Optional.empty(), Optional.empty(), MeleeEquipmentUse.State.empty(), EquipmentDeath.State.empty(), RangedEquipmentUse.State.empty(), EquipmentGroundPickup.State.empty(), EquipmentPlayerToss.State.empty(),
                 EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty(), io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentActorDrop.State.empty(),
@@ -61,6 +62,31 @@ class MeleeEquipmentUseTest {
         var custody = new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(STORE), STORE, ReferenceContainerCustody.PROVIDER_ID, 3, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
         return new ExactEquipmentChange.Transfer(EQUIPMENT, new OwnerOperationId(SECURITY, OwnerOperationId.Kind.EQUIPMENT_TRANSFER, 3), LOAN.operation(),
                 state.revision(), state.item(), ACTOR, visit, SOURCE, (InventoryCustody.ContainerSlot) SWORD.custody(), custody);
+    }
+    @Test void settledWeaponWearRecallsAFundedGuardButAnOutstandingImpactCannotReleaseItsLoan() {
+        var policy = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var duty = new GuardDuty(DUTY, HOME, ACQUIRE.successor(), ITEM, SOURCE, GuardDuty.Phase.ON_DUTY, 1,
+                io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.MELEE);
+        var appointment = new GuardRecruitmentState.Appointment(duty, EQUIPMENT, LOAN.operation(), SOURCE);
+        var home = new GuardRecruitmentState(SECURITY, GuardRecruitmentState.Policy.of(policy), 1, 1, 2,
+                Map.of(DUTY, appointment), Optional.empty(), Optional.empty());
+        var economy = new SettlementEconomyState(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), 1,
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.GUARD, Set.of(PERSON))), 1, 1, Optional.empty(), Optional.empty());
+        try (var rules = new GuardRecruitmentRules(1); var equipment = new ExactEquipmentRules(1)) {
+            var item = held(248);
+            assertTrue(rules.recall(new GuardRecruitmentRules.RecallInput(home, economy, appointment, Optional.of(item)), policy.tools()).isEmpty(),
+                    "funded guard still has a serviceable weapon before its last usable hit");
+            var request = use(item); assertTrue(equipment.admits(item, request)); item = apply(item, request);
+            var impact = outcome(request, ExactEquipmentChange.Outcome.APPLIED, Optional.of(MeleeOutcome.HIT), new UUID(8, 9));
+            assertTrue(equipment.admits(item, impact)); item = apply(item, impact);
+            assertTrue(rules.recall(new GuardRecruitmentRules.RecallInput(home, economy, appointment, Optional.of(item)), policy.tools()).isEmpty(),
+                    "observed wear does not release an unfinished native impact");
+            item = apply(item, new MeleeEquipmentUse.Closed(impact, new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.MELEE_EQUIPMENT_CLOSED, 12)));
+            assertEquals(Optional.of(GuardRecruitmentRules.RecallPurpose.RETURN_ISSUED),
+                    rules.recall(new GuardRecruitmentRules.RecallInput(home, economy, appointment, Optional.of(item)), policy.tools()));
+            assertTrue(rules.recall(new GuardRecruitmentRules.RecallInput(home, economy, appointment, Optional.empty()), policy.tools()).isEmpty(),
+                    "an absent resource publication cannot establish wear or authorize return");
+        }
     }
     @Test void lostAcknowledgementsAndRecoveryCannotWearTwiceOrReturnBeforeNativeClosure() {
         try (var rules = new ExactEquipmentRules(1)) {

@@ -33,11 +33,14 @@ class GuardEconomicRecallTest {
         var policy = new SettlementEconomyEvent.Reviewed(0, permissions, 0, Optional.empty()).apply(SettlementEconomyState.fresh(economy, ResidentWorkPermissions.none()));
         // This policy predates the accepted offer and cannot revoke its successor.
         try (var rules = new GuardRecruitmentRules(1); var activities = new ResidentAuthorityRules(1)) {
-            assertTrue(rules.recall(new GuardRecruitmentRules.RecallInput(home, policy, appointment, Optional.of(item))).isEmpty());
+            assertTrue(rules.recall(new GuardRecruitmentRules.RecallInput(home, policy, appointment, Optional.of(item)),
+                    FrontierRulesets.installed("frontier-v3-clinical-care-r35").tools()).isEmpty());
             policy = new SettlementEconomyState(economy, policy.revision(), permissions, 0, 1, Optional.empty(), Optional.empty());
             assertEquals(Optional.of(GuardRecruitmentRules.RecallPurpose.RELEASE_UNISSUED),
-                    rules.recall(new GuardRecruitmentRules.RecallInput(home, policy, appointment, Optional.of(item))));
-            assertTrue(rules.recall(new GuardRecruitmentRules.RecallInput(home, policy, appointment, Optional.empty())).isEmpty(), "missing equipment is unknown, not proof of stored stock");
+                    rules.recall(new GuardRecruitmentRules.RecallInput(home, policy, appointment, Optional.of(item)),
+                    FrontierRulesets.installed("frontier-v3-clinical-care-r35").tools()));
+            assertTrue(rules.recall(new GuardRecruitmentRules.RecallInput(home, policy, appointment, Optional.empty()),
+                    FrontierRulesets.installed("frontier-v3-clinical-care-r35").tools()).isEmpty(), "missing equipment is unknown, not proof of stored stock");
             var release = new GuardRecruitmentState.StoredRecall(new GuardRecruitmentState.Retirement(
                     new ExactEquipmentChange.Release(equipment, new OwnerOperationId(security, OwnerOperationId.Kind.EQUIPMENT_RELEASE, home.lastOperationSequence() + 1), claim.operation()),
                     new ResidentAuthorityChange.Release(resident, new OwnerOperationId(security, OwnerOperationId.Kind.ACTIVITY_RELEASE, home.lastOperationSequence() + 2),
@@ -76,7 +79,8 @@ class GuardEconomicRecallTest {
             assertTrue(GuardRecruitmentCodec.snapshot(GuardRecruitmentCodec.snapshot(home)).appointments().isEmpty());
             var next = new GuardRecruitmentOffer(security, new OwnerOperationId(economy, OwnerOperationId.Kind.GUARD_RECRUITMENT_OFFER, 2), offer.duty(),
                     resident, authority.generation(), equipment, item.item(), item.revision(), source, CombatMethod.MELEE, 1);
-            assertTrue(rules.admits(home, FrontierRulesets.installed("frontier-v3-clinical-care-r35").tools(), next));
+            assertTrue(rules.admits(home,
+                    FrontierRulesets.installed("frontier-v3-clinical-care-r35").tools(), next));
         }
     }
 }

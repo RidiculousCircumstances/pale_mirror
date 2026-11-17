@@ -72,6 +72,52 @@ class OwnedProductionDemandTest {
                 .noneMatch(value -> value.maintenance().isPresent()), "repair must not steal a retained loan");
     }
     private record BatchStock(ResourceStockState stock, List<ContainerRecord> stores) { }
+    private static List<EquipmentDemand> guardNeeds(int count) {
+        var people = BOOTSTRAP.settlements().getFirst().residents().stream().limit(count).map(Resident::id).collect(java.util.stream.Collectors.toSet());
+        return OwnedGuardEquipmentDemand.read(SettlementEconomyState.fresh(
+                new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(ResidentWorkKind.GUARD, people))),
+                GuardRecruitmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME), RULES));
+    }
+    private static OwnedProductionDemand.Result weapons(BatchStock input, List<ExactEquipmentState> equipment) {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        return OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, input.stock(), input.stores(), guardNeeds(2), equipment,
+                SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife()),
+                List.of(station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION),
+                        station("wood", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING)), List.of(worker), Map.of(), List.of(), 0));
+    }
+    private static ExactEquipmentState weapon(String kind, int damage, InventoryCustody custody) {
+        var id = new SubjectId("item:test-" + kind.replace(':', '-'));
+        return ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, id),
+                new ExactItemStack(id, HOME, kind, 1, custody, new ItemCondition(RULES.tools().require(kind).pristine().maximumDamage(), damage)),
+                Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION),
+                        new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME), Set.of(ActorActivityKind.GUARD)));
+    }
+    @Test void unarmedFundedPlacesDemandWeaponsButCarriedWeaponsCoverTheirOwnCapabilityOnce() {
+        var input = batchStock(Map.of("minecraft:iron_ingot", 8, "minecraft:stick", 16, "minecraft:oak_planks", 4, "minecraft:string", 8, "minecraft:coal", 64));
+        assertTrue(guardNeeds(0).isEmpty(), "no funded guard place must not create weapon production");
+        var absent = weapons(input, List.of());
+        for (var kind : List.of("minecraft:iron_sword", "minecraft:crossbow")) {
+            var request = absent.requests().stream().filter(value -> value.recipe().product().itemKind().equals(kind)).findFirst().orElseThrow();
+            assertEquals(1, request.batches()); assertTrue(request.inputsReady());
+        }
+        var sword = weapon("minecraft:iron_sword", 0, new InventoryCustody.Actor(BOOTSTRAP.settlements().getFirst().residents().getFirst().id()));
+        var bow = weapon("minecraft:crossbow", 0, new InventoryCustody.ContainerSlot(input.stores().getFirst().id(), 10));
+        assertTrue(weapons(input, List.of(sword, bow)).requests().isEmpty(), "carried and stored weapons cover the funded places without spares");
+        var missingBow = weapons(input, List.of(sword, sword));
+        assertTrue(missingBow.requests().stream().anyMatch(value -> value.recipe().product().itemKind().equals("minecraft:crossbow")),
+                "a duplicate publication or a melee weapon cannot cover a ranged place");
+    }
+    @Test void aReturnedUnserviceableWeaponCanBeRepairedWithoutInventingAnotherExactItem() {
+        var input = batchStock(Map.of("minecraft:iron_ingot", 1, "minecraft:coal", 64));
+        var store = input.stores().getFirst().id();
+        var sword = weapon("minecraft:iron_sword", 249, new InventoryCustody.ContainerSlot(store, 9));
+        var bow = weapon("minecraft:crossbow", 0, new InventoryCustody.ContainerSlot(store, 10));
+        var result = weapons(input, List.of(sword, bow));
+        var repair = result.requests().stream().filter(value -> value.maintenance().isPresent()).findFirst().orElseThrow();
+        assertEquals(Optional.of(sword.item()), repair.maintenance()); assertEquals("pale_mirror:repair_iron_sword", repair.recipe().id().value());
+        assertTrue(repair.inputsReady()); assertEquals(1, repair.batches());
+        assertEquals(249, sword.item().condition().damage(), "demand projection cannot repair the actual item");
+    }
     @SafeVarargs
     private static BatchStock batchStock(Map<String, Integer>... warehouses) {
         var lots = new TreeMap<SubjectId, ResourceLot>(); var accounts = new TreeMap<SubjectId, CustodyAccount>(); var stores = new ArrayList<ContainerRecord>();

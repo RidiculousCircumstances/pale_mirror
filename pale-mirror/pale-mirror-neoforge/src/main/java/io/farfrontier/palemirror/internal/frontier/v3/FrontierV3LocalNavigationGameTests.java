@@ -365,7 +365,7 @@ public final class FrontierV3LocalNavigationGameTests {
         });
     }
 
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
+    @GameTest(batch = "pm-frontier-v3-scene-native-continuations", templateNamespace = "minecraft",
             template = "bastion/treasure/big_air_full", timeoutTicks = 65)
     public static void minecraftGoalNavigatorReportsAnUnreachableGoalWithinFinitePhysicalTurns(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -392,6 +392,8 @@ public final class FrontierV3LocalNavigationGameTests {
         var status = new java.util.concurrent.atomic.AtomicReference<>(FrontierV3GoalNavigation.Status.IN_PROGRESS);
         for (int turn = 1; turn <= 26; turn++) helper.runAtTickTime(turn, () -> {
             status.set(FrontierV3GoalNavigation.pursue(level, worker, goal).status());
+            helper.assertTrue(status.get() == FrontierV3GoalNavigation.Status.BLOCKED,
+                    "a completed negative search must reach the goal owner before retry backoff; it is not ongoing movement");
             helper.assertTrue(worker.isNoAi(), "the blocked path cannot enlist vanilla goal or Brain AI");
         });
         helper.runAtTickTime(27, () -> {
