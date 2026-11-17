@@ -167,12 +167,14 @@ final class FrontierV3OwnedTrade {
             reply.whenComplete((ignored, failure) -> ready.run());
         }
         SubjectId candidate(SettlementEconomyState economy) {
-            if (prepared != null && residents.get(prepared.actor()).authorityView().map(value -> value.state().alive()).orElse(false)) return prepared.actor();
             return people.stream().filter(actor -> {
                 var person = residents.get(actor); var authority = person.authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
                 return authority != null && authority.alive() && authority.current().isEmpty() && authority.pending().isEmpty() && authority.continuations().isEmpty()
                         && authority.profile().orElseThrow().capability(HumanCapability.LOGISTICS) > 0;
-            }).sorted(Comparator.comparing((SubjectId actor) -> !economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor)).thenComparing(actor -> actor)).findFirst().orElse(null);
+            }).sorted(Comparator.comparing((SubjectId actor) -> !economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor))
+                    .thenComparing(actor -> prepared == null || !prepared.actor().equals(actor))
+                    .thenComparing(Comparator.comparingInt((SubjectId actor) -> residents.get(actor).authorityView().orElseThrow().state().profile().orElseThrow().capability(HumanCapability.LOGISTICS)).reversed())
+                    .thenComparing(actor -> actor)).findFirst().orElse(null);
         }
         boolean quote(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance) {
             if (quotation != null) {
