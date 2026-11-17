@@ -103,3 +103,14 @@ stop-1794899202-4e7c9132 PASS. Next fresh medical-only scenario uses eight decla
 finite bandages through pilot stock input, no forced doctor/injury/outcome; MAIN
 must use ordinary genesis without it. HOT consumption additionally requires actual
 native line of sight to the still-current patient.
+
+R68 sourceb941c2d20: retained planning now offers a HOT pair; economic MEDICAL
+resident1-29/patient1-13 admitted, phaseTO_SUPPLY. Actual common navigation refused
+CLINICAL_CARE as ACTUATION_UNAVAILABLE due a second activity-kind whitelist in
+FrontierV3OwnedActivityNavigation. Register clinical there; body capability goal,
+birth/departure, initial controller permissions and resident-owner ingress were
+already wired. Static audit of matching family lists retained in
+build/clinical-r68-20261117/activity-admission-audit.txt. No treatment success yet.
+R68 deliberate normal stop saved/quiesced0/JVM0/8roots unchanged; paired capture
+stop-1794900445-68cd4ef4 PASS. First observer stopped before native body was ready;
+continued same untouched run only after actual nativePresent, no duplicate damage.
