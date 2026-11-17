@@ -538,3 +538,17 @@ replacement tools/jobs and is excluded from the packaged mod. Use existing
 activity_trace to correlate newly manufactured item identity, actor custody,
 condition wear, actual domain effect and later release. Arranged materials are
 prerequisites, never proof of raw-material self-supply or steady-state balance.
+
+### Finite clinical supplies
+
+For an isolated medical adoption check in a fresh ordinary natural world, the
+existing pilot bootstrap accepts
+`-Dpale_mirror.frontier_v3.pilot.clinical_input=true`. It uses the shared
+`FrontierV3PilotStockInputs` preparation to add eight finite bandages to the first
+settlement. Other ordinary capital remains unchanged. This setup is exclusive
+with the other stock input flags and exists only in the pilot source set.
+It appoints no doctor, changes no health, creates no activity and fabricates no
+consumption/healing. Use ordinary native damage and the existing `hot_region`
+and activity trace to inspect the ensuing economic appointment and actual care.
+Treat these arranged supplies separately from textile production evidence.
+`hot_region start` owns its activity trace; do not start a separate trace first.

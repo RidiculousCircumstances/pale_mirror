@@ -178,7 +178,7 @@ public final class ClinicalWorkReview {
             if (!contact(session, input) || wound.harmRevision() != session.harmRevision())
                 return keep(session.advance(Phase.TO_PATIENT, Optional.empty(), WorkProgress.pending(rules.procedureTicks(carer.authority().profile().orElseThrow().capability(HumanCapability.MEDICINE)), tick), wound.harmRevision(), tick));
             if (session.work().running() && tick < session.work().activeUntilTick()) return keep(session);
-            var progress = session.work().pause(tick);
+            var progress = session.work().complete() ? session.work() : session.work().pause(tick);
             if (!progress.complete()) {
                 progress = progress.resume(tick, 1000, tick + 20);
                 return keep(session.advance(session.phase(), Optional.empty(), progress, session.harmRevision(), tick));

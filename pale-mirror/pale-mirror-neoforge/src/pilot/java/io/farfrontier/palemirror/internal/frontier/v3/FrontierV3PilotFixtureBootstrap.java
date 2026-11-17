@@ -39,11 +39,13 @@ public final class FrontierV3PilotFixtureBootstrap {
                 throw new IllegalArgumentException("ordinary world cannot also admit prepared guard inputs");
             var rules = ordinaryRuleset();
             boolean supply = Boolean.getBoolean(FrontierV3GuardSupplyFixture.PROPERTY);
+            boolean clinical = Boolean.getBoolean(FrontierV3ClinicalFixture.PROPERTY);
             boolean food = Boolean.getBoolean(FrontierV3FoodProductionFixture.PROPERTY);
             boolean forestry = Boolean.getBoolean(FrontierV3ForestryRenewalFixture.PROPERTY);
             boolean tools = Boolean.getBoolean(FrontierV3ToolRenewalFixture.PROPERTY) || Boolean.getBoolean(FrontierV3ToolRenewalFixture.SELF_SUPPLY_PROPERTY);
-            if ((supply ? 1 : 0) + (food ? 1 : 0) + (forestry ? 1 : 0) + (tools ? 1 : 0) > 1) throw new IllegalArgumentException("select one declared finite stock setup");
-            if (tools) FrontierV3ToolRenewalFixture.start(event.getServer(), rules);
+            if ((supply ? 1 : 0) + (food ? 1 : 0) + (forestry ? 1 : 0) + (tools ? 1 : 0) + (clinical ? 1 : 0) > 1) throw new IllegalArgumentException("select one declared finite stock setup");
+            if (clinical) FrontierV3ClinicalFixture.start(event.getServer(), rules);
+            else if (tools) FrontierV3ToolRenewalFixture.start(event.getServer(), rules);
             else if (forestry) FrontierV3ForestryRenewalFixture.start(event.getServer(), rules);
             else if (food) FrontierV3FoodProductionFixture.start(event.getServer(), rules);
             else if (supply) FrontierV3GuardSupplyFixture.start(event.getServer(), rules);

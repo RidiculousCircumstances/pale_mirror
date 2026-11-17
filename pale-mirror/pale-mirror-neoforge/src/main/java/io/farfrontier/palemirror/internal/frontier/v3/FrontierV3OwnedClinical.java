@@ -56,7 +56,12 @@ final class FrontierV3OwnedClinical {
                 public boolean stillAdmitted(ResourceStockChange.Prepared request) { return admitted(request); }
                 public Optional<ActorActuationFacts> consumption(ResourceStockChange.Consume request) { return
                         Optional.ofNullable(residents.get(request.actuation().body().actorId())).flatMap(FrontierV3ResidentOwners.ResidentHandle::actuationFacts); }
-                public boolean consumptionAdmitted(ResourceStockChange.Consume request, Villager actor) { return admitted(request) && hot(request.actuation().body().actorId()).filter(request.actuation()::equals).isPresent(); }
+                public boolean consumptionAdmitted(ResourceStockChange.Consume request, Villager actor) {
+                    var session = owner.state().flatMap(ClinicalOwnerState::session).orElse(null);
+                    var patient = session == null || level == null ? null : level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), session.patient()));
+                    return admitted(request) && hot(request.actuation().body().actorId()).filter(request.actuation()::equals).isPresent()
+                            && patient instanceof Villager nativePatient && actor.hasLineOfSight(nativePatient);
+                }
                 public boolean exactItem(InventoryCustody.ContainerSlot slot, ItemStack actual) {
                     return bindings.containerEquipment(slot.containerId()).stream().flatMap(value -> value.state().stream())
                             .anyMatch(value -> !value.retired() && value.item().custody().equals(slot) && FrontierV3ExactItemPresentation.exactMatch(actual, value.item()));
@@ -153,6 +158,9 @@ final class FrontierV3OwnedClinical {
                 var facts = new HashMap<SubjectId, ActorActuationFacts>();
                 for (var actor : state.residents()) residents.get(actor).actuationFacts().ifPresent(value -> facts.put(actor, value));
                 offer = planning.advance(environment, new FrontierV3OwnedClinicalPlanning.Input(environment.geometry(), state, input.people(), Map.copyOf(facts), input.economy(), stock.read().orElseThrow(), stock.sources), level.getGameTime());
+                var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+                if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "clinical-selection", ActivityTrace.Kind.DECISION, planning.gate(), "", state.nextSession().value(),
+                        level.getGameTime(), state.revision(), "PREPARATION", planning.observation());
             } else planning.clear();
             var action = action(environment, state, input);
             var selected = new ClinicalWorkReview.Input(input.people(), input.stock(), input.economy(), offer, action, state.session().filter(session -> session.phase() == Phase.TAKE).isPresent() && slices != null &&

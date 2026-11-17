@@ -57,10 +57,17 @@ final class FrontierV3OwnedClinicalPlanning {
     private Plan task;
     private int patientCursor, carerCursor;
     private long retryAfter;
+    private String gate = "IDLE";
+    private Object observedGeometry;
+    private long geometryPublications;
+    String gate() { return gate; }
+    Map<String, Object> observation() { return Map.of("patient", task == null ? "" : task.patient.value(), "carer", task == null ? "" : task.carer.value(),
+            "contactCursor", task == null ? -1 : task.contact, "geometryPublications", geometryPublications, "contactPending", task != null && task.future != null); }
     FrontierV3OwnedClinicalPlanning(Runnable ready) { this.ready = ready; supply = new FrontierV3OwnedSupplyPlanning(ready); }
     Optional<Session> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
-        if (task != null && !current(task, input)) clear();
-        if (tick < retryAfter) return Optional.empty();
+        if (observedGeometry != input.geometry().navigationGeometry()) { observedGeometry = input.geometry().navigationGeometry(); geometryPublications++; }
+        if (task != null && !current(task, input)) { gate = "SELECTED_PAIR_CHANGED"; clear(); }
+        if (tick < retryAfter) { gate = "WAITING_RETRY"; return Optional.empty(); }
         if (task == null) {
             var patients = input.clinical().wounds().values().stream().filter(wound -> wound.untreated() > 0 && input.people().get(wound.actor()).alive())
                     .sorted(Comparator.comparingLong(io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalWound::observedHealth).thenComparing(io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalWound::actor))
@@ -68,7 +75,8 @@ final class FrontierV3OwnedClinicalPlanning {
             var carers = input.people().entrySet().stream().filter(entry -> entry.getValue().alive() && input.economy().permissions().permits(ResidentWorkKind.MEDICAL, entry.getKey())
                     && entry.getValue().authority().current().isEmpty() && entry.getValue().authority().pending().isEmpty() && entry.getValue().authority().continuations().isEmpty()
                     && entry.getValue().body().travel().isEmpty() && input.facts().containsKey(entry.getKey())).map(Map.Entry::getKey).sorted().toList();
-            if (patients.isEmpty() || carers.isEmpty() || patientCursor >= patients.size()) { patientCursor = 0; carerCursor = 0; retryAfter = tick + 40; return Optional.empty(); }
+            if (patients.isEmpty() || carers.isEmpty() || patientCursor >= patients.size()) { gate = patients.isEmpty() ? "NO_PATIENT" : carers.isEmpty() ? "NO_AVAILABLE_MEDIC" : "ROUND_COMPLETE"; patientCursor = 0;
+                    carerCursor = 0; retryAfter = tick + 40; return Optional.empty(); }
             if (carerCursor >= carers.size()) { patientCursor++; carerCursor = 0; return Optional.empty(); }
             var patient = patients.get(patientCursor); var carer = carers.get(carerCursor++); var person = input.people().get(patient);
             if (patient.equals(carer) || person.authority().pending().isPresent() || person.body().travel().isPresent()
@@ -90,14 +98,16 @@ final class FrontierV3OwnedClinicalPlanning {
                         plan.account, input.geometry().bootstrap().ruleset().clinical().bandage(), plan.input.facts().get(plan.carer), input.stock(), input.sources(),
                         () -> PedestrianLocalDeparture.forOwnedResident(plan.input.geometry(), plan.input.people().get(plan.carer).authority().profile().orElseThrow(), plan.input.facts().get(plan.carer), passages(plan.input, plan.carer)),
                         1, 1, Set.of(), Optional.empty()), tick);
+                gate = selected.gate();
                 if (selected.selected().isEmpty()) { if (selected.gate().equals("NO_REACHABLE_STOCK_SOURCE") || selected.gate().equals("NO_STOCK_POCKET")) clear(); return Optional.empty(); }
                 plan.supply = Optional.of(selected.selected().orElseThrow().order()); plan.lots = ((ActorContainerItemOrder.Portion.Fungible) plan.supply.orElseThrow().portion()).lotQuantities();
             }
         }
-        if (plan.waiting && !FrontierV3ResidentNavigation.nativeReady(plan.key)) return Optional.empty(); plan.waiting = false;
+        gate = "CONTACT_ROUTE";
+        if (plan.waiting && !FrontierV3ResidentNavigation.nativeReady(plan.key)) { gate = "WAITING_CONTACT_GEOMETRY"; return Optional.empty(); } plan.waiting = false;
         if (plan.future != null) {
             if (!plan.future.isDone()) return Optional.empty(); var result = plan.future.join(); plan.future = null;
-            if (result.observation().result().isPresent()) { var answer = result.observation().result().orElseThrow(); clear(); return answer.session(); }
+            if (result.observation().result().isPresent()) { var answer = result.observation().result().orElseThrow(); gate = answer.session().isPresent() ? "OFFERED" : "NO_CONTACT_ROUTE"; clear(); return answer.session(); }
             plan.waiting = true; FrontierV3ResidentNavigation.awaitNative(plan.key, result, ready); return Optional.empty();
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(plan.key);
@@ -108,8 +118,11 @@ final class FrontierV3OwnedClinicalPlanning {
         return Optional.empty();
     }
     private static boolean current(Plan plan, Input actual) {
-        if (actual.clinical().session().isPresent() || actual.clinical().sequence() != plan.input.clinical().sequence()
-                || !KnownPedestrianRouteKnowledge.sameGeometryInputs(plan.input.geometry(), actual.geometry())) return false;
+        // Native geometry observations advance while this preparation is waiting
+        // for its own reads. They are not a new patient, carer or grant. Keep the
+        // cursor; actual movement/contact is checked against current geometry.
+        if (!actual.clinical().owner().equals(plan.input.clinical().owner()) || actual.clinical().session().isPresent()
+                || actual.clinical().sequence() != plan.input.clinical().sequence()) return false;
         for (var actor : List.of(plan.patient, plan.carer)) {
             var before = plan.input.people().get(actor); var now = actual.people().get(actor);
             if (!before.authority().equals(now.authority()) || !before.body().body().location().supportingSurface().equals(now.body().body().location().supportingSurface()) || !now.alive()) return false;

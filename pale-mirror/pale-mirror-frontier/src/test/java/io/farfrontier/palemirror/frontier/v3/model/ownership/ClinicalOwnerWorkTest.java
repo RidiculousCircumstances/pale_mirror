@@ -63,8 +63,14 @@ class ClinicalOwnerWorkTest {
         return ClinicalWorkReview.review(state, RULES, input).map(change -> ClinicalOwnerCodec.event(ClinicalOwnerCodec.event(change)).apply(state)).orElse(state);
     }
     @Test void asynchronousStockPreparationKeepsItsContinuationAndOneActualDebitDressesOnlyOnce() {
-        var access = borrow(); var stock = stock(RULES.bandage()).apply(access);
-        var state = state(session(Phase.TREAT, Optional.of(new Stock(access)), new WorkProgress(1000, 1000, 0, 0, 0)));
+        var stock = stock(RULES.bandage());
+        var state = state(session(Phase.TREAT, Optional.empty(), WorkProgress.pending(1, 0).resume(0, 1000, 1)));
+        state = review(state, input(stock, people(12), Optional.empty(), Set.of(), 1));
+        assertTrue(state.session().orElseThrow().work().complete());
+        state = review(state, input(stock, people(12), Optional.empty(), Set.of(), 2));
+        var access = assertInstanceOf(ResourceStockChange.Borrow.class, state.session().orElseThrow().stock().orElseThrow().request(),
+                "completed attendance must advance to the debit, rather than endlessly changing its evaluation tick");
+        stock = stock.apply(access);
         assertEquals(state, review(state, input(stock, people(12), Optional.empty(), Set.of(), 10)), "PLANNING must retain its exact loan rather than restart forever");
         var actor = person(CARER, true, 20); var consume = new ResourceStockColdChange.Consume(STOCK, new OwnerOperationId(CLINIC, OwnerOperationId.Kind.RESOURCE_CONSUME, 1), access,
                 new ResourceStockColdChange.Actor(actor.body(), actor.vacancy().orElseThrow()), stock.resources().accounts().get(ACCOUNT), Map.of(LOT, 1));

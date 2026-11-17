@@ -54,8 +54,7 @@ recovery wired; cotton area and medical manufacturing/staffing demand wired;
 clinical graph and trace included. Local boundaries: medical decision5, actual
 stock rules3, body state7, graph4, crop land2 and architecture10 pass at their
 recorded scopes (see build/clinical-textiles-20261117). Style, architecture,
-main/pilot compilation and package identity gates pass. Native chain and MAIN
-adoption still pending; no live treatment or cotton output claimed yet.
+main/pilot compilation and package identity gates pass. Native evidence and remaining adoption are recorded below.
 
 R66 clean source62ef8df78 / worldclinical-r66-natural-seed140-20261117 /
 DBpm_clinical_r66_20261117 / namespacecf62de95-60d4-4b45-bcf1-d231b382b973.
@@ -78,3 +77,29 @@ just as it retains a pending positive observation. Re-observing the same produce
 request after a later equal-sized injury cannot repeat its native effect while
 the medical owner is adopting the previous outcome. This is bounded execution
 receipt memory, not another health store or persistence protocol.
+
+
+R67 source5633ff327, fresh world/DB, no supplied material or job: cotton field
+harvest lot:crop-be7334da-5784-4567-9031-257d4ebbe5a6 reached storage and
+manufacturing. Resident1-15 converted string lot:production-resident-1-15-7 to
+cloth lot9, then cloth to four bandages lot11; medical target4 was met. Traces
+have rotation gaps, including the string transform; do not claim an uninterrupted
+complete chain capture. See build/clinical-r67-20261117/textile-events.json and
+cold-result.json.
+
+R67 HOT medical care failed: actual damage12HP patient1-13 and economic medic1-29
+were observed, but pair preparation repeatedly reset on whole navigation-geometry
+publication, including its own read results. Retain the selected pair/cursors
+across those publications; explicit actor authority, origin, life, wound and
+clinical sequence still invalidate, current movement/contact still revalidate.
+Existing activity trace now exposes the selection gate/cursor. The COLD session
+then reached TREAT but never borrowed its bandage: pause(tick) changed an already
+complete WorkProgress evaluation tick forever. Keep completed work stable so the
+next step borrows and consumes. The existing asynchronous-stock regression now
+starts with running unpaid work and crosses this boundary before checking debit.
+Natural recovery occurred, but dressings0 means this is not successful treatment.
+R67 normal stop saved/quiescedpending0/JVM0/8roots unchanged; paired capture
+stop-1794899202-4e7c9132 PASS. Next fresh medical-only scenario uses eight declared
+finite bandages through pilot stock input, no forced doctor/injury/outcome; MAIN
+must use ordinary genesis without it. HOT consumption additionally requires actual
+native line of sight to the still-current patient.
