@@ -13,7 +13,7 @@ final class FrontierV3TradeSupplyFixture {
         var level = FrontierV3PhysicalWorld.require(server); var genesis = FrontierV3WorldGenesis.prepare(level, rules);
         var buyer = genesis.bootstrap().settlements().getFirst().id(); var seller = genesis.bootstrap().settlements().get(1).id();
         var initial = FrontierV3PilotStockInputs.prepare(FrontierV3WorldGenesis.initialResources(genesis), buyer, Set.of("minecraft:wheat", "minecraft:bread"),
-                Map.of("minecraft:bread", 16, "minecraft:spruce_log", 64, rules.clinical().bandage(), 4), "trade-buyer-input");
+                Map.of("minecraft:bread", 8, "minecraft:spruce_log", 64, rules.clinical().bandage(), 4), "trade-buyer-input");
         initial = FrontierV3PilotStockInputs.prepare(initial, seller, Set.of("minecraft:wheat", "minecraft:bread"), Map.of("minecraft:wheat", 768, "minecraft:bread", 16), "trade-seller-harvest");
         FrontierV3PersistentHosts.start(server, genesis, initial.equipment(), initial.stock());
         io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRADE_INPUT buyer={} seller={} finiteHarvest=768 forcedTrade=false forcedJobs=false forcedOutput=false", buyer, seller);
