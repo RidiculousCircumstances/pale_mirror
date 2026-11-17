@@ -128,3 +128,30 @@ dressings2, no remaining wound/session at tick15282). COLD rate300 was finite an
 restored20, not used for HOT claims. See cold-care.log/cold-stages and capture
 activity-960c522c-30bd-4668-a1e1-e5a1278db651 (exact event receipt below). Normal
 stop saved/quiesced0/JVM0/8rootsunchanged; paired capture checked separately.
+
+
+Native acceptance at its technical scope:
+
+- R69 COLD sourcef076cf196: actual dressed events tick8202 and13052, coverage4HP
+  each, sequence2 complete, wounds/session empty tick15282.40body-owned recoveries.
+  Paired stop capturestop-1794901104-8feaa5d6PASS.
+- R70 HOT source4245d7674 / worldclinical-r70-natural-seed140-20261117 /
+  DBpm_clinical_r70_20261117 / namespaced7358b80-0fea-4d2e-9b85-02020b37023c:
+  ACTIVE400FULL/256core, actual native patient20->12HP, economic medic1-29,
+  real warehouse TAKE -> patient attendance -> native RESOURCE_CONSUME sequence1
+  -> CLINICAL_DRESSED tick3947 -> body-owned native recovery -> both authority
+  RELEASED, session absent stage25. No actor teleport or forced doctor/job/outcome.
+  Only arranged prerequisite: eight finite initial bandages, separated from R67
+  unsupplied textile production. Common terminal-fallback refinement allowed the
+  same previously stalled physician to leave his building and finish both trips.
+- Final HOT capturead0612e5-7ea6-4b8b-905c-6664b80feefb,6445events,1dressing,
+  26body-recovery events, no sequence holes/producer errors/JFR loss/duplicate
+  effects. RegionSTOPPED/tickets0/bodies0/traceSAVED. Ordinary native stop saved
+  all dimensions, quiescedpending0/JVM0,8rootsunchanged. Full receipts:
+  build/clinical-r70-20261117/hot-treatment-evidence.json and exit-root-check.json.
+
+Native treatment proves mechanism and owner integration, not graphical animation,
+sustained clinical capacity/long-term balance or settlement-scale throughput.
+MAIN delivery uses a separate fresh world/database and ordinary genesis with no
+pilot stock input. The migration Goal API stays paused; this scoped cut adds no
+hive, trade, disease, evacuation or bed/rest implementation.
