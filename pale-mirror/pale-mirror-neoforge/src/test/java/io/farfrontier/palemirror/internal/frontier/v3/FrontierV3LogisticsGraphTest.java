@@ -40,7 +40,7 @@ class FrontierV3LogisticsGraphTest {
             var logistics = new LogisticsOwnerState(owner, 1, Set.of(actor), Map.of(actor, job), Optional.empty(), 1);
             var snapshot = new FrontierV3EconomyGraphSnapshot(namespace, world, home, 1, rules, List.of(new FrontierV3ResidentEconomy.Binding(owner, Set.of())), List.of(),
                     Optional.empty(), List.of(), Optional.empty(), List.of(), Optional.empty(), List.of(machine), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), List.of(),
-                    new FrontierV3EconomyGraphSnapshot.Deliveries(Optional.of(logistics), List.of(need)));
+                    new FrontierV3EconomyGraphSnapshot.Deliveries(Optional.of(logistics), List.of(need), Optional.empty(), Optional.empty()));
             var file = FrontierV3EconomyGraphCommands.write(directory, FrontierV3EconomyGraph.build(snapshot)); var json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
             assertTrue(json.getAsJsonArray("nodes").asList().stream().anyMatch(value -> value.getAsJsonObject().get("id").getAsString().equals("need:internal-delivery")));
             assertTrue(Files.readString(file).contains("lot:bread")); assertTrue(Files.readString(file).contains("delivery:station"));

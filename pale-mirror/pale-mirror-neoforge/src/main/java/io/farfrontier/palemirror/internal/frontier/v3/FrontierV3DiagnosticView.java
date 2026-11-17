@@ -52,6 +52,8 @@ public enum FrontierV3DiagnosticView {
     CONTAINER("container", true),
     REFERENCE_CONTAINER("reference_container", true),
     MARKET_ORDER("market_order", true),
+    /** Current independent settlement commerce, actual cargo and treasury receipts. */
+    TRADE("trade", true),
     ROUTE_CONSTRUCTION("route_construction", true),
     ROUTE_MAINTENANCE("route_maintenance", true),
     ROUTE_TOPOLOGY("route_topology", true),

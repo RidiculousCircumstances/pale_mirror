@@ -160,7 +160,7 @@ class SettlementMealConsequenceTest {
         var f = fixture(ResidentMeal.Phase.CONSUME);
         var unbound = new ResourceStockState(f.stock().owner(), f.stock().revision(), f.stock().resources().releaseBindings(f.binding().accountId(), 1), f.stock().sources(),
                 f.stock().controllers(), f.stock().access(), f.stock().accessSequences(), f.stock().operationSequences(), f.stock().pending(), f.stock().closed(), f.stock().unattempted(),
-                f.stock().cold(), f.stock().stationUses(), f.stock().nativeEffects(), f.stock().extractions());
+                f.stock().cold(), f.stock().stationUses(), f.stock().nativeEffects(), f.stock().extractions(), f.stock().cargo());
         var freeing = SettlementMealReview.review(f.home(), f.input(f.home(), unbound, f.authority(), false), LIFE).orElseThrow().apply(f.home());
         var release = assertInstanceOf(ResourceStockChange.Release.class, freeing.stock().orElseThrow().request());
         var released = unbound.apply(release);
@@ -229,7 +229,7 @@ class SettlementMealConsequenceTest {
         var witness = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var stock = new ResourceStockState(f.stock().owner(), f.stock().revision(), f.stock().resources().releaseBindings(f.binding().accountId(), 1), f.stock().sources(),
                 f.stock().controllers(), f.stock().access(), f.stock().accessSequences(), f.stock().operationSequences(), f.stock().pending(), f.stock().closed(), f.stock().unattempted(),
-                f.stock().cold(), f.stock().stationUses(), f.stock().nativeEffects(), f.stock().extractions());
+                f.stock().cold(), f.stock().stationUses(), f.stock().nativeEffects(), f.stock().extractions(), f.stock().cargo());
         var debit = new ResourceStockColdChange.Consume(STOCK, new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.RESOURCE_CONSUME, 1), f.access(), witness,
                 stock.resources().accounts().get(f.binding().accountId()), f.binding().lotQuantities());
         java.util.function.BiFunction<SettlementActivityState, ResourceStockState, SettlementMealReview.Input> input = (state, resources) ->

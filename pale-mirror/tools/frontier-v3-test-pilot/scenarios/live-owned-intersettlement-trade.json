@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "live_owned_intersettlement_trade",
+  "server": { "host": "127.0.0.1", "port": 25589, "viewDistance": 6 },
+  "pilot": { "username": "pmtrade" },
+  "setup": [
+    { "type": "command", "command": "/gamemode spectator" },
+    { "type": "assert_fixture", "timeoutMs": 60000, "checks": [
+      { "view": "trade", "id": "settlement:1", "expect": { "status": "ok", "ownership": "PEKKO_PERSISTENT", "hasPaidTrade": false } },
+      { "view": "trade", "id": "settlement:2", "expect": { "status": "ok", "ownership": "PEKKO_PERSISTENT" } }
+    ] }
+  ],
+  "actions": [
+    { "type": "wait_until_diagnostic", "view": "trade", "id": "settlement:1", "expect": { "status": "ok", "phase": "TO_SOURCE", "moneyHeld": true }, "timeoutMs": 180000 },
+    { "type": "visit", "dimension": "pale_mirror:frontier_graybox", "position": { "diagnostic": { "view": "trade", "id": "settlement:1", "field": "target" } }, "offset": { "x": 0, "y": 3, "z": 0 }, "settleMs": 500 },
+    { "type": "wait_until_diagnostic", "view": "trade", "id": "settlement:1", "expect": { "status": "ok", "phase": "TO_DESTINATION", "destinationCargo": "IMPORTED" }, "timeoutMs": 300000 },
+    { "type": "visit", "dimension": "pale_mirror:frontier_graybox", "position": { "diagnostic": { "view": "trade", "id": "settlement:1", "field": "target" } }, "offset": { "x": 0, "y": 3, "z": 0 }, "settleMs": 500 },
+    { "type": "wait_until_diagnostic", "view": "trade", "id": "settlement:1", "expect": { "status": "ok", "hasPaidTrade": true }, "timeoutMs": 300000 },
+    { "type": "inspect", "view": "trade", "id": "settlement:1" }
+  ],
+  "assertions": [
+    { "after": 0, "view": "trade", "id": "settlement:1", "expect": { "phase": "TO_SOURCE", "moneyHeld": true } },
+    { "after": 4, "view": "trade", "id": "settlement:1", "expect": { "hasPaidTrade": true } }
+  ]
+}

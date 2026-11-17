@@ -55,7 +55,9 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
     public record SupplyView(Map<SubjectId,SupplyAccount> accounts,Set<SubjectId> busy) { }
     public record Indexed(ResourceStockState state,List<CustodyAccount> accounts,Map<SubjectId,List<PhysicalStackBinding>> bindings,
             Map<SubjectId,Layout> layouts,Set<SubjectId> busyAccounts,Set<SubjectId> busyActors,Map<SubjectId,List<CustodyAccount>> actors,SupplyView supply,
-            List<ResourceStockNativeChange.Prepared> nativeIntentions) { }
+            List<ResourceStockNativeChange.Prepared> nativeIntentions) {
+        public Indexed { busyActors = Set.copyOf(busyActors); }
+    }
     public record Projection(long sequence,Indexed read,Set<CanonicalOwnerId> changedClients) {
         public Projection {changedClients=Set.copyOf(changedClients);}
         public ResourceStockState state(){return read.state();}
@@ -126,6 +128,11 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
         } catch(IllegalArgumentException invalid){return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));}
     }
     private Effect<ResourceStockChange,ResourceStockState> change(ResourceStockState state,Change command) {
+        if (command.request() instanceof ResourceCargoChange.Admit admission && !genesis.admits(admission, state.owner().world()))
+            return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
+        if (command.request() instanceof ResourceCargoChange.Retarget receiver && !genesis.admits(new ResourceCargoChange.Admit(receiver.target(),
+                new OwnerOperationId(receiver.operation().producer(), OwnerOperationId.Kind.CARGO_ADMIT, receiver.operation().sequence()), receiver.permit(), receiver.role()), state.owner().world()))
+            return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
         if(command.request() instanceof ResourceStockChange.LayoutObserved observed && !genesis.admits(observed.layout(),state.owner().world()))
             return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
         if(command.request() instanceof ResourceStockNativeChange.Prepared prepared && !genesis.admits(prepared.effect(),state.owner().world()))
@@ -181,6 +188,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             case ResourceStockSourceChange ignored -> Set.of();
             case StationStockCold value -> Set.of(value.use().producer());
             case ResourceExtractionAccrued value -> Set.of(value.access().client());
+            case ResourceCargoChange value -> Set.of(value.operation().producer());
             case ResourceStockNativeChange ignored -> Set.of();
         };
     }
@@ -194,9 +202,10 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
         state.resources().accounts().values().stream().filter(account -> account.custody() instanceof ResourceCustody.Container container
                 && Optional.ofNullable(state.sources().containers().get(container.containerId())).filter(source -> source.phase() == ResourceStockSource.Phase.LOADING
                     || source.phase() == ResourceStockSource.Phase.CONFLICT || source.coldLease().isPresent()).isPresent()).map(CustodyAccount::id).forEach(busy::add);
-        var busyActors=java.util.stream.Stream.concat(state.sources().containers().values().stream().flatMap(source -> source.coldLease().stream()).map(lease -> lease.claim().actor()),
+        var busyActors=new java.util.HashSet<>(java.util.stream.Stream.concat(state.sources().containers().values().stream().flatMap(source -> source.coldLease().stream()).map(lease -> lease.claim().actor()),
                 java.util.stream.Stream.concat(state.pending().values().stream().map(value->value.request().actuation().body().actorId()),
-                state.nativeEffects().pending().values().stream().flatMap(value->value.request().effect().actor().stream()))).collect(java.util.stream.Collectors.toUnmodifiableSet());
+                state.nativeEffects().pending().values().stream().flatMap(value->value.request().effect().actor().stream()))).collect(java.util.stream.Collectors.toUnmodifiableSet()));
+        busyActors.addAll(state.cargo().pinnedActors());
         var nativeIntentions=lastPublished!=null && lastPublished.state().nativeEffects()==state.nativeEffects()?lastPublished.nativeIntentions():
                 java.util.stream.Stream.concat(state.nativeEffects().pending().values().stream().map(ResourceStockNativeState.Pending::request),
                     state.nativeEffects().closed().values().stream().map(ResourceStockNativeChange.Terminal::request))

@@ -26,8 +26,15 @@ public final class ActivityTraceOwners {
     }
     /** Called only after a new accepted stock event was persisted, never on replay or duplicate receipt. */
     public static void stock(ActivityTrace.Scope scope, ResourceStockChange change, long revision) {
+        var producer = change instanceof ResourceStockChange.Closed closed ? closed.observed().request().access().client()
+                : change instanceof ResourceStockChange.Release release ? release.access().client() : change.operation().producer();
+        if (producer.kind() == CanonicalOwnerId.Kind.TRADE) scope = new ActivityTrace.Scope(scope.incarnation(), scope.world(), producer.subject());
         if (!ActivityTrace.enabled(scope)) return;
-        if (change instanceof ResourceStockChange.Closed closed && closed.observed().request() instanceof ResourceStockChange.Transfer transfer
+        if (change instanceof ResourceCargoChange cargo)
+            ActivityTrace.record(scope, cargo.permit().carrier().execution(), "cargo-handoff", ActivityTrace.Kind.EVENT, cargo.operation().kind().name(), "ACCEPTED",
+                    cargo.permit().delivery().value(), -1, revision, "BOOKKEEPING", Map.of("role", cargo.role().name(), "stock", cargo.target().subject().value(), "item", cargo.permit().claim().itemKind(), "quantity",
+                            cargo.permit().claim().quantity()));
+        else if (change instanceof ResourceStockChange.Closed closed && closed.observed().request() instanceof ResourceStockChange.Transfer transfer
                 && transfer.order() instanceof ActorContainerItemOrder order)
             transfer(scope, transfer.access().activity().execution(), order, "OWNER_CLOSED", closed.observed().outcome().name(), "HOT", revision,
                     closed.operation().toString());
@@ -44,6 +51,11 @@ public final class ActivityTraceOwners {
             ActivityTrace.record(scope, borrow.activity().execution(), "stock-access", ActivityTrace.Kind.STATE, "BORROWED", "", borrow.client().toString(), -1, revision, "", Map.of());
         else if (change instanceof ResourceStockChange.Release release)
             ActivityTrace.record(scope, release.access().activity().execution(), "stock-access", ActivityTrace.Kind.STATE, "RELEASED", "", release.access().client().toString(), -1, revision, "", Map.of());
+    }
+    public static void finance(UUID incarnation, FinanceChange change, long revision) {
+        var scope = new ActivityTrace.Scope(incarnation, change.target().world(), change.operation().producer().subject());
+        if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "finance", ActivityTrace.Kind.EVENT, change.operation().kind().name(), "ACCEPTED",
+                change.reservation().reasonId().value(), -1, revision, "MONEY", Map.of("payer", change.reservation().payerId().value(), "payee", change.reservation().payeeId().value(), "amount", change.reservation().amount().raw()));
     }
     private static void station(ActivityTrace.Scope scope, StationStockUse use, String outcome, String mode, long revision) {
         var facts = new TreeMap<String, Object>(); facts.put("station", use.station().id().value());

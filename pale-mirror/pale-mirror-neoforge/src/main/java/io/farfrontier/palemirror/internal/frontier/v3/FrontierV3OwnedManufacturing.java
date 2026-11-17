@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.EquipmentDemand;
 import java.util.*;
 
@@ -18,11 +19,12 @@ final class FrontierV3OwnedManufacturing {
     record Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
             List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
             List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
-            Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<Minerals> mining, long tick) {
+            Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<Minerals> mining, long tick, Map<String, Long> incoming) {
         Input {
-            stores = List.copyOf(stores); equipment = List.copyOf(equipment); stations = List.copyOf(stations); living = List.copyOf(living);
+            incoming = Map.copyOf(incoming); stores = List.copyOf(stores); equipment = List.copyOf(equipment); stations = List.copyOf(stations); living = List.copyOf(living);
         }
-        OwnedProductionDemand.Result calculate() {
+        OwnedProductionDemand.Result calculate() { return calculate(SourcingMarket.none()); }
+        OwnedProductionDemand.Result calculate(SourcingMarket market) {
             var food = HouseholdFoodDemand.calculate(rules, living, activities, stock, stations.size(), tick);
             var initialCrops = OwnedCropDemand.read(rules, food, Map.of());
             var fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, initialCrops)).orElse(List.of());
@@ -35,22 +37,22 @@ final class FrontierV3OwnedManufacturing {
             var weapons = OwnedGuardEquipmentDemand.read(economy, security);
             var needs = new ArrayList<>(fields); needs.addAll(weapons);
             needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()));
-            var result = plan(food, needs, sources);
+            var result = plan(food, needs, sources, market);
             var cropNeeds = OwnedCropDemand.read(rules, food, result.rawShortfalls());
             fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, cropNeeds)).orElse(List.of());
             long logs = Math.max(Math.ceilDiv(fuel, burn), timberMissing(result));
             var withTimber = new ArrayList<>(fields); withTimber.addAll(weapons);
             withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs, continuingTimber)).orElse(List.of()));
             withTimber.addAll(mining.map(value -> OwnedMiningEquipmentDemand.read(rules, value.sources(), living, result.rawShortfalls())).orElse(List.of()));
-            return withTimber.equals(needs) ? result : plan(food, withTimber, sources);
+            return withTimber.equals(needs) ? result : plan(food, withTimber, sources, market);
         }
         long timberMissing(OwnedProductionDemand.Result result) {
             return rules.forestry().harvests().stream().mapToLong(profile -> result.rawShortfalls().getOrDefault(profile.outputItem(), 0L)).sum();
         }
-        private OwnedProductionDemand.Result plan(HouseholdFoodDemand.Demand food, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources) {
+        private OwnedProductionDemand.Result plan(HouseholdFoodDemand.Demand food, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources, SourcingMarket market) {
             return OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(rules, home, stock, stores, needs, equipment, activities, stations,
                     living, Map.of(FoodCatalog.BREAD, food.breadTarget(), rules.clinical().bandage(), OwnedClinicalDemand.bandages(rules.clinical(), clinical, living, stock),
-                            GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules, economy, security).target()), sources, tick));
+                            GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules, economy, security).target()), sources, tick), market, incoming);
         }
         private List<SupplyPlanner.Process> mineralCapacity(Minerals input) {
             var labour = new TreeMap<String, Long>();
@@ -94,7 +96,8 @@ final class FrontierV3OwnedManufacturing {
                 Optional.ofNullable(bindings.cultivations().get(home)).flatMap(FrontierV3SecurityOwners.CultivationHandle::state),
                 Optional.ofNullable(bindings.forestries().get(home)).flatMap(FrontierV3SecurityOwners.ForestryHandle::state),
                 Optional.ofNullable(bindings.extractions().get(home)).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state)
-                    .flatMap(sources -> bindings.land().flatMap(FrontierV3SecurityOwners.LandHandle::state).map(land -> new Minerals(bootstrap, land.rights(), sources))), tick);
+                    .flatMap(sources -> bindings.land().flatMap(FrontierV3SecurityOwners.LandHandle::state).map(land -> new Minerals(bootstrap, land.rights(), sources))), tick,
+                            bindings.trades().get(home).state().map(TradeOwnerState::incoming).orElse(Map.of()));
     }
     private FrontierV3OwnedManufacturing() { }
 }

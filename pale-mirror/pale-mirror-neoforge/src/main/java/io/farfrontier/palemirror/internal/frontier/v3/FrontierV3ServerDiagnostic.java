@@ -31,6 +31,13 @@ final class FrontierV3ServerDiagnostic {
             result = head + ",\"status\":\"ok\",\"scope\":\"native_host\",\"metrics\":" + JSON.toJson(host.metrics().snapshot()) + "}";
         } else if (view.equals("planning")) {
             result = head + ",\"status\":\"ok\",\"scope\":\"resident_navigation\",\"planning\":" + JSON.toJson(FrontierV3ResidentNavigation.diagnostic()) + "}";
+        } else if (view.equals("trade")) {
+            var owners = host.diagnosticOwners().orElse(null);
+            if (owners == null) result = head + ",\"status\":\"pending\"}";
+            else {
+                var facts = FrontierV3OwnedTrade.diagnostic(owners, new SubjectId(id));
+                var value = com.google.gson.JsonParser.parseString(head + "}").getAsJsonObject(); facts.entrySet().forEach(entry -> value.add(entry.getKey(), entry.getValue())); result = JSON.toJson(value);
+            }
         } else if (view.equals("player_inventory")) result = FrontierV3NativePlayerInventoryDiagnostic.render(server, id);
         else if (view.equals("actor") && host.bodies() != null) {
             try {

@@ -37,6 +37,7 @@ final class FrontierV3ResidentEconomy {
     private final FrontierV3OwnedCultivation cultivation;
     private final FrontierV3OwnedClinical clinical;
     private final FrontierV3OwnedLogistics logistics;
+    private final FrontierV3OwnedTrade trade;
     FrontierV3OwnedFieldSources fieldSources() { return cultivation.sources(); }
     private final FrontierV3ResidentStaffing staffing;
     private final FrontierV3OwnedMining mining;
@@ -49,6 +50,7 @@ final class FrontierV3ResidentEconomy {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         staffing = new FrontierV3ResidentStaffing(bootstrap, bindings, residents, system, ready);
         stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture);
+        trade = new FrontierV3OwnedTrade(bootstrap, bindings, residents, system, ready);
         logistics = new FrontierV3OwnedLogistics(bootstrap, bindings, residents, system, ready);
         clinical = new FrontierV3OwnedClinical(bootstrap, bindings, residents, system, ready);
         cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready);
@@ -67,6 +69,8 @@ final class FrontierV3ResidentEconomy {
         for (int i = 0; i < clinicalOwners.size(); i++) { int index = i; register(registered, bindings.clinicals().get(clinicalOwners.get(i)).owner, (level, environment, budget) -> clinical.advance(level, environment, index)); }
         var courierOwners = bindings.logistics().keySet().stream().sorted().toList();
         for (int i = 0; i < courierOwners.size(); i++) { int index = i; register(registered, bindings.logistics().get(courierOwners.get(i)).owner, (level, environment, budget) -> logistics.advance(level, environment, index)); }
+        var tradeOwners = bindings.trades().keySet().stream().sorted().toList();
+        for (int i = 0; i < tradeOwners.size(); i++) { int index = i; register(registered, bindings.trades().get(tradeOwners.get(i)).owner, (level, environment, budget) -> trade.advance(level, environment, index)); }
         var miningOwners = bindings.extractions().keySet().stream().sorted().toList();
         for (int i = 0; i < miningOwners.size(); i++) { int index = i; register(registered, bindings.extractions().get(miningOwners.get(i)).owner, (level, environment, budget) -> mining.advance(level, environment, index)); }
         for (int i = 0; i < bootstrap.settlements().size(); i++) { int index = i;
@@ -82,7 +86,8 @@ final class FrontierV3ResidentEconomy {
     }
     void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         if (!demandOwnersRecovered) {
-            if (bindings.clinicals().values().stream().anyMatch(value -> value.state().isEmpty())
+            if (bindings.finance().state().isEmpty() || bindings.trades().values().stream().anyMatch(value -> value.state().isEmpty())
+                    || bindings.clinicals().values().stream().anyMatch(value -> value.state().isEmpty())
                     || bindings.logistics().values().stream().anyMatch(value -> value.state().isEmpty())
                     || bindings.economies().values().stream().anyMatch(value -> value.state().isEmpty())
                     || bindings.homes().values().stream().anyMatch(value -> value.view().isEmpty())) return;

@@ -77,7 +77,7 @@ final class FrontierV3OwnedActivityNavigation {
         var facts = resident.actuationFacts().orElse(null);
         if (facts == null || !facts.executionAdmitted() || facts.execution().filter(value -> (value.activityKind() == ActorActivityKind.MEAL || value.activityKind() == ActorActivityKind.PRODUCTION
                 || value.activityKind() == ActorActivityKind.FIELD_HARVEST || value.activityKind() == ActorActivityKind.FORESTRY || value.activityKind() == ActorActivityKind.EXTRACTION
-                || value.activityKind() == ActorActivityKind.CLINICAL_CARE || value.activityKind() == ActorActivityKind.COURIER)).isEmpty()) return;
+                || value.activityKind() == ActorActivityKind.CLINICAL_CARE || value.activityKind() == ActorActivityKind.COURIER || value.activityKind() == ActorActivityKind.TRADE_TRANSPORT)).isEmpty()) return;
         gate = "BODY_UNAVAILABLE";
         var entity = level.getEntity(ActorBodyId.entityId(facts.world(), facts.actorId()));
         if (!(entity instanceof Mob actor) || facts.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING).isEmpty()) return;

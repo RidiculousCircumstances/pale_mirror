@@ -1,0 +1,76 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.util.*;
+
+/** Independent settlement trade policy, own courier and peer obligations. The
+ * money and resource owners remain the only authorities for their ledgers. */
+public record TradeOwnerState(CanonicalOwnerId owner, long revision, Set<SubjectId> residents, GoodsParticipant participant,
+        List<GoodsParticipantPolicy.Intent> intents, long quoteExpires, Map<CanonicalOwnerId, TradeSaleChange> sales,
+        Optional<TradeJob> job, Optional<ResourceStockChange> resource, Optional<FinanceChange> money,
+        Optional<TradeSaleChange> counterparty, long sequence) {
+    public TradeOwnerState {
+        Objects.requireNonNull(owner); Objects.requireNonNull(participant); residents = Set.copyOf(residents); intents = List.copyOf(intents); sales = Map.copyOf(sales);
+        Objects.requireNonNull(job); Objects.requireNonNull(resource); Objects.requireNonNull(money); Objects.requireNonNull(counterparty);
+        if (owner.kind() != CanonicalOwnerId.Kind.TRADE || revision < 0 || sequence < 0 || quoteExpires < 0 || residents.isEmpty() || residents.size() > SimulationCapacity.MAX_RESIDENTS
+                || !participant.party().id().equals(owner.subject()) || !participant.settlementId().equals(owner.subject())
+                || participant.policy() != GoodsPolicyKind.PUBLIC_SETTLEMENT || intents.size() > 2 * GoodsTradeRules.MAX_COMMODITIES || sales.size() > SimulationCapacity.MAX_SETTLEMENTS
+                || sales.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().agreement().buyer()) || !owner.equals(entry.getValue().agreement().seller())))
+            throw new IllegalArgumentException("trade owner lost its explicit home, participant, roster or bounded consent");
+        var roster = residents;
+        job.ifPresent(value -> {
+            if (!owner.equals(value.agreement().buyer()) || !roster.contains(value.actor()) || value.sequence() != sequence)
+                throw new IllegalArgumentException("trade job belongs to another owner, actor or sequence");
+        });
+        resource.ifPresent(value -> { if (!value.operation().producer().equals(owner)) throw new IllegalArgumentException("foreign trade resource continuation"); });
+        money.ifPresent(value -> { if (!value.operation().producer().equals(owner)) throw new IllegalArgumentException("foreign trade money continuation"); });
+        counterparty.ifPresent(value -> { if (!value.agreement().buyer().equals(owner)) throw new IllegalArgumentException("foreign seller continuation"); });
+    }
+    public static TradeOwnerState fresh(CanonicalOwnerId owner, Set<SubjectId> residents, GoodsParticipant participant) {
+        return new TradeOwnerState(owner, 0, residents, participant, List.of(), 0, Map.of(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0);
+    }
+    public record Changed(long predecessor, TradeOwnerState next) {
+        public Changed { Objects.requireNonNull(next); if (predecessor < 0 || next.revision() != predecessor + 1) throw new IllegalArgumentException("trade predecessor changed"); }
+        public TradeOwnerState apply(TradeOwnerState current) {
+            if (current.revision() != predecessor || !current.owner().equals(next.owner()) || !current.residents().equals(next.residents()))
+                throw new IllegalArgumentException("trade publication lost its current owner or roster");
+            return next;
+        }
+    }
+    public TradeOwnerState quoted(GoodsParticipant next, List<GoodsParticipantPolicy.Intent> values, long expires) {
+        if (!next.party().equals(participant.party()) || !next.known().equals(participant.known()) || next.reviewedAtTick() < participant.reviewedAtTick() || expires < next.reviewedAtTick())
+            throw new IllegalArgumentException("quote changed its participant declaration or logical time");
+        return new TradeOwnerState(owner, revision + 1, residents, next, values, expires, sales, job, resource, money, counterparty, sequence);
+    }
+    public Map<String, Long> incoming() {
+        return job.filter(value -> switch (value.phase()) {
+            case TO_SOURCE, TAKE, EXPORTING, IMPORTING, ACKNOWLEDGING, TO_DESTINATION, PLACE, RECEIPT -> true;
+            default -> false;
+        }).map(value -> Map.of(value.agreement().item(), (long) value.agreement().quantity())).orElse(Map.of());
+    }
+    public boolean accepted(TradeSaleChange change) { return change.equals(sales.get(change.agreement().buyer())); }
+    public TradeOwnerState sale(TradeSaleChange change) {
+        var deal = change.agreement();
+        if (!owner.equals(deal.seller()) || !participant.knows(deal.buyingParty(), deal.buyer().subject())) throw new IllegalArgumentException("sale has an unknown or foreign buyer");
+        if (accepted(change)) return this;
+        var old = sales.get(deal.buyer()); var offers = intents;
+        if (change.action() == TradeSaleChange.Action.RESERVE) {
+            if (change.atTick() >= quoteExpires || change.atTick() >= deal.expiresAt() || old != null
+                    && (old.action() == TradeSaleChange.Action.RESERVE || old.agreement().sequence() >= deal.sequence()))
+                throw new IllegalArgumentException("sale repeats an obligation or uses an expired quote");
+            var offered = intents.stream().filter(intent -> intent.side() == GoodsTradeOrder.Side.SELL && intent.itemKind().equals(deal.item())).findFirst().orElse(null);
+            if (offered == null || offered.quantity() < deal.quantity() || offered.limit().compareTo(deal.unitPrice()) > 0)
+                throw new IllegalArgumentException("seller did not consent to this quantity or price");
+            var next = new ArrayList<>(intents); next.remove(offered);
+            if (offered.quantity() > deal.quantity()) next.add(new GoodsParticipantPolicy.Intent(offered.itemKind(), offered.side(), offered.quantity() - deal.quantity(), offered.limit()));
+            offers = List.copyOf(next);
+        } else if (old == null || old.action() != TradeSaleChange.Action.RESERVE || !old.agreement().equals(deal))
+            throw new IllegalArgumentException("sale completion lost its exact seller consent");
+        return new TradeOwnerState(owner, revision + 1, residents, participant, offers, quoteExpires, ImmutableLookupMap.withEntry(sales, deal.buyer(), change),
+                job, resource, money, counterparty, sequence);
+    }
+    public TradeOwnerState working(Optional<TradeJob> work, Optional<ResourceStockChange> stock, Optional<FinanceChange> finance, Optional<TradeSaleChange> peer) {
+        return new TradeOwnerState(owner, revision + 1, residents, participant, intents, quoteExpires, sales, work, stock, finance, peer, work.map(TradeJob::sequence).orElse(sequence));
+    }
+}

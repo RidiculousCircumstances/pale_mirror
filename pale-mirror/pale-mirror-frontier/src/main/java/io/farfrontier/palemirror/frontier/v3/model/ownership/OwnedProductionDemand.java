@@ -43,10 +43,14 @@ public final class OwnedProductionDemand {
     private final List<ProductionRecipe> recipes, repairRecipes;
     private final List<SupplyPlanner.Process> processes, valuationProcesses;
     private final Map<String, Long> costs;
-    private OwnedProductionDemand(Input input) {
+    private final SourcingMarket sourcing;
+    private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming) {
         this.input = input; available = OwnedStockAvailability.stored(input.stock(), input.stores());
         input.rules().goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).forEach(value -> references.put(value.itemKind(), value.minimumSellPrice().raw()));
         collectCoverage();
+        if (!input.rules().goodsTrade().supplyPlanning().commodities().keySet().containsAll(externalIncoming.keySet()) || externalIncoming.values().stream().anyMatch(value -> value < 0))
+            throw new IllegalArgumentException("external supply has an undeclared commodity or negative quantity");
+        externalIncoming.forEach((kind, quantity) -> incoming.merge(kind, quantity, Math::addExact));
         recipes = input.rules().production().recipes().stream().filter(value -> !(value.outcome() instanceof ProductionRecipeOutcome.Repair))
                 .filter(value -> value.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC || input.workers().stream().anyMatch(worker -> worker.capability(HumanCapability.INDUSTRY) > 0))
                 .filter(value -> input.stations().stream().anyMatch(station -> supports(input.rules().production(), station.station(), value)))
@@ -72,6 +76,7 @@ public final class OwnedProductionDemand {
         valuationProcesses = List.copyOf(valued);
         costs = SourcingValuation.costs(valued.stream().map(ProductionCost::from).toList(), references, List.of(),
                 input.rules().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick());
+        sourcing = new SourcingMarket(market.availableMoney(), market.switchingSavingsPermille(), costs, market.offers());
     }
     private List<SupplyPlanner.Process> materialAlternatives(List<SupplyPlanner.Process> candidates, Set<String> reachable) {
         var capacity = new ProductionChainAllocation(candidates, present(), Map.of(), labour(candidates), Map.of(), referencesForPresent());
@@ -97,7 +102,9 @@ public final class OwnedProductionDemand {
                 && input.rules().tools().find(item.itemKind()).isPresent()).ifPresent(item -> equipment.put(item.id(), new EquipmentStockProjection.Unit(item.id(), item.itemKind(), item.condition())));
         var stored = input.stores().stream().filter(value -> ResourceStorageSelection.permitsWithdrawal(value, input.home(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
                 .map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet());
+        var livingActors = input.workers().stream().map(ResidentProfile::id).collect(java.util.stream.Collectors.toSet());
         for (var account : input.stock().resources().accounts().values()) {
+            if (account.custody() instanceof ResourceCustody.Actor carrier && !livingActors.contains(carrier.actorId())) continue;
             if (!(account.custody() instanceof ResourceCustody.Actor) && !(account.custody() instanceof ResourceCustody.Container container
                     && container.section().equals(ContainerSectionId.OUTPUT) && !stored.contains(container.containerId()))) continue;
             var kinds = account.lotQuantities().keySet().stream().map(id -> input.stock().resources().lots().get(id).itemKind()).collect(java.util.stream.Collectors.toSet());
@@ -155,7 +162,10 @@ public final class OwnedProductionDemand {
             return heat;
         }).max().orElse(0);
     }
-    public static Result calculate(Input input) { return new OwnedProductionDemand(input).calculate(); }
+    public static Result calculate(Input input) { return calculate(input, SourcingMarket.none(), Map.of()); }
+    public static Result calculate(Input input, SourcingMarket market, Map<String, Long> incoming) {
+        return new OwnedProductionDemand(input, Objects.requireNonNull(market), Map.copyOf(incoming)).calculate();
+    }
     private Result calculate() {
         var units = equipment.values().stream().sorted(Comparator.comparingInt((EquipmentStockProjection.Unit value) -> value.condition().remaining()).reversed()
                 .thenComparing(EquipmentStockProjection.Unit::id)).toList();
@@ -233,7 +243,7 @@ public final class OwnedProductionDemand {
         var facts = new TreeMap<String, SupplyPlanner.Stock>();
         input.rules().goodsTrade().supplyPlanning().commodities().forEach((kind, policy) -> facts.put(kind, new SupplyPlanner.Stock(available.getOrDefault(kind, 0), incoming.getOrDefault(kind, 0L),
                 promised.getOrDefault(kind, 0L), targets.getOrDefault(kind, 0L), 0, 0, 1, policy)));
-        var plan = new SupplyPlanner().plan(facts, processes, List.of(), new SourcingMarket(0, 0, costs, List.of()));
+        var plan = new SupplyPlanner().plan(facts, processes, List.of(), sourcing);
         var byId = recipes.stream().collect(java.util.stream.Collectors.toMap(recipe -> recipe.id().value(), recipe -> recipe));
         var requests = new ArrayList<>(repairs); var raw = new TreeMap<String, Long>();
         for (var entry : plan.demands().entrySet()) {

@@ -41,6 +41,16 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
                 new CanonicalOwnerId(world,CanonicalOwnerId.Kind.LOGISTICS,settlement),Set.of(ActorActivityKind.COURIER)),
                 ResourceStockSources.fresh(sources.stream().map(source -> ResourceStockSource.fresh(owner, source.container().id())).toList()));
     }
+    public boolean admits(ResourceCargoChange.Admit admission, WorldId world) {
+        if (!admission.target().equals(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, settlement))) return false;
+        var endpoint = admission.role() == ResourceCargoChange.Role.SOURCE ? admission.permit().pickup() : admission.permit().receiving();
+        return sources.stream().anyMatch(source -> source.container().id().equals(endpoint.containerId())
+                && source.container().storage().filter(storage -> storage.endpoint().withStation(endpoint.station()).equals(endpoint)).isPresent()
+                && io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN.contains(endpoint.station(), source.surface().position())
+                && (admission.role() == ResourceCargoChange.Role.SOURCE
+                    ? ResourceStorageSelection.permitsWithdrawal(source.container(), settlement, Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))
+                    : ResourceStorageSelection.permits(source.container(), settlement, admission.permit().claim().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))));
+    }
     public boolean admits(ResourceStockLayout layout,WorldId world) {
         var source=layout.source();
         if(!source.world().equals(world))return false;

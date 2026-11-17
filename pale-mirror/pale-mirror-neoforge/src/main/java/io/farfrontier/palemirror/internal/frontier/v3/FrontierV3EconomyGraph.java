@@ -36,7 +36,7 @@ final class FrontierV3EconomyGraph {
             catch (IllegalArgumentException gap) { demandProblem = gap.getMessage(); }
         }
         for (var recipe : snapshot.rules().production().recipes().stream().sorted(Comparator.comparing(value -> value.id().value())).toList()) recipe(recipe);
-        nutrition(); clinical(); logistics(); ammunition(); weapons(); fields(); forest(); mining();
+        nutrition(); clinical(); logistics(); trade(); ammunition(); weapons(); fields(); forest(); mining();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
         annotateProducers();
         var metadata = row("schema", 1, "incarnation", snapshot.incarnation().toString(), "world", snapshot.world().value(),
@@ -144,6 +144,31 @@ final class FrontierV3EconomyGraph {
                 state == null ? "UNKNOWN" : state.session().isPresent() ? "RETAINED_WORK" : state.wounds().isEmpty() ? "IDLE" : "DEMAND",
                 state == null ? List.of("CLINICAL_PUBLICATION_UNKNOWN") : List.of(), facts);
         edge(item(snapshot.rules().clinical().bandage()), "need:clinical", "CONSUMED_BY", 1, "bandage_per_attended_dressing");
+    }
+    private void trade() {
+        var view = snapshot.deliveries(); var facts = row("carrierSlots", snapshot.rules().goodsTrade().supplyPlanning().workCargoSlots());
+        view.trade().ifPresent(state -> {
+            facts.put("revision", state.revision()); facts.put("quoteExpires", state.quoteExpires());
+            facts.put("intents", state.intents().stream().map(value -> row("side", value.side().name(), "item", value.itemKind(), "quantity", value.quantity(), "unitPrice", value.limit().raw())).toList());
+            facts.put("sales", state.sales().values().stream().map(value -> row("buyer", value.agreement().buyer().subject().value(), "item", value.agreement().item(), "quantity", value.agreement().quantity(), "action",
+                    value.action().name())).toList());
+            facts.put("incoming", state.incoming()); facts.put("resourcePending", state.resource().map(value -> value.operation().kind().name()).orElse(""));
+            facts.put("moneyPending", state.money().map(value -> value.operation().kind().name()).orElse(""));
+            state.job().ifPresent(job -> {
+                facts.put("job", row("id", job.id().value(), "actor", job.actor().value(), "seller", job.agreement().seller().subject().value(), "phase", job.phase().name(),
+                        "item", job.agreement().item(), "quantity", job.agreement().quantity(), "price", job.agreement().price().raw(), "transportCost", job.agreement().transportCost().raw(), "source",
+                                job.cargo().pickup().containerId().value(), "receiver", job.cargo().receiving().containerId().value()));
+                edge(item(job.agreement().item()), "need:intersettlement-trade", "PURCHASED_FOR", job.agreement().quantity(), "actual_committed_cargo");
+            });
+        });
+        view.money().ifPresent(state -> {
+            facts.put("availableMoney", state.ledger().availableToReserve(snapshot.home()).raw());
+            facts.put("balance", state.ledger().require(snapshot.home()).balance().raw());
+            var receipt = state.receipts().get(new CanonicalOwnerId(snapshot.world(), CanonicalOwnerId.Kind.TRADE, snapshot.home()));
+            if (receipt != null) facts.put("lastMoney", row("action", receipt.operation().kind().name(), "reason", receipt.reservation().reasonId().value(), "amount", receipt.reservation().amount().raw()));
+        });
+        node("need:intersettlement-trade", "CONSUMER", "economically selected intersettlement collection", service(CanonicalOwnerId.Kind.TRADE) ? "CONNECTED" : "NOT_CONNECTED",
+                view.trade().isEmpty() ? "UNKNOWN" : view.trade().orElseThrow().job().isPresent() ? "RETAINED_WORK" : "IDLE", view.trade().isEmpty() ? List.of("TRADE_PUBLICATION_UNKNOWN") : List.of(), facts);
     }
     private void logistics() {
         var view = snapshot.deliveries(); var facts = row("workCargoSlots", snapshot.rules().goodsTrade().supplyPlanning().workCargoSlots());

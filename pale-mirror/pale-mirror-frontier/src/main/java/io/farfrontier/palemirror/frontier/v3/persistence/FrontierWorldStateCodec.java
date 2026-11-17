@@ -454,7 +454,7 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
             default -> throw new IllegalArgumentException("unknown hive growth input hold");
         };
     }
-    private static void writeEconomicLedger(DataOutputStream output, EconomicLedger ledger) throws IOException {
+    static void writeEconomicLedger(DataOutputStream output, EconomicLedger ledger) throws IOException {
         writeCount(output, ledger.accounts().size());
         for (EconomicAccount account : ledger.accounts().values().stream().sorted(Comparator.comparing(EconomicAccount::ownerId)).toList()) {
             writeString(output, account.ownerId().value()); output.writeByte(account.ownerKind().wireTag()); output.writeByte(account.status().wireTag());
@@ -476,7 +476,7 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
             writeString(output, budget.ownerId().value()); output.writeLong(budget.remaining().raw());
         }
     }
-    private static EconomicLedger readEconomicLedger(DataInputStream input, boolean reservationsPresent) throws IOException {
+    static EconomicLedger readEconomicLedger(DataInputStream input, boolean reservationsPresent) throws IOException {
         Map<SubjectId, EconomicAccount> accounts = new LinkedHashMap<>();
         for (int index = 0, count = readCount(input); index < count; index++) {
             SubjectId owner = new SubjectId(readString(input)); int kind = input.readUnsignedByte(); int status = input.readUnsignedByte();

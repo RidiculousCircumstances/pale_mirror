@@ -13,7 +13,7 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
         Map<CanonicalOwnerId,ResourceStockChange.Borrow> access,Map<CanonicalOwnerId,Long> accessSequences,
         Map<Requester,Long> operationSequences,Map<CanonicalOwnerId,Pending> pending,
         Map<CanonicalOwnerId,ResourceStockChange.Closed> closed,Map<CanonicalOwnerId,ResourceStockChange.Unattempted> unattempted,
-        Map<CanonicalOwnerId,ResourceStockColdChange> cold, Map<CanonicalOwnerId,StationStockCold> stationUses, ResourceStockNativeState nativeEffects, Map<CanonicalOwnerId, ResourceExtractionAccrued> extractions) {
+        Map<CanonicalOwnerId,ResourceStockColdChange> cold, Map<CanonicalOwnerId,StationStockCold> stationUses, ResourceStockNativeState nativeEffects, Map<CanonicalOwnerId, ResourceExtractionAccrued> extractions, ResourceCargoState cargo) {
     public record Requester(CanonicalOwnerId client,OwnerOperationId.Kind kind) {
         public Requester {
             Objects.requireNonNull(client);Objects.requireNonNull(kind);
@@ -35,6 +35,7 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
         }
     }
     public ResourceStockState {
+        Objects.requireNonNull(cargo);
         extractions = Map.copyOf(extractions);
         if (extractions.size() > SimulationCapacity.MAX_RESIDENTS) throw new IllegalArgumentException("extraction receipt bound");
         for (var entry : extractions.entrySet()) if (!entry.getKey().equals(entry.getValue().operation().producer()) || !entry.getValue().target().equals(owner)
@@ -96,7 +97,7 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
             throw new IllegalArgumentException("native resource closed reply has a foreign owner");
     }
     public static ResourceStockState fresh(CanonicalOwnerId owner,FungibleResourceLedger resources,Map<CanonicalOwnerId,Set<ActorActivityKind>> controllers,ResourceStockSources sources) {
-        return new ResourceStockState(owner,0,resources,sources,controllers,Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),ResourceStockNativeState.fresh(),Map.of());
+        return new ResourceStockState(owner,0,resources,sources,controllers,Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),ResourceStockNativeState.fresh(),Map.of(),ResourceCargoState.fresh());
     }
     public boolean accepted(ResourceStockChange change) {
         if(!owner.equals(change.target()))return false;
@@ -104,6 +105,7 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
             case ResourceStockChange.LayoutObserved value -> value.layout().expected().equals(resources.accounts().get(value.layout().expected().id()))
                     && FungiblePhysicalObservation.matchesCurrentLayout(resources,value.layout().expected().id(),value.layout().source().epoch(),value.layout().observed());
             case ResourceStockChange.Borrow value -> value.equals(access.get(value.client()));
+            case ResourceCargoChange value -> cargo.accepted(value);
             case ResourceStockChange.Release value -> !access.containsKey(value.access().client())
                     && accessSequences.getOrDefault(value.access().client(),0L)==value.operation().sequence();
             case ResourceStockChange.Prepared value -> Optional.ofNullable(pending.get(value.access().client())).filter(entry->entry.request().equals(value)).isPresent()
@@ -123,7 +125,7 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
     public ResourceStockState apply(ResourceStockChange change) {
         if(accepted(change))return this;
         if(!owner.equals(change.target()))throw new IllegalArgumentException("foreign resource stock command");
-        var nextExtractions = extractions; var nextResources=resources;var nextAccess=access;var nextAccessSequences=accessSequences;
+        var nextCargo = cargo; var nextExtractions = extractions; var nextResources=resources;var nextAccess=access;var nextAccessSequences=accessSequences;
         var nextSources = sources;var nextCold=cold; var nextStationUses=stationUses;
         var nextSequences=operationSequences;var nextPending=pending;var nextClosed=closed;var nextUnattempted=unattempted;var nextNative=nativeEffects;
         switch(change) {
@@ -133,8 +135,9 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                     throw new IllegalArgumentException("resource observation conflicts with an admitted native effect");
                 nextResources=value.layout().apply(resources);
             }
+            case ResourceCargoChange value -> { var applied = cargo.apply(this, value); nextCargo = applied.cargo(); nextResources = applied.resources(); }
             case ResourceStockChange.Borrow value -> {
-                if(!controllers.getOrDefault(value.operation().producer(),Set.of()).contains(value.activity().execution().activityKind())
+                if(!(controllers.getOrDefault(value.operation().producer(),Set.of()).contains(value.activity().execution().activityKind()) || cargo.permits(value))
                         || access.containsKey(value.client()) || value.operation().sequence()<=accessSequences.getOrDefault(value.client(),0L))
                     throw new IllegalArgumentException("resource access is foreign, stale or still retained");
                 nextAccess=ImmutableLookupMap.withEntry(access,value.client(),value);
@@ -151,6 +154,8 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                         || operationSequences.getOrDefault(Requester.of(value),0L)>=value.operation().sequence()
                         || !available(value))
                     throw new IllegalArgumentException("resource preparation has stale access/sequence or competing accounts/slot");
+                if (value instanceof ResourceStockChange.Transfer transfer && transfer.access().client().kind() == CanonicalOwnerId.Kind.TRADE
+                        && !cargo.permits(transfer.access(), transfer.order())) throw new IllegalArgumentException("resource transfer exceeds its finite cargo permission");
                 requirePreimage(value);
                 nextSequences=ImmutableLookupMap.withEntry(operationSequences,Requester.of(value),value.operation().sequence());
                 nextPending=ImmutableLookupMap.withEntry(pending,value.access().client(),new Pending(value,Optional.empty()));
@@ -173,6 +178,8 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                 nextPending = ImmutableLookupMap.withoutEntry(pending, client); nextUnattempted = ImmutableLookupMap.withEntry(unattempted, client, value);
             }
             case ResourceStockColdChange value -> {
+                if (value instanceof ResourceStockColdChange.Transfer transfer && transfer.access().client().kind() == CanonicalOwnerId.Kind.TRADE
+                        && !cargo.permits(transfer.access(), transfer.order())) throw new IllegalArgumentException("cold transfer exceeds its finite cargo permission");
                 var requester = new Requester(value.access().client(), value.operation().kind());
                 if (!value.access().equals(access.get(value.access().client())) || pending.containsKey(value.access().client())
                         || operationSequences.getOrDefault(requester, 0L) >= value.operation().sequence() || !nativeEffects.available(value.accounts())
@@ -215,7 +222,8 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                     nextResources=observed.request().effect().apply(owner,resources);
             }
         }
-        return new ResourceStockState(owner,Math.incrementExact(revision),nextResources,nextSources,controllers,nextAccess,nextAccessSequences,nextSequences,nextPending,nextClosed,nextUnattempted,nextCold,nextStationUses,nextNative,nextExtractions);
+        return new ResourceStockState(owner,Math.incrementExact(revision),nextResources,nextSources,controllers,nextAccess,nextAccessSequences,nextSequences,nextPending,nextClosed,nextUnattempted,nextCold,nextStationUses,nextNative,
+                nextExtractions,nextCargo);
     }
     public long sequence(ResourceStockChange.Prepared request){return operationSequences.getOrDefault(Requester.of(request),0L);}
     public ResourceStockNativeChange.Prepared prepareNative(UUID intentId,ResourceStockNativeEffect effect,String fingerprint,long expectedAdmission) {

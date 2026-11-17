@@ -25,6 +25,7 @@ public final class ResourceStockRules implements AutoCloseable {
         var source=DSL.declarationOf(ResourceStockSourceChange.class,"source");
         var cold=DSL.declarationOf(ResourceStockColdChange.class,"cold");
         var extracted=DSL.declarationOf(ResourceExtractionAccrued.class,"completed-extraction");
+        var cargo=DSL.declarationOf(ResourceCargoChange.class,"cargo-handoff");
         var station=DSL.declarationOf(StationStockCold.class,"station");
         var nativePrepared=DSL.declarationOf(ResourceStockNativeChange.Prepared.class,"nativePrepared");
         var nativeObserved=DSL.declarationOf(ResourceStockNativeChange.Observed.class,"nativeObserved");
@@ -32,6 +33,9 @@ public final class ResourceStockRules implements AutoCloseable {
         var nativeAcknowledged=DSL.declarationOf(ResourceStockNativeChange.Acknowledged.class,"nativeAcknowledged");
         var nativeUnused=DSL.declarationOf(ResourceStockNativeChange.UnusedBeforeNative.class,"nativeUnused");
         var model=new ModelImpl()
+            .addRule(PatternDSL.rule("addressed finite cargo handoff").build(
+                PatternDSL.pattern(basis), PatternDSL.pattern(cargo).expr("same cargo request", basis, (c,b) -> c.equals(b.request())),
+                DSL.on(cargo).execute((drools,c) -> drools.logicalInsert(new Admitted(c)))))
             .addRule(PatternDSL.rule("completed extraction adopts only its exact admitted worker and account").build(
                 PatternDSL.pattern(stock), PatternDSL.pattern(extracted).expr("current completed extraction", stock, (c,s) -> c.current(s)),
                 DSL.on(extracted).execute((drools,c) -> drools.logicalInsert(new Admitted(c)))))
@@ -73,11 +77,12 @@ public final class ResourceStockRules implements AutoCloseable {
             .addRule(PatternDSL.rule("access for an explicitly admitted local client").build(
                 PatternDSL.pattern(basis),PatternDSL.pattern(stock),
                 PatternDSL.pattern(borrow).expr("same request",basis,(c,b)->c.equals(b.request()))
-                    .expr("permitted controller and current client",stock,(c,s)->s.controllers().getOrDefault(c.operation().producer(),java.util.Set.of()).contains(c.activity().execution().activityKind())
+                    .expr("permitted controller and current client",stock,(c,s)->(s.controllers().getOrDefault(c.operation().producer(),java.util.Set.of()).contains(c.activity().execution().activityKind()) || s.cargo().permits(c))
                         && !s.access().containsKey(c.client()) && c.operation().sequence()>s.accessSequences().getOrDefault(c.client(),0L))
                     .expr("complete client declaration",c->switch(c.client().kind()) {
                         case COMBAT -> c.client().subject().equals(c.activity().execution().activityOwnerId())
                             && c.activity().controller().kind()==CanonicalOwnerId.Kind.SETTLEMENT_SECURITY && c.activity().execution().activityKind()==ActorActivityKind.GUARD;
+                        case TRADE -> c.client().equals(c.activity().controller()) && c.activity().execution().activityKind() == ActorActivityKind.TRADE_TRANSPORT;
                         case SETTLEMENT_ACTIVITY, CULTIVATION, FORESTRY, EXTRACTION, CLINICAL, LOGISTICS -> c.client().equals(c.activity().controller());
                         default -> false;
                     }),

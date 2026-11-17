@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=15,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=16,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
     public static byte[] event(ResourceStockChange event) { return write(out->{out.writeByte(FORMAT);change(out,event);}); }
     public static ResourceStockChange event(byte[] bytes) { return read(bytes,in->{format(in);return change(in,0);}); }
@@ -30,7 +30,9 @@ public final class ResourceStockCodec {
             }
             case ResourceStockChange.Transfer request -> {
                 out.writeByte(3);ResidentAuthorityCodec.owner(out,request.target());ResidentAuthorityCodec.operation(out,request.operation());borrow(out,request.access());
-                CombatWire.actuation(out,request.actuation()); ResourceItemOrderCodec.write(out, request.order()); ActorItemTransferStepCodec.write(out, request.step());
+                CombatWire.actuation(out,request.actuation());
+                        if (request.access().activity().execution().activityKind() == io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.TRADE_TRANSPORT) ResourceItemOrderCodec.writeClaimed(out, request.order());
+                else ResourceItemOrderCodec.write(out, request.order()); ActorItemTransferStepCodec.write(out, request.step());
             }
             case ResourceStockChange.Consume request -> {
                 out.writeByte(4);ResidentAuthorityCodec.owner(out,request.target());ResidentAuthorityCodec.operation(out,request.operation());borrow(out,request.access());
@@ -47,6 +49,7 @@ public final class ResourceStockCodec {
                 out.writeByte(7);ResidentAuthorityCodec.owner(out,observed.target());ResidentAuthorityCodec.operation(out,observed.operation());layout(out,observed.layout());
             }
             case ResourceStockChange.Unattempted unused -> { out.writeByte(9); change(out, unused.request()); ResidentAuthorityCodec.owner(out, unused.publisher()); }
+            case ResourceCargoChange cargo -> { out.writeByte(14); ResourceCargoCodec.change(out, cargo); }
             case ResourceExtractionAccrued accrued -> { out.writeByte(13); ResourceExtractionCodec.write(out, accrued); }
             case StationStockCold station -> { out.writeByte(12); StationStockCodec.cold(out, station); }
             case ResourceStockColdChange coldChange -> { out.writeByte(11); ResourceStockColdCodec.change(out, coldChange); }
@@ -65,7 +68,9 @@ public final class ResourceStockCodec {
             case 2 -> new ResourceStockChange.Release(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),borrow(in));
             case 3 -> {
                 var owner=ResidentAuthorityCodec.owner(in);var operation=ResidentAuthorityCodec.operation(in);var access=borrow(in);var actuation=CombatWire.actuation(in);
-                yield new ResourceStockChange.Transfer(owner,operation,access,actuation,ResourceItemOrderCodec.read(in),ActorItemTransferStepCodec.read(in));
+                yield new ResourceStockChange.Transfer(owner,operation,access,actuation,
+                        (access.activity().execution().activityKind() == io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.TRADE_TRANSPORT ? ResourceItemOrderCodec.readClaimed(in) : ResourceItemOrderCodec.read(in)),
+                        ActorItemTransferStepCodec.read(in));
             }
             case 4 -> new ResourceStockChange.Consume(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),borrow(in),CombatWire.actuation(in),PhysicalStackBindingCodec.read(in),ShipmentStateCodec.lots(in));
             case 5 -> {
@@ -85,6 +90,7 @@ public final class ResourceStockCodec {
             case 11 -> ResourceStockColdCodec.change(in);
             case 12 -> StationStockCodec.cold(in);
             case 13 -> ResourceExtractionCodec.read(in);
+            case 14 -> ResourceCargoCodec.change(in);
             default -> throw new IOException("unknown resource event tag");
         };
     }
@@ -149,6 +155,7 @@ public final class ResourceStockCodec {
             for (var key : state.stationUses().keySet().stream().sorted(OWNERS).toList()) StationStockCodec.cold(out, state.stationUses().get(key));
             out.writeInt(state.extractions().size());
             for (var client : state.extractions().keySet().stream().sorted(OWNERS).toList()) ResourceExtractionCodec.write(out, state.extractions().get(client));
+            ResourceCargoCodec.state(out, state.cargo());
             out.writeLong(state.nativeEffects().admitted());out.writeInt(state.nativeEffects().pending().size());
             for(var key:state.nativeEffects().pending().keySet().stream().sorted().toList()) {
                 var value=state.nativeEffects().pending().get(key);ResourceStockNativeCodec.change(out,value.request());out.writeBoolean(value.observed().isPresent());
@@ -207,6 +214,7 @@ public final class ResourceStockCodec {
             for (int i = 0, n = count(in, 4096); i < n; i++) { var value = StationStockCodec.cold(in); unique(stationUses, value.use().producer(), value); }
             var extractions = new LinkedHashMap<CanonicalOwnerId,ResourceExtractionAccrued>();
             for (int i = 0, n = count(in, SimulationCapacity.MAX_RESIDENTS); i < n; i++) { var value = ResourceExtractionCodec.read(in); unique(extractions, value.operation().producer(), value); }
+            var cargo = ResourceCargoCodec.state(in);
             long admitted=in.readLong();var nativePending=new LinkedHashMap<Long,ResourceStockNativeState.Pending>();
             for(int i=0,n=count(in,ResourceStockNativeState.MAX_RETAINED);i<n;i++) {
                 if(!(ResourceStockNativeCodec.change(in,0) instanceof ResourceStockNativeChange.Prepared request))throw new IOException("native resource pending effect lost its preparation");
@@ -222,7 +230,7 @@ public final class ResourceStockCodec {
                 if(!(ResourceStockNativeCodec.change(in,0) instanceof ResourceStockNativeChange.Terminal value))throw new IOException("native resource closed reply lost its outcome");
                 unique(nativeClosed,value.request().operation().sequence(),value);
             }
-            return new ResourceStockState(owner,revision,resources,sources,controllers,access,accessSequences,sequences,pending,closed,unattempted,cold,stationUses,new ResourceStockNativeState(admitted,nativePending,nativeClosed),extractions);
+            return new ResourceStockState(owner,revision,resources,sources,controllers,access,accessSequences,sequences,pending,closed,unattempted,cold,stationUses,new ResourceStockNativeState(admitted,nativePending,nativeClosed),extractions,cargo);
         });
     }
     private static int count(DataInputStream in,int maximum)throws IOException {return UnitGroupStateCodec.count(in,maximum);}

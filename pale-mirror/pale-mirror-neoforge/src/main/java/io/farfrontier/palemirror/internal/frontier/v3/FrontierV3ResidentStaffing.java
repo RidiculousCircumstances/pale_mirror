@@ -21,7 +21,7 @@ final class FrontierV3ResidentStaffing {
             List<ProductionStationOwnerState> stations, List<ContainerRecord> containers, FrontierV3OwnedManufacturing.Input manufacturing) { }
     private record Input(FrontierWorldState geometry, SettlementEconomyState economy, GuardRecruitmentState security,
             List<Person> people, Optional<Production> production, Optional<CultivationOwnerState> cultivation, Optional<ForestryOwnerState> forestry, Optional<ExtractionOwnerState> extraction, LogisticsOwnerState logistics, int
-                    deliveries, long tick) { }
+                    deliveries, TradeOwnerState trade, boolean tradeOpportunity, long tick) { }
     private static final class Preparation {
         private final Input input;
         private ProtectionObligations.Calculation coverage;
@@ -124,8 +124,9 @@ final class FrontierV3ResidentStaffing {
             }
             if (phase == 6) {
                 var policy = rules.labour().entries().get(ResidentWorkKind.LOGISTICS);
-                int target = Math.min(policy.targetWorkers(), Math.max(input.logistics().jobs().size(), input.deliveries()));
-                demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.LOGISTICS, HumanCapability.LOGISTICS, target, target, policy.priority(), input.logistics().jobs().keySet()));
+                var retained = new HashSet<>(input.logistics().jobs().keySet()); input.trade().job().ifPresent(job -> retained.add(job.actor()));
+                int target = Math.max(retained.size(), Math.min(policy.targetWorkers(), input.deliveries() + (input.tradeOpportunity() ? 1 : 0)));
+                demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.LOGISTICS, HumanCapability.LOGISTICS, target, target, policy.priority(), retained));
                 phase++; return Optional.empty();
             }
             var patients = clinical.map(OwnedClinicalDemand::patients).orElse(Set.of());
@@ -137,6 +138,7 @@ final class FrontierV3ResidentStaffing {
                         && input.forestry().filter(value -> value.jobs().containsKey(person.authority().owner().subject())).isEmpty()
                         && input.extraction().filter(value -> value.jobs().containsKey(person.authority().owner().subject())).isEmpty()
                         && !input.logistics().jobs().containsKey(person.authority().owner().subject())
+                        && input.trade().job().filter(job -> job.actor().equals(person.authority().owner().subject())).isEmpty()
                         && clinical.flatMap(ClinicalOwnerState::session).filter(value -> value.participants().containsKey(person.authority().owner().subject())).isEmpty()
                         && input.production().flatMap(value -> Optional.ofNullable(value.household().people().get(person.authority().owner().subject())))
                             .flatMap(SettlementActivityState.Person::production).isEmpty(), false)).toList();
@@ -228,7 +230,8 @@ final class FrontierV3ResidentStaffing {
                 Optional.ofNullable(bindings.cultivations().get(home.id())).flatMap(FrontierV3SecurityOwners.CultivationHandle::state),
                 Optional.ofNullable(bindings.forestries().get(home.id())).flatMap(FrontierV3SecurityOwners.ForestryHandle::state),
                 Optional.ofNullable(bindings.extractions().get(home.id())).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state),
-                bindings.logistics().get(home.id()).state().orElseThrow(), bindings.logistics().get(home.id()).demands.size(), level.getGameTime())));
+                bindings.logistics().get(home.id()).state().orElseThrow(), bindings.logistics().get(home.id()).demands.size(), bindings.trades().get(home.id()).state().orElseThrow(), bindings.trades().get(home.id()).opportunity,
+                        level.getGameTime())));
     }
     private void send(SubjectId home, FrontierV3SecurityOwners.EconomyHandle economy, SettlementEconomyEvent.Staffed decision) {
         var response = org.apache.pekko.pattern.Patterns.retry(() -> AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,

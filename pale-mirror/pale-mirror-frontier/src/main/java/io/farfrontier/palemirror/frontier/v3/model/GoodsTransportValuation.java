@@ -11,9 +11,12 @@ public final class GoodsTransportValuation {
     public static DeliveryCost estimate(FrontierWorldState state, GoodsParticipant organizer, long duration, int workers, long now) {
         var life = state.bootstrap().ruleset().residentLife();
         var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
+        return estimate(life, food, GoodsResourceValuation.replacement(state, organizer, food.itemKind(), now), duration, workers);
+    }
+    public static DeliveryCost estimate(FrontierRuleset.ResidentLife life, FoodCatalog.Food food, FixedScalar replacement, long duration, int workers) {
+        if (duration < 0 || workers < 1 || replacement.raw() < 0) throw new IllegalArgumentException("invalid transport valuation inputs");
         int items = ExpeditionProvisioning.requiredFoodItems(duration, life.mealTargetUnits(), life.metabolismDefaultPermille(), food, life);
-        return new DeliveryCost(GoodsResourceValuation.replacement(state, organizer, food.itemKind(), now).multiply(Math.multiplyExact(items, workers)),
-                Math.multiplyExact(duration, workers));
+        return new DeliveryCost(replacement.multiply(Math.multiplyExact(items, workers)), Math.multiplyExact(duration, workers));
     }
     public static DeliveryCost exact(FrontierWorldState state, GoodsParticipant organizer, TransportMission mission, long now) {
         var load = mission.supplies().orElseThrow();

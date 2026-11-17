@@ -16,6 +16,7 @@ public final class ResourceStockTransferScope {
         // validates personal custody/ports and never looks up any domain's jobs.
         switch (access.activity().execution().activityKind()) {
             case MEAL, GUARD -> { new ActorSupplyVisit(access.activity().execution(), access.target().subject(), instruction, Optional.empty()); return; }
+            case TRADE_TRANSPORT -> requireTradeContainer(access, instruction);
             case COURIER -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.LOGISTICS, true);
             case PRODUCTION -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, true);
             case EXTRACTION -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.EXTRACTION, false);
@@ -39,6 +40,18 @@ public final class ResourceStockTransferScope {
         var personal = new ResourceCustody.Actor(order.actorId());
         if (!(order.direction() == ActorContainerItemOrder.Direction.TAKE ? portion.destinationCustody() : portion.sourceCustody()).equals(personal))
             throw new IllegalArgumentException("personal transfer names another resident's inventory");
+        container(order);
+    }
+    private static void requireTradeContainer(ResourceStockChange.Borrow access, ActorResourceItemOrder instruction) {
+        if (!(instruction instanceof ActorContainerItemOrder order) || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
+                || access.activity().controller().kind() != CanonicalOwnerId.Kind.TRADE || !access.client().equals(access.activity().controller())
+                || !access.activity().execution().actorId().equals(order.actorId()) || !access.activity().execution().activityOwnerId().equals(order.ownerId())
+                || order.actorSlot() instanceof ActorItemSlot.AttachedStorage || portion.delegation().isPresent()
+                || !(order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleContainer))
+            throw new IllegalArgumentException("trade visit lost its declared carrier or warehouse port");
+        var personal = new ResourceCustody.Actor(order.actorId());
+        if (!(order.direction() == ActorContainerItemOrder.Direction.TAKE ? portion.destinationCustody() : portion.sourceCustody()).equals(personal))
+            throw new IllegalArgumentException("trade visit names another carrier's inventory");
         container(order);
     }
     public static ResourceCustody.Container container(ActorContainerItemOrder order) {
