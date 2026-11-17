@@ -81,7 +81,17 @@ final class FrontierV3OwnedRangedExecutor {
                 var receipt = reply.join();
                 if (receipt.status() == PersistentCombat.Status.REFUSED || !receipt.state().owner().equals(owner))
                     throw new IllegalStateException("ranged owner refused its retained native observation or closure");
-                source.published(receipt); failure = null; reply = null; sent = null;
+                source.published(receipt);
+                if (sentNativeClosure && sent.ammunition().outcome() == ResourceStockChange.Outcome.APPLIED) {
+                    var shot = sent.request().shot();
+                    var scope = FrontierV3ActivityTrace.scope(level, sent.request().ammunition().target().subject());
+                    io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, shot.attacker().execution(), "ammunition",
+                            io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.EVENT, "SHOT_APPLIED", "OWNER_APPLIED",
+                            sent.request().operation().toString(), sent.atTick(), receipt.state().revision(), "HOT",
+                            Map.of("lot", shot.ammunitionLot().value(), "account", shot.ammunitionAccount().value(), "weapon", shot.weapon().value(),
+                                    "weaponDamageBefore", shot.before().damage(), "attempt", shot.attemptOrdinal(), "projectile", shot.projectileId().toString()));
+                }
+                failure = null; reply = null; sent = null;
             } catch (CompletionException unavailable) {
                 failure = unavailable.getCause(); reply = null; send(level, sent, sentNativeClosure); return Step.WAITING_CANONICAL;
             }

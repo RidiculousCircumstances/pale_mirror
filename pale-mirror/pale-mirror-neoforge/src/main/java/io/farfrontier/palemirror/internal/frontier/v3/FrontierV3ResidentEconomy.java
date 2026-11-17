@@ -24,7 +24,7 @@ final class FrontierV3ResidentEconomy {
     private final Runnable ready;
     private final List<Home> homes;
     private int cursor;
-    private boolean medicalRecovered;
+    private boolean demandOwnersRecovered;
     @FunctionalInterface private interface ReadyStep { void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget); }
     record Binding(CanonicalOwnerId owner, Set<ProductionRecipe.Id> plannedRecipes) {
         Binding { plannedRecipes = Set.copyOf(plannedRecipes); }
@@ -77,9 +77,11 @@ final class FrontierV3ResidentEconomy {
         if (registered.putIfAbsent(owner, new RegisteredStep(new Binding(owner, plannedRecipes), step)) != null) throw new IllegalArgumentException("duplicate resident economy owner adapter");
     }
     void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) {
-        if (!medicalRecovered) {
-            if (bindings.clinicals().values().stream().anyMatch(value -> value.state().isEmpty())) return;
-            medicalRecovered = true;
+        if (!demandOwnersRecovered) {
+            if (bindings.clinicals().values().stream().anyMatch(value -> value.state().isEmpty())
+                    || bindings.economies().values().stream().anyMatch(value -> value.state().isEmpty())
+                    || bindings.homes().values().stream().anyMatch(value -> value.view().isEmpty())) return;
+            demandOwnersRecovered = true;
         }
         int count = steps.size(); if (count == 0) return;
         var budget = new FrontierV3PhysicalTransitionBudget(500_000L, System::nanoTime);

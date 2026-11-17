@@ -36,7 +36,7 @@ final class FrontierV3EconomyGraph {
             catch (IllegalArgumentException gap) { demandProblem = gap.getMessage(); }
         }
         for (var recipe : snapshot.rules().production().recipes().stream().sorted(Comparator.comparing(value -> value.id().value())).toList()) recipe(recipe);
-        nutrition(); clinical(); fields(); forest(); mining();
+        nutrition(); clinical(); ammunition(); fields(); forest(); mining();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
         annotateProducers();
         var metadata = row("schema", 1, "incarnation", snapshot.incarnation().toString(), "world", snapshot.world().value(),
@@ -144,6 +144,21 @@ final class FrontierV3EconomyGraph {
                 state == null ? "UNKNOWN" : state.session().isPresent() ? "RETAINED_WORK" : state.wounds().isEmpty() ? "IDLE" : "DEMAND",
                 state == null ? List.of("CLINICAL_PUBLICATION_UNKNOWN") : List.of(), facts);
         edge(item(snapshot.rules().clinical().bandage()), "need:clinical", "CONSUMED_BY", 1, "bandage_per_attended_dressing");
+    }
+    private void ammunition() {
+        var facts = row("reservePerGuard", snapshot.rules().ranged().reservePerGuard(), "loadSize", snapshot.rules().ranged().loadSize());
+        boolean published = snapshot.security().isPresent() && snapshot.staffing().isPresent();
+        if (published) {
+            var demand = OwnedGuardAmmunitionDemand.read(snapshot.rules(), snapshot.staffing().orElseThrow(), snapshot.security().orElseThrow());
+            facts.put("rangedGuards", demand.rangedGuards()); facts.put("target", demand.target());
+            facts.put("appointments", snapshot.security().orElseThrow().appointments().size());
+            facts.put("stockAccounting", "SHARED_STORED_CARRIED_AND_PROMISED_ONCE");
+        }
+        boolean planner = snapshot.bindings().stream().anyMatch(value -> value.owner().kind() == CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY
+                && value.plannedRecipes().contains(new ProductionRecipe.Id("pale_mirror:cloth_arrows")));
+        node("need:ammunition", "CONSUMER", "guard ammunition reserve", planner && published ? "CONNECTED" : published ? "NOT_CONNECTED" : "UNKNOWN",
+                published ? "OBSERVED" : "UNKNOWN", published ? List.of() : List.of("GUARD_DEMAND_PUBLICATION_UNKNOWN"), facts);
+        edge(item(GuardAmmunition.ARROW), "need:ammunition", "CONSUMED_BY", 1, "items_per_shot");
     }
     private void fields() {
         for (var policy : snapshot.rules().fields().crops()) {

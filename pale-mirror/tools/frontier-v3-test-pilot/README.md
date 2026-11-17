@@ -552,3 +552,16 @@ consumption/healing. Use ordinary native damage and the existing `hot_region`
 and activity trace to inspect the ensuing economic appointment and actual care.
 Treat these arranged supplies separately from textile production evidence.
 `hot_region start` owns its activity trace; do not start a separate trace first.
+
+
+## Ammunition self-supply input
+
+Ordinary natural pilot worlds may select
+`pale_mirror.frontier_v3.pilot.ammunition_supply_input=true` as their sole finite
+stock setup. It supplies two swords, one crossbow, one magazine of 32 arrows,
+32 cotton, 16 raw iron, 32 spruce logs and 32 coal through real initial storage.
+Economic staffing, recipes, labour, movements, transfers and output remain
+ordinary work. It proves no natural extraction merely by providing these inputs.
+Use existing hot_region/activity_trace and separately declared native targets;
+acknowledged `ammunition/SHOT_APPLIED` records name the actual consumed lot.
+Distinguish initial magazine from manufactured reloads. No input applies to MAIN.

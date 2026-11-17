@@ -14,15 +14,24 @@ final class FrontierV3OwnedGuardSupply {
             Map<SubjectId,ResourceStockGenesis.Source> sources, int loadSize) { }
     record Result(Optional<GuardRecruitmentEvent.SupplySelected> selected, String gate) { }
     private final FrontierV3OwnedSupplyPlanning planning;
+    private FrontierWorldState geometry;
+    private GuardDuty preparingDuty;
+    private ActorActuationFacts departure;
     FrontierV3OwnedGuardSupply(Runnable ready) { planning = new FrontierV3OwnedSupplyPlanning(ready); }
     Result advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         var duty = input.duty();
-        var result = planning.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(input.geometry(), duty.home(), duty.execution(),
+        // Read publications, including our own geometry replies, are not a new
+        // supply intent. Preserve the cursor while the held departure is current.
+        if (geometry == null || geometry.bootstrap() != input.geometry().bootstrap() || !duty.equals(preparingDuty) || !input.body().equals(departure)) {
+            clear(); geometry = input.geometry(); preparingDuty = duty; departure = input.body();
+        }
+        var captured = geometry;
+        var result = planning.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(captured, duty.home(), duty.execution(),
                 GuardDuty.Phase.RESUPPLYING.wireTag(), duty.revision() + 1, GuardAmmunition.accountId(duty), GuardAmmunition.ARROW,
                 input.body(), input.read(), input.sources(),
-                () -> KnownPedestrianRouteKnowledge.forPublicJourney(input.geometry(), duty.home(), List.of()).forProfile(input.body().location().navigationProfile()), input.loadSize(), 1, Set.of(), Optional.empty()), tick);
+                () -> KnownPedestrianRouteKnowledge.forPublicJourney(captured, duty.home(), List.of()).forProfile(input.body().location().navigationProfile()), input.loadSize(), 1, Set.of(), Optional.empty()), tick);
         return new Result(result.selected().map(value -> new GuardRecruitmentEvent.SupplySelected(duty.id(), duty.revision(),
                 new RangedSupply(duty.execution(), duty.method(), duty.home(), value.order(), Optional.empty()), value.endpoint())), result.gate());
     }
-    void clear() { planning.clear(); }
+    void clear() { planning.clear(); geometry = null; preparingDuty = null; departure = null; }
 }

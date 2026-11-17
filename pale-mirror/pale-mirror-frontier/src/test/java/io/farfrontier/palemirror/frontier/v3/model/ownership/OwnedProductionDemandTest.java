@@ -123,6 +123,46 @@ class OwnedProductionDemandTest {
         return result.requests().stream().map(value -> value.recipe().id().value() + "=" + value.batches() + "/ready:" + value.inputsReady()).toList()
                 + "; raw=" + result.rawShortfalls() + "; blocked=" + result.blocked() + "; deficits=" + result.toolDeficits();
     }
+    private static OwnedProductionDemand.Result ammunition(BatchStock input, Map<String, Long> additional) {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var assigned = BOOTSTRAP.settlements().getFirst().residents().stream().limit(3).map(Resident::id).collect(java.util.stream.Collectors.toSet());
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.GUARD, assigned)));
+        var security = GuardRecruitmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME), RULES);
+        var targets = new TreeMap<>(additional); targets.put(GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(RULES, economy, security).target());
+        return OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, input.stock(), input.stores(), List.of(), List.of(),
+                SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife()),
+                List.of(station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION),
+                        station("spin", ProductionEquipment.SPINNING, ProductionStationSpec.Capability.SPINNING),
+                        station("weave", ProductionEquipment.WEAVING, ProductionStationSpec.Capability.WEAVING)), List.of(worker), targets, List.of(), 0));
+    }
+    @Test void storedAndCarriedMagazineCoverOneReserveAndActualConsumptionReopensManufacturing() {
+        var input = batchStock(Map.of(GuardAmmunition.ARROW, 64, "pale_mirror:iron_arrowhead", 4, "minecraft:stick", 4, "pale_mirror:cloth", 1));
+        var ledger = input.stock().resources(); var source = new SubjectId("custody:batch-0"); var pocket = new SubjectId("custody:archer");
+        var lot = ledger.lots().values().stream().filter(value -> value.itemKind().equals(GuardAmmunition.ARROW)).findFirst().orElseThrow().id();
+        var accounts = new HashMap<>(ledger.accounts()); var stored = new TreeMap<>(accounts.get(source).lotQuantities()); stored.put(lot, 32);
+        accounts.put(source, accounts.get(source).withQuantities(stored, Map.of()));
+        accounts.put(pocket, new CustodyAccount(pocket, new ResourceCustody.Actor(new SubjectId("resident:archer")), Map.of(lot, 32), Map.of()));
+        ledger = new FungibleResourceLedger(ledger.lots(), ledger.claims(), accounts, Map.of());
+        var carried = new BatchStock(OwnedStockFixtures.fresh(STOCK, ledger, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))), input.stores());
+        assertTrue(ammunition(carried, Map.of()).requests().isEmpty(), "32 stored plus 32 carried must cover 64 once, without demanding another magazine");
+        ledger = ledger.destroy(pocket, Map.of(lot, 32), Map.of());
+        var spent = new BatchStock(OwnedStockFixtures.fresh(STOCK, ledger, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))), input.stores());
+        var demand = ammunition(spent, Map.of());
+        var replacement = demand.requests().stream().filter(value -> value.recipe().product().itemKind().equals(GuardAmmunition.ARROW)).findFirst().orElseThrow();
+        assertEquals(32, replacement.batches() * replacement.recipe().product().quantity()); assertTrue(replacement.inputsReady());
+        assertEquals(32, spent.stock().resources().totalQuantity(HOME, GuardAmmunition.ARROW), "planning cannot create its proposed output");
+        assertTrue(ammunition(carried, Map.of()).requests().isEmpty(), "a new observation cannot mutate the retained input");
+    }
+    @Test void ammunitionAndClinicalDemandKeepTheSharedTextileDependencyAndFiniteClothBudget() {
+        var input = batchStock(Map.of(GuardAmmunition.ARROW, 32, "pale_mirror:iron_arrowhead", 4, "minecraft:stick", 4, "pale_mirror:cloth", 1));
+        var demand = ammunition(input, Map.of(RULES.clinical().bandage(), 4L));
+        assertTrue(demand.rawShortfalls().getOrDefault("pale_mirror:cotton", 0L) > 0, () -> diagnostic(demand));
+        long backed = demand.supply().backedRecipes().entrySet().stream().filter(entry -> entry.getKey().equals("pale_mirror:cloth_arrows")
+                || entry.getKey().equals("pale_mirror:bandages")).mapToLong(Map.Entry::getValue).sum();
+        assertTrue(backed <= 1, "one cloth cannot back both arrow fletching and bandages");
+        assertEquals(1, input.stock().resources().totalQuantity(HOME, "pale_mirror:cloth"));
+    }
     @Test void realSpruceAndOreSelectTheirUpstreamRecipesWithoutInventingOakOrReadyTools() {
         var result = demand(Map.of("minecraft:spruce_log", 1, "minecraft:raw_iron", 2, "minecraft:coal", 4), new ResourceCustody.Container(STORE));
         assertTrue(result.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals("minecraft:spruce_planks") && request.inputsReady()), () -> diagnostic(result));

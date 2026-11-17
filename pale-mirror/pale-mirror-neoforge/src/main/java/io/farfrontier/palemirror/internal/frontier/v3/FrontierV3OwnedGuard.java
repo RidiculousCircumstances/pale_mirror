@@ -272,7 +272,11 @@ final class FrontierV3OwnedGuard {
         if (!item.item().custody().equals(new InventoryCustody.Actor(duty.execution().actorId()))
                 || !FrontierV3ExactItemPresentation.exactMatch(fighter.getMainHandItem(), item.item())) { gate = "WEAPON_UNAVAILABLE"; return; }
         if (duty.method() == CombatMethod.CROSSBOW && !combatState.busy()) {
-            if (selectSupply(level, environment, body, appointment)) return;
+            if (selectSupply(level, environment, body, appointment)) {
+                // Keep this body's preparation origin stable while selecting an
+                // available supply. Empty warehouses never enter this hold.
+                FrontierV3GoalNavigation.stop(fighter, actuation); return;
+            }
         }
         if (perceive(level, fighter, actuation, duty)) {
             if (!combatState.busy()) follow(level, fighter, actuation);
@@ -659,6 +663,10 @@ final class FrontierV3OwnedGuard {
         boolean supplied = index.actors().getOrDefault(body.actorId(), List.of()).stream().anyMatch(account ->
                 index.state().resources().unclaimedQuantity(account.id(), duty.home(), GuardAmmunition.ARROW) > 0);
         if (supplied) { supplySearch.clear(); return false; }
+        boolean available = index.supply().accounts().values().stream().anyMatch(value ->
+                !index.supply().busy().contains(value.account().id())
+                    && index.state().resources().unclaimedQuantity(value.account().id(), duty.home(), GuardAmmunition.ARROW) > 0);
+        if (!available) { supplySearch.clear(); gate = "AWAITING_AMMUNITION_PRODUCTION"; return false; }
         var result = supplySearch.advance(environment, new FrontierV3OwnedGuardSupply.Input(environment.geometry(), duty, body,
                 index, handle.sources, bootstrap.ruleset().ranged().loadSize()), level.getGameTime());
         gate = result.gate();
@@ -667,7 +675,8 @@ final class FrontierV3OwnedGuard {
                     reply -> new PersistentSettlementSecurity.SelectSupply(event, body, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             wake(command);
         });
-        return true;
+        return !result.gate().equals("NO_REACHABLE_STOCK_SOURCE") && !result.gate().equals("NO_STOCK_POCKET")
+                && !result.gate().equals("WAITING_STOCK_SOURCE_CHANGE");
     }
     private void advanceSupply(ServerLevel level, FrontierV3ResidentEnvironment environment,
             Mob fighter, FrontierV3ActorActuation actuation, GuardRecruitmentState.Appointment appointment) {
