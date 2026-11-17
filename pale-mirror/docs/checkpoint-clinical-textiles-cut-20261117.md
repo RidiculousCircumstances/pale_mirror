@@ -114,3 +114,17 @@ build/clinical-r68-20261117/activity-admission-audit.txt. No treatment success y
 R68 deliberate normal stop saved/quiesced0/JVM0/8roots unchanged; paired capture
 stop-1794900445-68cd4ef4 PASS. First observer stopped before native body was ready;
 continued same untouched run only after actual nativePresent, no duplicate damage.
+
+R69 sourcef076cf196, fresh8bandage basis: HOT physician moved then stalled on
+upper-floor transit. Native partial-leg refusal selected a direct terminal leg;
+subsequent PATH_UNAVAILABLE from that retained terminal leg bypassed shared graph
+refinement forever. Apply the existing refineLocalRefusal classification to all
+retained legs; a failed terminal fallback must plan from the actual body. Traffic,
+loading, budget and stale-authority dispositions keep their existing handling.
+
+R69 COLD continuation after HOTregionSTOPPED/tickets0/bodies0: two actual dressings,
+finite stock debits, wound healed and both sessions released (clinical sequence2,
+dressings2, no remaining wound/session at tick15282). COLD rate300 was finite and
+restored20, not used for HOT claims. See cold-care.log/cold-stages and capture
+activity-960c522c-30bd-4668-a1e1-e5a1278db651 (exact event receipt below). Normal
+stop saved/quiesced0/JVM0/8rootsunchanged; paired capture checked separately.

@@ -90,11 +90,11 @@ final class FrontierV3RouteNavigation {
             }
         }
         var result = pursueLeg(level, actor, leg, permission);
-        if (result.status() == FrontierV3MinecraftGoalNavigation.Status.BLOCKED
-                && !leg.stations().stream().allMatch(goal.legalStations()::contains)
-                && result.blockReason().filter(reason -> reason == FrontierV3GoalNavigation.BlockReason.PATH_UNAVAILABLE
-                        || reason == FrontierV3GoalNavigation.BlockReason.PATH_STALLED).isPresent()) {
-            if (local(actor, goal.legalStations())) {
+        if (refineLocalRefusal(result)) {
+            // A terminal native attempt can also be a failed fallback from a
+            // transit leg. Its refusal must return to the shared route graph;
+            // retaining that direct leg forever prevents any further refinement.
+            if (!leg.stations().stream().allMatch(goal.legalStations()::contains) && local(actor, goal.legalStations())) {
                 leg = new Leg(goal, goal.legalStations(), 0, goal.legalStations());
                 LEGS.put(actor, leg);
                 return pursueLeg(level, actor, leg, permission);
