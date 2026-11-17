@@ -13,7 +13,8 @@ public final class PedestrianPreparationWaitIndex {
     private record Wait(List<PedestrianRouteRequest> requests, PedestrianCalculationMemory reads) { }
     private final Map<Key, Wait> waits = new LinkedHashMap<>();
     private final Set<Key> ready = new LinkedHashSet<>();
-    private static final int MAX_WAITERS = 64;
+    private final Map<PedestrianDemandKey, Set<Key>> subscribers = new HashMap<>();
+    private static final int MAX_WAITERS = io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_ACTORS * 4;
     public PedestrianCalculationMemory reads(Key key) {
         var wait=waits.get(key); return wait==null?PedestrianCalculationMemory.empty():wait.reads();
     }
@@ -21,16 +22,29 @@ public final class PedestrianPreparationWaitIndex {
         Objects.requireNonNull(key); Objects.requireNonNull(step);
         if(!waits.containsKey(key) && waits.size()>=MAX_WAITERS)throw new IllegalStateException("native preparation wait bound exceeded");
         var reads=step.update().applyTo(reads(key));
-        waits.put(key,new Wait(List.copyOf(step.observation().requests()),reads)); ready.remove(key);
+        var previous = waits.get(key);
+        if (previous != null) unsubscribe(key, previous);
+        var next = new Wait(List.copyOf(step.observation().requests()), reads);
+        waits.put(key, next); ready.remove(key);
+        for (var request : next.requests()) subscribers.computeIfAbsent(PedestrianDemandKey.of(request), ignored -> new LinkedHashSet<>()).add(key);
     }
     public void changed(List<PedestrianPlanningChange> changes,
             Function<PedestrianRouteRequest,Optional<PedestrianCalculationMemory.Read>> facts) {
-        for(var change:changes)for(var entry:List.copyOf(waits.entrySet())) {
-            var wait=entry.getValue();
-            if(wait.requests().stream().noneMatch(request->request.sameDemand(change.request())))continue;
-            var reads=wait.reads();var fact=facts.apply(change.request());
-            if(fact.isPresent())reads=reads.including(fact.orElseThrow());
-            waits.put(entry.getKey(),new Wait(wait.requests(),reads));ready.add(entry.getKey());
+        for (var change : changes) {
+            var keys = Set.copyOf(subscribers.getOrDefault(PedestrianDemandKey.of(change.request()), Set.of()));
+            if (keys.isEmpty()) continue;
+            var fact = facts.apply(change.request());
+            for (var key : keys) {
+                var wait = waits.get(key); var reads = wait.reads();
+                if (fact.isPresent()) reads = reads.including(fact.orElseThrow());
+                waits.put(key, new Wait(wait.requests(), reads)); ready.add(key);
+            }
+        }
+    }
+    private void unsubscribe(Key key, Wait wait) {
+        for (var request : wait.requests()) {
+            var demand = PedestrianDemandKey.of(request); var keys = subscribers.get(demand);
+            if (keys != null) { keys.remove(key); if (keys.isEmpty()) subscribers.remove(demand); }
         }
     }
     public Set<PedestrianDemandKey> retainedKeys() {
@@ -42,7 +56,7 @@ public final class PedestrianPreparationWaitIndex {
     public boolean ready(Key key) { return ready.contains(key); }
     public boolean contains(Key key) { return waits.containsKey(key); }
     public List<PedestrianRouteRequest> remove(Key key) {
-        ready.remove(key);var wait=waits.remove(key);return wait==null?List.of():wait.requests();
+        ready.remove(key); var wait = waits.remove(key); if (wait != null) unsubscribe(key, wait); return wait == null ? List.of() : wait.requests();
     }
-    public void clear() { waits.clear();ready.clear(); }
+    public void clear() { waits.clear(); ready.clear(); subscribers.clear(); }
 }

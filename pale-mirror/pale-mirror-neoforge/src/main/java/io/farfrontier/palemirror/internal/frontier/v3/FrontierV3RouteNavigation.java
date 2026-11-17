@@ -13,6 +13,10 @@ final class FrontierV3RouteNavigation {
     static final int MAX_LEG_SUPPORTS = 12;
     private static final Map<Mob, Leg> LEGS = new WeakHashMap<>();
     private static final Map<Mob, Retry> RETRIES = new WeakHashMap<>();
+    private record RouteWait(FrontierV3GoalNavigation.Goal goal,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex.Key key,
+            SurfaceAnchor origin, Object version, String reason) { }
+    private static final Map<Mob, RouteWait> ROUTE_WAITS = new WeakHashMap<>();
     record Leg(FrontierV3GoalNavigation.Goal goal, List<SurfaceAnchor> route,
                int startIndex, List<SurfaceAnchor> stations) { }
     private record Retry(FrontierV3GoalNavigation.Goal goal, long at,
@@ -40,8 +44,11 @@ final class FrontierV3RouteNavigation {
     private static FrontierV3MinecraftGoalNavigation.Result pursueSelected(ServerLevel level, Mob actor,
             FrontierV3GoalNavigation.Goal goal, FrontierV3GoalNavigation.ProviderPermission permission) {
         Objects.requireNonNull(permission, "route provider permission");
-        if (!permission.current(actor)) return new FrontierV3MinecraftGoalNavigation.Result(
-                FrontierV3MinecraftGoalNavigation.Status.AMBIGUOUS, "stale-provider-authority");
+        if (!permission.current(actor)) {
+            stop(actor);
+            return new FrontierV3MinecraftGoalNavigation.Result(
+                    FrontierV3MinecraftGoalNavigation.Status.AMBIGUOUS, "stale-provider-authority");
+        }
         Leg leg = LEGS.get(actor);
         if (leg != null && continuedGoal(goal, leg.goal()) != leg.goal()) {
             stop(actor); FrontierV3MinecraftGoalNavigation.stop(actor); leg = null;
@@ -70,7 +77,7 @@ final class FrontierV3RouteNavigation {
                 var direct = FrontierV3MinecraftGoalNavigation.pursue(level, actor, goal.legalStations(),
                         goal.scope(), goal.order(), permission, true);
                 if (permission.nativePlanningOnly() || !refineLocalRefusal(direct)
-                        || permission.routeKnowledge(goal).isEmpty()) return direct;
+                        || permission.routeKnowledge(goal).isEmpty()) { releaseRouteWait(actor); return direct; }
             }
             if (route.isEmpty()) {
                 var planned = plan(level, actor, goal, permission);
@@ -109,7 +116,7 @@ final class FrontierV3RouteNavigation {
             if (replanned.result().isPresent()) return replanned.result().orElseThrow();
             var advanced = pursueLeg(level, actor, LEGS.get(actor), permission);
             return advanced.status() == FrontierV3MinecraftGoalNavigation.Status.BLOCKED
-                    ? waiting(level, actor, goal, permission, "local-leg-blocked;semantic-goal-retained") : advanced;
+                    ? waiting("local-leg-blocked;semantic-goal-retained") : advanced;
         }
         if (result.status() != FrontierV3MinecraftGoalNavigation.Status.ARRIVED) return result;
         SurfaceAnchor reached = result.arrivedStation().orElseThrow();
@@ -135,11 +142,28 @@ final class FrontierV3RouteNavigation {
                                 FrontierV3GoalNavigation.ProviderPermission permission) {
         var knowledge = permission.routeKnowledge(goal);
         if (goal.order().isEmpty() || knowledge.isEmpty())
-            return new Planned(List.of(), Optional.of(waiting(level, actor, goal, permission, "route-knowledge-unavailable")));
+            return new Planned(List.of(), Optional.of(waiting("route-knowledge-unavailable")));
         var body = FrontierV3SupportedBodyCapture.observe(level, actor);
-        if (body.isEmpty()) return new Planned(List.of(), Optional.of(waiting(level, actor, goal, permission, "route-departure-unobserved")));
+        if (body.isEmpty()) return new Planned(List.of(), Optional.of(waiting("route-departure-unobserved")));
         try {
-            var route = knowledge.orElseThrow().plannedSegment(body.orElseThrow().supportingSurface(), goal.order().orElseThrow());
+            var origin = body.orElseThrow().supportingSurface(); var currentKnowledge = knowledge.orElseThrow();
+            var key = permission.routeWaitKey(goal);
+            List<SurfaceAnchor> route;
+            if (key.isPresent()) {
+                var pending = ROUTE_WAITS.get(actor); var selected = key.orElseThrow();
+                var version = currentKnowledge.geometry().version();
+                if (pending != null && pending.key().equals(selected) && continuedGoal(goal, pending.goal()) == pending.goal()
+                        && pending.origin().equals(origin) && pending.version().equals(version) && !FrontierV3ResidentNavigation.nativeReady(selected))
+                    return new Planned(List.of(), Optional.of(waiting(pending.reason())));
+                if (pending != null && !pending.key().equals(selected)) releaseRouteWait(actor);
+                ROUTE_WAITS.put(actor, new RouteWait(goal, selected, origin, version, "route-PLANNING:awaiting-addressed-result"));
+                var advice = FrontierV3ResidentNavigation.movementRead(selected, () -> {
+                    try { return new RouteAdvice(currentKnowledge.plannedSegment(origin, goal.order().orElseThrow()), Optional.empty()); }
+                    catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { return new RouteAdvice(List.of(), Optional.of(unavailable)); }
+                });
+                if (advice.unavailable().isPresent()) throw advice.unavailable().orElseThrow();
+                route = advice.route(); releaseRouteWait(actor);
+            } else route = currentKnowledge.plannedSegment(origin, goal.order().orElseThrow());
             if (route.isEmpty() || route.stream().anyMatch(s -> !goal.scope().permits(s.support())))
                 throw new IllegalArgumentException("planned route segment escaped its hard task scope");
             LEGS.put(actor, leg(goal, route, 0));
@@ -147,6 +171,7 @@ final class FrontierV3RouteNavigation {
         } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
             if (unavailable.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH
                     || unavailable.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.SAFETY_LIMIT) {
+                releaseRouteWait(actor);
                 var blocked = new FrontierV3MinecraftGoalNavigation.Result(FrontierV3MinecraftGoalNavigation.Status.BLOCKED,
                         "known-route-unavailable:" + unavailable.getMessage(), Optional.of(
                             unavailable.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.SAFETY_LIMIT
@@ -154,14 +179,11 @@ final class FrontierV3RouteNavigation {
                 RETRIES.put(actor, new Retry(goal, level.getGameTime() + FrontierV3MinecraftGoalNavigation.retryIntervalTicks(), blocked, permission));
                 return new Planned(List.of(), Optional.of(blocked));
             }
-            return new Planned(List.of(), Optional.of(waiting(level, actor, goal, permission, "route-" + unavailable.status() + ":" + unavailable.getMessage())));
+            return new Planned(List.of(), Optional.of(waiting("route-" + unavailable.status() + ":" + unavailable.getMessage())));
         }
     }
-    private static FrontierV3MinecraftGoalNavigation.Result waiting(ServerLevel level, Mob actor,
-            FrontierV3GoalNavigation.Goal goal, FrontierV3GoalNavigation.ProviderPermission permission, String reason) {
-        var result = new FrontierV3MinecraftGoalNavigation.Result(FrontierV3MinecraftGoalNavigation.Status.WAITING, reason);
-        RETRIES.put(actor, new Retry(goal, level.getGameTime() + FrontierV3MinecraftGoalNavigation.retryIntervalTicks(), result, permission));
-        return result;
+    private static FrontierV3MinecraftGoalNavigation.Result waiting(String reason) {
+        return new FrontierV3MinecraftGoalNavigation.Result(FrontierV3MinecraftGoalNavigation.Status.WAITING, reason);
     }
     static FrontierV3GoalNavigation.Goal continuedGoal(FrontierV3GoalNavigation.Goal incoming, FrontierV3GoalNavigation.Goal retained) {
         return incoming.legalStations().equals(retained.legalStations()) && incoming.capability() == retained.capability()
@@ -208,5 +230,10 @@ final class FrontierV3RouteNavigation {
                 ? Optional.of(new FrontierV3MinecraftGoalNavigation.Observation(retry.result().status().name(),
                     retry.result().reason(), retry.goal().legalStations(), List.of())) : Optional.empty();
     }
-    static void stop(Mob actor) { LEGS.remove(actor); RETRIES.remove(actor); }
+    private record RouteAdvice(List<SurfaceAnchor> route, Optional<KnownPedestrianNavigation.RouteUnavailable> unavailable) { }
+    private static void releaseRouteWait(Mob actor) {
+        var pending = ROUTE_WAITS.remove(actor);
+        if (pending != null) FrontierV3ResidentNavigation.releaseNative(pending.key());
+    }
+    static void stop(Mob actor) { releaseRouteWait(actor); LEGS.remove(actor); RETRIES.remove(actor); }
 }

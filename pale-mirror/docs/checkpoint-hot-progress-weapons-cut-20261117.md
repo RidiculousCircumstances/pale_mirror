@@ -209,3 +209,34 @@ incompatible-view invalidations (diagnostic version hashes, never authority).
 It performs no route query or wake and introduces no second scheduler/trace.
 Use two cuts to distinguish computation from cancellation/publication pressure
 before choosing the remaining repair.
+
+## R78: exact remaining boundary and shared delivery correction
+
+Sourced07597a37, captureee71bd5d-b19d-48ef-88b1-3f745052c0ba,283sHOT.
+The new planner cut at tick2300 shows resident27 WAITING/PLANNING while
+pending/inFlight/deferred/awaitingPublication are all0:170completed searches,
+148ready-result invalidations,0search invalidations,0protected results.
+This discriminates lost ready-cache delivery from slow or cancelled pending
+calculation in this run. Backward-view search cancellation remains reachable
+but was NOT the observed cause (0search invalidations).
+RegionSTOPPED0tickets0bodies/SAVED, all dimensions saved/quiesced0/JVM0 at
+12:04:06UTC, pairedstop-1794917046-1af64b51, frozen8exitPASSbeforefurtherbuilds.
+
+HOT RouteNavigation previously performed unretained queries and applied the
+same20tick retry timer to PLANNING. Other geometry publications could evict a
+completed result before its caller polled again. It now reuses the existing
+PedestrianPreparationWaitIndex/read-memory/ready continuation: BODY is an
+explicit volatile execution address; key includes world, physical incarnation,
+activity generation and exact MovementOrder. Current origin/knowledge and body
+permission still gate consumption; completed route advice still faces native
+collision and semantic arrival. No new movement executor or persistent state.
+Goal/body release removes the subscription; short direct-native attempts retire
+an obsolete route wait. Only actual completed negative results keep retry backoff.
+
+The existing wait index now addresses subscribers by PedestrianDemandKey rather
+than scanning all waiters per change, and its bound scales with declared actor
+capacity (4slots/actor) rather than crashing at64waiters for an entire world.
+Existing regional-read/cancellation/shared-result tests are reused; added actual
+128physical subscriber retirement/replacement case and body/generation/world-key
+counterexamples. Focused checks passed in hot-route-delivery-final-check.log.
+Native progression and guard weapon pickup still need the corrected candidate.

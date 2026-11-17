@@ -85,4 +85,24 @@ class PedestrianPreparationWaitIndexTest {
         assertEquals(Set.of(PedestrianDemandKey.of(next)),waits.retainedKeys(),"the replacement query needs protection until its own result arrives");
     }
 
+    @Test void manyPhysicalWaitersKeepSharedDeliveryAndReplacementDoesNotReceiveTheOldWake() throws Exception {
+        var waits = new PedestrianPreparationWaitIndex();
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
+            var prepared = step(planner); var request = prepared.observation().requests().getFirst();
+            var keys = java.util.stream.IntStream.range(0, 128).mapToObj(n -> new PedestrianPreparationWaitIndex.Key(
+                    new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.BODY, new SubjectId("resident:" + n)), new CommandId("test:body-" + n))).toList();
+            keys.forEach(key -> waits.retain(key, prepared));
+            waits.remove(keys.getFirst());
+            var replacement = PedestrianRouteRequest.of(GROUND, ORIGIN, TARGET.offset(1, 0, 0));
+            waits.retain(keys.get(1), new PedestrianRoutePlanning.Prepared<>(
+                    new PedestrianRoutePlanning.Observation<>(false, List.of(replacement)), Map.of()));
+            waits.changed(List.of(new PedestrianPlanningChange(request, PedestrianPlanningChange.Kind.INVALIDATED)), ignored -> Optional.empty());
+            assertFalse(waits.ready(keys.getFirst())); assertFalse(waits.ready(keys.get(1)));
+            assertTrue(keys.subList(2, keys.size()).stream().allMatch(waits::ready));
+            waits.clear();
+            waits.changed(List.of(new PedestrianPlanningChange(request, PedestrianPlanningChange.Kind.RESULT_AVAILABLE)), ignored -> Optional.empty());
+            assertTrue(waits.retainedKeys().isEmpty()); assertTrue(keys.stream().noneMatch(waits::ready));
+        }
+    }
+
 }

@@ -1,6 +1,9 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -49,4 +52,18 @@ class FrontierV3RouteNavigationTest {
         assertEquals(List.of(prefix.getLast()),last.stations());
         assertFalse(last.stations().contains(target),"prefix exhaustion cannot submit the distant terminal goal to a local provider");
     }
+    @Test void movementWaitCannotFollowAReplacementBodyOrActivityGeneration() {
+        var actor = new SubjectId("resident:wait-key"); var world = new WorldId("test:movement-wait");
+        var execution = new ActorExecutionId(actor, ActorActivityKind.PRODUCTION, new SubjectId("work:one"), 1);
+        var body = new ActorBodyId(actor, 1); var captured = new ActorActuationId(body, execution);
+        var order = new MovementOrder(execution.activityOwnerId(), actor, 2, 1, List.of(SurfaceAnchor.at(20, 63, 0)),
+                TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var key = FrontierV3ResidentNavigation.movementKey(world, captured, order);
+        assertEquals(key, FrontierV3ResidentNavigation.movementKey(world, captured, order));
+        assertNotEquals(key, FrontierV3ResidentNavigation.movementKey(world, new ActorActuationId(new ActorBodyId(actor, 2), execution), order));
+        assertNotEquals(key, FrontierV3ResidentNavigation.movementKey(world, new ActorActuationId(body,
+                new ActorExecutionId(actor, execution.activityKind(), execution.activityOwnerId(), 2)), order));
+        assertNotEquals(key, FrontierV3ResidentNavigation.movementKey(new WorldId("test:another-world"), captured, order));
+    }
+
 }

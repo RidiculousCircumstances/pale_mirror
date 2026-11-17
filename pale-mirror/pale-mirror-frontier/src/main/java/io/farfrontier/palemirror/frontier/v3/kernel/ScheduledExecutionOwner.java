@@ -5,7 +5,7 @@ import java.util.Objects;
 
 /** Producer-declared volatile execution address, never a reservation or durable title. */
 public record ScheduledExecutionOwner(Kind kind, SubjectId subject) {
-    public enum Kind { SETTLEMENT, HIVE, COMBAT }
+    public enum Kind { SETTLEMENT, HIVE, COMBAT, BODY }
     public ScheduledExecutionOwner {
         Objects.requireNonNull(kind); Objects.requireNonNull(subject);
     }

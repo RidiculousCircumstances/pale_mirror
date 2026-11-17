@@ -51,6 +51,22 @@ final class FrontierV3ResidentNavigation {
             for (var entry : List.copyOf(wakes.entrySet())) if (waits.ready(entry.getKey())) entry.getValue().run();
         } finally { remainingNanos = Math.max(0L, remainingNanos - (System.nanoTime() - started)); }
     }
+    static synchronized boolean available() { return owner != null; }
+    static PedestrianPreparationWaitIndex.Key movementKey(io.farfrontier.palemirror.frontier.v3.api.WorldId world,
+            io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId actuation, MovementOrder order) {
+        if (!order.actorId().equals(actuation.body().actorId())) throw new IllegalArgumentException("movement wait addresses another body");
+        var identity = world.value() + "\0" + actuation + "\0" + order;
+        return new PedestrianPreparationWaitIndex.Key(
+                new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                    io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.BODY, actuation.body().actorId()),
+                new io.farfrontier.palemirror.frontier.v3.api.CommandId("executor:hot-route/" + UUID.nameUUIDFromBytes(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+    }
+    /** Reuse acknowledged delivery before consulting the mutable shared result cache. */
+    static synchronized <T> T movementRead(PedestrianPreparationWaitIndex.Key key, java.util.function.Supplier<T> query) {
+        var step = PedestrianRoutePlanning.prepare(PedestrianRoutePlanning.readView(), waits.reads(key), query);
+        awaitNative(key, step, ready);
+        return step.observation().result();
+    }
     static synchronized PedestrianCalculationMemory nativeReads(PedestrianPreparationWaitIndex.Key key) { return waits.reads(key); }
     static synchronized boolean nativeReady(PedestrianPreparationWaitIndex.Key key) { return waits.ready(key); }
     /** A cursor's completed phase is a publication even without a final result or new route wait. */

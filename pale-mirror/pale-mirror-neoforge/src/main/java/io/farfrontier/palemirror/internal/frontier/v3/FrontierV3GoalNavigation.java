@@ -26,6 +26,7 @@ final class FrontierV3GoalNavigation {
         io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianTraversalPolicy traversalPolicy() {
             return io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianTraversalPolicy.ORDINARY;
         }
+        Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex.Key> routeWaitKey(Goal goal) { return Optional.empty(); }
         Optional<TravelPace> pace() { return Optional.empty(); }
         double followingSpacing() { return 0; }
         boolean requiresPeriodicRefresh() { return true; }
@@ -82,6 +83,10 @@ final class FrontierV3GoalNavigation {
         @Override Optional<TravelPace> pace() { return pace; }
         @Override double followingSpacing() { return followingSpacing; }
         @Override boolean requiresPeriodicRefresh() { return retainedOrder.isEmpty() && activityOrder.isEmpty(); }
+        @Override Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex.Key> routeWaitKey(Goal goal) {
+            if (!FrontierV3ResidentNavigation.available() || goal.order().isEmpty()) return Optional.empty();
+            return actuation.source().current().map(value -> FrontierV3ResidentNavigation.movementKey(value.authority().world(), actuation.id(), goal.order().orElseThrow()));
+        }
         @Override Optional<io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianRouteKnowledge> routeKnowledge(Goal goal) {
             var body = actor.get();
             if (body == null || goal.order().isEmpty() || correction.isPresent() || !current(body)) return Optional.empty();
