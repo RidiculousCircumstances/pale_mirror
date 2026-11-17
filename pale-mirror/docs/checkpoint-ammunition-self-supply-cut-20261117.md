@@ -76,3 +76,17 @@ eight loaded roots unchanged and a retained paired capture; quiescence still
 reported one pending operation. Do not describe that run as a clean whole-chain
 acceptance. Receipts: build/ammunition-r71-20261117/{cold-production-lineage,
 region-final,exit-root-check}.json and native-client-4.log/native-observe.log.
+
+R72 (a9a4f6df3) established actual clinical return, generation 2 -> 4,
+retained crossbow and all 32 initial arrows fired with matching native/canonical
+empty inventories. Reload selection exposed a stricter duplicate check in
+GuardRecruitmentRules: it required the original loan's successor generation.
+Use ExactEquipmentState.borrowerMatches there, as the weapon-use path already
+does; it retains exact actor/task/kind identity and rejects older generations.
+The connected protocol test now reaches the real supply Drools gate after
+resumption, accepts the retained weapon and rejects the stale body permission.
+R72 receipts under build/ammunition-r72-20261117 include the initial partial
+diagnostic failure (`response_too_large`), paired same-code restart, corrected
+observer, actual shot/authority trace and unchanged eight loaded roots. The
+native observer treats unavailable diagnostic fields as UNKNOWN. R72 does not
+establish manufactured replacement pickup; R73 is the focused final follow-up.

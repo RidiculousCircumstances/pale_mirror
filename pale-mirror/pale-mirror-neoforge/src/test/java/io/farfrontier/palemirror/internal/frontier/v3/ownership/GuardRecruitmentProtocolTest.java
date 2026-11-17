@@ -57,8 +57,14 @@ class GuardRecruitmentProtocolTest {
         var authority = ResidentAuthorityState.vacant(RESIDENT, Map.of(SECURITY, Set.of(ActorActivityKind.GUARD), clinic, Set.of(ActorActivityKind.CLINICAL_CARE)));
         authority = authority.opened(pending.acquire()).completed();
         home = home.reserved(proposal.operation()).appointed(proposal.operation(), pending.acquire().successor());
-        var old = home.appointments().get(base.duty()); var access = old.stock().orElseThrow().access();
+        var access = home.appointments().get(base.duty()).stock().orElseThrow().access();
         home = home.stockAccessObserved(base.duty(), access, true);
+        var weapon = ExactEquipmentState.fresh(EQUIPMENT, crossbow, Map.of(SECURITY, Set.of(ActorActivityKind.GUARD))).apply(pending.reserve());
+        var take = transfer(weapon, pending.reserve(), home.lastOperationSequence() + 1, false);
+        home = home.equipmentOpened(home.appointments().get(base.duty()).duty().revision(), take);
+        var taken = closed(observed(take, ExactEquipmentChange.Outcome.APPLIED, 10, new UUID(7, 1)));
+        weapon = weapon.apply(take).apply(taken.observed()).apply(taken); home = home.equipmentSettled(taken);
+        var old = home.appointments().get(base.duty());
         var care = new ResidentAuthorityChange.Acquire(RESIDENT, new OwnerOperationId(clinic, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
                 authority.generation(), authority.current().map(ResidentAuthorityState.Grant::execution),
                 new ResidentAuthorityChange.Activity(ActorActivityKind.CLINICAL_CARE, new SubjectId("test:care"),
@@ -98,6 +104,29 @@ class GuardRecruitmentProtocolTest {
         assertEquals(authority.current().orElseThrow(), next.stock().orElseThrow().access().activity());
         assertNotEquals(access, next.stock().orElseThrow().access());
         assertTrue(ExactEquipmentState.borrowerMatches(pending.reserve(), next.duty().execution()));
+        var newAccess = next.stock().orElseThrow().access();
+        home = home.stockAccessObserved(base.duty(), newAccess, true);
+        var lot = new ResourceLot(new SubjectId("test:replacement-arrows"), HOME, "minecraft:arrow", 1, "test-input", List.of());
+        var account = new CustodyAccount(new SubjectId("test:stored-arrows"), SOURCE.custody(), Map.of(lot.id(), 1), Map.of());
+        var ledger = new FungibleResourceLedger(Map.of(lot.id(), lot), Map.of(), Map.of(account.id(), account), Map.of());
+        var resources = OwnedStockFixtures.fresh(stockOwner, ledger, Map.of(SECURITY, Set.of(ActorActivityKind.GUARD))).apply(newAccess);
+        var warehouse = ContainerRecord.storage(CONTAINER, HOME, 27, StorageBlockKind.BARREL,
+                new ResourceStoragePolicy(SOURCE, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        var source = new ResourceStockGenesis.Source(warehouse, new ContainerSurface(CONTAINER, new BlockPosition(2, 74, 0), ContainerSurfaceStatus.ACTIVE), take.containerCustody());
+        var order = new ActorContainerItemOrder(next.duty().id(), PERSON, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(account.id(), account.custody(), new SubjectId("test:new-magazine"),
+                        new ResourceCustody.Actor(PERSON), Optional.empty(), "minecraft:arrow", Map.of(lot.id(), 1)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(CONTAINER), SOURCE.station(), new ActorItemSlot.Pocket(0),
+                GuardDuty.Phase.RESUPPLYING.wireTag(), next.duty().revision() + 1);
+        var selection = new GuardRecruitmentEvent.SupplySelected(next.duty().id(), next.duty().revision(),
+                new io.farfrontier.palemirror.frontier.v3.model.combat.RangedSupply(next.duty().execution(), CombatMethod.CROSSBOW, HOME, order, Optional.empty()), SOURCE);
+        var location = ActorLocation.standingOn(SOURCE.station(), ActorKind.RESIDENT, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);
+        var body = new ActorActuationFacts(WORLD, PERSON, location, Optional.empty(), Optional.of(next.duty().execution()), true);
+        assertTrue(GUARD_RULES.admitsSupply(new GuardSupplyPermission(home, selection, resources, weapon, body, Map.of(CONTAINER, source), 32)),
+                "the actual supply rule must accept the same retained weapon loan after resumption");
+        var staleBody = new ActorActuationFacts(WORLD, PERSON, location, Optional.empty(), Optional.of(old.duty().execution()), true);
+        assertFalse(GUARD_RULES.admitsSupply(new GuardSupplyPermission(home, selection, resources, weapon, staleBody, Map.of(CONTAINER, source), 32)),
+                "resumption does not revive the predecessor's body permission");
         var current = home;
         assertThrows(IllegalArgumentException.class, () -> resumed.apply(current), "a delayed old resumption cannot rebase the newer duty again");
     }
