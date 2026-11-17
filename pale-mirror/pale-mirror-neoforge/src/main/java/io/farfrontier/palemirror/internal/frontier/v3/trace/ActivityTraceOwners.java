@@ -61,7 +61,8 @@ public final class ActivityTraceOwners {
         long tick = -1;
         if (operation != null) { facts.put("recipe", operation.recipeId().value()); facts.put("output", operation.outputId().value());
             facts.put("operation", operation.id().value().value()); tick = operation.progress().orElseThrow().evaluatedAtTick(); }
-        ActivityTrace.record(scope, null, "resource", ActivityTrace.Kind.EVENT, phase, outcome, use.producer().toString(), tick, revision, mode, facts);
+        String reference = use instanceof StationStockUse.Fuel fuel ? use.producer() + "/burn/" + fuel.burn().machineRevision() : operation.id().value().value();
+        ActivityTrace.record(scope, null, "resource", ActivityTrace.Kind.EVENT, phase, outcome, reference, tick, revision, mode, facts);
     }
 
     private static void transfer(ActivityTrace.Scope scope, ActorExecutionId execution, ActorContainerItemOrder order,

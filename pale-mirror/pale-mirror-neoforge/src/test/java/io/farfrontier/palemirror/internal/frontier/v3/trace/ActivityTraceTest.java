@@ -2,6 +2,8 @@ package io.farfrontier.palemirror.internal.frontier.v3.trace;
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.nio.file.*;
 import java.time.Duration;
 import java.util.*;
@@ -66,6 +68,29 @@ class ActivityTraceTest {
         assertEquals(3,report.getAsJsonObject("confirmedPlacedItems").get("minecraft:wheat").getAsInt());
         assertEquals(2,report.get("duplicateEffects").getAsInt());assertEquals(1,report.get("conflictingEffects").getAsInt());
         assertFalse(report.get("completeCapture").getAsBoolean());
+    }
+    @Test void separateBurnsAtOneStationStayDistinctWhileRedeliveryOfOneBurnIsStillDetected(@TempDir Path dir) throws Exception {
+        var stock = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, SCOPE.settlement());
+        var spec = new ProductionStationSpec(new SubjectId("station:oven"), new SubjectId("facility:oven"), new SubjectId("container:oven"), ProductionEquipment.BENCH,
+                ProductionStationSpec.Capability.BAKING, new ProductionStationSpec.WorkplaceId("oven"), SurfaceAnchor.at(0, 64, 0), SurfaceAnchor.at(0, 64, 1), FacilityFacing.NORTH, 0, 1, 2);
+        var producer = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, spec.id());
+        var source = ResourceStockSource.fresh(stock, spec.containerId());
+        var fuel = new CustodyAccount(ContainerResourceAccounts.id(spec.custody(ActorContainerItemOrder.StationPort.FUEL)), spec.custody(ActorContainerItemOrder.StationPort.FUEL),
+                Map.of(new SubjectId("lot:coal"), 2), Map.of());
+        var first = new StationStockUse.Fuel(producer, spec, fuel, new ProductionStationFuelBurn(spec.id(), spec.containerId(), fuel.id(), 1, 0,
+                "minecraft:coal", Map.of(new SubjectId("lot:coal"), 1), 1600, List.of(), 0));
+        var second = new StationStockUse.Fuel(producer, spec, fuel, new ProductionStationFuelBurn(spec.id(), spec.containerId(), fuel.id(), 2, 0,
+                "minecraft:coal", Map.of(new SubjectId("lot:coal"), 1), 1600, List.of(), 1600));
+        var file = dir.resolve("station.jfr");
+        try (var trace = start(file)) {
+            for (var use : List.of(first, second, first)) {
+                var request = new StationStockCold(stock, new OwnerOperationId(producer, OwnerOperationId.Kind.RESOURCE_STATION_USE, use.burn().machineRevision()), use, source);
+                ActivityTraceOwners.stock(SCOPE, request, use.burn().machineRevision());
+            }
+        }
+        var report = ActivityTraceReport.write(file);
+        assertEquals(2, report.getAsJsonObject("confirmedEvents").get("resource:STATION_FUEL:APPLIED").getAsInt());
+        assertEquals(1, report.get("duplicateEffects").getAsInt()); assertEquals(0, report.get("conflictingEffects").getAsInt());
     }
     @Test void diagnosticLossAndDamagedFilesAreVisibleInsteadOfAHealthySummary(@TempDir Path dir) throws Exception {
         var file=dir.resolve("loss.jfr");
