@@ -164,7 +164,9 @@ final class FrontierV3EconomyGraph {
         boolean published = snapshot.security().isPresent() && snapshot.staffing().isPresent();
         var needs = published ? OwnedGuardEquipmentDemand.read(snapshot.staffing().orElseThrow(), snapshot.security().orElseThrow()) : List.<EquipmentDemand>of();
         boolean planner = snapshot.bindings().stream().anyMatch(value -> value.owner().kind() == CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY);
-        var facts = row("coverageAccounting", "SHARED_EXACT_ITEMS_AND_PRODUCTION_PROMISES_ONCE", "demands", needs);
+        var demands = needs.stream().map(need -> row("pool", need.pool(), "concurrentUnits", need.concurrentUnits(),
+                "requirements", need.requirements().stream().map(Object::toString).toList(), "acquisition", need.acquisition().name())).toList();
+        var facts = row("coverageAccounting", "SHARED_EXACT_ITEMS_AND_PRODUCTION_PROMISES_ONCE", "demands", demands);
         node("need:guard-weapons", "CONSUMER", "funded guard weapons", planner && published ? "CONNECTED" : published ? "NOT_CONNECTED" : "UNKNOWN",
                 published ? "OBSERVED" : "UNKNOWN", published ? List.of() : List.of("GUARD_DEMAND_PUBLICATION_UNKNOWN"), facts);
         for (var definition : snapshot.rules().tools().definitions().values())

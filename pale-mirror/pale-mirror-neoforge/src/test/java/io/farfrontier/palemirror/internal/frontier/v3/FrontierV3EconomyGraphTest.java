@@ -41,8 +41,10 @@ class FrontierV3EconomyGraphTest {
                 List.of(new FrontierV3EconomyGraphSnapshot.Publication(STOCK, published ? 0 : -1, published ? "PUBLISHED" : "PENDING")),
                 published ? Optional.of(stock) : Optional.empty(), stores,
                 published ? Optional.of(SettlementActivityState.fresh(HOUSE, List.of(person.id()), RULES.residentLife())) : Optional.empty(), List.of(person),
-                published ? Optional.of(SettlementEconomyState.fresh(ECONOMY, new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(person.id()))))) : Optional.empty(),
-                List.of(bakery, smelter), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), List.of());
+                published ? Optional.of(SettlementEconomyState.fresh(ECONOMY, new ResidentWorkPermissions(
+                    Map.of(ResidentWorkKind.PRODUCTION, Set.of(person.id()), ResidentWorkKind.GUARD, Set.of(person.id()))))) : Optional.empty(),
+                List.of(bakery, smelter), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                published ? Optional.of(GuardRecruitmentState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME), RULES)) : Optional.empty(), List.of());
     }
     private static FrontierV3EconomyGraph.Node node(FrontierV3EconomyGraph.Graph graph, String id) {
         return graph.nodes().stream().filter(value -> value.id().equals(id)).findFirst().orElseThrow();
@@ -93,7 +95,9 @@ class FrontierV3EconomyGraphTest {
         assertFalse(bread.reasons().contains("INSUFFICIENT_UNCLAIMED_STORED_INPUTS"));
     }
     @Test void cyclicWearDependenciesExportWithoutRecursionAndReportsRetireTogether(@TempDir Path directory) throws Exception {
-        var graph = FrontierV3EconomyGraph.build(snapshot(false, new ResourceCustody.Actor(resident().id()), List.of()));
+        var graph = FrontierV3EconomyGraph.build(snapshot(true, new ResourceCustody.Actor(resident().id()), List.of()));
+        assertFalse(((List<?>) node(graph, "need:guard-weapons").facts().get("demands")).isEmpty(),
+                "the actual JSON writer must handle a published funded weapon need, not only empty or missing publications");
         assertTrue(graph.edges().stream().anyMatch(edge -> edge.relation().equals("WEAR_REQUIRES_RENEWAL")));
         for (var edge : graph.edges()) { assertNotNull(node(graph, edge.from())); assertNotNull(node(graph, edge.to())); }
         var files = new ArrayList<Path>();

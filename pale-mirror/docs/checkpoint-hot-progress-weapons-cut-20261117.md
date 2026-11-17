@@ -87,3 +87,13 @@ arrows32 and one249-damage sword. It supplies no usable weapon, appointment,
 worker, manufacture/repair outcome or journey. This basis isolates downstream
 weapon integration; earlier actual mining/smelting provenance is retained in
 the self-supply cut, not reproved by injected ingots.
+
+R74 source8cc061520/fresh namespace de4f8e33-6804-4e63-afff-03c71c49f146:
+initial HOT ran42seconds, then stopped deliberately because the new graph facts
+contained EquipmentDemand.Optional, which Gson cannot reflect through Java's
+module boundary. This was an export failure, not a resident failure. Preserve
+capture233601fe-423e-439b-a563-4bf691d796a4 and early actor under
+build/weapons-r74-20261117. RegionSTOPPED/tickets0/bodies0/SAVED; native stop
+saved all dimensions/quiescedpending0/JVM0; eight frozen roots unchanged.
+Use plain diagnostic rows and test the actual file writer with a published,
+nonempty guard need. No opening java.util, generic serializer or runtime patch.
