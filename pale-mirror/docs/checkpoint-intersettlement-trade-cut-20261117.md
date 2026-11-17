@@ -99,3 +99,23 @@ cargo/finance receipts and attributes foreign pickups to their buyer's journey.
 Checked-in live-owned-intersettlement-trade.json declares the ordinary client
 observation; player-free hot_region/activity tracing follows the accepted
 operator procedure. No native result or MAIN adoption is established yet.
+
+R82 initial native launch failed before trade: first actual nonempty quotation
+called generic FrontierWireTags for GoodsTradeOrder.Side. That enum already owns
+wireTag/fromWireTag, now reused directly. Journey prerequisites now roundtrip
+both positive BUY and SELL quotations, covering the input that was absent from
+the original empty-buyer job checks. R82 reached actual registration but proves
+no delivery. It stopped normally (all dimensions saved, pending=0, JVM/ports gone)
+and all eight source-root exit hashes matched; retained diagnostic is under
+build/trade-r82-20261117.
+
+The same static lifecycle review closed the fatality image during cargo handoff:
+ResourceCargoState retains the explicitly declared source and destination
+custodians for the body while SOURCE permission is admitted/exported. The common
+death-resource adapter captures both addresses before the account can move, so
+ordinary corpse-slot coverage can wait for/import/drop the actual buyer account.
+It does not inspect TradeJob or create a second drop owner. Existing cargo cases
+check both retained addresses before transfer, another actor's exclusion and
+terminal removal. Focused quote/drop correction PASS31s in
+build/trade-quote-drop-correction-20261117.log. Changed native validation requires
+fresh R83 world/database; failed R82 is never migrated or reused on changed code.

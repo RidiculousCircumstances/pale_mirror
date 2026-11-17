@@ -43,7 +43,10 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
         // These are read-only incoming edges published by the actual custody
         // owners. A late security projection cannot erase a live loan/stack.
         for(var item:addresses.actorEquipment(death.body().actorId()))owners.add(item.owner);
-        for(var stock:addresses.stockInputs(death.body().actorId()))owners.add(stock.owner);
+        for(var stock:addresses.stockInputs(death.body().actorId())) {
+            owners.add(stock.owner);
+            stock.state().ifPresent(value -> owners.addAll(value.cargo().retainedCustodians(death.body().actorId())));
+        }
         // The vanilla hand loop skips chance=0 entirely, including damage randomization.
         // Change it only after the fatality snapshot/intent is durable (caller owns timing).
         return List.copyOf(owners);

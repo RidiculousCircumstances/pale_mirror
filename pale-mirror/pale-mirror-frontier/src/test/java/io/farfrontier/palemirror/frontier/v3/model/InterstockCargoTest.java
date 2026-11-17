@@ -51,6 +51,8 @@ class InterstockCargoTest {
     @Test void carriedSplitKeepsActualLineageAndBindingsAndCannotBeImportedTwiceOrUsedBeforeReceipt() {
         for (boolean bound : List.of(false, true)) {
             var sender = source().apply(new ResourceCargoChange.Admit(FROM, operation(OwnerOperationId.Kind.CARGO_ADMIT), PERMIT, ResourceCargoChange.Role.SOURCE));
+            assertEquals(Set.of(FROM, TO), sender.cargo().retainedCustodians(ACTOR));
+            assertTrue(sender.cargo().retainedCustodians(new SubjectId("resident:other")).isEmpty());
             var carried = sender.resources().previewUnboundActorTransfer(take());
             if (bound) carried = carried.rebind(PERMIT.cargoAccount(), 7, List.of(new PhysicalStackBinding(new SubjectId("binding:pocket"), PERMIT.cargoAccount(),
                     new PhysicalStackAddress.ActorPocket(ACTOR, ActorBodyId.entityId(WORLD, ACTOR), 0), 7, "minecraft:coal", Map.of(LOT, 2), Map.of(PERMIT.claim().id(), 2))));
@@ -66,7 +68,7 @@ class InterstockCargoTest {
             var pending = buyer; assertThrows(IllegalArgumentException.class, () -> pending.apply(new ResourceCargoChange.Complete(TO, operation(OwnerOperationId.Kind.CARGO_COMPLETE), PERMIT)));
             assertEquals(sender, ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(sender))); assertEquals(buyer, ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(buyer)));
             sender = sender.apply(new ResourceCargoChange.Acknowledge(FROM, operation(OwnerOperationId.Kind.CARGO_ACKNOWLEDGE), PERMIT));
-            assertTrue(sender.cargo().pinnedActors().isEmpty()); var retired = sender; assertThrows(IllegalArgumentException.class, () -> retired.apply(export));
+            assertTrue(sender.cargo().pinnedActors().isEmpty()); assertTrue(sender.cargo().retainedCustodians(ACTOR).isEmpty()); var retired = sender; assertThrows(IllegalArgumentException.class, () -> retired.apply(export));
             assertThrows(IllegalArgumentException.class, () -> parcel.attach(pending.resources()));
         }
     }

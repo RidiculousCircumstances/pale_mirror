@@ -32,7 +32,7 @@ public final class TradeOwnerCodec {
         ResidentAuthorityCodec.owner(out, s.owner()); out.writeLong(s.revision()); out.writeInt(s.residents().size());
         for (var actor : s.residents().stream().sorted().toList()) id(out, actor);
         GoodsParticipantStateCodec.write(out, new GoodsParticipantState(Map.of(s.participant().party().id(), s.participant())));
-        out.writeInt(s.intents().size()); for (var intent : s.intents()) { out.writeUTF(intent.itemKind()); out.writeByte(FrontierWireTags.tag(intent.side())); out.writeInt(intent.quantity()); out.writeLong(intent.limit().raw()); }
+        out.writeInt(s.intents().size()); for (var intent : s.intents()) { out.writeUTF(intent.itemKind()); out.writeByte(intent.side().wireTag()); out.writeInt(intent.quantity()); out.writeLong(intent.limit().raw()); }
         out.writeLong(s.quoteExpires()); out.writeInt(s.sales().size()); for (var value : s.sales().values().stream().sorted(Comparator.comparing(value -> value.agreement().buyer().subject())).toList()) sale(out, value);
         out.writeBoolean(s.job().isPresent()); if (s.job().isPresent()) job(out, s.job().orElseThrow());
         out.writeBoolean(s.resource().isPresent()); if (s.resource().isPresent()) ResourceStockCodec.change(out, s.resource().orElseThrow());
@@ -44,7 +44,7 @@ public final class TradeOwnerCodec {
         int n = UnitGroupStateCodec.count(in, SimulationCapacity.MAX_RESIDENTS); for (int i = 0; i < n; i++) if (!members.add(id(in))) throw new IOException("duplicate trade member");
         var people = GoodsParticipantStateCodec.read(in); if (people.participants().size() != 1 || !people.participants().containsKey(owner.subject())) throw new IOException("trade participant declaration mismatch");
         var intents = new ArrayList<GoodsParticipantPolicy.Intent>(); n = UnitGroupStateCodec.count(in, 2 * GoodsTradeRules.MAX_COMMODITIES);
-        for (int i = 0; i < n; i++) intents.add(new GoodsParticipantPolicy.Intent(in.readUTF(), FrontierWireTags.require(GoodsTradeOrder.Side.class, in.readUnsignedByte()), in.readInt(), new FixedScalar(in.readLong())));
+        for (int i = 0; i < n; i++) intents.add(new GoodsParticipantPolicy.Intent(in.readUTF(), GoodsTradeOrder.Side.fromWireTag(in.readUnsignedByte()), in.readInt(), new FixedScalar(in.readLong())));
         long expires = in.readLong(); var sales = new HashMap<CanonicalOwnerId, TradeSaleChange>(); n = UnitGroupStateCodec.count(in, SimulationCapacity.MAX_SETTLEMENTS);
         for (int i = 0; i < n; i++) { var value = sale(in); if (sales.putIfAbsent(value.agreement().buyer(), value) != null) throw new IOException("duplicate trade consent"); }
         var work = in.readBoolean() ? Optional.of(job(in)) : Optional.<TradeJob>empty();

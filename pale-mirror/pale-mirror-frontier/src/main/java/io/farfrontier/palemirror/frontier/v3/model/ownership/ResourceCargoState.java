@@ -51,6 +51,17 @@ public record ResourceCargoState(Map<CanonicalOwnerId, Entry> entries) {
                 && portion.destinationAccountId().equals(ContainerResourceAccounts.id((ResourceCustody.Container) permit.receiving().custody())) && portion.sourceAccountId().equals(permit.cargoAccount())
                 && portion.claimId().equals(Optional.of(permit.claim().id())) && portion.lotQuantities().equals(entry.parcel().orElseThrow().account().lotQuantities());
     }
+    /** Exact future custody participants must survive a body fatality captured
+     * before account export/import finishes. They are declarations, not a
+     * second inventory or a claim that the handoff has already happened. */
+    public Set<CanonicalOwnerId> retainedCustodians(SubjectId actor) {
+        var owners = new HashSet<CanonicalOwnerId>();
+        for (var entry : entries.values()) if (entry.permit().actor().equals(actor)
+                && entry.admission().role() == ResourceCargoChange.Role.SOURCE && (entry.phase() == Phase.RESERVED || entry.phase() == Phase.EXPORTED)) {
+            owners.add(entry.permit().source()); owners.add(entry.permit().destination());
+        }
+        return Set.copyOf(owners);
+    }
     public Set<SubjectId> pinnedActors() {
         return entries.values().stream().filter(e -> e.phase() == Phase.EXPORTED).map(e -> e.permit().actor()).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }

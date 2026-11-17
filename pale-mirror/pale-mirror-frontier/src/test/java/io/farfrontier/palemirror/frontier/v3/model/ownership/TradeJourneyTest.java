@@ -37,6 +37,9 @@ class TradeJourneyTest {
             buyer = TradeOwnerState.fresh(TRADE, Set.of(ACTOR), declaration.participants().get(BUYER));
             seller = TradeOwnerState.fresh(SELLING, Set.of(BOOT.settlements().get(1).residents().getFirst().id()), declaration.participants().get(SELLER));
             seller = seller.quoted(seller.participant().reviewed("ACTUAL_SURPLUS", 1), List.of(new GoodsParticipantPolicy.Intent("minecraft:coal", GoodsTradeOrder.Side.SELL, 2, FixedScalar.whole(1))), 10000);
+            assertEquals(seller, TradeOwnerCodec.snapshot(TradeOwnerCodec.snapshot(seller)));
+            var interested = buyer.quoted(buyer.participant().reviewed("REAL_NEED", 1), List.of(new GoodsParticipantPolicy.Intent("minecraft:coal", GoodsTradeOrder.Side.BUY, 2, FixedScalar.whole(2))), 10000);
+            assertEquals(interested, TradeOwnerCodec.snapshot(TradeOwnerCodec.snapshot(interested)));
             var admission = new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(TRADE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
                     new ResidentAuthorityChange.Activity(ActorActivityKind.TRADE_TRANSPORT, new SubjectId("trade:collection"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
             var id = admission.activity().owner(); var claim = new ClaimAllocation(new SubjectId("claim:collection"), id, SELLER, "minecraft:coal", 2, Map.of(LOT, 2), ClaimPurpose.GOODS_TRADE);
