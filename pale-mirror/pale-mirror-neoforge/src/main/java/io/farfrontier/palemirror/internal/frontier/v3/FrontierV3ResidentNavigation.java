@@ -75,6 +75,17 @@ final class FrontierV3ResidentNavigation {
         var retained = waits.retainedKeys();
         for (var request : requests) if (!retained.contains(PedestrianDemandKey.of(request))) planner.discardUnobserved(request);
     }
+    /** Bounded read-only queue evidence; no query, preparation or wake. */
+    static synchronized Map<String, Object> diagnostic() {
+        if (planner == null) return Map.of("ready", false);
+        return Map.ofEntries(Map.entry("ready", true), Map.entry("tick", tick), Map.entry("workUnits", planner.workUnits()),
+                Map.entry("pending", planner.pendingCount()), Map.entry("inFlight", planner.inFlightCount()), Map.entry("deferred", planner.deferredCount()),
+                Map.entry("awaitingPublication", planner.awaitingPublicationCount()), Map.entry("retainedResults", planner.retainedResultCount()),
+                Map.entry("protectedResults", planner.protectedResultCount()), Map.entry("completed", planner.completedCount()),
+                Map.entry("outcomes", planner.completedOutcomes()), Map.entry("active", planner.activeDiagnostics()),
+                Map.entry("waiting", planner.waitingDiagnostics(16)), Map.entry("searchInvalidations", planner.scopeSearchInvalidations()),
+                Map.entry("resultInvalidations", planner.scopeResultInvalidations()), Map.entry("recentInvalidations", planner.scopeInvalidations()));
+    }
     static synchronized Set<BlockPosition> knowledgeDemands(FrontierV3ResidentEnvironment environment) { require(environment); return planner.knowledgeDemands(); }
     static synchronized void geometryObserved(FrontierV3ResidentEnvironment environment, Set<BlockPosition> positions) {
         require(environment); planner.geometryObserved(positions); calculationReady.set(true); ready.run();

@@ -181,3 +181,31 @@ spruce-planks4, string4, coal32 and arrows128, alongside cotton32/logs32 and the
 same unserviceable sword249. Existing timber/textile/ammunition provenance is
 reused rather than replayed. No usable weapon, appointment, job, route or output
 is forced. MAIN gets none of these pilot additions.
+
+## R77: species-backed weapon job, remaining route wait needs attribution
+
+Source34ab2fa4f, fresh namespace and capture in build/weapons-r77-20261117.
+The600sHOTwindow created an ordinary make_crossbow_spruce job without weapon
+injection or forced worker/appointment; it did not finish a weapon/pickup.
+It also made textile intermediates/bandages. Offline read-only demand probe
+with2/4/6funded guards returns the expected1+1/3+1/4+2ready melee/ranged orders.
+The earlier textile choices are not evidence of a permanent weapon-demand break.
+
+Region expired normallySTOPPED0tickets0bodies/SAVED, native save/quiesced0/JVM0
+11:53:54UTC; pairedstop-1794916434-8ece9f8f, eight frozen roots unchanged before
+further edits. The unchanged world must not be reused on changed code.
+
+R76 queued-phase totals include actual continuous spans: resident27 ticks1349
+to2933(79.2s), resident13 ticks828to2287(72.95s), resident10 ticks3574to4453
+(43.95s). This remains an unacceptable delay needing attribution. The common
+PLANNING_QUEUED reason covers active computation and buffered publication.
+There is a source-reachable backward-view invalidation in synchronizeScope:
+an older adopted knowledge view may rebase/cancel another demand on a newer
+view; current trace does not prove it caused the measured span.
+
+The existing inspect planning vocabulary now exposes the existing cooperative
+planner's bounded active/waiting/work/restart/publication counters plus8recent
+incompatible-view invalidations (diagnostic version hashes, never authority).
+It performs no route query or wake and introduces no second scheduler/trace.
+Use two cuts to distinguish computation from cancellation/publication pressure
+before choosing the remaining repair.

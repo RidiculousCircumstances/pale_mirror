@@ -41,7 +41,10 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     private Object version;
     private long progressRevision;
     private long turns;
-    private long completedCount;
+    private long completedCount, scopeSearchInvalidations, scopeResultInvalidations;
+    public record ScopeInvalidation(SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteExtent extent,
+            long workUnits, String stage, int priorVersionHash, int queriedVersionHash) { }
+    private final ArrayDeque<ScopeInvalidation> scopeInvalidations = new ArrayDeque<>();
     private final Map<PedestrianRouteResult.Status, Long> completedOutcomes = new java.util.EnumMap<>(PedestrianRouteResult.Status.class);
     private java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> knowledgeDemandCache;
     private final Map<PedestrianRouteRequest, Long> admittedAt = new LinkedHashMap<>();
@@ -309,7 +312,13 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 for (var queued : ready) rotation.addLast(queued.equals(request) ? replacement : queued);
                 ready.clear(); ready.addAll(rotation);
                 rememberAddress(replacement, since);
-            } else { invalidated(request); fairness.remove(replacement); search.cancel(); ready.remove(request); }
+            } else {
+                scopeSearchInvalidations++;
+                if (scopeInvalidations.size() == 8) scopeInvalidations.removeFirst();
+                scopeInvalidations.addLast(new ScopeInvalidation(request.start(), request.target(), request.extent(), search.workUnits(),
+                        search.stage(), request.geometry().version().hashCode(), geometry.version().hashCode()));
+                invalidated(request); fairness.remove(replacement); search.cancel(); ready.remove(request);
+            }
             progressRevision++;
         }
         for (var request : java.util.List.copyOf(completed.keySet())) if (request.geometry() != geometry && sameScope(request, geometry)) {
@@ -318,7 +327,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 var replacement = PedestrianRouteRequest.of(geometry, request.start(), request.target(), request.extent());
                 completed.put(replacement, result); retainedSurfaces += result.result().route().size();
                 retainedRegions += result.dependencies().revisions().size();
-            } else invalidated(request);
+            } else { scopeResultInvalidations++; invalidated(request); }
             progressRevision++;
         }
         var rebasedDeferred = new LinkedHashMap<PedestrianRouteRequest, PedestrianRouteResult>();
@@ -507,6 +516,9 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 turns - admittedAt.get(request), search == null ? 0L : search.workUnits(), request.extent(),
                 search == null ? "CAPACITY_WAIT" : search.stage(), search == null ? 0 : search.restarts());
     }
+    public synchronized long scopeSearchInvalidations() { return scopeSearchInvalidations; }
+    public synchronized long scopeResultInvalidations() { return scopeResultInvalidations; }
+    public synchronized java.util.List<ScopeInvalidation> scopeInvalidations() { return java.util.List.copyOf(scopeInvalidations); }
     public synchronized long completedCount() { return completedCount; }
     /** Fixed-size counters only; reading cannot run or retain another calculation. */
     public synchronized Map<PedestrianRouteResult.Status, Long> completedOutcomes() { return Map.copyOf(completedOutcomes); }
