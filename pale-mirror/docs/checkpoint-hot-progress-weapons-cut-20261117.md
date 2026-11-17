@@ -142,3 +142,42 @@ post-rotation, architecture/style/compile/package checks passed in
 preparation-refresh-check.log. Complete native progression remains to be checked
 on the corrected fresh candidate; the above R75 result is a counterexample, not
 weapon self-supply acceptance.
+
+
+## R76: preparation now advances; weapon recipe seam remains
+
+Sourcebb4561769, fresh namespace158d4b0c-302b-4dc4-a753-69958b269687.
+Capture9fe71a67-86cf-410f-b52c-5ca7c23ef734 covers296s HOT/5764events.
+Both formerly unassigned production workers9/27 obtained ordinary jobs, took
+materials and walked to their workshops. All8 actors with native body samples
+changed position; this does not measure every idle resident. Confirmed14resource
+transfers,13felled logs,17tilled/16planted cells and2station transformations.
+No holes/JFRloss/producer errors/duplicate or conflicting effects. Retained route
+waiting still takes noticeable cumulative time; this run is evidence of progress,
+not a claim of uniformly fast movement or completed guard equipment approach.
+No usable weapon/pickup was produced before the deliberate stop.
+
+Actual recipe graph/source exposed another blocker: crossbows accepted only oak
+planks, while this settlement has spruce. Natural timber content now declares an
+explicit native-backed crossbow variant per supported non-oak species, matching
+its existing plank/stick family. Native compiler restrictions remain unchanged.
+Equipment choice must use the same admitted production alternatives as its chain
+allocator; otherwise it compared an excluded recipe's absent valuation. The
+parameterized demand regression supplies only each of7species and requires a
+ready weapon request; it found and now covers that genuine null-cost defect.
+
+Focused demand/ranged-manufacture/style/main+pilot/JAR/package checks passed in
+native-timber-final-check.log. The broader NaturalWorldProfileTest run also hit
+its old fixed base-r38 SHA assertion (expected82324e..., actual20eea...); neither
+base-r38 declarations nor that historical test were changed by this timber cut.
+Do not claim that broader suite green or refresh its literal as a feature test.
+
+RegionSTOPPED/tickets0/bodies0/SAVED; saved all dimensions/quiescedpending0/JVM0
+11:34:36UTC, pairedstop-1794915277-149a7eed. Eight frozen roots rehashed unchanged
+BEFORE further edits/builds. Receipt build/weapons-r76-20261117/evidence.json.
+
+Next pilot basis isolates weapon execution using finite iron16, sticks16,
+spruce-planks4, string4, coal32 and arrows128, alongside cotton32/logs32 and the
+same unserviceable sword249. Existing timber/textile/ammunition provenance is
+reused rather than replayed. No usable weapon, appointment, job, route or output
+is forced. MAIN gets none of these pilot additions.

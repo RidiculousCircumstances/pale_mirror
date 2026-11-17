@@ -19,6 +19,7 @@ final class NaturalTimberContent {
         var plankRecipe=base.production().require(new ProductionRecipe.Id("pale_mirror:oak_planks"));
         var plankPolicy=base.production().stockPolicies().stream().filter(policy->policy.recipeId().equals(plankRecipe.id())).findFirst().orElseThrow();
         var stickRecipe=base.production().require(new ProductionRecipe.Id("pale_mirror:sticks"));
+        var crossbow=base.production().require(new ProductionRecipe.Id("pale_mirror:make_crossbow"));
         var stickPolicy=base.production().stockPolicies().stream().filter(policy->policy.recipeId().equals(stickRecipe.id())).findFirst().orElseThrow();
         for(var harvest:harvests) {
             var species=harvest.species().substring("minecraft:".length());var plank="minecraft:"+species+"_planks";
@@ -35,6 +36,13 @@ final class NaturalTimberContent {
                     stickRecipe.product(),stickRecipe.requiresCombustion(),stickRecipe.processingMode())
                     .withNativeCraftingRecipe(new ProductionRecipe.Id("minecraft:stick")));
             mandates.add(new ProductionCatalog.StockPolicy(sticks,0,stickPolicy.maximumBatches()));
+            // Each species has an explicit native-backed recipe, as for sticks.
+            // Keep the startup compiler's single-material declarations exact.
+            var bowId = new ProductionRecipe.Id("pale_mirror:make_crossbow_" + species);
+            var bowInputs = crossbow.ingredients().stream().map(input -> input.id().equals(new ProductionRecipe.InputId("stock"))
+                    ? new ProductionRecipe.Ingredient(input.id(), Set.of(plank), input.quantity()) : input).toList();
+            recipes.add(new ProductionRecipe(bowId, crossbow.capability(), bowInputs, crossbow.product(),
+                    crossbow.requiresCombustion(), crossbow.processingMode(), crossbow.outcome()).withNativeCraftingRecipe(bowId));
             fuels.add(new ProductionCatalog.Fuel(harvest.outputItem(),base.production().requireFuel("minecraft:oak_log").burnTicks()));
             fuels.add(new ProductionCatalog.Fuel(plank,base.production().requireFuel("minecraft:oak_planks").burnTicks()));
             work=work.withDefinition(new WorkCatalog.Definition(harvest.logKind(),WorkOperation.EXTRACT,HumanCapability.EXTRACTION,

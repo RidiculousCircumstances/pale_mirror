@@ -155,11 +155,12 @@ public final class OwnedProductionDemand {
         var capacity = new ProductionChainAllocation(processes, present(), Map.of(), labour(), Map.of(), referencesForPresent());
         var repairCapacity = new ProductionChainAllocation(valuationProcesses, present(), Map.of(), labour(valuationProcesses), Map.of(), referencesForPresent());
         var repairs = new ArrayList<Request>(); var repairing = new HashSet<SubjectId>();
+        var admittedRecipes = processes.stream().map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
         for (var deficit : deficits) {
             int missingUnits = deficit.missingUnits(); long missingWear = deficit.missingWear();
             while (missingUnits > 0 || missingWear > 0) {
                 var choices = new ArrayList<EquipmentChoice>();
-                for (var recipe : recipes) if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual
+                for (var recipe : recipes) if (admittedRecipes.contains(recipe.id().value()) && recipe.outcome() instanceof ProductionRecipeOutcome.Individual
                         && deficit.demand().supports(input.rules().tools().require(recipe.product().itemKind())) && useful(recipe, deficit.demand()) > 0)
                     choices.add(new EquipmentChoice(recipe, Optional.empty(), useful(recipe, deficit.demand()), 1));
                 for (var recipe : repairRecipes) {

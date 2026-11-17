@@ -8,6 +8,8 @@ import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OwnedProductionDemandTest {
@@ -92,8 +94,9 @@ class OwnedProductionDemandTest {
                 Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION),
                         new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME), Set.of(ActorActivityKind.GUARD)));
     }
-    @Test void unarmedFundedPlacesDemandWeaponsButCarriedWeaponsCoverTheirOwnCapabilityOnce() {
-        var input = batchStock(Map.of("minecraft:iron_ingot", 8, "minecraft:stick", 16, "minecraft:oak_planks", 4, "minecraft:string", 8, "minecraft:coal", 64));
+    @ParameterizedTest @ValueSource(strings = {"oak", "spruce", "birch", "acacia", "dark_oak", "cherry", "jungle"})
+    void unarmedFundedPlacesDemandWeaponsButCarriedWeaponsCoverTheirOwnCapabilityOnce(String species) {
+        var input = batchStock(Map.of("minecraft:iron_ingot", 8, "minecraft:stick", 16, "minecraft:" + species + "_planks", 4, "minecraft:string", 8, "minecraft:coal", 64));
         assertTrue(guardNeeds(0).isEmpty(), "no funded guard place must not create weapon production");
         var absent = weapons(input, List.of());
         for (var kind : List.of("minecraft:iron_sword", "minecraft:crossbow")) {

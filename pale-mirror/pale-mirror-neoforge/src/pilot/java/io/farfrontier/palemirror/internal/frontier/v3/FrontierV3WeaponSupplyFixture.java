@@ -16,7 +16,8 @@ final class FrontierV3WeaponSupplyFixture {
         var home = genesis.bootstrap().settlements().getFirst().id();
         var initial = FrontierV3PilotStockInputs.prepare(FrontierV3WorldGenesis.initialResources(genesis), home, Set.of(),
                 Map.of("minecraft:iron_ingot", 16, "pale_mirror:cotton", 32, "minecraft:spruce_log", 32,
-                        "minecraft:coal", 32, GuardAmmunition.ARROW, 32), "weapon-input");
+                        "minecraft:coal", 32, GuardAmmunition.ARROW, 128, "minecraft:stick", 16,
+                        "minecraft:spruce_planks", 4, "minecraft:string", 4), "weapon-input");
         var equipment = new ArrayList<>(initial.equipment());
         var layout = new FrontierV3InitialSourceContent(level, genesis.bootstrap().worldId(), equipment, initial.stock());
         ResourceStockGenesis.Source selected = null; int slot = -1;
