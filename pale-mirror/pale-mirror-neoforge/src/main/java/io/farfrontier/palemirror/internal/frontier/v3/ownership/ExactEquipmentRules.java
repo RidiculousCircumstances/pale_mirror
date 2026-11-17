@@ -49,7 +49,19 @@ public final class ExactEquipmentRules implements AutoCloseable {
         var pickupClosed=DSL.declarationOf(EquipmentGroundPickup.Closed.class,"ground-pickup-closed");
         var work = DSL.declarationOf(ExactEquipmentChange.WorkUsed.class, "completed-work-use");
         var cold = DSL.declarationOf(ColdEquipmentUse.Prepared.class, "cold-item-use");
+        var maintenance = DSL.declarationOf(EquipmentMaintenance.Prepared.class, "maintenance-target");
+        var repaired = DSL.declarationOf(EquipmentMaintenance.Applied.class, "maintenance-applied");
+        var cancelledRepair = DSL.declarationOf(EquipmentMaintenance.Cancelled.class, "maintenance-cancelled");
         var model = new ModelImpl()
+                .addRule(PatternDSL.rule("repair retains only its current exact target and loan").build(
+                        PatternDSL.pattern(fullState), PatternDSL.pattern(maintenance).expr("current repair predecessor", fullState, (request, state) -> request.current(state)),
+                        DSL.on(maintenance).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
+                .addRule(PatternDSL.rule("repair adopts only its retained transformed result").build(
+                        PatternDSL.pattern(fullState), PatternDSL.pattern(repaired).expr("same retained repair", fullState, (request, state) -> EquipmentMaintenance.currentOutcome(state, request)),
+                        DSL.on(repaired).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
+                .addRule(PatternDSL.rule("repair cancels only its retained positive unused result").build(
+                        PatternDSL.pattern(fullState), PatternDSL.pattern(cancelledRepair).expr("same cancelled repair", fullState, (request, state) -> EquipmentMaintenance.currentOutcome(state, request)),
+                        DSL.on(cancelledRepair).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
                 .addRule(PatternDSL.rule("completed work changes only its exact held tool and retained loan").build(
                         PatternDSL.pattern(fullState), PatternDSL.pattern(work).expr("same admitted completed work", fullState, (request, state) -> request.current(state)),
                         DSL.on(work).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
@@ -230,6 +242,7 @@ public final class ExactEquipmentRules implements AutoCloseable {
         pool = KieBaseBuilder.createKieBaseFromModel(model, config).newKieSessionsPool(workers);
     }
     public boolean admits(ExactEquipmentState state, ExactEquipmentChange request) {
+        if (state.maintenance().isPresent() && !(request instanceof EquipmentMaintenance.Applied) && !(request instanceof EquipmentMaintenance.Cancelled)) return false;
         if (state.coldUse().pending().isPresent()) return false;
         if(state.actorDrop().pending().isPresent() && !(request instanceof EquipmentActorDrop.Observed) && !(request instanceof EquipmentActorDrop.Closed))return false;
         if(state.containerMove().pending().isPresent() && !(request instanceof EquipmentContainerMove.Observed) && !(request instanceof EquipmentContainerMove.Closed))return false;

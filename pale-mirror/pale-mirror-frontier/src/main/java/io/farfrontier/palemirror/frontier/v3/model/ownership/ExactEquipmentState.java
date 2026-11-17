@@ -209,8 +209,7 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
         }
         if (change instanceof EquipmentMaintenance.Applied || change instanceof EquipmentMaintenance.Cancelled) {
             var prepared = change instanceof EquipmentMaintenance.Applied applied ? applied.request() : ((EquipmentMaintenance.Cancelled) change).request();
-            if (!maintenance().equals(Optional.of(prepared)) || !prepared.before().equals(lastItem)
-                    || change.operation().sequence() <= acceptedSequences.getOrDefault(change.operation().producer(), Long.MAX_VALUE))
+            if (!EquipmentMaintenance.currentOutcome(this, change))
                 throw new IllegalArgumentException("maintenance outcome has another preimage, owner or marker");
             var sequences = new java.util.HashMap<>(acceptedSequences); sequences.put(change.operation().producer(), change.operation().sequence());
             return next(change instanceof EquipmentMaintenance.Applied ? prepared.after() : lastItem, sequences, reservation, change, Optional.empty(), lastSettled);

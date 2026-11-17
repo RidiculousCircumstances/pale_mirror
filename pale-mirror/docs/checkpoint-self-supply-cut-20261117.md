@@ -44,7 +44,7 @@ in immutable-exit.json before edits. Paired checkpoint retained by service hook.
    `ProductionOperation.RepairInput`, `ProductionIndividualResult`, recipe/work
    and valuation semantics. Existing independent `StationStockUse.Manufacture`,
    `ProductionStationReview`, `PersistentProductionStation`, station native effect,
-   exact-equipment owner/codec and household producer/job currently lack the
+   exact-equipment owner/codec, ExactEquipmentRules Drools ingress and household producer/job currently lack the
    corresponding same-item repair continuation. Target transport goes through
    neutral equipment ports, maintenance work belongs to production. Retain exact
    target/title/condition/claim, consumed materials, work, resulting condition and
@@ -95,3 +95,9 @@ Fresh seed140/worldself-supply-r63-natural-seed140-20261117/DBpm_self_supply_r63
 At04:01:13UTC a maintenance-target Reserve refusal hit the old output-only retry transition: WORK with outstanding material trips, violating the retained cursor. ExactEquipmentGenesis lacked household PRODUCTION permission although StationEquipmentOrigin already supplied it. Add the same declared household uses to genesis; rejected target pickup resets TO_SOURCE while output retry retains WORK. Existing repair demand test now uses actual genesis admission rather than a manually permissive exact state; one counterexample checks refused target pickup with an outstanding material trip. Focused demand7/station12/architecture10/main+pilot/style/jar/package PASS28s in repair-target-rejection-check.log.
 
 R63 native dimensions saved, operation quiescedpending0, JVM exited, eight frozen roots unchanged. Failed participant prevented a completed paired checkpoint receipt; after-stop capture correctly rejected this world. Native/DB retained unchanged for diagnosis. No restart of that failed basis. R64 uses a fresh world/database.
+
+## R64 completed-work discriminator
+
+Fresh seed140/worldself-supply-r64-natural-seed140-20261117/DBpm_self_supply_r64_20261117/namespace1b23ae6e-c15f-473a-b394-4245ab87add9.15COLDdays without participant crash, rawiron smelting/newhoes observed; not a stability pass: after15days a bounded second-town capture found repair retained inWORK. Graceful stop04:18:31UTC/quiescedpending0/JVM0/8frozenrootsunchanged; paired capturestop-1794889111-fbc030ba PASS.
+
+Read-only decoded household/station snapshots in build/self-supply-r64-20261117 show both station work clocks complete160000/160000 and household EquipmentMaintenance.Prepared pending, while exact targets remain SETTLED/unmodified. Static ExactEquipmentRules audit proves no Drools admission for any maintenance variant; model-only tests bypassed that real ingress. Add explicit Prepared/Applied/Cancelled rules and shared currentOutcome predicate, refuse unrelated operations during a marker. New actual Drools test covers stale prepare, matching outcomes, withheld release and late cancellation. Frontier station12+architecture10 PASS with compile/style/jar/package; actual rule suite3 PASS9s after correcting an invalid test socket. No live JVM remains during correction. R65 is a fresh-world verification, not a restart of R64 on changed code.

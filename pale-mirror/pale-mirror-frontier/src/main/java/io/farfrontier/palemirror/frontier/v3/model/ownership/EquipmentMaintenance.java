@@ -33,6 +33,11 @@ public final class EquipmentMaintenance {
                     && claim.activity().successor().activityOwnerId().equals(completed.orderId());
         }
     }
+    public static boolean currentOutcome(ExactEquipmentState state, ExactEquipmentChange change) {
+        var prepared = change instanceof Applied applied ? applied.request() : change instanceof Cancelled cancelled ? cancelled.request() : null;
+        return prepared != null && state.maintenance().equals(Optional.of(prepared)) && prepared.before().equals(state.lastItem())
+                && change.operation().sequence() > state.acceptedSequences().getOrDefault(change.operation().producer(), Long.MAX_VALUE);
+    }
     public record Applied(Prepared request, OwnerOperationId operation, ProductionOperation completed) implements ExactEquipmentChange {
         public Applied {
             Objects.requireNonNull(request); Objects.requireNonNull(operation); Objects.requireNonNull(completed);
