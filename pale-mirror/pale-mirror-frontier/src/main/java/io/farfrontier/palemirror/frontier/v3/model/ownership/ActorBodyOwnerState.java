@@ -21,6 +21,12 @@ public record ActorBodyOwnerState(ActorBodyState body, Optional<ActorBodyOwnerEv
                 || lastAccepted.filter(previous -> previous.operation().equals(event.operation())).isPresent())
             throw new IllegalArgumentException("body operation has a stale predecessor or reused identity");
         if (!body.owner().equals(event.owner())) throw new IllegalArgumentException("foreign body recovery operation");
+        if (event.change() instanceof ActorBodyOwnerEvent.SeatExited exited) {
+            var contact = exited.contact(); contact.require(this);
+            if (!bounds.contains(contact.destination().support())) throw new IllegalArgumentException("seat exit leaves world bounds");
+            var moved = new ActorBodyState(body.owner(), body.location().withBody(contact.destination().standingBody()), body.recovery());
+            return new ActorBodyOwnerState(moved, Optional.of(event), Optional.empty());
+        }
         if (event.change() instanceof ActorBodyOwnerEvent.ColdRecovered recovered) {
             recovered.vacancy().require(body); recovered.request().require(body);
             var next = new ActorBodyState(body.owner(), body.location().withPhysicalObservation(body.location().body(), body.location().condition().withHealth(recovered.request().after()), body.location().departurePose()), body.recovery());

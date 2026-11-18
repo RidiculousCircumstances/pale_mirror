@@ -13,15 +13,19 @@ import net.minecraft.server.level.ServerLevel;
 /** Common COLD trajectory port. The family supplies the exact goal; this owner
  * never selects a job, awards arrival or moves a native entity. */
 final class FrontierV3OwnedBodyTravel {
-    record Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, ScheduledExecutionUrgency urgency, FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge) {
+    record Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
+        FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge) {
         Goal {
-            Objects.requireNonNull(grant); Objects.requireNonNull(order); Objects.requireNonNull(urgency); Objects.requireNonNull(geometry); Objects.requireNonNull(knowledge);
+            Objects.requireNonNull(grant); Objects.requireNonNull(order); Objects.requireNonNull(urgency); Objects.requireNonNull(locomotion); Objects.requireNonNull(geometry); Objects.requireNonNull(knowledge);
             if (!order.actorId().equals(grant.execution().actorId()) || !order.ownerId().equals(grant.execution().activityOwnerId()) || ticksPerEdge < 1)
                 throw new IllegalArgumentException("body goal lacks its exact admitted activity and pace");
         }
     }
     interface Source {
         default Optional<VitalityRecovery> recovery(io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) { return Optional.empty(); }
+        default Optional<ActorSeatExit> seatExit(ResidentAuthorityState authority, ActorBodyOwnerState body,
+                FrontierWorldState geometry, ActorColdTravel.Vacancy vacancy) { return Optional.empty(); }
+        default boolean localPosePending(ResidentAuthorityState authority) { return false; }
         Optional<Goal> goal(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry);
     }
     private record Route(Goal goal, List<SurfaceAnchor> path) { }
@@ -63,6 +67,16 @@ final class FrontierV3OwnedBodyTravel {
                 gate = "CHECKPOINTING_COLD_POSITION"; return true;
             }
             gate = "COLD_TRAVEL"; return true;
+        }
+        if (vacancy.isPresent()) {
+            var contact = source.seatExit(authority, state, geometry, vacancy.orElseThrow());
+            if (contact.isPresent()) {
+                clear(); confirmation.change(command("cold-seat-exit", state.sequence()), new ActorBodyOwnerEvent.SeatExited(contact.orElseThrow()));
+                gate = "CHECKPOINTING_LOCAL_SEAT_EXIT"; return true;
+            }
+            // Keep the local receipt and positive absence until the seat owner
+            // acknowledges it. Preparing a new body here would erase that evidence.
+            if (source.localPosePending(authority)) { gate = "WAITING_LOCAL_POSE_ACKNOWLEDGEMENT"; return true; }
         }
         var goal = source.goal(authority, body, geometry);
         if (goal.isEmpty() || vacancy.isEmpty() || !authority.permitsActuation(goal.orElseThrow().grant().execution())

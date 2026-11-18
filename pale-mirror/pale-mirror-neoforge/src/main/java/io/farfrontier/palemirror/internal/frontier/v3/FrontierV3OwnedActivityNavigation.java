@@ -14,6 +14,7 @@ import net.minecraft.world.entity.Mob;
 /** HOT adapter of the same owned goal used by COLD travel. All physical motion stays in GoalNavigation. */
 final class FrontierV3OwnedActivityNavigation {
     private final FrontierV3ResidentOwners.ResidentHandle resident;
+    private final CanonicalOwnerId controller;
     private final FrontierV3OwnedBodyTravel.Source source;
     private final Runnable ready;
     private FrontierV3ResidentEnvironment environment;
@@ -53,12 +54,12 @@ final class FrontierV3OwnedActivityNavigation {
         }
         return out.toString();
     }
-    FrontierV3OwnedActivityNavigation(FrontierV3ResidentOwners.ResidentHandle resident, FrontierV3OwnedBodyTravel.Source source, Runnable ready) {
-        this.resident = resident; this.source = source; this.ready = ready;
+    FrontierV3OwnedActivityNavigation(FrontierV3ResidentOwners.ResidentHandle resident, CanonicalOwnerId controller, FrontierV3OwnedBodyTravel.Source source, Runnable ready) {
+        this.resident = resident; this.controller = java.util.Objects.requireNonNull(controller); this.source = source; this.ready = ready;
     }
     private Optional<FrontierV3OwnedBodyTravel.Goal> goal() {
         if (environment == null || resident.failed()) return Optional.empty();
-        return resident.authorityView().flatMap(authority -> resident.bodyView().flatMap(body -> source.goal(authority.state(), body.state().body(), environment.geometry())));
+        return resident.authorityView().flatMap(authority -> resident.bodyView().flatMap(body -> source.goal(authority.state(), body.state().body(), environment.geometry()).filter(value -> value.grant().controller().equals(controller))));
     }
     Optional<FrontierV3ActorActuation.Read> read() {
         return resident.actuationFacts().map(facts -> new FrontierV3ActorActuation.Read(facts, new Navigation()));
@@ -75,9 +76,9 @@ final class FrontierV3OwnedActivityNavigation {
     private void advanceOwned(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         this.environment = environment; advancedAt = level.getGameTime(); gate = "ACTUATION_UNAVAILABLE";
         var facts = resident.actuationFacts().orElse(null);
-        if (facts == null || !facts.executionAdmitted() || facts.execution().filter(value -> (value.activityKind() == ActorActivityKind.MEAL || value.activityKind() == ActorActivityKind.PRODUCTION
-                || value.activityKind() == ActorActivityKind.FIELD_HARVEST || value.activityKind() == ActorActivityKind.FORESTRY || value.activityKind() == ActorActivityKind.EXTRACTION
-                || value.activityKind() == ActorActivityKind.CLINICAL_CARE || value.activityKind() == ActorActivityKind.COURIER || value.activityKind() == ActorActivityKind.TRADE_TRANSPORT)).isEmpty()) return;
+        if (facts == null || !facts.executionAdmitted() || resident.authorityView().flatMap(value -> value.state().current()).filter(value -> value.controller().equals(controller)).isEmpty()) {
+            clear(); return;
+        }
         gate = "BODY_UNAVAILABLE";
         var entity = level.getEntity(ActorBodyId.entityId(facts.world(), facts.actorId()));
         if (!(entity instanceof Mob actor) || facts.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING).isEmpty()) return;
@@ -123,7 +124,8 @@ final class FrontierV3OwnedActivityNavigation {
         public boolean permitsActivityGoal(MovementOrder order) { return goal().filter(value -> value.order().equals(order)).isPresent(); }
         public PedestrianTraversalPolicy traversal() { return KnownPedestrianPreferences.of(environment.geometry().bootstrap()); }
         public Optional<TravelPace> pace() {
-            return resident.authorityView().flatMap(value -> value.state().profile()).map(profile -> ResidentWalkingPace.read(environment.geometry().bootstrap().ruleset(), profile, LocomotionMode.WALK));
+            return goal().flatMap(goal -> resident.authorityView().flatMap(value -> value.state().profile())
+                    .map(profile -> ResidentWalkingPace.read(environment.geometry().bootstrap().ruleset(), profile, goal.locomotion())));
         }
         public boolean permitsCourtesy() { return true; }
         public void requireWaiting(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, ActorActuationId captured) { throw new IllegalArgumentException("activity has no addressed service courtesy claim"); }

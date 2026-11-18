@@ -114,7 +114,7 @@ final class FrontierV3OwnedTrade {
                 offer = Optional.of(prepared); job = prepared;
             } else {
                 prepared = null; planning.clear(); owner.opportunity = true;
-                navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, new FrontierV3ResidentBodyActivities(() -> bindings), ready)).advance(level, environment);
+                navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, owner.owner, new FrontierV3ResidentBodyActivities(() -> bindings), ready)).advance(level, environment);
             }
             var source = bindings.resources().get(job.cargo().source().subject()); var seller = bindings.trades().get(job.agreement().seller().subject());
             if (source == null || seller == null || source.state().isEmpty() || seller.state().isEmpty()) return;

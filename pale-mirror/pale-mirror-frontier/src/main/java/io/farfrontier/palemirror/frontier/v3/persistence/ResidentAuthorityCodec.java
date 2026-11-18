@@ -14,7 +14,7 @@ import java.util.Optional;
 
 /** Domain values for Pekko's byte-array event/snapshot adapters. No journal or delivery implementation. */
 public final class ResidentAuthorityCodec {
-    private static final int FORMAT = 4, MAX_BYTES = 32 * 1024;
+    private static final int FORMAT = 5, MAX_BYTES = 32 * 1024;
     private ResidentAuthorityCodec() { }
 
     public static byte[] event(ResidentAuthorityEvent value) {

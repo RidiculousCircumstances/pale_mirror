@@ -10,6 +10,7 @@ import io.farfrontier.palemirror.frontier.v3.model.seating.*;
  * resources.
  */
 final class RoutineActivityCapability implements ActorActivityCapability {
+  @Override public boolean availableForStaffing() { return true; }
   public ActorActivityKind kind() {
     return ActorActivityKind.LEISURE;
   }

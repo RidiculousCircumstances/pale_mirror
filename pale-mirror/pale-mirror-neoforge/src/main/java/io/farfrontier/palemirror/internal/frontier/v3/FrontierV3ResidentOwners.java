@@ -34,6 +34,7 @@ final class FrontierV3ResidentOwners {
         private volatile PersistentResidentAuthority.Projection authorityView;
         private volatile PersistentBodyOwner.Projection bodyView;
         private volatile boolean failed;
+        private final Map<CanonicalOwnerId, Runnable> bodyListeners = new java.util.concurrent.ConcurrentHashMap<>();
         private final java.util.concurrent.CompletableFuture<Void> recovered = new java.util.concurrent.CompletableFuture<>();
         private ResidentHandle(Resident declaration, CanonicalOwnerId authorityId, CanonicalOwnerId bodyId,
                 ActorRef<PersistentResidentAuthority.Command> authority, ActorRef<PersistentBodyOwner.Command> body) {
@@ -47,6 +48,13 @@ final class FrontierV3ResidentOwners {
         ActorRef<PersistentBodyOwner.Command> body() { return body; }
         Optional<PersistentResidentAuthority.Projection> authorityView() { return Optional.ofNullable(authorityView); }
         Optional<PersistentBodyOwner.Projection> bodyView() { return Optional.ofNullable(bodyView); }
+        /** Rebuildable addressed readiness only; a callback grants no activity or physical authority. */
+        void onBodyChange(CanonicalOwnerId controller, Runnable callback) {
+            if (!controller.world().equals(bodyId.world()) || !controller.subject().equals(declaration.settlementId()))
+                throw new IllegalArgumentException("body readiness listener belongs to another home");
+            if (bodyListeners.size() >= ResidentAuthorityState.MAX_CONTROLLERS || bodyListeners.putIfAbsent(controller, Objects.requireNonNull(callback)) != null)
+                throw new IllegalStateException("duplicate or excessive body readiness listener");
+        }
         Optional<ActorActuationFacts> actuationFacts() {
             var physical = bodyView; var activity = authorityView;
             if (failed || physical == null || activity == null) return Optional.empty();
@@ -75,6 +83,7 @@ final class FrontierV3ResidentOwners {
             }
             bodyView = next;
             if (authorityView != null) recovered.complete(null);
+            if (prior == null || prior.sequence() < next.sequence()) bodyListeners.values().forEach(Runnable::run);
         }
     }
 
@@ -122,7 +131,8 @@ final class FrontierV3ResidentOwners {
                 if (!message.controller().world().equals(bootstrap.worldId()) || message.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_SECURITY
                         && message.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY
                         && message.controller().kind() != CanonicalOwnerId.Kind.CULTIVATION && message.controller().kind() != CanonicalOwnerId.Kind.FORESTRY && message.controller().kind() != CanonicalOwnerId.Kind.EXTRACTION
-                                && message.controller().kind() != CanonicalOwnerId.Kind.CLINICAL && message.controller().kind() != CanonicalOwnerId.Kind.LOGISTICS && message.controller().kind() != CanonicalOwnerId.Kind.TRADE)
+                                && message.controller().kind() != CanonicalOwnerId.Kind.CLINICAL && message.controller().kind() != CanonicalOwnerId.Kind.LOGISTICS && message.controller().kind() != CanonicalOwnerId.Kind.TRADE
+                                    && message.controller().kind() != CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR)
                     throw new IllegalArgumentException("resident controller subscription has a foreign owner");
                 var home = bootstrap.settlements().stream().filter(value -> value.id().equals(message.controller().subject())).findFirst().orElseThrow();
                 var old = listeners.putIfAbsent(message.controller(), message.notifications());
@@ -168,6 +178,7 @@ final class FrontierV3ResidentOwners {
         private void spawn(Resident resident) {
             var authorityId = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, resident.id());
             var bodyId = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, resident.id());
+            var behaviourOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR, resident.settlementId());
             var activityOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, resident.settlementId());
             var securityOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, resident.settlementId());
             var cultivationOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.CULTIVATION, resident.settlementId());
@@ -178,7 +189,8 @@ final class FrontierV3ResidentOwners {
             var forestryOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.FORESTRY, resident.settlementId());
             var initialAuthority = ResidentAuthorityState.vacant(authorityId, Map.of(activityOwner, Set.of(ActorActivityKind.PRESENCE, ActorActivityKind.MEAL, ActorActivityKind.PRODUCTION),
                     securityOwner, Set.of(ActorActivityKind.GUARD), cultivationOwner, Set.of(ActorActivityKind.FIELD_HARVEST), forestryOwner, Set.of(ActorActivityKind.FORESTRY), extractionOwner,
-                            Set.of(ActorActivityKind.EXTRACTION), clinicalOwner, Set.of(ActorActivityKind.CLINICAL_CARE), logisticsOwner, Set.of(ActorActivityKind.COURIER), tradeOwner, Set.of(ActorActivityKind.TRADE_TRANSPORT)))
+                            Set.of(ActorActivityKind.EXTRACTION), clinicalOwner, Set.of(ActorActivityKind.CLINICAL_CARE), logisticsOwner, Set.of(ActorActivityKind.COURIER), tradeOwner,
+                                Set.of(ActorActivityKind.TRADE_TRANSPORT), behaviourOwner, Set.of(ActorActivityKind.LEISURE, ActorActivityKind.SAFETY)))
                     .withInitialProfile(HumanPopulation.initialProfile(bootstrap, resident, bootstrap.settlements().stream()
                         .filter(home -> home.id().equals(resident.settlementId())).findFirst().orElseThrow().residents().indexOf(resident)));
             var name = ActorBodyId.entityId(bootstrap.worldId(), resident.id()).toString();

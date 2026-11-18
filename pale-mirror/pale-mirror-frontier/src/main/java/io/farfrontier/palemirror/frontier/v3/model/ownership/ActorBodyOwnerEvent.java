@@ -8,7 +8,10 @@ import java.util.Objects;
 
 /** Body-only canonical facts. Native operation witnesses remain with the physical executor. */
 public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operation, long predecessorSequence, Change change) {
-    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered { }
+    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited { }
+    public record SeatExited(ActorSeatExit contact) implements Change {
+        public SeatExited { Objects.requireNonNull(contact); }
+    }
     public record ColdRecovered(VitalityRecovery request, ActorColdTravel.Vacancy vacancy) implements Change {
         public ColdRecovered { Objects.requireNonNull(request); Objects.requireNonNull(vacancy); }
     }

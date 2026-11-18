@@ -1,0 +1,131 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.combat.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.routine.ResidentRoutineRules;
+import io.farfrontier.palemirror.frontier.v3.model.seating.*;
+import java.util.*;
+import static io.farfrontier.palemirror.frontier.v3.model.ownership.ResidentBehaviourState.*;
+
+/** Addressed short transitions. Destination/route discovery is prepared outside this actor handler. */
+public final class ResidentBehaviourReview {
+    private ResidentBehaviourReview() { }
+    public record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, Optional<ActorStationArrival> arrival,
+            Optional<ActorColdTravel.Vacancy> vacancy) {
+        public Person { Objects.requireNonNull(authority); Objects.requireNonNull(body); Objects.requireNonNull(arrival); Objects.requireNonNull(vacancy);
+            if (!authority.owner().subject().equals(body.body().owner().subject()) || !authority.owner().world().equals(body.body().owner().world()))
+                throw new IllegalArgumentException("personal review has a foreign body");
+            vacancy.ifPresent(value -> value.require(body.body())); }
+        public boolean alive() { return authority.alive() && body.body().location().condition().status() == ActorLifeStatus.ALIVE; }
+        public boolean arrived(Job job) { return authority.permitsActuation(job.admission().successor()) && body.travel().isEmpty()
+                && body.body().location().supportingSurface().equals(job.target())
+                && (vacancy.isPresent() || arrival.filter(value -> value.matches(body, authority, job.target())).isPresent()); }
+    }
+    public record Sight(ActorHotObservation observer, io.farfrontier.palemirror.frontier.v3.api.CommandId threat, SurfaceAnchor target, boolean dangerous, long atTick) {
+        public Sight { Objects.requireNonNull(observer); Objects.requireNonNull(threat); Objects.requireNonNull(target); if (atTick < 0) throw new IllegalArgumentException("negative safety sight time"); }
+    }
+    public record Input(Person person, Optional<Job> offer, Optional<SurfaceAnchor> saferTarget, boolean ordinaryNeed,
+            Optional<ResidentSeatProgress> settledSeat, Optional<Sight> sight, Set<ResidentAuthorityChange> rejected, long tick) {
+        public Input { Objects.requireNonNull(person); Objects.requireNonNull(offer); Objects.requireNonNull(saferTarget); Objects.requireNonNull(settledSeat); Objects.requireNonNull(sight);
+            rejected = Set.copyOf(rejected); if (tick < 0) throw new IllegalArgumentException("negative personal clock"); }
+    }
+    public static Optional<Changed> threat(ResidentBehaviourState state, Threat threat) {
+        var actor = threat.victim().actorId(); var old = state.threats().get(actor);
+        if (!state.residents().contains(actor) || !threat.source().world().equals(state.owner().world()) || !threat.source().subject().equals(state.owner().subject()))
+            throw new IllegalArgumentException("foreign safety ingress");
+        if (old != null && (old.observation().equals(threat.observation()) || old.sourceRevision() > threat.sourceRevision()
+                || old.sourceRevision() == threat.sourceRevision() && old.atTick() >= threat.atTick())) return Optional.empty();
+        var next = new HashMap<>(state.threats()); next.put(actor, threat);
+        return Optional.of(new Changed(state.revision(), state.changed(state.jobs(), next, state.cooldowns(), state.sequence())));
+    }
+    public static boolean danger(ResidentBehaviourState state, Person person, EvasionRules rules, long tick) {
+        var value = state.threats().get(person.authority().owner().subject());
+        return value != null && tick < value.quietUntil();
+    }
+    public static Optional<Changed> review(ResidentBehaviourState state, ResidentRoutineRules routines, EvasionRules safety, Input input) {
+        var person = input.person(); var actor = person.authority().owner().subject(); var authority = person.authority(); long tick = input.tick();
+        if (!state.residents().contains(actor) || !state.owner().world().equals(authority.owner().world())) throw new IllegalArgumentException("foreign personal review");
+        var threats = new HashMap<>(state.threats());
+        var seen = input.sight().orElse(null); var threat = threats.get(actor);
+        if (seen != null && threat != null && seen.threat().equals(threat.observation()) && seen.atTick() == tick && tick > threat.atTick()
+                && new ActorStationArrival(seen.observer(), person.body().body().location().supportingSurface())
+                    .matches(person.body(), authority, person.body().body().location().supportingSurface())) {
+            threats.put(actor, new Threat(threat.observation(), threat.source(), threat.sourceRevision(), threat.victim(), threat.target(), threat.incident(), Optional.of(seen.target()), tick, seen.dangerous() ?
+                Math.max(threat.quietUntil(), Math.addExact(tick, safety.quietTicks())) : threat.quietUntil()));
+        }
+        var current = new ResidentBehaviourState(state.owner(), state.revision(), state.residents(), state.jobs(), threats, state.cooldowns(), state.sequence());
+        var jobs = new HashMap<>(state.jobs()); var cooldowns = new HashMap<>(state.cooldowns()); var job = jobs.get(actor); long sequence = state.sequence();
+        if (!person.alive()) {
+            if (job == null) return Optional.empty(); jobs.remove(actor);
+        } else if (job == null && input.offer().isPresent()) {
+            var offered = input.offer().orElseThrow();
+            boolean wanted = offered.purpose() == Purpose.SAFETY ? danger(current, person, safety, tick)
+                    : routines.enabled() && !input.ordinaryNeed() && !danger(current, person, safety, tick)
+                        && tick >= cooldowns.getOrDefault(actor, new Cooldown(0, routines.admissionInterval() * (1 + Math.floorMod(actor.hashCode(), 40)))).eligibleAt()
+                        && jobs.values().stream().filter(value -> value.purpose() == Purpose.LEISURE).count() < routines.activeLimit();
+            if (wanted && offered.actor().equals(actor) && offered.admission().operation().producer().equals(state.owner())
+                    && offered.admission().operation().sequence() == sequence + 1 && offered.phase() == Phase.ADMITTING
+                    && offered.admission().expectedGeneration() == authority.generation() && authority.pending().isEmpty()
+                    && offered.admission().predecessor().equals(authority.current().map(ResidentAuthorityState.Grant::execution))
+                    && admissible(offered, authority) && offered.origin().equals(person.body().body().location().supportingSurface())
+                    && offered.seat().filter(value -> jobs.values().stream().flatMap(other -> other.seat().stream()).anyMatch(other -> other.place().id().equals(value.place().id()))).isEmpty()) {
+                sequence++; jobs.put(actor, offered);
+            }
+        } else if (job != null) {
+            boolean owned = authority.current().filter(value -> value.equals(job.grant())).isPresent();
+            if (job.phase() == Phase.ADMITTING) {
+                if (authority.permitsActuation(job.admission().successor())) jobs.put(actor, job.phase(job.purpose() == Purpose.SAFETY ? Phase.SELECTING : Phase.WALKING, tick));
+                else if (input.rejected().contains(job.admission()) || authority.generation() > job.admission().expectedGeneration()
+                        && !owned && authority.pending().filter(value -> value.change().equals(job.admission())).isEmpty()) jobs.remove(actor);
+            } else if (!owned && authority.pending().filter(value -> value.change().equals(job.release().orElse(null))).isEmpty()) {
+                jobs.remove(actor); cooldowns.put(actor, new Cooldown(cooldowns.getOrDefault(actor, new Cooldown(0, 0)).completedSequence() + 1, tick + routines.cooldownTicks()));
+            } else if (job.phase() == Phase.RELEASING) {
+                if (authority.lastCompleted().filter(job.release().orElseThrow()::equals).isPresent()) {
+                    jobs.remove(actor); cooldowns.put(actor, new Cooldown(cooldowns.getOrDefault(actor, new Cooldown(0, 0)).completedSequence() + 1, tick + routines.cooldownTicks()));
+                }
+            } else {
+                var currentJob = job;
+                boolean finish = currentJob.purpose() == Purpose.LEISURE
+                        ? input.ordinaryNeed() || danger(current, person, safety, tick) || authority.pending().isPresent()
+                            || tick >= (currentJob.phase() == Phase.PAUSING ? currentJob.phaseAt() + routines.pauseTicks() : currentJob.startedAt() + routines.walkingBudgetTicks())
+                        : !danger(current, person, safety, tick);
+                if (input.settledSeat().filter(value -> value.accepted(person, job, tick)).isPresent()) {
+                    var next = input.settledSeat().orElseThrow().next();
+                    var phase = next.pendingBody().isPresent() ? currentJob.phase() : next.phase() == SeatUse.Phase.SEATED ? Phase.PAUSING : Phase.CLEARING;
+                    currentJob = currentJob.seat(next, phase, tick); jobs.put(actor, currentJob);
+                }
+                if (finish && currentJob.phase() != Phase.CLEARING && currentJob.phase() != Phase.EXITING) {
+                    currentJob = currentJob.phase(currentJob.seat().filter(value -> value.phase() == SeatUse.Phase.SEATED || value.pendingBody().isPresent()).isPresent() ? Phase.EXITING : Phase.CLEARING, tick); jobs.put(actor, currentJob);
+                }
+                if (person.vacancy().isPresent() && currentJob.seat().filter(value -> value.phase() == SeatUse.Phase.RESERVED && value.pendingBody().isEmpty()).isPresent()
+                        && currentJob.phase() != Phase.RELEASING) { currentJob = currentJob.phase(Phase.CLEARING, tick); jobs.put(actor, currentJob); }
+                if (currentJob.phase() == Phase.CLEARING && currentJob.seat().filter(value -> value.phase() == SeatUse.Phase.SEATED || value.pendingBody().isPresent()).isEmpty()
+                        && person.body().travel().isEmpty() && authority.pending().isEmpty()) {
+                    var release = new ResidentAuthorityChange.Release(authority.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE, ++sequence), authority.generation(), currentJob.admission().successor());
+                    jobs.put(actor, currentJob.releasing(release, tick));
+                } else if (!finish && authority.pending().isEmpty() && currentJob.purpose() == Purpose.SAFETY && (currentJob.phase() == Phase.SELECTING || currentJob.phase() == Phase.PAUSING) &&
+                    input.saferTarget().isPresent() && !input.saferTarget().orElseThrow().equals(currentJob.target())
+                        && !EvasionDestinations.rank(person.body().body().location().supportingSurface(), Optional.ofNullable(threats.get(actor)).flatMap(Threat::visibleTarget),
+                            List.of(input.saferTarget().orElseThrow()), List.of(), safety).isEmpty())
+                    jobs.put(actor, currentJob.target(input.saferTarget().orElseThrow(), tick));
+                else if (!finish && currentJob.phase() == Phase.WALKING && person.arrived(currentJob))
+                    jobs.put(actor, currentJob.phase(currentJob.seat().isPresent() ? Phase.SEATING : Phase.PAUSING, tick));
+            }
+        }
+        return threats.equals(state.threats()) && jobs.equals(state.jobs()) && cooldowns.equals(state.cooldowns()) && sequence == state.sequence() ? Optional.empty()
+                : Optional.of(new Changed(state.revision(), state.changed(jobs, threats, cooldowns, sequence)));
+    }
+    private static boolean admissible(Job job, ResidentAuthorityState authority) {
+        var current = authority.current(); var admission = job.admission().admission();
+        if (current.isEmpty()) return admission == ResidentAuthorityChange.Admission.VACANT && authority.continuations().isEmpty();
+        if (job.purpose() == Purpose.LEISURE) return admission == ResidentAuthorityChange.Admission.REPLACE && current.orElseThrow().execution().activityKind() == ActorActivityKind.PRESENCE;
+        if (current.orElseThrow().execution().activityKind() == ActorActivityKind.GUARD) return false;
+        return switch (current.orElseThrow().request().activity().interruption()) {
+            case RELEASE -> admission == ResidentAuthorityChange.Admission.REPLACE;
+            case RETAIN_CONTINUATION -> admission == ResidentAuthorityChange.Admission.SUSPEND;
+            case TERMINAL_ONLY -> false;
+        };
+    }
+}

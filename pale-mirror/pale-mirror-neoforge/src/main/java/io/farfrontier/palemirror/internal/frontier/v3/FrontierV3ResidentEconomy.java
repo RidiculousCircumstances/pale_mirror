@@ -36,6 +36,7 @@ final class FrontierV3ResidentEconomy {
     private final FrontierV3OwnedProductionStations stations;
     private final FrontierV3OwnedCultivation cultivation;
     private final FrontierV3OwnedClinical clinical;
+    private final FrontierV3OwnedResidentBehaviour behaviours;
     private final FrontierV3OwnedLogistics logistics;
     private final FrontierV3OwnedTrade trade;
     FrontierV3OwnedFieldSources fieldSources() { return cultivation.sources(); }
@@ -52,12 +53,16 @@ final class FrontierV3ResidentEconomy {
         stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture);
         trade = new FrontierV3OwnedTrade(bootstrap, bindings, residents, system, ready);
         logistics = new FrontierV3OwnedLogistics(bootstrap, bindings, residents, system, ready);
+        behaviours = new FrontierV3OwnedResidentBehaviour(bootstrap, bindings, residents, system, ready);
         clinical = new FrontierV3OwnedClinical(bootstrap, bindings, residents, system, ready);
         cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready);
         homes = bindings.activities().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
         mining = new FrontierV3OwnedMining(bootstrap, bindings, residents, system, ready);
         forestry = new FrontierV3OwnedForestry(bootstrap, bindings, residents, system, ready);
         var registered = new LinkedHashMap<CanonicalOwnerId, RegisteredStep>();
+        var personalOwners = bindings.behaviours().keySet().stream().sorted().toList();
+        for (int i = 0; i < personalOwners.size(); i++) { int index = i; register(registered, bindings.behaviours().get(personalOwners.get(i)).owner,
+                (level, environment, budget) -> behaviours.advance(level, environment, index)); }
         homes.forEach(home -> register(registered, home.home.owner, home::advance, bootstrap.ruleset().production().recipes().stream().map(ProductionRecipe::id).collect(java.util.stream.Collectors.toSet())));
         var stationOwners = bindings.stations().keySet().stream().sorted().toList();
         for (int i = 0; i < stationOwners.size(); i++) { int index = i; register(registered, bindings.stations().get(stationOwners.get(i)).owner, (level, environment, budget) -> stations.advance(level, environment, index)); }
@@ -113,7 +118,7 @@ final class FrontierV3ResidentEconomy {
                 + ",\"miningPermitted\":" + (economy != null && economy.permissions().permits(ResidentWorkKind.EXTRACTION, actor))
                 + (producer == null ? "" : producer.diagnostic())
                 + (navigation == null ? "" : navigation.diagnostic()) + fieldDiagnostic(resident.declaration().settlementId(), actor)
-                + forestDiagnostic(resident.declaration().settlementId(), actor) + miningDiagnostic(resident.declaration().settlementId(), actor);
+                + forestDiagnostic(resident.declaration().settlementId(), actor) + miningDiagnostic(resident.declaration().settlementId(), actor) + behaviours.diagnostic(actor);
     }
     private String miningDiagnostic(SubjectId home, SubjectId actor) {
         var mine = bindings.extractions().get(home); if (mine == null || mine.state().isEmpty()) return "";
@@ -320,7 +325,7 @@ final class FrontierV3ResidentEconomy {
             var authority = person.authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
             var body = person.bodyView().map(PersistentBodyOwner.Projection::state).orElse(null);
             if (facts == null || authority == null || body == null) { schedule(actor, level.getGameTime() + 1); return; }
-            if (activity.meal().isPresent() || activity.production().isPresent()) navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person,
+            if (activity.meal().isPresent() || activity.production().isPresent()) navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, home.owner,
                     new FrontierV3ResidentBodyActivities(() -> bindings), ready)).advance(level, environment);
             var hot = actuation(level, facts);
             var arrival = Optional.<ActorStationArrival>empty();

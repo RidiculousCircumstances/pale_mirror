@@ -140,7 +140,7 @@ final class FrontierV3OwnedForestryWork {
                     FrontierV3OwnedEquipmentSources.source(bindings, item, actor -> Optional.ofNullable(residents.get(actor)).flatMap(FrontierV3ResidentOwners.ResidentHandle::actuationFacts)), ready, Duration.ofSeconds(3))).advance(level);
             var resident = residents.get(job.actor());
             if (resident != null && resident.authorityView().flatMap(value -> value.state().current()).filter(value -> value.controller().equals(owner.owner) && value.execution().activityOwnerId().equals(job.id())).isPresent())
-                home.navigation.computeIfAbsent(job.actor(), ignored -> new FrontierV3OwnedActivityNavigation(resident,
+                home.navigation.computeIfAbsent(job.actor(), ignored -> new FrontierV3OwnedActivityNavigation(resident, state.owner(),
                     new FrontierV3ResidentBodyActivities(() -> bindings), ready)).advance(level, environment);
         }
         if (home.delivery != null) {
@@ -190,7 +190,7 @@ final class FrontierV3OwnedForestryWork {
         });
         var job = state.jobs().get(actor); var offered = offer.orElse(null); var retained = job == null ? offered : job;
         var person = residents.get(actor); if (person == null || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
-        var navigator = home.navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, new FrontierV3ResidentBodyActivities(() -> bindings), ready));
+        var navigator = home.navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, state.owner(), new FrontierV3ResidentBodyActivities(() -> bindings), ready));
         var authority = person.authorityView().orElseThrow().state(); var body = person.bodyView().orElseThrow().state(); var facts = person.actuationFacts().orElseThrow();
         var tool = bindings.equipment().get(retained.toolClaim().target().subject()); if (tool == null || tool.state().isEmpty()) return;
         var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)); var hot = Optional.<ActorActuationId>empty();

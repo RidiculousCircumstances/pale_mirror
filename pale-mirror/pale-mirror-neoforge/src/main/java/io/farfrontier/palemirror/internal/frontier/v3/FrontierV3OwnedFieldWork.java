@@ -154,7 +154,7 @@ final class FrontierV3OwnedFieldWork {
                     FrontierV3OwnedEquipmentSources.source(bindings, item, actor -> Optional.ofNullable(residents.get(actor)).flatMap(FrontierV3ResidentOwners.ResidentHandle::actuationFacts)), ready, Duration.ofSeconds(3))).advance(level);
             var resident = residents.get(job.actor());
             if (resident != null && resident.authorityView().flatMap(value -> value.state().current()).filter(value -> value.controller().equals(owner.owner) && value.execution().activityOwnerId().equals(job.id())).isPresent())
-                home.navigation.computeIfAbsent(job.actor(), ignored -> new FrontierV3OwnedActivityNavigation(resident,
+                home.navigation.computeIfAbsent(job.actor(), ignored -> new FrontierV3OwnedActivityNavigation(resident, state.owner(),
                     new FrontierV3ResidentBodyActivities(() -> bindings), ready)).advance(level, environment);
         }
         if (home.delivery != null) {

@@ -26,17 +26,22 @@ public final class ResidentRoutines {
   public static ResidentRoutine.Kind nextKind(FrontierWorldState s, SubjectId actor) {
     var row = s.routines().rows().get(actor);
     long sequence = row == null ? 1 : row.sequence() + 1;
-    var variety = s.bootstrap().ruleset().residentLife().routines().seatedRest()
-        ? List.of(ResidentRoutine.Kind.STROLL, ResidentRoutine.Kind.LOOK_AROUND, ResidentRoutine.Kind.GREET, ResidentRoutine.Kind.STRETCH, ResidentRoutine.Kind.SIT) : VARIETY;
-    var selected = variety.get((int) Math.floorMod(actor.hashCode() + sequence, variety.size()));
+    var selected = selectKind(actor, sequence, s.bootstrap().ruleset().residentLife().routines().seatedRest());
     return selected == ResidentRoutine.Kind.SIT && seats(s, actor).isEmpty() ? ResidentRoutine.Kind.LOOK_AROUND : selected;
   }
 
+  public static ResidentRoutine.Kind selectKind(SubjectId actor, long sequence, boolean seatedRest) {
+    var variety = seatedRest ? List.of(ResidentRoutine.Kind.STROLL, ResidentRoutine.Kind.LOOK_AROUND,
+        ResidentRoutine.Kind.GREET, ResidentRoutine.Kind.STRETCH, ResidentRoutine.Kind.SIT) : VARIETY;
+    return variety.get((int) Math.floorMod(actor.hashCode() + sequence, variety.size()));
+  }
+
   private static final ImmutableInputView<Map<SubjectId, List<SeatPlace>>> REST_PLACES = new ImmutableInputView<>();
-  private static List<SeatPlace> authoredSeats(FrontierWorldState s, SubjectId homeId) {
-    return REST_PLACES.get(List.of(s.bootstrap()), () -> {
+  private static List<SeatPlace> authoredSeats(FrontierWorldState s, SubjectId homeId) { return authoredSeats(s.bootstrap(), homeId); }
+  public static List<SeatPlace> authoredSeats(FrontierBootstrap bootstrap, SubjectId homeId) {
+    return REST_PLACES.get(List.of(bootstrap), () -> {
       var result = new HashMap<SubjectId, List<SeatPlace>>();
-      for (var home : s.bootstrap().settlements()) {
+      for (var home : bootstrap.settlements()) {
         var found = new ArrayList<SeatPlace>();
         for (var building : home.structures()) for (var seat : building.definition().seats().values())
           if (building.definition().zones().get(seat.zoneId()).use() == BuildingDefinition.ZoneUse.REST)

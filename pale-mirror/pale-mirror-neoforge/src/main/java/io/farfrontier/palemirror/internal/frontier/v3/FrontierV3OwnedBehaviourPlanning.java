@@ -1,0 +1,147 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.kernel.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan;
+import io.farfrontier.palemirror.frontier.v3.model.combat.EvasionDestinations;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.routine.*;
+import io.farfrontier.palemirror.frontier.v3.model.seating.*;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+
+/** Retained bounded destination cursor. Route waits preserve the exact candidate and urgency. */
+final class FrontierV3OwnedBehaviourPlanning {
+    record Input(FrontierWorldState geometry, CanonicalOwnerId owner, ResidentAuthorityState authority, ActorActuationFacts facts,
+            ResidentBehaviourState.Purpose purpose, ResidentRoutine.Kind routine, Optional<ResidentBehaviourState.Threat> threat,
+            Set<SeatPlace.Id> reserved, List<SurfaceAnchor> protection) {
+        Input { reserved = Set.copyOf(reserved); protection = List.copyOf(protection); }
+    }
+    record Selection(Optional<ResidentRoutine.Kind> routine, SurfaceAnchor target, Optional<SeatPlace> seat) { }
+    private record Step(Optional<Selection> selected) { }
+    private static final class Planning {
+        final Input basis; final PedestrianPreparationWaitIndex.Key key;
+        volatile FrontierWorldState geometry, latest;
+        KnownPedestrianRouteKnowledge knowledge;
+        List<SurfaceAnchor> candidates; Map<SurfaceAnchor, SeatPlace> seats = Map.of();
+        List<SurfaceAnchor> enumerated = new ArrayList<>(); int dx, dz, candidate;
+        boolean waiting;
+        CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
+        Planning(Input input) {
+            basis = input; geometry = input.geometry(); latest = geometry;
+            key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.owner().subject()),
+                    new CommandId("executor:personal-destination/" + input.authority().owner().subject().value().replace(':', '/') + "/" + input.purpose().name()));
+            dx = -geometry.bootstrap().ruleset().evasion().searchRadius(); dz = dx;
+        }
+        Optional<Step> advance() {
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
+            var origin = basis.facts().location().supportingSurface(); var home = basis.owner().subject();
+            boolean safety = basis.purpose() == ResidentBehaviourState.Purpose.SAFETY;
+            if (!safety && basis.routine() != ResidentRoutine.Kind.STROLL && basis.routine() != ResidentRoutine.Kind.SIT)
+                return Optional.of(new Step(Optional.of(new Selection(Optional.of(basis.routine()), origin, Optional.empty()))));
+            var budget = PreparationSliceBudget.bounded(8);
+            try {
+                if (knowledge == null) knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, basis.authority().profile().orElseThrow(), basis.facts(),
+                        PedestrianLocalDeparture.interiorPassages(geometry, home, origin));
+                if (candidates == null) {
+                    if (safety) {
+                        int radius = geometry.bootstrap().ruleset().evasion().searchRadius();
+                        while (dx <= radius && budget.tryAcquire()) {
+                            enumerated.addAll(knowledge.surfacesAt(origin.x() + dx, origin.z() + dz));
+                            dz += 2; if (dz > radius) { dz = -radius; dx += 2; }
+                        }
+                        if (dx <= radius) return Optional.of(new Step(Optional.empty()));
+                        candidates = EvasionDestinations.rank(origin, basis.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget),
+                                enumerated.stream().filter(point -> EvasionDestinations.distance(origin, point) <= radius).filter(this::permitted).toList(),
+                                basis.protection(), geometry.bootstrap().ruleset().evasion());
+                        enumerated = List.of();
+                    } else if (basis.routine() == ResidentRoutine.Kind.SIT) {
+                        var found = new LinkedHashMap<SurfaceAnchor, SeatPlace>();
+                        ResidentRoutines.authoredSeats(geometry.bootstrap(), home).stream().filter(place -> !basis.reserved().contains(place.id()))
+                                .filter(place -> EvasionDestinations.distance(origin, place.approach()) <= geometry.bootstrap().ruleset().residentLife().routines().strollRadius())
+                                .sorted(Comparator.comparingDouble(place -> EvasionDestinations.distance(origin, place.approach())))
+                                .limit(8).forEach(place -> found.putIfAbsent(place.approach(), place));
+                        seats = Map.copyOf(found); candidates = List.copyOf(found.keySet());
+                    } else {
+                        var found = new LinkedHashSet<SurfaceAnchor>();
+                        geometry.bootstrap().settlements().stream().filter(value -> value.id().equals(home)).findFirst().orElseThrow().structures()
+                                .forEach(building -> BuildingSpatialPlan.of(building).publicEntrances().forEach(entry -> found.addAll(entry.exteriorApproach())));
+                        int radius = geometry.bootstrap().ruleset().residentLife().routines().strollRadius();
+                        for (int distance = 2; distance <= Math.min(radius, 8); distance += 2) for (var facing : FacilityFacing.values())
+                            found.addAll(knowledge.surfacesAt(origin.x() + facing.x() * distance, origin.z() + facing.z() * distance));
+                        candidates = found.stream().filter(point -> EvasionDestinations.distance(origin, point) >= 3 && EvasionDestinations.distance(origin, point) <= radius)
+                                .sorted(Comparator.comparingDouble((SurfaceAnchor point) -> EvasionDestinations.distance(origin, point)).thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z))
+                                .limit(16).toList();
+                    }
+                }
+                while (candidate < candidates.size() && budget.tryAcquire()) {
+                    var point = candidates.get(candidate);
+                    if (!permitted(point)) { candidate++; PedestrianRoutePlanning.retireCompletedReadPhase(); continue; }
+                    try {
+                        var route = knowledge.plannedBetween(origin, point);
+                        if (safety && basis.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget).filter(threat -> route.stream()
+                                .anyMatch(step -> EvasionDestinations.distance(step, threat) + 1 < EvasionDestinations.distance(origin, threat))).isPresent()) {
+                            candidate++; PedestrianRoutePlanning.retireCompletedReadPhase(); continue;
+                        }
+                        return Optional.of(new Step(Optional.of(new Selection(safety ? Optional.empty() : Optional.of(basis.routine()), point, Optional.ofNullable(seats.get(point))))));
+                    } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                        if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) return Optional.empty();
+                        candidate++; PedestrianRoutePlanning.retireCompletedReadPhase();
+                    }
+                }
+                return Optional.of(new Step(Optional.empty()));
+            } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) return Optional.empty();
+                candidates = List.of(); return Optional.of(new Step(Optional.empty()));
+            }
+        }
+        boolean permitted(SurfaceAnchor point) {
+            return knowledge.geometry().bounds().contains(point.support()) && knowledge.clearStation(point)
+                    && PedestrianLocalDeparture.publicPosition(geometry, point)
+                    && !FacilityPedestrianContacts.of(geometry.bootstrap()).noParking().contains(point.support());
+        }
+        boolean exhausted() { return candidates != null && candidate >= candidates.size(); }
+    }
+    private final Runnable ready;
+    private Planning task;
+    private Input negative;
+    private long retryAfter;
+    FrontierV3OwnedBehaviourPlanning(Runnable ready) { this.ready = ready; }
+    Optional<Selection> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
+        if (task != null && !matches(task.basis, input)) clear();
+        if (negative != null && matches(negative, input) && KnownPedestrianRouteKnowledge.sameGeometryInputs(negative.geometry(), input.geometry()) && tick < retryAfter) return Optional.empty();
+        if (task == null) task = new Planning(input); var current = task; current.latest = input.geometry();
+        if (current.waiting && !FrontierV3ResidentNavigation.nativeReady(current.key) && KnownPedestrianRouteKnowledge.sameGeometryInputs(current.geometry, current.latest)) return Optional.empty();
+        current.waiting = false;
+        if (current.future != null) {
+            if (!current.future.isDone()) return Optional.empty(); var step = current.future.join(); current.future = null;
+            if (step.observation().result().isPresent()) {
+                var result = step.observation().result().orElseThrow().selected();
+                if (result.isPresent()) { clear(); return result; }
+                FrontierV3ResidentNavigation.retainNativeReads(current.key, step);
+                if (current.exhausted()) { clear(); negative = input; retryAfter = tick + input.geometry().bootstrap().ruleset().evasion().reviewTicks(); }
+                return Optional.empty();
+            }
+            current.waiting = true; FrontierV3ResidentNavigation.awaitNative(current.key, step, ready); return Optional.empty();
+        }
+        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(current.key);
+        var urgency = input.purpose() == ResidentBehaviourState.Purpose.SAFETY ? ScheduledExecutionUrgency.COMBAT : ScheduledExecutionUrgency.BACKGROUND;
+        environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(current.key.owner(), urgency, () -> {
+            var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(current::advance)));
+            return result.observation().result().isPresent() || !result.observation().requests().isEmpty() ? Optional.of(result) : Optional.empty();
+        }).ifPresent(future -> { current.future = future; future.whenComplete((ignored, error) -> ready.run()); });
+        return Optional.empty();
+    }
+    private static boolean matches(Input left, Input right) {
+        return left.owner().equals(right.owner()) && left.authority().generation() == right.authority().generation()
+                && left.authority().current().equals(right.authority().current()) && left.facts().location().supportingSurface().equals(right.facts().location().supportingSurface())
+                && left.facts().location().departurePose().equals(right.facts().location().departurePose()) && left.facts().location().navigationProfile().equals(right.facts().location().navigationProfile())
+                && left.purpose() == right.purpose() && left.routine() == right.routine() && left.threat().map(ResidentBehaviourState.Threat::observation).equals(right.threat().map(ResidentBehaviourState.Threat::observation))
+                && left.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget).equals(right.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget)) && left.reserved().equals(right.reserved())
+                && left.geometry().bootstrap() == right.geometry().bootstrap();
+    }
+    void clear() { var old = task; task = null; if (old != null) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }
+}

@@ -15,7 +15,7 @@ import java.util.Map;
 
 /** Bounded owner envelopes reuse the existing body, pose, profile and recovery formats. */
 public final class ActorBodyOwnerCodec {
-    private static final int FORMAT = 4, MAX_BYTES = 32 * 1024, MAX_EXPANDED_BYTES = 256 * 1024;
+    private static final int FORMAT = 5, MAX_BYTES = 32 * 1024, MAX_EXPANDED_BYTES = 256 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs PAYLOADS = ActorBodyPayloadCodecs.create();
     private ActorBodyOwnerCodec() { }
     public static byte[] event(ActorBodyOwnerEvent event) {
@@ -23,7 +23,12 @@ public final class ActorBodyOwnerCodec {
             out.writeByte(FORMAT); owner(out, event.owner());
             out.writeLong(event.operation().getMostSignificantBits()); out.writeLong(event.operation().getLeastSignificantBits());
             out.writeLong(event.predecessorSequence());
-            if (event.change() instanceof ActorBodyOwnerEvent.ColdRecovered recovered) {
+            if (event.change() instanceof ActorBodyOwnerEvent.SeatExited exited) {
+                out.writeByte(7); var value = exited.contact(); ResidentAuthorityCodec.grant(out, value.grant()); SeatStateCodec.use(out, value.seat());
+                var vacancy = value.vacancy(); owner(out, vacancy.owner()); out.writeByte(vacancy.kind().wireTag());
+                out.writeLong(vacancy.physicalEpoch()); out.writeLong(vacancy.admissionGeneration()); out.writeLong(vacancy.residenceGeneration());
+                FrontierWorldStateCodec.writePosition(out, value.origin().support()); FrontierWorldStateCodec.writePosition(out, value.destination().support());
+            } else if (event.change() instanceof ActorBodyOwnerEvent.ColdRecovered recovered) {
                 out.writeByte(6); VitalityRecoveryCodec.readWrite(out, recovered.request());
                 var vacancy = recovered.vacancy(); owner(out, vacancy.owner()); out.writeByte(vacancy.kind().wireTag());
                 out.writeLong(vacancy.physicalEpoch()); out.writeLong(vacancy.admissionGeneration()); out.writeLong(vacancy.residenceGeneration());
@@ -47,6 +52,11 @@ public final class ActorBodyOwnerCodec {
             format(in); var owner = owner(in);
             var operation = new java.util.UUID(in.readLong(), in.readLong()); long predecessor = in.readLong();
             return switch (in.readUnsignedByte()) {
+                case 7 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.SeatExited(
+                        new io.farfrontier.palemirror.frontier.v3.model.ownership.ActorSeatExit(ResidentAuthorityCodec.grant(in), SeatStateCodec.use(in),
+                            new ActorColdTravel.Vacancy(owner(in), ActorColdTravel.Vacancy.Kind.require(in.readUnsignedByte()), in.readLong(), in.readLong(), in.readLong()),
+                            new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)),
+                            new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)))));
                 case 6 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.ColdRecovered(VitalityRecoveryCodec.readWrite(in),
                         new ActorColdTravel.Vacancy(owner(in), ActorColdTravel.Vacancy.Kind.require(in.readUnsignedByte()), in.readLong(), in.readLong(), in.readLong())));
                 case 1 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.Prepared(new ActorBodyId(

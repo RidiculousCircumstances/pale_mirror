@@ -35,6 +35,7 @@ final class PresenceActivityCapability implements ActorActivityCapability {
             throw new IllegalArgumentException("presence lost its declared actor owner");
     }
     @Override public ActorActivityKind kind() { return ActorActivityKind.PRESENCE; }
+    @Override public boolean availableForStaffing() { return true; }
     @Override public void validateAmbientRelease(FrontierWorldState state, ActorExecutionId execution) { }
     @Override public ActorActivityBodyCheckpoint bodyCheckpoint() { return ActorActivityBodyCheckpoint.usesActorLocation(); }
     @Override public Interruption interruption() { return Interruption.RELEASE; }

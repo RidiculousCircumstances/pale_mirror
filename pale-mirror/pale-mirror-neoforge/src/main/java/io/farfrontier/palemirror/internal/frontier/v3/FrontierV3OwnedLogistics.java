@@ -105,7 +105,7 @@ final class FrontierV3OwnedLogistics {
                 if (offer.isEmpty()) return;
             } else {
                 var old = planning.remove(actor); if (old != null) old.clear();
-                navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, new FrontierV3ResidentBodyActivities(() -> bindings), ready)).advance(level, environment);
+                navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, owner.owner, new FrontierV3ResidentBodyActivities(() -> bindings), ready)).advance(level, environment);
             }
             var hot = actuation(level, person, facts);
             var coldActor = hot.isEmpty() && body.travel().isEmpty() ? FrontierV3BodyVacancy.read(level, body).map(value -> new ResourceStockColdChange.Actor(body, value)) : Optional.<ResourceStockColdChange.Actor>empty();

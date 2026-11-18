@@ -132,7 +132,8 @@ final class FrontierV3ResidentStaffing {
             var patients = clinical.map(OwnedClinicalDemand::patients).orElse(Set.of());
             var workers = input.people().stream().map(person -> new SettlementStaffingPolicy.Worker(person.authority().profile().orElseThrow(),
                     person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE, !patients.contains(person.authority().owner().subject()),
-                    !guards.contains(person.authority().owner().subject()) && person.authority().current().isEmpty()
+                    !guards.contains(person.authority().owner().subject()) && person.authority().current()
+                        .filter(value -> !ActorExecutionComposition.CAPABILITIES.require(value.execution().activityKind()).availableForStaffing()).isEmpty()
                         && person.authority().pending().isEmpty() && person.authority().continuations().isEmpty()
                         && input.cultivation().filter(value -> value.jobs().containsKey(person.authority().owner().subject())).isEmpty()
                         && input.forestry().filter(value -> value.jobs().containsKey(person.authority().owner().subject())).isEmpty()

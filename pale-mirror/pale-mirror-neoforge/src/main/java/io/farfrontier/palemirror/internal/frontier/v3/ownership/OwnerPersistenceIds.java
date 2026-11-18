@@ -25,6 +25,7 @@ final class OwnerPersistenceIds {
         FORESTRY("forestry", CanonicalOwnerId.Kind.FORESTRY),
         EXTRACTION("extraction", CanonicalOwnerId.Kind.EXTRACTION),
         CLINICAL("clinical", CanonicalOwnerId.Kind.CLINICAL),
+        BEHAVIOUR("resident-behaviour", CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR),
         LOGISTICS("logistics", CanonicalOwnerId.Kind.LOGISTICS),
         FINANCE("finance", CanonicalOwnerId.Kind.FINANCE),
         TRADE("trade", CanonicalOwnerId.Kind.TRADE),

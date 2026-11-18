@@ -38,6 +38,8 @@ public interface ActorActivityCapability {
     /** Explicit owner policy, not inferred from profession, scene or current job shape. */
     enum Interruption { RETAIN_CONTINUATION, RELEASE, TERMINAL_ONLY }
     Interruption interruption();
+    /** An economic offer may select this person; the activity still owns its normal release checkpoint. */
+    default boolean availableForStaffing() { return false; }
     /** Mandatory explicit spatial handoff policy, independent of interruption policy. */
     ActorActivityBodyCheckpoint bodyCheckpoint();
     /** Closing presentation retains this execution and the independently owned body.

@@ -25,7 +25,7 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
             throw new IllegalArgumentException("person declaration can be supplied only to its unused genesis authority");
         return new ResidentAuthorityState(owner, death, acceptedSequences, permittedActivities, generation, current, continuations, pending, lastCompleted, Optional.of(initial));
     }
-    public static final int MAX_CONTROLLERS = 8;
+    public static final int MAX_CONTROLLERS = 9;
     public record Grant(ResidentAuthorityChange.Acquire request, ActorExecutionId execution) {
         public Grant {
             Objects.requireNonNull(request); Objects.requireNonNull(execution);
@@ -79,7 +79,8 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
                         && entry.getKey().kind() != CanonicalOwnerId.Kind.CULTIVATION
                         && entry.getKey().kind() != CanonicalOwnerId.Kind.FORESTRY
                         && entry.getKey().kind() != CanonicalOwnerId.Kind.EXTRACTION
-                        && entry.getKey().kind() != CanonicalOwnerId.Kind.CLINICAL && entry.getKey().kind() != CanonicalOwnerId.Kind.LOGISTICS && entry.getKey().kind() != CanonicalOwnerId.Kind.TRADE)
+                        && entry.getKey().kind() != CanonicalOwnerId.Kind.CLINICAL && entry.getKey().kind() != CanonicalOwnerId.Kind.LOGISTICS && entry.getKey().kind() != CanonicalOwnerId.Kind.TRADE && entry.getKey().kind()
+                            != CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR)
                 throw new IllegalArgumentException("foreign or non-activity controller");
         }
         if (generation == 0 && (current.isPresent() || !continuations.isEmpty() || lastCompleted.isPresent()))

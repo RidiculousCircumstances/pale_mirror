@@ -21,18 +21,26 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             java.util.function.BiPredicate<FrontierV3SecurityOwners.Bindings, ResidentAuthorityState.Grant> birth,
             java.util.function.BiPredicate<FrontierV3SecurityOwners.Bindings, ResidentAuthorityState.Grant> courtesy) { }
     /** Family adapters are named only here; shared body/travel code consumes this contract. */
-    private static final Map<ActorActivityKind, Capability> CAPABILITIES = Map.of(
-            ActorActivityKind.PRESENCE, new Capability(FrontierV3ResidentBodyActivities::presence, (addresses, grant) -> true, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::presenceCourtesy),
-            ActorActivityKind.MEAL, new Capability(FrontierV3ResidentBodyActivities::meal, (addresses, grant) -> true, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::mealCourtesy),
-            ActorActivityKind.PRODUCTION, new Capability(FrontierV3ResidentBodyActivities::production, (addresses, grant) -> true, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::productionCourtesy),
-            ActorActivityKind.FIELD_HARVEST, new Capability(FrontierV3ResidentBodyActivities::field, FrontierV3ResidentBodyActivities::fieldDeparture, FrontierV3ResidentBodyActivities::fieldBirth, FrontierV3ResidentBodyActivities::fieldCourtesy),
-            ActorActivityKind.EXTRACTION, new Capability(FrontierV3ResidentBodyActivities::mine, FrontierV3ResidentBodyActivities::mineDeparture, FrontierV3ResidentBodyActivities::mineBirth, FrontierV3ResidentBodyActivities::mineCourtesy),
-            ActorActivityKind.FORESTRY, new Capability(FrontierV3ResidentBodyActivities::forest, FrontierV3ResidentBodyActivities::forestDeparture, FrontierV3ResidentBodyActivities::forestBirth, FrontierV3ResidentBodyActivities::forestCourtesy),
-            ActorActivityKind.CLINICAL_CARE, new Capability(FrontierV3ResidentBodyActivities::clinical, FrontierV3ResidentBodyActivities::clinicalDeparture, FrontierV3ResidentBodyActivities::clinicalBirth,
-                    FrontierV3ResidentBodyActivities::clinicalDeparture),
-            ActorActivityKind.COURIER, new Capability(FrontierV3ResidentBodyActivities::courier, FrontierV3ResidentBodyActivities::courierDeparture, FrontierV3ResidentBodyActivities::courierBirth, FrontierV3ResidentBodyActivities::courierDeparture),
-            ActorActivityKind.TRADE_TRANSPORT, new Capability(FrontierV3ResidentBodyActivities::trade, FrontierV3ResidentBodyActivities::tradeDeparture, FrontierV3ResidentBodyActivities::tradeBirth, FrontierV3ResidentBodyActivities::tradeDeparture),
-            ActorActivityKind.GUARD, new Capability(FrontierV3ResidentBodyActivities::guard, FrontierV3ResidentBodyActivities::guardDeparture, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::guardDeparture));
+    private static final Map<ActorActivityKind, Capability> CAPABILITIES = Map.ofEntries(
+            Map.entry(ActorActivityKind.PRESENCE, new Capability(FrontierV3ResidentBodyActivities::presence, (addresses, grant) -> true, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::presenceCourtesy)),
+            Map.entry(ActorActivityKind.MEAL, new Capability(FrontierV3ResidentBodyActivities::meal, (addresses, grant) -> true, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::mealCourtesy)),
+            Map.entry(ActorActivityKind.PRODUCTION, new Capability(FrontierV3ResidentBodyActivities::production, (addresses, grant) -> true, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::productionCourtesy)),
+            Map.entry(ActorActivityKind.FIELD_HARVEST, new Capability(FrontierV3ResidentBodyActivities::field, FrontierV3ResidentBodyActivities::fieldDeparture, FrontierV3ResidentBodyActivities::fieldBirth,
+                FrontierV3ResidentBodyActivities::fieldCourtesy)),
+            Map.entry(ActorActivityKind.EXTRACTION, new Capability(FrontierV3ResidentBodyActivities::mine, FrontierV3ResidentBodyActivities::mineDeparture, FrontierV3ResidentBodyActivities::mineBirth, FrontierV3ResidentBodyActivities::mineCourtesy)),
+            Map.entry(ActorActivityKind.FORESTRY, new Capability(FrontierV3ResidentBodyActivities::forest, FrontierV3ResidentBodyActivities::forestDeparture, FrontierV3ResidentBodyActivities::forestBirth,
+                FrontierV3ResidentBodyActivities::forestCourtesy)),
+            Map.entry(ActorActivityKind.CLINICAL_CARE, new Capability(FrontierV3ResidentBodyActivities::clinical, FrontierV3ResidentBodyActivities::clinicalDeparture, FrontierV3ResidentBodyActivities::clinicalBirth,
+                    FrontierV3ResidentBodyActivities::clinicalDeparture)),
+            Map.entry(ActorActivityKind.COURIER, new Capability(FrontierV3ResidentBodyActivities::courier, FrontierV3ResidentBodyActivities::courierDeparture, FrontierV3ResidentBodyActivities::courierBirth,
+                FrontierV3ResidentBodyActivities::courierDeparture)),
+            Map.entry(ActorActivityKind.TRADE_TRANSPORT, new Capability(FrontierV3ResidentBodyActivities::trade, FrontierV3ResidentBodyActivities::tradeDeparture, FrontierV3ResidentBodyActivities::tradeBirth,
+                FrontierV3ResidentBodyActivities::tradeDeparture)),
+            Map.entry(ActorActivityKind.GUARD, new Capability(FrontierV3ResidentBodyActivities::guard, FrontierV3ResidentBodyActivities::guardDeparture, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::guardDeparture)),
+            Map.entry(ActorActivityKind.LEISURE, new Capability(FrontierV3ResidentBodyActivities::personal, FrontierV3ResidentBodyActivities::personalSaved, FrontierV3ResidentBodyActivities::personalDeparture,
+                FrontierV3ResidentBodyActivities::personalDeparture)),
+            Map.entry(ActorActivityKind.SAFETY, new Capability(FrontierV3ResidentBodyActivities::personal, FrontierV3ResidentBodyActivities::personalSaved, FrontierV3ResidentBodyActivities::personalDeparture,
+                FrontierV3ResidentBodyActivities::personalDeparture)));
     private final Supplier<FrontierV3SecurityOwners.Bindings> bindings;
     FrontierV3ResidentBodyActivities(Supplier<FrontierV3SecurityOwners.Bindings> bindings) { this.bindings = bindings; }
     private static Capability require(ActorActivityKind kind) {
@@ -107,6 +115,62 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var grant = authority.current().orElse(null); if (grant == null || !authority.permitsActuation(grant.execution())) return Optional.empty();
         return require(grant.execution().activityKind()).goal().read(this, authority, body, geometry, grant);
     }
+    private static boolean personalDeparture(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var handle = addresses.behaviours().get(grant.controller().subject());
+        var job = handle == null || handle.failed() ? null : handle.state().map(state -> state.jobs().get(grant.execution().actorId())).orElse(null);
+        return job != null && job.grant().equals(grant) && job.seat().filter(value -> value.phase() == io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse.Phase.SEATED || value.pendingBody().isPresent()).isEmpty();
+    }
+    /** Actual saved absence may retire a seated body; logical occupancy is retained until the local exit receipt. */
+    private static boolean personalSaved(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var handle = addresses.behaviours().get(grant.controller().subject());
+        return handle != null && !handle.failed() && handle.state().map(state -> state.jobs().get(grant.execution().actorId()))
+                .filter(job -> job.grant().equals(grant)).isPresent();
+    }
+    @Override public Optional<ActorSeatExit> seatExit(ResidentAuthorityState authority, ActorBodyOwnerState body,
+            FrontierWorldState geometry, ActorColdTravel.Vacancy vacancy) {
+        var addresses = bindings.get(); var grant = authority.current().orElse(null);
+        if (addresses == null || grant == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
+        var handle = addresses.behaviours().get(grant.controller().subject());
+        var job = handle == null || handle.failed() ? null : handle.state().map(value -> value.jobs().get(authority.owner().subject())).orElse(null);
+        if (job == null || !job.grant().equals(grant)) return Optional.empty();
+        var use = job.seat().filter(value -> value.phase() == io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse.Phase.SEATED && value.pendingBody().isEmpty()).orElse(null);
+        if (use == null) return Optional.empty();
+        if (body.lastAccepted().map(ActorBodyOwnerEvent::change).filter(value -> value instanceof ActorBodyOwnerEvent.SeatExited exited && exited.contact().seat().equals(use)).isPresent()) return Optional.empty();
+        var origin = body.body().location().supportingSurface();
+        try {
+            var facts = ActorActuationFacts.owned(body.body().owner(), body.body().location(), Optional.empty(), authority);
+            var knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(), facts,
+                    io.farfrontier.palemirror.frontier.v3.model.seating.SeatContacts.passages(geometry, use.place()));
+            var exits = new LinkedHashSet<SurfaceAnchor>();
+            if (!origin.equals(use.place().contact())) exits.add(origin);
+            else { exits.add(use.place().egress()); for (var facing : FacilityFacing.values()) exits.add(new SurfaceAnchor(use.place().chair().offset(facing.x(), -1, facing.z()))); }
+            return exits.stream().filter(point -> !point.equals(use.place().contact())).filter(knowledge::clearStation).findFirst()
+                    .map(point -> new ActorSeatExit(grant, use, vacancy, origin, point));
+        } catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) { return Optional.empty(); }
+    }
+    @Override public boolean localPosePending(ResidentAuthorityState authority) {
+        var addresses = bindings.get(); var grant = authority.current().orElse(null); if (addresses == null || grant == null) return false;
+        var handle = addresses.behaviours().get(grant.controller().subject());
+        return handle != null && !handle.failed() && handle.state().map(value -> value.jobs().get(authority.owner().subject()))
+                .filter(job -> job.grant().equals(grant)).flatMap(ResidentBehaviourState.Job::seat)
+                .filter(value -> value.phase() == io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse.Phase.SEATED || value.pendingBody().isPresent()).isPresent();
+    }
+    private Optional<FrontierV3OwnedBodyTravel.Goal> personal(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
+        var addresses = bindings.get(); if (addresses == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
+        var handle = addresses.behaviours().get(grant.controller().subject());
+        var job = handle == null || handle.failed() ? null : handle.state().map(state -> state.jobs().get(authority.owner().subject())).orElse(null);
+        if (job == null || !job.grant().equals(grant) || job.phase() != ResidentBehaviourState.Phase.WALKING) return Optional.empty();
+        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(grant.execution().activityOwnerId(), authority.owner().subject(),
+                job.goalRevision(), job.goalRevision(), List.of(job.target()), TraversalCapability.PEDESTRIAN,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var locomotion = job.purpose() == ResidentBehaviourState.Purpose.SAFETY ? LocomotionMode.RUN : LocomotionMode.WALK;
+        var urgency = job.purpose() == ResidentBehaviourState.Purpose.SAFETY ? ScheduledExecutionUrgency.COMBAT : ScheduledExecutionUrgency.BACKGROUND;
+        long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), locomotion).blocksPerTick()));
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, locomotion, urgency, geometry, () ->
+                PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
+                        ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(authority.owner().subject()))), authority),
+                        PedestrianLocalDeparture.interiorPassages(geometry, authority.profile().orElseThrow().settlementId(), body.location().supportingSurface()))));
+    }
     private Optional<FrontierV3OwnedBodyTravel.Goal> presence(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
         if (grant.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY) throw new IllegalArgumentException("presence body capability has another controller");
         return Optional.empty();
@@ -135,7 +199,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(meal.claimId(), meal.residentId(), job.stage() == SettlementActivityState.Stage.CLEARING ? 100 : FrontierWireTags.tag(meal.phase()), 1,
                 List.of(station), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, ScheduledExecutionUrgency.ORDINARY, geometry,
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry,
                 () -> {
                     var source = addresses.resources().get(grant.controller().subject()).sources.get(meal.depotId());
                     var passages = new ArrayList<>(ResidentDiningPlaces.passages(geometry, meal.settlementId(), meal.destination()));
@@ -158,7 +222,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 job.stage() == SettlementActivityState.Stage.CLEARING ? 200 : job.trip() * 10L + job.phase().tag(), job.transitionSequence(), List.of(job.target()), TraversalCapability.PEDESTRIAN,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.returnTo()));
             passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.station().workerStation()));
             var resources = addresses.resources().get(home.owner.subject());
@@ -204,7 +268,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), job.actor(), job.phase().tag(), job.transition(),
                 List.of(job.target()), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, grant.controller().subject(), job.returnTo()));
             passages.addAll(ShipmentEndpointComposition.passages(geometry, job.cargo().pickup())); passages.addAll(ShipmentEndpointComposition.passages(geometry, job.cargo().receiving()));
             return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
@@ -235,7 +299,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), job.actor(), job.phase().tag(), 1,
                 List.of(job.target()), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, grant.controller().subject(), job.returnTo()));
             passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, grant.controller().subject(), job.target()));
             if (job.cargo() instanceof LogisticsJob.Equipment item) {
@@ -273,7 +337,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(session.id(), actor, session.phase().wireTag(), 1,
                 List.of(session.station(actor)), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, handle.owner.subject(), session.participant(actor).returnTo()));
             passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, handle.owner.subject(), session.station(actor)));
             session.supply().ifPresent(supply -> {
@@ -306,7 +370,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 job.work().map(value -> value.target().generation() + 1).orElse(1L), List.of(job.goal().orElseThrow()), TraversalCapability.PEDESTRIAN,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.returnTo()));
             passages.addAll(ShipmentEndpointComposition.passages(geometry, job.toolClaim().source()));
             passages.addAll(ShipmentEndpointComposition.passages(geometry, job.toolReturn().endpoint()));
@@ -340,7 +404,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 job.movementRevision(), List.of(job.goal().orElseThrow()), TraversalCapability.PEDESTRIAN,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.returnTo()));
             passages.addAll(ShipmentEndpointComposition.passages(geometry, job.toolClaim().source()));
             passages.addAll(ShipmentEndpointComposition.passages(geometry, job.toolReturn()));
@@ -374,7 +438,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 job.movementRevision(), List.of(job.goal().orElseThrow()), TraversalCapability.PEDESTRIAN,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.returnTo()));
             passages.addAll(ShipmentEndpointComposition.passages(geometry, job.toolClaim().source()));
             passages.addAll(ShipmentEndpointComposition.passages(geometry, job.toolReturn()));
@@ -402,7 +466,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), profile, LocomotionMode.WALK).blocksPerTick()));
         var urgency = duty.mission().flatMap(io.farfrontier.palemirror.frontier.v3.model.security.GuardMission::response).isPresent()
                 ? ScheduledExecutionUrgency.COMBAT : ScheduledExecutionUrgency.ORDINARY;
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, urgency, geometry,
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, urgency, geometry,
                 () -> KnownPedestrianRouteKnowledge.forPublicJourney(geometry, duty.home(), List.of()).forProfile(body.location().navigationProfile())));
     }
     private static boolean clear(FrontierV3SecurityOwners.Bindings addresses, GuardRecruitmentState.Appointment appointment) {

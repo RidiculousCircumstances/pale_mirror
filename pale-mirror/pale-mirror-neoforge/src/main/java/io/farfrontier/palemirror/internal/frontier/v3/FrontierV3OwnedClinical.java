@@ -142,7 +142,7 @@ final class FrontierV3OwnedClinical {
             if (executor.advance(level) == FrontierV3OwnedResourceExecutor.Step.CONFLICT) throw new IllegalStateException("medical native stock effect is ambiguous");
             state.session().ifPresent(session -> {
                 navigation.keySet().retainAll(session.participants().keySet());
-                for (var actor : session.participants().keySet()) navigation.computeIfAbsent(actor, key -> new FrontierV3OwnedActivityNavigation(residents.get(key), motions, ready)).advance(level, environment);
+                for (var actor : session.participants().keySet()) navigation.computeIfAbsent(actor, key -> new FrontierV3OwnedActivityNavigation(residents.get(key), owner.owner, motions, ready)).advance(level, environment);
             });
             if (delivery != null) {
                 if (!delivery.isDone()) return;
