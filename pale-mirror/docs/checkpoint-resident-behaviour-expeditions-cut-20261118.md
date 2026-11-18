@@ -720,3 +720,15 @@ Phase-clock check: new deadline regression1case + existing ResidentBehaviourLife
 Native seating scenario now explicitly uses normal20TPS. The old60TPS probe is
 retained as diagnostic evidence, not ordinary-time acceptance. Numeric routine
 limits and scenario seat/exit assertions unchanged.
+
+R108 phase-clock fix: native bench approach arrival progressed to SEATING6898/7002,
+and by7158 actor was physically at chair contact(3607,73,2360), still pending
+SEATING/RESERVED. The pilot's single300s wait included all optional candidacy
+and timed out before the next acknowledged seat receipt. Failed, no SEATED/frame
+claim. Saved/exited13:04:22.935UTC, all8rootsmatch, client/display/HOTreleased.
+Scenario now observes admitted SIT/WALKING under its own300s initial-selection
+window, then requires actual SEATED within60s (normal20TPS walk+seat windows),
+then retains the same camera/frame and release assertions. This separates the
+ordinary optional-admission cadence from active execution without raising game
+limits or calling mere SEATING successful. Observer reuses scenarioDeadlineMs
+instead of independently truncating the runner's declared finite windows.
