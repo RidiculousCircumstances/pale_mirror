@@ -10,6 +10,8 @@ import java.util.Optional;
 public record GuardPatrolPermission(GuardRecruitmentState home, GuardRecruitmentEvent.MissionChanged selected,
         ActorActuationFacts body, boolean arrived, boolean blocked, Optional<ProtectedTarget> target, long watchTicks) {
     boolean permits() {
+        var appointed = home.appointments().get(selected.duty());
+        if (appointed != null && home.routePatrols().controls(appointed.duty().execution())) return false;
         var appointment = home.appointments().get(selected.duty());
         if (appointment == null || home.revision() == Long.MAX_VALUE || appointment.duty().revision() == Long.MAX_VALUE
                 || appointment.duty().revision() != selected.expectedRevision() || appointment.duty().phase() != GuardDuty.Phase.ON_DUTY

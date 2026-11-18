@@ -3,17 +3,34 @@ package io.farfrontier.palemirror.frontier.v3.persistence;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.io.*;
 import java.util.*;
 
 /** Closed business events; no callback, ActorRef, route search or duplicate peer state is serialized. */
 public final class GuardRecruitmentCodec {
-    private static final int FORMAT = 12, MAX_BYTES = 64 * 1024 * 1024;
+    private static final int FORMAT = 13, MAX_BYTES = 64 * 1024 * 1024;
     private GuardRecruitmentCodec() { }
     public static byte[] event(GuardRecruitmentEvent event) {
         return write(out -> {
             out.writeByte(FORMAT);
-            if (event instanceof GuardRecruitmentEvent.Opened opened) { out.writeByte(1); offer(out, opened.offer()); }
+            if (event instanceof GuardRecruitmentEvent.RouteSelecting selecting) {
+                out.writeByte(42); GuardRoutePatrolCodec.selection(out, selecting.selection());
+            } else if (event instanceof GuardRecruitmentEvent.RouteSelectionFailed failed) {
+                out.writeByte(43); GuardRoutePatrolCodec.selection(out, failed.expected()); out.writeByte(failed.reason().wireTag());
+            } else if (event instanceof GuardRecruitmentEvent.RouteObserved observed) {
+                out.writeByte(37); TraversalTopologyStateCodec.write(out, observed.route()); FrontierWorldStateCodec.writePosition(out, observed.position()); out.writeBoolean(observed.blocked()); out.writeLong(observed.tick());
+            } else if (event instanceof GuardRecruitmentEvent.RouteStarted started) {
+                out.writeByte(38); GuardRoutePatrolCodec.mission(out, started.patrol());
+            } else if (event instanceof GuardRecruitmentEvent.RouteArrived arrived) {
+                out.writeByte(39); CombatWire.id(out, arrived.id()); out.writeLong(arrived.predecessor()); CombatWire.id(out, arrived.actor()); FrontierWorldStateCodec.writePosition(out, arrived.observed().support());
+            } else if (event instanceof GuardRecruitmentEvent.RouteMode mode) {
+                out.writeByte(40); CombatWire.id(out, mode.id()); out.writeLong(mode.predecessor()); out.writeByte(mode.mode().wireTag());
+            } else if (event instanceof GuardRecruitmentEvent.RouteEnded ended) {
+                out.writeByte(41); CombatWire.id(out, ended.id()); out.writeLong(ended.predecessor()); out.writeBoolean(ended.obstruction().isPresent());
+                if (ended.obstruction().isPresent()) FrontierWorldStateCodec.writePosition(out, ended.obstruction().orElseThrow());
+                out.writeBoolean(ended.blocked().isPresent()); if (ended.blocked().isPresent()) out.writeByte(ended.blocked().orElseThrow().wireTag());
+            } else if (event instanceof GuardRecruitmentEvent.Opened opened) { out.writeByte(1); offer(out, opened.offer()); }
             else if (event instanceof GuardRecruitmentEvent.Reserved reserved) { out.writeByte(2); ResidentAuthorityCodec.operation(out, reserved.offer()); }
             else if (event instanceof GuardRecruitmentEvent.Rejected rejected) { out.writeByte(3); ResidentAuthorityCodec.operation(out, rejected.offer()); }
             else if (event instanceof GuardRecruitmentEvent.Compensating compensating) { out.writeByte(4); ResidentAuthorityCodec.operation(out, compensating.offer()); }
@@ -97,6 +114,19 @@ public final class GuardRecruitmentCodec {
     public static GuardRecruitmentEvent event(byte[] bytes) {
         return read(bytes, in -> {
             format(in); int tag = in.readUnsignedByte();
+            if (tag == 42) return new GuardRecruitmentEvent.RouteSelecting(GuardRoutePatrolCodec.selection(in));
+            if (tag == 43) return new GuardRecruitmentEvent.RouteSelectionFailed(GuardRoutePatrolCodec.selection(in),
+                    FrontierWireTags.require(RoutePatrolBlockReason.class, in.readUnsignedByte()));
+            if (tag == 37) return new GuardRecruitmentEvent.RouteObserved(TraversalTopologyStateCodec.read(in), FrontierWorldStateCodec.readPosition(in), in.readBoolean(), in.readLong());
+            if (tag == 38) return new GuardRecruitmentEvent.RouteStarted(GuardRoutePatrolCodec.mission(in));
+            if (tag == 39) return new GuardRecruitmentEvent.RouteArrived(CombatWire.id(in), in.readLong(), CombatWire.id(in), new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
+            if (tag == 40) return new GuardRecruitmentEvent.RouteMode(CombatWire.id(in), in.readLong(), GuardRoutePatrol.Mode.require(in.readUnsignedByte()));
+            if (tag == 41) {
+                var id = CombatWire.id(in); long predecessor = in.readLong();
+                var position = in.readBoolean() ? Optional.of(FrontierWorldStateCodec.readPosition(in)) : Optional.<BlockPosition>empty();
+                var reason = in.readBoolean() ? Optional.of(FrontierWireTags.require(RoutePatrolBlockReason.class, in.readUnsignedByte())) : Optional.<RoutePatrolBlockReason>empty();
+                return new GuardRecruitmentEvent.RouteEnded(id, predecessor, position, reason);
+            }
             if (tag == 35) {
                 var duty = CombatWire.id(in);
                 if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire acquire)) throw new IOException("untyped guard suspension");
@@ -132,7 +162,7 @@ public final class GuardRecruitmentCodec {
             }
             if (tag == 22) return new GuardRecruitmentEvent.ServiceExitPlanned(CombatWire.id(in), retirement(in), exit(in));
             if (tag == 23) return new GuardRecruitmentEvent.ServiceExitCleared(CombatWire.id(in), retirement(in), ActorExecutionStateCodec.readId(in),
-                    new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
+                    new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
             if (tag == 18) return new GuardRecruitmentEvent.ReturnSelected(ResidentAuthorityCodec.owner(in), in.readLong(), CombatWire.id(in), in.readLong());
             if (tag == 19) return new GuardRecruitmentEvent.StoredRecallOpened(ResidentAuthorityCodec.owner(in), in.readLong(), CombatWire.id(in), in.readLong(),
                     new GuardRecruitmentState.StoredRecall(retirement(in)));
@@ -245,6 +275,7 @@ public final class GuardRecruitmentCodec {
             if (state.lastSettled().isPresent()) { offer(out, state.lastSettled().orElseThrow().offer()); out.writeBoolean(state.lastSettled().orElseThrow().appointed()); }
             SecurityStateCodec.write(out, state.security()); out.writeBoolean(state.lastNative().isPresent());
             if (state.lastNative().isPresent()) nativeFact(out, state.lastNative().orElseThrow());
+            GuardRoutePatrolCodec.state(out, state.routePatrols());
         });
     }
     public static GuardRecruitmentState snapshot(byte[] bytes) {
@@ -287,7 +318,7 @@ public final class GuardRecruitmentCodec {
             }
             var settled = in.readBoolean() ? Optional.of(new GuardRecruitmentState.Settled(offer(in), in.readBoolean())) : Optional.<GuardRecruitmentState.Settled>empty();
             var security = SecurityStateCodec.read(in); var nativeFact = in.readBoolean() ? Optional.of(nativeFact(in)) : Optional.<GuardRecruitmentState.NativeFact>empty();
-            return new GuardRecruitmentState(owner, policy, revision, accepted, operation, appointments, pending, settled, security, nativeFact);
+            return new GuardRecruitmentState(owner, policy, revision, accepted, operation, appointments, pending, settled, security, nativeFact, GuardRoutePatrolCodec.state(in));
         });
     }
     private static void nativeFact(DataOutputStream out, GuardRecruitmentState.NativeFact observation) throws IOException {
@@ -340,15 +371,15 @@ public final class GuardRecruitmentCodec {
         return new GuardRecruitmentState.Retirement(release, stop, phase, in.readBoolean() ? Optional.of(exit(in)) : Optional.empty());
     }
     private static void exit(DataOutputStream out, GuardRecruitmentState.ServiceExit exit) throws IOException {
-        var surfaces = exit.boundary().occupiedSurfaces().stream().sorted(Comparator.comparingInt(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor::x)
-                .thenComparingInt(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor::y).thenComparingInt(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor::z)).toList();
+        var surfaces = exit.boundary().occupiedSurfaces().stream().sorted(Comparator.comparingInt(SurfaceAnchor::x)
+                .thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z)).toList();
         out.writeInt(surfaces.size()); for (var surface : surfaces) FrontierWorldStateCodec.writePosition(out, surface.support());
         MovementOrderCodec.write(out, exit.order());
     }
     private static GuardRecruitmentState.ServiceExit exit(DataInputStream in) throws IOException {
         int size = in.readInt(); if (size < 1 || size > io.farfrontier.palemirror.frontier.v3.model.StorageInteractionStations.MAX_STATIONS) throw new IOException("unbounded service exit footprint");
-        var surfaces = new HashSet<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor>();
-        for (int index = 0; index < size; index++) if (!surfaces.add(new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in))))
+        var surfaces = new HashSet<SurfaceAnchor>();
+        for (int index = 0; index < size; index++) if (!surfaces.add(new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in))))
             throw new IOException("duplicate service exit surface");
         return new GuardRecruitmentState.ServiceExit(new io.farfrontier.palemirror.frontier.v3.model.ServiceAccessBoundary(surfaces), MovementOrderCodec.read(in));
     }

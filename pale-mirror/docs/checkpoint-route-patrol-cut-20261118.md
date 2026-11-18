@@ -58,9 +58,16 @@ conflicts. Diagnostic activity trace was started for settlement2 and explicitly
 stopped after this discriminator; obtain saved status/receipt. No gameplay input,
 player mode or canonical assignment changed during diagnosis.
 
-Status: source map recorded; implementation pending. Main remains8750 until
-verified fresh-world deployment. Sole read-only reviewer recommends security-owned
-state and retained grants/loans, not a transport-owned or gratuitous new actor.
+The connected implementation now retains security-owned selection, formation,
+cursor and interruption/rejoin state. Current grants and weapon loans remain
+the authority; individual coverage yields while combat keeps priority. Shared
+HOT/COLD movement consumes exact member checkpoints. Missing carriageway cells
+block continuation until nearby actual observation or an explicit blocked result.
+Three focused recovery/stale-arrival/incident-retention cases and connected
+main/pilot compilation and style pass. A review found a PREPARING selection could
+retain a superseded guard execution after resumption; it now terminates visibly
+and releases its planning wait. Native two-member progress and fresh MAIN
+adoption remain unproved at this checkpoint.
 
 ## Connected MAIN crash found during diagnosis
 
@@ -82,3 +89,18 @@ No higher cap or swallowed preparation exception. New regression supplies more
 than the bound's worth of containers in ONE declared facility and checks the
 same physical access as a single declaration. Server restoration takes priority
 before resuming the mapped patrol implementation; it needs a fresh world/DB.
+
+Emergency MAIN adoption completed at16:21UTC on0b587c5c0, new
+natural-journey-fix-seed140-20261118/pm_main_journey_fix_20261118. Initial excluded
+bootstrap, joint capturestop-1795018738-6f424ee7, exact access restoration and
+same-artifact restore all PASS. Fresh59owners/stockready/0conflicts, read-only
+verifierOK(finalnotBefore1795018792), no pilot/HOT region. Receipt
+build/main-journey-fix-20261118/receipt.json. This restores the server after the
+journey crash; group patrol is NOT yet deployed.
+
+The patrol preparation additionally needs an exact retained selection before
+expensive assembly search. The security owner temporarily holds only the selected
+GUARD movements at their observed origins, with the existing weapon loans intact.
+A completed plan may replace that selection only with the same exact origins,
+roster and explicitly declared leader/unit; failure ends its membership visibly.
+This avoids chasing moving preparation origins or an unowned volatile freeze.

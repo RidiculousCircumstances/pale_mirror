@@ -25,6 +25,7 @@ public final class GuardRecruitmentRules implements AutoCloseable {
     public record RecallInput(GuardRecruitmentState home, SettlementEconomyState policy, GuardRecruitmentState.Appointment appointment,
             java.util.Optional<ExactEquipmentState> item) { }
     public record RecallAdmitted(RecallPurpose purpose) { }
+    private record GroupPatrolAdmitted(GuardGroupPatrolPermission input) { }
     private record PatrolAdmitted(GuardPatrolPermission input) { }
     private record InterceptAdmitted(GuardInterceptPermission input) { }
     private record InvestigationAdmitted(GuardInvestigationPermission input) { }
@@ -42,12 +43,15 @@ public final class GuardRecruitmentRules implements AutoCloseable {
         var appointment = DSL.declarationOf(GuardRecruitmentState.Appointment.class, "appointment");
         var visit = DSL.declarationOf(GuardEquipmentVisit.class, "visit");
         var recall = DSL.declarationOf(RecallInput.class, "recall"); var purpose = DSL.declarationOf(RecallPurpose.class, "recallPurpose");
+        var groupPatrol = DSL.declarationOf(GuardGroupPatrolPermission.class, "groupPatrol");
         var patrol = DSL.declarationOf(GuardPatrolPermission.class, "patrol");
         var intercept = DSL.declarationOf(GuardInterceptPermission.class, "intercept");
         var investigation = DSL.declarationOf(GuardInvestigationPermission.class, "investigation");
         var responseReview = DSL.declarationOf(GuardResponseReviewPermission.class, "responseReview");
         var coldResponse = DSL.declarationOf(GuardColdResponsePermission.class, "coldResponse");
-        var model = new ModelImpl().addRule(PatternDSL.rule("exact intercept target pose and current role-owned station").build(
+        var model = new ModelImpl().addRule(PatternDSL.rule("exact security group route and observed formation progress").build(
+                PatternDSL.pattern(groupPatrol).expr("current issued cohort and retained inspection predecessor", GuardGroupPatrolPermission::permits),
+                DSL.on(groupPatrol).execute((drools, input) -> drools.logicalInsert(new GroupPatrolAdmitted(input))))).addRule(PatternDSL.rule("exact intercept target pose and current role-owned station").build(
                 PatternDSL.pattern(intercept).expr("relevant target grant and current goal", GuardInterceptPermission::permits),
                 DSL.on(intercept).execute((drools, input) -> drools.logicalInsert(new InterceptAdmitted(input))))).addRule(PatternDSL.rule("exact vacant body and issued role may approach an assigned sighting").build(
                 PatternDSL.pattern(coldResponse).expr("current custody, role, loan and assigned contact", GuardColdResponsePermission::permits),
@@ -182,6 +186,14 @@ public final class GuardRecruitmentRules implements AutoCloseable {
             var admitted = session.getObjects(RecallAdmitted.class::isInstance).stream().map(RecallAdmitted.class::cast).toList();
             if (admitted.size() > 1) throw new IllegalStateException("guard recall has competing physical purposes");
             return admitted.stream().map(RecallAdmitted::purpose).findFirst();
+        } finally { session.dispose(); }
+    }
+    public boolean admitsGroupPatrol(GuardGroupPatrolPermission input) {
+        var session = pool.newKieSession();
+        try {
+            session.insert(input);
+            if (session.fireAllRules(4) == 4) throw new IllegalStateException("group patrol activation bound exceeded");
+            return session.getObjects(GroupPatrolAdmitted.class::isInstance).stream().map(GroupPatrolAdmitted.class::cast).anyMatch(value -> value.input().equals(input));
         } finally { session.dispose(); }
     }
     public boolean admitsPatrol(GuardPatrolPermission input) {

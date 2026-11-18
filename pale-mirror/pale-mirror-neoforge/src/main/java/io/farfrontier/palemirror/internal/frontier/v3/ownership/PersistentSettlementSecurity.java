@@ -28,7 +28,11 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable, EconomyChanged, AuthorityPublished, RecallReadUnavailable, PlanServiceExit, ServiceExitObserved, ServiceExitColdObserved,
             SelectPatrol, SelectInvestigation, SelectResponses, SelectColdResponse,StockChanged,StockReply,StockUnavailable,ResumeStockRead,
             SelectSupply,PrepareSupply,CancelSupply,BeginStockRelease,ReviewRecall,PrepareReturnDisposal,ReturnDisposalReply,ReturnDisposalUnavailable,
-            ContinueGuardAuthority,GuardAuthorityRead,GuardAuthorityReply { }
+            ContinueGuardAuthority,GuardAuthorityRead,GuardAuthorityReply, RoutePatrolUpdate { }
+    public record RoutePatrolUpdate(GuardRecruitmentEvent.Route event,
+            Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts> bodies, ActorRef<Receipt> reply) implements Command {
+        public RoutePatrolUpdate { Objects.requireNonNull(event); bodies = Map.copyOf(bodies); Objects.requireNonNull(reply); }
+    }
     private record ContinueGuardAuthority(UUID lifetime, SubjectId duty) implements Command { }
     private record GuardAuthorityRead(UUID lifetime, SubjectId duty, PersistentResidentAuthority.Projection projection, Throwable failure) implements Command { }
     private record GuardAuthorityReply(UUID lifetime, SubjectId duty, Object request, Throwable failure) implements Command { }
@@ -208,6 +212,15 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     @Override public CommandHandler<Command, GuardRecruitmentEvent, GuardRecruitmentState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState()
                 .onCommand(OwnerStop.class, (state, command) -> Effect().stop()).onCommand(Consider.class, this::consider)
+                .onCommand(RoutePatrolUpdate.class, (state, command) -> {
+                    var authorities = new java.util.LinkedHashMap<SubjectId, ResidentAuthorityState>();
+                    guardAuthorities.values().forEach(value -> authorities.put(value.state().owner().subject(), value.state()));
+                    var items = new java.util.LinkedHashMap<SubjectId, ExactEquipmentState>();
+                    equipmentReads.values().forEach(value -> items.put(value.state().owner().subject(), value.state()));
+                    var permission = new GuardGroupPatrolPermission(state, command.event(), command.bodies(), authorities, items);
+                    return rules.admitsGroupPatrol(permission) ? observe(state, command.event(), command.reply())
+                            : Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
+                })
                 .onCommand(StockChanged.class,(state,command)-> {
                     acceptStock(command.state());
                     if(!command.clients().isEmpty())context.getSelf().tell(new ResumeStockRead(lifetime,command.state(),java.util.List.copyOf(command.clients()),0));

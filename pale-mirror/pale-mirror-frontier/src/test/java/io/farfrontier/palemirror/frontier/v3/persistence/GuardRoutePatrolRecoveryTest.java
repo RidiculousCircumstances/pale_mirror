@@ -1,0 +1,71 @@
+package io.farfrontier.palemirror.frontier.v3.persistence;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.io.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class GuardRoutePatrolRecoveryTest {
+    private GuardRoutePatrol group() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:owned-patrol-recovery"), 41L));
+        var home = state.bootstrap().settlements().getFirst(); var id = new SubjectId("route-inspection:component-1");
+        var declarations = OwnedActorDeclaration.of(state.bootstrap()).values().stream()
+                .filter(value -> value.settlementId().equals(home.id()) && value.profile().isPresent()).sorted(Comparator.comparing(OwnedActorDeclaration::id)).limit(2).toList();
+        var port = SettlementAccessPort.forHall(home.structures().stream().filter(value -> value.kind() == StructureKind.HALL).findFirst().orElseThrow());
+        var people = new LinkedHashMap<SubjectId, PatrolAssemblyPreparation.Person>();
+        var first = declarations.getFirst(); var second = declarations.getLast();
+        people.put(first.id(), new PatrolAssemblyPreparation.Person(first.profile().orElseThrow(), first.initialLocation().withBody(port.routeSurface().standingBody())));
+        people.put(second.id(), new PatrolAssemblyPreparation.Person(second.profile().orElseThrow(), second.initialLocation().withBody(port.assemblySurface().standingBody())));
+        var unit = RouteUnitManifest.patrol(id, first.id(), List.of(second.id()));
+        var route = state.routeTopology().settlementTraversalTopology(state.bootstrap(), home.id());
+        var preparation = new PatrolAssemblyPreparation(state.bootstrap(), id, home, route, people).pair(unit);
+        Optional<PatrolAssemblyPreparation.Outcome> outcome = Optional.empty();
+        for (int slice = 0; slice < 10000 && outcome.isEmpty(); slice++) outcome = preparation.advance(256);
+        assertTrue(outcome.isPresent(), "bounded explicit-body assembly must finish");
+        var task = new StrategicTask(id, new SubjectId("objective:component-inspection"), home.id(), StrategicTaskKind.PATROL_OBSTRUCTED_ROUTE,
+                Optional.empty(), List.of(StrategicTaskRequirement.AVAILABLE_GUARD), List.of(), StrategicTaskStatus.PENDING);
+        var patrol = RoutePatrol.selected(task, home, outcome.orElseThrow().selected().orElseThrow(), route);
+        var owner = new CanonicalOwnerId(state.bootstrap().worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, home.id());
+        var cause = new GuardRoutePatrol.Cause(owner, id, patrol.inspectionRoute(), patrol.route().getLast(), 100);
+        var executions = new LinkedHashMap<SubjectId, ActorExecutionId>();
+        for (var actor : patrol.memberIds()) executions.put(actor, new ActorExecutionId(actor, ActorActivityKind.GUARD,
+                new SubjectId("guard-duty:" + actor.value().replace(':', '-')), 1));
+        return new GuardRoutePatrol(cause, patrol, executions, 1, GuardRoutePatrol.Mode.ACTIVE);
+    }
+    @Test void oldOriginAndDuplicateArrivalCannotAdvanceTheExactGroup() {
+        var group = group(); var actor = group.patrol().safeAdvances().getFirst();
+        var origin = group.bodies().get(actor).supportingSurface();
+        var target = group.patrol().assembly().members().get(actor).nextBody().supportingSurface();
+        assertThrows(IllegalArgumentException.class, () -> group.arrived(group.revision(), actor, origin));
+        var advanced = group.arrived(group.revision(), actor, target);
+        assertThrows(IllegalArgumentException.class, () -> advanced.arrived(group.revision(), actor, target));
+        for (var other : group.members().keySet()) if (!other.equals(actor)) assertEquals(group.bodies().get(other), advanced.bodies().get(other));
+    }
+    @Test void interruptionAndHydrationKeepTheSameCohortAndInspectionCursor() throws Exception {
+        var original = group(); var actor = original.patrol().safeAdvances().getFirst();
+        var target = original.patrol().assembly().members().get(actor).nextBody().supportingSurface();
+        var progressed = original.arrived(original.revision(), actor, target); var paused = progressed.mode(GuardRoutePatrol.Mode.PAUSED);
+        var bytes = new ByteArrayOutputStream(); GuardRoutePatrolCodec.mission(new DataOutputStream(bytes), paused);
+        var recovered = GuardRoutePatrolCodec.mission(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
+        assertEquals(paused, recovered);
+        assertThrows(IllegalArgumentException.class, () -> recovered.arrived(recovered.revision(), actor, target));
+        var resumed = recovered.mode(GuardRoutePatrol.Mode.REJOINING).mode(GuardRoutePatrol.Mode.ACTIVE);
+        assertEquals(progressed.patrol(), resumed.patrol()); assertEquals(progressed.members(), resumed.members());
+        assertEquals(progressed.cause(), resumed.cause());
+    }
+    @Test void aStillMissingSurfaceIsOneIncidentButRestorationAllowsANewLoss() {
+        var group = group(); var cause = group.cause(); var initial = GuardRoutePatrolState.fresh(cause.owner());
+        var seen = initial.observed(cause.route(), cause.surface(), true, 100);
+        var again = seen.observed(cause.route(), cause.surface(), true, 200);
+        assertEquals(seen, again);
+        var restored = again.observed(cause.route(), cause.surface(), false, 300);
+        assertTrue(restored.pending().isEmpty());
+        var lostAgain = restored.observed(cause.route(), cause.surface(), true, 400);
+        assertNotEquals(seen.pending().orElseThrow().id(), lostAgain.pending().orElseThrow().id());
+        assertTrue(lostAgain.sequence() > seen.sequence());
+    }
+}

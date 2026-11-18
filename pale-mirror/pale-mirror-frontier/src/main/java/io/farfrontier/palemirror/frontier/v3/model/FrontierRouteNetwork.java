@@ -371,6 +371,10 @@ public final class FrontierRouteNetwork {
         return cells.stream().filter(deltas::containsKey).findFirst();
     }
 
+    /** Exact owned carriageway footprint; observation does not authorize a detour or repair. */
+    public static Set<BlockPosition> physicalSurfaceCells(List<BlockPosition> waypoints) {
+        return java.util.Collections.unmodifiableSet(operationSurfaceCells(List.copyOf(waypoints)));
+    }
     private static Set<BlockPosition> operationSurfaceCells(List<BlockPosition> waypoints) {
         Set<BlockPosition> cells = new LinkedHashSet<>();
         for (int index = 1; index < waypoints.size(); index++) addCarriagewaySegment(cells, waypoints.get(index - 1), waypoints.get(index));

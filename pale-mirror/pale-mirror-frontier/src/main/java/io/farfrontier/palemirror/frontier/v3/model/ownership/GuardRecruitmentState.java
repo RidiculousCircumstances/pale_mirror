@@ -13,11 +13,17 @@ import java.util.Optional;
 /** Security's appointment protocol. Independent resource/activity owners keep the actual claim and execution grants. */
 public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long revision, long acceptedOfferSequence, long lastOperationSequence,
         Map<SubjectId, Appointment> appointments, Optional<Pending> pending, Optional<Settled> lastSettled,
-        SecurityState security, Optional<NativeFact> lastNative) {
+        SecurityState security, Optional<NativeFact> lastNative, GuardRoutePatrolState routePatrols) {
     /** Initial recruitment-only value; persistence has no old-format recovery path. */
     public GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long revision, long acceptedOfferSequence, long lastOperationSequence,
             Map<SubjectId, Appointment> appointments, Optional<Pending> pending, Optional<Settled> lastSettled) {
-        this(owner, policy, revision, acceptedOfferSequence, lastOperationSequence, appointments, pending, lastSettled, SecurityState.empty(), Optional.empty());
+        this(owner, policy, revision, acceptedOfferSequence, lastOperationSequence, appointments, pending, lastSettled, SecurityState.empty(), Optional.empty(), GuardRoutePatrolState.fresh(owner));
+    }
+    public GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long revision, long acceptedOfferSequence, long lastOperationSequence,
+            Map<SubjectId, Appointment> appointments, Optional<Pending> pending, Optional<Settled> lastSettled,
+            SecurityState security, Optional<NativeFact> lastNative) {
+        this(owner, policy, revision, acceptedOfferSequence, lastOperationSequence, appointments, pending, lastSettled, security, lastNative,
+                GuardRoutePatrolState.fresh(owner));
     }
     public record NativeFact(CommandId id, SecurityEvent fact, long tick) {
         public NativeFact { Objects.requireNonNull(id); Objects.requireNonNull(fact); if (tick < 0) throw new IllegalArgumentException("negative native security time"); }
@@ -147,7 +153,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         var next=new java.util.LinkedHashMap<>(appointments);
         next.put(dutyId,new Appointment(appointment.duty(),appointment.equipmentOwner(),appointment.reservation(),appointment.equipmentSource(),Optional.empty(),appointment.lastEquipment(),
                 Optional.empty(),Optional.empty(),Optional.empty(),appointment.stock(),Optional.of(disposal)));
-        return new GuardRecruitmentState(owner,policy,Math.incrementExact(revision),acceptedOfferSequence,activity.operation().sequence(),next,pending,lastSettled,security,lastNative);
+        return new GuardRecruitmentState(owner,policy,Math.incrementExact(revision),acceptedOfferSequence,activity.operation().sequence(),next,pending,lastSettled,security,lastNative,routePatrols);
     }
     public GuardRecruitmentState returnDisposalFinished(SubjectId dutyId,EquipmentActorDrop.Prepared request,Optional<EquipmentActorDrop.Closed> closed) {
         var appointment=appointments.get(dutyId);
@@ -246,7 +252,8 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
     }
     public record Settled(GuardRecruitmentOffer offer, boolean appointed) { public Settled { Objects.requireNonNull(offer); } }
     public GuardRecruitmentState {
-        Objects.requireNonNull(security); Objects.requireNonNull(lastNative);
+        Objects.requireNonNull(security); Objects.requireNonNull(lastNative); Objects.requireNonNull(routePatrols);
+        if (!routePatrols.owner().equals(owner)) throw new IllegalArgumentException("foreign route inspection owner");
         var ownedAppointments = appointments;
         if (security.contacts().keySet().stream().anyMatch(key -> !key.home().equals(owner.subject()))
                 || security.hostility().keySet().stream().anyMatch(key -> !key.home().equals(owner.subject()))
@@ -310,7 +317,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         var release = new ExactEquipmentChange.Release(offer.equipmentOwner(), new OwnerOperationId(owner, OwnerOperationId.Kind.EQUIPMENT_RELEASE,
                 lastOperationSequence + 3), reserve.operation());
         return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), offer.operation().sequence(), lastOperationSequence + 3, appointments,
-                Optional.of(new Pending(offer, reserve, acquire, release, Phase.RESERVING)), lastSettled, security, lastNative);
+                Optional.of(new Pending(offer, reserve, acquire, release, Phase.RESERVING)), lastSettled, security, lastNative, routePatrols);
     }
     public GuardRecruitmentState reserved(OwnerOperationId offer) {
         var attempt = require(offer, Phase.RESERVING);
@@ -342,7 +349,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         }
         var next = new java.util.LinkedHashMap<>(appointments); next.put(duty.id(), new Appointment(duty, proposal.equipmentOwner(), attempt.reserve().operation(),proposal.source(),
                 Optional.empty(),Optional.empty(),Optional.empty(),Optional.empty(),Optional.empty(),stock));
-        return new GuardRecruitmentState(owner,policy,Math.incrementExact(revision),acceptedOfferSequence,operation,next,Optional.empty(),Optional.of(new Settled(proposal,true)),security,lastNative);
+        return new GuardRecruitmentState(owner,policy,Math.incrementExact(revision),acceptedOfferSequence,operation,next,Optional.empty(),Optional.of(new Settled(proposal,true)),security,lastNative,routePatrols);
     }
     private Appointment stockAppointment(SubjectId duty) {
         var appointment=appointments.get(duty);
@@ -354,7 +361,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         var next=new java.util.LinkedHashMap<>(appointments);
         next.put(duty.id(),new Appointment(duty,before.equipmentOwner(),before.reservation(),before.equipmentSource(),before.equipmentTransfer(),
                 before.lastEquipment(),before.retirement(),before.storedDeath(),before.storedRecall(),Optional.of(stock),before.returnDisposal()));
-        return new GuardRecruitmentState(owner,policy,Math.incrementExact(revision),acceptedOfferSequence,operation,next,pending,lastSettled,security,lastNative);
+        return new GuardRecruitmentState(owner,policy,Math.incrementExact(revision),acceptedOfferSequence,operation,next,pending,lastSettled,security,lastNative,routePatrols);
     }
     public GuardRecruitmentState stockAccessObserved(SubjectId duty,ResourceStockChange.Borrow expected,boolean accepted) {
         var before=stockAppointment(duty);var stock=before.stock().orElseThrow();
@@ -409,7 +416,10 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         var next = new java.util.LinkedHashMap<>(appointments);
         next.put(duty, new Appointment(nextDuty, before.equipmentOwner(), before.reservation(), before.equipmentSource(),
                 Optional.empty(), before.lastEquipment(), Optional.empty(), Optional.empty(), Optional.empty(), stock));
-        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, operation, next, pending, lastSettled, security, lastNative);
+        var inspections = routePatrols;
+        var grouped = inspections.patrol().filter(value -> value.patrol().active() && value.member(previous.execution()));
+        if (grouped.isPresent()) inspections = inspections.updated(grouped.orElseThrow(), grouped.orElseThrow().resumed(previous.execution(), grant.execution()));
+        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, operation, next, pending, lastSettled, security, lastNative, inspections);
     }
     public GuardRecruitmentState supplySelected(SubjectId duty,long dutyRevision,io.farfrontier.palemirror.frontier.v3.model.combat.RangedSupply supply,ShipmentEndpoint endpoint) {
         var before=stockAppointment(duty);var current=before.duty();
@@ -470,7 +480,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         var next = new java.util.LinkedHashMap<>(appointments);
         next.put(dutyId, new Appointment(duty, appointment.equipmentOwner(), appointment.reservation(), appointment.equipmentSource(),
                 Optional.of(new EquipmentAttempt(dutyRevision, request, afterReturn)), appointment.lastEquipment(), Optional.empty(), Optional.empty(), Optional.empty(), appointment.stock()));
-        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, operation, next, pending, lastSettled, security, lastNative);
+        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, operation, next, pending, lastSettled, security, lastNative, routePatrols);
     }
     public GuardRecruitmentState equipmentRefused(ExactEquipmentChange.Transfer request) {
         return equipmentFinished(request, Optional.empty());
@@ -553,7 +563,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         next.put(dutyId, new Appointment(appointment.duty().returning(appointment.equipmentSource()), appointment.equipmentOwner(), appointment.reservation(), appointment.equipmentSource(),
                 Optional.empty(), appointment.lastEquipment(), Optional.empty(), Optional.empty(), Optional.empty(), appointment.stock()));
         return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence,
-                next, pending, lastSettled, security.retired(dutyId), lastNative);
+                next, pending, lastSettled, security.retired(dutyId), lastNative, routePatrols);
     }
     public GuardRecruitmentState storedRecallOpened(CanonicalOwnerId sponsor, long policyRevision, SubjectId dutyId, long dutyRevision, StoredRecall waiting) {
         var appointment = recallable(sponsor, policyRevision, dutyId, dutyRevision, GuardDuty.Phase.EQUIPPING);
@@ -566,7 +576,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         next.put(dutyId, new Appointment(appointment.duty().returning(appointment.equipmentSource()), appointment.equipmentOwner(), appointment.reservation(), appointment.equipmentSource(),
                 Optional.empty(), appointment.lastEquipment(), Optional.empty(), Optional.empty(), Optional.of(waiting), appointment.stock()));
         return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, release.activity().operation().sequence(),
-                next, pending, lastSettled, security.retired(dutyId), lastNative);
+                next, pending, lastSettled, security.retired(dutyId), lastNative, routePatrols);
     }
     public GuardRecruitmentState storedRecallAdvanced(SubjectId dutyId, StoredRecall expected, RetirementPhase phase) {
         var appointment = appointments.get(dutyId); var release = expected.release();
@@ -587,7 +597,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         requireStockReleased(appointment);
         var next = new java.util.LinkedHashMap<>(appointments); next.remove(dutyId);
         return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence,
-                next, pending, lastSettled, security.retired(dutyId), lastNative);
+                next, pending, lastSettled, security.retired(dutyId), lastNative, routePatrols);
     }
     public GuardRecruitmentState retired(io.farfrontier.palemirror.frontier.v3.api.SubjectId dutyId, Retirement expected) {
         var appointment = appointments.get(dutyId);
@@ -596,7 +606,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         requireStockReleased(appointment);
         var next = new java.util.LinkedHashMap<>(appointments); next.remove(dutyId);
         return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence,
-                next, pending, lastSettled, security.retired(dutyId), lastNative);
+                next, pending, lastSettled, security.retired(dutyId), lastNative, routePatrols);
     }
     public GuardRecruitmentState storedDeathOpened(SubjectId dutyId, long dutyRevision, StoredDeath waiting) {
         var appointment = appointments.get(dutyId); var release = waiting.loan();
@@ -609,14 +619,14 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         var next = new java.util.LinkedHashMap<>(appointments);
         next.put(dutyId, new Appointment(appointment.duty(), appointment.equipmentOwner(), appointment.reservation(), appointment.equipmentSource(),
                 appointment.equipmentTransfer(), appointment.lastEquipment(), appointment.retirement(), Optional.of(waiting), Optional.empty(), appointment.stock()));
-        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, release.operation().sequence(), next, pending, lastSettled, security, lastNative);
+        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, release.operation().sequence(), next, pending, lastSettled, security, lastNative, routePatrols);
     }
     public GuardRecruitmentState storedDeathFinished(SubjectId dutyId, StoredDeath waiting) {
         var appointment = appointments.get(dutyId);
         if (appointment == null || !appointment.storedDeath().equals(Optional.of(waiting))) throw new IllegalArgumentException("stored death closure changed its loan obligation");
         requireStockReleased(appointment);
         var next = new java.util.LinkedHashMap<>(appointments); next.remove(dutyId);
-        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence, next, pending, lastSettled, security.retired(dutyId), lastNative);
+        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence, next, pending, lastSettled, security.retired(dutyId), lastNative, routePatrols);
     }
     public Appointment deadAppointment(SubjectId dutyId,ResidentDeathNotice death,EquipmentDeath.Closed equipment) {
         var appointment = appointments.get(dutyId); var request = equipment.observed().request();
@@ -633,7 +643,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         requireStockReleased(appointment);
         var next = new java.util.LinkedHashMap<>(appointments); next.remove(dutyId);
         return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence,
-                next, pending, lastSettled, security.retired(dutyId), lastNative);
+                next, pending, lastSettled, security.retired(dutyId), lastNative, routePatrols);
     }
     private static void requireStockReleased(Appointment appointment) {
         if(appointment.stock().filter(stock->!stock.closed()).isPresent())throw new IllegalArgumentException("guard retirement cannot forget its stock access or unfinished effects");
@@ -650,7 +660,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
             if (contact != null && contact.revision() == ended.expectedRevision()) next = security.contactEnded(new SecurityState.ContactKey(owner.subject(), ended.target()));
         } else throw new IllegalArgumentException("security native fact requires incident or terminal contact");
         return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence,
-                appointments, pending, lastSettled, next, Optional.of(observation));
+                appointments, pending, lastSettled, next, Optional.of(observation), routePatrols);
     }
     public GuardRecruitmentState sighted(ActorActuationId observer, CombatTarget target, BlockPosition position, BlockPosition observerPosition, long tick) {
         var appointment = appointments.get(observer.execution().activityOwnerId());
@@ -660,7 +670,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         if (contact != null && tick < contact.atTick()) throw new IllegalArgumentException("stale security sighting");
         var next = security.seen(new SecurityState.Contact(owner.subject(), target, position, tick, Math.incrementExact(security.observationRevision())), observer.execution().actorId(), observerPosition);
         return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence,
-                appointments, pending, lastSettled, next, lastNative);
+                appointments, pending, lastSettled, next, lastNative, routePatrols);
     }
     public GuardRecruitmentState responsesAllocated(GuardRecruitmentEvent.ResponsesAllocated event) {
         if (event.observationRevision() != security.observationRevision()) throw new IllegalArgumentException("response review lost its exact local knowledge");
@@ -674,7 +684,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         }
         var nextSecurity = security.allocated(owner.subject(), event.responses(), event.tick(), event.investigationTicks(), event.harmMemoryTicks());
         return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence,
-                appointments, pending, lastSettled, nextSecurity, lastNative);
+                appointments, pending, lastSettled, nextSecurity, lastNative, routePatrols);
     }
     public GuardRecruitmentState mission(SubjectId dutyId, long expectedRevision, GuardMission mission, Optional<SecurityState.Response> response, long tick) {
         var appointment = appointments.get(dutyId);
@@ -692,13 +702,51 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         next.put(dutyId, new Appointment(appointment.duty().withMission(mission), appointment.equipmentOwner(), appointment.reservation(), appointment.equipmentSource(),
                 appointment.equipmentTransfer(), appointment.lastEquipment(), appointment.retirement(), appointment.storedDeath(), Optional.empty(), appointment.stock()));
         return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence,
-                next, pending, lastSettled, nextSecurity, lastNative);
+                next, pending, lastSettled, nextSecurity, lastNative, routePatrols);
+    }
+    public GuardRecruitmentState routeObserved(TraversalTopology route, BlockPosition position, boolean blocked, long tick) {
+        return withRoutePatrols(routePatrols.observed(route, position, blocked, tick));
+    }
+    public GuardRecruitmentState routeSelecting(GuardPatrolSelection selected) { return withRoutePatrols(routePatrols.selecting(selected)); }
+    public GuardRecruitmentState routeSelectionFailed(GuardPatrolSelection selected, RoutePatrolBlockReason reason) {
+        return withRoutePatrols(routePatrols.selectionFailed(selected, reason));
+    }
+    public GuardRecruitmentState routeStarted(GuardRoutePatrol selected) {
+        return withRoutePatrols(routePatrols.started(selected, appointments));
+    }
+    public GuardRecruitmentState routeArrived(SubjectId id, long predecessor, SubjectId actor, SurfaceAnchor observed) {
+        var current = requireRoutePatrol(id, predecessor);
+        return withRoutePatrols(routePatrols.updated(current, current.arrived(predecessor, actor, observed)));
+    }
+    public GuardRecruitmentState routeMode(SubjectId id, long predecessor, GuardRoutePatrol.Mode mode) {
+        var current = requireRoutePatrol(id, predecessor);
+        boolean valid = switch (current.mode()) {
+            case ACTIVE -> mode == GuardRoutePatrol.Mode.PAUSED;
+            case PAUSED -> mode == GuardRoutePatrol.Mode.REJOINING;
+            case REJOINING -> mode == GuardRoutePatrol.Mode.ACTIVE || mode == GuardRoutePatrol.Mode.PAUSED;
+        };
+        if (!valid) throw new IllegalArgumentException("group patrol mode skips its retained rejoin");
+        return withRoutePatrols(routePatrols.updated(current, current.mode(mode)));
+    }
+    public GuardRecruitmentState routeEnded(SubjectId id, long predecessor, Optional<BlockPosition> obstruction, Optional<RoutePatrolBlockReason> blocked) {
+        var current = requireRoutePatrol(id, predecessor);
+        if (obstruction.isPresent() && blocked.isPresent()) throw new IllegalArgumentException("ambiguous patrol result");
+        var next = obstruction.map(current.patrol()::confirm).orElseGet(() -> blocked.map(current.patrol()::block).orElseGet(current.patrol()::fail));
+        return withRoutePatrols(routePatrols.updated(current, current.ended(next)));
+    }
+    private GuardRoutePatrol requireRoutePatrol(SubjectId id, long revision) {
+        return routePatrols.patrol().filter(value -> value.patrol().active() && value.patrol().taskId().equals(id) && value.revision() == revision)
+                .orElseThrow(() -> new IllegalArgumentException("stale group patrol operation"));
+    }
+    private GuardRecruitmentState withRoutePatrols(GuardRoutePatrolState next) {
+        return next.equals(routePatrols) ? this : new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence,
+                lastOperationSequence, appointments, pending, lastSettled, security, lastNative, next);
     }
     private Pending require(OwnerOperationId offer, Phase phase) {
         return pending.filter(attempt -> attempt.offer().operation().equals(offer) && attempt.phase() == phase)
                 .orElseThrow(() -> new IllegalArgumentException("guard peer result lost its exact offer and waiting phase"));
     }
     private GuardRecruitmentState next(Map<SubjectId, Appointment> next, Optional<Pending> waiting, Optional<Settled> settled) {
-        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence, next, waiting, settled, security, lastNative);
+        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence, next, waiting, settled, security, lastNative, routePatrols);
     }
 }

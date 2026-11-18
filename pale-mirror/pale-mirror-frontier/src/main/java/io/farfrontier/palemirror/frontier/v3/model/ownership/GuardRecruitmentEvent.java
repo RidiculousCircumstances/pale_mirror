@@ -6,6 +6,32 @@ import java.util.Objects;
 /** Addressed peer outcomes advance the retained business operation, not an incidental callback generation. */
 public sealed interface GuardRecruitmentEvent {
     GuardRecruitmentState apply(GuardRecruitmentState state);
+    sealed interface Route extends GuardRecruitmentEvent { }
+    record RouteSelecting(GuardPatrolSelection selection) implements Route {
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.routeSelecting(selection); }
+    }
+    record RouteSelectionFailed(GuardPatrolSelection expected, io.farfrontier.palemirror.frontier.v3.model.RoutePatrolBlockReason reason) implements Route {
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.routeSelectionFailed(expected, reason); }
+    }
+    record RouteObserved(io.farfrontier.palemirror.frontier.v3.model.TraversalTopology route,
+            io.farfrontier.palemirror.frontier.v3.model.BlockPosition position, boolean blocked, long tick) implements Route {
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.routeObserved(route, position, blocked, tick); }
+    }
+    record RouteStarted(GuardRoutePatrol patrol) implements Route {
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.routeStarted(patrol); }
+    }
+    record RouteArrived(io.farfrontier.palemirror.frontier.v3.api.SubjectId id, long predecessor,
+            io.farfrontier.palemirror.frontier.v3.api.SubjectId actor, io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor observed) implements Route {
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.routeArrived(id, predecessor, actor, observed); }
+    }
+    record RouteMode(io.farfrontier.palemirror.frontier.v3.api.SubjectId id, long predecessor, GuardRoutePatrol.Mode mode) implements Route {
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.routeMode(id, predecessor, mode); }
+    }
+    record RouteEnded(io.farfrontier.palemirror.frontier.v3.api.SubjectId id, long predecessor,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> obstruction,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.RoutePatrolBlockReason> blocked) implements Route {
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.routeEnded(id, predecessor, obstruction, blocked); }
+    }
     record SuspendedStock(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, ResidentAuthorityChange.Acquire suspension) implements Stock {
         public SuspendedStock { Objects.requireNonNull(duty); Objects.requireNonNull(suspension); }
         public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.suspendStock(duty, suspension); }

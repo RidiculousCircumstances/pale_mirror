@@ -468,13 +468,23 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var order = appointment.retirement().filter(value -> value.phase() == GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE)
                 .flatMap(GuardRecruitmentState.Retirement::exit).map(GuardRecruitmentState.ServiceExit::order)
                 .orElseGet(() -> duty.phase() == GuardDuty.Phase.ON_DUTY ? duty.mission().map(ignored -> duty.missionOrder()).orElse(null) : duty.order());
+        var inspections = home.view().orElseThrow().state().routePatrols();
+        boolean grouped = inspections.controls(duty.execution()) && home.view().orElseThrow().state().security().response(duty.id()).isEmpty()
+                && appointment.retirement().isEmpty();
+        if (grouped) order = inspections.movement(duty).orElse(null);
         if (order == null || !body.owner().subject().equals(duty.execution().actorId())) return Optional.empty();
         var profile = authority.profile().orElseThrow();
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), profile, LocomotionMode.WALK).blocksPerTick()));
         var urgency = duty.mission().flatMap(io.farfrontier.palemirror.frontier.v3.model.security.GuardMission::response).isPresent()
                 ? ScheduledExecutionUrgency.COMBAT : ScheduledExecutionUrgency.ORDINARY;
+        var hint = List.<SurfaceAnchor>of();
+        if (grouped && inspections.patrol().filter(value -> value.mode() == GuardRoutePatrol.Mode.REJOINING).isEmpty()) {
+            var origin = inspections.selection().filter(value -> value.member(duty.execution())).map(value -> value.origins().get(duty.execution().actorId()))
+                    .orElseGet(() -> inspections.patrol().orElseThrow().bodies().get(duty.execution().actorId()));
+            hint = List.of(origin.supportingSurface(), order.legalStations().getFirst()).stream().distinct().toList();
+        }
         return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, urgency, geometry,
-                () -> KnownPedestrianRouteKnowledge.forPublicJourney(geometry, duty.home(), List.of()).forProfile(body.location().navigationProfile())));
+                () -> KnownPedestrianRouteKnowledge.forPublicJourney(geometry, duty.home(), List.of()).forProfile(body.location().navigationProfile()), hint));
     }
     private static boolean clear(FrontierV3SecurityOwners.Bindings addresses, GuardRecruitmentState.Appointment appointment) {
         if(appointment.stock().flatMap(GuardStockService::transfer).isPresent())return false;

@@ -58,10 +58,14 @@ public record RoutePatrol(SubjectId taskId, SubjectId settlementId, RouteUnitMan
     /** Only the producer's complete assembly selection crosses into admission. */
     public static RoutePatrol selected(FrontierWorldState state, StrategicTask task, Settlement settlement,
             PatrolAssemblyPreparation.Selection selected) {
+        return selected(task, settlement, selected, inspectionTopology(state, task, settlement));
+    }
+    /** The independent security owner supplies its explicit immutable route cause. */
+    public static RoutePatrol selected(StrategicTask task, Settlement settlement,
+            PatrolAssemblyPreparation.Selection selected, TraversalTopology declared) {
         selected.require(task, settlement);
         var inspection = selected.inspection(); var unit = selected.unit(); var assembly = selected.assembly();
-        if (!inspection.equals(inspectionTopology(state, task, settlement)))
-            throw new IllegalArgumentException("patrol selection has a stale declared inspection route");
+        if (!inspection.equals(declared)) throw new IllegalArgumentException("patrol selection has a stale declared inspection route");
         var taskId = task.id();
         TraversalTopology leaderRoute = inspection.linearSegment(new TraversalTopologyId("topology:patrol-travel:" + taskId.value() + ":leader"),
                 1, inspection.linearCorridorSurfaces().size() - 1);

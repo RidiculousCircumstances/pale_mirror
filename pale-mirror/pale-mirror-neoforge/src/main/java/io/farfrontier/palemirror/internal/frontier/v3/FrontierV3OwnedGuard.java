@@ -98,6 +98,8 @@ final class FrontierV3OwnedGuard {
         var retirement = appointment.retirement().orElse(null);
         if (retirement != null && retirement.phase() == GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE)
             return retirement.exit().map(GuardRecruitmentState.ServiceExit::order).orElse(null);
+        if (duty.phase() == GuardDuty.Phase.ON_DUTY && home().security().response(duty.id()).isEmpty() && home().routePatrols().controls(duty.execution()))
+            return home().routePatrols().movement(duty).orElse(null);
         return duty.phase() == GuardDuty.Phase.ON_DUTY ? duty.mission().map(ignored -> duty.missionOrder()).orElse(null) : duty.order();
     }
     private Optional<CombatOrder> permission(ServerLevel level) {
@@ -200,6 +202,7 @@ final class FrontierV3OwnedGuard {
                 boolean arrived = physical.travel().isEmpty() && duty.mission()
                         .filter(ignored -> duty.missionOrder().arrivedAt(body.location().supportingSurface())).isPresent();
                 if (needsInvestigation(duty, combatState, level.getGameTime())) advanceInvestigation(environment, body, duty, arrived, level.getGameTime());
+                else if (peaceful(duty, combatState, level.getGameTime()) && home().routePatrols().controls(duty.execution())) gate = "GROUP_ROUTE_COLD";
                 else if (peaceful(duty, combatState, level.getGameTime())) advancePatrol(environment, body, duty, arrived, false, level.getGameTime());
                 else if (duty.phase() == GuardDuty.Phase.ON_DUTY && !combatState.busy()) {
                     patrol.clear();
@@ -281,6 +284,11 @@ final class FrontierV3OwnedGuard {
         if (perceive(level, fighter, actuation, duty)) {
             if (!combatState.busy()) follow(level, fighter, actuation);
             return;
+        }
+        if (peaceful(duty, combatState, level.getGameTime()) && home().routePatrols().controls(duty.execution())) {
+            patrol.clear(); investigation.clear();
+            if (goal() == null) FrontierV3GoalNavigation.stop(fighter, actuation); else follow(level, fighter, actuation);
+            gate = "GROUP_ROUTE:" + home().routePatrols().patrol().map(value -> value.mode().name()).orElse("PREPARING_ASSEMBLY"); return;
         }
         if (peaceful(duty, combatState, level.getGameTime())) {
             investigation.clear(); rangedPlanning.clear();
@@ -743,7 +751,26 @@ final class FrontierV3OwnedGuard {
         return true;
     }
     private boolean navigate(ServerLevel level, Mob fighter, FrontierV3ActorActuation actuation, MovementOrder order) {
-        var result = FrontierV3GoalNavigation.pursue(level, fighter, FrontierV3GoalNavigation.Goal.routed(order, List.of(), bootstrap.bounds()), actuation);
+        var goal = FrontierV3GoalNavigation.Goal.routed(order, List.of(), bootstrap.bounds());
+        var appointment = appointment();
+        if (appointment != null && home().routePatrols().controls(appointment.duty().execution())
+                && home().routePatrols().movement(appointment.duty()).filter(order::equals).isPresent()) {
+            var inspection = home().routePatrols(); var actor = appointment.duty().execution().actorId();
+            var start = inspection.selection().filter(value -> value.member(appointment.duty().execution())).map(value -> value.origins().get(actor))
+                    .orElseGet(() -> inspection.patrol().orElseThrow().bodies().get(actor));
+            boolean rejoining = inspection.patrol().filter(value -> value.mode() == GuardRoutePatrol.Mode.REJOINING).isPresent();
+            if (!rejoining && FrontierV3LoadedWorld.ready(level, new net.minecraft.core.BlockPos(order.legalStations().getFirst().x(),
+                    order.legalStations().getFirst().y(), order.legalStations().getFirst().z()))
+                    && FrontierV3OwnedRoutePatrol.obstruction(level, order.legalStations().getFirst())) {
+                FrontierV3GoalNavigation.stop(fighter, actuation); navigationOrder = order;
+                navigationStatus = FrontierV3GoalNavigation.Status.BLOCKED; navigationBlockReason = Optional.of(FrontierV3GoalNavigation.BlockReason.KNOWN_NO_PATH);
+                navigationGate = "RETAINED_ROUTE_CELL_OBSTRUCTED"; return false;
+            }
+            if (!rejoining) goal = new FrontierV3GoalNavigation.Goal(order.legalStations(), order.capability(),
+                    new FrontierV3NavigationScope.Restricted(LocalNavigationEnvelope.around(start, order.legalStations().getFirst().standingBody())),
+                    Optional.of(order), List.of(start.supportingSurface(), order.legalStations().getFirst()).stream().distinct().toList());
+        }
+        var result = FrontierV3GoalNavigation.pursue(level, fighter, goal, actuation);
         navigationOrder = order; navigationBlockReason = result.blockReason(); navigationStatus = result.status(); navigationGate = result.status() + ":" + result.reason();
         if (result.status() == FrontierV3GoalNavigation.Status.BLOCKED) {
             gate = "ROUTE_BLOCKED:" + result.reason();

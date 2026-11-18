@@ -28,7 +28,10 @@ public final class PatrolAssemblyPreparation {
     public record Outcome(Optional<Selection> selected) {
         public Outcome { Objects.requireNonNull(selected); }
     }
-    private final FrontierWorldState state;
+    public record Person(ResidentProfile profile, ActorLocation location) {
+        public Person { Objects.requireNonNull(profile); Objects.requireNonNull(location); }
+    }
+    private final Map<SubjectId, Person> people;
     private final SubjectId owner;
     private final Settlement home;
     private final TraversalTopology inspection;
@@ -42,13 +45,38 @@ public final class PatrolAssemblyPreparation {
     private final Map<SurfaceAnchor, List<List<SurfaceAnchor>>> paths = new HashMap<>();
 
     public PatrolAssemblyPreparation(FrontierWorldState state, SubjectId owner, Settlement home, TraversalTopology inspection) {
-        this.state = Objects.requireNonNull(state); this.owner = Objects.requireNonNull(owner);
+        this(state.bootstrap(), owner, home, inspection, state.humanPopulation().residents().values().stream()
+                .filter(value -> value.settlementId().equals(home.id())).collect(java.util.stream.Collectors.toMap(ResidentProfile::id,
+                    value -> new Person(value, state.actorLocations().get(value.id())))));
+    }
+    /** Independent owners supply current profile/body publications explicitly. */
+    public PatrolAssemblyPreparation(FrontierBootstrap bootstrap, SubjectId owner, Settlement home, TraversalTopology inspection,
+            Map<SubjectId, Person> people) {
+        this(bootstrap, owner, home, inspection, people, Map.of());
+    }
+    /** Reuse the formation search over complete caller-prepared public approaches.
+     * These paths are declared inputs, never permission to discover another task. */
+    public PatrolAssemblyPreparation(FrontierBootstrap bootstrap, SubjectId owner, Settlement home, TraversalTopology inspection,
+            Map<SubjectId, Person> people, Map<SubjectId, List<SurfaceAnchor>> approaches) {
+        this.owner = Objects.requireNonNull(owner); this.people = Map.copyOf(people);
         this.home = Objects.requireNonNull(home); this.inspection = Objects.requireNonNull(inspection);
-        if (!home.equals(FrontierWorldStateSupport.settlement(state.bootstrap(), home.id())))
+        if (!home.equals(FrontierWorldStateSupport.settlement(bootstrap, home.id()))
+                || people.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().profile().id())
+                    || !entry.getValue().profile().settlementId().equals(home.id())))
             throw new IllegalArgumentException("patrol preparation has a foreign home declaration");
         route = inspection.linearCorridorSurfaces();
         if (route.size() < 3) throw new IllegalArgumentException("patrol assembly requires a surveyed first route edge");
-        var ingress = SettlementResidentIngressPlan.compile(state.bootstrap().bounds(), state.bootstrap().terrain(), home,
+        if (!approaches.isEmpty()) {
+            if (!approaches.keySet().equals(people.keySet())) throw new IllegalArgumentException("incomplete prepared patrol approaches");
+            for (var entry : approaches.entrySet()) {
+                var path = List.copyOf(entry.getValue()); var origin = people.get(entry.getKey()).location().supportingSurface();
+                if (path.isEmpty() || path.size() > TraversalTopology.MAX_NODES || !path.getFirst().equals(origin) || !path.getLast().equals(route.getFirst()))
+                    throw new IllegalArgumentException("patrol approach changed its exact origin or entry");
+                paths.put(origin, List.of(path));
+            }
+            graphInputs = List.of(); graphKey = inspection.id(); graphBuilder = null; return;
+        }
+        var ingress = SettlementResidentIngressPlan.compile(bootstrap.bounds(), bootstrap.terrain(), home,
                 SettlementBeds.declaredCapacity(home));
         graphInputs = List.of(ingress.topology().nodes(), ingress.topology().edges()); graphKey = ingress.topology().id();
         graph = GRAPHS.find(graphInputs, graphKey).orElse(null);
@@ -72,13 +100,13 @@ public final class PatrolAssemblyPreparation {
                     || !unit.id().equals(RouteUnitManifest.idFor(RouteUnitKind.PATROL, owner)))
                 throw new IllegalArgumentException("patrol assembly requires its exact two-member unit");
             for (var actor : unit.memberIds()) {
-                var resident = state.humanPopulation().resident(actor); var body = state.actorLocations().get(actor);
+                var person = people.get(actor); var resident = person == null ? null : person.profile(); var body = person == null ? null : person.location();
                 if (resident == null || !resident.settlementId().equals(home.id()) || body == null || body.condition().status() != ActorLifeStatus.ALIVE)
                     throw new IllegalArgumentException("patrol assembly actor is missing, dead or foreign");
             }
             scout = unit.memberIds().stream().filter(actor -> !actor.equals(unit.leaderId())).findFirst().orElseThrow();
-            leaderOrigin = state.actorLocations().get(unit.leaderId()).supportingSurface();
-            scoutOrigin = state.actorLocations().get(scout).supportingSurface();
+            leaderOrigin = people.get(unit.leaderId()).location().supportingSurface();
+            scoutOrigin = people.get(scout).location().supportingSurface();
             if (leaderOrigin.equals(scoutOrigin)) completed = new Outcome(Optional.empty());
         }
         /** Graph exploration and simulation consume this many work units.
@@ -87,8 +115,8 @@ public final class PatrolAssemblyPreparation {
         public Optional<Outcome> advance(int allowance) {
             if (allowance < 1) throw new IllegalArgumentException("positive patrol preparation allowance required");
             if (completed != null) return Optional.of(completed);
-            if (graph == null) {
-                graphBuilder.advance(allowance).ifPresent(value -> graph = GRAPHS.get(graphInputs, graphKey, () -> value));
+            if (graph == null && (!paths.containsKey(leaderOrigin) || !paths.containsKey(scoutOrigin))) {
+                Objects.requireNonNull(graphBuilder).advance(allowance).ifPresent(value -> graph = GRAPHS.get(graphInputs, graphKey, () -> value));
                 return Optional.empty();
             }
             if (leaderPaths == null || scoutPaths == null) {

@@ -31,6 +31,7 @@ final class FrontierV3ResidentSecurity {
     private final ActorSystem<?> system;
     private final Map<SubjectId, FrontierV3OwnedGuard> guards = new LinkedHashMap<>();
     private int guardCursor;
+    private final FrontierV3OwnedRoutePatrol routePatrols;
     private final FrontierV3OwnedGuardEmployment employment;
     private final FrontierV3OwnedSecurityDispatch dispatch;
     FrontierV3ResidentSecurity(FrontierBootstrap bootstrap, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents,
@@ -40,6 +41,7 @@ final class FrontierV3ResidentSecurity {
         homes.forEach((id, home) -> receipts.put(id, new FrontierV3OwnedSecurityConfirmation(home, system, tick, ready))); confirmations = Map.copyOf(receipts);
         employment = new FrontierV3OwnedGuardEmployment(bootstrap, residents, bindings, system, ready);
         dispatch = new FrontierV3OwnedSecurityDispatch(bootstrap, residents, bindings, system, ready);
+        routePatrols = new FrontierV3OwnedRoutePatrol(bootstrap, bindings, residents, system, ready);
     }
     FrontierV3SecurityOwners.Bindings bindings() { return bindings; }
     /** Recorder-only projection of already published owners; never wakes or reconciles them. */
@@ -107,9 +109,10 @@ final class FrontierV3ResidentSecurity {
             var home = homes.values().stream().filter(candidate -> candidate.view().map(value -> value.state().appointments().containsKey(entry.getKey())).orElse(false)).findFirst().orElse(null);
             if (home != null) guards.put(entry.getKey(), new FrontierV3OwnedGuard(bootstrap, home, entry.getValue(), bindings, residents, system, ready));
         }
+        var budget = new FrontierV3PhysicalTransitionBudget(1_000_000L, System::nanoTime);
+        routePatrols.advance(level, environment, budget);
         if (guards.isEmpty()) return;
         var ordered = List.copyOf(guards.values()); int count = Math.min(8, ordered.size());
-        var budget = new FrontierV3PhysicalTransitionBudget(1_000_000L, System::nanoTime);
         for (int index = 0; index < count && budget.tryStart(); index++) {
             guardCursor = Math.floorMod(guardCursor, ordered.size()); ordered.get(guardCursor).advance(level, environment); guardCursor++;
         }
@@ -293,6 +296,10 @@ final class FrontierV3ResidentSecurity {
         }
         var economy = FrontierV3PersistentHosts.economy(level);
         if (economy != null) input += economy.diagnostic(actor);
+        if (resident != null) {
+            var group = routePatrols.diagnostic(resident.declaration().settlementId());
+            if (!group.isEmpty()) input += "," + group.toString().substring(1, group.toString().length() - 1);
+        }
         if (appointment == null) return input + ",\"guardPhase\":null";
         var duty = appointment.duty(); var guard = guards.get(duty.id()); var fight = bindings.combat().get(duty.id());
         var investigation = homes.get(duty.home()).view().flatMap(value -> value.state().security().response(duty.id())).flatMap(SecurityState.Response::investigation);
