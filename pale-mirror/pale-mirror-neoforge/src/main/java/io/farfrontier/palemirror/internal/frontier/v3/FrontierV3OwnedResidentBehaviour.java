@@ -146,7 +146,12 @@ final class FrontierV3OwnedResidentBehaviour {
                     && state.jobs().values().stream().filter(value -> value.purpose() == Purpose.LEISURE).count() < rules.activeLimit()) {
                 long ordinal = state.cooldowns().getOrDefault(actor, new Cooldown(0, 0)).completedSequence() + 1;
                 var kind = ResidentRoutines.selectKind(actor, ordinal, rules.seatedRest());
-                if (kind == ResidentRoutine.Kind.SIT && (hot.isEmpty() || ResidentRoutines.authoredSeats(bootstrap, owner.owner.subject()).isEmpty())) kind = ResidentRoutine.Kind.LOOK_AROUND;
+                // Choosing a seat needs a real body, not a pre-existing activity grant.
+                // A vacant resident acquires LEISURE before movement or ENTER is permitted.
+                boolean nativeSeatCandidate = facts.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING)
+                        .filter(value -> FrontierV3ActorActuation.currentBody(facts, new ActorBodyId(actor, value.authorityEpoch()), nativeBody)).isPresent();
+                if (kind == ResidentRoutine.Kind.SIT && (!nativeSeatCandidate || ResidentRoutines.authoredSeats(bootstrap, owner.owner.subject()).isEmpty()))
+                    kind = ResidentRoutine.Kind.LOOK_AROUND;
                 var selected = plan(environment, state, authority, facts, Purpose.LEISURE, kind, threat, tick);
                 if (selected.isPresent()) {
                     var value = selected.orElseThrow();

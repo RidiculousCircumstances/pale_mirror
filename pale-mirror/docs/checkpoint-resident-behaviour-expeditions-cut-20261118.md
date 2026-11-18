@@ -581,3 +581,36 @@ between handoff/retirement, with snapshots between owner transitions. These are
 component proofs; no new native group delivery, HOT food purchase or MAIN claim.
 Next: one fresh native economic group journey on the corrected Drools boundary,
 then outstanding SIT, relevant release gates and fresh MAIN adoption.
+
+
+R101 native economic journey completed11:11UTC at source f8fa8dbfe:
+ordinary economics selected buyer-owned collection of174wheat in3parcels.
+Actual HOT provisions TAKE, a completed meal and resumed GROUP grant preceded
+assembly/native walking, positive saved departure and COLD travel. Native stop
+and same-artifact recovery occurred during the source leg. After COLD source
+pickup/export, the returned epoch2 body performed three actual HOT PLACE effects
+of64+64+46 at container:1-depot. Return/release preceded ordinary finance settlement:
+tick24013 active=false, paidRaw174000000, moneyHeld=false. The original observer
+stopped before the known COLD arrival deadline; the continuation corrected that
+observation boundary without altering the journey. Both exits saved all dimensions
+and matched all8 frozen compiled roots. Evidence: build/group-road-r101-20261118/evidence.json.
+This is a one-human group; multi-member cohesion is component evidence, pack
+birth/unload/death is separately native R98. Paid road purchase and shared pack
+food refill were not triggered in R101; their connected tests retain narrower scope.
+
+SIT source correction after R102: destination selection accidentally required an
+already-admitted execution, although a vacant actual native body is a valid
+candidate. PRESENCE is requested by passage courtesy, making ordinary seat choice
+depend on a different activity. Selection now checks exact running native body
+identity alone. LEISURE acquisition and current-grant checks before motion/ENTER
+remain unchanged. The checked-in live-owned-seated-rest scenario observes normal
+native selection, actual SEATED/PAUSING, a client frame and subsequent release.
+Native confirmation of this correction remains pending.
+
+Integration gate status: packaged JAR, Java style and architecture contract PASS
+at f8fa8dbfe (build/behaviour-expeditions-packaged-20261118.log). Full guardrails/check
+is RED: architecture-debt tooling still requires deleted SceneExecutor; six Java
+files already exceeded1000lines before this cut (SecurityOwners grew1163→1265);
+numerous aggregate tests still use removed executors. Further repetitive old-suite
+execution was interrupted, not reported as passing. No old tests/ceilings changed.
+Ordinary MAIN remains the previous trade build pending this cut's adoption.
