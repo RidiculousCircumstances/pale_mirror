@@ -167,3 +167,23 @@ the authoritative actor and exact body/navigation remain the state owners.
 Focused existing responsive queue boundary checks, linked compile/pilot, style
 and JAR packaging PASS12s(build/behaviour-safety-ready-20261118.log). Physical
 latency correction remains unproved until the next unchanged scenario.
+
+R94 (0ca8301bc) confirms the latency correction in the same ordinary native
+scenario: 80 motion samples, real14.1754block displacement over80ticks, then
+SAFETY→PAUSING→RELEASING→NONE after player departure. Do not claim whole scenario
+PASS: its survival observer fell into the empty overworld during departure and
+stalled at DeathScreen before final assertion. The checked scenario now uses
+the existing explicit nativeInput spectator prerequisite only after the
+unchanged damage/motion assertions, before leaving the dimension. Schema
+validation PASS; no timeout/minimum-motion relaxation. Private controller's
+exit-condition corrected to inspect signalCode as well as exitCode.
+
+R94 clean all-dimension stop, all8roots unchanged, HOTSTOPPED0tickets0bodies,
+client/display gone. Contrary to the earlier unexamined pending-count assumption,
+its one retained native-observation-v1 journal row is fully applied AND owner
+closed; checkpoint-stop.json exists. Existing joint capture+restore
+stop-1794977245-5c52b43f BOTH PASS. Pending-row count alone is not an unfinished
+operation criterion. R92/R93 final rows remain unexamined; their old captures
+are not silently promoted. Keep R94 as the exact verified recovery basis.
+Passive R94 trace contains real LOOK_AROUND/GREET/STRETCH and a complete
+STROLL pause/release; no native SIT has yet been observed.

@@ -134,6 +134,11 @@
       "id": "resident:1-6"
     },
     {
+      "type": "command",
+      "command": "/gamemode spectator",
+      "nativeInput": true
+    },
+    {
       "type": "visit",
       "dimension": "minecraft:overworld",
       "position": {
@@ -162,7 +167,7 @@
   ],
   "assertions": [
     {
-      "after": 8,
+      "after": 9,
       "view": "actor",
       "id": "resident:1-6",
       "expect": {
