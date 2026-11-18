@@ -27,9 +27,15 @@ public final class ResidentBehaviourReview {
         public Sight { Objects.requireNonNull(observer); Objects.requireNonNull(threat); Objects.requireNonNull(target); if (atTick < 0) throw new IllegalArgumentException("negative safety sight time"); }
     }
     public record Input(Person person, Optional<Job> offer, Optional<SurfaceAnchor> saferTarget, boolean ordinaryNeed,
-            Optional<ResidentSeatProgress> settledSeat, Optional<Sight> sight, Set<ResidentAuthorityChange> rejected, long tick) {
+            Optional<ResidentSeatProgress> settledSeat, Optional<Sight> sight, Set<ResidentAuthorityChange> rejected, long tick,
+            Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof> saferRouteHint) {
+        public Input(Person person, Optional<Job> offer, Optional<SurfaceAnchor> saferTarget, boolean ordinaryNeed,
+                Optional<ResidentSeatProgress> settledSeat, Optional<Sight> sight, Set<ResidentAuthorityChange> rejected, long tick) {
+            this(person, offer, saferTarget, ordinaryNeed, settledSeat, sight, rejected, tick, Optional.empty());
+        }
         public Input { Objects.requireNonNull(person); Objects.requireNonNull(offer); Objects.requireNonNull(saferTarget); Objects.requireNonNull(settledSeat); Objects.requireNonNull(sight);
-            rejected = Set.copyOf(rejected); if (tick < 0) throw new IllegalArgumentException("negative personal clock"); }
+            rejected = Set.copyOf(rejected); Objects.requireNonNull(saferRouteHint);
+            if (tick < 0 || saferRouteHint.filter(path -> !saferTarget.equals(Optional.of(path.destination()))).isPresent()) throw new IllegalArgumentException("invalid personal clock or target/path correlation"); }
     }
     public static Optional<Changed> threat(ResidentBehaviourState state, Threat threat) {
         var actor = threat.victim().actorId(); var old = state.threats().get(actor);
@@ -70,6 +76,7 @@ public final class ResidentBehaviourReview {
                     && offered.admission().expectedGeneration() == authority.generation() && authority.pending().isEmpty()
                     && offered.admission().predecessor().equals(authority.current().map(ResidentAuthorityState.Grant::execution))
                     && admissible(offered, authority) && offered.origin().equals(person.body().body().location().supportingSurface())
+                    && offered.routeHint().filter(path -> !path.origin().equals(offered.origin())).isEmpty()
                     && offered.seat().filter(value -> jobs.values().stream().flatMap(other -> other.seat().stream()).anyMatch(other -> other.place().id().equals(value.place().id()))).isEmpty()) {
                 sequence++; jobs.put(actor, offered);
             }
@@ -109,9 +116,10 @@ public final class ResidentBehaviourReview {
                     jobs.put(actor, currentJob.releasing(release, tick));
                 } else if (!finish && authority.pending().isEmpty() && currentJob.purpose() == Purpose.SAFETY && (currentJob.phase() == Phase.SELECTING || currentJob.phase() == Phase.PAUSING) &&
                     input.saferTarget().isPresent() && !input.saferTarget().orElseThrow().equals(currentJob.target())
+                        && input.saferRouteHint().filter(path -> !path.origin().equals(person.body().body().location().supportingSurface())).isEmpty()
                         && !EvasionDestinations.rank(person.body().body().location().supportingSurface(), Optional.ofNullable(threats.get(actor)).flatMap(Threat::visibleTarget),
                             List.of(input.saferTarget().orElseThrow()), List.of(), safety).isEmpty())
-                    jobs.put(actor, currentJob.target(input.saferTarget().orElseThrow(), tick));
+                    jobs.put(actor, currentJob.target(input.saferTarget().orElseThrow(), input.saferRouteHint(), tick));
                 else if (!finish && currentJob.phase() == Phase.WALKING && person.arrived(currentJob))
                     jobs.put(actor, currentJob.phase(currentJob.seat().isPresent() ? Phase.SEATING : Phase.PAUSING, tick));
             }

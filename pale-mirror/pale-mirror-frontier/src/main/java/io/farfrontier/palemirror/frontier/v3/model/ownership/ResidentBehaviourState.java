@@ -5,6 +5,8 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.combat.CombatTarget;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.routine.ResidentRoutine;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute;
 import io.farfrontier.palemirror.frontier.v3.model.seating.*;
 import java.util.*;
 
@@ -38,10 +40,18 @@ public record ResidentBehaviourState(CanonicalOwnerId owner, long revision, Set<
     }
     public record Job(Purpose purpose, Optional<ResidentRoutine.Kind> routine, ResidentAuthorityChange.Acquire admission,
             SurfaceAnchor target, SurfaceAnchor origin, Phase phase, long startedAt, long phaseAt, long goalRevision,
-            Optional<SeatUse> seat, Optional<ResidentAuthorityChange.Release> release) {
+            Optional<SeatUse> seat, Optional<ResidentAuthorityChange.Release> release, Optional<PedestrianPathProof> routeHint) {
+        public Job(Purpose purpose, Optional<ResidentRoutine.Kind> routine, ResidentAuthorityChange.Acquire admission,
+                SurfaceAnchor target, SurfaceAnchor origin, Phase phase, long startedAt, long phaseAt, long goalRevision,
+                Optional<SeatUse> seat, Optional<ResidentAuthorityChange.Release> release) {
+            this(purpose, routine, admission, target, origin, phase, startedAt, phaseAt, goalRevision, seat, release, Optional.empty());
+        }
         public Job {
             Objects.requireNonNull(purpose); Objects.requireNonNull(routine); Objects.requireNonNull(admission); Objects.requireNonNull(target);
             Objects.requireNonNull(origin); Objects.requireNonNull(phase); Objects.requireNonNull(seat); Objects.requireNonNull(release);
+            Objects.requireNonNull(routeHint);
+            if (routeHint.filter(path -> !path.destination().equals(target) || path.edges() >= TimedKnownRoute.MAX_SURFACES).isPresent())
+                throw new IllegalArgumentException("personal route hint exceeds its bounded target");
             if (startedAt < 0 || phaseAt < startedAt || goalRevision < 1
                     || admission.operation().producer().kind() != CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR
                     || admission.activity().kind() != purpose.activity() || (purpose == Purpose.LEISURE) != routine.isPresent()
@@ -52,10 +62,11 @@ public record ResidentBehaviourState(CanonicalOwnerId owner, long revision, Set<
         }
         public SubjectId actor() { return admission.target().subject(); }
         public ResidentAuthorityState.Grant grant() { return new ResidentAuthorityState.Grant(admission, admission.successor()); }
-        public Job phase(Phase next, long tick) { return new Job(purpose, routine, admission, target, origin, next, startedAt, tick, goalRevision, seat, Optional.empty()); }
-        public Job target(SurfaceAnchor next, long tick) { return new Job(purpose, routine, admission, next, origin, Phase.WALKING, startedAt, tick, goalRevision + 1, seat, Optional.empty()); }
-        public Job seat(SeatUse next, Phase nextPhase, long tick) { return new Job(purpose, routine, admission, target, origin, nextPhase, startedAt, tick, goalRevision, Optional.of(next), Optional.empty()); }
-        public Job releasing(ResidentAuthorityChange.Release request, long tick) { return new Job(purpose, routine, admission, target, origin, Phase.RELEASING, startedAt, tick, goalRevision, seat, Optional.of(request)); }
+        public Job phase(Phase next, long tick) { return new Job(purpose, routine, admission, target, origin, next, startedAt, tick, goalRevision, seat, Optional.empty(), routeHint); }
+        public Job target(SurfaceAnchor next, long tick) { return target(next, Optional.empty(), tick); }
+        public Job target(SurfaceAnchor next, Optional<PedestrianPathProof> path, long tick) { return new Job(purpose, routine, admission, next, origin, Phase.WALKING, startedAt, tick, goalRevision + 1, seat, Optional.empty(), path); }
+        public Job seat(SeatUse next, Phase nextPhase, long tick) { return new Job(purpose, routine, admission, target, origin, nextPhase, startedAt, tick, goalRevision, Optional.of(next), Optional.empty(), routeHint); }
+        public Job releasing(ResidentAuthorityChange.Release request, long tick) { return new Job(purpose, routine, admission, target, origin, Phase.RELEASING, startedAt, tick, goalRevision, seat, Optional.of(request), routeHint); }
     }
     public ResidentBehaviourState {
         Objects.requireNonNull(owner); residents = Set.copyOf(residents); jobs = Map.copyOf(jobs); threats = Map.copyOf(threats); cooldowns = Map.copyOf(cooldowns);

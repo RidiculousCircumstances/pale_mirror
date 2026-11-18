@@ -120,6 +120,7 @@ final class FrontierV3OwnedResidentBehaviour {
             boolean work = economy.permissions().priorities().values().stream().anyMatch(people -> people.containsKey(actor));
             boolean ordinaryNeed = food || work || householdPerson.meal().isPresent() || householdPerson.production().isPresent();
             var offer = Optional.<Job>empty(); var target = Optional.<SurfaceAnchor>empty(); var settledSeat = Optional.<ResidentSeatProgress>empty();
+            var saferRoute = Optional.<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof>empty();
             var threat = Optional.ofNullable(state.threats().get(actor));
             var sight = threat.flatMap(value -> hot.flatMap(observation -> {
                 var attacker = level.getEntity(value.target().entity());
@@ -137,7 +138,7 @@ final class FrontierV3OwnedResidentBehaviour {
                     || value.request().activity().interruption() == ActorActivityCapability.Interruption.TERMINAL_ONLY).isEmpty()) {
                 // Admit safety before discovery: the former owner checkpoints motion once;
                 // route preparation cannot endlessly chase a still-moving work origin.
-                offer = Optional.of(offer(state, authority, facts.location().supportingSurface(), Purpose.SAFETY, Optional.empty(), Optional.empty(), tick));
+                offer = Optional.of(offer(state, authority, facts.location().supportingSurface(), Purpose.SAFETY, Optional.empty(), Optional.empty(), Optional.empty(), tick));
             } else if (job == null && free && !ordinaryNeed && !danger && tick >= state.cooldowns().getOrDefault(actor,
                     new Cooldown(0, rules.admissionInterval() * (1 + Math.floorMod(actor.hashCode(), 40)))).eligibleAt()
                     && state.jobs().values().stream().filter(value -> value.purpose() == Purpose.LEISURE).count() < rules.activeLimit()) {
@@ -153,12 +154,13 @@ final class FrontierV3OwnedResidentBehaviour {
                 if (selected.isPresent()) {
                     var value = selected.orElseThrow();
                     if (value.seat().filter(place -> FrontierV3SeatProvider.find(place.kind()).flatMap(provider -> provider.available(level, place, nativeBody)).filter(Boolean::booleanValue).isEmpty()).isEmpty())
-                        offer = Optional.of(offer(state, authority, value.target(), Purpose.LEISURE, value.routine(), value.seat(), tick));
+                        offer = Optional.of(offer(state, authority, value.target(), Purpose.LEISURE, value.routine(), value.seat(), Optional.of(value.routeHint()), tick));
                 }
             } else if (job != null && job.purpose() == Purpose.SAFETY && danger && authority.permitsActuation(job.admission().successor())
                     && (job.phase() == Phase.SELECTING || job.phase() == Phase.PAUSING && threat.flatMap(Threat::visibleTarget)
                         .filter(point -> EvasionDestinations.distance(facts.location().supportingSurface(), point) < bootstrap.ruleset().evasion().safeRadius()).isPresent())) {
-                target = plan(environment, state, authority, facts, Purpose.SAFETY, null, threat, nativeBody, tick).map(FrontierV3OwnedBehaviourPlanning.Selection::target);
+                var selected = plan(environment, state, authority, facts, Purpose.SAFETY, null, threat, nativeBody, tick);
+                target = selected.map(FrontierV3OwnedBehaviourPlanning.Selection::target); saferRoute = selected.map(FrontierV3OwnedBehaviourPlanning.Selection::routeHint);
             }
             if (job != null && job.seat().isPresent()) settledSeat = seat(level, environment.geometry(), nativeBody, facts, person, job, seatAttempts);
             else seatAttempts.remove(actor);
@@ -166,8 +168,9 @@ final class FrontierV3OwnedResidentBehaviour {
             var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (scope != null && job != null) ActivityTrace.record(scope, job.admission().successor(), "personal-behaviour", ActivityTrace.Kind.STATE,
                     job.phase().name(), job.purpose().name(), job.admission().activity().owner().value(), tick, state.revision(), hot.isPresent() ? "HOT" : "COLD",
-                    Map.of("routine", job.routine().map(Enum::name).orElse(""), "target", job.target().toString(), "danger", danger, "ordinaryNeed", ordinaryNeed));
-            var input = new ResidentBehaviourReview.Input(person, offer, target, ordinaryNeed, settledSeat, sight, Set.of(), tick);
+                    Map.of("routine", job.routine().map(Enum::name).orElse(""), "target", job.target().toString(), "danger", danger, "ordinaryNeed", ordinaryNeed,
+                            "routeHintSurfaces", job.routeHint().map(path -> path.edges() + 1).orElse(0L)));
+            var input = new ResidentBehaviourReview.Input(person, offer, target, ordinaryNeed, settledSeat, sight, Set.of(), tick, saferRoute);
             delivering = actor; deliveringRevision = state.revision();
             delivery = AskPattern.<PersistentResidentBehaviour.Command, PersistentResidentBehaviour.Receipt>ask(owner.actor,
                     reply -> new PersistentResidentBehaviour.Review(state.revision(), input, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
@@ -197,7 +200,8 @@ final class FrontierV3OwnedResidentBehaviour {
             }
             return selected;
         }
-        Job offer(ResidentBehaviourState state, ResidentAuthorityState authority, SurfaceAnchor target, Purpose purpose, Optional<ResidentRoutine.Kind> kind, Optional<SeatPlace> seat, long tick) {
+        Job offer(ResidentBehaviourState state, ResidentAuthorityState authority, SurfaceAnchor target, Purpose purpose, Optional<ResidentRoutine.Kind> kind, Optional<SeatPlace> seat,
+                Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof> routeHint, long tick) {
             var actor = authority.owner().subject(); long sequence = state.sequence() + 1;
             var id = new SubjectId("personal:" + actor.value().replace(':', '-') + "-" + sequence);
             var admission = authority.current().isEmpty() ? ResidentAuthorityChange.Admission.VACANT
@@ -207,7 +211,7 @@ final class FrontierV3OwnedResidentBehaviour {
                     authority.current().map(ResidentAuthorityState.Grant::execution), new ResidentAuthorityChange.Activity(purpose.activity(), id,
                             ActorExecutionComposition.CAPABILITIES.require(purpose.activity()).interruption()), admission, Optional.empty());
             return new Job(purpose, kind, request, target, residents.get(actor).bodyView().orElseThrow().state().body().location().supportingSurface(), Phase.ADMITTING,
-                    tick, tick, 1, seat.map(place -> SeatUse.reserve(request.successor(), place, tick)), Optional.empty());
+                    tick, tick, 1, seat.map(place -> SeatUse.reserve(request.successor(), place, tick)), Optional.empty(), routeHint);
         }
     }
     private static Optional<ActorActuationId> hot(ActorActuationFacts facts, Mob actor) {

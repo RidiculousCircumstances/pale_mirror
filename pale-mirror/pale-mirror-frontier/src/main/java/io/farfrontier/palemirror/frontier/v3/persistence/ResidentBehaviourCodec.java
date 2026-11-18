@@ -13,7 +13,7 @@ import static io.farfrontier.palemirror.frontier.v3.model.ownership.ResidentBeha
 
 /** Bounded current personal-purpose checkpoint. No aggregate world or legacy routine reducer. */
 public final class ResidentBehaviourCodec {
-    private static final int FORMAT = 2, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 3, MAX_BYTES = 4 * 1024 * 1024;
     private ResidentBehaviourCodec() { }
     public static byte[] snapshot(ResidentBehaviourState state) { return write(out -> state(out, state)); }
     public static ResidentBehaviourState snapshot(byte[] bytes) { return read(bytes, ResidentBehaviourCodec::state); }
@@ -51,6 +51,7 @@ public final class ResidentBehaviourCodec {
         out.writeLong(job.startedAt()); out.writeLong(job.phaseAt()); out.writeLong(job.goalRevision());
         out.writeBoolean(job.seat().isPresent()); if (job.seat().isPresent()) SeatStateCodec.use(out, job.seat().orElseThrow());
         out.writeBoolean(job.release().isPresent()); if (job.release().isPresent()) ResidentAuthorityCodec.change(out, job.release().orElseThrow());
+        out.writeBoolean(job.routeHint().isPresent()); if (job.routeHint().isPresent()) PedestrianPathProofCodec.write(out, job.routeHint().orElseThrow());
     }
     private static Job job(DataInputStream in) throws IOException {
         var purpose = Purpose.require(in.readUnsignedByte()); var routine = in.readBoolean() ? Optional.of(ResidentRoutine.Kind.fromWireTag(in.readUnsignedByte())) : Optional.<ResidentRoutine.Kind>empty();
@@ -60,7 +61,8 @@ public final class ResidentBehaviourCodec {
         var release = Optional.<ResidentAuthorityChange.Release>empty(); if (in.readBoolean()) {
             if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release value)) throw new IOException("personal release has wrong kind"); release = Optional.of(value);
         }
-        return new Job(purpose, routine, admission, target, origin, phase, started, at, goal, seat, release);
+        var route = in.readBoolean() ? Optional.of(PedestrianPathProofCodec.read(in)) : Optional.<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof>empty();
+        return new Job(purpose, routine, admission, target, origin, phase, started, at, goal, seat, release, route);
     }
     private static void surface(DataOutputStream out, SurfaceAnchor point) throws IOException { FrontierWorldStateCodec.writePosition(out, point.support()); }
     private static SurfaceAnchor surface(DataInputStream in) throws IOException { return new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); }

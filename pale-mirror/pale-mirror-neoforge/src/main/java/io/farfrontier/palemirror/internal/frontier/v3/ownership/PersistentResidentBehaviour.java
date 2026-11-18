@@ -59,7 +59,8 @@ public final class PersistentResidentBehaviour extends EventSourcedBehavior<Pers
                 })
                 .onCommand(Review.class, (state, command) -> {
                     if (command.revision() != state.revision()) return Effect().reply(command.reply(), new Receipt(false, state));
-                    var source = command.input(); var input = new ResidentBehaviourReview.Input(source.person(), source.offer(), source.saferTarget(), source.ordinaryNeed(), source.settledSeat(), source.sight(), rejected, source.tick());
+                    var source = command.input(); var input = new ResidentBehaviourReview.Input(source.person(), source.offer(), source.saferTarget(), source.ordinaryNeed(),
+                            source.settledSeat(), source.sight(), rejected, source.tick(), source.saferRouteHint());
                     var event = ResidentBehaviourReview.review(state, routines, safety, input);
                     if (event.isEmpty()) { resume(state); return Effect().reply(command.reply(), new Receipt(false, state)); }
                     event.orElseThrow().apply(state); dirty.add(input.person().authority().owner().subject());

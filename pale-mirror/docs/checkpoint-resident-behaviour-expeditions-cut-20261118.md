@@ -732,3 +732,29 @@ then retains the same camera/frame and release assertions. This separates the
 ordinary optional-admission cadence from active execution without raising game
 limits or calling mere SEATING successful. Observer reuses scenarioDeadlineMs
 instead of independently truncating the runner's declared finite windows.
+
+R109 selectedSIT~3604/WALKING3725, but request3958/4090/4220/4358 repeatedly
+registeredPLANNING_QUEUED under changing geometry and no delivered read remained
+after new acquisition. No movement, walkingphaseexpired; early observer stop was
+a product-failure discriminator, not pilot success. Native exited13:14:45.049UTC,
+all8rootsmatch, HOT/trace/client/displaystopped.
+
+Prepared route handoff: destination worker already proves a complete bounded
+path, but Selection/Job dropped it and personal Goal forced another independent
+MOVEMENT_SEGMENT search. Now Selection retains existing PedestrianPathProof,
+Job/FORMAT3codec retain it, and personal Goal uses the same routeHint mechanism
+as transport. SAFETY target and path travel together through Review and update
+atomically; start matches current body, last point matches target, max4096surfaces.
+Initial offer checks route origin; phase/seat/release preserve it; retarget replaces
+or clears it. Hint is advisory: native body/permission/collision and actual arrival
+remain required; COLD KnownRouteJoining validates current tail and replans on loss.
+No old-save compatibility, extra planner/cache or claim that general geometry
+invalidation is solved. Existing source constructors without a hint remain valid
+for route-free admissions/stationary purposes and unchanged component fixtures.
+
+Main/pilot compilation/style + deadline1/lifecycle3/KnownRouteJoining2 PASS36s,
+personal-prepared-route-handoff-final-20261118.log. Initial style check rejected
+one262column forwarding line before tests; fixed, not a product failure. New
+deadline regression now verifies nonempty route survives codec/recovery, phase
+changes and release. Existing route joining checks include changed-tail geometry
+and off-route joining. Native path-handoff/SIT/frame/release still pending.
