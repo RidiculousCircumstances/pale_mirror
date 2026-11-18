@@ -3,7 +3,6 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
-import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import java.util.*;
@@ -26,7 +25,7 @@ final class FrontierV3ResidentOwners {
     private record OwnerStopped(CanonicalOwnerId owner) implements Command { }
 
     static final class ResidentHandle {
-        private final Resident declaration;
+        private final OwnedActorDeclaration declaration;
         private final CanonicalOwnerId authorityId, bodyId;
         private final ActorRef<PersistentResidentAuthority.Command> authority;
         private final ActorRef<PersistentBodyOwner.Command> body;
@@ -36,12 +35,12 @@ final class FrontierV3ResidentOwners {
         private volatile boolean failed;
         private final Map<CanonicalOwnerId, Runnable> bodyListeners = new java.util.concurrent.ConcurrentHashMap<>();
         private final java.util.concurrent.CompletableFuture<Void> recovered = new java.util.concurrent.CompletableFuture<>();
-        private ResidentHandle(Resident declaration, CanonicalOwnerId authorityId, CanonicalOwnerId bodyId,
+        private ResidentHandle(OwnedActorDeclaration declaration, CanonicalOwnerId authorityId, CanonicalOwnerId bodyId,
                 ActorRef<PersistentResidentAuthority.Command> authority, ActorRef<PersistentBodyOwner.Command> body) {
             this.declaration = declaration;
             this.authorityId = authorityId; this.bodyId = bodyId; this.authority = authority; this.body = body;
         }
-        Resident declaration() { return declaration; }
+        OwnedActorDeclaration declaration() { return declaration; }
         CanonicalOwnerId authorityId() { return authorityId; }
         CanonicalOwnerId bodyId() { return bodyId; }
         ActorRef<PersistentResidentAuthority.Command> authority() { return authority; }
@@ -95,7 +94,7 @@ final class FrontierV3ResidentOwners {
         private final FrontierBootstrap bootstrap;
         private final ResidentAuthorityRules rules;
         private final Runnable ready;
-        private final List<Resident> residents;
+        private final List<OwnedActorDeclaration> residents;
         private final Map<SubjectId, ResidentHandle> handles = new LinkedHashMap<>();
         private final ActorRef<PersistentResidentAuthority.Projection> authorities;
         private final ActorRef<PersistentBodyOwner.Projection> bodies;
@@ -104,8 +103,7 @@ final class FrontierV3ResidentOwners {
         private int next;
         private Directory(ActorContext<Command> context, UUID incarnation, FrontierBootstrap bootstrap, ResidentAuthorityRules rules, Runnable ready) {
             super(context); this.incarnation = incarnation; this.bootstrap = bootstrap; this.rules = rules; this.ready = ready;
-            residents = bootstrap.settlements().stream().flatMap(home -> home.residents().stream())
-                    .filter(person -> bootstrap.independentlyOwnedResidents().contains(person.id())).sorted(Comparator.comparing(Resident::id)).toList();
+            residents = OwnedActorDeclaration.of(bootstrap).values().stream().sorted(Comparator.comparing(OwnedActorDeclaration::id)).toList();
             // One adapter per message class: each publication carries its own exact owner.
             // Registering a closure for every person would replace Pekko's previous adapter.
             authorities = context.messageAdapter(PersistentResidentAuthority.Projection.class, AuthorityPublished::new);
@@ -132,7 +130,7 @@ final class FrontierV3ResidentOwners {
                         && message.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY
                         && message.controller().kind() != CanonicalOwnerId.Kind.CULTIVATION && message.controller().kind() != CanonicalOwnerId.Kind.FORESTRY && message.controller().kind() != CanonicalOwnerId.Kind.EXTRACTION
                                 && message.controller().kind() != CanonicalOwnerId.Kind.CLINICAL && message.controller().kind() != CanonicalOwnerId.Kind.LOGISTICS && message.controller().kind() != CanonicalOwnerId.Kind.TRADE
-                                    && message.controller().kind() != CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR)
+                                    && message.controller().kind() != CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR && message.controller().kind() != CanonicalOwnerId.Kind.TRANSPORT)
                     throw new IllegalArgumentException("resident controller subscription has a foreign owner");
                 var home = bootstrap.settlements().stream().filter(value -> value.id().equals(message.controller().subject())).findFirst().orElseThrow();
                 var old = listeners.putIfAbsent(message.controller(), message.notifications());
@@ -175,7 +173,7 @@ final class FrontierV3ResidentOwners {
                 throw new IllegalArgumentException("unbound resident owner publication");
             return handle;
         }
-        private void spawn(Resident resident) {
+        private void spawn(OwnedActorDeclaration resident) {
             var authorityId = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, resident.id());
             var bodyId = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, resident.id());
             var behaviourOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR, resident.settlementId());
@@ -187,16 +185,19 @@ final class FrontierV3ResidentOwners {
             var logisticsOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.LOGISTICS, resident.settlementId());
             var clinicalOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.CLINICAL, resident.settlementId());
             var forestryOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.FORESTRY, resident.settlementId());
-            var initialAuthority = ResidentAuthorityState.vacant(authorityId, Map.of(activityOwner, Set.of(ActorActivityKind.PRESENCE, ActorActivityKind.MEAL, ActorActivityKind.PRODUCTION),
+            var transportOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.TRANSPORT, resident.settlementId());
+            var permissions = resident.profile().isEmpty()
+                    ? Map.of(transportOwner, Set.of(ActorActivityKind.GROUP_MEMBER))
+                    : Map.of(activityOwner, Set.of(ActorActivityKind.PRESENCE, ActorActivityKind.MEAL, ActorActivityKind.PRODUCTION),
                     securityOwner, Set.of(ActorActivityKind.GUARD), cultivationOwner, Set.of(ActorActivityKind.FIELD_HARVEST), forestryOwner, Set.of(ActorActivityKind.FORESTRY), extractionOwner,
                             Set.of(ActorActivityKind.EXTRACTION), clinicalOwner, Set.of(ActorActivityKind.CLINICAL_CARE), logisticsOwner, Set.of(ActorActivityKind.COURIER), tradeOwner,
-                                Set.of(ActorActivityKind.TRADE_TRANSPORT), behaviourOwner, Set.of(ActorActivityKind.LEISURE, ActorActivityKind.SAFETY)))
-                    .withInitialProfile(HumanPopulation.initialProfile(bootstrap, resident, bootstrap.settlements().stream()
-                        .filter(home -> home.id().equals(resident.settlementId())).findFirst().orElseThrow().residents().indexOf(resident)));
+                                Set.of(ActorActivityKind.TRADE_TRANSPORT), behaviourOwner, Set.of(ActorActivityKind.LEISURE, ActorActivityKind.SAFETY), transportOwner, Set.of(ActorActivityKind.GROUP_MEMBER));
+            var initialAuthority = ResidentAuthorityState.vacant(authorityId, permissions);
+            if (resident.profile().isPresent()) initialAuthority = initialAuthority.withInitialProfile(resident.profile().orElseThrow());
             var name = ActorBodyId.entityId(bootstrap.worldId(), resident.id()).toString();
             var authority = getContext().spawn(PersistentResidentAuthority.create(incarnation, initialAuthority, rules, authorities), "authority-" + name);
             var initialBody = new ActorBodyOwnerState(new ActorBodyState(bodyId,
-                    ActorLocation.standingOn(new SurfaceAnchor(resident.home()), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER),
+                    resident.initialLocation(),
                     FencedRecoveryState.empty()), Optional.empty());
             var body = getContext().spawn(PersistentBodyOwner.create(incarnation, initialBody, bootstrap.bounds(), authority, bodies), "body-" + name);
             handles.put(resident.id(), new ResidentHandle(resident, authorityId, bodyId, authority, body));

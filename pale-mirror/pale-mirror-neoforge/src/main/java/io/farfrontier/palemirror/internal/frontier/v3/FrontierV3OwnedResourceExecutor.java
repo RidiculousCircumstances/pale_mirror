@@ -12,6 +12,7 @@ import java.util.concurrent.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import org.apache.pekko.actor.typed.*;
 import org.apache.pekko.actor.typed.javadsl.AskPattern;
@@ -21,7 +22,7 @@ import org.apache.pekko.pattern.Patterns;
  * Futures wake this continuation; none is joined before completion. */
 final class FrontierV3OwnedResourceExecutor {
     record NativeAccess(ActorActuationFacts actor, ResourceStockGenesis.Source source, boolean serviceAdmitted) {
-        boolean permitted(ResourceStockChange.Transfer request, Villager resident) {
+        boolean permitted(ResourceStockChange.Transfer request, Mob resident) {
             if (!(request.order() instanceof ActorContainerItemOrder order)) return false;
             var container = source.container(); var surface = source.surface(); var custody = source.custody();
             long epoch = order.direction() == ActorContainerItemOrder.Direction.TAKE ? request.step().sourceEpoch() : request.step().destinationEpoch();
@@ -32,7 +33,7 @@ final class FrontierV3OwnedResourceExecutor {
                     && custody.status() == PhysicalCustodyLeaseStatus.ACQUIRED && custody.authorityEpoch() == epoch;
         }
 
-        boolean ready(ResourceStockChange.Transfer request, Villager resident) {
+        boolean ready(ResourceStockChange.Transfer request, Mob resident) {
             var station = request.order().station();
             return actor.location().supportingSurface().equals(station)
                     && BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN.contains(station, source.surface().position())
@@ -116,7 +117,7 @@ final class FrontierV3OwnedResourceExecutor {
         var storage = FrontierV3FixedContainerProviders.inspect(level, new BlockPos(position.x(), position.y(), position.z()), physical.source().container())
                 .filter(FrontierV3PhysicalContainer::declared).orElse(null);
         var entity = level.getEntity(ActorBodyId.entityId(owner.world(), request.actuation().body().actorId()));
-        if (storage == null || !(entity instanceof Villager resident)) return Step.WAITING_FACTS;
+        if (storage == null || !(entity instanceof Mob resident)) return Step.WAITING_FACTS;
         var body = FrontierV3ActorCarrierComposition.declaredBy(resident).orElse(null);
         if (body == null || body.epoch() != request.actuation().body().physicalEpoch()) return Step.WAITING_FACTS;
         var storageWrites=FrontierV3PersistentHosts.exactMenuMove(level);

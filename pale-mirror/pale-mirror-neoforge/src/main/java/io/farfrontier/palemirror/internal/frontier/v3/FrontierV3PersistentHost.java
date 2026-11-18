@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.OwnedActorDeclaration;
+
 import com.typesafe.config.ConfigFactory;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
@@ -44,6 +46,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private final CompletableFuture<ResidentAuthorityRules> residentRules;
     private CompletableFuture<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> residentBindings;
     private Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents = Map.of();
+    private Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors = Map.of();
     private FrontierV3ResidentBodies bodies;
     private FrontierV3OwnedResourceObservation stockObservation;
     private FrontierV3OwnedStockNative stockNative;
@@ -206,7 +209,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     CompletableFuture<Void> recoveredBodies(Set<SubjectId> actors, FrontierV3AmbientCarrierLedger nativeHistory) {
         return recoveredBodies(actors).thenRun(() -> {
             for (var actor : actors) {
-                var handle = residents.get(actor); if (handle == null) continue;
+                var handle = this.actors.get(actor); if (handle == null) continue;
                 var body = handle.bodyView().orElseThrow().state().body();
                 if (body.recovery().current().isEmpty() && body.recovery().tombstones().isEmpty()
                         && nativeHistory.firstAdmission(actor).filter(permission -> permission.attemptGeneration() > 0).isPresent())
@@ -311,15 +314,17 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 }
                 case RESIDENT_OWNERS -> {
                     if (!residentBindings.isDone()) return false;
-                    residents = residentBindings.join();
-                    if (!residents.keySet().equals(genesis.bootstrap().independentlyOwnedResidents()))
-                        throw new IllegalStateException("resident owner addresses differ from sealed genesis assignment");
+                    actors = residentBindings.join();
+                    if (!actors.keySet().equals(OwnedActorDeclaration.of(genesis.bootstrap()).keySet()))
+                        throw new IllegalStateException("actor owner addresses differ from sealed producer declarations");
+                    residents = actors.entrySet().stream().filter(entry -> entry.getValue().declaration().profile().isPresent())
+                            .collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
                     bodyActivities = new FrontierV3ResidentBodyActivities(() -> securityBindings != null && securityBindings.isDone() ? securityBindings.join() : null);
-                    bodies = new FrontierV3ResidentBodies(genesis.bootstrap(), residents, system, () -> ready.run(),
-                            new FrontierV3ResidentDeathResources(residents, () -> securityBindings != null && securityBindings.isDone()
+                    bodies = new FrontierV3ResidentBodies(genesis.bootstrap(), actors, system, () -> ready.run(),
+                            new FrontierV3ResidentDeathResources(actors, () -> securityBindings != null && securityBindings.isDone()
                                 ? securityBindings.join() : null, ()->stockNative,system),
                             bodyActivities);
-                    ownerAddresses.complete(residents);
+                    ownerAddresses.complete(actors);
                     phase = Phase.SECURITY_OWNERS;
                 }
                 case SECURITY_OWNERS -> {
@@ -332,7 +337,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     if (!securityBindings.isDone()) return false;
                     var sources = new FrontierV3OwnedStockSources(securityBindings.join(), initialContent, system, () -> ready.run());
                     initialContent.bind(sources); stockSourceAddress.complete(sources);
-                    stockObservation = new FrontierV3OwnedResourceObservation(securityBindings.join(),residents,system,() -> ready.run(), id -> initialContent.ready(level, id));
+                    stockObservation = new FrontierV3OwnedResourceObservation(securityBindings.join(),actors,system,() -> ready.run(), id -> initialContent.ready(level, id));
                     stockNative=new FrontierV3OwnedStockNative(securityBindings.join(),system,()->ready.run());
                     exactPickup=new FrontierV3OwnedExactPickup(securityBindings.join(),system,()->ready.run());
                     exactToss=new FrontierV3OwnedExactToss(securityBindings.join(),system,()->ready.run());
@@ -374,10 +379,9 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         var bootstrap = genesis.bootstrap();
         if (bootstrap.independentlyOwnedResidents().isEmpty()) return;
         var ledger = FrontierV3AmbientCarrierLedger.get(level, bootstrap.worldId());
-        var permissions = bootstrap.independentlyOwnedResidents().stream().sorted().map(person ->
-                FrontierV3ActorFirstAdmission.neverCreated(new FrontierV3ActorFirstAdmission.Identity(person,
-                        io.farfrontier.palemirror.frontier.v3.model.ActorKind.RESIDENT,
-                        io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(bootstrap.worldId(), person)))).toList();
+        var permissions = OwnedActorDeclaration.of(bootstrap).values().stream().sorted(Comparator.comparing(OwnedActorDeclaration::id)).map(actor ->
+                FrontierV3ActorFirstAdmission.neverCreated(new FrontierV3ActorFirstAdmission.Identity(actor.id(), actor.initialLocation().kind(),
+                        io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(bootstrap.worldId(), actor.id())))).toList();
         if (stamp.registered()) {
             for (var permission : permissions) {
                 var retained = ledger.firstAdmission(permission.identity().actorId()).orElseThrow(

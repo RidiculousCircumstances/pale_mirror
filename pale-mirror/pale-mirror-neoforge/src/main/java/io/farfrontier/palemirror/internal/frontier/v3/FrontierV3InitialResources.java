@@ -37,7 +37,9 @@ record FrontierV3InitialResources(List<ExactEquipmentGenesis> equipment, List<Re
                 accounts.put(account.id(), account);
                 account.lotQuantities().keySet().forEach(id -> lots.put(id, original.lots().get(id)));
             }
-            stock.add(new ResourceStockGenesis(home.id(), new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), local));
+            var mobile = OwnedActorDeclaration.of(bootstrap).values().stream().flatMap(actor -> actor.attachedStorage().stream())
+                    .collect(java.util.stream.Collectors.toUnmodifiableMap(io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset::actorId, java.util.function.Function.identity()));
+            stock.add(new ResourceStockGenesis(home.id(), new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), local, mobile));
         }
         return new FrontierV3InitialResources(equipment, stock);
     }

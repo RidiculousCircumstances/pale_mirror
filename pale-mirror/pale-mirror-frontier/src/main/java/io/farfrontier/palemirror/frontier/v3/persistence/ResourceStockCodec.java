@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=16,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=17,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
     public static byte[] event(ResourceStockChange event) { return write(out->{out.writeByte(FORMAT);change(out,event);}); }
     public static ResourceStockChange event(byte[] bytes) { return read(bytes,in->{format(in);return change(in,0);}); }
@@ -105,6 +105,11 @@ public final class ResourceStockCodec {
                 out.writeByte(2);ResidentAuthorityCodec.owner(out,container.stock());FungibleResourceStateCodec.writeResourceCustody(out,container.custody());
                 PhysicalReplicaCustodyPayloadCodecs.writeLease(out,container.authority());
             }
+            case ResourceStockLayout.Attached attached -> {
+                out.writeByte(3); CombatWire.body(out, attached.carrier().body());
+                var proof = ActorBodyOwnerCodec.snapshot(attached.carrier().authority()); out.writeInt(proof.length); out.write(proof);
+                FungibleResourceStateCodec.writeResourceCustody(out, attached.custody()); out.writeByte(attached.slots());
+            }
         }
         PhysicalObservationStackCodec.writeStacks(out,layout.observed());
     }
@@ -121,6 +126,13 @@ public final class ResourceStockCodec {
                 if(!(custody instanceof ResourceCustody.Container container))throw new IOException("resource layout lost its declared container custody");
                 yield new ResourceStockLayout.Container(owner,container,PhysicalReplicaCustodyPayloadCodecs.readLease(in));
             }
+            case 3 -> {
+                var body = CombatWire.body(in); int length = in.readInt();
+                if (length < 1 || length > MAX_BYTES || length > in.available()) throw new IOException("attached body proof bound");
+                var authority = ActorBodyOwnerCodec.snapshot(in.readNBytes(length)); var custody = FungibleResourceStateCodec.readResourceCustody(in);
+                if (!(custody instanceof ResourceCustody.Container container)) throw new IOException("attached layout lost container custody");
+                yield new ResourceStockLayout.Attached(new ResourceStockLayout.Actor(body, authority), container, in.readUnsignedByte());
+            }
             default -> throw new IOException("unknown resource layout source");
         };
         return new ResourceStockLayout(expected,before,source,PhysicalObservationStackCodec.readStacks(in));
@@ -130,6 +142,8 @@ public final class ResourceStockCodec {
     public static byte[] snapshot(ResourceStockState state) {
         return write(out->{
             out.writeByte(FORMAT);ResidentAuthorityCodec.owner(out,state.owner());out.writeLong(state.revision());FungibleResourceStateCodec.write(out,state.resources());ResourceStockSourceCodec.sources(out,state.sources());
+            TransportFleetStateCodec.write(out, new io.farfrontier.palemirror.frontier.v3.model.expedition.TransportFleet(state.mobile().values().stream()
+                    .collect(java.util.stream.Collectors.toUnmodifiableMap(io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset::actorId, java.util.function.Function.identity()))));
             out.writeByte(state.controllers().size());
             for(var controller:state.controllers().keySet().stream().sorted(OWNERS).toList()) {
                 ResidentAuthorityCodec.owner(out,controller);var uses=state.controllers().get(controller);out.writeByte(uses.size());
@@ -168,6 +182,8 @@ public final class ResourceStockCodec {
     public static ResourceStockState snapshot(byte[] bytes) {
         return read(bytes,in->{
             format(in);var owner=ResidentAuthorityCodec.owner(in);long revision=in.readLong();var resources=FungibleResourceStateCodec.read(in);var sources=ResourceStockSourceCodec.sources(in);
+            var mobile = TransportFleetStateCodec.read(in).assets().values().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                    io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset::containerId, java.util.function.Function.identity()));
             var controllers=new LinkedHashMap<CanonicalOwnerId,Set<ActorActivityKind>>();
             int controllerCount=in.readUnsignedByte();if(controllerCount<1 || controllerCount>8)throw new IOException("resource controller bound");
             for(int i=0;i<controllerCount;i++) {
@@ -230,7 +246,8 @@ public final class ResourceStockCodec {
                 if(!(ResourceStockNativeCodec.change(in,0) instanceof ResourceStockNativeChange.Terminal value))throw new IOException("native resource closed reply lost its outcome");
                 unique(nativeClosed,value.request().operation().sequence(),value);
             }
-            return new ResourceStockState(owner,revision,resources,sources,controllers,access,accessSequences,sequences,pending,closed,unattempted,cold,stationUses,new ResourceStockNativeState(admitted,nativePending,nativeClosed),extractions,cargo);
+            return new ResourceStockState(owner,revision,resources,sources,controllers,access,accessSequences,sequences,pending,closed,unattempted,cold,stationUses,
+                    new ResourceStockNativeState(admitted,nativePending,nativeClosed),extractions,cargo,mobile);
         });
     }
     private static int count(DataInputStream in,int maximum)throws IOException {return UnitGroupStateCodec.count(in,maximum);}

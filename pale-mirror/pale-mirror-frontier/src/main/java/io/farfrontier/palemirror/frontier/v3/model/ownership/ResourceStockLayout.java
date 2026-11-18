@@ -8,7 +8,7 @@ import java.util.*;
 /** A positively observed current source, not permission to create or repair physical stock. */
 public record ResourceStockLayout(CustodyAccount expected,List<PhysicalStackBinding> bindingsBefore,
         Source source,List<FungiblePhysicalObservation.Stack> observed) {
-    public sealed interface Source permits Actor,Container {
+    public sealed interface Source permits Actor,Container,Attached {
         WorldId world();ResourceCustody custody();long epoch();
     }
     public record Actor(ActorBodyId body,ActorBodyOwnerState authority) implements Source {
@@ -32,6 +32,17 @@ public record ResourceStockLayout(CustodyAccount expected,List<PhysicalStackBind
         @Override public WorldId world(){return stock.world();}
         @Override public long epoch(){return authority.authorityEpoch();}
     }
+    /** A mobile compartment follows its exact live body, not a fixed-building lease. */
+    public record Attached(Actor carrier, ResourceCustody.Container custody, int slots) implements Source {
+        public Attached {
+            Objects.requireNonNull(carrier); Objects.requireNonNull(custody);
+            if (carrier.authority().body().location().kind() != ActorKind.PACK_ANIMAL
+                    || !custody.section().equals(ContainerSectionId.STOCK) || slots < 1 || slots > 15)
+                throw new IllegalArgumentException("attached stock requires its explicit pack body and finite compartment");
+        }
+        @Override public WorldId world() { return carrier.world(); }
+        @Override public long epoch() { return carrier.epoch(); }
+    }
     public ResourceStockLayout {
         Objects.requireNonNull(expected);Objects.requireNonNull(source);
         bindingsBefore=List.copyOf(bindingsBefore);observed=List.copyOf(observed);
@@ -52,6 +63,9 @@ public record ResourceStockLayout(CustodyAccount expected,List<PhysicalStackBind
                         default -> throw new IllegalArgumentException("personal layout uses a foreign physical address");
                     }))throw new IllegalArgumentException("personal layout changed its actor, native body or declared slot");
         }
+        if (source instanceof Attached attached && observed.stream().anyMatch(stack -> !(stack.address() instanceof PhysicalStackAddress.ContainerSlot slot)
+                || !slot.slot().containerId().equals(attached.custody().containerId()) || slot.slot().slot() < 0 || slot.slot().slot() >= attached.slots()))
+            throw new IllegalArgumentException("attached layout names another container or cargo slot");
     }
     public List<PhysicalStackBinding> bindings(FungibleResourceLedger ledger){return FungiblePhysicalObservation.bind(ledger,expected.id(),source.epoch(),observed);}
     public boolean current(FungibleResourceLedger ledger) {
@@ -61,7 +75,7 @@ public record ResourceStockLayout(CustodyAccount expected,List<PhysicalStackBind
         if(!current(ledger))throw new IllegalArgumentException("observed layout has a stale canonical account or physical preimage");
         var replacements=bindings(ledger);
         if(!bindingsBefore.isEmpty() && bindingsBefore.getFirst().authorityEpoch()!=source.epoch()) {
-            if(!(source instanceof Actor) || bindingsBefore.getFirst().authorityEpoch()>=source.epoch())
+            if(!(source instanceof Actor || source instanceof Attached) || bindingsBefore.getFirst().authorityEpoch()>=source.epoch())
                 throw new IllegalArgumentException("resource layout cannot replace foreign/stale source custody");
             // The same body owner has durably retired the older incarnation and
             // admitted this one. Releasing its old bindings does not spend stock.

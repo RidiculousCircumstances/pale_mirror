@@ -13,7 +13,15 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
         Map<CanonicalOwnerId,ResourceStockChange.Borrow> access,Map<CanonicalOwnerId,Long> accessSequences,
         Map<Requester,Long> operationSequences,Map<CanonicalOwnerId,Pending> pending,
         Map<CanonicalOwnerId,ResourceStockChange.Closed> closed,Map<CanonicalOwnerId,ResourceStockChange.Unattempted> unattempted,
-        Map<CanonicalOwnerId,ResourceStockColdChange> cold, Map<CanonicalOwnerId,StationStockCold> stationUses, ResourceStockNativeState nativeEffects, Map<CanonicalOwnerId, ResourceExtractionAccrued> extractions, ResourceCargoState cargo) {
+        Map<CanonicalOwnerId,ResourceStockColdChange> cold, Map<CanonicalOwnerId,StationStockCold> stationUses, ResourceStockNativeState nativeEffects, Map<CanonicalOwnerId, ResourceExtractionAccrued> extractions, ResourceCargoState cargo,
+        Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset> mobile) {
+    public ResourceStockState(CanonicalOwnerId owner, long revision, FungibleResourceLedger resources, ResourceStockSources sources,
+            Map<CanonicalOwnerId,Set<ActorActivityKind>> controllers, Map<CanonicalOwnerId,ResourceStockChange.Borrow> access, Map<CanonicalOwnerId,Long> accessSequences,
+            Map<Requester,Long> operationSequences, Map<CanonicalOwnerId,Pending> pending, Map<CanonicalOwnerId,ResourceStockChange.Closed> closed,
+            Map<CanonicalOwnerId,ResourceStockChange.Unattempted> unattempted, Map<CanonicalOwnerId,ResourceStockColdChange> cold,
+            Map<CanonicalOwnerId,StationStockCold> stationUses, ResourceStockNativeState nativeEffects, Map<CanonicalOwnerId,ResourceExtractionAccrued> extractions, ResourceCargoState cargo) {
+        this(owner, revision, resources, sources, controllers, access, accessSequences, operationSequences, pending, closed, unattempted, cold, stationUses, nativeEffects, extractions, cargo, Map.of());
+    }
     public record Requester(CanonicalOwnerId client,OwnerOperationId.Kind kind) {
         public Requester {
             Objects.requireNonNull(client);Objects.requireNonNull(kind);
@@ -35,6 +43,11 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
         }
     }
     public ResourceStockState {
+        mobile = Map.copyOf(mobile);
+        if (mobile.size() > SimulationCapacity.MAX_SETTLEMENTS || mobile.entrySet().stream()
+                .anyMatch(entry -> !entry.getKey().equals(entry.getValue().containerId()) || entry.getValue().missionId().isPresent()))
+            throw new IllegalArgumentException("stock mobile presentation declarations are invalid");
+        var mobileDeclarations = mobile;
         Objects.requireNonNull(cargo);
         extractions = Map.copyOf(extractions);
         if (extractions.size() > SimulationCapacity.MAX_RESIDENTS) throw new IllegalArgumentException("extraction receipt bound");
@@ -43,7 +56,8 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
             throw new IllegalArgumentException("extraction adoption lost its bounded client/owner sequence");
         Objects.requireNonNull(owner);Objects.requireNonNull(resources);Objects.requireNonNull(nativeEffects);Objects.requireNonNull(sources);
         if (sources.containers().values().stream().anyMatch(source -> !source.owner().equals(owner))
-                || resources.accounts().values().stream().anyMatch(account -> account.custody() instanceof ResourceCustody.Container container && !sources.containers().containsKey(container.containerId())))
+                || resources.accounts().values().stream().anyMatch(account -> account.custody() instanceof ResourceCustody.Container container
+                    && !sources.containers().containsKey(container.containerId()) && !mobileDeclarations.containsKey(container.containerId())))
             throw new IllegalArgumentException("stock account lacks its explicit local source presentation");
         controllers=controllers.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,entry->Set.copyOf(entry.getValue())));
         access=Map.copyOf(access);accessSequences=Map.copyOf(accessSequences);operationSequences=Map.copyOf(operationSequences);
@@ -58,7 +72,8 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                 || controller.getKey().kind()!=CanonicalOwnerId.Kind.SETTLEMENT_SECURITY && controller.getKey().kind()!=CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY && controller.getKey().kind()!=CanonicalOwnerId.Kind.CULTIVATION
                         && controller.getKey().kind()!=CanonicalOwnerId.Kind.FORESTRY
                         && controller.getKey().kind() != CanonicalOwnerId.Kind.EXTRACTION
-                        && controller.getKey().kind() != CanonicalOwnerId.Kind.CLINICAL && controller.getKey().kind() != CanonicalOwnerId.Kind.LOGISTICS)
+                        && controller.getKey().kind() != CanonicalOwnerId.Kind.CLINICAL && controller.getKey().kind() != CanonicalOwnerId.Kind.LOGISTICS
+                        && controller.getKey().kind() != CanonicalOwnerId.Kind.TRANSPORT)
             throw new IllegalArgumentException("resource access controller belongs to another economic scope");
         for (var binding : resources.bindings().values()) {
             var account = resources.accounts().get(binding.accountId());
@@ -97,7 +112,11 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
             throw new IllegalArgumentException("native resource closed reply has a foreign owner");
     }
     public static ResourceStockState fresh(CanonicalOwnerId owner,FungibleResourceLedger resources,Map<CanonicalOwnerId,Set<ActorActivityKind>> controllers,ResourceStockSources sources) {
-        return new ResourceStockState(owner,0,resources,sources,controllers,Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),ResourceStockNativeState.fresh(),Map.of(),ResourceCargoState.fresh());
+        return fresh(owner, resources, controllers, sources, Map.of());
+    }
+    public static ResourceStockState fresh(CanonicalOwnerId owner,FungibleResourceLedger resources,Map<CanonicalOwnerId,Set<ActorActivityKind>> controllers,ResourceStockSources sources,
+            Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset> mobile) {
+        return new ResourceStockState(owner,0,resources,sources,controllers,Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),ResourceStockNativeState.fresh(),Map.of(),ResourceCargoState.fresh(),mobile);
     }
     public boolean accepted(ResourceStockChange change) {
         if(!owner.equals(change.target()))return false;
@@ -130,7 +149,11 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
         var nextSequences=operationSequences;var nextPending=pending;var nextClosed=closed;var nextUnattempted=unattempted;var nextNative=nativeEffects;
         switch(change) {
             case ResourceStockChange.LayoutObserved value -> {
-                if(value.operation().sequence()!=revision+1 || !hotContainers(Set.of(value.layout().expected().id())) || !nativeEffects.available(Set.of(value.layout().expected().id()))
+                if (value.layout().source() instanceof ResourceStockLayout.Attached attached
+                        && Optional.ofNullable(mobile.get(attached.custody().containerId())).filter(asset -> asset.actorId().equals(attached.carrier().body().actorId())
+                            && asset.stackSlots() == attached.slots()).isEmpty()) throw new IllegalArgumentException("attached layout lacks its declared mobile producer");
+                if(value.operation().sequence()!=revision+1 || (!(value.layout().source() instanceof ResourceStockLayout.Attached)
+                        && !hotContainers(Set.of(value.layout().expected().id()))) || !nativeEffects.available(Set.of(value.layout().expected().id()))
                         || pending.values().stream().anyMatch(entry->entry.request().accounts().contains(value.layout().expected().id())))
                     throw new IllegalArgumentException("resource observation conflicts with an admitted native effect");
                 nextResources=value.layout().apply(resources);
@@ -223,7 +246,7 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
             }
         }
         return new ResourceStockState(owner,Math.incrementExact(revision),nextResources,nextSources,controllers,nextAccess,nextAccessSequences,nextSequences,nextPending,nextClosed,nextUnattempted,nextCold,nextStationUses,nextNative,
-                nextExtractions,nextCargo);
+                nextExtractions,nextCargo,mobile);
     }
     public long sequence(ResourceStockChange.Prepared request){return operationSequences.getOrDefault(Requester.of(request),0L);}
     public ResourceStockNativeChange.Prepared prepareNative(UUID intentId,ResourceStockNativeEffect effect,String fingerprint,long expectedAdmission) {
@@ -240,7 +263,20 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
     public boolean available(ResourceStockChange.Prepared request) {
         return (!(request instanceof ResourceStockChange.Transfer transfer) || !(transfer.order() instanceof ActorContainerItemOrder order)
                     || sources.hot(order.containerEndpoint().containerId()))
-                && hotContainers(request.accounts()) && nativeEffects.available(request.accounts()) && pending.values().stream().noneMatch(prior->overlaps(prior.request(),request));
+                && hotAccounts(request) && nativeEffects.available(request.accounts()) && pending.values().stream().noneMatch(prior->overlaps(prior.request(),request));
+    }
+    private boolean hotAccounts(ResourceStockChange.Prepared request) {
+        if (!(request instanceof ResourceStockChange.Transfer transfer) || !(transfer.order() instanceof ActorContainerItemOrder order)
+                || !(order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached)) return hotContainers(request.accounts());
+        // The station keeps its fixed lease. The other compartment is fenced
+        // by this order's exact live actor epoch, not by a fabricated building lease.
+        return request.accounts().stream().map(resources.accounts()::get).filter(Objects::nonNull).allMatch(account -> {
+            if (!account.custody().equals(new ResourceCustody.Container(attached.containerId()))) return hotContainers(Set.of(account.id()));
+            var asset = mobile.get(attached.containerId()); var bindings = resources.bindingsAtAccount(account.id());
+            return asset != null && asset.actorId().equals(transfer.actuation().body().actorId())
+                    && (account.lotQuantities().isEmpty() || !bindings.isEmpty())
+                    && bindings.stream().allMatch(binding -> binding.authorityEpoch() == transfer.actuation().body().physicalEpoch());
+        });
     }
     public boolean hotContainers(Set<SubjectId> accounts) {
         return accounts.stream().map(resources.accounts()::get).filter(Objects::nonNull)

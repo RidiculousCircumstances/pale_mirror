@@ -72,8 +72,10 @@ public sealed interface ResourceStockColdChange extends ResourceStockChange perm
                 if (!transfer.source().equals(sources.containers().get(transfer.source().container())))
                     throw new IllegalArgumentException("COLD source changed before the stock consequence");
                 var portion = (ActorContainerItemOrder.Portion.Fungible) transfer.order().portion();
-                var released = releaseActor(resources, transfer.order().direction() == ActorContainerItemOrder.Direction.TAKE
-                        ? portion.destinationAccountId() : portion.sourceAccountId(), transfer.actor());
+                var carried = transfer.order().direction() == ActorContainerItemOrder.Direction.TAKE ? portion.destinationAccountId() : portion.sourceAccountId();
+                var released = transfer.order().actorSlot() instanceof ActorItemSlot.AttachedStorage attached
+                        ? ActorCarriedResources.releaseSavedAttachedBindings(resources, carried, transfer.actor().state(), transfer.actor().vacancy(), attached.containerId())
+                        : releaseActor(resources, carried, transfer.actor());
                 var next = released.transferActorOrderCold(transfer.order()); transfer.capacity().ifPresent(value -> value.requireFits(next)); yield next;
             }
             case Consume consume -> {

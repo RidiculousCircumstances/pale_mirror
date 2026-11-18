@@ -491,6 +491,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 .anyMatch(grant -> !require(grant.execution().activityKind()).birth().test(addresses, grant))) return false;
         if (addresses == null || addresses.actorEquipment(actor).stream().anyMatch(item -> item.preparingCold() || item.failed()
                 || item.state().isEmpty() || item.state().orElseThrow().nativePending())) return false;
+        if (!FrontierV3OwnedAttachedStock.prepareBirth(level, addresses, authority, body)) return false;
         var carried=FrontierV3OwnedBodyStock.expected(addresses,actor);
         if(carried.isEmpty())return false;
         var expected=new LinkedHashMap<>(carried.orElseThrow());
@@ -523,8 +524,8 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
     }
     static boolean departureReady(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState authority, FrontierV3ActorBodyDeparture departure) {
         var actor = authority.owner().subject();
-        if (departure.attachedStorage().isPresent()) return false;
         if (addresses == null) return false;
+        if (!FrontierV3OwnedAttachedStock.departureReady(addresses, departure)) return false;
         // Suspended work retains its resource obligations while another activity
         // owns the body. Dispatch by those exact grants, never assignment discovery.
         if (java.util.stream.Stream.concat(authority.current().stream(), authority.continuations().stream())

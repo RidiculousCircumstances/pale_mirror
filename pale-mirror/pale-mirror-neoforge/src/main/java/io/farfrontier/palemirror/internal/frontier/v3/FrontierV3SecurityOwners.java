@@ -413,6 +413,10 @@ final class FrontierV3SecurityOwners {
     }
     /** One routing writer publishes immutable address maps; native consumers never create an actor. */
     static final class Bindings {
+        private volatile Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset> mobileActors = Map.of();
+        private volatile Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset> mobileContainers = Map.of();
+        Optional<io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset> attachedStorage(SubjectId actor) { return Optional.ofNullable(mobileActors.get(actor)); }
+        Optional<io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset> attachedContainer(SubjectId container) { return Optional.ofNullable(mobileContainers.get(container)); }
         private final io.farfrontier.palemirror.frontier.v3.api.WorldId world;
         private final java.util.function.Predicate<SubjectId> deadBody;
         Bindings(io.farfrontier.palemirror.frontier.v3.api.WorldId world){this(world,ignored->false);}
@@ -568,8 +572,11 @@ final class FrontierV3SecurityOwners {
             if(input==null)throw new IllegalArgumentException("body resource inputs were not declared");
             var known=new LinkedHashSet<ResourceHandle>();input.ifPresent(known::add);known.addAll(actorStocks(actor));return List.copyOf(known);
         }
-        private static Set<SubjectId> stockActors(PersistentResourceStock.Indexed view) {
-            var actors=new HashSet<>(view.actors().keySet());actors.addAll(view.busyActors());actors.addAll(view.state().cargo().carriers());return Set.copyOf(actors);
+        private Set<SubjectId> stockActors(PersistentResourceStock.Indexed view) {
+            var actors=new HashSet<>(view.actors().keySet());actors.addAll(view.busyActors());actors.addAll(view.state().cargo().carriers());
+            view.accounts().stream().map(CustodyAccount::custody).filter(ResourceCustody.Container.class::isInstance).map(ResourceCustody.Container.class::cast)
+                    .map(container -> mobileContainers.get(container.containerId())).filter(Objects::nonNull).forEach(asset -> actors.add(asset.actorId()));
+            return Set.copyOf(actors);
         }
         private void stockActors(ResourceHandle handle,Set<SubjectId> before,Set<SubjectId> after) {
             for(var actor:before)if(!after.contains(actor))actorStocks.computeIfPresent(actor,(ignored,current)-> {
@@ -885,8 +892,8 @@ final class FrontierV3SecurityOwners {
                 ready.run();advanceDiscovery();return this;
             }).onMessage(ResourcePublished.class,message->{
                 var publication=message.projection();var handle=resources.get(publication.state().owner().subject());
-                var before=handle.read().map(Bindings::stockActors).orElse(Set.of());
-                handle.published(publication);var after=Bindings.stockActors(handle.read().orElseThrow());bindings.stockActors(handle,before,after);
+                var before=handle.read().map(bindings::stockActors).orElse(Set.of());
+                handle.published(publication);var after=bindings.stockActors(handle.read().orElseThrow());bindings.stockActors(handle,before,after);
                 var affected=new HashSet<>(before);affected.addAll(after);wakeDeadBodies(affected);
                 if(!publication.read().nativeIntentions().isEmpty())bindings.nativeStockReady(handle.owner.subject());
                 var home=homes.get(publication.state().owner().subject());
@@ -989,14 +996,18 @@ final class FrontierV3SecurityOwners {
                     .collect(java.util.stream.Collectors.toUnmodifiableMap(peer -> trades.get(peer.settlementId()).owner, peer -> trades.get(peer.settlementId()).actor)))));
             bindings.stationsByHome = homeStations.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
                     entry -> entry.getValue().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList()));
-            bindings.residentHomes=residents.values().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(person->person.declaration().id(),person->person.declaration().settlementId()));
+            bindings.residentHomes=OwnedActorDeclaration.of(bootstrap).values().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(OwnedActorDeclaration::id,OwnedActorDeclaration::settlementId));
             bindings.extractions=Map.copyOf(extractions);bindings.forestries=Map.copyOf(forestries);bindings.equipment.putAll(items);
             bindings.equipmentStorages.putAll(declaredStorages);bindings.equipmentSources.putAll(declaredStorages);bindings.encounters=Map.copyOf(encounters);bindings.resources=Map.copyOf(resources);
             var byContainer=new HashMap<SubjectId,List<ResourceHandle>>();
             resources.values().forEach(value->value.sources.keySet().forEach(container->byContainer.computeIfAbsent(container,missing->new ArrayList<>()).add(value)));
             bindings.containerStocks=byContainer.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,entry->List.copyOf(entry.getValue())));
-            bindings.residentStockInputs=residents.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
-                    entry->Optional.ofNullable(resources.get(entry.getValue().declaration().settlementId()))));
+            bindings.residentStockInputs=OwnedActorDeclaration.of(bootstrap).values().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(OwnedActorDeclaration::id,
+                    declaration->Optional.ofNullable(resources.get(declaration.settlementId()))));
+            bindings.mobileActors = OwnedActorDeclaration.of(bootstrap).values().stream().flatMap(actor -> actor.attachedStorage().stream())
+                    .collect(java.util.stream.Collectors.toUnmodifiableMap(io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset::actorId, java.util.function.Function.identity()));
+            bindings.mobileContainers = bindings.mobileActors.values().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                    io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset::containerId, java.util.function.Function.identity()));
             opened=true;
             if (cultivations.values().stream().allMatch(value -> value.state().isPresent())) bindings.fieldsRecovered.complete(null);
             if (forestries.values().stream().allMatch(value -> value.state().isPresent())) bindings.forestsRecovered.complete(null);

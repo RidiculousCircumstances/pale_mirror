@@ -348,9 +348,9 @@ final class FrontierV3ResidentBodies {
     private Optional<FrontierV3ActorBodyDeparture> capture(ServerLevel level, ActorBodyState state, Mob nativeBody, boolean departing) {
         var handle = byActor.get(state.owner().subject()).resident;
         var execution = handle.authorityView().flatMap(value -> value.state().current()).map(value -> value.execution());
-        // Resident Villagers have no pack-animal attached container. Hand stacks
-        // are still captured by the common controller, never projected on return.
-        return FrontierV3ActorBodyController.capture(level, state, nativeBody, departing, execution, Optional.empty());
+        var attached = handle.declaration().attachedStorage().flatMap(asset -> FrontierV3StoredAttachedStorage.capture(asset, nativeBody));
+        if (handle.declaration().attachedStorage().isPresent() && attached.isEmpty()) return Optional.empty();
+        return FrontierV3ActorBodyController.capture(level, state, nativeBody, departing, execution, attached);
     }
     boolean leave(ServerLevel level, Entity entity) {
         var declaration = FrontierV3ActorCarrierComposition.declaredByUnloading(entity).orElse(null);

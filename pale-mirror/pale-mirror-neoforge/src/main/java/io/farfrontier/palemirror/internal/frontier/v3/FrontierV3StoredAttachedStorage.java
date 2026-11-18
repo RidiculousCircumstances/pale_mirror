@@ -23,6 +23,9 @@ record FrontierV3StoredAttachedStorage(SubjectId containerId, String provenance,
     static Optional<FrontierV3StoredAttachedStorage> capture(FrontierWorldState state, SubjectId actor, Mob body) {
         var asset = state.transportFleet().assets().get(actor);
         if (asset == null) return Optional.empty();
+        return capture(asset, body);
+    }
+    static Optional<FrontierV3StoredAttachedStorage> capture(io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset asset, Mob body) {
         if (!(body instanceof Donkey donkey) || !donkey.hasChest() || donkey.getInventory().getContainerSize() != asset.stackSlots() + 1)
             return Optional.empty();
         var metadata = donkey.getPersistentData();

@@ -206,3 +206,26 @@ the same explicit seat passage; generic stroll/safety parking policy unchanged.
 Existing3 connected lifecycle/recovery checks, linked compile, style/JAR PASS25s
 (build/behaviour-seat-access-20261118.log). Native SIT remains unproved and is
 reserved for the next connected candidate, not another whole-world rerun now.
+
+Group integration, common body/attached-stock boundary (private supplied-reference
+checkpoint, NOT native acceptance): OwnedActorDeclaration reuses the explicit
+finite bootstrap asset census, without fabricating human population rows. Shared
+body/authority directory opens both kinds; household/economy/personal adapters
+receive only humans. Private pack births project only resource-owner cargo,
+retain native attached inventory on departure and compare complete observed
+images; stock queries include mobile accounts and foreign cargo participants.
+ResourceStockLayout.Attached supplies actual live body epoch; mobile container
+declarations persist in stock snapshots/registration. Fixed source leases stay
+unchanged. Source/destination and COLD release admit only exact declared pack
+compartments; the existing generic stack mutation now accepts Mob/attached
+inventory. No extra native writer or physical WAL.
+
+Linked compile + mixed80wheat/2bread/3stack snapshot-to-new-body binding test
+and existing InterstockCargoTest PASS29s(build/transport-attached-boundary-20261118.log).
+The new case checks actual stock-state admission, serialization/recovery, quantity
+conservation, rejection of older epoch and a foreign compartment. One missing
+Java import and one overlong source line were corrected before that pass.
+No ordinary native pack proof yet; the new TRANSPORT permission has no mission
+producer until the following connected work. Still required: per-parcel cargo
+addressing, complete mission/assembly/provisions/return, economical selection,
+loaded native HOT/COLD and death/blockage handling. Native SIT also unproved.

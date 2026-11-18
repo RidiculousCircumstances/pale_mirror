@@ -12,7 +12,8 @@ import java.util.function.BooleanSupplier;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.horse.Donkey;
 import net.minecraft.world.item.ItemStack;
 
 /** The existing bounded stack mutation, admitted by one persistent stock intention.
@@ -75,22 +76,29 @@ final class FrontierV3ResourceTransferOperation {
         return result;
     }
     static Transfer prepare(ServerLevel level, ResourceStockChange.Transfer request, ResourceStockGenesis.Source source,
-            FrontierV3PhysicalContainer storage, Villager resident, List<PhysicalStackBinding> beforeSource, List<PhysicalStackBinding> beforeDestination,
+            FrontierV3PhysicalContainer storage, Mob resident, List<PhysicalStackBinding> beforeSource, List<PhysicalStackBinding> beforeDestination,
             BiPredicate<InventoryCustody.ContainerSlot,ItemStack> exactItem) {
         var order = containerOrder(request); var body = FrontierV3ActorCarrierComposition.declaredBy(resident).orElseThrow();
         var custody = ResourceStockTransferScope.container(order);
+        boolean packed = order.actorSlot() instanceof ActorItemSlot.AttachedStorage;
         boolean taking = order.direction() == ActorContainerItemOrder.Direction.TAKE;
         if (!source.container().id().equals(custody.containerId()) || !storage.containerId().equals(custody.containerId()) || !storage.declared()
                 || source.custody().authorityEpoch() != (taking ? request.step().sourceEpoch() : request.step().destinationEpoch())
                 || resident.level() != level || !resident.getUUID().equals(ActorBodyId.entityId(request.target().world(), order.actorId()))
                 || !body.actorId().equals(order.actorId()) || body.epoch() != request.actuation().body().physicalEpoch()
-                || body.kind() != ActorKind.RESIDENT || body.owner() != FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY
+                || body.kind() != (packed ? ActorKind.PACK_ANIMAL : ActorKind.RESIDENT) || body.owner() != FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY
                 || body.representation() != FrontierV3ActorCarrierComposition.Representation.LIVE_BODY)
             throw new IllegalArgumentException("resource transfer lacks its exact native storage/body incarnation");
         var images = images(request, beforeSource, beforeDestination);
         var original = (taking ? beforeSource : beforeDestination).stream().map(binding -> new FungiblePhysicalObservation.Stack(binding.address(), binding.itemKind(), binding.quantity())).toList();
         var slots = source.container().compartmentLayout().slots(custody.section());
-        var stacks = new FrontierV3ActorItemTransfer.FungibleStep(order, storage, resident, resident.getUUID(),
+        FrontierV3PhysicalContainer attached = null;
+        if (order.actorSlot() instanceof ActorItemSlot.AttachedStorage cargo) {
+            if (!(resident instanceof Donkey donkey) || !cargo.containerId().value().equals(resident.getPersistentData().getString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY)))
+                throw new IllegalArgumentException("pack transfer lost its declared attached container");
+            attached = FrontierV3PhysicalContainer.attached(cargo.containerId(), 15, donkey);
+        }
+        var stacks = new FrontierV3ActorItemTransfer.FungibleStep(order, storage, attached, resident, resident.getUUID(),
                 request.step().source(), request.step().destinationSlot(), request.step().destinationBefore());
         var participants = List.of(storage.persistence().get(), FrontierV3OperationEntityParticipant.current(resident, body.epoch()));
         var declaration = new FrontierV3OperationReceipt.Declaration(PROTOCOL, request.target().subject(), key(request), fingerprint(request),
@@ -122,19 +130,21 @@ final class FrontierV3ResourceTransferOperation {
                     ActorBodyId.entityId(request.target().world(), request.order().actorId()), hand.hand());
             case ActorItemSlot.Pocket pocket -> new PhysicalStackAddress.ActorPocket(request.order().actorId(),
                     ActorBodyId.entityId(request.target().world(), request.order().actorId()), pocket.index());
-            default -> throw new IllegalArgumentException("personal resource take requires its declared body slot");
+            case ActorItemSlot.AttachedStorage attached -> new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(attached.containerId(), request.step().destinationSlot()));
         };
     }
     private static ActorContainerItemOrder containerOrder(ResourceStockChange.Transfer request) {
         if (!(request.order() instanceof ActorContainerItemOrder order)
                 || !(order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleContainer
                     || order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation)
-                || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion) || order.actorSlot() instanceof ActorItemSlot.AttachedStorage)
+                || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion))
             throw new IllegalArgumentException("resource transfer needs its declared personal/container schema");
         ResourceStockTransferScope.container(order);
         boolean taking = order.direction() == ActorContainerItemOrder.Direction.TAKE;
-        if (!(taking ? portion.destinationCustody() : portion.sourceCustody()).equals(new ResourceCustody.Actor(order.actorId()))
-                || taking && (request.step().destinationSlot() != -1 || request.step().destinationBefore() != 0
+        var carried = order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached ? new ResourceCustody.Container(attached.containerId()) : new ResourceCustody.Actor(order.actorId());
+        boolean destinationSlot = order.actorSlot() instanceof ActorItemSlot.AttachedStorage ? request.step().destinationSlot() >= 0 && request.step().destinationSlot() < 15 : request.step().destinationSlot() == -1;
+        if (!(taking ? portion.destinationCustody() : portion.sourceCustody()).equals(carried)
+                || taking && (!destinationSlot || request.step().destinationBefore() != 0
                     || request.step().destinationEpoch() != request.actuation().body().physicalEpoch())
                 || !taking && (request.step().destinationSlot() < 0 || request.step().sourceEpoch() != request.actuation().body().physicalEpoch()))
             throw new IllegalArgumentException("resource transfer lost its actual body direction or destination slot");

@@ -47,6 +47,24 @@ public final class ActorCarriedResources {
             throw new IllegalArgumentException("COLD resource mutation cannot release a live or foreign body presentation");
         return resources.releaseBindings(account, vacancy.physicalEpoch());
     }
+    /** The caller supplies the actor's declared mobile compartment. Saved body
+     * custody, rather than lack of an entity, permits its old layout to retire. */
+    public static FungibleResourceLedger releaseSavedAttachedBindings(FungibleResourceLedger resources, SubjectId account,
+            io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyOwnerState body,
+            io.farfrontier.palemirror.frontier.v3.model.ownership.ActorColdTravel.Vacancy vacancy, SubjectId container) {
+        vacancy.require(body.body());
+        if (body.travel().isPresent() || body.body().location().kind() != ActorKind.PACK_ANIMAL)
+            throw new IllegalArgumentException("attached COLD interaction requires its stationary pack body");
+        var retained = resources.accounts().get(account);
+        if (retained != null && !retained.custody().equals(new ResourceCustody.Container(container)))
+            throw new IllegalArgumentException("attached COLD account belongs to another compartment");
+        var bindings = resources.bindingsAtAccount(account); if (bindings.isEmpty()) return resources;
+        if (vacancy.kind() != io.farfrontier.palemirror.frontier.v3.model.ownership.ActorColdTravel.Vacancy.Kind.FENCED_SAVED
+                || bindings.stream().anyMatch(binding -> binding.authorityEpoch() != vacancy.physicalEpoch()
+                    || !(binding.address() instanceof PhysicalStackAddress.ContainerSlot slot) || !slot.slot().containerId().equals(container)))
+            throw new IllegalArgumentException("attached COLD interaction cannot retire live or foreign stock");
+        return resources.releaseBindings(account, vacancy.physicalEpoch());
+    }
 
     /** Quantity in one exact homogeneous stack account, not in another actor or a work-area counter. */
     public static int stackQuantity(FungibleResourceLedger ledger, SubjectId actorId, SubjectId accountId,

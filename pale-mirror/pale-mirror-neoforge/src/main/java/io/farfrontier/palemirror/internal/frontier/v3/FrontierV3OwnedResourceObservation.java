@@ -92,6 +92,8 @@ final class FrontierV3OwnedResourceObservation {
     private ResourceStockLayout observe(ServerLevel level,Channel channel,CustodyAccount account,List<PhysicalStackBinding> before) {
         return switch(account.custody()) {
             case ResourceCustody.Container container -> {
+                if (owners.attachedContainer(container.containerId()).isPresent())
+                    yield FrontierV3OwnedAttachedStock.observe(level, owners, people, account, before);
                 if (!sourceReady.test(container.containerId())) { problem(channel,account.id(),Problem.SOURCE_UNAVAILABLE); yield null; }
                 var declared=channel.handle.sources.get(container.containerId());
                 if(declared==null) {problem(channel,account.id(),Problem.SOURCE_UNAVAILABLE);yield null;}

@@ -9,8 +9,9 @@ public final class ResourceStockGenesisCodec {
     private ResourceStockGenesisCodec() { }
     public static byte[] encode(List<ResourceStockGenesis> stock) {
         try(var bytes=new ByteArrayOutputStream();var out=new DataOutputStream(bytes)) {
-            out.writeByte(2);out.writeInt(stock.size());
+            out.writeByte(3);out.writeInt(stock.size());
             for(var seed:stock.stream().sorted(Comparator.comparing(ResourceStockGenesis::settlement)).toList()) {
+                TransportFleetStateCodec.write(out, new io.farfrontier.palemirror.frontier.v3.model.expedition.TransportFleet(seed.mobile()));
                 CombatWire.id(out,seed.settlement());FungibleResourceStateCodec.write(out,seed.resources());out.writeInt(seed.sources().size());
                 for(var source:seed.sources().stream().sorted(Comparator.comparing(value->value.container().id())).toList()) {
                     ContainerRecordStateCodec.write(out,Map.of(source.container().id(),source.container()));

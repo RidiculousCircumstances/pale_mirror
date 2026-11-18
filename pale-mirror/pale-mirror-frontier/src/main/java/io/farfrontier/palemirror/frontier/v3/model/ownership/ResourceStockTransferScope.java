@@ -17,6 +17,7 @@ public final class ResourceStockTransferScope {
         switch (access.activity().execution().activityKind()) {
             case MEAL, GUARD -> { new ActorSupplyVisit(access.activity().execution(), access.target().subject(), instruction, Optional.empty()); return; }
             case TRADE_TRANSPORT -> requireTradeContainer(access, instruction);
+            case GROUP_MEMBER -> requireGroupContainer(access, instruction);
             case COURIER -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.LOGISTICS, true);
             case PRODUCTION -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, true);
             case EXTRACTION -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.EXTRACTION, false);
@@ -25,6 +26,14 @@ public final class ResourceStockTransferScope {
             case FIELD_HARVEST -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.CULTIVATION, false);
             default -> throw new IllegalArgumentException("unregistered resource transfer activity");
         }
+    }
+    private static void requireGroupContainer(ResourceStockChange.Borrow access, ActorResourceItemOrder instruction) {
+        if (!(instruction instanceof ActorContainerItemOrder order) || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible)
+                || access.activity().controller().kind() != CanonicalOwnerId.Kind.TRANSPORT
+                || !order.actorId().equals(access.activity().execution().actorId()) || !order.ownerId().equals(access.activity().execution().activityOwnerId())
+                || !(order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleContainer)
+                || !(order.actorSlot() instanceof ActorItemSlot.AttachedStorage || order.actorSlot() instanceof ActorItemSlot.Pocket))
+            throw new IllegalArgumentException("group cargo or provisions lost their exact participant, mission or compartment");
     }
     private static void requirePersonalContainer(ResourceStockChange.Borrow access, ActorResourceItemOrder instruction,
             CanonicalOwnerId.Kind controller, boolean stationPorts) {

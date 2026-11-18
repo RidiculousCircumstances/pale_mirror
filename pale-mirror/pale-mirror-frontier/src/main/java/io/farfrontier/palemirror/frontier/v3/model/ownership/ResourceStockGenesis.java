@@ -6,7 +6,9 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import java.util.*;
 
 /** Finite declared input and immutable physical endpoints. Initial quantity is not a HOT observation. */
-public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger resources,List<Source> sources) {
+public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger resources,List<Source> sources,
+        Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset> mobile) {
+    public ResourceStockGenesis(SubjectId settlement, FungibleResourceLedger resources, List<Source> sources) { this(settlement, resources, sources, Map.of()); }
     public record Source(ContainerRecord container,ContainerSurface surface,PhysicalCustodyLease custody) {
         public Source {
             Objects.requireNonNull(container);Objects.requireNonNull(surface);Objects.requireNonNull(custody);
@@ -15,6 +17,10 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
         }
     }
     public ResourceStockGenesis {
+        mobile = Map.copyOf(mobile);
+        if (mobile.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().actorId()) || entry.getValue().missionId().isPresent())
+                || mobile.size() > SimulationCapacity.MAX_SETTLEMENTS)
+            throw new IllegalArgumentException("mobile stock producer declarations are invalid or excessive");
         Objects.requireNonNull(settlement);Objects.requireNonNull(resources);sources=List.copyOf(sources);
         if(!resources.bindings().isEmpty() || !resources.claims().isEmpty() || sources.size()>FungibleResourceLedger.MAX_ACCOUNTS
                 || sources.stream().map(source->source.container().id()).distinct().count()!=sources.size()
@@ -38,8 +44,11 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
                 new CanonicalOwnerId(world,CanonicalOwnerId.Kind.FORESTRY,settlement),Set.of(ActorActivityKind.FORESTRY),
                 new CanonicalOwnerId(world,CanonicalOwnerId.Kind.EXTRACTION,settlement),Set.of(ActorActivityKind.EXTRACTION),
                 new CanonicalOwnerId(world,CanonicalOwnerId.Kind.CLINICAL,settlement),Set.of(ActorActivityKind.CLINICAL_CARE),
-                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.LOGISTICS,settlement),Set.of(ActorActivityKind.COURIER)),
-                ResourceStockSources.fresh(sources.stream().map(source -> ResourceStockSource.fresh(owner, source.container().id())).toList()));
+                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.LOGISTICS,settlement),Set.of(ActorActivityKind.COURIER),
+                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.TRANSPORT,settlement),Set.of(ActorActivityKind.GROUP_MEMBER)),
+                ResourceStockSources.fresh(sources.stream().map(source -> ResourceStockSource.fresh(owner, source.container().id())).toList()),
+                mobile.values().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                    io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset::containerId, java.util.function.Function.identity())));
     }
     public boolean admits(ResourceCargoChange.Admit admission, WorldId world) {
         if (!admission.target().equals(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, settlement))) return false;
@@ -56,6 +65,8 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
         if(!source.world().equals(world))return false;
         return switch(source) {
             case ResourceStockLayout.Actor actor -> actor.authority().body().owner().world().equals(world);
+            case ResourceStockLayout.Attached attached -> Optional.ofNullable(mobile.get(attached.carrier().body().actorId()))
+                    .filter(asset -> asset.containerId().equals(attached.custody().containerId()) && asset.stackSlots() == attached.slots()).isPresent();
             case ResourceStockLayout.Container container -> container.stock().subject().equals(settlement)
                 && sources.stream().anyMatch(declared->declared.container().id().equals(container.custody().containerId()) && declared.custody().equals(container.authority())
                     && layout.observed().stream().allMatch(stack->stack.address() instanceof PhysicalStackAddress.ContainerSlot slot
@@ -67,15 +78,19 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
         if (!change.target().equals(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, settlement))) return false;
         return switch (change) {
             case ResourceStockColdChange.Consume ignored -> true;
-            case ResourceStockColdChange.Transfer transfer -> sources.stream().anyMatch(source -> source.container().id().equals(transfer.source().container())
+            case ResourceStockColdChange.Transfer transfer -> admitsCarrier(transfer.order()) && sources.stream().anyMatch(source -> source.container().id().equals(transfer.source().container())
                     && ResourceStockTransferScope.permits(source, settlement, transfer.order())
                     && transfer.capacity().map(value -> value.layout().equals(source.container().compartmentLayout())).orElse(transfer.order().direction() == ActorContainerItemOrder.Direction.TAKE));
         };
     }
     public boolean admits(ResourceStockChange.Transfer transfer, WorldId world) {
         return transfer.target().equals(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, settlement))
-                && transfer.order() instanceof ActorContainerItemOrder order
+                && transfer.order() instanceof ActorContainerItemOrder order && admitsCarrier(order)
                 && sources.stream().anyMatch(source -> ResourceStockTransferScope.permits(source, settlement, order));
+    }
+    private boolean admitsCarrier(ActorContainerItemOrder order) {
+        if (!(order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached)) return true;
+        return Optional.ofNullable(mobile.get(order.actorId())).filter(asset -> asset.containerId().equals(attached.containerId())).isPresent();
     }
     public boolean admits(ResourceStockSourceChange change, WorldId world) {
         return change.target().equals(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, settlement))
