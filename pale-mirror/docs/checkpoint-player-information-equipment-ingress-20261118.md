@@ -62,3 +62,34 @@ Implementation exists; final coherent compile/style and native UI + packet depos
 or player-visible completion is claimed yet. MAIN remains previous d6 artifact
 and natural-behaviour-seed140-20261118. Full baseline guardrails/check remains
 red on previously documented obsolete tests/scanners/size ceilings.
+
+## Exact user container discriminator
+
+R113 clean280151724 fresh geographic bootstrap completed14:44:25UTC, then
+registered59. New read-only container lookup returned unknown_container for
+3480,67,2804. Layout identified the site as Stonefield/settlement2 forge, not
+Northwatch. Current MAIN bounded1core/25loadedchunk diagnostic read the actual
+block entity id minecraft:barrel; original three raw swords were already read.
+Region stopped/drained0tickets/0bodies with savedtrace, no input or inventory edit.
+
+Exact retained forge_5 content has barrel local9,2,8 and zones=empty.
+AuthoredStoragePlan.connectedInventoryPorts filtered candidates by optional
+BuildingStorageZones.at(...).isPresent(), removing all unzoned native inventories
+before its real reachability check. This is a second connected cause beyond
+missing exact-item ingress. Required correction admits all supported authored
+inventories through existing connectivity/reach calculation; optional zones keep
+their filter/priority and unannotated containers use existing default policy.
+
+R113 stopped normally14:44:57UTC, all dimensions saved14:45:12,
+quiescedpending0/JVMexit, joint capture stop-1795013113-edfd5ec3PASS. All8frozen
+rootsmatch. No client launched and no UI/deposit/guard success claimed; source/
+build freeze released. Next R114 must use fresh world/DB after this content-policy
+change. New exact-barrel regression checks local9,2,8 against real forge_5 content.
+
+The exact local9,2,8 barrel regression failed under the old zone filter
+(forge-barrel-old-zone-regression-20261118.log, expected reachable port absent),
+then passed after removing that admission filter. Connected main/pilot/style +
+barrel and observed-item recovery checks PASS31s
+(information-equipment-barrel-focused-20261118.log). SourcePhase was added to
+existing read-only container diagnostics to wait for real HOT inventory admission
+before the native player deposit, avoiding initial-endowment setup races.

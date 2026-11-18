@@ -56,7 +56,9 @@ public final class AuthoredStoragePlan {
     }
     public static List<InventoryPort> connectedInventoryPorts(BuildingDefinition definition) {
         var candidates = definition.blocks().entrySet().stream()
-                .filter(e -> PROVIDERS.containsKey(e.getValue().state().kind()) && BuildingStorageZones.at(definition, e.getKey()).isPresent())
+                // A zone sets storage policy; its absence does not remove an
+                // existing reachable native inventory from the settlement.
+                .filter(e -> PROVIDERS.containsKey(e.getValue().state().kind()))
                 .sorted(Map.Entry.comparingByKey(Comparator.comparingInt(BlockPosition::y)
                         .thenComparingInt(BlockPosition::x).thenComparingInt(BlockPosition::z))).toList();
         if (candidates.isEmpty()) return List.of();

@@ -79,6 +79,8 @@ final class FrontierV3ServerDiagnostic {
             if (!source.container().id().value().equals(id) && !(p.x() + "," + p.y() + "," + p.z()).equals(id)) continue;
             value.addProperty("status", "ok"); value.addProperty("container", source.container().id().value()); value.addProperty("owner", stock.owner.subject().value());
             value.add("position", JSON.toJsonTree(p));
+            value.addProperty("sourcePhase", stock.state().map(state -> state.sources().containers().get(source.container().id()))
+                    .map(sourceState -> sourceState.phase().name()).orElse("RECOVERING"));
             var nativeSource = FrontierV3FixedContainerProviders.inspect(level, new net.minecraft.core.BlockPos(p.x(), p.y(), p.z()), source.container())
                     .filter(FrontierV3PhysicalContainer::declared).orElse(null);
             value.addProperty("nativePresent", nativeSource != null);
