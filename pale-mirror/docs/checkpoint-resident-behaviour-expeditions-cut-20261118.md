@@ -187,3 +187,22 @@ operation criterion. R92/R93 final rows remain unexamined; their old captures
 are not silently promoted. Keep R94 as the exact verified recovery basis.
 Passive R94 trace contains real LOOK_AROUND/GREET/STRETCH and a complete
 STROLL pause/release; no native SIT has yet been observed.
+
+R94 recovery actual full scenario PASS(exit0/statusok), subjectresident:1-7
+healthy20→19, playerpmbsafe95; same restored namespace and unchanged8compiledroots.
+Evidence build/behaviour-r94-recovery-20261118/player-result.json, manifest and
+correlations; capture7366a5aa-16dc-4c15-8dd4-7195a780caf2/1319events. Region
+STOPPED0tickets0bodies, native stop saved all dimensions04:49:53, client/display
+gone. First controller startup transport failure retained separately; final
+PASS follows actual fresh readiness. This establishes this safety lifecycle
+after recovery, not all leisure/seat paths or a visual acceptance.
+
+Static SIT correction: exact annotated furniture approach was rejected by
+publicPosition/noParking (which deliberately excludes interior parking), and
+both advisory planning/native journey omitted the destination's seat passage.
+Each bounded candidate now prepares existing SeatContacts.passages for its
+actual seat and tests approach+egress collision clearance. Native goal uses
+the same explicit seat passage; generic stroll/safety parking policy unchanged.
+Existing3 connected lifecycle/recovery checks, linked compile, style/JAR PASS25s
+(build/behaviour-seat-access-20261118.log). Native SIT remains unproved and is
+reserved for the next connected candidate, not another whole-world rerun now.

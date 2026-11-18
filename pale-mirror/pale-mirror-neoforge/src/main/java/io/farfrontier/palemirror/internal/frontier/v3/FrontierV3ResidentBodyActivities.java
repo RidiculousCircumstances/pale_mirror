@@ -169,7 +169,8 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, locomotion, urgency, geometry, () ->
                 PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
                         ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(authority.owner().subject()))), authority),
-                        PedestrianLocalDeparture.interiorPassages(geometry, authority.profile().orElseThrow().settlementId(), body.location().supportingSurface()))));
+                        job.seat().map(use -> io.farfrontier.palemirror.frontier.v3.model.seating.SeatContacts.passages(geometry, use.place()))
+                            .orElseGet(() -> PedestrianLocalDeparture.interiorPassages(geometry, authority.profile().orElseThrow().settlementId(), body.location().supportingSurface())))));
     }
     private Optional<FrontierV3OwnedBodyTravel.Goal> presence(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
         if (grant.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY) throw new IllegalArgumentException("presence body capability has another controller");

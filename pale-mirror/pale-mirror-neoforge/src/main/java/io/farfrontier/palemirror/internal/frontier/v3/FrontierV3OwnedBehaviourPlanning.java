@@ -27,6 +27,7 @@ final class FrontierV3OwnedBehaviourPlanning {
         final Input basis; final PedestrianPreparationWaitIndex.Key key;
         volatile FrontierWorldState geometry, latest;
         KnownPedestrianRouteKnowledge knowledge;
+        SeatPlace routeSeat;
         List<SurfaceAnchor> candidates; Map<SurfaceAnchor, SeatPlace> seats = Map.of();
         final EvasionCandidateCursor safetyColumns;
         List<SurfaceAnchor> enumerated = new ArrayList<>(); int candidate;
@@ -41,7 +42,7 @@ final class FrontierV3OwnedBehaviourPlanning {
                     input.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget), geometry.bootstrap().ruleset().evasion().searchRadius()) : null;
         }
         Optional<Step> advance() {
-            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; routeSeat = null; }
             var origin = basis.facts().location().supportingSurface(); var home = basis.owner().subject();
             boolean safety = basis.purpose() == ResidentBehaviourState.Purpose.SAFETY;
             if (!safety && basis.routine() != ResidentRoutine.Kind.STROLL && basis.routine() != ResidentRoutine.Kind.SIT)
@@ -80,6 +81,12 @@ final class FrontierV3OwnedBehaviourPlanning {
                 }
                 while (candidate < candidates.size() && budget.tryAcquire()) {
                     var point = candidates.get(candidate);
+                    var place = seats.get(point);
+                    if (place != null && !place.equals(routeSeat)) {
+                        knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, basis.authority().profile().orElseThrow(), basis.facts(),
+                                SeatContacts.passages(geometry, place));
+                        routeSeat = place;
+                    }
                     if (!permitted(point)) { candidate++; PedestrianRoutePlanning.retireCompletedReadPhase(); continue; }
                     try {
                         var route = knowledge.plannedBetween(origin, point);
@@ -104,6 +111,12 @@ final class FrontierV3OwnedBehaviourPlanning {
             }
         }
         boolean permitted(SurfaceAnchor point) {
+            // A declared seat approach is a semantic destination. The generic
+            // no-parking policy excludes interiors precisely to keep them free
+            // for such admitted uses; it must not prohibit the seat itself.
+            var place = seats.get(point);
+            if (place != null) return knowledge.geometry().bounds().contains(point.support())
+                    && knowledge.clearStation(place.approach()) && knowledge.clearStation(place.egress());
             return knowledge.geometry().bounds().contains(point.support()) && knowledge.clearStation(point)
                     && PedestrianLocalDeparture.publicPosition(geometry, point)
                     && !FacilityPedestrianContacts.of(geometry.bootstrap()).noParking().contains(point.support());
