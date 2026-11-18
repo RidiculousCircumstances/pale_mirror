@@ -88,19 +88,21 @@
       "causalMilestone": "ordinary_owned_native_seated_rest"
     },
     {
-      "type": "visit_nearest_entity",
-      "entityType": "minecraft:villager",
-      "nameContains": {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
         "diagnostic": {
           "view": "actor",
           "id": "resident:1-26",
-          "field": "name"
+          "field": "position"
         }
       },
-      "workerId": "resident:1-26",
-      "standOff": 3,
-      "maxDistance": 128,
-      "timeoutMs": 30000
+      "offset": {
+        "x": 0,
+        "y": -1,
+        "z": 3
+      },
+      "settleMs": 1000
     },
     {
       "type": "look_nearest_entity",

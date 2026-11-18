@@ -758,3 +758,13 @@ one262column forwarding line before tests; fixed, not a product failure. New
 deadline regression now verifies nonempty route survives codec/recovery, phase
 changes and release. Existing route joining checks include changed-tail geometry
 and off-route joining. Native path-handoff/SIT/frame/release still pending.
+
+R110 at e06 physicallyproved retained23-surfacehint→nativewalk5579→arrival/
+SEATING5983→PAUSING/SEATED6304through6887, without second known-route wait.
+PilotfailedONLYcamera action3 visit_nearest_entity: its ready predicate requires
+player.onGround while scenario spectator cannot satisfy that. Not a resident
+regression. No frame or normalexitclaim. Native saved/exited13:34:54.383UTC,
+all8rootsmatch, HOT/trace/client/displaycleaned. Camera now uses existing
+position-diagnostic visit (already spectator-compatible) to front-of-seat offset
+0,-1,3, then exact received-UUID look. Native actor/order/input remains untouched.
+Same SEATED and release assertions; no new gameplay code or repeated code tests.
