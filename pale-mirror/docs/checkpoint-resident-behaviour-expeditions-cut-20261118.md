@@ -523,3 +523,22 @@ Next discriminator declares empty actual buyer stomachs at genesis, with ordinar
 reserve/manufacturing/quote/dispatch policy unchanged. No jobs or outcomes seeded.
 Compile/main/pilot/style PASS8s before removing unused new overloads; repeat only
 compile for that final signature simplification.
+
+R100 at1610156de: real empty buyer stomachs produce174wheat demand; economic
+choice admits seller-owned group mission trade:group-settlement-1-1,3parcels,
+resident:2-12, price178000086raw, transport224000000raw. Reserve/consent/group
+admission succeed. Actual group provisioning stalls at its first Borrow because
+ResourceStockRules complete-client switch omitted TRANSPORT despite genesis and
+model permitting GROUP_MEMBER. Native trace shows repeated130+PROVISIONING
+publications with no stock-access acceptance. Fixed exact nominal TRANSPORT/
+GROUP_MEMBER rule; other-family and foreign-access restrictions remain. New
+TransportStockRulesTest exercises real Drools+stock recovery, exclusivity and
+retired access sequence plus forged-family/foreign negatives. Two new+three
+existing native-rule cases PASS12s build/transport-native-admission-20261118.log.
+R100 observation also exposed a private runner export-stop race; trace stop must
+be retried after an outstanding snapshot dump, then await SAVED before HOT start.
+Same unchanged candidate was cleanly restarted and retained the mission. Final
+HOTSTOPPED0tickets/bodies, native saved/exited10:03:22UTC,8roots equal.
+No successful native loading/delivery claim. Complete admission fix source
+checkpoint precedes carried-food commercial receipt implementation; batch those
+connected changes before the next full native journey.

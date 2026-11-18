@@ -83,6 +83,7 @@ public final class ResourceStockRules implements AutoCloseable {
                         case COMBAT -> c.client().subject().equals(c.activity().execution().activityOwnerId())
                             && c.activity().controller().kind()==CanonicalOwnerId.Kind.SETTLEMENT_SECURITY && c.activity().execution().activityKind()==ActorActivityKind.GUARD;
                         case TRADE -> c.client().equals(c.activity().controller()) && c.activity().execution().activityKind() == ActorActivityKind.TRADE_TRANSPORT;
+                        case TRANSPORT -> c.client().equals(c.activity().controller()) && c.activity().execution().activityKind() == ActorActivityKind.GROUP_MEMBER;
                         case SETTLEMENT_ACTIVITY, CULTIVATION, FORESTRY, EXTRACTION, CLINICAL, LOGISTICS -> c.client().equals(c.activity().controller());
                         default -> false;
                     }),
