@@ -31,6 +31,42 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class FrontierV3FurnitureNavigationGameTests {
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
             template = "bastion/treasure/big_air_full", timeoutTicks = 180)
+    public static void aBodyOnTheLowerHalfOfItsTargetStairCanStepToTheCentre(GameTestHelper helper) {
+        var level = helper.getLevel();
+        for (int x = 3; x <= 8; x++) for (int z = 3; z <= 8; z++) {
+            var floor = helper.absolutePos(new BlockPos(x, 30, z));
+            level.setBlock(floor, Blocks.STONE.defaultBlockState(), 3);
+            for (int y = 1; y <= 5; y++) level.setBlock(floor.above(y), Blocks.AIR.defaultBlockState(), 3);
+        }
+        var stair = helper.absolutePos(new BlockPos(5, 31, 5));
+        level.setBlock(stair, Blocks.STONE_BRICK_STAIRS.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.StairBlock.FACING, net.minecraft.core.Direction.EAST), 3);
+        Villager actor = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new Vec3(5.180945573752, 31.5, 5.511756362829));
+        var target = SurfaceAnchor.at(stair.getX(), stair.getY(), stair.getZ());
+        var scope = new FrontierV3NavigationScope.ObservedWorld(new WorldBounds(stair.getX()-2, stair.getZ()-2, 5, 5));
+        var profile = io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER;
+        helper.runAfterDelay(1, () -> {
+            FrontierV3BodyObservation.refreshGroundContact(level, actor);
+            // This ceiling clears the real lower pose, but not the prospective upper one.
+            level.setBlock(stair.above(2), Blocks.STONE_SLAB.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.SlabBlock.TYPE, net.minecraft.world.level.block.state.properties.SlabType.TOP), 3);
+            helper.assertTrue(!FrontierV3NativeStationAlignment.safe(level, actor, target, null, scope, Optional.of(profile)),
+                    "a supported half-step cannot bypass target head clearance");
+            level.setBlock(stair.above(2), Blocks.AIR.defaultBlockState(), 3);
+            var goal = FrontierV3GoalNavigation.Goal.station(target, scope);
+            for (int turn = 0; turn < 100 && !FrontierV3SemanticMovement.arrived(level, actor, target); turn++) {
+                var result = FrontierV3GoalNavigation.pursueUnmodeled(level, actor, goal, profile);
+                helper.assertTrue(result.status() != FrontierV3GoalNavigation.Status.BLOCKED, "same-stair centering remains native: " + result);
+                FrontierV3GoalNavigation.advanceAtEntityBoundary(actor); actor.aiStep();
+            }
+            helper.assertTrue(FrontierV3SemanticMovement.arrived(level, actor, target) && actor.getY() >= stair.getY() + 1 - .000001,
+                    "the same body must climb and centre without teleportation: " + actor.position());
+            FrontierV3GoalNavigation.stop(actor); actor.discard(); helper.succeed();
+        });
+    }
+
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 180)
     public static void overhangingStairSeatOccupantCanLeaveTheTableForThePassage(GameTestHelper helper) {
         var level = helper.getLevel();
         for (int x = 3; x <= 10; x++) for (int z = 3; z <= 10; z++) {

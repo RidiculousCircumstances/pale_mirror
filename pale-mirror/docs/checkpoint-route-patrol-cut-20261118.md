@@ -233,3 +233,22 @@ Six patrol tests, main/pilot compile/stylePASS34s; existing shape evidence reuse
 The next native controller binds the first operation ID and fails rather than
 silently substituting a newer incident. Actual completed first-cohort travel and
 fresh MAIN remain unproved until the next connected result.
+
+R122 keeps the FIRST exact task and correctly stops on a new endpoint wait at
+assemblyrev63: actual3507.180945573752,67.5,2837.511756362829, target support
+3507,67,2837 (east-facing bottom stair). The body touches the lower half of its
+already exact target support; centred footprint needs the upper half at68.
+NativeStationAlignment permits descent but rejects this .5 upward centering
+as OUTSIDE_NATIVE_ENDPOINT, so complete paths are again immediately reissued.
+Normalregion0/traceSAVED/pending2retained/jointstop-1795031127-3b48a5e1PASS,
+all8roots unchanged. No completed formation or MAIN feature deployment claimed.
+
+Alignment now permits an upward bridge only from the SAME already-supported
+semantic target, within BOTH declared step grade and actual mob maxUpStep.
+Dimension checks, endpoint latitude, supported contact sweep, collision/headroom,
+fluids, physical bodies and hard scope still apply. The native furniture
+GameTest reproduces that exact lower-half offset, proves a low upper slab rejects
+the lift, then removes only that arranged ceiling and requires the SAME body to
+physically climb and centre. Named local-navigation run: All1requiredtestsPASS,
+537.7ms, compile/style included (patrol-native-step-centering.log). Earlier
+fixture invocation errors did not run a test and are not acceptance evidence.

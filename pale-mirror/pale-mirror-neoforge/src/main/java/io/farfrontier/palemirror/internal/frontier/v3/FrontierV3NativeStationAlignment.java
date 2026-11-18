@@ -50,8 +50,14 @@ final class FrontierV3NativeStationAlignment {
                 : 0.75D - actor.getBbWidth() / 2.0D;
         double latitude = offset + waypointTolerance + 0.125D;
         if (Math.abs(delta.x) > latitude || Math.abs(delta.z) > latitude
-                || Math.abs(delta.y) > 0.125D && !acceptedTerminalDescent(actor, accepted, profile, delta.y))
+                || Math.abs(delta.y) > 0.125D && !acceptedTerminalDescent(actor, accepted, profile, delta.y)
+                    && !(alreadySupported && delta.y > 0 && profile.filter(value -> value.matchesDimensions(actor.getBbWidth(), actor.getBbHeight())
+                        && delta.y <= Math.min(value.stepUpBlocks(), actor.maxUpStep())).isPresent()))
             return java.util.Optional.of(Rejection.OUTSIDE_NATIVE_ENDPOINT);
+        // A body can already touch the lower half of this same stair. Native
+        // collision may step onto its upper half while centering, up to BOTH
+        // the declared grade and the entity's real step height. The contact
+        // sweep below must still prove every raised leg and head clearance.
         // A descending diagonal's enclosing box extends through the support
         // still under the old footprint (e.g. full block -> dirt path). Prove
         // supported contacts and the raised horizontal/vertical legs separately;
