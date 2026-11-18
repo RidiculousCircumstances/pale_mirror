@@ -565,3 +565,13 @@ ordinary work. It proves no natural extraction merely by providing these inputs.
 Use existing hot_region/activity_trace and separately declared native targets;
 acknowledged `ammunition/SHOT_APPLIED` records name the actual consumed lot.
 Distinguish initial magazine from manufactured reloads. No input applies to MAIN.
+
+For an economic bulk-transport investigation, the existing finite trade input can
+also take `-Dpale_mirror.frontier_v3.pilot.trade_initial_treasury=10000`. It declares
+that finite opening balance for each existing settlement through the ordinary
+finance owner. It changes no quote, tariff, pace, work permission, mission, route,
+receipt or output and is not a production balance setting. Keep its value in the
+native launch/basis receipt; omitted means the ordinary registered ruleset balance.
+Use ordinary elapsed game time (including an explicitly recorded vanilla tick
+sprint, if needed) to form demand. A richer initial balance alone does not imply
+bulk demand or prove that economics selected a group.

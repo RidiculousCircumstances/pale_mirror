@@ -81,7 +81,10 @@ final class FrontierV3OwnedGroupTrade {
         send(state, input); trace(level, state); return true;
     }
     void prepare(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing) {
-        if (prepared != null && (prepared.agreement().expiresAt() <= level.getGameTime() || !current(prepared))) { prepared = null; searched = false; planning.clear(); clearOffers(); }
+        if (prepared != null && (prepared.agreement().expiresAt() <= level.getGameTime() || !current(prepared))) {
+            selection(level, state, "REJECTED", prepared.agreement().expiresAt() <= level.getGameTime() ? "QUOTE_EXPIRED" : currentGate(prepared));
+            prepared = null; searched = false; planning.clear(); clearOffers();
+        }
         if (searched && prepared == null && level.getGameTime() >= retryAt) searched = false;
         if (prepared != null || searched) return;
         var homes = new ArrayList<FrontierV3OwnedGroupTradePlanning.Home>();
@@ -114,14 +117,23 @@ final class FrontierV3OwnedGroupTrade {
         searched = planning.complete();
         if (searched) retryAt = level.getGameTime() + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().strategicReviewInterval());
         if (prepared != null) bindings.transports().get(prepared.proposal().controller().subject()).offers.put(owner.owner, prepared.proposal().provisions().members().keySet());
-        var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
-        if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "group-trade-selection", ActivityTrace.Kind.DECISION, prepared != null ? "OFFER" : searched ? "NONE" : "PREPARING", "", owner.owner.subject().value(),
-                level.getGameTime(), state.revision(), "ADVISORY", planning.observation());
+        selection(level, state, prepared != null ? "OFFER" : searched ? "NONE" : "PREPARING", prepared == null ? "" : currentGate(prepared));
+    }
+    private void selection(ServerLevel level, TradeOwnerState state, String phase, String gate) {
+        var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject()); if (!ActivityTrace.enabled(scope)) return;
+        var details = new LinkedHashMap<String, Object>(planning.observation());
+        if (prepared != null) {
+            details.put("quantity", prepared.agreement().quantity()); details.put("priceRaw", prepared.agreement().price().raw());
+            details.put("transportCostRaw", prepared.agreement().transportCost().raw()); details.put("landedUnitCost", FrontierV3OwnedGroupTradePlanning.cost(prepared));
+            details.put("dispatcher", prepared.proposal().controller().subject().value()); details.put("pack", prepared.proposal().asset().isPresent());
+        }
+        ActivityTrace.record(scope, null, "group-trade-selection", ActivityTrace.Kind.DECISION, phase, "", owner.owner.subject().value(), level.getGameTime(), state.revision(), gate, details);
     }
     boolean searching() { return !searched && prepared == null; }
     boolean prefer(TradeJob courier) { return prepared != null && (courier == null || FrontierV3OwnedGroupTradePlanning.cost(prepared) < (double) courier.agreement().landedCost().raw() / courier.agreement().quantity()); }
     boolean offer(ServerLevel level, TradeOwnerState state) {
-        if (prepared == null || !current(prepared)) return false;
+        if (prepared == null) return false;
+        if (!current(prepared)) { selection(level, state, "REJECTED", currentGate(prepared)); return false; }
         var dispatch = bindings.transports().get(prepared.proposal().controller().subject()); var economy = bindings.economies().get(dispatch.owner.subject()).state().orElseThrow();
         if (prepared.proposal().provisions().members().keySet().stream().anyMatch(actor -> !economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor))) {
             // Re-evaluate with the allocator's actual preferred workers. A
@@ -133,15 +145,19 @@ final class FrontierV3OwnedGroupTrade {
                 bindings.resources().get(owner.owner.subject()).state().orElseThrow(), economy, Optional.of(job), publication.refusedMoney(), publication.refusedSale(), false, level.getGameTime()));
         return true;
     }
-    private boolean current(GroupTradeJob job) {
+    private boolean current(GroupTradeJob job) { return currentGate(job).equals("READY"); }
+    private String currentGate(GroupTradeJob job) {
         var dispatch = bindings.transports().get(job.proposal().controller().subject());
-        if (dispatch.state().filter(value -> value.job().isEmpty()).isEmpty()) return false;
-        return job.proposal().admissions().entrySet().stream().allMatch(entry -> {
+        if (dispatch.state().filter(value -> value.job().isEmpty()).isEmpty()) return "DISPATCH_BUSY";
+        for (var entry : new TreeMap<>(job.proposal().admissions()).entrySet()) {
             var actor = actors.get(entry.getKey()); var authority = actor == null ? null : actor.authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
-            return authority != null && authority.alive() && authority.generation() == entry.getValue().expectedGeneration()
-                    && authority.current().map(ResidentAuthorityState.Grant::execution).equals(entry.getValue().predecessor())
-                    && authority.pending().isEmpty() && authority.continuations().isEmpty();
-        });
+            if (authority == null) return "ACTOR_UNAVAILABLE:" + entry.getKey().value();
+            if (!authority.alive()) return "ACTOR_DEAD:" + entry.getKey().value();
+            if (authority.generation() != entry.getValue().expectedGeneration()) return "STALE_GENERATION:" + entry.getKey().value();
+            if (!authority.current().map(ResidentAuthorityState.Grant::execution).equals(entry.getValue().predecessor())) return "STALE_PREDECESSOR:" + entry.getKey().value();
+            if (authority.pending().isPresent() || !authority.continuations().isEmpty()) return "ACTOR_HANDOFF:" + entry.getKey().value();
+        }
+        return "READY";
     }
     void clear() { prepared = null; searched = false; planning.clear(); clearOffers(); }
     private void clearOffers() { bindings.transports().values().forEach(value -> value.offers.remove(owner.owner)); }

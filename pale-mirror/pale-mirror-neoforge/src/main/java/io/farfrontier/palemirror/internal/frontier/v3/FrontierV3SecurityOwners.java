@@ -617,9 +617,9 @@ final class FrontierV3SecurityOwners {
         Map<SubjectId, EncounterHandle> encounters() { return encounters; }
     }
     static Behavior<Command> create(WorldRegistration registration, FrontierBootstrap bootstrap,
-            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, List<ExactEquipmentGenesis> equipment,List<ResourceStockGenesis> stock, Rules rules, Runnable ready,
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, List<ExactEquipmentGenesis> equipment, List<ResourceStockGenesis> stock, EconomicLedger initialFinance, Rules rules, Runnable ready,
             ActorRef<FrontierV3ResidentOwners.Command> residentDirectory) {
-        return Behaviors.setup(context -> new Directory(context, registration, bootstrap, residents, equipment,stock, rules, ready, residentDirectory));
+        return Behaviors.setup(context -> new Directory(context, registration, bootstrap, residents, equipment, stock, initialFinance, rules, ready, residentDirectory));
     }
     private static final class Directory extends AbstractBehavior<Command> {
         private final UUID incarnation;
@@ -687,7 +687,7 @@ final class FrontierV3SecurityOwners {
         private ActorRef<Bindings> reply;
         private int offset;
         Directory(ActorContext<Command> context, WorldRegistration registration, FrontierBootstrap bootstrap,
-                Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, List<ExactEquipmentGenesis> equipment,List<ResourceStockGenesis> stock, Rules rules, Runnable ready,
+                Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, List<ExactEquipmentGenesis> equipment, List<ResourceStockGenesis> stock, EconomicLedger initialFinance, Rules rules, Runnable ready,
             ActorRef<FrontierV3ResidentOwners.Command> residentDirectory) {
             super(context);this.registration=Objects.requireNonNull(registration);this.incarnation=registration.incarnation();
             if(!registration.owner().world().equals(bootstrap.worldId()))throw new IllegalArgumentException("resource directory belongs to another registered world");
@@ -711,7 +711,7 @@ final class FrontierV3SecurityOwners {
             tradePublications = context.messageAdapter(PersistentTrade.Projection.class, TradePublished::new);
             transportPublications = context.messageAdapter(PersistentTransport.Projection.class, TransportPublished::new);
             var financeOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.FINANCE, new SubjectId("world:finance"));
-            var money = context.spawn(PersistentFinance.create(incarnation, new FinanceOwnerState(financeOwner, 0, EconomicLedger.bootstrap(bootstrap), Map.of()),
+            var money = context.spawn(PersistentFinance.create(incarnation, new FinanceOwnerState(financeOwner, 0, initialFinance, Map.of()),
                     context.messageAdapter(PersistentFinance.Projection.class, FinancePublished::new)), "finance");
             finance = new FinanceHandle(financeOwner, money); bindings.finance = finance; getContext().watchWith(money, new Stopped(financeOwner));
             logisticsPublications = context.messageAdapter(PersistentLogistics.Projection.class, LogisticsPublished::new);

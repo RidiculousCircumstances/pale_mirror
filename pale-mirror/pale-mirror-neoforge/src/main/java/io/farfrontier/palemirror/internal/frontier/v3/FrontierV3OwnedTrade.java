@@ -227,6 +227,18 @@ final class FrontierV3OwnedTrade {
             result.addProperty("trade", job.agreement().id().value()); result.addProperty("phase", job.phase().name()); result.addProperty("fulfillment", "GROUP");
             result.addProperty("dispatcher", job.proposal().controller().subject().value()); result.addProperty("mission", job.proposal().id().value());
             result.addProperty("quantity", job.agreement().quantity()); result.addProperty("acquired", job.acquired());
+            result.addProperty("seller", job.agreement().seller().subject().value()); result.addProperty("item", job.agreement().item());
+            result.addProperty("priceRaw", job.agreement().price().raw()); result.addProperty("transportCostRaw", job.agreement().transportCost().raw());
+            result.add("home", com.google.gson.JsonParser.parseString(FrontierV3ServerDiagnostic.position(job.proposal().home().standingBody())));
+            result.add("source", com.google.gson.JsonParser.parseString(FrontierV3ServerDiagnostic.position(job.proposal().source().standingBody())));
+            result.add("destination", com.google.gson.JsonParser.parseString(FrontierV3ServerDiagnostic.position(job.proposal().destination().standingBody())));
+            job.proposal().asset().ifPresent(asset -> result.addProperty("packActor", asset.actorId().value()));
+            var members = new com.google.gson.JsonArray(); job.proposal().group().members().forEach(member -> members.add(member.actorId().value())); result.add("members", members);
+            var transport = bindings.transports().get(job.proposal().controller().subject());
+            if (transport != null) transport.state().ifPresent(current -> current.job().filter(mission -> mission.id().equals(job.proposal().id())).ifPresent(mission -> {
+                result.addProperty("transportPhase", mission.phase().name()); result.addProperty("transportItem", mission.item()); result.addProperty("transportRest", mission.rest().isPresent());
+                result.addProperty("resourcePending", current.resource().map(value -> value.operation().kind().name()).orElse(""));
+            }));
         });
         state.job().ifPresent(job -> {
             result.addProperty("trade", job.id().value()); result.addProperty("actor", job.actor().value()); result.addProperty("phase", job.phase().name()); result.addProperty("seller", job.agreement().seller().subject().value());

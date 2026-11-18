@@ -506,3 +506,10 @@ Final shared-provision gate after the second review corrections:
 `build/mobile-provisions-connected-20261118.log` PASS33s (main/pilot compilation,
 style,26frontier +3native component cases). Native mixed-mode, live mobile transfer
 and changed-contact observations are still outstanding; no release/MAIN claim.
+
+Bulk-selection discriminator: optional pilot-only finite treasury genesis uses the
+existing finance owner, with unchanged ordinary tariffs, demand and dispatch
+policies. Group selection now reports its exact costs and stale admission gate;
+trade diagnostics expose retained endpoints, roster and current mission phase.
+Compile/main/pilot/style PASS8s, build/group-bulk-basis-20261118.log. This is
+preparation for one fresh native economic discriminator, not adoption evidence.

@@ -114,9 +114,16 @@ final class FrontierV3PersistentHosts {
     static void start(MinecraftServer server, FrontierV3WorldGenesis.Prepared genesis,
             List<io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentGenesis> equipment,
             List<io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockGenesis> resources) {
+        start(server, genesis, equipment, resources, io.farfrontier.palemirror.frontier.v3.model.EconomicLedger.bootstrap(genesis.bootstrap()));
+    }
+    /** Explicit finite genesis, still owned exclusively by the finance actor. */
+    static void start(MinecraftServer server, FrontierV3WorldGenesis.Prepared genesis,
+            List<io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentGenesis> equipment,
+            List<io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockGenesis> resources,
+            io.farfrontier.palemirror.frontier.v3.model.EconomicLedger finance) {
         declareSourceReadScopes(server, genesis.bootstrap());
         FrontierV3CheckpointStop.begin(server);
-        var host = new FrontierV3PersistentHost(FrontierV3PhysicalWorld.require(server), genesis, equipment,resources);
+        var host = new FrontierV3PersistentHost(FrontierV3PhysicalWorld.require(server), genesis, equipment, resources, finance);
         if (PERSISTENT_HOSTS.putIfAbsent(server, new PersistentHostBinding(host, genesis, List.copyOf(equipment),List.copyOf(resources))) != null) {
             host.close(); throw new IllegalStateException("ordinary persistent host started twice");
         }

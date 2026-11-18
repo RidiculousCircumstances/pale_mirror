@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.EconomicLedger;
 import io.farfrontier.palemirror.frontier.v3.model.OwnedActorDeclaration;
 
 import com.typesafe.config.ConfigFactory;
@@ -88,6 +89,14 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         this(level,genesis,equipment,List.of());
     }
     FrontierV3PersistentHost(ServerLevel level, FrontierV3WorldGenesis.Prepared genesis, List<ExactEquipmentGenesis> equipment,List<ResourceStockGenesis> stock) {
+        this(level, genesis, equipment, stock, EconomicLedger.bootstrap(genesis.bootstrap()));
+    }
+    FrontierV3PersistentHost(ServerLevel level, FrontierV3WorldGenesis.Prepared genesis, List<ExactEquipmentGenesis> equipment, List<ResourceStockGenesis> stock, EconomicLedger finance) {
+        var ordinary = EconomicLedger.bootstrap(genesis.bootstrap());
+        if (!finance.accounts().keySet().equals(ordinary.accounts().keySet()) || !finance.reservations().isEmpty()
+                || finance.accounts().values().stream().anyMatch(account -> account.ownerKind() != ordinary.require(account.ownerId()).ownerKind()
+                    || account.status() != ordinary.require(account.ownerId()).status() || !account.creditLimit().equals(ordinary.require(account.ownerId()).creditLimit())))
+            throw new IllegalArgumentException("finite initial finance changed declared owners or contains active commitments");
         var declaredEquipment = List.copyOf(equipment);
         var declaredStock=List.copyOf(stock);
         this.level = Objects.requireNonNull(level); this.genesis = Objects.requireNonNull(genesis);
@@ -138,7 +147,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 context.watch(directory); directory.tell(new FrontierV3ResidentOwners.Open(open.reply())); return Behaviors.same();
             }).onMessage(OpenSecurity.class, open -> {
                 if (context.getChild("security").isPresent()) throw new IllegalStateException("security owners opened twice");
-                var directory = context.spawn(FrontierV3SecurityOwners.create(command.declaration(), genesis.bootstrap(), open.residents(), declaredEquipment,declaredStock, open.rules(), () -> ready.run(),
+                var directory = context.spawn(FrontierV3SecurityOwners.create(command.declaration(), genesis.bootstrap(), open.residents(), declaredEquipment, declaredStock, finance, open.rules(), () -> ready.run(),
                         context.getChild("residents").orElseThrow().unsafeUpcast()), "security");
                 context.watch(directory); directory.tell(new FrontierV3SecurityOwners.Open(open.reply())); return Behaviors.same();
             }).onMessage(AdmitManufactured.class,admit->{

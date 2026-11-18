@@ -8,6 +8,7 @@ import net.minecraft.server.MinecraftServer;
  * worker, route, delivery, payment or produced bread is arranged. */
 final class FrontierV3TradeSupplyFixture {
     static final String PROPERTY = "pale_mirror.frontier_v3.pilot.trade_supply_input";
+    static final String TREASURY_PROPERTY = "pale_mirror.frontier_v3.pilot.trade_initial_treasury";
     private FrontierV3TradeSupplyFixture() { }
     static void start(MinecraftServer server, FrontierRuleset rules) {
         var level = FrontierV3PhysicalWorld.require(server); var genesis = FrontierV3WorldGenesis.prepare(level, rules);
@@ -15,7 +16,18 @@ final class FrontierV3TradeSupplyFixture {
         var initial = FrontierV3PilotStockInputs.prepare(FrontierV3WorldGenesis.initialResources(genesis), buyer, Set.of("minecraft:wheat", "minecraft:bread"),
                 Map.of("minecraft:bread", 8, "minecraft:spruce_log", 64, rules.clinical().bandage(), 4), "trade-buyer-input");
         initial = FrontierV3PilotStockInputs.prepare(initial, seller, Set.of("minecraft:wheat", "minecraft:bread"), Map.of("minecraft:wheat", 768, "minecraft:bread", 16), "trade-seller-harvest");
-        FrontierV3PersistentHosts.start(server, genesis, initial.equipment(), initial.stock());
-        io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRADE_INPUT buyer={} seller={} finiteHarvest=768 forcedTrade=false forcedJobs=false forcedOutput=false", buyer, seller);
+        var money = EconomicLedger.bootstrap(genesis.bootstrap()); var amount = System.getProperty(TREASURY_PROPERTY);
+        if (amount != null) {
+            long whole = Long.parseLong(amount); if (whole < 0 || whole > 1000000) throw new IllegalArgumentException("finite trade treasury input outside fixture range");
+            var accounts = new LinkedHashMap<>(money.accounts());
+            for (var home : genesis.bootstrap().settlements()) {
+                var before = money.require(home.id());
+                accounts.put(home.id(), new EconomicAccount(before.ownerId(), before.ownerKind(), before.status(),
+                        io.farfrontier.palemirror.frontier.v3.api.FixedScalar.whole(whole), io.farfrontier.palemirror.frontier.v3.api.FixedScalar.ZERO));
+            }
+            money = new EconomicLedger(accounts, Map.of());
+        }
+        FrontierV3PersistentHosts.start(server, genesis, initial.equipment(), initial.stock(), money);
+        io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRADE_INPUT buyer={} seller={} finiteHarvest=768 initialBuyerTreasury={} forcedTrade=false forcedJobs=false forcedOutput=false", buyer, seller, money.require(buyer).balance().raw());
     }
 }
