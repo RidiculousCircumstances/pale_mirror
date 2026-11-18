@@ -790,3 +790,52 @@ waitindex5 PASS27s (personal-completed-candidate-adoption-20261118.log). Reuse
 unchanged KnownRouteJoining2proof from13:24. No new tests for a private helper;
 next native records whether completed-read reuse actually occurred and whether
 it led to admitted movement, sitting and release.
+
+## Final native result and ordinary MAIN adoption
+
+R112 PASS, run `4c1b0db8-650a-46f4-b45b-702e2b8c1abf`, verified artifact source
+`d6da0420d4991aad5a9e8a5e147968ea5771c6c6`. Ordinary free resident1-26 used
+the completed prior read (`reusedCompletedRead=true`, tick1534), admitted SIT1537,
+walked1678/nativeMOVING1919, reached SEATING2203 and PAUSING/SEATED2605,
+then EXITING3290, RELEASING3631 and purpose/phase/seat NONE3751 at actual
+egress3607,72,2361. Normal20TPS and real full-pack client20FPS; no resident
+position, stock, nutrition or activity outcome was forced. Player manifest is
+`ok`; evidence is `build/seating-r112-20261118/evidence.json`. Native saved and
+exited13:58:04.454UTC, all8 frozen roots matched, HOT tickets/bodies and the
+task client/display were released. The captured frame looks at the bench back
+and obscures the resident: it establishes no graphical pose or M3/HUMAN acceptance.
+
+Together with retained R101 economic transport and R94 civilian escape evidence,
+this closes the scoped functional restoration. R101 native group has one member;
+multi-member cohesion has connected component evidence. Not every native road
+food/refill branch was triggered. This is not a claim that all geometry
+invalidation or large-population performance problems are solved.
+
+MAIN installed through the pack publisher/installer into
+`/home/rd/far-frontier-server`, fresh geographic seed140 world
+`natural-behaviour-seed140-20261118`, fresh DB `pm_main_behaviour_20261118`.
+PM SHA512:
+`f8f428ad219c4d6c67c18ae74fedfedf7c4eb11163371fc650d85c3c049fad51d22e006e2c85e8e8e79c9b22d637f5484428baa8487d5f2c21dfcb000c3af6a6`.
+Accepted Visuals unchanged; publisher verified181 pack-index files. First
+player-excluded bootstrap completed, saved all dimensions and quiesced pending0;
+after-stop captured joint point `stop-1795010886-2aee43aa` PASS. Exact original
+access properties/ops/whitelist restored before final same-artifact restart.
+
+Final invocation `8cf088cf7df94a4dbf6c6314612f245f`, notBefore1795010908,
+checkpoint restore PASS, fresh Done19:08:53 local/14:08:53UTC and registered59
+owners19:08:55 local. Read-only deployment verifier PASS, installed SHA/world/
+servicePID/listener25565 and no new quarantine checked. RCON REGISTERED,
+recovered59/failed0/conflicted0; both security owners recovered, no body conflicts.
+No player or forced HOT region is left: zero native bodies is expected without
+HOT demand and is not a claim that all jobs ran on MAIN. Address
+`100.100.78.29:25565`; active heap2G/6G, service high8G/max9G,42GiB available
+system RAM at verification. Receipt, exact runtime diagnostics and startup/verifier
+logs: `build/main-behaviour-20261118/` (private local diagnostic material).
+
+This is a scoped verified technical test deployment, not a formal release or
+human visual acceptance. Full guardrails/check remains red on inherited obsolete
+executor scanners/tests and file-size ceilings; those gates were not weakened.
+Source artifact was built from a clean detached ref; this later documentation
+does not change its pinned identity. Root repository retains existing changes
+in index.toml, pack.toml, deploy verifier and .f0v-baseline; none were reverted or
+included in the source commit. No push performed.
