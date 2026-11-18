@@ -121,7 +121,9 @@ public final class KnownPedestrianRouteKnowledge {
     private static KnownPedestrianRouteKnowledge forJourneyPrepared(FrontierWorldState state, List<SettlementPassage> passages,
             KnownSiteGeometry.View sites) {
         var cache = cache();
-        passages = List.copyOf(passages);
+        // Storage declares its enclosing facility, not a new passage per chest.
+        // Apply the facility bound to distinct declarations before retaining a cache key.
+        passages = List.copyOf(passages).stream().distinct().toList();
         if (passages.isEmpty() || passages.size() > SettlementLayout.MAX_PLOTS * 2)
             throw new IllegalArgumentException("journey needs bounded declared facility passages");
         refresh(state, sites);
