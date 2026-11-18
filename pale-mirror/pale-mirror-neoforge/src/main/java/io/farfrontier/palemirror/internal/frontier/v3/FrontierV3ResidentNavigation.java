@@ -69,6 +69,22 @@ final class FrontierV3ResidentNavigation {
     }
     static synchronized PedestrianCalculationMemory nativeReads(PedestrianPreparationWaitIndex.Key key) { return waits.reads(key); }
     static synchronized boolean nativeReady(PedestrianPreparationWaitIndex.Key key) { return waits.ready(key); }
+    /** Exact passive dependency evidence, requested only by an enabled activity capture. */
+    static synchronized Map<String, Object> diagnostic(PedestrianPreparationWaitIndex.Key key) {
+        if (planner == null) return Map.of("registered", false);
+        var reads = waits.reads(key); var dependencies = new ArrayList<Map<String, Object>>();
+        for (var request : waits.requests(key).stream().limit(8).toList()) {
+            var live = planner.peek(request.geometry(), request.start(), request.target(), request.extent());
+            dependencies.add(Map.ofEntries(Map.entry("start", request.start().toString()), Map.entry("target", request.target().toString()),
+                    Map.entry("extent", request.extent().toString()), Map.entry("version", request.version().hashCode()),
+                    Map.entry("readDelivered", reads.holdsReadFor(request)),
+                    Map.entry("readCurrent", reads.completedReads().stream().anyMatch(read -> read.matches(request))),
+                    Map.entry("liveStatus", live.map(value -> value.status().name()).orElse("ABSENT")),
+                    Map.entry("liveReason", live.map(PedestrianRouteResult::reason).orElse(""))));
+        }
+        return Map.of("key", key.command().value(), "registered", waits.contains(key), "ready", waits.ready(key),
+                "retainedReads", reads.completedReads().size(), "dependencies", List.copyOf(dependencies));
+    }
     /** A cursor's completed phase is a publication even without a final result or new route wait. */
     static <T> Optional<PedestrianRoutePlanning.Prepared<Optional<T>>> captureStep(PedestrianRoutePlanner view, PedestrianCalculationMemory reads,
             java.util.function.Supplier<Optional<T>> slice) {

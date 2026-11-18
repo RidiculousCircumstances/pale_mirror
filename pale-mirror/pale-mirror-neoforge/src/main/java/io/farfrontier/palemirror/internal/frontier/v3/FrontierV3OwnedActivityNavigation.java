@@ -68,9 +68,14 @@ final class FrontierV3OwnedActivityNavigation {
         try { advanceOwned(level, environment); }
         finally {
             var scope = FrontierV3ActivityTrace.scope(level, resident.declaration().settlementId());
-            if (scope != null) resident.actuationFacts().flatMap(ActorActuationFacts::execution).ifPresent(execution ->
+            if (scope != null) resident.actuationFacts().filter(value -> value.execution().isPresent()).ifPresent(bodyFacts -> {
+                var execution = bodyFacts.execution().orElseThrow(); var facts = new HashMap<String, Object>();
+                facts.put("knowledgePending", preparing != null); facts.put("knowledgeReady", preparing != null && preparing.isDone()); facts.put("knowledgeAdopted", knowledge != null);
+                if (preparedGoal != null) bodyFacts.body().ifPresent(body -> facts.put("routeWait", FrontierV3ResidentNavigation.diagnostic(
+                        FrontierV3ResidentNavigation.movementKey(bodyFacts.world(), new ActorActuationId(new ActorBodyId(bodyFacts.actorId(), body.authorityEpoch()), execution), preparedGoal.order()))));
                     ActivityTrace.record(scope, execution, "navigation-gate", ActivityTrace.Kind.STATE, gate, "", "owned-navigation", advancedAt, -1, "",
-                            Map.of("knowledgePending", preparing != null, "knowledgeReady", preparing != null && preparing.isDone(), "knowledgeAdopted", knowledge != null)));
+                            facts);
+            });
         }
     }
     private void advanceOwned(ServerLevel level, FrontierV3ResidentEnvironment environment) {

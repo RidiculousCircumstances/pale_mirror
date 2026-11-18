@@ -684,3 +684,14 @@ Classification checkpoint12:22UTC: main/pilot compilation, style, and reused
 KnownPedestrianWaitClassificationTest(1)/PedestrianPreparationWaitIndexTest(5)
 PASS23s; resident-route-wait-classification-20261118.log. No native cause/result
 claim yet. Source review matched existing logistics/production/trade policy.
+
+R106 selected actual SIT for free1-26 at3395, but native position never changed:
+knowledge pending3631, routePLANNING3752/3884, ordinary walkingbudget ended4001
+and reservation/grant released. No native seating proof. The planning-mid snapshot
+is5203 AFTER that attempt, so its mining-only queue cannot show absence of the
+movement demand during WALKING. Prior PLANNING_NOT_REQUESTED from a detached read
+is likewise not proof that live acquire failed. Exact movement-wait diagnostics
+now capture registered key/dependencies, delivered/current read fence and passive
+live status/reason alongside navigation-gate, only during enabled activity trace.
+No new planner, timeout increase or test campaign. R106 saved/exited12:32:06UTC,
+all8frozen roots match; client/display stopped, HOT STOPPED0tickets/0bodies.

@@ -57,6 +57,10 @@ public final class PedestrianPreparationWaitIndex {
         return Set.copyOf(keys);
     }
     public boolean ready(Key key) { return ready.contains(key); }
+    /** Passive inspection of the exact retained dependencies; never acquires work. */
+    public List<PedestrianRouteRequest> requests(Key key) {
+        var wait = waits.get(key); return wait == null ? List.of() : wait.requests();
+    }
     public boolean contains(Key key) { return waits.containsKey(key); }
     public List<PedestrianRouteRequest> remove(Key key) {
         ready.remove(key); var wait = waits.remove(key); if (wait != null) unsubscribe(key, wait); return wait == null ? List.of() : wait.requests();
