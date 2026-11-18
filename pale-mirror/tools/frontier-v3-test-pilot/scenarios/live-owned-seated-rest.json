@@ -54,7 +54,7 @@
     },
     {
       "type": "command",
-      "command": "/tick rate 60"
+      "command": "/tick rate 20"
     }
   ],
   "actions": [

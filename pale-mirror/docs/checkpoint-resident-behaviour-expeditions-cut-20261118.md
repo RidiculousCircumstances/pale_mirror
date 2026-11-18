@@ -695,3 +695,28 @@ now capture registered key/dependencies, delivered/current read fence and passiv
 live status/reason alongside navigation-gate, only during enabled activity trace.
 No new planner, timeout increase or test campaign. R106 saved/exited12:32:06UTC,
 all8frozen roots match; client/display stopped, HOT STOPPED0tickets/0bodies.
+
+R107 normal20TPS: actual movement request6116 was registered and PLANNING_QUEUED,
+then consumed6225; native movement reached exact bench approach3607,71,2361 at6436.
+Thus no missing movement acquisition/delivery proved. SIT offered~5800, admitted
+WALKING5901; old startedAt+600 had expired by arrival6436, so review cancelled
+instead of SEATING. Trace navigation-gate contains exact routeWait evidence.
+The diagnostic observer intentionally ended after this first attempt retired;
+no successful pilot manifest or seating claim. Saved/exited12:49:04.685UTC, all8
+roots match exit-roots.json, client/display stopped, freeze released.
+
+Walking/seat phase windows now start at phaseAt instead of offer startedAt. This
+retains numeric600 limits and independent bounded progress/interruptions; admission
+wait cannot consume walking, walking cannot consume seat preparation, pausing
+keeps its own timer. This deliberately improves the old total-prepause window
+for asynchronous owner transitions. New connected deadline regression actually
+failed on old code (SEATING expected/RELEASING actual); evidence old-clock log/XML.
+It also checks expiry of an uncompleted seat phase; no old tests modified.
+No completed-old-geometry adoption change made: no exact old/current read mismatch
+has established that suspected cause of long optional candidate preparation.
+
+Phase-clock check: new deadline regression1case + existing ResidentBehaviourLifecycle
+3cases, main/pilot compilation and style PASS32s (leisure-phase-deadline-20261118.log).
+Native seating scenario now explicitly uses normal20TPS. The old60TPS probe is
+retained as diagnostic evidence, not ordinary-time acceptance. Numeric routine
+limits and scenario seat/exit assertions unchanged.

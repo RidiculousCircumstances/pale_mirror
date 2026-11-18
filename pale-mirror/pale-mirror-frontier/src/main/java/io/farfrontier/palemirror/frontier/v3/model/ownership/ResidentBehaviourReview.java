@@ -89,7 +89,9 @@ public final class ResidentBehaviourReview {
                 var currentJob = job;
                 boolean finish = currentJob.purpose() == Purpose.LEISURE
                         ? input.ordinaryNeed() || danger(current, person, safety, tick) || authority.pending().isPresent()
-                            || tick >= (currentJob.phase() == Phase.PAUSING ? currentJob.phaseAt() + routines.pauseTicks() : currentJob.startedAt() + routines.walkingBudgetTicks())
+                            // Admission and prior completed phases cannot spend this phase's window.
+                            // A pending walk/seat still expires if its own phase stops progressing.
+                            || tick >= currentJob.phaseAt() + (currentJob.phase() == Phase.PAUSING ? routines.pauseTicks() : routines.walkingBudgetTicks())
                         : !danger(current, person, safety, tick);
                 if (input.settledSeat().filter(value -> value.accepted(person, job, tick)).isPresent()) {
                     var next = input.settledSeat().orElseThrow().next();
