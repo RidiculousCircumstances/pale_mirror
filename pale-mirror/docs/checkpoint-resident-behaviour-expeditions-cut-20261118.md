@@ -658,3 +658,29 @@ for actually free1-26, whose hall approaches are within20blocks. The wait bound
 allows the ordinary five-choice cadence and uses the existing300s harness cap.
 R104 exited11:47:25UTC with all8roots matching; client/display stopped. SIT and
 fresh MAIN adoption still unproved at this checkpoint.
+
+
+R105 showed that the due-age fix restored1-26reviews (23bytick3803 versus2inR104),
+but the same SIT candidate alternated computing/native wait without selection.
+No full seating proof. Exact actual initial manifest geometry yields FOUND routes
+to both hall benches in520/541work units through the same departure/profile/seat
+passage API (seat-route-baseline.txt). This is initial geometry, not a native
+current-route result. Global planner counts/protectedResults do not identify the
+particular wait or prove lost delivery.
+
+Source review found a separate completed-refusal bug: behaviour/transport/meal/
+clinical/supply adapters treated every status except NO_PATH as a pending wait.
+The existing RouteUnavailable.awaitable() API distinguishes PLANNING and actual
+missing-fact waits from SAFETY_LIMIT/operational unknown without a producer.
+These callers now use that API, matching the existing logistics/production/trade
+adapters. Terminal rejection advances the bounded candidate; no route or arrival
+is invented and no work limit is raised. Exact personal trace now records route
+status/reason/awaitability and geometry-reset count to distinguish this defect
+from genuine preparation or invalidation. R105 saved/exited12:09:54UTC, all8roots
+matched and client/display stopped. Next native run is a discriminating check,
+not a confidence repeat. MAIN remains unchanged.
+
+Classification checkpoint12:22UTC: main/pilot compilation, style, and reused
+KnownPedestrianWaitClassificationTest(1)/PedestrianPreparationWaitIndexTest(5)
+PASS23s; resident-route-wait-classification-20261118.log. No native cause/result
+claim yet. Source review matched existing logistics/production/trade policy.

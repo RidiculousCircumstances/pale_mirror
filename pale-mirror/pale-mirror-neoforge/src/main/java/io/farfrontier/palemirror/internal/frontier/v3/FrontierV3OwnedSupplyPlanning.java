@@ -135,7 +135,7 @@ final class FrontierV3OwnedSupplyPlanning {
                         for (var destination : input.onward()) { onwardEdges = Math.addExact(onwardEdges, Math.max(0, knowledge.plannedBetween(previous, destination).size() - 1)); previous = destination; }
                     }
                     catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                        if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) throw unavailable;
+                        if (unavailable.awaitable()) throw unavailable;
                         contact++; continue;
                     }
                     var endpoint = source.container().storage().orElseThrow().endpoint().withStation(point);

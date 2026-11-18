@@ -50,7 +50,7 @@ final class FrontierV3OwnedMealPlanning {
                             || !StorageInteractionStations.boundary(basis.sources().get(selected.order().containerEndpoint().containerId()).surface().position()).cleared(point.standingBody())
                             || !ResidentDiningPlaces.stationEligible(geometry, basis.controller().subject(), destination, point, knowledge)) { station++; continue; }
                     try { knowledge.plannedBetween(selected.order().station(), point); }
-                    catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) { station++; continue; } throw unavailable; }
+                    catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (!unavailable.awaitable()) { station++; continue; } throw unavailable; }
                     var authority = basis.authority();
                     var admission = authority.current().isEmpty() ? ResidentAuthorityChange.Admission.VACANT
                             : authority.current().orElseThrow().request().activity().interruption() == ActorActivityCapability.Interruption.RETAIN_CONTINUATION
@@ -69,7 +69,7 @@ final class FrontierV3OwnedMealPlanning {
                 if (station < stations.size()) return Optional.empty();
                 area++; station = 0; stations = null; knowledge = null;
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) { area++; station = 0; stations = null; knowledge = null; continue; }
+                if (!unavailable.awaitable()) { area++; station = 0; stations = null; knowledge = null; continue; }
                 return Optional.empty();
             }
         }

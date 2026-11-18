@@ -44,7 +44,7 @@ final class FrontierV3OwnedClinicalPlanning {
             if (station.equals(patientStation) || station.manhattanDistance(patientStation) > 2 || !knowledge.surfacesAt(station.x(), station.z()).contains(station) || !knowledge.clearStation(station)) { contact++; return Optional.empty(); }
             var origin = supply.map(ActorContainerItemOrder::station).orElse(input.people().get(carer).body().body().location().supportingSurface());
             try { knowledge.plannedBetween(origin, station); }
-            catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) contact++; return Optional.empty(); }
+            catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (!unavailable.awaitable()) contact++; return Optional.empty(); }
             participants.put(patient, new Participant(Role.PATIENT, admit(input, patient, id, true), patientStation, patientStation, Optional.empty()));
             var returning = input.people().get(carer).body().body().location().supportingSurface();
             participants.put(carer, new Participant(Role.CARER, carerAdmission, station, returning, Optional.empty()));

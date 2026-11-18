@@ -46,7 +46,7 @@ final class FrontierV3OwnedTransportPlanning {
                 var route = knowledge.plannedSegment(origins.get(departure.actorId()), order);
                 return Optional.of(new Step(Optional.of(GroupFormation.first(living, destination, route, knowledge, geometry.bootstrap().ruleset().expedition().formationSpacing()))));
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                return unavailable.status() == PedestrianRouteResult.Status.NO_PATH ? Optional.of(new Step(Optional.empty())) : Optional.empty();
+                return unavailable.awaitable() ? Optional.empty() : Optional.of(new Step(Optional.empty()));
             }
         }
     }

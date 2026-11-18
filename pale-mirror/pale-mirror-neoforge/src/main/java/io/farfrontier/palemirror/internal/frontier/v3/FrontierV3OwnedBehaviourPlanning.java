@@ -33,6 +33,7 @@ final class FrontierV3OwnedBehaviourPlanning {
         List<SurfaceAnchor> enumerated = new ArrayList<>(); int candidate;
         volatile Map<String, Object> observation = Map.of("stage", "STARTING");
         boolean waiting, refusedOrigin;
+        String lastRouteStatus = "", lastRouteReason = ""; boolean lastRouteAwaitable; int geometryResets;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         Planning(Input input) {
             basis = input; geometry = input.geometry(); latest = geometry;
@@ -42,7 +43,7 @@ final class FrontierV3OwnedBehaviourPlanning {
                     input.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget), geometry.bootstrap().ruleset().evasion().searchRadius()) : null;
         }
         Optional<Step> advance() {
-            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; routeSeat = null; }
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; routeSeat = null; geometryResets++; }
             var origin = basis.facts().location().supportingSurface(); var home = basis.owner().subject();
             boolean safety = basis.purpose() == ResidentBehaviourState.Purpose.SAFETY;
             if (!safety && basis.routine() != ResidentRoutine.Kind.STROLL && basis.routine() != ResidentRoutine.Kind.SIT)
@@ -89,14 +90,15 @@ final class FrontierV3OwnedBehaviourPlanning {
                     }
                     if (!permitted(point)) { candidate++; PedestrianRoutePlanning.retireCompletedReadPhase(); continue; }
                     try {
-                        var route = knowledge.plannedBetween(origin, point);
+                        var route = knowledge.plannedBetween(origin, point); lastRouteStatus = "FOUND"; lastRouteReason = ""; lastRouteAwaitable = false;
                         if (safety && basis.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget).filter(threat -> route.stream()
                                 .anyMatch(step -> EvasionDestinations.distance(step, threat) + 1 < EvasionDestinations.distance(origin, threat))).isPresent()) {
                             candidate++; PedestrianRoutePlanning.retireCompletedReadPhase(); continue;
                         }
                         return Optional.of(new Step(Optional.of(new Selection(safety ? Optional.empty() : Optional.of(basis.routine()), point, Optional.ofNullable(seats.get(point))))));
                     } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                        if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) return Optional.empty();
+                        routeUnavailable(unavailable);
+                        if (unavailable.awaitable()) return Optional.empty();
                         candidate++; PedestrianRoutePlanning.retireCompletedReadPhase();
                     }
                 }
@@ -104,13 +106,20 @@ final class FrontierV3OwnedBehaviourPlanning {
                 if (!safety && exhausted()) return stationaryRest();
                 return Optional.of(new Step(Optional.empty()));
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) return Optional.empty();
+                routeUnavailable(unavailable);
+                if (unavailable.awaitable()) return Optional.empty();
                 refusedOrigin = true; candidates = List.of();
                 return basis.purpose() == ResidentBehaviourState.Purpose.LEISURE ? stationaryRest() : Optional.of(new Step(Optional.empty()));
             } finally {
-                observation = Map.of("stage", candidates == null ? "ENUMERATING" : "CHECKING_ROUTES", "columnsVisited", safetyColumns == null ? 0 : safetyColumns.visited(),
-                        "columnsTotal", safetyColumns == null ? 0 : safetyColumns.total(), "candidate", candidate, "candidates", candidates == null ? 0 : candidates.size());
+                observation = Map.ofEntries(Map.entry("stage", candidates == null ? "ENUMERATING" : "CHECKING_ROUTES"),
+                        Map.entry("columnsVisited", safetyColumns == null ? 0 : safetyColumns.visited()), Map.entry("columnsTotal", safetyColumns == null ? 0 : safetyColumns.total()),
+                        Map.entry("candidate", candidate), Map.entry("candidates", candidates == null ? 0 : candidates.size()),
+                        Map.entry("routeStatus", lastRouteStatus), Map.entry("routeReason", lastRouteReason), Map.entry("routeAwaitable", lastRouteAwaitable),
+                        Map.entry("geometryResets", geometryResets));
             }
+        }
+        private void routeUnavailable(KnownPedestrianNavigation.RouteUnavailable unavailable) {
+            lastRouteStatus = unavailable.status().name(); lastRouteReason = unavailable.getMessage(); lastRouteAwaitable = unavailable.awaitable();
         }
         private Optional<Step> stationaryRest() {
             return Optional.of(new Step(Optional.of(new Selection(Optional.of(ResidentRoutine.Kind.LOOK_AROUND),
