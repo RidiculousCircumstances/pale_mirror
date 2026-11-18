@@ -314,3 +314,23 @@ or extra native writer was added. New exact-order test performs a real COLD
 ledger placement64of80wheat,16remain/80total, without intervening layout2;
 live-vacancy negative included. Linked compile/style + focused2 PASS28s
 (build/transport-saved-epoch-20261118.log). Native pack evidence still absent.
+
+## Live economic producer (2026-11-18 07:25 UTC)
+
+The registered trade adapter now prepares group alternatives from actual known
+BUY/SELL quotes, reachable source/receiver contacts, funded make-or-buy demand,
+available human pockets and the declared finite pack asset. Walking crews and
+pack-plus-guide alternatives use existing expedition provisioning and trade
+valuation. Both buyer collection and seller delivery are admitted through the
+independent transport owner; its exact roster reservation precedes money and
+seller consent. No group job or permission is injected by a native fixture.
+Prospective crew size is advisory staffing demand; the common allocator and
+resident authority retain admission. Optional presence/leisure is replaced only
+through its declared common interruption policy.
+
+Connected compilation, style and retained focused owner-chain tests passed in
+build/group-trade-connected-candidate-20261118.log (7s; unchanged frontier tests
+reused from the preceding owner-chain check). This is a source checkpoint,
+not evidence that native economics selected or completed a group delivery.
+Native group/pack traversal, disrupted provisions/receiver recovery, shared-food
+replenishment and pack corpse custody remain open; ordinary MAIN is unchanged.

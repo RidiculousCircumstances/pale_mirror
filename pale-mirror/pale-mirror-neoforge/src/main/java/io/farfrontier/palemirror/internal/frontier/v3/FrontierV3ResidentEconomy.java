@@ -52,7 +52,7 @@ final class FrontierV3ResidentEconomy {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         staffing = new FrontierV3ResidentStaffing(bootstrap, bindings, residents, system, ready);
         stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture);
-        trade = new FrontierV3OwnedTrade(bootstrap, bindings, residents, system, ready);
+        trade = new FrontierV3OwnedTrade(bootstrap, bindings, residents, actors, system, ready);
         transport = new FrontierV3OwnedTransport(bootstrap, bindings, actors, system, ready);
         logistics = new FrontierV3OwnedLogistics(bootstrap, bindings, residents, system, ready);
         behaviours = new FrontierV3OwnedResidentBehaviour(bootstrap, bindings, residents, system, ready);

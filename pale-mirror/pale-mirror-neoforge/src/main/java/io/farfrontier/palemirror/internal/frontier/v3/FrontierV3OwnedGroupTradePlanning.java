@@ -1,0 +1,305 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.kernel.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.expedition.*;
+import io.farfrontier.palemirror.frontier.v3.model.group.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+
+/** Capacity and provisions are evaluated before economic dispatch. This is
+ * retained worker preparation over actual published quotes, actors and stock. */
+final class FrontierV3OwnedGroupTradePlanning {
+    record Participant(ResidentAuthorityState authority, ActorActuationFacts body, Optional<ResidentNutrition> nutrition) {
+        Participant {
+            Objects.requireNonNull(authority); Objects.requireNonNull(body); Objects.requireNonNull(nutrition);
+            if ((body.location().kind() == ActorKind.RESIDENT) != nutrition.isPresent()) throw new IllegalArgumentException("transport forecast changed its declared human/asset participant");
+        }
+    }
+    record Home(TransportOwnerState transport, SettlementEconomyState economy, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources,
+            List<Participant> people, Map<SubjectId, Participant> assets) {
+        Home { sources = Map.copyOf(sources); people = List.copyOf(people); assets = Map.copyOf(assets); }
+    }
+    record Input(FrontierWorldState geometry, TradeOwnerState buyer, ResourceStockState destination, Map<SubjectId, ResourceStockGenesis.Source> stores,
+            FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing, List<FrontierV3OwnedTradePlanning.Seller> sellers, long tick, List<Home> homes) {
+        Input { stores = Map.copyOf(stores); sellers = List.copyOf(sellers); homes = List.copyOf(homes); }
+    }
+    private record Candidate(FrontierV3OwnedTradePlanning.Seller seller, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
+            Home home, List<Participant> crew, Optional<TransportAsset> asset) { Candidate { crew = List.copyOf(crew); } }
+    private record Step(Optional<GroupTradeJob> job, boolean exhausted) { }
+    private static final class Task {
+        final Input input; final List<Candidate> candidates; final PedestrianPreparationWaitIndex.Key key; final SubjectId tradeId, missionId;
+        volatile FrontierWorldState geometry, latest;
+        KnownPedestrianRouteKnowledge knowledge;
+        List<ResourceStockGenesis.Source> sources, receivers;
+        List<SurfaceAnchor> sourcePoints, receivingPoints;
+        int candidate, source, sourcePoint, receiving, receivingPoint;
+        ShipmentEndpoint pickup;
+        SubjectId sourceAccount;
+        int available;
+        long outward;
+        GroupTradeJob best;
+        CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
+        boolean waiting;
+        Task(Input input) {
+            this.input = input; geometry = input.geometry(); latest = geometry;
+            tradeId = new SubjectId("trade:group-" + input.buyer().owner().subject().value().replace(':', '-') + "-" + (input.buyer().sequence() + 1));
+            missionId = new SubjectId("transport:" + tradeId.value().replace(':', '-'));
+            key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.buyer().owner().subject()),
+                    new CommandId("executor:group-trade-plan/" + tradeId.value().replace(':', '/')));
+            var choices = new ArrayList<Candidate>();
+            for (var seller : input.sellers()) if (seller.trade().quoteExpires() > input.tick())
+                for (var ask : seller.trade().intents()) if (ask.side() == GoodsTradeOrder.Side.SELL)
+                    for (var bid : input.buyer().intents()) if (bid.side() == GoodsTradeOrder.Side.BUY && bid.itemKind().equals(ask.itemKind()) && bid.limit().compareTo(ask.limit()) >= 0)
+                        for (var home : input.homes()) if (home.transport().job().isEmpty() && (home.transport().owner().subject().equals(seller.trade().owner().subject())
+                                || home.transport().owner().subject().equals(input.buyer().owner().subject()))) {
+                            int wantedSlots = Math.ceilDiv(Math.min(ask.quantity(), bid.quantity()), 64), slots = 0;
+                            for (int count = 1; count <= Math.min(UnitGroup.MAX_MEMBERS, home.people().size()); count++) {
+                                slots += Math.max(0, freePockets(home.stock().resources(), home.people().get(count - 1).authority().owner().subject()).size() - 1);
+                                choices.add(new Candidate(seller, ask, bid, home, home.people().subList(0, count), Optional.empty()));
+                                if (slots >= wantedSlots) break;
+                            }
+                            if (!home.people().isEmpty()) for (var asset : home.transport().assets().values()) if (asset.missionId().isEmpty() && home.assets().containsKey(asset.actorId()))
+                                choices.add(new Candidate(seller, ask, bid, home, List.of(home.people().getFirst()), Optional.of(asset)));
+                        }
+            candidates = List.copyOf(choices);
+        }
+        Optional<Step> advance() {
+            var budget = PreparationSliceBudget.bounded(8);
+            while (budget.tryAcquire()) {
+                var result = one(); if (result.isEmpty()) return Optional.empty(); PedestrianRoutePlanning.retireCompletedReadPhase();
+                if (result.orElseThrow().exhausted()) return result;
+            }
+            return Optional.of(new Step(Optional.empty(), false));
+        }
+        Optional<Step> one() {
+            try { return onePrepared(); }
+            catch (KnownPedestrianNavigation.RouteUnavailable wait) { if (wait.awaitable()) return Optional.empty(); next(); return empty(); }
+        }
+        Optional<Step> onePrepared() {
+            if (candidate >= candidates.size()) return Optional.of(new Step(Optional.ofNullable(best), true));
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
+            var choice = candidates.get(candidate); var home = choice.home(); var merchandise = choice.seller().stock().resources();
+            if (sources == null) {
+                sources = choice.seller().sources().values().stream().filter(value -> ResourceStorageSelection.permitsWithdrawal(value.container(), choice.seller().trade().owner().subject(),
+                        Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).sorted(Comparator.comparing(value -> value.container().id())).toList();
+                receivers = input.stores().values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), input.buyer().owner().subject(), choice.ask().itemKind(),
+                        Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).sorted(Comparator.comparing(value -> value.container().id())).toList();
+            }
+            if (knowledge == null) {
+                var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
+                sources.forEach(value -> passages.addAll(ShipmentEndpointComposition.passages(geometry, value.container().storage().orElseThrow().endpoint())));
+                receivers.forEach(value -> passages.addAll(ShipmentEndpointComposition.passages(geometry, value.container().storage().orElseThrow().endpoint())));
+                choice.crew().forEach(person -> passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, home.transport().owner().subject(), person.body().location().supportingSurface())));
+                var profiles = new ArrayList<>(choice.crew().stream().map(person -> person.body().location().navigationProfile()).toList());
+                choice.asset().ifPresent(value -> profiles.add(home.assets().get(value.actorId()).body().location().navigationProfile()));
+                knowledge = KnownPedestrianRouteKnowledge.forJourney(geometry, passages).forProfile(UnitNavigationProfile.enclosing(profiles));
+            }
+            var homePoint = choice.asset().map(TransportAsset::homeStation).orElseGet(() -> GroupRendezvous.select(knowledge,
+                    choice.crew().getFirst().body().location().supportingSurface(), Set.of(choice.crew().getFirst().body().location().supportingSurface()), choice.crew().size()));
+            if (pickup == null) {
+                if (source >= sources.size()) { next(); return empty(); }
+                var store = sources.get(source);
+                if (sourcePoints == null) sourcePoints = StorageInteractionStations.potential(store.surface().position());
+                if (sourcePoint >= sourcePoints.size()) { source++; sourcePoint = 0; sourcePoints = null; return empty(); }
+                var account = FungibleResourceCustodySupport.accountsAt(merchandise, store.container().storage().orElseThrow().endpoint().custody()).stream()
+                        .max(Comparator.comparingInt(value -> merchandise.unclaimedQuantity(value.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind()))).orElse(null);
+                available = account == null ? 0 : merchandise.unclaimedQuantity(account.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind());
+                var point = sourcePoints.get(sourcePoint);
+                if (available == 0 || !supported(point)) { sourcePoint++; return empty(); }
+                try { outward = Math.max(0, knowledge.plannedBetween(homePoint, point).size() - 1); }
+                catch (KnownPedestrianNavigation.RouteUnavailable wait) { if (wait.awaitable()) return Optional.empty(); sourcePoint++; return empty(); }
+                sourceAccount = account.id(); pickup = store.container().storage().orElseThrow().endpoint().withStation(point); return empty();
+            }
+            if (receiving >= receivers.size()) { sourcePoint++; pickup = null; receiving = 0; receivingPoint = 0; receivingPoints = null; return empty(); }
+            var receiver = receivers.get(receiving);
+            if (receivingPoints == null) receivingPoints = StorageInteractionStations.potential(receiver.surface().position());
+            if (receivingPoint >= receivingPoints.size()) { receiving++; receivingPoint = 0; receivingPoints = null; return empty(); }
+            var endpoint = receiver.container().storage().orElseThrow().endpoint().withStation(receivingPoints.get(receivingPoint));
+            if (!supported(endpoint.station())) { receivingPoint++; return empty(); }
+            long delivery, returning;
+            try { delivery = Math.max(0, knowledge.plannedBetween(pickup.station(), endpoint.station()).size() - 1); returning = Math.max(0, knowledge.plannedBetween(endpoint.station(), homePoint).size() - 1); }
+            catch (KnownPedestrianNavigation.RouteUnavailable wait) { if (wait.awaitable()) return Optional.empty(); receivingPoint++; return empty(); }
+            var selected = prepare(choice, homePoint, endpoint, outward + delivery, returning);
+            if (selected.isPresent() && (best == null || cost(selected.orElseThrow()) < cost(best))) best = selected.orElseThrow();
+            next(); return empty();
+        }
+        Optional<GroupTradeJob> prepare(Candidate choice, SurfaceAnchor homePoint, ShipmentEndpoint endpoint, long outbound, long returning) {
+            var rules = geometry.bootstrap().ruleset(); var policy = rules.expedition(); var life = rules.residentLife();
+            var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
+            var ledger = choice.home().stock().resources(); var free = new LinkedHashMap<SubjectId, List<ActorItemSlot.Pocket>>();
+            var roster = new ArrayList<ExpeditionProvisioning.Member>();
+            for (var person : choice.crew()) {
+                var actor = person.authority().owner().subject(); var pockets = freePockets(ledger, actor); free.put(actor, new ArrayList<>(pockets));
+                int existing = ActorCarriedResources.accounts(ledger, actor).stream().mapToInt(account -> ledger.unclaimedQuantity(account.id(), choice.home().transport().owner().subject(), food.itemKind())).sum();
+                int metabolism = person.authority().profile().orElseThrow().characteristics().effectiveMetabolismPermille(input.tick());
+                roster.add(new ExpeditionProvisioning.Member(actor, person.nutrition().orElseThrow().accrueThrough(input.tick(), life, metabolism).satietyUnits(), metabolism,
+                        policy.personalStackSlots() - pockets.size(), 0, existing, 0));
+            }
+            int foodAvailable = OwnedStockAvailability.stored(choice.home().stock(), choice.home().sources().values().stream().map(ResourceStockGenesis.Source::container).toList()).getOrDefault(food.itemKind(), 0);
+            var forecast = choice.asset().isPresent() ? ExpeditionProvisioning.planWithAsset(roster, outbound, returning, 0, foodAvailable, choice.asset().orElseThrow().stackSlots(), food, life, policy)
+                    : ExpeditionProvisioning.plan(roster, outbound, returning, 0, foodAvailable, false, food, life, policy);
+            if (!forecast.feasible()) return Optional.empty();
+            var foodSlots = new HashMap<SubjectId, ActorItemSlot>();
+            for (var supply : forecast.members().values()) if (supply.loadFoodItems() > 0) {
+                var slots = free.get(supply.actorId()); if (slots.isEmpty()) return Optional.empty(); foodSlots.put(supply.actorId(), slots.removeFirst());
+            }
+            var carriers = new ArrayList<Map.Entry<SubjectId, ActorItemSlot>>();
+            if (choice.asset().isPresent()) {
+                var asset = choice.asset().orElseThrow(); int occupied = ledger.accounts().values().stream().filter(account -> account.custody().equals(new ResourceCustody.Container(asset.containerId())))
+                        .mapToInt(account -> Math.ceilDiv(account.lotQuantities().values().stream().mapToInt(Integer::intValue).sum(), 64)).sum();
+                int slots = asset.stackSlots() - occupied - Math.ceilDiv(forecast.sharedFoodItems(), 64);
+                for (int i = 0; i < slots; i++) carriers.add(Map.entry(asset.actorId(), new ActorItemSlot.AttachedStorage(asset.containerId())));
+                if (forecast.sharedFoodItems() > 0) foodSlots.put(asset.actorId(), new ActorItemSlot.AttachedStorage(asset.containerId()));
+            } else free.forEach((actor, slots) -> slots.forEach(slot -> carriers.add(Map.entry(actor, slot))));
+            int quantity = Math.min(Math.min(available, Math.min(choice.ask().quantity(), choice.bid().quantity())), Math.min(ResourceCargoState.MAX_PARCELS, carriers.size()) * 64);
+            if (quantity < 1) return Optional.empty();
+            var foodPrice = rules.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream().filter(value -> value.itemKind().equals(food.itemKind())).findFirst().orElseThrow().minimumSellPrice();
+            var expense = GoodsTransportValuation.estimate(life, food, foodPrice, forecast.durationTicks(), roster.size());
+            long labour = Math.multiplyExact(expense.workerTicks(), rules.goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick());
+            boolean collection = choice.home().transport().owner().subject().equals(input.buyer().owner().subject());
+            var unitPrice = collection ? choice.ask().limit() : choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(quantity)));
+            if (unitPrice.compareTo(choice.bid().limit()) > 0) return Optional.empty();
+            long tripCost = collection ? Math.addExact(expense.resourceExpense().raw(), labour) : labour;
+            var sourcing = rules.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+            var offered = new SourcingMarket.Offer(tradeId.value(), choice.ask().itemKind(), quantity, unitPrice.raw(), unitPrice.raw(), forecast.durationTicks(), tripCost);
+            var demand = input.manufacturing().calculate(new SourcingMarket(input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw(),
+                    sourcing.switchingSavingsPermille(), Map.of(), List.of(offered))).supply().preferredPurchaseQuantities().getOrDefault(choice.ask().itemKind(), 0L);
+            quantity = Math.toIntExact(Math.min(quantity, demand)); if (quantity < 1) return Optional.empty();
+            if (!collection) {
+                unitPrice = choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(quantity)));
+                if (unitPrice.compareTo(choice.bid().limit()) > 0 || unitPrice.multiply(quantity).compareTo(input.finance().ledger().availableToReserve(input.buyer().owner().subject())) > 0) return Optional.empty();
+            }
+            var admissions = new LinkedHashMap<SubjectId, ResidentAuthorityChange.Acquire>(); var members = new ArrayList<UnitGroup.Member>();
+            var participants = new ArrayList<>(choice.crew()); choice.asset().ifPresent(asset -> participants.addFirst(choice.home().assets().get(asset.actorId())));
+            for (var person : participants) {
+                var authority = person.authority(); var request = new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(choice.home().transport().owner(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE,
+                        authority.acceptedSequences().getOrDefault(choice.home().transport().owner(), 0L) + 1), authority.generation(), authority.current().map(ResidentAuthorityState.Grant::execution),
+                        new ResidentAuthorityChange.Activity(ActorActivityKind.GROUP_MEMBER, missionId, ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.GROUP_MEMBER).interruption()),
+                        authority.current().isEmpty() ? ResidentAuthorityChange.Admission.VACANT : ResidentAuthorityChange.Admission.REPLACE, Optional.empty()); admissions.put(authority.owner().subject(), request);
+                members.add(new UnitGroup.Member(authority.owner().subject(), choice.asset().filter(asset -> asset.actorId().equals(authority.owner().subject())).isPresent()
+                        ? UnitGroup.Role.CARRIER : UnitGroup.Role.GUIDE, ActorActivityKind.GROUP_MEMBER, missionId));
+            }
+            var cargo = new ArrayList<ResourceCargoPermit>(); var cargoSlots = new LinkedHashMap<SubjectId, ActorItemSlot>(); var sourceLedger = choice.seller().stock().resources(); int remaining = quantity;
+            for (int index = 0; remaining > 0; index++) {
+                int count = Math.min(64, remaining); var portion = FungibleResourceCustodySupport.selectAtAccount(sourceLedger, sourceAccount, choice.seller().trade().owner().subject(), choice.ask().itemKind(), count).orElseThrow();
+                var delivery = new SubjectId("parcel:" + tradeId.value().replace(':', '-') + "-" + index); var carrier = carriers.get(index); var request = admissions.get(carrier.getKey());
+                var claim = new ClaimAllocation(new SubjectId("claim:" + delivery.value().replace(':', '-')), missionId, choice.seller().trade().owner().subject(), choice.ask().itemKind(), count, portion.lotQuantities(), ClaimPurpose.GOODS_TRADE);
+                var splits = new HashMap<SubjectId, SubjectId>(); int lotIndex = 0;
+                for (var lot : portion.lotQuantities().keySet().stream().sorted().toList()) splits.put(lot, new SubjectId("lot:" + delivery.value().replace(':', '-') + "-" + lotIndex++));
+                cargo.add(new ResourceCargoPermit(delivery, choice.seller().stock().owner(), input.destination().owner(), new ResidentAuthorityState.Grant(request, request.successor()), sourceAccount,
+                        new SubjectId("custody:" + delivery.value().replace(':', '-')), claim, pickup, endpoint, splits,
+                        carrier.getValue() instanceof ActorItemSlot.AttachedStorage attached ? Optional.of(attached.containerId()) : Optional.empty()));
+                cargoSlots.put(delivery, carrier.getValue()); sourceLedger = reserved(sourceLedger, sourceAccount, claim); remaining -= count;
+            }
+            var supplies = supplies(choice, forecast, foodSlots); if (supplies.isEmpty() && forecast.foodToLoad() > 0) return Optional.empty();
+            // Re-run the existing capacity policy with the final actual cargo allocation.
+            var finalRoster = roster.stream().map(person -> new ExpeditionProvisioning.Member(person.actorId(), person.satiety(), person.metabolismPermille(), person.occupiedStackSlots(),
+                    choice.asset().isPresent() ? 0 : (int) cargo.stream().filter(permit -> permit.actor().equals(person.actorId())).count(), person.existingFoodItems(), person.existingFoodStackRoom())).toList();
+            forecast = choice.asset().isPresent() ? ExpeditionProvisioning.planWithAsset(finalRoster, outbound, returning, cargo.size(), foodAvailable, choice.asset().orElseThrow().stackSlots(), food, life, policy)
+                    : ExpeditionProvisioning.plan(finalRoster, outbound, returning, cargo.size(), foodAvailable, false, food, life, policy);
+            if (!forecast.feasible()) return Optional.empty();
+            var unitGroup = new UnitGroup(new SubjectId("group:" + missionId.value().replace(':', '-')), new UnitGroup.Mission(UnitGroup.MissionKind.TRANSPORT, missionId), members,
+                    UnitGroup.Formation.COLUMN, UnitGroup.Phase.READY, 1, 0, Optional.empty());
+            var proposal = new TransportJob(missionId, input.buyer().owner(), tradeId, collection ? TransportOrganization.Itinerary.DESTINATION_COLLECTION : TransportOrganization.Itinerary.SOURCE_DELIVERY,
+                    unitGroup, admissions, Map.of(), choice.asset().map(asset -> asset.reserve(missionId)), homePoint, pickup.station(), endpoint.station(), forecast, supplies, cargo, cargoSlots,
+                    TransportJob.Phase.ADMITTING, 0, 1);
+            var deal = new TradeAgreement(tradeId, input.buyer().owner(), input.buyer().participant().party(), choice.seller().trade().owner(), choice.seller().trade().participant().party(), choice.ask().itemKind(), quantity,
+                    unitPrice, new FixedScalar(tripCost), input.buyer().sequence() + 1, input.tick(), Math.min(input.buyer().quoteExpires(), choice.seller().trade().quoteExpires()),
+                    new TradeAgreement.Group(choice.home().transport().owner(), missionId, cargo.stream().map(ResourceCargoPermit::delivery).toList()));
+            return Optional.of(new GroupTradeJob(deal, proposal, GroupTradeJob.Phase.RESERVING_TRANSPORT, 0, deal.sequence(), 1));
+        }
+        List<ActorContainerItemOrder> supplies(Candidate choice, ExpeditionProvisioning.Plan forecast, Map<SubjectId, ActorItemSlot> slots) {
+            if (forecast.foodToLoad() == 0) return List.of();
+            var home = choice.home(); var ledger = home.stock().resources();
+            // A source is a real declared food account. The actual resource owner
+            // revalidates every portion before loading; this local claim image
+            // merely prevents assigning one grain/loaf twice in a proposal.
+            for (var source : home.sources().values().stream().filter(value -> ResourceStorageSelection.permitsWithdrawal(value.container(), home.transport().owner().subject(),
+                    Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).sorted(Comparator.comparing(value -> value.container().id())).toList()) {
+                var endpoint = source.container().storage().orElseThrow().endpoint();
+                var account = FungibleResourceCustodySupport.accountsAt(ledger, endpoint.custody()).stream()
+                        .filter(value -> ledger.unclaimedQuantity(value.id(), home.transport().owner().subject(), forecast.foodKind()) >= forecast.foodToLoad()).findFirst().orElse(null);
+                if (account == null) continue;
+                var result = new ArrayList<ActorContainerItemOrder>(); var allocated = ledger; int ordinal = 0;
+                var loads = new LinkedHashMap<SubjectId, Integer>(); forecast.members().values().forEach(value -> { if (value.loadFoodItems() > 0) loads.put(value.actorId(), value.loadFoodItems()); });
+                choice.asset().filter(value -> forecast.sharedFoodItems() > 0).ifPresent(value -> loads.put(value.actorId(), forecast.sharedFoodItems()));
+                boolean available = true;
+                for (var allocation : loads.entrySet()) {
+                    var actor = allocation.getKey(); var person = choice.crew().stream().filter(value -> value.authority().owner().subject().equals(actor)).findFirst().orElse(home.assets().get(actor));
+                    var passages = ShipmentEndpointComposition.passages(geometry, endpoint);
+                    var local = person.authority().profile().map(profile -> PedestrianLocalDeparture.forOwnedResident(geometry, profile, person.body(), passages))
+                            .orElseGet(() -> PedestrianLocalDeparture.departure(geometry, person.body().location().supportingSurface(), passages).forOwnedActor(person.body()));
+                    SurfaceAnchor station = null;
+                    for (var point : StorageInteractionStations.potential(source.surface().position())) {
+                        if (!local.surfacesAt(point.x(), point.z()).contains(point) || !local.clearStation(point)) continue;
+                        try { local.plannedBetween(person.body().location().supportingSurface(), point); station = point; break; }
+                        catch (KnownPedestrianNavigation.RouteUnavailable wait) { if (wait.awaitable()) throw wait; }
+                    }
+                    if (station == null) { available = false; break; }
+                    int remaining = allocation.getValue();
+                    while (remaining > 0) {
+                        int count = Math.min(64, remaining); var portion = FungibleResourceCustodySupport.selectAtAccount(allocated, account.id(), home.transport().owner().subject(), forecast.foodKind(), count).orElseThrow();
+                        var custody = slots.get(actor) instanceof ActorItemSlot.AttachedStorage attached ? new ResourceCustody.Container(attached.containerId()) : new ResourceCustody.Actor(actor);
+                        var destination = new SubjectId("custody:" + missionId.value().replace(':', '-') + "-food-" + ordinal);
+                        result.add(new ActorContainerItemOrder(missionId, actor, ActorContainerItemOrder.Direction.TAKE,
+                                new ActorContainerItemOrder.Portion.Fungible(account.id(), endpoint.custody(), destination, custody, Optional.empty(), forecast.foodKind(), portion.lotQuantities()),
+                                endpoint.withStation(station).pickupPort(), station, slots.get(actor), ordinal + 1, 1));
+                        var claim = new ClaimAllocation(new SubjectId("claim:" + missionId.value().replace(':', '-') + "-food-" + ordinal++), missionId,
+                                home.transport().owner().subject(), forecast.foodKind(), count, portion.lotQuantities(), ClaimPurpose.EXPEDITION_SUPPLY);
+                        allocated = reserved(allocated, account.id(), claim); remaining -= count;
+                    }
+                }
+                if (available) return List.copyOf(result);
+            }
+            return List.of();
+        }
+        boolean supported(SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
+        void next() { candidate++; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; knowledge = null; }
+        Optional<Step> empty() { return Optional.of(new Step(Optional.empty(), false)); }
+    }
+    private final Runnable ready;
+    private Task task;
+    private long retryAfter;
+    FrontierV3OwnedGroupTradePlanning(Runnable ready) { this.ready = ready; }
+    Optional<GroupTradeJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
+        if (task != null && (task.input.buyer().sequence() != input.buyer().sequence() || task.input.buyer().quoteExpires() <= tick)) clear();
+        if (task == null) { if (tick < retryAfter) return Optional.empty(); task = new Task(input); }
+        var cursor = task; cursor.latest = input.geometry();
+        if (cursor.waiting) { if (!FrontierV3ResidentNavigation.nativeReady(cursor.key) && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, cursor.latest)) return Optional.empty(); cursor.waiting = false; }
+        if (cursor.future != null) {
+            if (!cursor.future.isDone()) return Optional.empty(); var result = cursor.future.join(); cursor.future = null;
+            if (result.observation().result().isPresent()) {
+                var step = result.observation().result().orElseThrow();
+                if (step.exhausted()) {
+                    clear(); if (step.job().isEmpty()) retryAfter = tick + Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval());
+                    return step.job().filter(value -> value.agreement().expiresAt() > tick);
+                }
+                FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
+            } else { cursor.waiting = true; FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); return Optional.empty(); }
+        }
+        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
+        environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
+            var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance)));
+            return result.observation().result().isPresent() || !result.observation().requests().isEmpty() ? Optional.of(result) : Optional.empty();
+        }).ifPresent(value -> { cursor.future = value; value.whenComplete((ignored, failure) -> ready.run()); }); return Optional.empty();
+    }
+    boolean complete() { return task == null; }
+    Map<String, Object> observation() { var current = task; return Map.of("active", current != null, "candidate", current == null ? 0 : current.candidate,
+            "candidates", current == null ? 0 : current.candidates.size(), "waiting", current != null && current.waiting, "prepared", current != null && current.best != null); }
+    void clear() { if (task != null) { if (task.future != null) task.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(task.key); task = null; } }
+    static List<ActorItemSlot.Pocket> freePockets(FungibleResourceLedger resources, SubjectId actor) {
+        var used = ActorCarriedResources.accounts(resources, actor).stream().flatMap(account -> account.actorPresentation().stream()).collect(java.util.stream.Collectors.toSet());
+        return java.util.stream.IntStream.range(0, 8).mapToObj(ActorItemSlot.Pocket::new).filter(slot -> !used.contains(slot)).toList();
+    }
+    static double cost(GroupTradeJob job) { return (double) job.agreement().landedCost().raw() / job.agreement().quantity(); }
+    private static FungibleResourceLedger reserved(FungibleResourceLedger ledger, SubjectId account, ClaimAllocation claim) {
+        var bindings = ledger.bindingsAtAccount(account);
+        return bindings.isEmpty() ? ledger.reserve(claim, account) : ledger.reserveBound(claim, account, bindings.getFirst().authorityEpoch());
+    }
+}

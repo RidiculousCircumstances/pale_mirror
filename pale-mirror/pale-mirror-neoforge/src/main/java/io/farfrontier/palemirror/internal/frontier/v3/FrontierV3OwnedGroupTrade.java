@@ -1,0 +1,159 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import org.apache.pekko.actor.typed.ActorSystem;
+import org.apache.pekko.actor.typed.javadsl.AskPattern;
+import net.minecraft.server.level.ServerLevel;
+
+/** Trade's native publication/continuation port for an independently owned
+ * group mission. Business transitions remain GroupTradeReview decisions. */
+final class FrontierV3OwnedGroupTrade {
+    private final FrontierV3SecurityOwners.TradeHandle owner;
+    private final FrontierV3SecurityOwners.Bindings bindings;
+    private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors;
+    private final ActorSystem<?> system;
+    private final Runnable ready;
+    private final FrontierV3OwnedGroupTradePlanning planning;
+    private GroupTradeJob prepared;
+    private CompletableFuture<PersistentTrade.Receipt> reply;
+    private CompletableFuture<PersistentTransport.Receipt> transportReply;
+    private GroupTradeJob.Phase requestedPhase;
+    private boolean refused;
+    private boolean searched;
+    private long retryAt;
+    private TradeOwnerState traced;
+    FrontierV3OwnedGroupTrade(FrontierV3SecurityOwners.TradeHandle owner, FrontierV3SecurityOwners.Bindings bindings,
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready) {
+        this.owner = owner; this.bindings = bindings; this.actors = actors; this.system = system; this.ready = ready;
+        planning = new FrontierV3OwnedGroupTradePlanning(ready);
+    }
+    /** True means this continuation owns the trade adapter visit. */
+    boolean advance(ServerLevel level, TradeOwnerState state) {
+        if (reply != null) {
+            if (!reply.isDone()) return true; var receipt = reply.join(); reply = null;
+            var previous = owner.view().orElseThrow(); owner.published(new PersistentTrade.Projection(receipt.state().revision(), receipt.state(), previous.refusedResource(), previous.refusedMoney(), previous.refusedSale())); return true;
+        }
+        var job = state.group().orElse(null);
+        if (job == null) return false;
+        prepared = null; planning.clear(); searched = false;
+        var transport = bindings.transports().get(job.proposal().controller().subject()); var finance = bindings.finance().state().orElse(null);
+        var seller = bindings.trades().get(job.agreement().seller().subject()).state().orElse(null); var stock = bindings.resources().get(owner.owner.subject()).state().orElse(null);
+        var economy = bindings.economies().get(transport.owner.subject()).state().orElse(null);
+        if (transport.failed()) throw new IllegalStateException("group trade dispatcher stopped");
+        if (transport.state().isEmpty() || finance == null || seller == null || stock == null || economy == null) return true;
+        if (transportReply != null) {
+            if (!transportReply.isDone()) return true;
+            if (transportReply.isCompletedExceptionally()) { transportReply = null; return true; }
+            var receipt = transportReply.join(); transportReply = null;
+            transport.published(new PersistentTransport.Projection(receipt.state().revision(), receipt.state(), transport.view().orElseThrow().refused())); refused = !receipt.accepted();
+        }
+        if (requestedPhase != job.phase()) { requestedPhase = job.phase(); refused = false; }
+        var mission = transport.state().orElseThrow().job().filter(value -> value.requester().equals(owner.owner) && value.requestId().equals(job.agreement().id())).orElse(null);
+        if (mission != null) clearOffers();
+        if (!refused) {
+            if (job.phase() == GroupTradeJob.Phase.RESERVING_TRANSPORT && mission == null) {
+                transportReply = AskPattern.<PersistentTransport.Command, PersistentTransport.Receipt>ask(transport.actor,
+                        answer -> new PersistentTransport.Reserve(transport.state().orElseThrow().revision(), job.proposal(), job.sequence(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            } else if (job.phase() == GroupTradeJob.Phase.DISPATCHING && mission != null && mission.phase() == TransportJob.Phase.WAITING_FUNDING) {
+                var approval = new TransportAdmission(job.proposal(), job.agreement(), finance, seller);
+                transportReply = AskPattern.<PersistentTransport.Command, PersistentTransport.Receipt>ask(transport.actor,
+                        answer -> new PersistentTransport.Admit(transport.state().orElseThrow().revision(), approval, answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            } else if (job.phase() == GroupTradeJob.Phase.CANCELLING && mission != null
+                    && (mission.phase() == TransportJob.Phase.ADMITTING || mission.phase() == TransportJob.Phase.WAITING_FUNDING)) {
+                transportReply = AskPattern.<PersistentTransport.Command, PersistentTransport.Receipt>ask(transport.actor,
+                        answer -> new PersistentTransport.Cancel(owner.owner, job.agreement().id(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            } else if (job.phase() == GroupTradeJob.Phase.CLEARING && mission != null) {
+                transportReply = AskPattern.<PersistentTransport.Command, PersistentTransport.Receipt>ask(transport.actor,
+                        answer -> new PersistentTransport.Acknowledge(owner.owner, job.agreement().id(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            }
+            if (transportReply != null) { transportReply.whenComplete((ignored, failure) -> ready.run()); return true; }
+        }
+        var publication = owner.view().orElseThrow();
+        var input = new GroupTradeReview.Input(transport.state().orElseThrow(), finance, seller, stock, economy, Optional.empty(), publication.refusedMoney(), publication.refusedSale(), refused, level.getGameTime());
+        send(state, input); trace(level, state); return true;
+    }
+    void prepare(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing) {
+        if (prepared != null && (prepared.agreement().expiresAt() <= level.getGameTime() || !current(prepared))) { prepared = null; searched = false; planning.clear(); clearOffers(); }
+        if (searched && prepared == null && level.getGameTime() >= retryAt) searched = false;
+        if (prepared != null || searched) return;
+        var homes = new ArrayList<FrontierV3OwnedGroupTradePlanning.Home>();
+        for (var handle : bindings.transports().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList()) {
+            var transport = handle.state().orElse(null); var household = bindings.activities().get(handle.owner.subject()).state().orElse(null);
+            var stock = bindings.resources().get(handle.owner.subject()); var economy = bindings.economies().get(handle.owner.subject()).state().orElse(null);
+            if (transport == null || transport.job().isPresent() || household == null || stock.state().isEmpty() || economy == null) continue;
+            var people = new ArrayList<FrontierV3OwnedGroupTradePlanning.Participant>(); var assets = new LinkedHashMap<SubjectId, FrontierV3OwnedGroupTradePlanning.Participant>();
+            var roster = new HashSet<>(transport.residents()); roster.addAll(transport.assets().keySet());
+            for (var actor : roster.stream().sorted().toList()) {
+                var body = actors.get(actor); if (body == null || body.failed() || body.authorityView().isEmpty() || body.actuationFacts().isEmpty()) continue;
+                var authority = body.authorityView().orElseThrow().state();
+                if (!authority.alive() || authority.current().filter(value -> !ActorExecutionComposition.CAPABILITIES.require(value.execution().activityKind()).availableForStaffing()).isPresent()
+                        || authority.pending().isPresent() || !authority.continuations().isEmpty()) continue;
+                if (body.declaration().initialLocation().kind() == ActorKind.PACK_ANIMAL) assets.put(actor,
+                        new FrontierV3OwnedGroupTradePlanning.Participant(authority, body.actuationFacts().orElseThrow(), Optional.empty()));
+                else if (authority.profile().orElseThrow().capability(HumanCapability.LOGISTICS) > 0 && household.people().containsKey(actor)) people.add(
+                        new FrontierV3OwnedGroupTradePlanning.Participant(authority, body.actuationFacts().orElseThrow(), Optional.of(household.people().get(actor).nutrition())));
+            }
+            people.sort(Comparator.comparing((FrontierV3OwnedGroupTradePlanning.Participant person) -> !economy.permissions().permits(ResidentWorkKind.LOGISTICS, person.authority().owner().subject()))
+                    .thenComparing(Comparator.comparingInt((FrontierV3OwnedGroupTradePlanning.Participant person) -> person.authority().profile().orElseThrow().capability(HumanCapability.LOGISTICS)).reversed())
+                    .thenComparing(person -> person.authority().owner().subject()));
+            if (!people.isEmpty()) homes.add(new FrontierV3OwnedGroupTradePlanning.Home(transport, economy, stock.state().orElseThrow(), stock.sources, people, assets));
+        }
+        var sellers = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)
+                .filter(value -> value.state().isPresent() && bindings.resources().get(value.owner.subject()).state().isPresent())
+                .map(value -> new FrontierV3OwnedTradePlanning.Seller(value.state().orElseThrow(), bindings.resources().get(value.owner.subject()).state().orElseThrow(), bindings.resources().get(value.owner.subject()).sources)).toList();
+        prepared = planning.advance(environment, new FrontierV3OwnedGroupTradePlanning.Input(environment.geometry(), state, bindings.resources().get(owner.owner.subject()).state().orElseThrow(),
+                bindings.resources().get(owner.owner.subject()).sources, finance, manufacturing, sellers, level.getGameTime(), homes), level.getGameTime()).orElse(null);
+        searched = planning.complete();
+        if (searched) retryAt = level.getGameTime() + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().strategicReviewInterval());
+        if (prepared != null) bindings.transports().get(prepared.proposal().controller().subject()).offers.put(owner.owner, prepared.proposal().provisions().members().keySet());
+        var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+        if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "group-trade-selection", ActivityTrace.Kind.DECISION, prepared != null ? "OFFER" : searched ? "NONE" : "PREPARING", "", owner.owner.subject().value(),
+                level.getGameTime(), state.revision(), "ADVISORY", planning.observation());
+    }
+    boolean searching() { return !searched && prepared == null; }
+    boolean prefer(TradeJob courier) { return prepared != null && (courier == null || FrontierV3OwnedGroupTradePlanning.cost(prepared) < (double) courier.agreement().landedCost().raw() / courier.agreement().quantity()); }
+    boolean offer(ServerLevel level, TradeOwnerState state) {
+        if (prepared == null || !current(prepared)) return false;
+        var dispatch = bindings.transports().get(prepared.proposal().controller().subject()); var economy = bindings.economies().get(dispatch.owner.subject()).state().orElseThrow();
+        if (prepared.proposal().provisions().members().keySet().stream().anyMatch(actor -> !economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor))) {
+            // Re-evaluate with the allocator's actual preferred workers. A
+            // prospective quote never grants or pins a particular worker itself.
+            prepared = null; searched = false; planning.clear(); return true;
+        }
+        var job = prepared; var seller = bindings.trades().get(job.agreement().seller().subject()).state().orElseThrow(); var publication = owner.view().orElseThrow();
+        send(state, new GroupTradeReview.Input(dispatch.state().orElseThrow(), bindings.finance().state().orElseThrow(), seller,
+                bindings.resources().get(owner.owner.subject()).state().orElseThrow(), economy, Optional.of(job), publication.refusedMoney(), publication.refusedSale(), false, level.getGameTime()));
+        return true;
+    }
+    private boolean current(GroupTradeJob job) {
+        var dispatch = bindings.transports().get(job.proposal().controller().subject());
+        if (dispatch.state().filter(value -> value.job().isEmpty()).isEmpty()) return false;
+        return job.proposal().admissions().entrySet().stream().allMatch(entry -> {
+            var actor = actors.get(entry.getKey()); var authority = actor == null ? null : actor.authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
+            return authority != null && authority.alive() && authority.generation() == entry.getValue().expectedGeneration()
+                    && authority.current().map(ResidentAuthorityState.Grant::execution).equals(entry.getValue().predecessor())
+                    && authority.pending().isEmpty() && authority.continuations().isEmpty();
+        });
+    }
+    void clear() { prepared = null; searched = false; planning.clear(); clearOffers(); }
+    private void clearOffers() { bindings.transports().values().forEach(value -> value.offers.remove(owner.owner)); }
+    private void send(TradeOwnerState state, GroupTradeReview.Input input) {
+        reply = AskPattern.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor, answer -> new PersistentTrade.ReviewGroup(state.revision(), input, answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+        reply.whenComplete((ignored, failure) -> ready.run());
+    }
+    private void trace(ServerLevel level, TradeOwnerState state) {
+        if (traced == state) return; var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+        if (ActivityTrace.enabled(scope)) state.group().ifPresent(job -> ActivityTrace.record(scope, null, "group-trade", ActivityTrace.Kind.STATE, job.phase().name(), "", job.agreement().id().value(),
+                level.getGameTime(), state.revision(), "OWNER_CURSOR", Map.of("dispatcher", job.proposal().controller().subject().value(), "mission", job.proposal().id().value(), "quantity", job.agreement().quantity(),
+                    "acquired", job.acquired(), "priceRaw", job.agreement().price().raw(), "transportCostRaw", job.agreement().transportCost().raw())));
+        traced = state;
+    }
+}

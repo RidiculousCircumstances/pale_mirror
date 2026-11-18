@@ -21,12 +21,13 @@ final class FrontierV3OwnedTrade {
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
+    private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors;
     private final ActorSystem<?> system;
     private final Runnable ready;
     private final List<Home> homes;
     FrontierV3OwnedTrade(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
-            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
-        this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready) {
+        this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.actors = actors; this.system = system; this.ready = ready;
         homes = bindings.trades().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
@@ -38,6 +39,7 @@ final class FrontierV3OwnedTrade {
         final Map<SubjectId, ResourceStockColdChange.Transfer> pins = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final FrontierV3OwnedTradePlanning planning = new FrontierV3OwnedTradePlanning(ready);
+        final FrontierV3OwnedGroupTrade group;
         CompletableFuture<PersistentTrade.Receipt> reply;
         CompletableFuture<TradeQuotePlanning.Quote> quotation;
         long nextQuote, quoteRevision;
@@ -48,6 +50,7 @@ final class FrontierV3OwnedTrade {
         TradeOwnerState traced;
         Home(FrontierV3SecurityOwners.TradeHandle owner) {
             this.owner = owner; destination = bindings.resources().get(owner.owner.subject());
+            group = new FrontierV3OwnedGroupTrade(owner, bindings, actors, system, ready);
             people = owner.state().map(value -> value.residents().stream().sorted().toList()).orElseGet(() -> bootstrap.settlements().stream().filter(value -> value.id().equals(owner.owner.subject()))
                     .findFirst().orElseThrow().residents().stream().map(Resident::id).sorted().toList());
         }
@@ -88,9 +91,13 @@ final class FrontierV3OwnedTrade {
                 if (quoteReply) { nextQuote = level.getGameTime() + (receipt.accepted() ? Math.max(1, bootstrap.ruleset().cadence().strategicReviewInterval()) : 0); quoteReply = false; }
                 owner.published(new PersistentTrade.Projection(receipt.state().revision(), receipt.state(), publication.refusedResource(), publication.refusedMoney(), publication.refusedSale())); return;
             }
+            if (group.advance(level, state)) { owner.opportunity = false; return; }
             if (job == null && quote(level, environment, state, finance)) return;
+            if (job == null) group.prepare(level, environment, state, finance, manufacturing(level.getGameTime()));
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null); if (economy == null) return;
-            var actor = job == null ? candidate(economy) : job.actor(); if (actor == null) { owner.opportunity = false; return; }
+            var actor = job == null ? candidate(economy) : job.actor(); if (actor == null) {
+                owner.opportunity = false; if (group.prefer(null)) group.offer(level, state); return;
+            }
             var person = residents.get(actor); if (person.failed() || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
             var authority = person.authorityView().orElseThrow().state(); var body = person.bodyView().orElseThrow().state(); var facts = person.actuationFacts().orElseThrow();
             var offer = Optional.<TradeJob>empty();
@@ -110,7 +117,11 @@ final class FrontierV3OwnedTrade {
                 var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
                 if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "trade-selection", ActivityTrace.Kind.DECISION, prepared == null ? "PREPARING" : "OFFER", "", actor.value(), level.getGameTime(), state.revision(),
                         "ADVISORY", planning.observation());
-                if (prepared == null || !economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor)) return;
+                if (!group.searching() && group.prefer(prepared) && (prepared != null || !Boolean.TRUE.equals(planning.observation().get("retained")))) {
+                    if (group.offer(level, state)) { owner.opportunity = false; return; }
+                }
+                if (group.searching() || prepared == null || !economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor)) return;
+                group.clear();
                 offer = Optional.of(prepared); job = prepared;
             } else {
                 prepared = null; planning.clear(); owner.opportunity = true;
@@ -205,13 +216,18 @@ final class FrontierV3OwnedTrade {
         var state = handle.state().orElse(null); var finance = bindings.finance().state().orElse(null);
         if (state == null || finance == null) { result.addProperty("status", "pending"); return result; }
         result.addProperty("status", "ok"); result.addProperty("ownership", "PEKKO_PERSISTENT"); result.addProperty("revision", state.revision());
-        result.addProperty("active", state.job().isPresent()); result.addProperty("opportunity", handle.opportunity); result.addProperty("quoteExpires", state.quoteExpires());
+        result.addProperty("active", state.job().isPresent() || state.group().isPresent()); result.addProperty("opportunity", handle.opportunity); result.addProperty("quoteExpires", state.quoteExpires());
         result.addProperty("buyInterests", state.intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY).count());
         result.addProperty("saleInterests", state.intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.SELL).count());
         var account = finance.ledger().require(home); result.addProperty("balanceRaw", account.balance().raw()); result.addProperty("availableRaw", finance.ledger().availableToReserve(home).raw());
         result.addProperty("hasPaidTrade", account.turnover().paid().raw() > 0); result.addProperty("paidRaw", account.turnover().paid().raw());
         var receipt = finance.receipts().get(handle.owner); result.addProperty("moneyHeld", receipt instanceof FinanceChange.Hold);
         if (receipt != null) { result.addProperty("lastMoney", receipt.operation().kind().name()); result.addProperty("lastTrade", receipt.reservation().reasonId().value()); }
+        state.group().ifPresent(job -> {
+            result.addProperty("trade", job.agreement().id().value()); result.addProperty("phase", job.phase().name()); result.addProperty("fulfillment", "GROUP");
+            result.addProperty("dispatcher", job.proposal().controller().subject().value()); result.addProperty("mission", job.proposal().id().value());
+            result.addProperty("quantity", job.agreement().quantity()); result.addProperty("acquired", job.acquired());
+        });
         state.job().ifPresent(job -> {
             result.addProperty("trade", job.id().value()); result.addProperty("actor", job.actor().value()); result.addProperty("phase", job.phase().name()); result.addProperty("seller", job.agreement().seller().subject().value());
             result.addProperty("item", job.agreement().item()); result.addProperty("quantity", job.agreement().quantity()); result.addProperty("priceRaw", job.agreement().price().raw()); result.addProperty("transportCostRaw",

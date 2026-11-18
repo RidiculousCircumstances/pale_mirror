@@ -162,6 +162,7 @@ final class FrontierV3SecurityOwners {
     }
     static final class TransportHandle {
         final CanonicalOwnerId owner; final ActorRef<PersistentTransport.Command> actor;
+        final Map<CanonicalOwnerId, Set<SubjectId>> offers = new java.util.concurrent.ConcurrentHashMap<>();
         volatile TransportReview.Input input;
         volatile long nativeTick;
         volatile List<SurfaceAnchor> route = List.of();

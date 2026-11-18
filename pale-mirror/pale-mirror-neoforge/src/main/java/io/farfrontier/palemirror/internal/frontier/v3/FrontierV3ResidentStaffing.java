@@ -21,7 +21,7 @@ final class FrontierV3ResidentStaffing {
             List<ProductionStationOwnerState> stations, List<ContainerRecord> containers, FrontierV3OwnedManufacturing.Input manufacturing) { }
     private record Input(FrontierWorldState geometry, SettlementEconomyState economy, GuardRecruitmentState security,
             List<Person> people, Optional<Production> production, Optional<CultivationOwnerState> cultivation, Optional<ForestryOwnerState> forestry, Optional<ExtractionOwnerState> extraction, LogisticsOwnerState logistics, int
-                    deliveries, TradeOwnerState trade, boolean tradeOpportunity, long tick) { }
+                    deliveries, TradeOwnerState trade, boolean tradeOpportunity, TransportOwnerState transport, int proposedCrew, long tick) { }
     private static final class Preparation {
         private final Input input;
         private ProtectionObligations.Calculation coverage;
@@ -125,7 +125,8 @@ final class FrontierV3ResidentStaffing {
             if (phase == 6) {
                 var policy = rules.labour().entries().get(ResidentWorkKind.LOGISTICS);
                 var retained = new HashSet<>(input.logistics().jobs().keySet()); input.trade().job().ifPresent(job -> retained.add(job.actor()));
-                int target = Math.max(retained.size(), Math.min(policy.targetWorkers(), input.deliveries() + (input.tradeOpportunity() ? 1 : 0)));
+                input.transport().job().ifPresent(job -> retained.addAll(job.provisions().members().keySet()));
+                int target = Math.max(retained.size(), Math.addExact(Math.min(policy.targetWorkers(), input.deliveries() + (input.tradeOpportunity() ? 1 : 0)), input.proposedCrew()));
                 demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.LOGISTICS, HumanCapability.LOGISTICS, target, target, policy.priority(), retained));
                 phase++; return Optional.empty();
             }
@@ -140,6 +141,7 @@ final class FrontierV3ResidentStaffing {
                         && input.extraction().filter(value -> value.jobs().containsKey(person.authority().owner().subject())).isEmpty()
                         && !input.logistics().jobs().containsKey(person.authority().owner().subject())
                         && input.trade().job().filter(job -> job.actor().equals(person.authority().owner().subject())).isEmpty()
+                        && input.transport().job().filter(job -> job.provisions().members().containsKey(person.authority().owner().subject())).isEmpty()
                         && clinical.flatMap(ClinicalOwnerState::session).filter(value -> value.participants().containsKey(person.authority().owner().subject())).isEmpty()
                         && input.production().flatMap(value -> Optional.ofNullable(value.household().people().get(person.authority().owner().subject())))
                             .flatMap(SettlementActivityState.Person::production).isEmpty(), false)).toList();
@@ -232,6 +234,7 @@ final class FrontierV3ResidentStaffing {
                 Optional.ofNullable(bindings.forestries().get(home.id())).flatMap(FrontierV3SecurityOwners.ForestryHandle::state),
                 Optional.ofNullable(bindings.extractions().get(home.id())).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state),
                 bindings.logistics().get(home.id()).state().orElseThrow(), bindings.logistics().get(home.id()).demands.size(), bindings.trades().get(home.id()).state().orElseThrow(), bindings.trades().get(home.id()).opportunity,
+                        bindings.transports().get(home.id()).state().orElseThrow(), bindings.transports().get(home.id()).offers.values().stream().mapToInt(Set::size).max().orElse(0),
                         level.getGameTime())));
     }
     private void send(SubjectId home, FrontierV3SecurityOwners.EconomyHandle economy, SettlementEconomyEvent.Staffed decision) {
