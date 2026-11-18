@@ -54,7 +54,7 @@ final class FrontierV3OwnedResidentBehaviour {
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final Map<SubjectId, SeatAttempt> seatAttempts = new HashMap<>();
         CompletableFuture<PersistentResidentBehaviour.Receipt> delivery;
-        SubjectId delivering; long deliveringRevision;
+        SubjectId delivering; long deliveringRevision; ServerLevel nativeLevel;
         Home(FrontierV3SecurityOwners.BehaviourHandle owner) {
             this.owner = owner;
             residents.values().stream().filter(value -> value.declaration().settlementId().equals(owner.owner.subject())).forEach(resident ->
@@ -65,6 +65,7 @@ final class FrontierV3OwnedResidentBehaviour {
         void wake(SubjectId actor) { owner.readyActors.add(actor); ready.run(); }
         void schedule(SubjectId actor, long tick) { var next = new Due(actor, tick); var old = scheduled.put(actor, next); if (old != null) due.remove(old); due.add(next); }
         void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
+            nativeLevel = level;
             if (owner.failed()) throw new IllegalStateException("personal behaviour owner stopped");
             if (owner.state().isEmpty()) return;
             if (delivery != null) {
@@ -131,7 +132,8 @@ final class FrontierV3OwnedResidentBehaviour {
                         offer = Optional.of(offer(state, authority, value.target(), Purpose.LEISURE, value.routine(), value.seat(), tick));
                 }
             } else if (job != null && job.purpose() == Purpose.SAFETY && danger && authority.permitsActuation(job.admission().successor())
-                    && (job.phase() == Phase.SELECTING || job.phase() == Phase.PAUSING)) {
+                    && (job.phase() == Phase.SELECTING || job.phase() == Phase.PAUSING && threat.flatMap(Threat::visibleTarget)
+                        .filter(point -> EvasionDestinations.distance(facts.location().supportingSurface(), point) < bootstrap.ruleset().evasion().safeRadius()).isPresent())) {
                 target = plan(environment, state, authority, facts, Purpose.SAFETY, null, threat, tick).map(FrontierV3OwnedBehaviourPlanning.Selection::target);
             }
             if (job != null && job.seat().isPresent()) settledSeat = seat(level, environment.geometry(), nativeBody, facts, person, job, seatAttempts);
@@ -154,8 +156,13 @@ final class FrontierV3OwnedResidentBehaviour {
             var protection = bindings.homes().get(owner.owner.subject()).view().stream().flatMap(value -> value.state().appointments().values().stream())
                     .map(value -> residents.get(value.duty().execution().actorId())).filter(Objects::nonNull).flatMap(value -> value.bodyView().stream())
                     .map(value -> value.state().body().location().supportingSurface()).toList();
-            return planning.computeIfAbsent(authority.owner().subject(), actor -> new FrontierV3OwnedBehaviourPlanning(() -> wake(actor)))
-                    .advance(environment, new FrontierV3OwnedBehaviourPlanning.Input(environment.geometry(), owner.owner, authority, facts, purpose, kind, threat, reserved, protection), tick);
+            var calculator = planning.computeIfAbsent(authority.owner().subject(), actor -> new FrontierV3OwnedBehaviourPlanning(() -> wake(actor)));
+            var selected = calculator.advance(environment, new FrontierV3OwnedBehaviourPlanning.Input(environment.geometry(), owner.owner, authority, facts, purpose, kind, threat,
+                    purpose == Purpose.SAFETY ? Set.of() : reserved, protection), tick);
+            var scope = FrontierV3ActivityTrace.scope(nativeLevel, owner.owner.subject());
+            if (scope != null) ActivityTrace.record(scope, authority.current().map(ResidentAuthorityState.Grant::execution).orElse(null), "personal-destination", ActivityTrace.Kind.DECISION,
+                    selected.isPresent() ? "READY" : "PREPARING", purpose.name(), authority.owner().subject().value(), tick, state.revision(), "OWNER_CURSOR", calculator.diagnostic());
+            return selected;
         }
         Job offer(ResidentBehaviourState state, ResidentAuthorityState authority, SurfaceAnchor target, Purpose purpose, Optional<ResidentRoutine.Kind> kind, Optional<SeatPlace> seat, long tick) {
             var actor = authority.owner().subject(); long sequence = state.sequence() + 1;

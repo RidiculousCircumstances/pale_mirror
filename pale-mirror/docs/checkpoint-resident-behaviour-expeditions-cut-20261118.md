@@ -98,3 +98,50 @@ stack: build/behaviour-r91-20261118/runtime/logs/latest.log, Planning constructo
 Correction uses the purpose's stable wire tag in that private request identity.
 R91 supplies no behaviour proof. Native saved all dimensions/pending0 and exited;
 all8 compiled roots unchanged (build/behaviour-r91-20261118/exit-roots.json).
+
+R92 exploratory observations (c11bca4ac): ordinary initial stock128bread, no
+forced economic/actor outcome. Genuine LEISURE pauses/releases observed. The
+first zombie stimulus was invalid: sterile-world policy removed the entity,
+vanilla damage returned No entity found. Preserve it as fixture failure, not a
+safety failure. Paired stopped-world capture/restore stop-1794974991-d035b602 PASS;
+same namespace b75090d5-37f0-43b6-9da2-3258e832935a/59owners recovered.
+
+Then the existing full-pack native pilot with checked-in
+scenarios/live-owned-personal-safety.json delivered one actual player hit to
+resident:1-6, native/canonical health20→19, same bodyepoch2. SAFETY was admitted,
+but the unchanged four-second post-hit motion assertion failed at zero travel:
+purpose remained SELECTING. Capture dd93957c-70c8-40bf-b778-279ce37eb61f is complete
+1245events, zero sequence holes/loss/producererrors/duplicate/conflicting effects.
+Evidence: build/behaviour-r92-20261118/{player-manifest.json,player-progress.jsonl,
+player-final-trace.json,player-exit-roots.json}. Player and HOT demand removed,
+all8roots unchanged and JVM exited; stop pending1, so that final stop is not a
+new accepted recovery point. Do not reuse it as such or claim safety success.
+
+Static correction after this failure: do not wait for a whole289-column sweep
+before trying a safe route. EvasionCandidateCursor probes promising directions
+first and preserves the exact column when its observation waits; complete bounded
+fallback remains. Each available portion's candidates enter route checking before
+the next terrain portion. A completed local-yield result immediately launches
+the next portion instead of sleeping until the next resident review. Native
+read waits keep their original wake identity. Additional trace facts expose column
+progress/candidate/wait. New two pure cursor-boundary checks and the existing
+personal lifecycle checks pass with compile/pilot/style/JAR/isolation in
+build/behaviour-safety-progress-20261118.log28s; physical correction unproved.
+
+Group boundary refinement (source map + scoped advisory): independent transport
+mission owns exact roster/assembly/provisions/finite asset/journey and returns
+receipts to trade, finance and resource owners. ResourceCargoPermit currently
+fixes TRADE/TRADE_TRANSPORT and64; ResourceCargoState keeps only one active
+parcel per consumer; FungibleCargoParcel permits only actor custody. Multiple
+loaded slices need bounded consumer+parcel addressing and real attached-container
+custody, not an animal represented as a hand. ResidentOwners creates only people,
+ResidentBodies.capture omits attached storage and body departure rejects it.
+Use the same body epochs/saved custody for explicit PACK_ANIMAL declarations.
+Existing PhysicalContainer.attached is the native port. First connected journey:
+economically chosen guide + chest donkey, real provisions and multiple cargo
+slices, assembly, actual participant travel/pickup/return/closure. Keep single
+courier comparison, both prior SOURCE_DELIVERY/DESTINATION_COLLECTION semantics,
+real shared15-slot capacity, return provisions/replenishment, and death/blockage
+cleanup. Prior sources impose no new animal-feeding gameplay. Next narrow physical
+seam is loaded attached chest saved-unload→COLD→HOT, before expanding the mission
+coordinator. No group code or completion claimed yet.
