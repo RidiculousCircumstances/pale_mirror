@@ -252,3 +252,38 @@ the lift, then removes only that arranged ceiling and requires the SAME body to
 physically climb and centre. Named local-navigation run: All1requiredtestsPASS,
 537.7ms, compile/style included (patrol-native-step-centering.log). Earlier
 fixture invocation errors did not run a test and are not acceptance evidence.
+
+## Scoped native result and MAIN adoption
+
+R123 on636858e42 proves the first exact operation route-inspection:settlement-2-1:
+actual distinct native bodies2-16 and2-10 move70.45/73.42blocks under GROUP_ROUTE,
+finish assembly and travel throughcursor82. The persistent security event then
+confirms its EXACT cause3519,67,2869 atpredecessor281/resultrevision282 and releases
+that operation. Its ordinary successor2 starts before the next1second diagnostic
+poll. The controller correctly reports a missed terminal rather than substituting
+that successor; it is NOT a controller PASS. The business journal's original
+RouteStarted/RouteArrived/RouteEnded bytes decode with GuardRecruitmentCodec;
+ReadEvidence.java checks exact ID/predecessor/cause and actual EN_ROUTE. Combined
+movement analysis uses this explicit persisted terminal with the retained native
+samples, not a fabricated diagnostic answer. See build/patrol-r123-20261119/
+{evidence.json,terminal-owner-event.json,group-events.hex,decoded-evidence.txt}.
+
+The region releases all tickets/bodies, trace saves, native quiescespending0,
+jointstop-1795032003-3ac3c8aaPASS. Same-artifact recovery publishes the exact
+successor2/cohort and retained incident count; folding the original and recovered
+security snapshot+tail proves the completed first cause remains inspected.
+Finalcapturestop-1795032269-5c649d9bPASS and all8frozenclass/resource roots match.
+This is joint recovery of completed incident plus its actual ongoing successor;
+no claim that the later active cursor must remain frozen after recovery.
+
+MAIN deployment completed on636858e42, JARSHA51241261e7538f4c76d...337464ade68,
+new natural-patrol-seed140-20261119/pm_main_patrol_20261119. Rootpublisher verifies
+181indexed files; normal installer, actualJava22/heap2G6G, excluded initial
+bootstrap, jointstop-1795032526-00e717e7PASS, exact prior access restored and final
+same-artifact restorePASS. Finalinvocationaa58d9bef3574e5b8e5177ea7ca2d69b,
+mainPID1403633/javaPID1403658,100.100.78.29:25565. Fresh59owners/stockready/
+0sourceconflicts, no pilot or forcedHOT, deployverifierOK(notBefore1795032529).
+Receipt build/main-patrol-20261119/receipt.json. Visuals unchanged. This is the
+scoped technical test deployment; inherited fullcheck remainsRED on obsolete
+removed-executor scanners/tests/architecture ceilings. No formal full-release,
+HUMAN or completed whole-migration claim. Full migration Goal remains paused.
