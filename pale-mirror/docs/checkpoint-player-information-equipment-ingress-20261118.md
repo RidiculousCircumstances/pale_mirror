@@ -1,7 +1,7 @@
 # Player information and deposited equipment
 
 User scope: restore building/settlement/resident information and investigate the
-three iron swords in authored chest3480,67,2804. Direct assignment; full migration
+three iron swords in authored barrel3480,67,2804. Direct assignment; full migration
 goal remains paused. No hive, companies, scheduler replacement or save compatibility.
 
 ## Transfer map and confirmed causes
@@ -57,11 +57,12 @@ the retained creation witness plus source-header continuation addresses it.
 
 ## Delivery status
 
-Implementation exists; final coherent compile/style and native UI + packet deposit
--> actual ordinary guard appointment/acquisition are pending. No new deployment
-or player-visible completion is claimed yet. MAIN remains previous d6 artifact
-and natural-behaviour-seed140-20261118. Full baseline guardrails/check remains
-red on previously documented obsolete tests/scanners/size ceilings.
+Implementation is committed at280151724 +8750bb077. Focused recovery and the
+literal authored barrel regression pass, together with connected main/pilot
+compilation and style; clean packaged artifact verification passes. MAIN delivery
+is complete (receipt below). The inherited full guardrails/check remains red on obsolete
+removed-executor tests/scanners and architecture size ceilings; no formal release
+or HUMAN acceptance is claimed.
 
 ## Exact user container discriminator
 
@@ -93,3 +94,66 @@ barrel and observed-item recovery checks PASS31s
 (information-equipment-barrel-focused-20261118.log). SourcePhase was added to
 existing read-only container diagnostics to wait for real HOT inventory admission
 before the native player deposit, avoiding initial-endowment setup races.
+
+## Native interaction, equipment and recovery evidence
+
+R114 at8750bb077, normal geographic seed140, full pack/Java22, ordinary20TPS,
+existing native pilot at20FPS. Correlated receipts:
+`build/information-r114-20261118/evidence.json` and `armed-guards-observed.json`.
+The player received three ordinary iron swords as arranged inputs, then moved
+one per ordinary QUICK_MOVE packet into the exact user barrel. No economic
+appointment, equipment custody or guard outcome was injected. Deposit finished
+15:08:58UTC, all three observed equipment owners acknowledged at15:09:03, and
+all three economically appointed guards actually held their own current exact
+native weapon while ON_DUTY at15:10:48.193. Residents2-16,2-22,2-4. The source
+catalogue had190 HOT sources and0 conflicts. The initial deposit manifest is
+retained as FAILED solely on a later invalid camera approach to a miner; its
+successful deposit/appointment and Hall evidence are not called a whole-run pass.
+
+Town Hall board plus native empty-hand context-card interaction produced a
+viewed readable frame. A separate short SAME-artifact restart run
+61efe119-1a1b-4a1c-b7b4-e94e32bbbbc3 passed in full: an ordinary click on actual
+resident2-4 Noel Wells displayed current GUARD/MOVING role, skills, attributes
+and nourishment. All three native armed guards and duties recovered. This run
+reused the settled sword outcome rather than injecting or replaying it.
+
+Both completed runs released the diagnostic region with0 tickets and0 bodies
+and saved activity traces. Final normal shutdown saved all dimensions, quiesced
+pending0, exited and captured joint pointstop-1795015194-90c69b2f. All8 native
+class/resource roots matched the retained candidate hashes. Task client and
+private Xvfb were stopped. Earlier pre-client launch-permission failure and its
+immediate-abort drain timeout remain separately retained, not a green cleanup
+receipt or a proven general COLD handoff defect.
+
+## MAIN adoption
+
+Published the verified8750bb077 JAR through the pack publisher (181 indexed
+files match), preserving the accepted Visuals artifact. Installed through the
+pack server installer, with new natural world
+`natural-information-seed140-20261118` and database
+`pm_main_information_20261118`, seed140, Java22. Actual heap2G/6G, service
+MemoryHigh8G/MemoryMax9G. The previous world/database remain intact.
+
+The first player-excluded bootstrap registered59 resident owners, saved all
+native dimensions and quiesced pending0. Joint pointstop-1795015543-a7034ad4
+captured PASS. Exact original whitelist/ops/access were restored, then the same
+artifact/world restarted through the ordinary before-start restore hook: PASS,
+fresh Done/registered59, no new quarantine. The read-only pack deployment gate
+passed. Final read-only inspection confirms the user's exact barrel is a
+settlement2 source, current stock ready,0 source conflicts and no diagnostic HOT
+region. No pilot, forced economic outcome or test swords remain on MAIN.
+
+Receipt: `build/main-information-20261118/receipt.json`, with installer/publisher,
+fresh startup and runtime records beside it. Address100.100.78.29:25565,
+final invocatione003c86dfcab439b9ab9da89a02cbd65, native JavaPID3241120 at
+observation. JAR SHA512:
+`0f84ef98900e182f2181b660a2bfdd263dc51184c4b05f1016adc939e37efc13d3e2f66d702d28c50028e48d69e4cc06e29f314ab9973f822277fb6f0d864716`.
+
+Source code is committed; the subsequent documentation-only commit records
+these receipts without changing the verified artifact. No push. The outer pack
+repository retains its previous dirty index.toml, pack.toml, deployment verifier
+and .f0v-baseline; histories are separate and no broad staging was performed.
+This is a scoped technical test deployment, not full migration completion or a
+formal release/HUMAN acceptance. The inherited full-check limitation above
+remains explicitly open. The new world starts without the old donated swords;
+the player must place desired equipment into a settlement-owned container again.
