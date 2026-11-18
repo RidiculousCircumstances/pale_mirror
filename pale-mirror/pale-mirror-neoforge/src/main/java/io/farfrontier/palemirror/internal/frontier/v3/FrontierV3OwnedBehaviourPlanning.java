@@ -33,7 +33,7 @@ final class FrontierV3OwnedBehaviourPlanning {
         Planning(Input input) {
             basis = input; geometry = input.geometry(); latest = geometry;
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.owner().subject()),
-                    new CommandId("executor:personal-destination/" + input.authority().owner().subject().value().replace(':', '/') + "/" + input.purpose().name()));
+                    new CommandId("executor:personal-destination/" + input.authority().owner().subject().value().replace(':', '/') + "/" + input.purpose().wireTag()));
             dx = -geometry.bootstrap().ruleset().evasion().searchRadius(); dz = dx;
         }
         Optional<Step> advance() {

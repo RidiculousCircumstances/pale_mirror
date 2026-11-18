@@ -90,3 +90,11 @@ seat-exit receipt before its owner settles the reservation. Safety retains an
 explicit quiet-until deadline; a stale last-seen position cannot extend it, and
 only fresh dangerous sight or a new harm refreshes it. This matches prior Evasion
 quiet semantics. A blocked route remains a named wait while danger is current.
+
+R91 exploratory native probe (c46fa1fd9) generated fresh geographic seed140 and
+registered59 independent residents, then rejected an invalid upper-case command
+identity from the new destination cursor before behaviour acceptance. Exact
+stack: build/behaviour-r91-20261118/runtime/logs/latest.log, Planning constructor.
+Correction uses the purpose's stable wire tag in that private request identity.
+R91 supplies no behaviour proof. Native saved all dimensions/pending0 and exited;
+all8 compiled roots unchanged (build/behaviour-r91-20261118/exit-roots.json).
