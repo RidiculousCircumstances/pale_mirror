@@ -27,17 +27,19 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
         public Borrow {
             addressed(target, operation); Objects.requireNonNull(client); Objects.requireNonNull(activity);
             if (operation.kind() != OwnerOperationId.Kind.RESOURCE_BORROW || !operation.producer().equals(activity.controller())
-                    || !operation.producer().subject().equals(target.subject()) && operation.producer().kind() != CanonicalOwnerId.Kind.TRADE || !target.world().equals(client.world())
+                    || !operation.producer().subject().equals(target.subject()) && operation.producer().kind() != CanonicalOwnerId.Kind.TRADE
+                        && operation.producer().kind() != CanonicalOwnerId.Kind.TRANSPORT || !target.world().equals(client.world())
                     || !target.world().equals(activity.request().target().world())
                     || client.kind() != CanonicalOwnerId.Kind.COMBAT && client.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY
                         && client.kind() != CanonicalOwnerId.Kind.CULTIVATION && client.kind() != CanonicalOwnerId.Kind.FORESTRY && client.kind() != CanonicalOwnerId.Kind.EXTRACTION && client.kind() !=
-                                CanonicalOwnerId.Kind.CLINICAL && client.kind() != CanonicalOwnerId.Kind.LOGISTICS && client.kind() != CanonicalOwnerId.Kind.TRADE)
+                                CanonicalOwnerId.Kind.CLINICAL && client.kind() != CanonicalOwnerId.Kind.LOGISTICS && client.kind() != CanonicalOwnerId.Kind.TRADE && client.kind() != CanonicalOwnerId.Kind.TRANSPORT)
                 throw new IllegalArgumentException("resource access lost its declared role controller, client or admitted execution");
             if(client.kind()==CanonicalOwnerId.Kind.COMBAT && (!client.subject().equals(activity.execution().activityOwnerId())
                         || activity.controller().kind()!=CanonicalOwnerId.Kind.SETTLEMENT_SECURITY
                         || activity.execution().activityKind()!=io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.GUARD)
                     || (client.kind()==CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY || client.kind()==CanonicalOwnerId.Kind.CULTIVATION || client.kind()==CanonicalOwnerId.Kind.FORESTRY
-                        || client.kind()==CanonicalOwnerId.Kind.EXTRACTION || client.kind()==CanonicalOwnerId.Kind.CLINICAL || client.kind()==CanonicalOwnerId.Kind.LOGISTICS || client.kind()==CanonicalOwnerId.Kind.TRADE)
+                        || client.kind()==CanonicalOwnerId.Kind.EXTRACTION || client.kind()==CanonicalOwnerId.Kind.CLINICAL || client.kind()==CanonicalOwnerId.Kind.LOGISTICS || client.kind()==CanonicalOwnerId.Kind.TRADE
+                            || client.kind()==CanonicalOwnerId.Kind.TRANSPORT)
                                 && !client.equals(activity.controller()))
                 throw new IllegalArgumentException("resource client does not name its declared execution/controller");
         }

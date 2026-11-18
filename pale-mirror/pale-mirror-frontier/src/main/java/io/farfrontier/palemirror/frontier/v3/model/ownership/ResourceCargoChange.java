@@ -25,7 +25,8 @@ public sealed interface ResourceCargoChange extends ResourceStockChange permits 
         public Import {
             require(target, operation, permit, Role.DESTINATION, OwnerOperationId.Kind.CARGO_IMPORT); Objects.requireNonNull(parcel);
             if (!parcel.delivery().equals(permit.delivery()) || !parcel.source().equals(permit.source().subject()) || !parcel.recipient().equals(permit.destination().subject())
-                    || !parcel.account().id().equals(permit.cargoAccount()) || !parcel.actor().equals(permit.actor()) || parcel.quantity() != permit.claim().quantity()
+                    || !parcel.account().id().equals(permit.cargoAccount()) || !parcel.account().custody().equals(permit.carriedCustody())
+                    || !parcel.actor().equals(permit.actor()) || parcel.quantity() != permit.claim().quantity()
                     || !parcel.item().equals(permit.claim().itemKind())) throw new IllegalArgumentException("foreign cargo handoff envelope");
         }
         public Role role() { return Role.DESTINATION; }

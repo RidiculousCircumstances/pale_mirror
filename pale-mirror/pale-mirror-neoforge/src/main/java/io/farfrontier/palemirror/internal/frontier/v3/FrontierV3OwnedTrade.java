@@ -220,7 +220,7 @@ final class FrontierV3OwnedTrade {
             result.addProperty("resourcePending", state.resource().map(value -> value.operation().kind().name()).orElse(""));
             result.addProperty("moneyPending", state.money().map(value -> value.operation().kind().name()).orElse(""));
             for (var stock : List.of(job.cargo().source(), job.cargo().destination())) {
-                var entry = bindings.resources().get(stock.subject()).state().map(value -> value.cargo().entries().get(handle.owner)).orElse(null);
+                var entry = bindings.resources().get(stock.subject()).state().map(value -> value.cargo().entry(handle.owner, job.agreement().id())).orElse(null);
                 result.addProperty(stock.equals(job.cargo().source()) ? "sourceCargo" : "destinationCargo", entry == null ? "NONE" : entry.phase().name());
             }
         });

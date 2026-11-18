@@ -4,9 +4,14 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.util.*;
 
-/** Resource-owned cross-stock continuations. One active parcel per consumer,
- * with its latest terminal receipt; old sequence retries cannot recreate goods. */
-public record ResourceCargoState(Map<CanonicalOwnerId, Entry> entries) {
+/** Resource-owned cross-stock continuations. Each finite parcel progresses independently;
+ * consumer admission watermarks prevent retired deliveries from recreating goods. */
+public record ResourceCargoState(Map<Key, Entry> entries, Map<CanonicalOwnerId, Long> admitted) {
+    public static final int MAX_CONSUMERS = SimulationCapacity.MAX_SETTLEMENTS * 2, MAX_PARCELS = 16, MAX_ENTRIES = MAX_CONSUMERS * MAX_PARCELS;
+    public record Key(CanonicalOwnerId consumer, SubjectId delivery) {
+        public Key { Objects.requireNonNull(consumer); Objects.requireNonNull(delivery); }
+        public static Key of(ResourceCargoPermit permit) { return new Key(permit.carrier().controller(), permit.delivery()); }
+    }
     public enum Phase {
         RESERVED(1), EXPORTED(2), IMPORTED(3), FINISHED(4), CANCELLED(5), LOST(6);
         private final int tag; Phase(int tag) { this.tag = tag; } public int tag() { return tag; }
@@ -22,25 +27,35 @@ public record ResourceCargoState(Map<CanonicalOwnerId, Entry> entries) {
                 throw new IllegalArgumentException("cargo continuation changed its exact admission or role");
         }
         public ResourceCargoPermit permit() { return admission.permit(); }
+        public boolean terminal() { return phase == Phase.FINISHED || phase == Phase.CANCELLED || phase == Phase.LOST; }
     }
     public ResourceCargoState {
         entries = Map.copyOf(entries);
-        if (entries.size() > SimulationCapacity.MAX_SETTLEMENTS || entries.entrySet().stream().anyMatch(e -> !e.getKey().equals(e.getValue().permit().carrier().controller())))
+        admitted = Map.copyOf(admitted); var marks = admitted;
+        if (entries.size() > MAX_ENTRIES || admitted.size() > MAX_CONSUMERS || admitted.values().stream().anyMatch(sequence -> sequence < 1)
+                || entries.entrySet().stream().anyMatch(e -> !e.getKey().equals(Key.of(e.getValue().permit()))
+                    || marks.getOrDefault(e.getKey().consumer(), 0L) < e.getValue().admission().operation().sequence()))
             throw new IllegalArgumentException("cargo owner receipt retention bound or foreign consumer");
     }
-    public static ResourceCargoState fresh() { return new ResourceCargoState(Map.of()); }
+    public static ResourceCargoState fresh() { return new ResourceCargoState(Map.of(), Map.of()); }
+    public Entry entry(CanonicalOwnerId consumer, SubjectId delivery) { return entries.get(new Key(consumer, delivery)); }
+    public Optional<Entry> latest(CanonicalOwnerId consumer) {
+        return entries.values().stream().filter(value -> value.permit().carrier().controller().equals(consumer)).max(Comparator.comparingLong(value -> value.admission().operation().sequence()));
+    }
     public boolean accepted(ResourceCargoChange change) {
-        var entry = entries.get(change.operation().producer());
+        var entry = entries.get(Key.of(change.permit()));
         return entry != null && entry.last().equals(change);
     }
     public boolean permits(ResourceStockChange.Borrow access) {
-        var entry = entries.get(access.client());
-        return entry != null && (entry.phase() == Phase.IMPORTED || entry.admission().role() == ResourceCargoChange.Role.SOURCE && entry.phase() == Phase.RESERVED)
-                && entry.permit().carrier().equals(access.activity());
+        return entries.values().stream().anyMatch(entry -> entry.permit().carrier().controller().equals(access.client())
+                && (entry.phase() == Phase.IMPORTED || entry.admission().role() == ResourceCargoChange.Role.SOURCE && entry.phase() == Phase.RESERVED)
+                && entry.permit().carrier().equals(access.activity()));
     }
     public boolean permits(ResourceStockChange.Borrow access, ActorResourceItemOrder instruction) {
-        var entry = entries.get(access.client());
         if (!permits(access) || !(instruction instanceof ActorContainerItemOrder order) || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)) return false;
+        return entries.values().stream().filter(entry -> entry.permit().carrier().equals(access.activity())).anyMatch(entry -> permits(entry, order, portion));
+    }
+    private static boolean permits(Entry entry, ActorContainerItemOrder order, ActorContainerItemOrder.Portion.Fungible portion) {
         var permit = entry.permit();
         if (entry.admission().role() == ResourceCargoChange.Role.SOURCE) return entry.phase() == Phase.RESERVED
                 && order.direction() == ActorContainerItemOrder.Direction.TAKE && order.station().equals(permit.pickup().station()) && order.containerEndpoint().containerId().equals(permit.pickup().containerId())
@@ -73,11 +88,16 @@ public record ResourceCargoState(Map<CanonicalOwnerId, Entry> entries) {
     }
     public record Applied(ResourceCargoState cargo, FungibleResourceLedger resources) { }
     public Applied apply(ResourceStockState state, ResourceCargoChange change) {
-        var key = change.operation().producer(); var old = entries.get(key); var resources = state.resources(); Entry next;
-        if (state.access().containsKey(key) || state.pending().containsKey(key)) throw new IllegalArgumentException("cargo handoff waits for the consumer's inventory interaction to close");
+        var consumer = change.operation().producer(); var key = Key.of(change.permit()); var old = entries.get(key); var resources = state.resources(); Entry next;
+        var retained = entries; var marks = admitted;
+        if (state.access().containsKey(consumer) || state.pending().containsKey(consumer)) throw new IllegalArgumentException("cargo handoff waits for the consumer's inventory interaction to close");
         if (change instanceof ResourceCargoChange.Admit admit) {
-            if (old != null && (old.phase() != Phase.FINISHED && old.phase() != Phase.CANCELLED && old.phase() != Phase.LOST || old.admission().operation().sequence() >= admit.operation().sequence()))
-                throw new IllegalArgumentException("cargo consumer still holds an admission or repeated its retired sequence");
+            if (old != null || admit.operation().sequence() <= admitted.getOrDefault(consumer, 0L)
+                    || entries.values().stream().filter(entry -> !entry.terminal() && entry.permit().carrier().controller().equals(consumer)).count() >= MAX_PARCELS
+                    || entries.values().stream().anyMatch(entry -> !entry.terminal() && entry.permit().cargoAccount().equals(admit.permit().cargoAccount())))
+                throw new IllegalArgumentException("cargo delivery repeated its identity/sequence, capacity or an existing account");
+            var kept = new HashMap<>(entries); kept.entrySet().removeIf(entry -> entry.getKey().consumer().equals(consumer) && entry.getValue().terminal());
+            retained = Map.copyOf(kept); marks = ImmutableLookupMap.withEntry(admitted, consumer, admit.operation().sequence());
             var permit = admit.permit();
             if (admit.role() == ResourceCargoChange.Role.SOURCE) {
                 var account = resources.accounts().get(permit.sourceAccount());
@@ -98,14 +118,14 @@ public record ResourceCargoState(Map<CanonicalOwnerId, Entry> entries) {
                     throw new IllegalArgumentException("cargo receiver replacement changed its retained goods or source");
                 var admission = new ResourceCargoChange.Admit(old.admission().target(), old.admission().operation(), retarget.permit(), old.admission().role());
                 next = new Entry(admission, old.phase(), old.parcel(), change);
-                return new Applied(new ResourceCargoState(ImmutableLookupMap.withEntry(entries, key, next)), resources);
+                return new Applied(new ResourceCargoState(ImmutableLookupMap.withEntry(retained, key, next), marks), resources);
             }
             if (change instanceof ResourceCargoChange.Rebind rebound) {
                 if (old.permit().carrier().execution().generation() != rebound.previousGeneration()
                         || !old.permit().withCarrier(rebound.permit().carrier()).equals(rebound.permit())) throw new IllegalArgumentException("cargo resumption changed its retained obligation");
                 var admission = new ResourceCargoChange.Admit(old.admission().target(), old.admission().operation(), rebound.permit(), old.admission().role());
                 next = new Entry(admission, old.phase(), old.parcel(), change);
-                return new Applied(new ResourceCargoState(ImmutableLookupMap.withEntry(entries, key, next)), resources);
+                return new Applied(new ResourceCargoState(ImmutableLookupMap.withEntry(retained, key, next), marks), resources);
             }
             if (!old.permit().equals(change.permit())) throw new IllegalArgumentException("cargo transition changed its retained permit");
             switch (change) {
@@ -113,7 +133,10 @@ public record ResourceCargoState(Map<CanonicalOwnerId, Entry> entries) {
                     if (old.phase() != Phase.RESERVED || !state.nativeEffects().available(Set.of(export.permit().cargoAccount()))
                             || state.pending().values().stream().anyMatch(value -> value.request().accounts().contains(export.permit().cargoAccount())))
                         throw new IllegalArgumentException("cargo source is not reserved or its physical interaction is still open");
-                    var detached = FungibleCargoParcel.detach(resources, export.permit().delivery(), export.permit().title(resources)); resources = detached.remaining();
+                    var account = resources.accounts().get(export.permit().cargoAccount());
+                    if (account == null || !account.custody().equals(export.permit().carriedCustody())) throw new IllegalArgumentException("cargo left its exact carrying compartment");
+                    var detached = FungibleCargoParcel.detach(resources, export.permit().delivery(), export.permit().title(resources),
+                            export.permit().attachedContainer().map(ignored -> export.permit().actor())); resources = detached.remaining();
                     next = new Entry(old.admission(), Phase.EXPORTED, Optional.of(detached.parcel()), change);
                 }
                 case ResourceCargoChange.Import arrival -> {
@@ -133,7 +156,7 @@ public record ResourceCargoState(Map<CanonicalOwnerId, Entry> entries) {
                 case ResourceCargoChange.Abandon lost -> {
                     if (old.phase() != Phase.IMPORTED) throw new IllegalArgumentException("cargo loss precedes buyer custody");
                     var account = resources.accounts().get(old.permit().cargoAccount());
-                    if (account == null || !account.custody().equals(new ResourceCustody.Actor(lost.death().body().actorId()))
+                    if (account == null || !account.custody().equals(old.permit().carriedCustody())
                             || !account.lotQuantities().equals(old.parcel().orElseThrow().account().lotQuantities())) throw new IllegalArgumentException("cargo loss no longer names the actual carrier account");
                     var bindings = resources.bindingsAtAccount(account.id());
                     if (!bindings.isEmpty() && bindings.stream().anyMatch(value -> value.authorityEpoch() != lost.death().body().physicalEpoch()))
@@ -167,6 +190,6 @@ public record ResourceCargoState(Map<CanonicalOwnerId, Entry> entries) {
                 default -> throw new IllegalArgumentException("cargo admission is not a continuation");
             }
         }
-        return new Applied(new ResourceCargoState(ImmutableLookupMap.withEntry(entries, key, next)), resources);
+        return new Applied(new ResourceCargoState(ImmutableLookupMap.withEntry(retained, key, next), marks), resources);
     }
 }

@@ -215,7 +215,7 @@ public final class TradeReview {
         return Optional.empty();
     }
     private static ResourceCargoState.Entry entry(ResourceStockState stock, TradeJob job) {
-        return Optional.ofNullable(stock.cargo().entries().get(job.agreement().buyer())).filter(value -> value.permit().delivery().equals(job.agreement().id())).orElse(null);
+        return stock.cargo().entry(job.agreement().buyer(), job.agreement().id());
     }
     private static Optional<TradeOwnerState.Changed> transferred(TradeOwnerState state, TradeJob job, ResourceStockState stock, ResourceStockChange.Borrow access, boolean applied) {
         var next = job.phase(applied ? job.phase() == TradeJob.Phase.TAKE ? TradeJob.Phase.EXPORTING : TradeJob.Phase.RECEIPT

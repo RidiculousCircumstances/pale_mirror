@@ -23,7 +23,7 @@ public final class TradeQuotePlanning {
             // Consent that has not reached the stock owner is also an obligation.
             // Once admitted, the real claim/export already reduces stored stock.
             int awaiting = state.sales().values().stream().filter(sale -> sale.action() == TradeSaleChange.Action.RESERVE && sale.agreement().item().equals(commodity.itemKind()))
-                    .filter(sale -> Optional.ofNullable(stock.cargo().entries().get(sale.agreement().buyer()))
+                    .filter(sale -> Optional.ofNullable(stock.cargo().entry(sale.agreement().buyer(), sale.agreement().id()))
                         .filter(entry -> entry.permit().delivery().equals(sale.agreement().id()) && entry.phase() != ResourceCargoState.Phase.CANCELLED).isEmpty())
                     .mapToInt(sale -> sale.agreement().quantity()).sum();
             facts.put(commodity.itemKind(), new GoodsParticipantView.Stock(held, Math.max(0, held - awaiting), promised));

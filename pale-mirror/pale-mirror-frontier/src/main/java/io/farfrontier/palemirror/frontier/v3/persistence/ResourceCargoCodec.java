@@ -15,6 +15,7 @@ public final class ResourceCargoCodec {
         FungibleResourceStateCodec.writeClaim(out, value.claim()); ShipmentStateCodec.endpoint(out, value.pickup()); ShipmentStateCodec.endpoint(out, value.receiving());
         out.writeByte(value.splitLots().size());
         for (var entry : new TreeMap<>(value.splitLots()).entrySet()) { CombatWire.id(out, entry.getKey()); CombatWire.id(out, entry.getValue()); }
+        out.writeBoolean(value.attachedContainer().isPresent()); if (value.attachedContainer().isPresent()) CombatWire.id(out, value.attachedContainer().orElseThrow());
     }
     public static ResourceCargoPermit permit(DataInputStream in) throws IOException {
         var id = CombatWire.id(in); var source = ResidentAuthorityCodec.owner(in); var destination = ResidentAuthorityCodec.owner(in);
@@ -22,17 +23,20 @@ public final class ResourceCargoCodec {
         var pickup = ShipmentStateCodec.endpoint(in); var receiving = ShipmentStateCodec.endpoint(in); int n = in.readUnsignedByte(); if (n > 64) throw new IOException("cargo split bound");
         var splits = new HashMap<SubjectId, SubjectId>();
         for (int i = 0; i < n; i++) if (splits.putIfAbsent(CombatWire.id(in), CombatWire.id(in)) != null) throw new IOException("duplicate cargo split source");
-        return new ResourceCargoPermit(id, source, destination, grant, account, cargo, claim, pickup, receiving, splits);
+        var attached = in.readBoolean() ? Optional.of(CombatWire.id(in)) : Optional.<SubjectId>empty();
+        return new ResourceCargoPermit(id, source, destination, grant, account, cargo, claim, pickup, receiving, splits, attached);
     }
     private static void parcel(DataOutputStream out, FungibleCargoParcel value) throws IOException {
         CombatWire.id(out, value.delivery()); CombatWire.id(out, value.source()); CombatWire.id(out, value.recipient());
         var bindings = new HashMap<SubjectId, PhysicalStackBinding>(); value.bindings().forEach(binding -> bindings.put(binding.id(), binding));
         FungibleResourceStateCodec.write(out, new FungibleResourceLedger(value.lots(), Map.of(), Map.of(value.account().id(), value.account()), bindings));
+        out.writeBoolean(value.attachedActor().isPresent()); if (value.attachedActor().isPresent()) CombatWire.id(out, value.attachedActor().orElseThrow());
     }
     private static FungibleCargoParcel parcel(DataInputStream in) throws IOException {
         var id = CombatWire.id(in); var source = CombatWire.id(in); var recipient = CombatWire.id(in); var contents = FungibleResourceStateCodec.read(in);
         if (contents.accounts().size() != 1 || !contents.claims().isEmpty()) throw new IOException("cargo envelope has competing accounts or claims");
-        return new FungibleCargoParcel(id, source, recipient, contents.accounts().values().iterator().next(), contents.lots(), List.copyOf(contents.bindings().values()));
+        var attached = in.readBoolean() ? Optional.of(CombatWire.id(in)) : Optional.<SubjectId>empty();
+        return new FungibleCargoParcel(id, source, recipient, contents.accounts().values().iterator().next(), contents.lots(), List.copyOf(contents.bindings().values()), attached);
     }
     public static void change(DataOutputStream out, ResourceCargoChange value) throws IOException {
         out.writeByte(value.operation().kind().wireTag()); ResidentAuthorityCodec.owner(out, value.target()); ResidentAuthorityCodec.operation(out, value.operation());
@@ -61,20 +65,27 @@ public final class ResourceCargoCodec {
         return value;
     }
     static void state(DataOutputStream out, ResourceCargoState value) throws IOException {
+        out.writeInt(value.admitted().size());
+        for (var owner : value.admitted().keySet().stream().sorted(Comparator.comparingInt((CanonicalOwnerId id) -> id.kind().wireTag()).thenComparing(CanonicalOwnerId::subject)).toList()) {
+            ResidentAuthorityCodec.owner(out, owner); out.writeLong(value.admitted().get(owner));
+        }
         out.writeInt(value.entries().size());
-        for (var entry : value.entries().values().stream().sorted(Comparator.comparing(e -> e.permit().carrier().controller().subject())).toList()) {
+        for (var entry : value.entries().values().stream().sorted(Comparator.comparingInt((ResourceCargoState.Entry e) -> e.permit().carrier().controller().kind().wireTag())
+                .thenComparing(e -> e.permit().carrier().controller().subject()).thenComparing(e -> e.permit().delivery())).toList()) {
             change(out, entry.admission()); out.writeByte(entry.phase().tag()); out.writeBoolean(entry.parcel().isPresent());
             if (entry.parcel().isPresent()) parcel(out, entry.parcel().orElseThrow()); change(out, entry.last());
         }
     }
     static ResourceCargoState state(DataInputStream in) throws IOException {
-        int n = UnitGroupStateCodec.count(in, SimulationCapacity.MAX_SETTLEMENTS); var values = new HashMap<CanonicalOwnerId, ResourceCargoState.Entry>();
+        int consumers = UnitGroupStateCodec.count(in, ResourceCargoState.MAX_CONSUMERS); var admitted = new HashMap<CanonicalOwnerId, Long>();
+        for (int i = 0; i < consumers; i++) if (admitted.putIfAbsent(ResidentAuthorityCodec.owner(in), in.readLong()) != null) throw new IOException("duplicate cargo admission watermark");
+        int n = UnitGroupStateCodec.count(in, ResourceCargoState.MAX_ENTRIES); var values = new HashMap<ResourceCargoState.Key, ResourceCargoState.Entry>();
         for (int i = 0; i < n; i++) {
             if (!(change(in) instanceof ResourceCargoChange.Admit admission)) throw new IOException("cargo receipt lacks admission");
             var phase = ResourceCargoState.Phase.require(in.readUnsignedByte()); var parcel = in.readBoolean() ? Optional.of(parcel(in)) : Optional.<FungibleCargoParcel>empty();
             var entry = new ResourceCargoState.Entry(admission, phase, parcel, change(in));
-            if (values.putIfAbsent(admission.operation().producer(), entry) != null) throw new IOException("duplicate cargo consumer");
+            if (values.putIfAbsent(ResourceCargoState.Key.of(admission.permit()), entry) != null) throw new IOException("duplicate cargo delivery");
         }
-        return new ResourceCargoState(values);
+        return new ResourceCargoState(values, admitted);
     }
 }

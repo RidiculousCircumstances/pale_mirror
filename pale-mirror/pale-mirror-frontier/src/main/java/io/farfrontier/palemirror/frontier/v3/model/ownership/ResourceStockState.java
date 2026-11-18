@@ -177,8 +177,8 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                         || operationSequences.getOrDefault(Requester.of(value),0L)>=value.operation().sequence()
                         || !available(value))
                     throw new IllegalArgumentException("resource preparation has stale access/sequence or competing accounts/slot");
-                if (value instanceof ResourceStockChange.Transfer transfer && transfer.access().client().kind() == CanonicalOwnerId.Kind.TRADE
-                        && !cargo.permits(transfer.access(), transfer.order())) throw new IllegalArgumentException("resource transfer exceeds its finite cargo permission");
+                if (value instanceof ResourceStockChange.Transfer transfer && !finiteCargo(transfer.access(), transfer.order()))
+                    throw new IllegalArgumentException("resource transfer exceeds its finite cargo permission");
                 requirePreimage(value);
                 nextSequences=ImmutableLookupMap.withEntry(operationSequences,Requester.of(value),value.operation().sequence());
                 nextPending=ImmutableLookupMap.withEntry(pending,value.access().client(),new Pending(value,Optional.empty()));
@@ -201,8 +201,8 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                 nextPending = ImmutableLookupMap.withoutEntry(pending, client); nextUnattempted = ImmutableLookupMap.withEntry(unattempted, client, value);
             }
             case ResourceStockColdChange value -> {
-                if (value instanceof ResourceStockColdChange.Transfer transfer && transfer.access().client().kind() == CanonicalOwnerId.Kind.TRADE
-                        && !cargo.permits(transfer.access(), transfer.order())) throw new IllegalArgumentException("cold transfer exceeds its finite cargo permission");
+                if (value instanceof ResourceStockColdChange.Transfer transfer && !finiteCargo(transfer.access(), transfer.order()))
+                    throw new IllegalArgumentException("cold transfer exceeds its finite cargo permission");
                 var requester = new Requester(value.access().client(), value.operation().kind());
                 if (!value.access().equals(access.get(value.access().client())) || pending.containsKey(value.access().client())
                         || operationSequences.getOrDefault(requester, 0L) >= value.operation().sequence() || !nativeEffects.available(value.accounts())
@@ -281,6 +281,15 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
     public boolean hotContainers(Set<SubjectId> accounts) {
         return accounts.stream().map(resources.accounts()::get).filter(Objects::nonNull)
                 .allMatch(account -> !(account.custody() instanceof ResourceCustody.Container container) || sources.hot(container.containerId()));
+    }
+    private boolean finiteCargo(ResourceStockChange.Borrow access, ActorResourceItemOrder order) {
+        boolean required = access.client().kind() == CanonicalOwnerId.Kind.TRADE;
+        if (access.client().kind() == CanonicalOwnerId.Kind.TRANSPORT) {
+            required = !access.client().subject().equals(owner.subject());
+            if (order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
+                required |= portion.claimId().map(resources.claims()::get).filter(claim -> claim.purpose() == ClaimPurpose.GOODS_TRADE).isPresent();
+        }
+        return !required || cargo.permits(access, order);
     }
     private void requirePreimage(ResourceStockChange.Prepared request) {
         switch(request) {

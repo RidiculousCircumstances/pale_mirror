@@ -60,7 +60,7 @@ class InterstockCargoTest {
             sender = ledger(sender, carried);
             var export = new ResourceCargoChange.Export(FROM, operation(OwnerOperationId.Kind.CARGO_EXPORT), PERMIT); sender = sender.apply(export);
             assertSame(sender, sender.apply(export)); assertEquals(4, sender.resources().totalQuantity(SELLER, "minecraft:coal"));
-            assertTrue(sender.cargo().pinnedActors().contains(ACTOR)); var parcel = sender.cargo().entries().get(TRADE).parcel().orElseThrow();
+            assertTrue(sender.cargo().pinnedActors().contains(ACTOR)); var parcel = sender.cargo().latest(TRADE).orElse(null).parcel().orElseThrow();
             assertEquals(List.of(LOT), parcel.lots().get(CHILD).lineage()); assertEquals(bound ? 1 : 0, parcel.bindings().size());
             var buyer = receiver().apply(new ResourceCargoChange.Admit(TO, operation(OwnerOperationId.Kind.CARGO_ADMIT), PERMIT, ResourceCargoChange.Role.DESTINATION));
             var imported = new ResourceCargoChange.Import(TO, operation(OwnerOperationId.Kind.CARGO_IMPORT), PERMIT, parcel); buyer = buyer.apply(imported);

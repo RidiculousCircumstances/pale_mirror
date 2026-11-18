@@ -52,6 +52,8 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
     }
     public boolean admits(ResourceCargoChange.Admit admission, WorldId world) {
         if (!admission.target().equals(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, settlement))) return false;
+        if (admission.permit().attachedContainer().isPresent() && Optional.ofNullable(mobile.get(admission.permit().actor()))
+                .filter(asset -> asset.containerId().equals(admission.permit().attachedContainer().orElseThrow())).isEmpty()) return false;
         var endpoint = admission.role() == ResourceCargoChange.Role.SOURCE ? admission.permit().pickup() : admission.permit().receiving();
         return sources.stream().anyMatch(source -> source.container().id().equals(endpoint.containerId())
                 && source.container().storage().filter(storage -> storage.endpoint().withStation(endpoint.station()).equals(endpoint)).isPresent()

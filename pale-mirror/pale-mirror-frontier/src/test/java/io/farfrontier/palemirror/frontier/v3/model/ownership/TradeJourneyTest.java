@@ -101,12 +101,12 @@ class TradeJourneyTest {
     }
     @Test void fullColdCollectionSurvivesSuspensionDuringExportWithoutDuplicatingGoodsOrMoney() {
         var run = new Journey(); var opening = run.finance.ledger().require(BUYER).balance();
-        while (run.source.cargo().entries().get(TRADE) == null || run.source.cargo().entries().get(TRADE).phase() != ResourceCargoState.Phase.EXPORTED) { assertTrue(run.tick < 80); run.step(false); }
+        while (run.source.cargo().latest(TRADE).orElse(null) == null || run.source.cargo().latest(TRADE).orElse(null).phase() != ResourceCargoState.Phase.EXPORTED) { assertTrue(run.tick < 80); run.step(false); }
         var tradeGrant = run.authority.current().orElseThrow();
         var meal = new ResidentAuthorityChange.Acquire(run.authority.owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), run.authority.generation(), Optional.of(tradeGrant.execution()),
                 new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("meal:interrupt"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.SUSPEND, Optional.empty());
         run.authority = run.authority.opened(meal);
-        while (run.source.cargo().entries().get(TRADE).phase() != ResourceCargoState.Phase.FINISHED) { assertTrue(run.tick < 100); run.step(false); }
+        while (run.source.cargo().latest(TRADE).orElse(null).phase() != ResourceCargoState.Phase.FINISHED) { assertTrue(run.tick < 100); run.step(false); }
         assertEquals(2, run.destination.resources().totalQuantity(BUYER, "minecraft:coal"));
         assertEquals(opening, run.finance.ledger().require(BUYER).balance());
         run.authority = run.authority.checkpointed(new ResidentAuthorityChange.Checkpoint(meal, ResidentAuthorityChange.Party.ACTIVITY, TRADE))
@@ -146,12 +146,12 @@ class TradeJourneyTest {
     }
     @Test void deathAfterTitleHandoffReleasesTheCargoForOrdinaryDropAndPaysSellerOnce() {
         var run = new Journey();
-        while (run.destination.cargo().entries().get(TRADE) == null || run.destination.cargo().entries().get(TRADE).phase() != ResourceCargoState.Phase.IMPORTED) { assertTrue(run.tick < 100); run.step(false); }
+        while (run.destination.cargo().latest(TRADE).orElse(null) == null || run.destination.cargo().latest(TRADE).orElse(null).phase() != ResourceCargoState.Phase.IMPORTED) { assertTrue(run.tick < 100); run.step(false); }
         run.authority = run.authority.died(new ResidentDeathNotice(run.authority.owner(), BODY, 1, new ActorBodyId(ACTOR, 1)));
         run.finish(false);
         assertTrue(run.finance.ledger().reservations().isEmpty()); assertTrue(run.destination.resources().claims().isEmpty());
         assertEquals(2, run.destination.resources().unclaimedQuantity(run.offer.cargo().cargoAccount(), BUYER, "minecraft:coal"));
-        assertEquals(ResourceCargoState.Phase.LOST, run.destination.cargo().entries().get(TRADE).phase());
+        assertEquals(ResourceCargoState.Phase.LOST, run.destination.cargo().latest(TRADE).orElse(null).phase());
         assertEquals(TradeSaleChange.Action.COMPLETE, run.seller.sales().get(TRADE).action());
     }
 }

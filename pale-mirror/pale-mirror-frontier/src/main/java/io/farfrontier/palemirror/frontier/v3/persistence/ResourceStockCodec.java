@@ -8,8 +8,11 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=17,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=18,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
+    static boolean claimed(ResidentAuthorityState.Grant activity) {
+        return activity.execution().activityKind() == ActorActivityKind.TRADE_TRANSPORT || activity.execution().activityKind() == ActorActivityKind.GROUP_MEMBER;
+    }
     public static byte[] event(ResourceStockChange event) { return write(out->{out.writeByte(FORMAT);change(out,event);}); }
     public static ResourceStockChange event(byte[] bytes) { return read(bytes,in->{format(in);return change(in,0);}); }
     public static byte[] nativeEffect(ResourceStockNativeEffect effect) {
@@ -31,7 +34,7 @@ public final class ResourceStockCodec {
             case ResourceStockChange.Transfer request -> {
                 out.writeByte(3);ResidentAuthorityCodec.owner(out,request.target());ResidentAuthorityCodec.operation(out,request.operation());borrow(out,request.access());
                 CombatWire.actuation(out,request.actuation());
-                        if (request.access().activity().execution().activityKind() == io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.TRADE_TRANSPORT) ResourceItemOrderCodec.writeClaimed(out, request.order());
+                        if (ResourceStockCodec.claimed(request.access().activity())) ResourceItemOrderCodec.writeClaimed(out, request.order());
                 else ResourceItemOrderCodec.write(out, request.order()); ActorItemTransferStepCodec.write(out, request.step());
             }
             case ResourceStockChange.Consume request -> {
@@ -69,7 +72,7 @@ public final class ResourceStockCodec {
             case 3 -> {
                 var owner=ResidentAuthorityCodec.owner(in);var operation=ResidentAuthorityCodec.operation(in);var access=borrow(in);var actuation=CombatWire.actuation(in);
                 yield new ResourceStockChange.Transfer(owner,operation,access,actuation,
-                        (access.activity().execution().activityKind() == io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.TRADE_TRANSPORT ? ResourceItemOrderCodec.readClaimed(in) : ResourceItemOrderCodec.read(in)),
+                        (ResourceStockCodec.claimed(access.activity()) ? ResourceItemOrderCodec.readClaimed(in) : ResourceItemOrderCodec.read(in)),
                         ActorItemTransferStepCodec.read(in));
             }
             case 4 -> new ResourceStockChange.Consume(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),borrow(in),CombatWire.actuation(in),PhysicalStackBindingCodec.read(in),ShipmentStateCodec.lots(in));

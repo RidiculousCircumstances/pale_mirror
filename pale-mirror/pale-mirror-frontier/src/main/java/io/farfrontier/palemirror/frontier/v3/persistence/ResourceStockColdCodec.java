@@ -25,7 +25,7 @@ final class ResourceStockColdCodec {
         ResourceStockCodec.borrow(out, value.access()); actor(out, value.actor());
         switch (value) {
             case ResourceStockColdChange.Transfer transfer -> {
-                out.writeByte(1); if (transfer.access().activity().execution().activityKind() == io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.TRADE_TRANSPORT) ResourceItemOrderCodec.writeClaimed(out, transfer.order());
+                out.writeByte(1); if (ResourceStockCodec.claimed(transfer.access().activity())) ResourceItemOrderCodec.writeClaimed(out, transfer.order());
                 else ResourceItemOrderCodec.write(out, transfer.order());
                 ResourceStockSourceCodec.source(out, transfer.source()); out.writeBoolean(transfer.capacity().isPresent());
                 if (transfer.capacity().isPresent()) capacity(out, transfer.capacity().orElseThrow());
@@ -39,7 +39,7 @@ final class ResourceStockColdCodec {
         var target = ResidentAuthorityCodec.owner(in); var operation = ResidentAuthorityCodec.operation(in); var access = ResourceStockCodec.borrow(in); var actor = actor(in);
         return switch (in.readUnsignedByte()) {
             case 1 -> {
-                if (!((access.activity().execution().activityKind() == io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.TRADE_TRANSPORT ? ResourceItemOrderCodec.readClaimed(in) : ResourceItemOrderCodec.read(in))
+                if (!((ResourceStockCodec.claimed(access.activity()) ? ResourceItemOrderCodec.readClaimed(in) : ResourceItemOrderCodec.read(in))
                         instanceof ActorContainerItemOrder order)) throw new IOException("COLD material order has no fixed container");
                 var source = ResourceStockSourceCodec.source(in);
                 yield new ResourceStockColdChange.Transfer(target, operation, access, actor, order, source, in.readBoolean() ? Optional.of(capacity(in)) : Optional.empty());

@@ -58,6 +58,26 @@ from this path, not preserved as a compatibility mode.
 Status: dependency map recorded; implementation in progress, no new runtime
 result or completed migration claimed.
 
+Group cargo checkpoint05:49UTC: resource custody now addresses each parcel by
+the exact consumer and delivery, retaining bounded active parcels and a consumer
+admission watermark after terminal compaction. A TRANSPORT/GROUP_MEMBER grant
+can carry declared attached-container cargo without impersonating TRADE. Stock
+genesis validates the finite actor/container declaration. Both HOT and COLD
+orders retain their claim in the current codec; stock format18 and trade format2
+reject old bytes rather than migrate a world. Ordinary trade callers select
+their exact agreement instead of assuming one entry per consumer.
+
+The connected pure check loads two64-wheat parcels using actual stock Borrow /
+COLD Transfer / Release, exports/imports both under one mission while the first
+is still carried, snapshots between handoffs, rejects duplicate effects and
+rejects replay after terminal compaction. Total128wheat is conserved. Two older
+test files only adapt their read lookup to the changed cargo API; their expected
+behaviour is unchanged. Compile, style and20 affected cargo/journey/attached
+recovery checks PASS44s (build/transport-parcel-manifest-20261118.log). The initial
+failure exposed a missed cross-settlement TRANSPORT borrower gate; it now uses
+the existing exact cargo admission check, preserving foreign-cargo restrictions.
+No native group journey, provisioning or economic mission producer is claimed.
+
 Implementation checkpoint03:33UTC: personal owner/state/codec, dated threat ingress,
 authority subscriptions, bounded destination cursor and common body/navigation
 capabilities are connected; first compile passed. Seat unload, pending handoff
