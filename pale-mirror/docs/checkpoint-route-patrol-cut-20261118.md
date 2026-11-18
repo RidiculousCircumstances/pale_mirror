@@ -115,3 +115,24 @@ R115 was explicitly ended after diagnosis, HOT region released all tickets/bodie
 activity trace saved 2886 events, normal server exit and all eight frozen roots
 unchanged. This is failure evidence, not patrol success. Changed code needs a new
 world/database for its next connected check.
+
+R116 proves the initial-authority correction: the exact two armed guards enter
+PREPARING, receive native geometry and produce an explicit preparation failure.
+No native group motion is claimed. Saved business events decode to
+NO_OPEN_RETAINED_EDGE, leader2-16/scout2-10, actual distinct origins3479,67,2804
+and3480,67,2808; Hall entry support3507,67,2837. The native region released all
+tickets/bodies, trace saved1524events, normal jointstop-1795022749-d3431395 PASS,
+and all eight candidate roots stayed unchanged.
+
+Static follow-through found two connected defects. The actual departure grants
+do not grant the destination Hall's PUBLIC_ACCESS passage; preparation now
+declares that exact Hall continuation, matching existing public guard movement.
+The assembly capacity simulator used lexical actor order, despite the existing
+advanceFormation policy for clearing a shared port before its final occupant.
+Admission simulation and actual assembly now share formationAdvances; otherwise
+a valid lexically-earlier scout could park across the leader's remaining path.
+One adversarial converging-approach test verifies admission and uninterrupted
+advancement to EN_ROUTE without duplicate bodies. All four focused tests,
+main/pilot compilation and Java style PASS51s before the final Hall wiring line;
+packaging recompiles that last integration. The diagnostic now retains the
+exact cause and distinguishes unavailable approach from occupied formation.

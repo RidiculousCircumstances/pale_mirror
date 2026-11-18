@@ -53,6 +53,10 @@ final class FrontierV3OwnedRoutePatrol {
         var members = group.map(value -> value.patrol().memberIds()).orElseGet(() -> selection.map(value -> value.unit().memberIds()).orElse(List.of()));
         result.addProperty("homeRoutePatrolMemberCount", members.size());
         result.addProperty("homeRoutePatrolReleased", group.filter(value -> value.patrol().active()).isEmpty() && selection.filter(GuardPatrolSelection::active).isEmpty());
+        result.addProperty("homeRoutePatrolBlockReason", selection.flatMap(GuardPatrolSelection::blocked)
+                .or(() -> group.flatMap(value -> value.patrol().blockReason())).map(Enum::name).orElse("NONE"));
+        var cause = selection.map(GuardPatrolSelection::cause).or(() -> group.map(GuardRoutePatrol::cause));
+        cause.ifPresent(value -> result.add("homeRoutePatrolCause", com.google.gson.JsonParser.parseString(FrontierV3ServerDiagnostic.position(value.surface()))));
         var roster = new com.google.gson.JsonArray(); members.forEach(value -> roster.add(value.value())); result.add("homeRoutePatrolMembers", roster);
         if (!slot.surfaces.isEmpty()) {
             result.add("homeRoutePatrolEntry", com.google.gson.JsonParser.parseString(FrontierV3ServerDiagnostic.position(slot.surfaces.getFirst().standingBody())));
@@ -175,7 +179,7 @@ final class FrontierV3OwnedRoutePatrol {
                 work.waiting = true; FrontierV3ResidentNavigation.awaitNative(work.key, step, ready); gate = "WAITING_ASSEMBLY_GEOMETRY"; return;
             }
             var outcome = step.observation().result().orElseThrow(); assembly = null; FrontierV3ResidentNavigation.releaseNative(work.key);
-            if (outcome.selected().isEmpty()) { send(new GuardRecruitmentEvent.RouteSelectionFailed(selection, RoutePatrolBlockReason.NO_OPEN_RETAINED_EDGE), bodies); return; }
+            if (outcome.selected().isEmpty()) { send(new GuardRecruitmentEvent.RouteSelectionFailed(selection, work.blockReason), bodies); return; }
             var selected = RoutePatrol.selected(work.task, work.home, outcome.selected().orElseThrow(), selection.cause().route());
             send(new GuardRecruitmentEvent.RouteStarted(new GuardRoutePatrol(selection.cause(), selected, selection.members(), 1, GuardRoutePatrol.Mode.ACTIVE)), bodies);
             gate = "ADMITTING_EXACT_FORMATION";
@@ -257,6 +261,7 @@ final class FrontierV3OwnedRoutePatrol {
         PatrolAssemblyPreparation.Pair pair;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<PatrolAssemblyPreparation.Outcome>>> future;
         boolean waiting;
+        RoutePatrolBlockReason blockReason = RoutePatrolBlockReason.OCCUPIED_NEXT_BODY;
         Preparation(GuardPatrolSelection selection, Map<SubjectId, ActorActuationFacts> bodies, FrontierWorldState geometry) {
             this.selection = selection; this.geometry = geometry; this.bodies = Map.copyOf(bodies);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, selection.cause().owner().subject()),
@@ -272,11 +277,18 @@ final class FrontierV3OwnedRoutePatrol {
         Optional<PatrolAssemblyPreparation.Outcome> advance() {
             for (var actor : selection.unit().memberIds()) if (!approaches.containsKey(actor)) {
                 try {
-                    var person = people.get(actor); var knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, person.profile(), bodies.get(actor), List.of());
+                    var person = people.get(actor);
+                    // The retained route begins at the Hall's declared public
+                    // port. Departure permission alone does not admit entry to it.
+                    var entrance = home.structures().stream().filter(value -> value.kind() == StructureKind.HALL)
+                            .map(value -> new KnownPedestrianRouteKnowledge.SettlementPassage(home.id(),
+                                    new KnownPedestrianRouteKnowledge.Passage(value, KnownPedestrianRouteKnowledge.Passage.Reach.PUBLIC_ACCESS))).toList();
+                    var knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, person.profile(), bodies.get(actor), entrance);
                     var path = KnownPedestrianNavigation.plannedBetween(knowledge.geometry(), person.location().supportingSurface(), selection.cause().route().linearCorridorSurfaces().getFirst());
                     approaches.put(actor, path); PedestrianRoutePlanning.retireCompletedReadPhase(); return Optional.empty();
                 } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                     if (unavailable.awaitable()) return Optional.empty();
+                    blockReason = RoutePatrolBlockReason.NO_OPEN_RETAINED_EDGE;
                     return Optional.of(new PatrolAssemblyPreparation.Outcome(Optional.empty()));
                 }
             }

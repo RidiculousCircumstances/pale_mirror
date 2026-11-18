@@ -176,7 +176,7 @@ public final class PatrolAssemblyPreparation {
                 if (advanced > limit) throw new IllegalStateException("bounded patrol ingress exceeded its retained transition count");
                 var safe = current.safeAdvances();
                 if (safe.isEmpty()) { completed = false; return Optional.of(false); }
-                current = current.advanceOne(safe.getFirst()); advanced++;
+                current = current.advanceFormation(); advanced++;
             }
             return Optional.empty();
         }

@@ -72,22 +72,29 @@ public record PatrolAssembly(Map<SubjectId, Member> members) {
      */
     public PatrolAssembly advanceFormation() {
         if (complete()) throw new IllegalArgumentException("completed patrol assembly cannot advance");
+        var next = formationAdvances();
+        if (next.isEmpty()) throw new IllegalArgumentException("patrol assembly formation has no safe retained edge");
+        return advanceOne(next.getFirst());
+    }
+    /** One shared selection for admission simulation and actual movement. A
+     * member may not park at a port still required by the other approach. */
+    public List<SubjectId> formationAdvances() {
         List<SubjectId> safe = safeAdvances();
-        if (safe.isEmpty()) throw new IllegalArgumentException("patrol assembly formation has no safe retained edge");
+        if (safe.isEmpty()) return List.of();
         // The leader's retained destination is beyond the shared Hall port; the scout's is the
         // port itself.  Letting lexical subject-id order choose the scout first can park it at
         // that shared terminal and falsely make an otherwise legal ingress look blocked.  Prefer
         // a safe member whose terminal body is not another member's remaining corridor, falling
         // back to the stable subject order only when the two paths are independent.
         SubjectId selected = safe.stream().filter(this::clearsAnotherMembersCorridor).findFirst().orElse(safe.getFirst());
-        return advanceOne(selected);
+        return List.of(selected);
     }
     public PatrolAssembly advanceCold() {
         PatrolAssembly current = this;
         for (int count = 0; count < MAX_COLD_ADVANCES && !current.complete(); count++) {
             List<SubjectId> safe = current.safeAdvances();
             if (safe.isEmpty()) break;
-            current = current.advanceOne(safe.getFirst());
+            current = current.advanceFormation();
         }
         return current;
     }

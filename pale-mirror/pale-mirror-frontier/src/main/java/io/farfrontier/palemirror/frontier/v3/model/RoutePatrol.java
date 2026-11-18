@@ -139,8 +139,7 @@ public record RoutePatrol(SubjectId taskId, SubjectId settlementId, RouteUnitMan
     public int routeIndex() { return status == RoutePatrolStatus.ASSEMBLING ? 0 : travel.routeCursor() + 1; }
     public boolean active() { return status == RoutePatrolStatus.ASSEMBLING || status == RoutePatrolStatus.EN_ROUTE; }
     public List<SubjectId> safeAdvances() { return switch (status) {
-        case ASSEMBLING -> assembly.safeAdvances().stream().sorted(java.util.Comparator.comparing((SubjectId id) -> !id.equals(unit.leaderId()))
-                .thenComparing(java.util.Comparator.naturalOrder())).toList();
+        case ASSEMBLING -> assembly.formationAdvances();
         case EN_ROUTE -> travel.safeAdvances();
         default -> List.of();
     }; }

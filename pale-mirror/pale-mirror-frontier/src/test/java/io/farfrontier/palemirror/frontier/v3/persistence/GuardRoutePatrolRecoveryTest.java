@@ -10,6 +10,37 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GuardRoutePatrolRecoveryTest {
+    @Test void aLexicallyEarlierScoutCannotParkAcrossTheLeadersRemainingApproach() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:patrol-port-order"), 41L);
+        var home = bootstrap.settlements().getFirst(); var id = new SubjectId("route-inspection:port-order");
+        var declarations = OwnedActorDeclaration.of(bootstrap).values().stream()
+                .filter(value -> value.settlementId().equals(home.id()) && value.profile().isPresent())
+                .sorted(Comparator.comparing(OwnedActorDeclaration::id)).limit(2).toList();
+        var scout = declarations.getFirst(); var leader = declarations.getLast();
+        var entry = SettlementAccessPort.forHall(home.structures().stream().filter(value -> value.kind() == StructureKind.HALL).findFirst().orElseThrow()).routeSurface();
+        var leaderPath = List.of(entry.offset(2, 0, 0), entry.offset(1, 0, 0), entry);
+        var scoutPath = List.of(entry.offset(-2, 0, 0), entry.offset(-1, 0, 0), entry);
+        var people = Map.of(leader.id(), new PatrolAssemblyPreparation.Person(leader.profile().orElseThrow(),
+                    leader.initialLocation().withBody(leaderPath.getFirst().standingBody())),
+                scout.id(), new PatrolAssemblyPreparation.Person(scout.profile().orElseThrow(), scout.initialLocation().withBody(scoutPath.getFirst().standingBody())));
+        var route = TraversalTopology.corridor(new TraversalTopologyId("topology:port-order"), 1, home.id(), TraversalKind.PEDESTRIAN,
+                Set.of(TraversalCapability.PEDESTRIAN), List.of(entry, entry.offset(0, 0, 1), entry.offset(0, 0, 2)));
+        var unit = RouteUnitManifest.patrol(id, leader.id(), List.of(scout.id()));
+        var work = new PatrolAssemblyPreparation(bootstrap, id, home, route, people, Map.of(leader.id(), leaderPath, scout.id(), scoutPath)).pair(unit);
+        Optional<PatrolAssemblyPreparation.Outcome> outcome = Optional.empty();
+        for (int slice = 0; slice < 100 && outcome.isEmpty(); slice++) outcome = work.advance(16);
+        assertTrue(outcome.isPresent());
+        assertTrue(outcome.orElseThrow().selected().isPresent(), "a legal converging approach must not depend on actor ID order");
+        var task = new StrategicTask(id, new SubjectId("objective:port-order"), home.id(), StrategicTaskKind.PATROL_OBSTRUCTED_ROUTE,
+                Optional.empty(), List.of(StrategicTaskRequirement.AVAILABLE_GUARD), List.of(), StrategicTaskStatus.PENDING);
+        var patrol = RoutePatrol.selected(task, home, outcome.orElseThrow().selected().orElseThrow(), route);
+        for (int step = 0; step < 10 && patrol.status() == RoutePatrolStatus.ASSEMBLING; step++) {
+            assertFalse(patrol.safeAdvances().isEmpty(), "admitted approaches must keep progressing at the shared port");
+            patrol = patrol.advance(patrol.safeAdvances().getFirst());
+            assertEquals(2, patrol.assembly().bodies().values().stream().distinct().count());
+        }
+        assertEquals(RoutePatrolStatus.EN_ROUTE, patrol.status());
+    }
     private GuardRoutePatrol group() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:owned-patrol-recovery"), 41L));
         var home = state.bootstrap().settlements().getFirst(); var id = new SubjectId("route-inspection:component-1");
