@@ -631,3 +631,30 @@ hall benches approach3607/3608,71,2361; resident1-28 starts3609,71,2367 (about6b
 The earlier1-21 target was out of range. The permanent scenario now uses the
 manifest-supported1-28 prerequisite, with no teleported/assigned resident. Evidence:
 build/seating-r103-20261118/authored-seats.txt. It remains pending native proof.
+
+
+R104 also exposed a native due-age starvation path. Resident1-26 was actually
+free and had requested SIT with2candidates; repeated ready callbacks could replace
+its old due timestamp with the current tick behind other overdue work. Shared
+household code used the same replacement rule. FrontierV3ResidentDueQueue now
+owns the existing bounded JDK TreeSet/map representation for both adapters;
+a duplicate wake only advances time, never postpones an already-ready resident.
+Taking an entry starts a new wait. Urgent personal selection remains explicit;
+ordinary household polling stays logarithmic without scanning all ready entries.
+There is no new thread pool, CPU scheduler or domain owner.
+
+The new queue regression fails on the former replacement semantics (2cases,
+1failure; resident-due-old-semantics-regression log), then both cases pass after
+the earliest-time correction (resident-ready-age-fix log). Existing3personal
+lifecycle cases reused at their actual scope. Old interrupted Gradle binary test
+results caused an initial EOF before execution; retained under
+build/interrupted-release-test-binary-20261118, then the actual regression ran.
+
+The R104 fixed target1-28 had economic GUARD permission and was therefore an
+invalid leisure prerequisite. Current staffing was decoded read-only with the
+existing SettlementEconomyCodec; no canonical data changed. Diagnostic actor
+output now includes economicWorkKinds, and the scenario requires an empty list
+for actually free1-26, whose hall approaches are within20blocks. The wait bound
+allows the ordinary five-choice cadence and uses the existing300s harness cap.
+R104 exited11:47:25UTC with all8roots matching; client/display stopped. SIT and
+fresh MAIN adoption still unproved at this checkpoint.

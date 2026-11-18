@@ -116,10 +116,13 @@ final class FrontierV3ResidentEconomy {
         var resident = residents.get(actor); if (resident == null) return "";
         var home = homes.stream().filter(value -> value.home.owner.subject().equals(resident.declaration().settlementId())).findFirst().orElse(null);
         if (home == null) return "";
-        var due = home.scheduled.get(actor); var navigation = home.navigation.get(actor); var producer = home.producers.get(actor);
+        var due = home.due.deadline(actor); var navigation = home.navigation.get(actor); var producer = home.producers.get(actor);
         var economy = bindings.economies().get(resident.declaration().settlementId()).state().orElse(null);
-        return ",\"householdReviewTick\":" + home.reviewedAt.getOrDefault(actor, -1L) + ",\"householdReviewPending\":" + home.reviews.containsKey(actor)
-                + ",\"householdNextReview\":" + (due == null ? -1 : due.tick()) + ",\"bodyStockIdle\":" + FrontierV3OwnedBodyStock.idle(bindings, actor)
+        String workKinds = economy == null ? "null" : economy.permissions().priorities().entrySet().stream()
+                .filter(entry -> entry.getValue().containsKey(actor)).map(entry -> "\"" + entry.getKey().name() + "\"").sorted()
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+        return ",\"economicWorkKinds\":" + workKinds + ",\"householdReviewTick\":" + home.reviewedAt.getOrDefault(actor, -1L) + ",\"householdReviewPending\":" + home.reviews.containsKey(actor)
+                + ",\"householdNextReview\":" + due.orElse(-1) + ",\"bodyStockIdle\":" + FrontierV3OwnedBodyStock.idle(bindings, actor)
                 + ",\"householdColdRequest\":" + home.coldPins.containsKey(actor)
                 + ",\"productionPermitted\":" + (economy != null && economy.permissions().permits(ResidentWorkKind.PRODUCTION, actor))
                 + ",\"miningPermitted\":" + (economy != null && economy.permissions().permits(ResidentWorkKind.EXTRACTION, actor))
@@ -188,15 +191,11 @@ final class FrontierV3ResidentEconomy {
         var entity = level.getEntity(ActorBodyId.entityId(facts.world(), facts.actorId()));
         return entity instanceof Villager resident && FrontierV3ActorActuation.current(facts, captured, resident) ? Optional.of(captured) : Optional.empty();
     }
-    private record Due(SubjectId actor, long tick) implements Comparable<Due> {
-        @Override public int compareTo(Due other) { int time = Long.compare(tick, other.tick); return time != 0 ? time : actor.compareTo(other.actor); }
-    }
     private final class Home {
         final FrontierV3SecurityOwners.ActivityHandle home;
         final FrontierV3SecurityOwners.ResourceHandle stock;
         final FrontierV3OwnedResourceExecutor resources;
-        final NavigableSet<Due> due = new TreeSet<>();
-        final Map<SubjectId, Due> scheduled = new HashMap<>();
+        final FrontierV3ResidentDueQueue due = new FrontierV3ResidentDueQueue();
         final Map<SubjectId, FrontierV3OwnedMealPlanning> plans = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         FrontierV3OwnedResourceExecutor.Step stockStep;
@@ -270,7 +269,7 @@ final class FrontierV3ResidentEconomy {
                     || production(actor).filter(value -> value.stage() == SettlementActivityState.Stage.ACTIVE && value.admission().successor().equals(request.actuation().execution())
                         && (value.phase() == HouseholdProductionJob.Phase.TAKE || value.phase() == HouseholdProductionJob.Phase.PLACE) && value.interaction().equals(request.order())).isPresent();
         }
-        void schedule(SubjectId actor, long tick) { var old = scheduled.put(actor, new Due(actor, tick)); if (old != null) due.remove(old); due.add(scheduled.get(actor)); }
+        void schedule(SubjectId actor, long tick) { due.schedule(actor, tick); }
         void sync(long tick) {
             var state = home.state().orElse(null); if (state == null || state == previous) return;
             var economy = bindings.economies().get(home.owner.subject()).state().orElse(null);
@@ -320,9 +319,9 @@ final class FrontierV3ResidentEconomy {
                     economy.permissions().workers(ResidentWorkKind.PRODUCTION).forEach(actor -> schedule(actor, level.getGameTime()));
                 previousEconomy = economy;
             }
-            while (!due.isEmpty() && due.first().tick() <= level.getGameTime() && budget.tryStart()) {
-                var next = due.pollFirst(); scheduled.remove(next.actor());
-                if (!reviews.containsKey(next.actor())) review(level, environment, next.actor());
+            while (due.ready(level.getGameTime()) && budget.tryStart()) {
+                var next = due.poll(level.getGameTime()).orElseThrow();
+                if (!reviews.containsKey(next)) review(level, environment, next);
             }
         }
         private void review(ServerLevel level, FrontierV3ResidentEnvironment environment, SubjectId actor) {

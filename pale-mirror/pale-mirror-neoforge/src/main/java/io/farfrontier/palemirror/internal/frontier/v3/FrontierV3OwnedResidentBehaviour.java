@@ -23,9 +23,6 @@ import static io.farfrontier.palemirror.frontier.v3.model.ownership.ResidentBeha
 
 /** Native evidence/planning adapter. The personal owner decides; shared body/navigation owns all movement. */
 final class FrontierV3OwnedResidentBehaviour {
-    private record Due(SubjectId actor, long at) implements Comparable<Due> {
-        public int compareTo(Due other) { int c = Long.compare(at, other.at); return c != 0 ? c : actor.compareTo(other.actor); }
-    }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
@@ -59,7 +56,7 @@ final class FrontierV3OwnedResidentBehaviour {
     }
     private final class Home {
         final FrontierV3SecurityOwners.BehaviourHandle owner;
-        final NavigableSet<Due> due = new TreeSet<>(); final Map<SubjectId, Due> scheduled = new HashMap<>();
+        final FrontierV3ResidentDueQueue due = new FrontierV3ResidentDueQueue();
         final Map<SubjectId, FrontierV3OwnedBehaviourPlanning> planning = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final Map<SubjectId, SeatAttempt> seatAttempts = new HashMap<>();
@@ -85,7 +82,7 @@ final class FrontierV3OwnedResidentBehaviour {
             });
         }
         void wake(SubjectId actor) { owner.readyActors.add(actor); urgentReady(); ready.run(); }
-        void schedule(SubjectId actor, long tick) { var next = new Due(actor, tick); var old = scheduled.put(actor, next); if (old != null) due.remove(old); due.add(next); }
+        void schedule(SubjectId actor, long tick) { due.schedule(actor, tick); }
         void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
             nativeLevel = level;
             if (owner.failed()) throw new IllegalStateException("personal behaviour owner stopped");
@@ -95,12 +92,12 @@ final class FrontierV3OwnedResidentBehaviour {
                 if (!receipt.accepted() && receipt.state().revision() != deliveringRevision) schedule(delivering, level.getGameTime()); delivering = null;
             }
             for (var actor : owner.readyActors) if (owner.readyActors.remove(actor)) schedule(actor, level.getGameTime());
-            if (due.isEmpty() || due.first().at() > level.getGameTime()) return;
+            if (!due.ready(level.getGameTime())) return;
             // Urgent episodes are selected ahead of optional due work, independently of routine cooldown.
-            var state = owner.state().orElseThrow(); var urgent = due.stream().filter(value -> value.at() <= level.getGameTime())
-                    .filter(value -> state.threats().containsKey(value.actor()) && state.jobs().get(value.actor()) == null
-                        || Optional.ofNullable(state.jobs().get(value.actor())).filter(job -> job.purpose() == Purpose.SAFETY).isPresent()).findFirst();
-            var selected = urgent.orElse(due.first()); due.remove(selected); scheduled.remove(selected.actor()); review(level, environment, selected.actor());
+            var state = owner.state().orElseThrow();
+            var selected = due.poll(level.getGameTime(), actor -> state.threats().containsKey(actor) && state.jobs().get(actor) == null
+                    || Optional.ofNullable(state.jobs().get(actor)).filter(job -> job.purpose() == Purpose.SAFETY).isPresent()).orElseThrow();
+            review(level, environment, selected);
         }
         void review(ServerLevel level, FrontierV3ResidentEnvironment environment, SubjectId actor) {
             var state = owner.state().orElseThrow(); var resident = residents.get(actor);

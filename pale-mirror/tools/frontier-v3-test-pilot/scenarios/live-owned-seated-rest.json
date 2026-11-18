@@ -16,12 +16,13 @@
       "checks": [
         {
           "view": "actor",
-          "id": "resident:1-28",
+          "id": "resident:1-26",
           "expect": {
             "status": "ok",
             "ownership": "PEKKO_PERSISTENT",
             "life": "ALIVE",
-            "nutritionSatiety": 1000
+            "nutritionSatiety": 1000,
+            "economicWorkKinds": []
           }
         }
       ]
@@ -40,7 +41,7 @@
       "position": {
         "diagnostic": {
           "view": "actor",
-          "id": "resident:1-28",
+          "id": "resident:1-26",
           "field": "position"
         }
       },
@@ -60,7 +61,7 @@
     {
       "type": "wait_until_diagnostic",
       "view": "actor",
-      "id": "resident:1-28",
+      "id": "resident:1-26",
       "expect": {
         "status": "ok",
         "personalRoutine": "SIT",
@@ -68,7 +69,7 @@
         "personalSeat": "SEATED",
         "nativePresent": true
       },
-      "timeoutMs": 240000,
+      "timeoutMs": 300000,
       "pollIntervalMs": 250,
       "causalMilestone": "ordinary_owned_native_seated_rest"
     },
@@ -78,11 +79,11 @@
       "nameContains": {
         "diagnostic": {
           "view": "actor",
-          "id": "resident:1-28",
+          "id": "resident:1-26",
           "field": "name"
         }
       },
-      "workerId": "resident:1-28",
+      "workerId": "resident:1-26",
       "standOff": 3,
       "maxDistance": 128,
       "timeoutMs": 30000
@@ -93,23 +94,23 @@
       "nameContains": {
         "diagnostic": {
           "view": "actor",
-          "id": "resident:1-28",
+          "id": "resident:1-26",
           "field": "name"
         }
       },
-      "workerId": "resident:1-28",
+      "workerId": "resident:1-26",
       "maxDistance": 8,
       "timeoutMs": 15000
     },
     {
       "type": "inspect",
       "view": "actor",
-      "id": "resident:1-28"
+      "id": "resident:1-26"
     },
     {
       "type": "wait_until_diagnostic",
       "view": "actor",
-      "id": "resident:1-28",
+      "id": "resident:1-26",
       "expect": {
         "status": "ok",
         "personalPurpose": "NONE",
