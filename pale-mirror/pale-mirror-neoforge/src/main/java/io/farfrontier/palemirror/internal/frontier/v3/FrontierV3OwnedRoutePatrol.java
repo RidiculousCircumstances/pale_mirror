@@ -65,7 +65,7 @@ final class FrontierV3OwnedRoutePatrol {
         }
         return result;
     }
-    private record DeclaredRoute(TraversalTopology route, List<SurfaceAnchor> surfaces, List<SurfaceAnchor> observations, Set<SurfaceAnchor> cells) { }
+    private record DeclaredRoute(TraversalTopology route, List<SurfaceAnchor> surfaces, List<SurfaceAnchor> observations) { }
     private final class Home {
         final FrontierV3SecurityOwners.Handle owner;
         final UnitNavigationProfile surveyProfile;
@@ -74,8 +74,7 @@ final class FrontierV3OwnedRoutePatrol {
         TraversalTopology route;
         List<SurfaceAnchor> surfaces = List.of(), observations = List.of();
         Preparation assembly;
-        Set<SurfaceAnchor> cells = Set.of();
-        int surface, inspectionProbe;
+        int surface;
         String gate = "RECOVERING";
         Home(FrontierV3SecurityOwners.Handle owner) {
             this.owner = owner;
@@ -115,13 +114,13 @@ final class FrontierV3OwnedRoutePatrol {
                                 var topology = geometry.routeTopology().settlementTraversalTopology(bootstrap, owner.owner().subject());
                                 var points = topology.linearCorridorSurfaces();
                                 var observed = FrontierRouteNetwork.physicalSurfaceCells(points.stream().map(SurfaceAnchor::support).toList()).stream().map(SurfaceAnchor::new).toList();
-                                return Optional.of(new DeclaredRoute(topology, points, observed, Set.copyOf(observed)));
+                                return Optional.of(new DeclaredRoute(topology, points, observed));
                             })
                             .ifPresent(value -> { routePreparation = value; value.whenComplete((ignored, error) -> ready.run()); });
                     gate = "PREPARING_DECLARED_ROUTE"; return;
                 }
                 if (!routePreparation.isDone()) return;
-                var declared = routePreparation.join(); route = declared.route(); surfaces = declared.surfaces(); observations = declared.observations(); cells = declared.cells();
+                var declared = routePreparation.join(); route = declared.route(); surfaces = declared.surfaces(); observations = declared.observations();
             }
             var selecting = state.routePatrols().selection().filter(GuardPatrolSelection::active);
             if (selecting.isPresent()) { prepare(level, environment, state, selecting.orElseThrow(), bodies); return; }
@@ -214,21 +213,23 @@ final class FrontierV3OwnedRoutePatrol {
                     send(new GuardRecruitmentEvent.RouteMode(id, predecessor, GuardRoutePatrol.Mode.ACTIVE), bodies);
                 gate = "REJOINING_RETAINED_FORMATION"; return;
             }
-            // A finite neighbourhood of the actual participants replaces a full route
-            // scan in the native handler. The probe resumes under the caller's budget.
-            var people = group.patrol().memberIds();
-            for (int probes = 0; probes < 16 && budget.tryStart(); probes++) {
-                inspectionProbe = Math.floorMod(inspectionProbe, people.size() * 343); int probe = inspectionProbe++;
-                var actor = people.get(probe / 343); int cell = probe % 343;
-                var origin = bodies.get(actor).location().supportingSurface();
-                var point = origin.offset(cell % 7 - 3, cell / 49 - 3, cell / 7 % 7 - 3);
-                if (!cells.contains(point) || distance(origin, point) > 9 || !FrontierV3SceneDemand.observe(level, point.support()).active()) continue;
-                var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)); var body = bodies.get(actor);
-                var binding = body.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING);
-                if (!(entity instanceof Mob observer) || binding.isEmpty() || !FrontierV3ActorActuation.current(body,
-                        new ActorActuationId(new ActorBodyId(actor, binding.orElseThrow().authorityEpoch()), group.members().get(actor)), observer)) continue;
-                if (obstruction(level, point, body.location().navigationProfile()).orElse(false) && visible(level, observer, point)) {
-                    send(new GuardRecruitmentEvent.RouteEnded(id, predecessor, Optional.of(point.support()), Optional.empty()), bodies); gate = "CONFIRMING_OBSERVED_OBSTRUCTION"; return;
+            // This operation addresses one retained incident. A nearby authored
+            // wall cannot confirm another loss or finish a cohort still assembling.
+            if (group.patrol().status() == RoutePatrolStatus.EN_ROUTE) {
+                var point = new SurfaceAnchor(group.cause().surface());
+                for (var actor : group.patrol().memberIds()) {
+                    if (!budget.tryStart()) break;
+                    var body = bodies.get(actor);
+                    if (distance(body.location().supportingSurface(), point) > 9
+                            || !FrontierV3SceneDemand.observe(level, point.support()).active()) continue;
+                    var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
+                    var binding = body.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING);
+                    if (entity instanceof Mob observer && binding.isPresent() && FrontierV3ActorActuation.current(body,
+                            new ActorActuationId(new ActorBodyId(actor, binding.orElseThrow().authorityEpoch()), group.members().get(actor)), observer)
+                            && obstruction(level, point, body.location().navigationProfile()).orElse(false) && visible(level, observer, point)) {
+                        send(new GuardRecruitmentEvent.RouteEnded(id, predecessor, Optional.of(point.support()), Optional.empty()), bodies);
+                        gate = "CONFIRMING_OBSERVED_OBSTRUCTION"; return;
+                    }
                 }
             }
             for (var actor : group.patrol().safeAdvances()) {
@@ -243,11 +244,12 @@ final class FrontierV3OwnedRoutePatrol {
                     var binding = body.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING);
                     if (binding.isPresent() && FrontierV3ActorActuation.current(body,
                             new ActorActuationId(new ActorBodyId(actor, binding.orElseThrow().authorityEpoch()), group.members().get(actor)), observer)) {
-                        boolean inspectedRoute = cells.contains(target);
+                        boolean inspectedRoute = group.patrol().status() == RoutePatrolStatus.EN_ROUTE
+                                && target.support().equals(group.cause().surface());
                         send(new GuardRecruitmentEvent.RouteEnded(id, predecessor,
                                 inspectedRoute ? Optional.of(target.support()) : Optional.empty(),
                                 inspectedRoute ? Optional.empty() : Optional.of(RoutePatrolBlockReason.PLAYER_OR_WORLD_OBSTRUCTION)), bodies);
-                        gate = inspectedRoute ? "CONFIRMING_RETAINED_EDGE_OBSTRUCTION" : "BLOCKED_ASSEMBLY_APPROACH"; return;
+                        gate = inspectedRoute ? "CONFIRMING_RETAINED_EDGE_OBSTRUCTION" : "BLOCKED_RETAINED_APPROACH"; return;
                     }
                 }
                 var physical = residents.get(actor).bodyView().map(value -> value.state());

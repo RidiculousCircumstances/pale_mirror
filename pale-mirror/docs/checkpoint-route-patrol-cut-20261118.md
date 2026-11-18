@@ -211,3 +211,25 @@ block the approach; they cannot claim confirmation of a foreign route cell.
 One focused geometry regression distinguishes an open edge trapdoor, a closed
 blocking trapdoor and unavailable clearance.15shape+5patrol cases/main+pilotcompile/stylePASS41s. Actual group terminal progress and
 fresh MAIN adoption remain required.
+
+R121 passes stair+open trapdoor and advances assembly to revision59. Its apparent
+terminal is NOT success: while still ASSEMBLING, neighbourhood probes confirm
+unrelated authored Hall walls/decor (3505,66,2837 hay above stone,3506,66,2838 wall,
+3507,67,2836 fence). Each terminal marks a different retained cause inspected,
+immediately replacing it with the next incident. Event decoding proves five
+successive task IDs; the last sampled terminal cannot establish the first
+operation's completed formation or travel. analyse.py correctly fails missing
+native samples; do not advertise the terminal status as group progress.
+R121 normal region release/traceSAVED/nativepending7 retained/joint
+stop-1795030459-343acef2PASS/all8rootsmatch. Receipt build/patrol-r121-20261119.
+
+The security-owned operation now confirms only its exact retained cause after
+EN_ROUTE. Native confirmation still requires actual participant, matching body
+execution, proximity, loaded geometry and line of sight. The canonical completion
+boundary independently rejects assembly confirmation and another route cell.
+Other obstructions on an approach/edge explicitly BLOCK that operation. Removing
+the neighbourhood scan also avoids hundreds of unrelated probes per incident.
+Six patrol tests, main/pilot compile/stylePASS34s; existing shape evidence reused.
+The next native controller binds the first operation ID and fails rather than
+silently substituting a newer incident. Actual completed first-cohort travel and
+fresh MAIN remain unproved until the next connected result.

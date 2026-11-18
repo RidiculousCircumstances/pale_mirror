@@ -80,7 +80,9 @@ public record GuardRoutePatrol(Cause cause, RoutePatrol patrol, Map<SubjectId, A
         return new GuardRoutePatrol(cause, patrol.advance(actor), members, Math.incrementExact(revision), mode);
     }
     public GuardRoutePatrol ended(RoutePatrol result) {
-        if (!patrol.active() || result.active() || !result.taskId().equals(patrol.taskId()) || !result.unit().equals(patrol.unit()))
+        if (!patrol.active() || result.active() || !result.taskId().equals(patrol.taskId()) || !result.unit().equals(patrol.unit())
+                || result.obstruction().isPresent() && (patrol.status() != RoutePatrolStatus.EN_ROUTE
+                    || !result.obstruction().orElseThrow().equals(cause.surface())))
             throw new IllegalArgumentException("patrol result changed its exact operation");
         return new GuardRoutePatrol(cause, result, members, Math.incrementExact(revision), mode);
     }

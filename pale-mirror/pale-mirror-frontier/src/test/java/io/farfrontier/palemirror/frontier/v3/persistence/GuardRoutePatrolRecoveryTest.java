@@ -98,6 +98,23 @@ class GuardRoutePatrolRecoveryTest {
                 new SubjectId("guard-duty:" + actor.value().replace(':', '-')), 1));
         return new GuardRoutePatrol(cause, patrol, executions, 1, GuardRoutePatrol.Mode.ACTIVE);
     }
+    @Test void oneIncidentCannotBeConfirmedByANearbyWallOrAnUnassembledCohort() {
+        var initial = group();
+        assertThrows(IllegalArgumentException.class, () -> initial.ended(initial.patrol().confirm(initial.cause().surface())));
+        assertFalse(initial.ended(initial.patrol().block(RoutePatrolBlockReason.PLAYER_OR_WORLD_OBSTRUCTION)).patrol().active());
+        var formed = initial;
+        for (int steps = 0; steps < 10000 && formed.patrol().status() == RoutePatrolStatus.ASSEMBLING; steps++) {
+            var actor = formed.patrol().safeAdvances().getFirst();
+            formed = formed.arrived(formed.revision(), actor, formed.patrol().assembly().members().get(actor).nextBody().supportingSurface());
+        }
+        assertEquals(RoutePatrolStatus.EN_ROUTE, formed.patrol().status());
+        var exact = formed;
+        var foreign = formed.patrol().route().stream().filter(point -> !point.equals(exact.cause().surface())).findFirst().orElseThrow();
+        assertThrows(IllegalArgumentException.class, () -> exact.ended(exact.patrol().confirm(foreign)));
+        var terminal = formed.ended(formed.patrol().confirm(formed.cause().surface()));
+        assertEquals(RoutePatrolStatus.OBSTRUCTION_CONFIRMED, terminal.patrol().status());
+        assertEquals(formed.members(), terminal.members());
+    }
     @Test void oldOriginAndDuplicateArrivalCannotAdvanceTheExactGroup() {
         var group = group(); var actor = group.patrol().safeAdvances().getFirst();
         var origin = group.bodies().get(actor).supportingSurface();
