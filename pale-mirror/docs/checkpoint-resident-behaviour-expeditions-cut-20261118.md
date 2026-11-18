@@ -229,3 +229,16 @@ No ordinary native pack proof yet; the new TRANSPORT permission has no mission
 producer until the following connected work. Still required: per-parcel cargo
 addressing, complete mission/assembly/provisions/return, economical selection,
 loaded native HOT/COLD and death/blockage handling. Native SIT also unproved.
+
+Scoped read-only review found the missing ordering: bindings1→birth2→saved
+unload2 before ObserveLayout2→COLD mutation was rejected by exactepoch equality.
+Corrected through the existing saved-vacancy protocol: the common departure
+already compares the complete attached image; positive FENCED_SAVED body2
+fences its older incarnations of the same declared compartment. COLD releases
+the one existing binding epoch<=2, rather than waiting for a live observer of
+a body that has left. Live/foreign/future/mixed epochs remain rejected. Native
+departure also rejects future binding epochs. No new saved-layout continuation
+or extra native writer was added. New exact-order test performs a real COLD
+ledger placement64of80wheat,16remain/80total, without intervening layout2;
+live-vacancy negative included. Linked compile/style + focused2 PASS28s
+(build/transport-saved-epoch-20261118.log). Native pack evidence still absent.

@@ -55,6 +55,28 @@ class AttachedStockRecoveryTest {
         return new PhysicalStackBinding(new SubjectId("test:binding-" + slot), account, new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(CHEST, slot)),
                 1, lot.itemKind(), Map.of(lot.id(), quantity), Map.of());
     }
+    @Test void reconstructedBodyCanLeaveBeforeLayoutObservationWithoutStrandingColdCargo() {
+        var lot = new ResourceLot(new SubjectId("test:harvest"), HOME, "minecraft:wheat", 80, "field", List.of());
+        var account = new CustodyAccount(new SubjectId("test:load"), new ResourceCustody.Container(CHEST), Map.of(lot.id(), 80), Map.of());
+        var first = binding(account.id(), 0, lot, 64); var second = binding(account.id(), 1, lot, 16);
+        var ledger = new FungibleResourceLedger(Map.of(lot.id(), lot), Map.of(), Map.of(account.id(), account), Map.of(first.id(), first, second.id(), second));
+        var live = body(2); var at = live.body().location(); var owner = live.body().owner();
+        var event = new ActorBodyOwnerEvent(owner, UUID.randomUUID(), live.sequence(), new ActorBodyOwnerEvent.Observed(
+                new ActorBodyUnloaded(new ActorBodyId(PACK, 2), at.body(), at.condition().health(), at.body(), at.condition().health(), Optional.empty(), Optional.empty(), Optional.empty())));
+        var saved = live.apply(event, new WorldBounds(-10, -10, 20, 20));
+        var vacancy = new ActorColdTravel.Vacancy(owner, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 2, 2, 2);
+        assertThrows(IllegalArgumentException.class, () -> ActorCarriedResources.releaseSavedAttachedBindings(ledger, account.id(), live, vacancy, CHEST));
+        // No ObserveLayout(2) occurred: the retained inventory still has epoch1.
+        var detached = ActorCarriedResources.releaseSavedAttachedBindings(ledger, account.id(), saved, vacancy, CHEST);
+        var warehouse = new ResourceCustody.Container(new SubjectId("test:warehouse")); var destination = ContainerResourceAccounts.id(warehouse);
+        var order = new ActorContainerItemOrder(new SubjectId("test:mission"), PACK, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(account.id(), account.custody(), destination, warehouse, Optional.empty(), lot.itemKind(), Map.of(lot.id(), 64)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(warehouse.containerId()), at.supportingSurface(), new ActorItemSlot.AttachedStorage(CHEST), 1, 1);
+        var after = detached.transferActorOrderCold(order);
+        assertEquals(ledger.lots(), after.lots()); assertTrue(after.bindings().isEmpty());
+        assertEquals(16, after.accounts().get(account.id()).lotQuantities().get(lot.id()));
+        assertEquals(64, after.accounts().get(destination).lotQuantities().get(lot.id()));
+    }
     private static FungiblePhysicalObservation.Stack observation(int slot, ResourceLot lot, int quantity) {
         return new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(CHEST, slot)), lot.itemKind(), quantity);
     }

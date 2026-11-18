@@ -60,10 +60,15 @@ public final class ActorCarriedResources {
             throw new IllegalArgumentException("attached COLD account belongs to another compartment");
         var bindings = resources.bindingsAtAccount(account); if (bindings.isEmpty()) return resources;
         if (vacancy.kind() != io.farfrontier.palemirror.frontier.v3.model.ownership.ActorColdTravel.Vacancy.Kind.FENCED_SAVED
-                || bindings.stream().anyMatch(binding -> binding.authorityEpoch() != vacancy.physicalEpoch()
+                || bindings.stream().map(PhysicalStackBinding::authorityEpoch).distinct().count() != 1
+                || bindings.stream().anyMatch(binding -> binding.authorityEpoch() > vacancy.physicalEpoch()
                     || !(binding.address() instanceof PhysicalStackAddress.ContainerSlot slot) || !slot.slot().containerId().equals(container)))
             throw new IllegalArgumentException("attached COLD interaction cannot retire live or foreign stock");
-        return resources.releaseBindings(account, vacancy.physicalEpoch());
+        // A reconstructed body can leave again before the background layout
+        // catches up. Its positive saved vacancy fences every older incarnation
+        // of this same body. Departure already compared the complete inventory;
+        // waiting for a now-absent live body would strand otherwise valid cargo.
+        return resources.releaseBindings(account, bindings.getFirst().authorityEpoch());
     }
 
     /** Quantity in one exact homogeneous stack account, not in another actor or a work-area counter. */

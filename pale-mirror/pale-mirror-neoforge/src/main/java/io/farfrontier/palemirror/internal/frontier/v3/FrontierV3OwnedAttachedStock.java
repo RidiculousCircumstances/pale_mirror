@@ -100,7 +100,8 @@ final class FrontierV3OwnedAttachedStock {
         if (asset == null) return departure.attachedStorage().isEmpty();
         var expected = image(owners, asset).orElse(null); var saved = departure.attachedStorage().orElse(null);
         if (expected == null || saved == null || !saved.containerId().equals(asset.containerId())
-                || !saved.provenance().equals(ReferenceContainerCustody.provenance(asset.containerId()))) return false;
+                || !saved.provenance().equals(ReferenceContainerCustody.provenance(asset.containerId()))
+                || expected.cells().values().stream().anyMatch(cell -> cell.epoch() > departure.identity().epoch())) return false;
         for (int slot = 0; slot < asset.stackSlots(); slot++) {
             var cell = expected.cells().get(slot); var actual = saved.slots().get(slot);
             if (cell == null ? !actual.empty() : actual.empty() || !actual.itemKind().equals(cell.item()) || actual.count() != cell.quantity()) return false;
