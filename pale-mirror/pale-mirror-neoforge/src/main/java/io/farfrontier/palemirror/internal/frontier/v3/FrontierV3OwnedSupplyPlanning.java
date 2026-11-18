@@ -16,7 +16,13 @@ import java.util.concurrent.CompletableFuture;
 final class FrontierV3OwnedSupplyPlanning {
     record Input(FrontierWorldState geometry, SubjectId home, ActorExecutionId execution, long goalOrdinal, long goalRevision, SubjectId account, String itemKind, ActorActuationFacts body, PersistentResourceStock.Indexed read,
             Map<SubjectId,ResourceStockGenesis.Source> sources, java.util.function.Function<FrontierWorldState, KnownPedestrianRouteKnowledge> knowledge,
-            int loadSize, int minimumLoad, Set<SurfaceAnchor> excludedStations, Optional<SurfaceAnchor> delivery, Optional<ActorItemSlot.AttachedStorage> attached) {
+            int loadSize, int minimumLoad, Set<SurfaceAnchor> excludedStations, List<SurfaceAnchor> onward, Optional<ActorItemSlot.AttachedStorage> attached) {
+        Input(FrontierWorldState geometry, SubjectId home, ActorExecutionId execution, long goalOrdinal, long goalRevision, SubjectId account, String itemKind,
+                ActorActuationFacts body, PersistentResourceStock.Indexed read, Map<SubjectId, ResourceStockGenesis.Source> sources,
+                java.util.function.Function<FrontierWorldState, KnownPedestrianRouteKnowledge> knowledge, int loadSize, int minimumLoad,
+                Set<SurfaceAnchor> excludedStations, Optional<SurfaceAnchor> delivery, Optional<ActorItemSlot.AttachedStorage> attached) {
+            this(geometry, home, execution, goalOrdinal, goalRevision, account, itemKind, body, read, sources, knowledge, loadSize, minimumLoad, excludedStations, delivery.stream().toList(), attached);
+        }
         Input(FrontierWorldState geometry, SubjectId home, ActorExecutionId execution, long goalOrdinal, long goalRevision, SubjectId account, String itemKind,
                 ActorActuationFacts body, PersistentResourceStock.Indexed read, Map<SubjectId, ResourceStockGenesis.Source> sources,
                 java.util.function.Function<FrontierWorldState, KnownPedestrianRouteKnowledge> knowledge, int loadSize, int minimumLoad,
@@ -24,13 +30,13 @@ final class FrontierV3OwnedSupplyPlanning {
             this(geometry, home, execution, goalOrdinal, goalRevision, account, itemKind, body, read, sources, knowledge, loadSize, minimumLoad, excludedStations, delivery, Optional.empty());
         }
         Input {
-            Objects.requireNonNull(attached); excludedStations = Set.copyOf(excludedStations); Objects.requireNonNull(delivery);
+            Objects.requireNonNull(attached); excludedStations = Set.copyOf(excludedStations); onward = List.copyOf(onward);
             if (minimumLoad < 1 || minimumLoad > loadSize) throw new IllegalArgumentException("supply minimum exceeds its declared load");
         }
         ResourceStockState stock() { return read.state(); }
     }
-    record Selection(ActorContainerItemOrder order, ShipmentEndpoint endpoint) { }
-    record Result(Optional<Selection> selected, String gate) { }
+    record Selection(ActorContainerItemOrder order, ShipmentEndpoint endpoint, long onwardEdges) { }
+    record Result(Optional<Selection> selected, String gate, boolean complete) { }
     static PedestrianPreparationWaitIndex.Key waitKey(WorldId world, SubjectId home, ActorExecutionId execution, long goalOrdinal, long goalRevision) {
         var identity = world.value() + "\0" + execution.actorId().value() + "\0" + execution.activityKind().name() + "\0" + execution.activityOwnerId().value()
                 + "\0" + execution.generation() + "\0" + goalOrdinal + "\0" + goalRevision;
@@ -78,7 +84,7 @@ final class FrontierV3OwnedSupplyPlanning {
             if (accounts == null) { initialize(); return Optional.empty(); }
             if (pocket.isEmpty() || resources.accounts().containsKey(input.account())
                     || input.attached().isEmpty() && !ActorCarriedResources.canAddAccount(resources, input.body().actorId(), input.account()))
-                return Optional.of(new Result(Optional.empty(), "NO_STOCK_POCKET"));
+                return Optional.of(new Result(Optional.empty(), "NO_STOCK_POCKET", true));
             if (knowledge == null) {
                 knowledge = input.knowledge().apply(geometry);
             }
@@ -121,10 +127,12 @@ final class FrontierV3OwnedSupplyPlanning {
                     if (!budget.tryAcquire()) return Optional.empty();
                     var point = contacts.get(contact);
                     if (input.excludedStations().contains(point)) { contact++; continue; }
+                    long onwardEdges = 0;
                     try {
                         if (!knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point)) { contact++; continue; }
                         knowledge.plannedBetween(input.body().location().supportingSurface(), point);
-                        input.delivery().ifPresent(destination -> knowledge.plannedBetween(point, destination));
+                        var previous = point;
+                        for (var destination : input.onward()) { onwardEdges = Math.addExact(onwardEdges, Math.max(0, knowledge.plannedBetween(previous, destination).size() - 1)); previous = destination; }
                     }
                     catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                         if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) throw unavailable;
@@ -137,11 +145,11 @@ final class FrontierV3OwnedSupplyPlanning {
                                     Optional.empty(), input.itemKind(), load.lotQuantities()),
                             new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(endpoint.containerId()), point, pocket.orElseThrow(),
                             input.goalOrdinal(), input.goalRevision());
-                    return Optional.of(new Result(Optional.of(new Selection(order, endpoint)), "SELECTING_STOCK_SOURCE"));
+                    return Optional.of(new Result(Optional.of(new Selection(order, endpoint, onwardEdges)), "SELECTING_STOCK_SOURCE", true));
                 }
                 load = null; currentAccount = null;
             }
-            return Optional.of(new Result(Optional.empty(), "NO_REACHABLE_STOCK_SOURCE"));
+            return Optional.of(new Result(Optional.empty(), "NO_REACHABLE_STOCK_SOURCE", true));
         }
     }
     private final Runnable ready;
@@ -153,7 +161,7 @@ final class FrontierV3OwnedSupplyPlanning {
         if (task != null && !sameIntent(task.input, input)) clear();
         if (negative != null && sameIntent(negative, input) && negative.read().supply().equals(input.read().supply())
                 && negative.sources().equals(input.sources()) && KnownPedestrianRouteKnowledge.sameGeometryInputs(negative.geometry(), input.geometry())
-                && tick < retryAfter) return new Result(Optional.empty(), "WAITING_STOCK_SOURCE_CHANGE");
+                && tick < retryAfter) return new Result(Optional.empty(), "WAITING_STOCK_SOURCE_CHANGE", true);
         if (task == null) task = new Planning(input);
         var selected = task;
         // The worker adopts immutable geometry at its next slice. Native
@@ -161,18 +169,18 @@ final class FrontierV3OwnedSupplyPlanning {
         selected.latestGeometry = environment.geometry();
         if (selected.waiting && !FrontierV3ResidentNavigation.nativeReady(selected.key)
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(selected.geometry, selected.latestGeometry))
-            return new Result(Optional.empty(), "WAITING_STOCK_ROUTE");
+            return new Result(Optional.empty(), "WAITING_STOCK_ROUTE", false);
         selected.waiting = false;
         if (selected.future != null) {
-            if (!selected.future.isDone()) return new Result(Optional.empty(), "PREPARING_STOCK_SOURCE");
+            if (!selected.future.isDone()) return new Result(Optional.empty(), "PREPARING_STOCK_SOURCE", false);
             var step = selected.future.join(); selected.future = null;
             if (step.observation().result().isEmpty()) {
                 selected.waiting = true; FrontierV3ResidentNavigation.awaitNative(selected.key, step, ready);
-                return new Result(Optional.empty(), "WAITING_STOCK_ROUTE");
+                return new Result(Optional.empty(), "WAITING_STOCK_ROUTE", false);
             }
             var result = step.observation().result().orElseThrow();
             if (result.selected().isPresent() && !currentSelection(input, selected.input, result.selected().orElseThrow())) {
-                clear(); return new Result(Optional.empty(), "STOCK_SELECTION_CHANGED");
+                clear(); return new Result(Optional.empty(), "STOCK_SELECTION_CHANGED", false);
             }
             clear();
             if (result.selected().isEmpty()) { negative = input; retryAfter = Math.addExact(tick, 40); }
@@ -189,7 +197,7 @@ final class FrontierV3OwnedSupplyPlanning {
             });
             return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();
         }).ifPresent(future -> { selected.future = future; future.whenComplete((ignored, error) -> ready.run()); });
-        return new Result(Optional.empty(), "PREPARING_STOCK_SOURCE");
+        return new Result(Optional.empty(), "PREPARING_STOCK_SOURCE", false);
     }
     private static boolean currentSelection(Input current, Input captured, Selection selection) {
         var id = selection.order().containerEndpoint().containerId(); var source = current.sources().get(id);
@@ -208,7 +216,7 @@ final class FrontierV3OwnedSupplyPlanning {
         return a.home().equals(b.home()) && a.execution().equals(b.execution()) && a.goalOrdinal() == b.goalOrdinal() && a.goalRevision() == b.goalRevision() && a.account().equals(b.account())
                 && a.geometry().bootstrap() == b.geometry().bootstrap() && a.itemKind().equals(b.itemKind()) && a.body().equals(b.body())
                 && a.read().actors().getOrDefault(a.body().actorId(),List.of()).equals(b.read().actors().getOrDefault(b.body().actorId(),List.of()))
-                && a.attached().equals(b.attached()) && a.delivery().equals(b.delivery()) && a.loadSize() == b.loadSize() && a.minimumLoad() == b.minimumLoad() && a.excludedStations().equals(b.excludedStations());
+                && a.attached().equals(b.attached()) && a.onward().equals(b.onward()) && a.loadSize() == b.loadSize() && a.minimumLoad() == b.minimumLoad() && a.excludedStations().equals(b.excludedStations());
     }
     void clear() {
         if (task != null) { if (task.future != null) task.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(task.key); task = null; }

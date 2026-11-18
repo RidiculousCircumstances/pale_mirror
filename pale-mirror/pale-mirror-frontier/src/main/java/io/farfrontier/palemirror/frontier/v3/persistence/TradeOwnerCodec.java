@@ -9,7 +9,7 @@ import static io.farfrontier.palemirror.frontier.v3.persistence.CombatWire.*;
 
 /** Current trade process only; inventory and money remain in their own codecs. */
 public final class TradeOwnerCodec {
-    private static final int FORMAT = 7, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 8, MAX_BYTES = 4 * 1024 * 1024;
     private TradeOwnerCodec() { }
     public static byte[] snapshot(TradeOwnerState value) { return write(out -> state(out, value)); }
     public static TradeOwnerState snapshot(byte[] bytes) { return read(bytes, TradeOwnerCodec::state); }
@@ -23,6 +23,9 @@ public final class TradeOwnerCodec {
         out.writeLong(value.sequence()); out.writeLong(value.quotedAt()); out.writeLong(value.expiresAt());
         switch (value.delivery()) {
             case TradeAgreement.Courier ignored -> out.writeByte(1);
+            case TradeAgreement.Provisions supplies -> {
+                out.writeByte(3); id(out, supplies.mission()); id(out, supplies.parcel()); id(out, supplies.recipient()); ActorItemSlotCodec.write(out, supplies.pocket());
+            }
             case TradeAgreement.Group group -> {
                 out.writeByte(2); ResidentAuthorityCodec.owner(out, group.owner()); id(out, group.mission()); out.writeInt(group.parcels().size());
                 for (var parcel : group.parcels()) id(out, parcel);
@@ -39,6 +42,9 @@ public final class TradeOwnerCodec {
                 var owner = ResidentAuthorityCodec.owner(in); var mission = id(in); int n = UnitGroupStateCodec.count(in, ResourceCargoState.MAX_PARCELS); var parcels = new ArrayList<SubjectId>();
                 for (int i = 0; i < n; i++) parcels.add(id(in)); yield new TradeAgreement.Group(owner, mission, parcels);
             }
+            case 3 -> { var mission = id(in); var parcel = id(in); var recipient = id(in); var slot = ActorItemSlotCodec.read(in);
+                if (!(slot instanceof ActorItemSlot.Pocket pocket)) throw new IOException("provisions delivery lost its explicit personal pocket");
+                yield new TradeAgreement.Provisions(mission, parcel, recipient, pocket); }
             default -> throw new IOException("unknown trade delivery declaration");
         };
         return new TradeAgreement(id, buyer, buying, seller, selling, item, quantity, price, transport, sequence, quoted, expires, delivery);
@@ -50,7 +56,9 @@ public final class TradeOwnerCodec {
         for (var actor : s.residents().stream().sorted().toList()) id(out, actor);
         GoodsParticipantStateCodec.write(out, new GoodsParticipantState(Map.of(s.participant().party().id(), s.participant())));
         out.writeInt(s.intents().size()); for (var intent : s.intents()) { out.writeUTF(intent.itemKind()); out.writeByte(intent.side().wireTag()); out.writeInt(intent.quantity()); out.writeLong(intent.limit().raw()); }
-        out.writeLong(s.quoteExpires()); out.writeInt(s.sales().size()); for (var value : s.sales().values().stream().sorted(Comparator.comparing(value -> value.agreement().buyer().subject())).toList()) sale(out, value);
+        out.writeLong(s.quoteExpires()); out.writeInt(s.sales().size());
+        for (var value : s.sales().values().stream().sorted(Comparator.comparingInt((TradeSaleChange value) -> value.agreement().buyer().kind().wireTag())
+                .thenComparing(value -> value.agreement().buyer().subject())).toList()) sale(out, value);
         out.writeBoolean(s.job().isPresent()); if (s.job().isPresent()) job(out, s.job().orElseThrow());
         out.writeBoolean(s.resource().isPresent()); if (s.resource().isPresent()) ResourceStockCodec.change(out, s.resource().orElseThrow());
         out.writeBoolean(s.money().isPresent()); if (s.money().isPresent()) FinanceOwnerCodec.change(out, s.money().orElseThrow());
@@ -63,7 +71,7 @@ public final class TradeOwnerCodec {
         var people = GoodsParticipantStateCodec.read(in); if (people.participants().size() != 1 || !people.participants().containsKey(owner.subject())) throw new IOException("trade participant declaration mismatch");
         var intents = new ArrayList<GoodsParticipantPolicy.Intent>(); n = UnitGroupStateCodec.count(in, 2 * GoodsTradeRules.MAX_COMMODITIES);
         for (int i = 0; i < n; i++) intents.add(new GoodsParticipantPolicy.Intent(in.readUTF(), GoodsTradeOrder.Side.fromWireTag(in.readUnsignedByte()), in.readInt(), new FixedScalar(in.readLong())));
-        long expires = in.readLong(); var sales = new HashMap<CanonicalOwnerId, TradeSaleChange>(); n = UnitGroupStateCodec.count(in, SimulationCapacity.MAX_SETTLEMENTS);
+        long expires = in.readLong(); var sales = new HashMap<CanonicalOwnerId, TradeSaleChange>(); n = UnitGroupStateCodec.count(in, 2 * SimulationCapacity.MAX_SETTLEMENTS);
         for (int i = 0; i < n; i++) { var value = sale(in); if (sales.putIfAbsent(value.agreement().buyer(), value) != null) throw new IOException("duplicate trade consent"); }
         var work = in.readBoolean() ? Optional.of(job(in)) : Optional.<TradeJob>empty();
         var stock = in.readBoolean() ? Optional.of(ResourceStockCodec.change(in, 0)) : Optional.<ResourceStockChange>empty();

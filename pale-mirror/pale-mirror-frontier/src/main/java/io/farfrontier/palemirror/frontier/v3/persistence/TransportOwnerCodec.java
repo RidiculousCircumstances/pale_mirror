@@ -11,7 +11,7 @@ import static io.farfrontier.palemirror.frontier.v3.persistence.CombatWire.id;
 
 /** Current checkpoint mission schema; reused group, custody and fleet grammars. */
 public final class TransportOwnerCodec {
-    private static final int FORMAT = 4, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 5, MAX_BYTES = 4 * 1024 * 1024;
     private TransportOwnerCodec() { }
     public static byte[] snapshot(TransportOwnerState value) { return write(out -> state(out, value)); }
     public static TransportOwnerState snapshot(byte[] bytes) { return read(bytes, TransportOwnerCodec::state); }
@@ -54,6 +54,11 @@ public final class TransportOwnerCodec {
             var rest = value.rest().orElseThrow(); id(out, rest.recipient()); id(out, rest.donor()); id(out, rest.sourceAccount()); id(out, rest.personalAccount()); out.writeUTF(rest.food()); ShipmentStateCodec.lots(out, rest.lots());
             out.writeBoolean(rest.contact().isPresent()); if (rest.contact().isPresent()) ResourceItemOrderCodec.write(out, rest.contact().orElseThrow());
         }
+        out.writeBoolean(value.purchase().isPresent());
+        if (value.purchase().isPresent()) {
+            var purchase = value.purchase().orElseThrow(); TradeOwnerCodec.agreement(out, purchase.agreement()); ResourceCargoCodec.permit(out, purchase.permit());
+            ResourceItemOrderCodec.writeClaimed(out, purchase.take()); out.writeByte(purchase.phase().tag()); out.writeLong(purchase.spentBefore()); out.writeLong(purchase.reviewedAt());
+        }
         out.writeByte(value.phase().tag()); out.writeInt(value.item()); out.writeLong(value.transition());
     }
     public static TransportJob job(DataInputStream in) throws IOException {
@@ -90,8 +95,14 @@ public final class TransportOwnerCodec {
             }
             rest = Optional.of(new TransportRest(recipient, donor, account, personal, food, lots, contact));
         }
+        Optional<TransportPurchase> purchase = Optional.empty();
+        if (in.readBoolean()) {
+            var agreement = TradeOwnerCodec.agreement(in); var permit = ResourceCargoCodec.permit(in); var instruction = ResourceItemOrderCodec.readClaimed(in);
+            if (!(instruction instanceof ActorContainerItemOrder take)) throw new IOException("road purchase lost its physical take");
+            purchase = Optional.of(new TransportPurchase(agreement, permit, take, TransportPurchase.Phase.require(in.readUnsignedByte()), in.readLong(), in.readLong()));
+        }
         return new TransportJob(id, requester, request, itinerary, group, admissions, releases, asset, home, source, destination, plan, orders, cargo, slots,
-                TransportJob.Phase.require(in.readUnsignedByte()), in.readInt(), in.readLong(), replacements, receivers, rest);
+                TransportJob.Phase.require(in.readUnsignedByte()), in.readInt(), in.readLong(), replacements, receivers, rest, purchase);
     }
     private static void plan(DataOutputStream out, ExpeditionProvisioning.Plan value) throws IOException {
         out.writeUTF(value.foodKind()); out.writeLong(value.durationTicks()); out.writeInt(value.members().size());

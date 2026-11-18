@@ -32,7 +32,13 @@ public final class TransportReview {
         public static Inventory waiting() { return new Inventory(Optional.empty(), Optional.empty(), Optional.empty(), false); }
     }
     public record Input(Map<SubjectId, Member> members, Map<CanonicalOwnerId, ResourceStockState> stocks, Optional<UnitGroup.Journey> journey,
-            Inventory inventory, Optional<ResourceStockChange> refused, long tick, Optional<ActorContainerItemOrder> provision, Optional<ShipmentEndpoint> receiving, Optional<TransportRest> replenishment, boolean noContact, boolean mobileReady) {
+            Inventory inventory, Optional<ResourceStockChange> refused, long tick, Optional<ActorContainerItemOrder> provision, Optional<ShipmentEndpoint> receiving,
+            Optional<TransportRest> replenishment, boolean noContact, boolean mobileReady, Optional<TransportPurchaseReview.Input> procurement) {
+        public Input(Map<SubjectId, Member> members, Map<CanonicalOwnerId, ResourceStockState> stocks, Optional<UnitGroup.Journey> journey,
+                Inventory inventory, Optional<ResourceStockChange> refused, long tick, Optional<ActorContainerItemOrder> provision, Optional<ShipmentEndpoint> receiving,
+                Optional<TransportRest> replenishment, boolean noContact, boolean mobileReady) {
+            this(members, stocks, journey, inventory, refused, tick, provision, receiving, replenishment, noContact, mobileReady, Optional.empty());
+        }
         public Input(Map<SubjectId, Member> members, Map<CanonicalOwnerId, ResourceStockState> stocks, Optional<UnitGroup.Journey> journey,
                 Inventory inventory, Optional<ResourceStockChange> refused, long tick) {
             this(members, stocks, journey, inventory, refused, tick, Optional.empty(), Optional.empty(), Optional.empty(), false, true);
@@ -48,7 +54,7 @@ public final class TransportReview {
         }
         public Input {
             members = Map.copyOf(members); stocks = Map.copyOf(stocks); Objects.requireNonNull(journey); Objects.requireNonNull(inventory); Objects.requireNonNull(refused);
-            Objects.requireNonNull(provision); Objects.requireNonNull(receiving); Objects.requireNonNull(replenishment);
+            Objects.requireNonNull(provision); Objects.requireNonNull(receiving); Objects.requireNonNull(replenishment); Objects.requireNonNull(procurement);
             if (tick < 0 || members.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().authority().owner().subject()))
                     || stocks.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().owner()))) throw new IllegalArgumentException("transport input lost its addressed participants");
         }
@@ -75,11 +81,15 @@ public final class TransportReview {
             if (job.admissions().keySet().stream().anyMatch(actor -> in.members().get(actor).authority().alive()
                     && !in.members().get(actor).authority().permitsActuation(job.grant(actor).execution()))) return Optional.empty();
         }
-        for (var permit : job.cargo()) for (var stock : List.of(in.stock(permit.source()), in.stock(permit.destination()))) {
+        for (var permit : job.allCargo()) for (var stock : List.of(in.stock(permit.source()), in.stock(permit.destination()))) {
             var entry = stock.cargo().entry(state.owner(), permit.delivery());
             if (entry != null && !entry.terminal() && !entry.permit().carrier().equals(permit.carrier()))
                 return request(state, job, new ResourceCargoChange.Rebind(stock.owner(), operation(state, job, OwnerOperationId.Kind.CARGO_REBIND),
                         permit, entry.admission().role(), entry.permit().carrier().execution().generation()));
+        }
+        if (job.purchasing() || job.phase() == TransportJob.Phase.REPLENISHING) {
+            if (in.procurement().isPresent()) return TransportPurchaseReview.review(state, in, in.procurement().orElseThrow());
+            return job.purchasing() ? Optional.empty() : TransportPurchaseReview.resume(state, job);
         }
         if (job.rest().isPresent()) {
             var rest = job.rest().orElseThrow(); var stock = in.stock(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, state.owner().subject()));
@@ -133,7 +143,8 @@ public final class TransportReview {
                 return phase(state, job, TransportJob.Phase.TAKE);
             }
             case TAKE, PLACE -> {
-                if (job.item() == job.cargo().size()) return phase(state, job, job.phase() == TransportJob.Phase.TAKE ? TransportJob.Phase.TO_DESTINATION : TransportJob.Phase.RETURNING);
+                if (job.item() == job.cargo().size()) return phase(state, job, job.phase() == TransportJob.Phase.TAKE ? TransportJob.Phase.TO_DESTINATION
+                        : job.itinerary() == TransportOrganization.Itinerary.SOURCE_DELIVERY ? TransportJob.Phase.REPLENISHING : TransportJob.Phase.RETURNING);
                 var permit = job.cargo().get(job.item()); var entry = in.stock(permit.destination()).cargo().entry(state.owner(), permit.delivery());
                 if (!in.members().get(permit.actor()).authority().alive() && entry == null) return changed(state, job.nextItem(), Optional.empty());
                 if (entry != null && entry.terminal()) return changed(state, job.nextItem(), Optional.empty());
@@ -210,7 +221,7 @@ public final class TransportReview {
         var arrived = job.journey(job.group().arrived());
         return phase(state, arrived, switch (job.phase()) {
             case ASSEMBLING -> TransportJob.Phase.TO_SOURCE;
-            case TO_SOURCE -> TransportJob.Phase.RESERVING;
+            case TO_SOURCE -> job.itinerary() == TransportOrganization.Itinerary.DESTINATION_COLLECTION ? TransportJob.Phase.REPLENISHING : TransportJob.Phase.RESERVING;
             case TO_DESTINATION -> TransportJob.Phase.PLACE;
             case RETURNING -> TransportJob.Phase.RELEASING;
             default -> throw new IllegalArgumentException("transport has no journey in this phase");
@@ -223,6 +234,7 @@ public final class TransportReview {
         };
     }
     public static ActorContainerItemOrder order(TransportJob job, Input in) {
+        if (job.purchasing() && job.purchase().orElseThrow().phase() == TransportPurchase.Phase.TAKE) return job.purchase().orElseThrow().take();
         if (job.rest().flatMap(TransportRest::contact).isPresent()) return job.rest().orElseThrow().contact().orElseThrow();
         if (job.phase() == TransportJob.Phase.PROVISIONING) return job.supplyOrders().get(job.item());
         var permit = job.cargo().get(job.item()); boolean take = job.phase() == TransportJob.Phase.TAKE;
@@ -251,10 +263,11 @@ public final class TransportReview {
                     : order.actorSlot() instanceof ActorItemSlot.Pocket && ActorCarriedResources.canAddAccount(stock.resources(), order.actorId(), portion.destinationAccountId())
                         && ActorCarriedResources.accounts(stock.resources(), order.actorId()).stream().noneMatch(value -> value.actorPresentation().equals(Optional.of(order.actorSlot()))));
     }
-    private static Optional<TransportOwnerState.Changed> borrow(TransportOwnerState state, TransportJob job, Input in, ActorContainerItemOrder order) {
+    static Optional<TransportOwnerState.Changed> borrow(TransportOwnerState state, TransportJob job, Input in, ActorContainerItemOrder order) {
         if (!in.members().get(order.actorId()).arrived(order.station())) return Optional.empty();
         var target = new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY,
-                job.rest().isPresent() || job.phase() == TransportJob.Phase.PROVISIONING ? state.owner().subject()
+                job.purchasing() ? job.purchase().orElseThrow().permit().source().subject()
+                    : job.rest().isPresent() || job.phase() == TransportJob.Phase.PROVISIONING ? state.owner().subject()
                     : job.phase() == TransportJob.Phase.TAKE ? job.cargo().get(job.item()).source().subject() : job.cargo().get(job.item()).destination().subject());
         var stock = in.stock(target); if (stock.access().containsKey(state.owner()) || stock.pending().containsKey(state.owner())) return Optional.empty();
         return request(state, job, new ResourceStockChange.Borrow(target, new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_BORROW,
@@ -272,7 +285,8 @@ public final class TransportReview {
         }
         if (in.refused().equals(Optional.of(request))) {
             if (request instanceof ResourceCargoChange.Retarget) return changed(state, job, Optional.empty());
-            if (request instanceof ResourceCargoChange.Admit) return changed(state, job.phase(TransportJob.Phase.CANCELLING), Optional.empty());
+            if (request instanceof ResourceCargoChange.Admit) return changed(state, job.purchasing()
+                    ? job.purchase(Optional.of(job.purchase().orElseThrow().phase(TransportPurchase.Phase.CANCELLING, in.tick()))) : job.phase(TransportJob.Phase.CANCELLING), Optional.empty());
             if (request instanceof ResourceStockChange.Borrow) return changed(state, job, Optional.empty());
             if (request instanceof ResourceStockColdChange transfer) return transferred(state, job, transfer.access(), false);
             if (request instanceof ResourceStockChange.Transfer transfer) return transferred(state, job, transfer.access(), false);
@@ -298,7 +312,7 @@ public final class TransportReview {
      * corpse owner can release/drop that exact account. Unloaded reservations
      * are cancelled; already carried goods are never cancelled out of existence. */
     private static Optional<TransportOwnerState.Changed> losses(TransportOwnerState state, TransportJob job, Input in) {
-        for (var permit : job.cargo()) {
+        for (var permit : job.allCargo()) {
             var authority = in.members().get(permit.actor()).authority();
             if (authority.alive() && job.phase() != TransportJob.Phase.CANCELLING) continue;
             var sourceStock = in.stock(permit.source()); var source = sourceStock.cargo().entry(state.owner(), permit.delivery());
@@ -322,7 +336,8 @@ public final class TransportReview {
         return Optional.empty();
     }
     private static Optional<TransportOwnerState.Changed> transferred(TransportOwnerState state, TransportJob job, ResourceStockChange.Borrow access, boolean applied) {
-        var next = job.rest().isPresent() ? job.rest(Optional.empty()) : applied ? switch (job.phase()) {
+        var next = job.purchasing() ? job.purchase(Optional.of(job.purchase().orElseThrow().phase(applied ? TransportPurchase.Phase.EXPORTING
+                : TransportPurchase.Phase.CANCELLING, job.purchase().orElseThrow().reviewedAt()))) : job.rest().isPresent() ? job.rest(Optional.empty()) : applied ? switch (job.phase()) {
             case PROVISIONING -> job.nextItem(); case TAKE -> job.phase(TransportJob.Phase.EXPORTING, job.item()); case PLACE -> job.phase(TransportJob.Phase.RECEIPT, job.item());
             default -> throw new IllegalArgumentException("transport inventory effect has no retained action");
         } : job;
@@ -334,9 +349,9 @@ public final class TransportReview {
     private static OwnerOperationId operation(TransportOwnerState state, TransportJob job, OwnerOperationId.Kind kind) {
         return new OwnerOperationId(state.owner(), kind, Math.incrementExact(state.revision()));
     }
-    private static Optional<TransportOwnerState.Changed> request(TransportOwnerState state, TransportJob job, ResourceStockChange request) { return changed(state, job, Optional.of(request)); }
-    private static Optional<TransportOwnerState.Changed> phase(TransportOwnerState state, TransportJob job, TransportJob.Phase next) { return changed(state, job.phase(next), Optional.empty()); }
-    private static Optional<TransportOwnerState.Changed> changed(TransportOwnerState state, TransportJob job, Optional<ResourceStockChange> request) {
+    static Optional<TransportOwnerState.Changed> request(TransportOwnerState state, TransportJob job, ResourceStockChange request) { return changed(state, job, Optional.of(request)); }
+    static Optional<TransportOwnerState.Changed> phase(TransportOwnerState state, TransportJob job, TransportJob.Phase next) { return changed(state, job.phase(next), Optional.empty()); }
+    static Optional<TransportOwnerState.Changed> changed(TransportOwnerState state, TransportJob job, Optional<ResourceStockChange> request) {
         return Optional.of(new TransportOwnerState.Changed(state.revision(), state.working(job, request)));
     }
 }

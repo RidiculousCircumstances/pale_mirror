@@ -9,7 +9,17 @@ import java.util.*;
  * actual custody and handoff; it does not inspect prices or a consumer's jobs. */
 public record ResourceCargoPermit(SubjectId delivery, CanonicalOwnerId source, CanonicalOwnerId destination,
         ResidentAuthorityState.Grant carrier, SubjectId sourceAccount, SubjectId cargoAccount,
-        ClaimAllocation claim, ShipmentEndpoint pickup, ShipmentEndpoint receiving, Map<SubjectId, SubjectId> splitLots, Optional<SubjectId> attachedContainer) {
+        ClaimAllocation claim, ShipmentEndpoint pickup, Receipt receipt, Map<SubjectId, SubjectId> splitLots, Optional<SubjectId> attachedContainer) {
+    public sealed interface Receipt permits Stored, Carried { }
+    public record Stored(ShipmentEndpoint endpoint) implements Receipt { public Stored { Objects.requireNonNull(endpoint); } }
+    public record Carried(SubjectId actor, ActorItemSlot.Pocket pocket) implements Receipt {
+        public Carried { Objects.requireNonNull(actor); Objects.requireNonNull(pocket); }
+    }
+    public ResourceCargoPermit(SubjectId delivery, CanonicalOwnerId source, CanonicalOwnerId destination,
+            ResidentAuthorityState.Grant carrier, SubjectId sourceAccount, SubjectId cargoAccount, ClaimAllocation claim,
+            ShipmentEndpoint pickup, ShipmentEndpoint receiving, Map<SubjectId, SubjectId> splitLots, Optional<SubjectId> attachedContainer) {
+        this(delivery, source, destination, carrier, sourceAccount, cargoAccount, claim, pickup, new Stored(receiving), splitLots, attachedContainer);
+    }
     public ResourceCargoPermit(SubjectId delivery, CanonicalOwnerId source, CanonicalOwnerId destination,
             ResidentAuthorityState.Grant carrier, SubjectId sourceAccount, SubjectId cargoAccount, ClaimAllocation claim,
             ShipmentEndpoint pickup, ShipmentEndpoint receiving, Map<SubjectId, SubjectId> splitLots) {
@@ -18,7 +28,7 @@ public record ResourceCargoPermit(SubjectId delivery, CanonicalOwnerId source, C
     public ResourceCargoPermit {
         Objects.requireNonNull(delivery); Objects.requireNonNull(source); Objects.requireNonNull(destination); Objects.requireNonNull(carrier);
         Objects.requireNonNull(sourceAccount); Objects.requireNonNull(cargoAccount); Objects.requireNonNull(claim);
-        Objects.requireNonNull(pickup); Objects.requireNonNull(receiving); splitLots = Map.copyOf(splitLots);
+        Objects.requireNonNull(pickup); Objects.requireNonNull(receipt); splitLots = Map.copyOf(splitLots);
         Objects.requireNonNull(attachedContainer);
         boolean trade = carrier.controller().kind() == CanonicalOwnerId.Kind.TRADE && carrier.controller().subject().equals(destination.subject())
                 && carrier.execution().activityKind() == ActorActivityKind.TRADE_TRANSPORT && attachedContainer.isEmpty();
@@ -29,10 +39,17 @@ public record ResourceCargoPermit(SubjectId delivery, CanonicalOwnerId source, C
                 || !trade && !group
                 || !claim.claimantId().equals(carrier.execution().activityOwnerId()) || !claim.economicOwnerId().equals(source.subject())
                 || claim.purpose() != ClaimPurpose.GOODS_TRADE || claim.quantity() > 64 || claim.lotQuantities().isEmpty()
-                || !(pickup.custody() instanceof ResourceCustody.Container) || !(receiving.custody() instanceof ResourceCustody.Container)
-                || !pickup.settlementId().equals(source.subject()) || !receiving.settlementId().equals(destination.subject())
+                || !(pickup.custody() instanceof ResourceCustody.Container) || !pickup.settlementId().equals(source.subject())
+                || receipt instanceof Stored stored && (!(stored.endpoint().custody() instanceof ResourceCustody.Container) || !stored.endpoint().settlementId().equals(destination.subject()))
+                || receipt instanceof Carried carried && (!group || !carrier.controller().subject().equals(destination.subject()) || attachedContainer.isPresent()
+                    || !carried.actor().equals(carrier.execution().actorId()))
                 || !splitLots.keySet().equals(claim.lotQuantities().keySet()) || splitLots.values().stream().distinct().count() != splitLots.size())
             throw new IllegalArgumentException("cargo permission lost its exact source, recipient, consumer or carrier");
+    }
+    /** Only storage-delivery consumers may ask for a fixed receiving endpoint. */
+    public ShipmentEndpoint receiving() {
+        if (receipt instanceof Stored stored) return stored.endpoint();
+        throw new IllegalStateException("carried receipt has no warehouse endpoint");
     }
     public SubjectId actor() { return carrier.execution().actorId(); }
     public ResourceCustody carriedCustody() { return attachedContainer.<ResourceCustody>map(ResourceCustody.Container::new).orElseGet(() -> new ResourceCustody.Actor(actor())); }
@@ -40,9 +57,10 @@ public record ResourceCargoPermit(SubjectId delivery, CanonicalOwnerId source, C
         if (!next.controller().equals(carrier.controller()) || !next.execution().actorId().equals(actor())
                 || !next.execution().activityOwnerId().equals(carrier.execution().activityOwnerId()) || next.execution().activityKind() != carrier.execution().activityKind())
             throw new IllegalArgumentException("resumed cargo changed its consumer, actor or activity identity");
-        return new ResourceCargoPermit(delivery, source, destination, next, sourceAccount, cargoAccount, claim, pickup, receiving, splitLots, attachedContainer);
+        return new ResourceCargoPermit(delivery, source, destination, next, sourceAccount, cargoAccount, claim, pickup, receipt, splitLots, attachedContainer);
     }
     public ResourceCargoPermit withReceiving(ShipmentEndpoint next) {
+        if (!(receipt instanceof Stored)) throw new IllegalArgumentException("carried receipt cannot retarget a warehouse");
         return new ResourceCargoPermit(delivery, source, destination, carrier, sourceAccount, cargoAccount, claim, pickup, next, splitLots, attachedContainer);
     }
     public ResourceTitleTransfer title(FungibleResourceLedger ledger) {

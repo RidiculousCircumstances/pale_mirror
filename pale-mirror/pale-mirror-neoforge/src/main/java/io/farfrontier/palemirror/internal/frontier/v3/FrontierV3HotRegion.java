@@ -173,7 +173,7 @@ public final class FrontierV3HotRegion {
                 .ifPresent(value->remember(r,new ActorBodyId(value.actorId(),value.epoch())));
         var host=FrontierV3PersistentHosts.get(r.level.getServer());if(host==null)return;
         // Include body preparations not inserted yet; losing demand must cancel them through the common controller.
-        for (var actor : host.actors().values()) if (actor.declaration().settlementId().equals(r.scope.settlement())) {
+        for (var actor : host.actors().values()) {
             actor.bodyView().ifPresent(view -> { var body = view.state().body(); var p = body.location().supportingSurface();
                 var binding = body.recovery().current().get(ActorBodyId.recoveryBindingId(actor.declaration().id()));
                 if (r.bounds.includesHalo(p.x() >> 4, p.z() >> 4) && binding != null) remember(r, new ActorBodyId(actor.declaration().id(), binding.authorityEpoch())); });

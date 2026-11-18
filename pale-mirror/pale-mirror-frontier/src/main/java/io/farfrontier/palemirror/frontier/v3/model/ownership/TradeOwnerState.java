@@ -20,7 +20,7 @@ public record TradeOwnerState(CanonicalOwnerId owner, long revision, Set<Subject
         Objects.requireNonNull(job); Objects.requireNonNull(resource); Objects.requireNonNull(money); Objects.requireNonNull(counterparty); Objects.requireNonNull(group);
         if (owner.kind() != CanonicalOwnerId.Kind.TRADE || revision < 0 || sequence < 0 || quoteExpires < 0 || residents.isEmpty() || residents.size() > SimulationCapacity.MAX_RESIDENTS
                 || !participant.party().id().equals(owner.subject()) || !participant.settlementId().equals(owner.subject())
-                || participant.policy() != GoodsPolicyKind.PUBLIC_SETTLEMENT || intents.size() > 2 * GoodsTradeRules.MAX_COMMODITIES || sales.size() > SimulationCapacity.MAX_SETTLEMENTS
+                || participant.policy() != GoodsPolicyKind.PUBLIC_SETTLEMENT || intents.size() > 2 * GoodsTradeRules.MAX_COMMODITIES || sales.size() > 2 * SimulationCapacity.MAX_SETTLEMENTS
                 || sales.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().agreement().buyer()) || !owner.equals(entry.getValue().agreement().seller())))
             throw new IllegalArgumentException("trade owner lost its explicit home, participant, roster or bounded consent");
         if (job.isPresent() && group.isPresent()) throw new IllegalArgumentException("trade cannot own two simultaneous purchase fulfillments");

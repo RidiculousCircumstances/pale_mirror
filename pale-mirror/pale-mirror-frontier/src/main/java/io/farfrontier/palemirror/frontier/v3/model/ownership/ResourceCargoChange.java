@@ -6,7 +6,8 @@ import java.util.*;
 /** Explicit halves of a cross-stock handoff. Roles have stable wire tags; they
  * are never discovered by matching an untyped owner or a parcel's payload. */
 public sealed interface ResourceCargoChange extends ResourceStockChange permits ResourceCargoChange.Admit,
-        ResourceCargoChange.Export, ResourceCargoChange.Import, ResourceCargoChange.Acknowledge, ResourceCargoChange.Complete, ResourceCargoChange.Cancel, ResourceCargoChange.Rebind, ResourceCargoChange.Retarget, ResourceCargoChange.Abandon {
+        ResourceCargoChange.Export, ResourceCargoChange.Import, ResourceCargoChange.Acknowledge, ResourceCargoChange.Complete, ResourceCargoChange.Cancel, ResourceCargoChange.Rebind,
+        ResourceCargoChange.Retarget, ResourceCargoChange.Abandon, ResourceCargoChange.ReceiveCarried, ResourceCargoChange.Retire {
     enum Role {
         SOURCE(1), DESTINATION(2);
         private final int tag; Role(int tag) { this.tag = tag; } public int tag() { return tag; }
@@ -14,8 +15,14 @@ public sealed interface ResourceCargoChange extends ResourceStockChange permits 
     }
     ResourceCargoPermit permit();
     Role role();
-    record Admit(CanonicalOwnerId target, OwnerOperationId operation, ResourceCargoPermit permit, Role role) implements ResourceCargoChange {
-        public Admit { require(target, operation, permit, role, OwnerOperationId.Kind.CARGO_ADMIT); }
+    record Admit(CanonicalOwnerId target, OwnerOperationId operation, ResourceCargoPermit permit, Role role, Set<ResourceCargoState.Key> retainedReceipts) implements ResourceCargoChange {
+        public Admit(CanonicalOwnerId target, OwnerOperationId operation, ResourceCargoPermit permit, Role role) { this(target, operation, permit, role, Set.of()); }
+        public Admit {
+            require(target, operation, permit, role, OwnerOperationId.Kind.CARGO_ADMIT); retainedReceipts = Set.copyOf(retainedReceipts);
+            if (retainedReceipts.size() > ResourceCargoState.MAX_PARCELS || retainedReceipts.contains(ResourceCargoState.Key.of(permit))
+                    || retainedReceipts.stream().anyMatch(key -> !key.consumer().equals(operation.producer())))
+                throw new IllegalArgumentException("cargo receipt retention requires exact bounded references from the same consumer");
+        }
     }
     record Export(CanonicalOwnerId target, OwnerOperationId operation, ResourceCargoPermit permit) implements ResourceCargoChange {
         public Export { require(target, operation, permit, Role.SOURCE, OwnerOperationId.Kind.CARGO_EXPORT); }
@@ -38,6 +45,20 @@ public sealed interface ResourceCargoChange extends ResourceStockChange permits 
     record Complete(CanonicalOwnerId target, OwnerOperationId operation, ResourceCargoPermit permit) implements ResourceCargoChange {
         public Complete { require(target, operation, permit, Role.DESTINATION, OwnerOperationId.Kind.CARGO_COMPLETE); }
         public Role role() { return Role.DESTINATION; }
+    }
+    /** Releases imported goods at the exact declared personal compartment;
+     * this is never a warehouse-delivery acknowledgement. */
+    record ReceiveCarried(CanonicalOwnerId target, OwnerOperationId operation, ResourceCargoPermit permit) implements ResourceCargoChange {
+        public ReceiveCarried {
+            require(target, operation, permit, Role.DESTINATION, OwnerOperationId.Kind.CARGO_RECEIVE_CARRIED);
+            if (!(permit.receipt() instanceof ResourceCargoPermit.Carried)) throw new IllegalArgumentException("carried receipt requires its explicit personal recipient");
+        }
+        public Role role() { return Role.DESTINATION; }
+    }
+    /** Consumer acknowledgement of this one terminal receipt. Other deliveries
+     * under the same mission retain their own receipts. */
+    record Retire(CanonicalOwnerId target, OwnerOperationId operation, ResourceCargoPermit permit, Role role) implements ResourceCargoChange {
+        public Retire { require(target, operation, permit, role, OwnerOperationId.Kind.CARGO_RETIRE); }
     }
     record Cancel(CanonicalOwnerId target, OwnerOperationId operation, ResourceCargoPermit permit, Role role) implements ResourceCargoChange {
         public Cancel { require(target, operation, permit, role, OwnerOperationId.Kind.CARGO_CANCEL); }

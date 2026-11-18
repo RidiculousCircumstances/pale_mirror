@@ -29,7 +29,10 @@ final class FrontierV3OwnedTransportPlanning {
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
             if (knowledge == null) {
                 var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
-                job.cargo().forEach(permit -> { passages.addAll(ShipmentEndpointComposition.passages(geometry, permit.pickup())); passages.addAll(ShipmentEndpointComposition.passages(geometry, permit.receiving())); });
+                job.allCargo().forEach(permit -> {
+                    passages.addAll(ShipmentEndpointComposition.passages(geometry, permit.pickup()));
+                    if (permit.receipt() instanceof ResourceCargoPermit.Stored stored) passages.addAll(ShipmentEndpointComposition.passages(geometry, stored.endpoint()));
+                });
                 knowledge = KnownPedestrianRouteKnowledge.forJourney(geometry, passages).forProfile(UnitNavigationProfile.enclosing(members.values().stream()
                         .filter(value -> value.authority().alive()).map(value -> value.body().body().location().navigationProfile()).toList()));
             }

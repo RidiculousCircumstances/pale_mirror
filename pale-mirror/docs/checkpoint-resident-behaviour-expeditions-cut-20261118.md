@@ -542,3 +542,42 @@ HOTSTOPPED0tickets/bodies, native saved/exited10:03:22UTC,8roots equal.
 No successful native loading/delivery claim. Complete admission fix source
 checkpoint precedes carried-food commercial receipt implementation; batch those
 connected changes before the next full native journey.
+
+Road-provisions connected cut (source checkpoint pending): the existing TRANSPORT
+owner now retains one stop purchase, exact buyer/seller/mission/parcel/pocket,
+monotonic purchase sequence and cumulative spending permission. Existing finance
+uses separate TRADE and TRANSPORT keys for the same settlement; seller and stock
+remain independent. Current schemas Stock22/Transport5/Trade8/Finance3 are fresh
+world only. Fixed-store TAKE → title export/import/ACK → payment → exact carried
+receipt makes food usable in the real personal account. It does not invent a
+warehouse endpoint or a second inventory/money model. Body/stock/navigation use
+the common HOT/COLD providers. Existing shared-return provisioning arithmetic is
+reused over actual nutrition, personal/shared food and ordered remaining stops;
+source preparation distinguishes pending work from completed absence.
+
+Unknown Hold/RESERVE replies retain their phase through death/recovery. A picked
+item finishes handoff/payment rather than cancelling out of existence. Explicit
+primary receipt references prevent a subsidiary admission from retiring a
+billable original delivery. Generic batches retain their ordinary compaction;
+the consumer names dependencies. The auxiliary purchase acknowledges only its
+own two terminal receipts, using each receipt's historical grant after a later
+participant generation. Active cargo remains16; one additional retained receipt
+bounds the primary+auxiliary continuation. Terminal missions cannot retain an
+active provisions obligation. New mission ports discard only already observed
+previous-mission acknowledgements. HOT region preparation tracking includes all
+actors in its area, including visiting carriers and neighbours.
+
+Evidence: build/road-purchase-connected-20261118.log PASS28s (10connectedfrontier,
+5native-rule checks accepted unchanged). A broader44case boundary run passed43,
+exposing an invalid new fixture checkpoint; the fixture now supplies the actual
+activity+physical release acknowledgements. Corrected purchase/resumption plus
+generic cargo checks PASS27s build/road-purchase-final-regressions-20261118.log;
+all old tests remain unchanged. The final terminal-guard/native-port-area change
+PASS30s build/road-purchase-cut-20261118.log (6purchase regressions, main/pilot
+compile, style). Cases cover real COLD loading/title/payment, primary escrow
+preservation, exhausted source/refund, delayed Hold/RESERVE after death, repeated
+purchase budget/sequence, original receipt still billable and generation change
+between handoff/retirement, with snapshots between owner transitions. These are
+component proofs; no new native group delivery, HOT food purchase or MAIN claim.
+Next: one fresh native economic group journey on the corrected Drools boundary,
+then outstanding SIT, relevant release gates and fresh MAIN adoption.

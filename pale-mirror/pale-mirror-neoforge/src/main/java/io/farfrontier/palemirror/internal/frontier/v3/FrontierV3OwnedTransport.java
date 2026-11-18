@@ -40,6 +40,7 @@ final class FrontierV3OwnedTransport {
         TransportOwnerState traced;
         final FrontierV3OwnedSupplyPlanning supplies = new FrontierV3OwnedSupplyPlanning(ready);
         final FrontierV3OwnedTransportSupplies replenishment = new FrontierV3OwnedTransportSupplies(ready);
+        final FrontierV3TransportPurchases purchases = new FrontierV3TransportPurchases(bindings, actors, system, ready);
         final Map<SurfaceAnchor, Long> unavailableSupplies = new HashMap<>();
         final Map<SubjectId, ShipmentEndpoint> rejectedReceivers = new HashMap<>();
         SubjectId recoveryJob;
@@ -75,7 +76,7 @@ final class FrontierV3OwnedTransport {
             if (!job.id().equals(recoveryJob)) { recoveryJob = job.id(); unavailableSupplies.clear(); rejectedReceivers.clear(); supplies.clear(); replenishment.clear(); }
             var stocks = new HashMap<CanonicalOwnerId, ResourceStockState>();
             var needed = new HashSet<CanonicalOwnerId>(); needed.add(new CanonicalOwnerId(owner.owner.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, owner.owner.subject()));
-            job.cargo().forEach(permit -> { needed.add(permit.source()); needed.add(permit.destination()); });
+            job.allCargo().forEach(permit -> { needed.add(permit.source()); needed.add(permit.destination()); });
             for (var address : needed) {
                 var stock = bindings.resources().get(address.subject()); if (stock == null || stock.failed()) throw new IllegalStateException("transport's declared stock stopped");
                 if (stock.state().isEmpty()) return; stocks.put(address, stock.state().orElseThrow()); cargo(address).advance(level);
@@ -98,7 +99,7 @@ final class FrontierV3OwnedTransport {
             var inventoryOrder = FrontierV3TransportBody.inventory(job, base);
             for (var actor : new ArrayList<>(members.keySet())) {
                 var member = members.get(actor); var hot = actuations.get(actor); if (hot == null) continue;
-                var target = job.travelling() && job.rest().isEmpty() ? job.target(actor) : inventoryOrder.filter(value -> value.actorId().equals(actor)).map(ActorContainerItemOrder::station);
+                var target = job.travelling() && job.rest().isEmpty() && !job.purchasing() ? job.target(actor) : inventoryOrder.filter(value -> value.actorId().equals(actor)).map(ActorContainerItemOrder::station);
                 var entity = level.getEntity(ActorBodyId.entityId(owner.owner.world(), actor));
                 if (target.isPresent() && entity instanceof Mob nativeBody && FrontierV3SemanticMovement.arrived(level, nativeBody, target.orElseThrow()))
                     members.put(actor, new TransportReview.Member(member.authority(), member.body(), Optional.of(new ActorStationArrival(new ActorHotObservation(hot, member.body().sequence()), target.orElseThrow())), member.cold()));
@@ -129,7 +130,7 @@ final class FrontierV3OwnedTransport {
             var journey = Optional.<UnitGroup.Journey>empty();
             boolean settled = job.group().journey().map(value -> value.stations().entrySet().stream().allMatch(entry -> !members.get(entry.getKey()).authority().alive()
                     || members.get(entry.getKey()).arrived(entry.getValue()))).orElse(true);
-            if (job.travelling() && job.rest().isEmpty() && settled && members.values().stream().anyMatch(value -> value.authority().alive())
+            if (job.travelling() && job.rest().isEmpty() && !job.purchasing() && settled && members.values().stream().anyMatch(value -> value.authority().alive())
                     && job.group().journey().filter(value -> value.route().getLast().equals(value.destination())).isEmpty()) journey = planning.advance(environment, job, members);
             else planning.clear();
             var inventory = TransportReview.Inventory.waiting();
@@ -243,15 +244,22 @@ final class FrontierV3OwnedTransport {
                             rest = Optional.of(new TransportRest(demand.recipient(), demand.donor(), demand.sourceAccount(), demand.personalAccount(), demand.food(), demand.lots(), Optional.empty()));
                     }
                     var household = bindings.activities().get(owner.owner.subject());
-                    if (job.rest().isEmpty() && job.travelling() && job.phase() != TransportJob.Phase.ASSEMBLING && household != null && household.state().isPresent())
+                    if (!job.purchasing() && job.rest().isEmpty() && job.travelling() && job.phase() != TransportJob.Phase.ASSEMBLING && household != null && household.state().isPresent())
                         rest = replenishment.demand(job, stocks.get(new CanonicalOwnerId(owner.owner.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, owner.owner.subject())),
                                 household.state().orElseThrow(), members, bootstrap.ruleset(), level.getGameTime());
                 }
             }
-            var input = new TransportReview.Input(members, stocks, journey, inventory, publication.refused(), level.getGameTime(), provision, receiving, rest, noContact, mobileReady(job, members, actuations)); owner.input = input;
+            var input = new TransportReview.Input(members, stocks, journey, inventory, publication.refused(), level.getGameTime(), provision, receiving, rest, noContact, mobileReady(job, members, actuations));
+            if (job.purchasing() || job.phase() == TransportJob.Phase.REPLENISHING) {
+                var commercial = purchases.advance(environment, state, input, level.getGameTime()); if (commercial.isEmpty()) return;
+                input = new TransportReview.Input(members, stocks, journey, inventory, publication.refused(), level.getGameTime(), provision, receiving, rest, noContact,
+                        mobileReady(job, members, actuations), commercial);
+            }
+            owner.input = input;
             trace(level, state);
+            var submitted = input;
             reply = AskPattern.<PersistentTransport.Command, PersistentTransport.Receipt>ask(owner.actor,
-                    answer -> new PersistentTransport.Review(state.revision(), input, answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+                    answer -> new PersistentTransport.Review(state.revision(), submitted, answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             reply.whenComplete((ignored, failure) -> ready.run());
         }
         boolean mobileReady(TransportJob job, Map<SubjectId, TransportReview.Member> members, Map<SubjectId, ActorActuationId> hot) {

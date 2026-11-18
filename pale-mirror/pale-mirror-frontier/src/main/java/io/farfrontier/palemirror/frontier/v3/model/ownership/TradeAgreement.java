@@ -9,7 +9,7 @@ import java.util.*;
 public record TradeAgreement(SubjectId id, CanonicalOwnerId buyer, GoodsTradeParty buyingParty,
         CanonicalOwnerId seller, GoodsTradeParty sellingParty, String item, int quantity, FixedScalar unitPrice,
         FixedScalar transportCost, long sequence, long quotedAt, long expiresAt, Delivery delivery) {
-    public sealed interface Delivery permits Courier, Group { }
+    public sealed interface Delivery permits Courier, Group, Provisions { }
     public enum Courier implements Delivery { INSTANCE }
     public record Group(CanonicalOwnerId owner, SubjectId mission, List<SubjectId> parcels) implements Delivery {
         public Group {
@@ -18,6 +18,9 @@ public record TradeAgreement(SubjectId id, CanonicalOwnerId buyer, GoodsTradePar
                 throw new IllegalArgumentException("trade group contract lost its explicit dispatcher, mission or parcel manifest");
         }
     }
+    public record Provisions(SubjectId mission, SubjectId parcel, SubjectId recipient, ActorItemSlot.Pocket pocket) implements Delivery {
+        public Provisions { Objects.requireNonNull(mission); Objects.requireNonNull(parcel); Objects.requireNonNull(recipient); Objects.requireNonNull(pocket); }
+    }
     public TradeAgreement(SubjectId id, CanonicalOwnerId buyer, GoodsTradeParty buyingParty, CanonicalOwnerId seller, GoodsTradeParty sellingParty,
             String item, int quantity, FixedScalar unitPrice, FixedScalar transportCost, long sequence, long quotedAt, long expiresAt) {
         this(id, buyer, buyingParty, seller, sellingParty, item, quantity, unitPrice, transportCost, sequence, quotedAt, expiresAt, Courier.INSTANCE);
@@ -25,7 +28,8 @@ public record TradeAgreement(SubjectId id, CanonicalOwnerId buyer, GoodsTradePar
     public TradeAgreement {
         Objects.requireNonNull(id); Objects.requireNonNull(buyer); Objects.requireNonNull(seller); Objects.requireNonNull(buyingParty); Objects.requireNonNull(sellingParty);
         Objects.requireNonNull(item); Objects.requireNonNull(unitPrice); Objects.requireNonNull(transportCost); Objects.requireNonNull(delivery);
-        if (buyer.kind() != CanonicalOwnerId.Kind.TRADE || seller.kind() != CanonicalOwnerId.Kind.TRADE || !buyer.world().equals(seller.world()) || buyer.equals(seller)
+        boolean purchaser = delivery instanceof Provisions ? buyer.kind() == CanonicalOwnerId.Kind.TRANSPORT : buyer.kind() == CanonicalOwnerId.Kind.TRADE;
+        if (!purchaser || seller.kind() != CanonicalOwnerId.Kind.TRADE || !buyer.world().equals(seller.world()) || buyer.subject().equals(seller.subject())
                 || !buyer.subject().equals(buyingParty.id()) || !seller.subject().equals(sellingParty.id())
                 || buyingParty.kind() != EconomicOwnerKind.SETTLEMENT_TREASURY || sellingParty.kind() != EconomicOwnerKind.SETTLEMENT_TREASURY
                 || sequence < 1 || quantity < 1 || quantity > (delivery instanceof Group group ? group.parcels().size() * 64 : 64)

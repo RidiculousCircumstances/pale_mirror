@@ -55,6 +55,7 @@ public final class TradeQuotePlanning {
     private static int awaiting(ResourceStockState stock, TradeAgreement agreement) {
         var entries = switch (agreement.delivery()) {
             case TradeAgreement.Courier ignored -> List.of(Optional.ofNullable(stock.cargo().entry(agreement.buyer(), agreement.id())));
+            case TradeAgreement.Provisions provisions -> List.of(Optional.ofNullable(stock.cargo().entry(agreement.buyer(), provisions.parcel())));
             case TradeAgreement.Group group -> group.parcels().stream().map(id -> Optional.ofNullable(stock.cargo().entry(group.owner(), id))).toList();
         };
         int reserved = entries.stream().flatMap(Optional::stream).filter(entry -> entry.phase() != ResourceCargoState.Phase.CANCELLED)

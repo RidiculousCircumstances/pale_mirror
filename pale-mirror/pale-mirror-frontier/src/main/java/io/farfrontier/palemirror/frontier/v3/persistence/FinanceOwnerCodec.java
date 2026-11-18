@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Current finance owner grammar; reuses the existing ledger's monetary format. */
 public final class FinanceOwnerCodec {
-    private static final int FORMAT = 2, MAX_BYTES = 16 * 1024 * 1024;
+    private static final int FORMAT = 3, MAX_BYTES = 16 * 1024 * 1024;
     private FinanceOwnerCodec() { }
     public static byte[] event(FinanceChange value) { return write(out -> change(out, value)); }
     public static FinanceChange event(byte[] bytes) { return read(bytes, FinanceOwnerCodec::change); }
@@ -31,13 +31,13 @@ public final class FinanceOwnerCodec {
         return write(out -> {
             ResidentAuthorityCodec.owner(out, value.owner()); out.writeLong(value.revision()); FrontierWorldStateCodec.writeEconomicLedger(out, value.ledger());
             out.writeInt(value.receipts().size());
-            for (var entry : value.receipts().values().stream().sorted(Comparator.comparing(c -> c.operation().producer().subject())).toList()) change(out, entry);
+            for (var entry : value.receipts().values().stream().sorted(Comparator.comparingInt((FinanceChange c) -> c.operation().producer().kind().wireTag()).thenComparing(c -> c.operation().producer().subject())).toList()) change(out, entry);
         });
     }
     public static FinanceOwnerState snapshot(byte[] bytes) {
         return read(bytes, in -> {
             var owner = ResidentAuthorityCodec.owner(in); long revision = in.readLong(); var ledger = FrontierWorldStateCodec.readEconomicLedger(in, true);
-            var receipts = new HashMap<CanonicalOwnerId, FinanceChange>(); int n = UnitGroupStateCodec.count(in, SimulationCapacity.MAX_SETTLEMENTS);
+            var receipts = new HashMap<CanonicalOwnerId, FinanceChange>(); int n = UnitGroupStateCodec.count(in, 2 * SimulationCapacity.MAX_SETTLEMENTS);
             for (int i = 0; i < n; i++) { var change = change(in); if (receipts.putIfAbsent(change.operation().producer(), change) != null) throw new IOException("duplicate finance consumer"); }
             return new FinanceOwnerState(owner, revision, ledger, receipts);
         });

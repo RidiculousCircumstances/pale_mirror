@@ -8,7 +8,7 @@ import java.util.*;
 public record FinanceOwnerState(CanonicalOwnerId owner, long revision, EconomicLedger ledger, Map<CanonicalOwnerId, FinanceChange> receipts) {
     public FinanceOwnerState {
         Objects.requireNonNull(owner); Objects.requireNonNull(ledger); receipts = Map.copyOf(receipts);
-        if (owner.kind() != CanonicalOwnerId.Kind.FINANCE || revision < 0 || receipts.size() > SimulationCapacity.MAX_SETTLEMENTS
+        if (owner.kind() != CanonicalOwnerId.Kind.FINANCE || revision < 0 || receipts.size() > 2 * SimulationCapacity.MAX_SETTLEMENTS
                 || receipts.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().operation().producer()) || !owner.equals(entry.getValue().target())))
             throw new IllegalArgumentException("finance owner scope or bounded receipt identity changed");
         for (var receipt : receipts.values()) {

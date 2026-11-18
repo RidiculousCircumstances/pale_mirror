@@ -23,7 +23,7 @@ public sealed interface FinanceChange permits FinanceChange.Hold, FinanceChange.
     }
     private static void require(CanonicalOwnerId target, OwnerOperationId operation, FinancialReservation reservation, OwnerOperationId.Kind kind) {
         Objects.requireNonNull(target); Objects.requireNonNull(operation); Objects.requireNonNull(reservation);
-        if (target.kind() != CanonicalOwnerId.Kind.FINANCE || operation.producer().kind() != CanonicalOwnerId.Kind.TRADE
+        if (target.kind() != CanonicalOwnerId.Kind.FINANCE || operation.producer().kind() != CanonicalOwnerId.Kind.TRADE && operation.producer().kind() != CanonicalOwnerId.Kind.TRANSPORT
                 || !target.world().equals(operation.producer().world()) || operation.kind() != kind
                 || !operation.producer().subject().equals(reservation.payerId()) || reservation.budgetId().isPresent())
             throw new IllegalArgumentException("financial command lost its declared payer, consumer or own operation kind");

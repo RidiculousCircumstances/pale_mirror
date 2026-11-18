@@ -24,7 +24,7 @@ final class FrontierV3TransportBody {
     static boolean birth(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         var handle = handle(addresses, grant); var job = job(handle, grant);
         if (job == null || job.handingOff()) return false;
-        for (var permit : job.cargo()) for (var owner : List.of(permit.source(), permit.destination())) {
+        for (var permit : job.allCargo()) for (var owner : List.of(permit.source(), permit.destination())) {
             var stock = addresses.resources().get(owner.subject());
             if (stock == null || stock.failed() || stock.state().isEmpty() || !stock.owner.equals(owner)) return false;
             if (stock.state().orElseThrow().cargo().carriers().contains(grant.execution().actorId()) && !addresses.stockInputs(grant.execution().actorId()).contains(stock)) return false;
@@ -35,6 +35,7 @@ final class FrontierV3TransportBody {
         var handle = handle(addresses, grant); return birth(addresses, grant) && handle.state().orElseThrow().resource().isEmpty();
     }
     static Optional<ActorContainerItemOrder> inventory(TransportJob job, TransportReview.Input input) {
+        if (job.purchasing()) return job.purchase().filter(value -> value.phase() == TransportPurchase.Phase.TAKE).map(TransportPurchase::take);
         if (job.rest().isPresent()) return job.rest().orElseThrow().contact();
         return (job.phase() == TransportJob.Phase.PROVISIONING && job.item() < job.supplyOrders().size()
                 || (job.phase() == TransportJob.Phase.TAKE || job.phase() == TransportJob.Phase.PLACE) && job.item() < job.cargo().size())
@@ -46,7 +47,7 @@ final class FrontierV3TransportBody {
         var handle = handle(addresses, grant); var job = job(handle, grant); if (job == null || handle.input == null) return Optional.empty();
         var input = handle.input; var actor = grant.execution().actorId(); SurfaceAnchor target; List<SurfaceAnchor> hint = List.of(); long ordinal, revision;
         Optional<TravelPace> pace = Optional.empty();
-        if (job.travelling() && job.rest().isEmpty()) {
+        if (job.travelling() && job.rest().isEmpty() && !job.purchasing()) {
             if (job.group().journey().isEmpty() || input.members().keySet().stream().filter(job.admissions()::containsKey)
                     .anyMatch(member -> input.members().get(member).authority().alive() && !input.members().get(member).authority().permitsActuation(job.grant(member).execution()))) return Optional.empty();
             target = job.target(actor).orElse(null); if (target == null) return Optional.empty();
@@ -67,7 +68,10 @@ final class FrontierV3TransportBody {
         var order = new MovementOrder(job.id(), actor, ordinal, revision, List.of(target), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = geometry.bootstrap().ruleset().expedition().ticksPerRouteEdge();
         var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
-        job.cargo().forEach(permit -> { passages.addAll(ShipmentEndpointComposition.passages(geometry, permit.pickup())); passages.addAll(ShipmentEndpointComposition.passages(geometry, permit.receiving())); });
+        job.allCargo().forEach(permit -> {
+            passages.addAll(ShipmentEndpointComposition.passages(geometry, permit.pickup()));
+            if (permit.receipt() instanceof ResourceCargoPermit.Stored stored) passages.addAll(ShipmentEndpointComposition.passages(geometry, stored.endpoint()));
+        });
         passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, handle.owner.subject(), body.location().supportingSurface()));
         // Supplies use their own declared home storage ports, including an
         // interior source which is not the merchandise warehouse.
