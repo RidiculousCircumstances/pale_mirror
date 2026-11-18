@@ -36,6 +36,7 @@ public final class PatrolAssemblyPreparation {
     private final Settlement home;
     private final TraversalTopology inspection;
     private final List<SurfaceAnchor> route;
+    private final Optional<RouteUnitManifest> directFormation;
     private final GraphBuilder graphBuilder;
     private final List<Object> graphInputs;
     private final TraversalTopologyId graphKey;
@@ -58,7 +59,18 @@ public final class PatrolAssemblyPreparation {
      * These paths are declared inputs, never permission to discover another task. */
     public PatrolAssemblyPreparation(FrontierBootstrap bootstrap, SubjectId owner, Settlement home, TraversalTopology inspection,
             Map<SubjectId, Person> people, Map<SubjectId, List<SurfaceAnchor>> approaches) {
+        this(bootstrap, owner, home, inspection, people, approaches, Optional.empty());
+    }
+    /** Current roadside guards approach their own final column cells directly;
+     * they need not cross the shared Hall port and double back through each other. */
+    public static PatrolAssemblyPreparation forFormation(FrontierBootstrap bootstrap, SubjectId owner, Settlement home, TraversalTopology inspection,
+            Map<SubjectId, Person> people, RouteUnitManifest unit, Map<SubjectId, List<SurfaceAnchor>> approaches) {
+        return new PatrolAssemblyPreparation(bootstrap, owner, home, inspection, people, approaches, Optional.of(unit));
+    }
+    private PatrolAssemblyPreparation(FrontierBootstrap bootstrap, SubjectId owner, Settlement home, TraversalTopology inspection,
+            Map<SubjectId, Person> people, Map<SubjectId, List<SurfaceAnchor>> approaches, Optional<RouteUnitManifest> directFormation) {
         this.owner = Objects.requireNonNull(owner); this.people = Map.copyOf(people);
+        this.directFormation = Objects.requireNonNull(directFormation);
         this.home = Objects.requireNonNull(home); this.inspection = Objects.requireNonNull(inspection);
         if (!home.equals(FrontierWorldStateSupport.settlement(bootstrap, home.id()))
                 || people.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().profile().id())
@@ -66,11 +78,15 @@ public final class PatrolAssemblyPreparation {
             throw new IllegalArgumentException("patrol preparation has a foreign home declaration");
         route = inspection.linearCorridorSurfaces();
         if (route.size() < 3) throw new IllegalArgumentException("patrol assembly requires a surveyed first route edge");
+        if (directFormation.filter(value -> value.kind() != RouteUnitKind.PATROL || !value.ownerId().equals(owner)
+                || !Set.copyOf(value.memberIds()).equals(people.keySet()) || !approaches.keySet().equals(people.keySet())).isPresent())
+            throw new IllegalArgumentException("direct formation approaches lost their explicitly selected unit");
         if (!approaches.isEmpty()) {
             if (!approaches.keySet().equals(people.keySet())) throw new IllegalArgumentException("incomplete prepared patrol approaches");
             for (var entry : approaches.entrySet()) {
                 var path = List.copyOf(entry.getValue()); var origin = people.get(entry.getKey()).location().supportingSurface();
-                if (path.isEmpty() || path.size() > TraversalTopology.MAX_NODES || !path.getFirst().equals(origin) || !path.getLast().equals(route.getFirst()))
+                var target = directFormation.filter(value -> value.leaderId().equals(entry.getKey())).isPresent() ? route.get(1) : route.getFirst();
+                if (path.isEmpty() || path.size() > TraversalTopology.MAX_NODES || !path.getFirst().equals(origin) || !path.getLast().equals(target))
                     throw new IllegalArgumentException("patrol approach changed its exact origin or entry");
                 paths.put(origin, List.of(path));
             }
@@ -96,6 +112,7 @@ public final class PatrolAssemblyPreparation {
         private Outcome completed;
         private Pair(RouteUnitManifest unit) {
             this.unit = Objects.requireNonNull(unit);
+            if (directFormation.filter(value -> !value.equals(unit)).isPresent()) throw new IllegalArgumentException("prepared approaches changed their declared unit");
             if (unit.kind() != RouteUnitKind.PATROL || !unit.ownerId().equals(owner) || unit.memberIds().size() != 2
                     || !unit.id().equals(RouteUnitManifest.idFor(RouteUnitKind.PATROL, owner)))
                 throw new IllegalArgumentException("patrol assembly requires its exact two-member unit");
@@ -133,10 +150,10 @@ public final class PatrolAssemblyPreparation {
             if (capacity == null) {
                 selectedLeader = leaderPaths.get(leaderIndex); selectedScout = scoutPaths.get(scoutIndex);
                 // The original compiler rejects a zero-edge ingress declaration.
-                if (selectedScout.size() < 2) return finish(Optional.empty());
+                if (selectedScout.size() < 2 && directFormation.isEmpty()) return finish(Optional.empty());
                 var members = new LinkedHashMap<SubjectId, PatrolAssembly.Member>();
-                members.put(unit.leaderId(), PatrolAssemblyCorridor.member(owner, unit.leaderId(), selectedLeader, route.get(1), TraversalAvailability.OPEN));
-                members.put(scout, PatrolAssemblyCorridor.member(owner, scout, selectedScout, null, TraversalAvailability.OPEN));
+                members.put(unit.leaderId(), member(unit.leaderId(), selectedLeader, TraversalAvailability.OPEN));
+                members.put(scout, member(scout, selectedScout, TraversalAvailability.OPEN));
                 capacity = new Capacity(new PatrolAssembly(members));
                 return Optional.empty();
             }
@@ -144,8 +161,8 @@ public final class PatrolAssemblyPreparation {
             if (reached.isEmpty()) return Optional.empty();
             if (reached.orElseThrow()) {
                 var members = new LinkedHashMap<SubjectId, PatrolAssembly.Member>();
-                members.put(unit.leaderId(), PatrolAssemblyCorridor.member(owner, unit.leaderId(), selectedLeader, route.get(1), inspection.edgeAfterCursor(0).availability()));
-                members.put(scout, PatrolAssemblyCorridor.member(owner, scout, selectedScout, null, TraversalAvailability.OPEN));
+                members.put(unit.leaderId(), member(unit.leaderId(), selectedLeader, inspection.edgeAfterCursor(0).availability()));
+                members.put(scout, member(scout, selectedScout, TraversalAvailability.OPEN));
                 return finish(Optional.of(new Selection(PatrolAssemblyPreparation.this, unit, new PatrolAssembly(members))));
             }
             capacity = null;
@@ -153,6 +170,16 @@ public final class PatrolAssemblyPreparation {
             return Optional.empty();
         }
         private void acceptPaths(List<List<SurfaceAnchor>> value) { if (leaderPaths == null) leaderPaths = value; else scoutPaths = value; }
+        private PatrolAssembly.Member member(SubjectId actor, List<SurfaceAnchor> path, TraversalAvailability availability) {
+            if (directFormation.isEmpty()) return PatrolAssemblyCorridor.member(owner, actor, path,
+                    actor.equals(unit.leaderId()) ? route.get(1) : null, availability);
+            if (path.size() > 1) return PatrolAssemblyCorridor.member(owner, actor, path, null, TraversalAvailability.OPEN);
+            // An observed body already at its final cell retains the declared
+            // first edge at its terminal cursor; no physical step is fabricated.
+            var edge = actor.equals(unit.leaderId()) ? List.of(route.getFirst(), route.get(1)) : List.of(route.get(1), route.getFirst());
+            var held = PatrolAssemblyCorridor.member(owner, actor, edge, null, TraversalAvailability.OPEN);
+            return new PatrolAssembly.Member(held.topology(), 1);
+        }
         private Optional<Outcome> finish(Optional<Selection> selected) { completed = new Outcome(selected); return Optional.of(completed); }
     }
     static boolean canReachFormation(PatrolAssembly assembly) {

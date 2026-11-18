@@ -10,6 +10,37 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GuardRoutePatrolRecoveryTest {
+    @Test void roadsideApproachesEndAtDistinctFormationCellsIncludingAlreadyArrivedBodies() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:patrol-roadside"), 41L);
+        var home = bootstrap.settlements().getFirst(); var id = new SubjectId("route-inspection:roadside");
+        var people = OwnedActorDeclaration.of(bootstrap).values().stream()
+                .filter(value -> value.settlementId().equals(home.id()) && value.profile().isPresent())
+                .sorted(Comparator.comparing(OwnedActorDeclaration::id)).limit(2).toList();
+        var scout = people.getFirst(); var leader = people.getLast();
+        var entry = SettlementAccessPort.forHall(home.structures().stream().filter(value -> value.kind() == StructureKind.HALL).findFirst().orElseThrow()).routeSurface();
+        var route = TraversalTopology.corridor(new TraversalTopologyId("topology:roadside"), 1, home.id(), TraversalKind.PEDESTRIAN,
+                Set.of(TraversalCapability.PEDESTRIAN), List.of(entry, entry.offset(1, 0, 0), entry.offset(2, 0, 0)));
+        var unit = RouteUnitManifest.patrol(id, leader.id(), List.of(scout.id()));
+        for (boolean alreadyArrived : List.of(false, true)) {
+            var leaderPath = alreadyArrived ? List.of(entry.offset(1, 0, 0)) : List.of(entry.offset(2, 0, 0), entry.offset(1, 0, 0));
+            var scoutPath = alreadyArrived ? List.of(entry) : List.of(entry.offset(3, 0, 0), entry.offset(3, 0, 1), entry.offset(2, 0, 1),
+                    entry.offset(1, 0, 1), entry.offset(0, 0, 1), entry);
+            var current = Map.of(leader.id(), new PatrolAssemblyPreparation.Person(leader.profile().orElseThrow(),
+                        leader.initialLocation().withBody(leaderPath.getFirst().standingBody())),
+                    scout.id(), new PatrolAssemblyPreparation.Person(scout.profile().orElseThrow(), scout.initialLocation().withBody(scoutPath.getFirst().standingBody())));
+            var work = PatrolAssemblyPreparation.forFormation(bootstrap, id, home, route, current, unit, Map.of(leader.id(), leaderPath, scout.id(), scoutPath)).pair(unit);
+            Optional<PatrolAssemblyPreparation.Outcome> outcome = Optional.empty();
+            for (int slice = 0; slice < 100 && outcome.isEmpty(); slice++) outcome = work.advance(16);
+            var task = new StrategicTask(id, new SubjectId("objective:roadside"), home.id(), StrategicTaskKind.PATROL_OBSTRUCTED_ROUTE,
+                    Optional.empty(), List.of(StrategicTaskRequirement.AVAILABLE_GUARD), List.of(), StrategicTaskStatus.PENDING);
+            var patrol = RoutePatrol.selected(task, home, outcome.orElseThrow().selected().orElseThrow(), route);
+            for (int step = 0; step < 10 && patrol.status() == RoutePatrolStatus.ASSEMBLING; step++) {
+                assertFalse(patrol.safeAdvances().isEmpty()); patrol = patrol.advance(patrol.safeAdvances().getFirst());
+            }
+            assertEquals(RoutePatrolStatus.EN_ROUTE, patrol.status());
+            assertEquals(Map.of(leader.id(), entry.offset(1, 0, 0).standingBody(), scout.id(), entry.standingBody()), patrol.assembly().bodies());
+        }
+    }
     @Test void aLexicallyEarlierScoutCannotParkAcrossTheLeadersRemainingApproach() {
         var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:patrol-port-order"), 41L);
         var home = bootstrap.settlements().getFirst(); var id = new SubjectId("route-inspection:port-order");

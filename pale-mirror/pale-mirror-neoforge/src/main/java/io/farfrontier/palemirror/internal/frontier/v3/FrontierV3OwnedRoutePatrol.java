@@ -284,7 +284,15 @@ final class FrontierV3OwnedRoutePatrol {
                             .map(value -> new KnownPedestrianRouteKnowledge.SettlementPassage(home.id(),
                                     new KnownPedestrianRouteKnowledge.Passage(value, KnownPedestrianRouteKnowledge.Passage.Reach.PUBLIC_ACCESS))).toList();
                     var knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, person.profile(), bodies.get(actor), entrance);
-                    var path = KnownPedestrianNavigation.plannedBetween(knowledge.geometry(), person.location().supportingSurface(), selection.cause().route().linearCorridorSurfaces().getFirst());
+                    var destination = selection.cause().route().linearCorridorSurfaces().get(actor.equals(selection.unit().leaderId()) ? 1 : 0);
+                    var other = selection.origins().entrySet().stream().filter(entry -> !entry.getKey().equals(actor))
+                            .map(entry -> entry.getValue().supportingSurface()).filter(value -> !value.equals(destination)).collect(java.util.stream.Collectors.toSet());
+                    List<SurfaceAnchor> path;
+                    try { path = knowledge.withTaskExclusions(other).plannedBetween(person.location().supportingSurface(), destination); }
+                    catch (KnownPedestrianNavigation.RouteUnavailable blocked) {
+                        if (blocked.awaitable()) return Optional.empty();
+                        path = knowledge.plannedBetween(person.location().supportingSurface(), destination);
+                    }
                     approaches.put(actor, path); PedestrianRoutePlanning.retireCompletedReadPhase(); return Optional.empty();
                 } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                     if (unavailable.awaitable()) return Optional.empty();
@@ -293,7 +301,8 @@ final class FrontierV3OwnedRoutePatrol {
                 }
             }
             if (pair == null) {
-                pair = new PatrolAssemblyPreparation(bootstrap, selection.cause().id(), home, selection.cause().route(), people, approaches).pair(selection.unit()); return Optional.empty();
+                pair = PatrolAssemblyPreparation.forFormation(bootstrap, selection.cause().id(), home, selection.cause().route(), people,
+                        selection.unit(), approaches).pair(selection.unit()); return Optional.empty();
             }
             return pair.advance(256);
         }

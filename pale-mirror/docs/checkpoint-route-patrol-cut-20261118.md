@@ -136,3 +136,18 @@ advancement to EN_ROUTE without duplicate bodies. All four focused tests,
 main/pilot compilation and Java style PASS51s before the final Hall wiring line;
 packaging recompiles that last integration. The diagnostic now retains the
 exact cause and distinguishes unavailable approach from occupied formation.
+
+R117 separates the remaining issue: native publication/approach now succeeds,
+but capacity reports OCCUPIED_NEXT_BODY. Current roadside guards were forced to
+approach the Hall port first, then the leader doubled back onto the same edge
+needed by the scout. That home-originating ingress is not the right path for
+their current bodies. Direct formation preparation now receives the explicit
+unit and paths to each final cell (leader route[1], scout route[0]); it validates
+those exact destinations and avoids the other retained origin where a public
+path exists. Existing shared capacity/step selection still arbitrates movement.
+Bodies already observed at final cells start at retained terminal cursors; a
+fully assembled pair begins EN_ROUTE rather than waiting for a nonexistent step.
+The new roadside/already-arrived edge case and the previous four checks,
+main/pilot compilation and style PASS55s. R117 normal exit saved its joint point
+stop-1795023625-63ee1b18, with one retained pending business operation; no group
+movement success is claimed. All eight compiled roots matched their frozen hashes.

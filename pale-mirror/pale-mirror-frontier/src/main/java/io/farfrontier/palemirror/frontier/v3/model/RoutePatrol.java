@@ -75,9 +75,10 @@ public record RoutePatrol(SubjectId taskId, SubjectId settlementId, RouteUnitMan
                 0, inspection.linearCorridorSurfaces().size() - 2);
         PatrolTravel travel = new PatrolTravel(unit.leaderId(), leaderRoute, java.util.Map.of(unit.leaderId(), new PatrolTravel.Member(leaderRoute, 0),
                 scout, new PatrolTravel.Member(scoutRoute, 0)));
+        var plan = TacticalPlan.routePatrol(task, unit, inspection.linearCorridorSurfaces().stream().map(SurfaceAnchor::support).toList());
         return new RoutePatrol(taskId, settlement.id(), unit, inspection, assembly, travel,
-                TacticalPlan.routePatrol(task, unit, inspection.linearCorridorSurfaces().stream().map(SurfaceAnchor::support).toList()),
-                RoutePatrolStatus.ASSEMBLING, Optional.empty(), Optional.empty());
+                assembly.complete() ? plan.withPhase(TacticalPlanPhase.TRAVEL) : plan,
+                assembly.complete() ? RoutePatrolStatus.EN_ROUTE : RoutePatrolStatus.ASSEMBLING, Optional.empty(), Optional.empty());
     }
 
     /** The operation route is the durable causal plan; it is not rediscovered from Minecraft. */
