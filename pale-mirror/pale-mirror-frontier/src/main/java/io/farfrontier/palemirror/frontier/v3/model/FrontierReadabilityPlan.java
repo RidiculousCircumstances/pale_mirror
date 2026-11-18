@@ -353,7 +353,7 @@ public final class FrontierReadabilityPlan {
         return "BYPASS BUILDING · " + construction.confirmedCells() + "/" + total;
     }
 
-    private static BlockPosition structureBoardPosition(SettlementStructure structure, StructureCondition condition) {
+    public static BlockPosition structureBoardPosition(SettlementStructure structure, StructureCondition condition) {
         if(structure.definition().representation()==io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.Representation.AUTHORED)
             return io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(structure).primaryEntrance().exteriorApproach().getFirst().support().offset(0,3,0);
         int depth = switch (structure.kind()) {
@@ -369,7 +369,11 @@ public final class FrontierReadabilityPlan {
     }
 
     private static BlockPosition fieldBoardPosition(FrontierWorldState state, ResourceSite site) {
-        SettlementStructure farm = state.bootstrap().settlements().stream().flatMap(settlement -> settlement.structures().stream())
+        return fieldBoardPosition(state.bootstrap(), site);
+    }
+
+    public static BlockPosition fieldBoardPosition(FrontierBootstrap bootstrap, ResourceSite site) {
+        SettlementStructure farm = bootstrap.settlements().stream().flatMap(settlement -> settlement.structures().stream())
                 .filter(structure -> structure.id().equals(site.facilityId())).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("field has no owning farm: " + site.id().value()));
         int minX = site.cropSlots().stream().mapToInt(BlockPosition::x).min().orElseThrow();
@@ -404,7 +408,7 @@ public final class FrontierReadabilityPlan {
         };
     }
 
-    private static String structureName(StructureKind kind) {
+    public static String structureName(StructureKind kind) {
         return switch (kind) {
             case HALL -> "TOWN HALL";
             case HOUSING -> "HOMES";

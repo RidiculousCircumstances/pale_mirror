@@ -11,6 +11,8 @@ public sealed interface ExactEquipmentOwnerRecord {
             Objects.requireNonNull(world);Objects.requireNonNull(source);Objects.requireNonNull(initial);
             if(source instanceof ProducedEquipmentOrigin manufactured && !manufactured.authority().world().equals(world))
                 throw new IllegalArgumentException("manufactured source belongs to another world registration");
+            if (source instanceof ObservedEquipmentOrigin observed && !observed.registration().equals(world))
+                throw new IllegalArgumentException("observed source belongs to another world registration");
             if(!initial.owner().world().equals(world.owner().world()) || !initial.owner().equals(source.owner(world.owner().world()))
                     || !initial.equals(ExactEquipmentState.fresh(initial.owner(),source.item(),initial.permittedUses())))
                 throw new IllegalArgumentException("equipment initialization lost its complete fresh item/source or registered world");

@@ -20,11 +20,11 @@ final class FrontierV3SecurityOwners {
             ResidentPublished, ActivityPublished, StationPublished, ClinicalPublished, BehaviourPublished, LogisticsPublished, TradePublished, TransportPublished, FinancePublished, CultivationPublished, ForestryPublished, ExtractionPublished,
                 LandPublished, EncounterPublished,
                     ResourcePublished,Stopped,
-                    EquipmentStopped,EquipmentPage,AdmitManufactured { }
+                    EquipmentStopped,EquipmentPage,AdmitEquipment { }
     record Open(ActorRef<Bindings> reply) implements Command { }
     record Stop() implements Command { }
     private record ChildStopped(ActorRef<?> child) implements Command { }
-    record AdmitManufactured(ExactEquipmentOwnerRecord.Initialized declaration,ActorRef<CreationReceipt> reply) implements Command { }
+    record AdmitEquipment(ExactEquipmentOwnerRecord.Initialized declaration,ActorRef<CreationReceipt> reply) implements Command { }
     record CreationReceipt(ExactEquipmentOwnerRecord.Initialized declaration,PersistentExactEquipment.Projection current) {
         CreationReceipt {
             if(!declaration.initial().owner().equals(current.state().owner()))throw new IllegalArgumentException("equipment birth receipt has another owner");
@@ -751,8 +751,8 @@ final class FrontierV3SecurityOwners {
                 reply = message.reply(); getContext().getSelf().tell(new Continue()); return this;
             }).onMessage(Continue.class, ignored -> {
                 continueOpen();return this;
-            }).onMessage(AdmitManufactured.class,message->{
-                admitManufactured(message);return this;
+            }).onMessage(AdmitEquipment.class,message->{
+                admitEquipment(message);return this;
             }).onMessage(EquipmentPage.class,message->{
                 if(!pageInFlight || message.failure()!=null)throw new IllegalStateException("equipment journal discovery failed",message.failure());
                 pageInFlight=false;pageReceived=true;
@@ -1089,23 +1089,38 @@ final class FrontierV3SecurityOwners {
             if(previous!=null && !previous.equals(recovered.declaration()))throw new IllegalStateException("equipment owner definition changed across recovery");
             recoveringItems.remove(recovered.address().persistenceId());return recovered.current();
         }
-        private void admitManufactured(AdmitManufactured message) {
+        private void admitEquipment(AdmitEquipment message) {
             var declared=message.declaration();
-            if(!opened || !declared.world().equals(registration) || !(declared.source() instanceof ProducedEquipmentOrigin manufactured)
-                    || !declared.initial().equals(manufactured.initial(bootstrap.worldId())) || !homeIds.contains(manufactured.item().economicOwnerId()))
-                throw new IllegalArgumentException("manufactured resource admission lacks its registered origin and complete initial permission");
-            if (!manufactured.item().condition().equals(bootstrap.ruleset().tools().require(manufactured.item().itemKind()).pristine()))
-                throw new IllegalArgumentException("manufactured resource has another registered tool lifetime");
+            var source = declared.source();
+            if (!opened || !declared.world().equals(registration) || !declared.initial().equals(source.initial(bootstrap.worldId()))
+                    || !homeIds.contains(source.item().economicOwnerId()))
+                throw new IllegalArgumentException("equipment admission lacks its registered origin and complete initial permission");
+            switch (source) {
+                case ProducedEquipmentOrigin manufactured -> {
+                    if (!manufactured.item().condition().equals(bootstrap.ruleset().tools().require(manufactured.item().itemKind()).pristine()))
+                        throw new IllegalArgumentException("manufactured resource has another registered tool lifetime");
+                }
+                case ObservedEquipmentOrigin observed -> {
+                    var stock = resources.get(observed.item().economicOwnerId());
+                    var storage = stock == null ? null : stock.sources.get(observed.container().id());
+                    if (!observed.registration().equals(registration) || storage == null || !storage.container().equals(observed.container())
+                            || !storage.surface().equals(observed.surface()) || !storage.custody().equals(observed.source().custody())
+                            || bootstrap.ruleset().tools().find(observed.item().itemKind()).isEmpty())
+                        throw new IllegalArgumentException("observed equipment has no declared current storage or tool definition");
+                    bindings.provider(observed.warehouse().orElseThrow());
+                }
+                case ExactEquipmentGenesis ignored -> throw new IllegalArgumentException("bootstrap equipment is not a dynamic admission");
+            }
             var owner=declared.initial().owner();var address=PersistentExactEquipment.address(registration,owner);var known=itemDefinitions.get(owner.subject());
             if(known!=null) {
-                if(!known.equals(declared))throw new IllegalArgumentException("manufactured resource identity already has another creation");
+                if(!known.equals(declared))throw new IllegalArgumentException("equipment identity already has another creation");
                 var item=items.get(owner.subject());var state=item.state().orElseThrow();
                 message.reply().tell(new CreationReceipt(known,new PersistentExactEquipment.Projection(state.revision(),state)));return;
             }
             var pending=birthRequests.putIfAbsent(address.persistenceId(),declared);
-            if(pending!=null && !pending.equals(declared))throw new IllegalArgumentException("competing manufactured resource creation requests");
+            if(pending!=null && !pending.equals(declared))throw new IllegalArgumentException("competing equipment creation requests");
             var replies=birthReplies.computeIfAbsent(address.persistenceId(),ignored->new LinkedHashSet<>());
-            if(replies.size()>=128)throw new IllegalStateException("manufactured creation reply retention exceeded the owner mailbox bound");
+            if(replies.size()>=128)throw new IllegalStateException("equipment creation reply retention exceeded the owner mailbox bound");
             replies.add(message.reply());
             if(itemAddresses.containsKey(address.persistenceId()))return;
             var actor=getContext().spawn(PersistentExactEquipment.create(declared,rules.equipment(),equipmentPublications),"produced-item-"+key(owner.subject()));

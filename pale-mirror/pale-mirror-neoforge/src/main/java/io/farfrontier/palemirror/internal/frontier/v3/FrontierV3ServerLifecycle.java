@@ -38,6 +38,22 @@ public final class FrontierV3ServerLifecycle {
         return FrontierV3ServerPhysicalInteractions.beforeExactSelectedDrop(player);
     }
 
+    public static boolean presentResident(ServerPlayer player, Entity entity) {
+        var host = FrontierV3PersistentHosts.get(player.getServer());
+        return host != null && host.phase() == FrontierV3PersistentHost.Phase.REGISTERED && host.playerInformation() != null
+                && FrontierV3PhysicalWorld.isPhysical(player.serverLevel()) && host.playerInformation().resident(player.serverLevel(), player, entity);
+    }
+    public static boolean presentObjectBoard(ServerPlayer player, Entity entity) {
+        var host = FrontierV3PersistentHosts.get(player.getServer());
+        return host != null && host.phase() == FrontierV3PersistentHost.Phase.REGISTERED && host.playerInformation() != null
+                && FrontierV3PhysicalWorld.isPhysical(player.serverLevel()) && host.playerInformation().display(player.serverLevel(), player, entity);
+    }
+    public static boolean presentBuilding(ServerPlayer player, net.minecraft.core.BlockPos position) {
+        var host = FrontierV3PersistentHosts.get(player.getServer());
+        return host != null && host.phase() == FrontierV3PersistentHost.Phase.REGISTERED && host.playerInformation() != null
+                && FrontierV3PhysicalWorld.isPhysical(player.serverLevel()) && host.playerInformation().building(player.serverLevel(), player, position);
+    }
+
     public static boolean holdExactItemDrop(net.minecraft.world.item.ItemStack stack) {
         return FrontierV3ServerPhysicalInteractions.holdExactItemDrop(stack);
     }

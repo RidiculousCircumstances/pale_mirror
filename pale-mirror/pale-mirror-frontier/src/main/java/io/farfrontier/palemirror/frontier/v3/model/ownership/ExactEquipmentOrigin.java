@@ -6,7 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import java.util.*;
 
 /** Immutable creation provenance, never a declaration of the item's current custody. */
-public sealed interface ExactEquipmentOrigin permits ExactEquipmentGenesis, ProducedEquipmentOrigin {
+public sealed interface ExactEquipmentOrigin permits ExactEquipmentGenesis, ProducedEquipmentOrigin, ObservedEquipmentOrigin {
     ExactItemStack item();
     ContainerRecord container();
     ContainerSurface surface();

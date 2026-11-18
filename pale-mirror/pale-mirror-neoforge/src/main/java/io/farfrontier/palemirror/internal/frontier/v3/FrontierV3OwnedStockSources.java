@@ -104,6 +104,9 @@ final class FrontierV3OwnedStockSources {
         var physical = FrontierV3FixedContainerProviders.inspect(level, position, plan.container()).filter(FrontierV3PhysicalContainer::declared).orElse(null);
         if (physical != null) {
             channel.reading = null; channel.readSource = null;
+            // Complete a retained native equipment admission before classifying the
+            // returning source image. The header stage never manufactures its stack.
+            if (FrontierV3ObservedEquipment.registrationPending(owners, physical.inventory())) return;
             if (source.phase() == ResourceStockSource.Phase.HOT) return;
             if (source.phase() != ResourceStockSource.Phase.LOADING) { channel.pending = begin(channel, source); return; }
             if (channel.projectedGeneration != source.generation()) {

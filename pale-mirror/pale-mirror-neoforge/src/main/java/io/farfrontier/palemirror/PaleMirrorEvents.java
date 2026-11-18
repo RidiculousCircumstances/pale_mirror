@@ -335,7 +335,10 @@ public final class PaleMirrorEvents {
 
     @SubscribeEvent
     public static void onExcludedRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-
+        if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND && event.getEntity() instanceof ServerPlayer player
+                && io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.presentBuilding(player, event.getPos())) {
+            event.setCanceled(true); event.setCancellationResult(InteractionResult.SUCCESS); return;
+        }
         if (denyReservedTransfer(event.getEntity(), event.getItemStack())
                 || denyExcludedItem(event.getEntity(), event.getItemStack(), "use on block")) {
             event.setCanceled(true);
@@ -369,7 +372,11 @@ public final class PaleMirrorEvents {
 
     @SubscribeEvent
     public static void onExcludedEntityInteract(PlayerInteractEvent.EntityInteract event) {
-
+        if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND && event.getEntity() instanceof ServerPlayer player
+                && (io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.presentResident(player, event.getTarget())
+                    || io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.presentObjectBoard(player, event.getTarget()))) {
+            event.setCanceled(true); event.setCancellationResult(InteractionResult.SUCCESS); return;
+        }
         if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
                 && event.getEntity() instanceof ServerPlayer player && !player.level().isClientSide()
                 && SourceGrayboxRuntime.availableForSelectedLaunch()
@@ -393,7 +400,11 @@ public final class PaleMirrorEvents {
 
     @SubscribeEvent
     public static void onExcludedEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
-
+        if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND && event.getEntity() instanceof ServerPlayer player
+                && (io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.presentResident(player, event.getTarget())
+                    || io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.presentObjectBoard(player, event.getTarget()))) {
+            event.setCanceled(true); event.setCancellationResult(InteractionResult.SUCCESS); return;
+        }
         if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
                 && event.getEntity() instanceof ServerPlayer player && !player.level().isClientSide()
                 && SourceGrayboxRuntime.availableForSelectedLaunch()

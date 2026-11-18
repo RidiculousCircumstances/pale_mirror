@@ -23,16 +23,16 @@ import org.apache.pekko.pattern.Patterns;
 final class FrontierV3PersistentHost implements AutoCloseable {
     static final String CONFIG_PROPERTY = "pale_mirror.frontier_v3.persistence.config";
     enum Phase { HASHING_GENESIS, DATABASE_REGISTRATION, RESIDENT_RULES, RESIDENT_OWNERS, SECURITY_OWNERS, REGISTERED, FAILED, STOPPED }
-    private sealed interface Command permits Start,Stop,ChildStopped,OpenResidents,OpenSecurity,AdmitManufactured,ManufacturedDelivered { }
+    private sealed interface Command permits Start,Stop,ChildStopped,OpenResidents,OpenSecurity,AdmitEquipment,EquipmentDelivered { }
     private record Stop(CompletableFuture<Void> completed) implements Command { }
     private record ChildStopped(ActorRef<?> child) implements Command { }
     private record Start(WorldRegistration declaration, ActorRef<ActorRef<PersistentWorldRegistration.Command>> reply) implements Command { }
     private record OpenResidents(ResidentAuthorityRules rules, ActorRef<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> reply) implements Command { }
     private record OpenSecurity(FrontierV3SecurityOwners.Rules rules, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents,
             ActorRef<FrontierV3SecurityOwners.Bindings> reply) implements Command { }
-    private record AdmitManufactured(ExactEquipmentOwnerRecord.Initialized declaration,CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> reply) implements Command { }
-    private record ManufacturedDelivered(FrontierV3SecurityOwners.CreationReceipt receipt) implements Command { }
-    private record PendingManufacture(ExactEquipmentOwnerRecord.Initialized declaration,Set<CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> replies) { }
+    private record AdmitEquipment(ExactEquipmentOwnerRecord.Initialized declaration,CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> reply) implements Command { }
+    private record EquipmentDelivered(FrontierV3SecurityOwners.CreationReceipt receipt) implements Command { }
+    private record PendingEquipment(ExactEquipmentOwnerRecord.Initialized declaration,Set<CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> replies) { }
     private final CompletableFuture<FrontierV3SecurityOwners.Rules> securityRules;
     private CompletableFuture<FrontierV3SecurityOwners.Bindings> securityBindings;
     private FrontierV3ResidentSecurity security;
@@ -51,6 +51,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors = Map.of();
     private FrontierV3ResidentBodies bodies;
     private FrontierV3OwnedResourceObservation stockObservation;
+    private FrontierV3ObservedEquipment equipmentIngress;
+    private FrontierV3PlayerInformation playerInformation;
     private FrontierV3OwnedStockNative stockNative;
     private FrontierV3OwnedExactPickup exactPickup;
     private FrontierV3OwnedExactToss exactToss;
@@ -114,10 +116,10 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         nativeServices = List.of(
             () -> { FrontierV3NativeBodyResidence.restore(level);
                 bodies.advance(level, environment, nativeBudget(), 16); },
-            () -> exactMenuMove.admitSourceHeaders(level, nativeBudget(), 8),
+            () -> { equipmentIngress.admitSourceHeaders(level, nativeBudget()); exactMenuMove.admitSourceHeaders(level, nativeBudget(), 8); },
             () -> initialContent.advance(level, nativeBudget(), 8),
             () -> FrontierV3PlayerNativeInputs.tick(level),
-            () -> stockObservation.advance(level, nativeBudget(), 4),
+            () -> { equipmentIngress.advance(level, nativeBudget()); stockObservation.advance(level, nativeBudget(), 4); },
             () -> stockNative.advance(level, nativeBudget(), 8),
             () -> exactToss.advance(level, nativeBudget(), 8),
             () -> exactMenuMove.advance(level, nativeBudget(), 8),
@@ -141,8 +143,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         database = config.getString("pekko.persistence.r2dbc.connection-factory.database");
         var setup = ActorSystemSetup.create(BootstrapSetup.create().withClassloader(loader).withConfig(config));
         var root = Behaviors.<Command>setup(context -> {
-            var pendingManufacture=new HashMap<CanonicalOwnerId,PendingManufacture>();
-            var manufactureReplies=context.messageAdapter(FrontierV3SecurityOwners.CreationReceipt.class,ManufacturedDelivered::new);
+            var pendingEquipment=new HashMap<CanonicalOwnerId,PendingEquipment>();
+            var equipmentReplies=context.messageAdapter(FrontierV3SecurityOwners.CreationReceipt.class,EquipmentDelivered::new);
             return Behaviors.receive(Command.class).onMessage(Stop.class, stop -> stopChildren(context, stop)).onMessage(Start.class, command -> {
             var child = context.spawn(PersistentWorldRegistration.create(command.declaration()), "world-registration");
             context.watch(child); command.reply().tell(child);
@@ -157,20 +159,20 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 var directory = context.spawn(FrontierV3SecurityOwners.create(command.declaration(), genesis.bootstrap(), open.residents(), declaredEquipment, declaredStock, finance, initialNutrition, open.rules(), () -> ready.run(),
                         context.getChild("residents").orElseThrow().unsafeUpcast()), "security");
                 context.watch(directory); directory.tell(new FrontierV3SecurityOwners.Open(open.reply())); return Behaviors.same();
-            }).onMessage(AdmitManufactured.class,admit->{
+            }).onMessage(AdmitEquipment.class,admit->{
                 if(!admit.declaration().world().equals(command.declaration()))throw new IllegalArgumentException("equipment creation belongs to another world registration");
-                var owner=admit.declaration().initial().owner();var pending=pendingManufacture.get(owner);
+                var owner=admit.declaration().initial().owner();var pending=pendingEquipment.get(owner);
                 if(pending!=null) {
-                    if(!pending.declaration().equals(admit.declaration()))throw new IllegalArgumentException("manufactured output changed while awaiting its owner");
+                    if(!pending.declaration().equals(admit.declaration()))throw new IllegalArgumentException("equipment creation changed while awaiting its owner");
                     pending.replies().add(admit.reply());return Behaviors.same();
                 }
                 var replies=new HashSet<CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>>();replies.add(admit.reply());
-                pendingManufacture.put(owner,new PendingManufacture(admit.declaration(),replies));
+                pendingEquipment.put(owner,new PendingEquipment(admit.declaration(),replies));
                 context.getChild("security").orElseThrow().<FrontierV3SecurityOwners.Command>unsafeUpcast().tell(
-                        new FrontierV3SecurityOwners.AdmitManufactured(admit.declaration(),manufactureReplies));return Behaviors.same();
-            }).onMessage(ManufacturedDelivered.class,delivered->{
-                var receipt=delivered.receipt();var pending=pendingManufacture.remove(receipt.declaration().initial().owner());
-                if(pending==null || !pending.declaration().equals(receipt.declaration()))throw new IllegalStateException("unsolicited or changed manufactured owner acknowledgement");
+                        new FrontierV3SecurityOwners.AdmitEquipment(admit.declaration(),equipmentReplies));return Behaviors.same();
+            }).onMessage(EquipmentDelivered.class,delivered->{
+                var receipt=delivered.receipt();var pending=pendingEquipment.remove(receipt.declaration().initial().owner());
+                if(pending==null || !pending.declaration().equals(receipt.declaration()))throw new IllegalStateException("unsolicited or changed equipment owner acknowledgement");
                 pending.replies().forEach(reply->reply.complete(receipt));return Behaviors.same();
             }).onSignal(Terminated.class, stopped -> {
                 throw new IllegalStateException("persistent world registration or resident routing owner stopped");
@@ -274,6 +276,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             FrontierV3ResidentNavigation.beginTurn(environment, level.getGameTime());
             if (securityBindings != null && securityBindings.isDone()) content.projectMining(securityBindings.join(), environment);
             content.observe(level, residents.values(), environment);
+            playerInformation.advance(level, nativeBudget());
             FrontierV3ResidentNavigation.resume(environment);
             nativePass.begin(level.getGameTime());
             long allowance = (long) (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D);
@@ -355,6 +358,9 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     var sources = new FrontierV3OwnedStockSources(securityBindings.join(), initialContent, system, () -> ready.run());
                     initialContent.bind(sources); stockSourceAddress.complete(sources);
                     stockObservation = new FrontierV3OwnedResourceObservation(securityBindings.join(),actors,system,() -> ready.run(), id -> initialContent.ready(level, id));
+                    equipmentIngress = new FrontierV3ObservedEquipment(genesis.bootstrap(), securityBindings.join(), this::worldRegistration,
+                            this::admitEquipment, id -> initialContent.ready(level, id), ready);
+                    playerInformation = new FrontierV3PlayerInformation(this);
                     stockNative=new FrontierV3OwnedStockNative(securityBindings.join(),system,()->ready.run());
                     exactPickup=new FrontierV3OwnedExactPickup(securityBindings.join(),system,()->ready.run());
                     exactToss=new FrontierV3OwnedExactToss(securityBindings.join(),system,()->ready.run());
@@ -414,12 +420,14 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     void fail(Throwable error) {
         failure = Objects.requireNonNull(error); phase = Phase.FAILED; ownerAddresses.completeExceptionally(error); system.terminate();
     }
-    CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> admitManufactured(ProducedEquipmentOrigin source) {
+    CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> admitManufactured(ProducedEquipmentOrigin source) { return admitEquipment(source); }
+    CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> admitEquipment(ExactEquipmentOrigin source) {
         var declared=new ExactEquipmentOwnerRecord.Initialized(worldRegistration(),source,source.initial(genesis.bootstrap().worldId()));
-        var reply=new CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>();system.tell(new AdmitManufactured(declared,reply));return reply;
+        var reply=new CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>();system.tell(new AdmitEquipment(declared,reply));return reply;
     }
     void outputReady(){ready.run();}
     FrontierV3SecurityOwners.Bindings equipmentBindings(){return securityBindings!=null && securityBindings.isDone()?securityBindings.join():null;}
+    FrontierV3PlayerInformation playerInformation() { return playerInformation; }
     WorldRegistration worldRegistration(){if(stamp==null || phase!=Phase.REGISTERED)throw new IllegalStateException("world registration is not admitted");return stamp.declaration();}
     UUID incarnation() { if (stamp == null) throw new IllegalStateException("world namespace not ready"); return stamp.declaration().incarnation(); }
     String database() { return database; }

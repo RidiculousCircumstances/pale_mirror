@@ -38,7 +38,11 @@ final class FrontierV3ServerDiagnostic {
                 var facts = FrontierV3OwnedTrade.diagnostic(owners, new SubjectId(id));
                 var value = com.google.gson.JsonParser.parseString(head + "}").getAsJsonObject(); facts.entrySet().forEach(entry -> value.add(entry.getKey(), entry.getValue())); result = JSON.toJson(value);
             }
-        } else if (view.equals("player_inventory")) result = FrontierV3NativePlayerInventoryDiagnostic.render(server, id);
+        } else if (view.equals("settlement_layout") && host.playerInformation() != null) {
+            var value = com.google.gson.JsonParser.parseString(head + "}").getAsJsonObject();
+            host.playerInformation().layout(id).forEach((key, row) -> value.add(key, JSON.toJsonTree(row))); result = JSON.toJson(value);
+        } else if (view.equals("container")) result = container(level, host, head, id);
+        else if (view.equals("player_inventory")) result = FrontierV3NativePlayerInventoryDiagnostic.render(server, id);
         else if (view.equals("actor") && host.bodies() != null) {
             try {
                 var actor = new SubjectId(id);
@@ -66,5 +70,28 @@ final class FrontierV3ServerDiagnostic {
     }
     static String position(io.farfrontier.palemirror.frontier.v3.model.BodyPosition p) {
         return "{\"x\":" + p.x() + ",\"y\":" + p.y() + ",\"z\":" + p.z() + "}";
+    }
+    private static String container(ServerLevel level, FrontierV3PersistentHost host, String head, String id) {
+        var owners = host.equipmentBindings(); if (owners == null) return head + ",\"status\":\"pending\"}";
+        var value = com.google.gson.JsonParser.parseString(head + "}").getAsJsonObject();
+        for (var stock : owners.resources().values()) for (var source : stock.sources.values()) {
+            var p = source.surface().position();
+            if (!source.container().id().value().equals(id) && !(p.x() + "," + p.y() + "," + p.z()).equals(id)) continue;
+            value.addProperty("status", "ok"); value.addProperty("container", source.container().id().value()); value.addProperty("owner", stock.owner.subject().value());
+            value.add("position", JSON.toJsonTree(p));
+            var nativeSource = FrontierV3FixedContainerProviders.inspect(level, new net.minecraft.core.BlockPos(p.x(), p.y(), p.z()), source.container())
+                    .filter(FrontierV3PhysicalContainer::declared).orElse(null);
+            value.addProperty("nativePresent", nativeSource != null);
+            var rows = new com.google.gson.JsonArray();
+            if (nativeSource != null) for (int slot = 0; slot < nativeSource.inventory().getContainerSize(); slot++) {
+                var stack = nativeSource.inventory().getItem(slot); if (stack.isEmpty()) continue;
+                var row = new com.google.gson.JsonObject(); row.addProperty("slot", slot); row.addProperty("kind", net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+                row.addProperty("count", stack.getCount()); row.addProperty("damage", stack.getDamageValue()); row.addProperty("maximumDamage", stack.getMaxDamage());
+                var exact = FrontierV3ExactItemPresentation.itemId(stack); exact.ifPresent(item -> row.addProperty("item", item.value()));
+                row.addProperty("registered", exact.map(item -> owners.equipment().get(item)).filter(item -> !item.failed() && item.state().isPresent()).isPresent()); rows.add(row);
+            }
+            value.add("slots", rows); return JSON.toJson(value);
+        }
+        return head + ",\"status\":\"unknown_container\"}";
     }
 }
