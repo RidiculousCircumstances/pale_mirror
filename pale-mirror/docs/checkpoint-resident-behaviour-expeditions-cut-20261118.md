@@ -768,3 +768,25 @@ all8rootsmatch, HOT/trace/client/displaycleaned. Camera now uses existing
 position-diagnostic visit (already spectator-compatible) to front-of-seat offset
 0,-1,3, then exact received-UUID look. Native actor/order/input remains untouched.
 Same SEATED and release assertions; no new gameplay code or repeated code tests.
+
+R111 camera-fixed scenario failed ordinary admission: free1-26 stayed candidate0/2,
+PLANNING_NOT_REQUESTED,23geometryResets by7176. NoSITorframeclaim. Native saved/
+exited13:47:35.983UTC,all8rootsmatch,HOT/trace/client/displaycleaned.
+
+Bounded advisory adoption: before replacing personal destination knowledge,
+inspect its exact current candidate read. Only an already completed nonawaitable
+read may be consumed on that prior geometry; actualbody/authority/reservations/
+threat basis must still match. Positive path follows existing route-hint pipeline
+and live seat/native permission/collision checks. Terminal refusal advances once,
+retires its read prefix, and rebases before next candidate. Absent/pending read
+rebases immediately, so no new pending stale search is held. Same stale-result
+acceptance semantics already applied to finished Selection; no body permission
+is granted by the read. Trace selected result reports reusedCompletedRead to
+distinguish actual use from a merely hypothesized old/current mismatch. No broad
+planner/cache invalidation claim or increased deadline.
+
+Completed-candidate adoption main/pilot/style + existingdeadline1/lifecycle3/
+waitindex5 PASS27s (personal-completed-candidate-adoption-20261118.log). Reuse
+unchanged KnownRouteJoining2proof from13:24. No new tests for a private helper;
+next native records whether completed-read reuse actually occurred and whether
+it led to admitted movement, sitting and release.

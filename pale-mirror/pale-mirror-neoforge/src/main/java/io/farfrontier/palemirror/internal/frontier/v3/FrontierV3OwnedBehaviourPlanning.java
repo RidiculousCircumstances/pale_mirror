@@ -21,7 +21,7 @@ final class FrontierV3OwnedBehaviourPlanning {
             Set<SeatPlace.Id> reserved, List<SurfaceAnchor> protection) {
         Input { reserved = Set.copyOf(reserved); protection = List.copyOf(protection); }
     }
-    record Selection(Optional<ResidentRoutine.Kind> routine, SurfaceAnchor target, Optional<SeatPlace> seat, PedestrianPathProof routeHint) { }
+    record Selection(Optional<ResidentRoutine.Kind> routine, SurfaceAnchor target, Optional<SeatPlace> seat, PedestrianPathProof routeHint, boolean reusedCompletedRead) { }
     private record Step(Optional<Selection> selected) { }
     private static final class Planning {
         final Input basis; final PedestrianPreparationWaitIndex.Key key;
@@ -43,13 +43,18 @@ final class FrontierV3OwnedBehaviourPlanning {
                     input.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget), geometry.bootstrap().ruleset().evasion().searchRadius()) : null;
         }
         Optional<Step> advance() {
-            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; routeSeat = null; geometryResets++; }
             var origin = basis.facts().location().supportingSurface(); var home = basis.owner().subject();
             boolean safety = basis.purpose() == ResidentBehaviourState.Purpose.SAFETY;
             if (!safety && basis.routine() != ResidentRoutine.Kind.STROLL && basis.routine() != ResidentRoutine.Kind.SIT)
-                return Optional.of(new Step(Optional.of(new Selection(Optional.of(basis.routine()), origin, Optional.empty(), PedestrianPathProof.from(List.of(origin))))));
+                return Optional.of(new Step(Optional.of(new Selection(Optional.of(basis.routine()), origin, Optional.empty(), PedestrianPathProof.from(List.of(origin)), false))));
             var budget = PreparationSliceBudget.bounded(8);
             try {
+                if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
+                    // Consume an already completed exact read before replacing its advisory basis.
+                    // Without that read, acquire new work only against the newer geometry.
+                    var completed = completedCandidate(origin, safety); if (completed.isPresent()) return completed;
+                    geometry = latest; knowledge = null; routeSeat = null; geometryResets++;
+                }
                 if (knowledge == null) knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, basis.authority().profile().orElseThrow(), basis.facts(),
                         PedestrianLocalDeparture.interiorPassages(geometry, home, origin));
                 if (candidates == null) {
@@ -91,11 +96,10 @@ final class FrontierV3OwnedBehaviourPlanning {
                     if (!permitted(point)) { candidate++; PedestrianRoutePlanning.retireCompletedReadPhase(); continue; }
                     try {
                         var route = knowledge.plannedBetween(origin, point); lastRouteStatus = "FOUND"; lastRouteReason = ""; lastRouteAwaitable = false;
-                        if (safety && basis.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget).filter(threat -> route.stream()
-                                .anyMatch(step -> EvasionDestinations.distance(step, threat) + 1 < EvasionDestinations.distance(origin, threat))).isPresent()) {
+                        if (!permittedRoute(origin, route, safety)) {
                             candidate++; PedestrianRoutePlanning.retireCompletedReadPhase(); continue;
                         }
-                        return Optional.of(new Step(Optional.of(new Selection(safety ? Optional.empty() : Optional.of(basis.routine()), point, Optional.ofNullable(seats.get(point)), PedestrianPathProof.from(route)))));
+                        return selection(point, route, safety, false);
                     } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                         routeUnavailable(unavailable);
                         if (unavailable.awaitable()) return Optional.empty();
@@ -118,12 +122,37 @@ final class FrontierV3OwnedBehaviourPlanning {
                         Map.entry("geometryResets", geometryResets));
             }
         }
+        private Optional<Step> completedCandidate(SurfaceAnchor origin, boolean safety) {
+            if (knowledge == null || candidates == null || candidate >= candidates.size()) return Optional.empty();
+            var point = candidates.get(candidate);
+            try {
+                var request = knowledge.routeRequest(origin, point, PedestrianRouteExtent.COMPLETE);
+                var read = PedestrianRoutePlanning.peek(request.geometry(), origin, point, request.extent());
+                if (read.isEmpty() || read.orElseThrow().awaitable()) return Optional.empty();
+                if (permitted(point)) {
+                    var route = knowledge.plannedBetween(origin, point);
+                    if (permittedRoute(origin, route, safety)) return selection(point, route, safety, true);
+                }
+            } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                routeUnavailable(unavailable); if (unavailable.awaitable()) return Optional.empty();
+            }
+            // A completed refusal retires this candidate. The next one starts after rebase.
+            candidate++; PedestrianRoutePlanning.retireCompletedReadPhase(); return Optional.empty();
+        }
+        private boolean permittedRoute(SurfaceAnchor origin, List<SurfaceAnchor> route, boolean safety) {
+            return !safety || basis.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget).filter(threat -> route.stream()
+                    .anyMatch(step -> EvasionDestinations.distance(step, threat) + 1 < EvasionDestinations.distance(origin, threat))).isEmpty();
+        }
+        private Optional<Step> selection(SurfaceAnchor point, List<SurfaceAnchor> route, boolean safety, boolean reused) {
+            return Optional.of(new Step(Optional.of(new Selection(safety ? Optional.empty() : Optional.of(basis.routine()), point,
+                    Optional.ofNullable(seats.get(point)), PedestrianPathProof.from(route), reused))));
+        }
         private void routeUnavailable(KnownPedestrianNavigation.RouteUnavailable unavailable) {
             lastRouteStatus = unavailable.status().name(); lastRouteReason = unavailable.getMessage(); lastRouteAwaitable = unavailable.awaitable();
         }
         private Optional<Step> stationaryRest() {
             return Optional.of(new Step(Optional.of(new Selection(Optional.of(ResidentRoutine.Kind.LOOK_AROUND),
-                    basis.facts().location().supportingSurface(), Optional.empty(), PedestrianPathProof.from(List.of(basis.facts().location().supportingSurface()))))));
+                    basis.facts().location().supportingSurface(), Optional.empty(), PedestrianPathProof.from(List.of(basis.facts().location().supportingSurface())), false))));
         }
         boolean permitted(SurfaceAnchor point) {
             // A declared seat approach is a semantic destination. The generic

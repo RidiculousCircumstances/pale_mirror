@@ -195,6 +195,7 @@ final class FrontierV3OwnedResidentBehaviour {
             if (scope != null) {
                 var diagnostic = new HashMap<>(calculator.diagnostic()); diagnostic.put("requestedRoutine", kind == null ? "" : kind.name());
                 diagnostic.put("selectedRoutine", selected.flatMap(FrontierV3OwnedBehaviourPlanning.Selection::routine).map(Enum::name).orElse(""));
+                diagnostic.put("reusedCompletedRead", selected.map(FrontierV3OwnedBehaviourPlanning.Selection::reusedCompletedRead).orElse(false));
                 ActivityTrace.record(scope, authority.current().map(ResidentAuthorityState.Grant::execution).orElse(null), "personal-destination", ActivityTrace.Kind.DECISION,
                         selected.isPresent() ? "READY" : "PREPARING", purpose.name(), authority.owner().subject().value(), tick, state.revision(), "OWNER_CURSOR", diagnostic);
             }
