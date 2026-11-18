@@ -234,7 +234,9 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
             }
             case ResourceStockNativeChange value -> {
                 if(value instanceof ResourceStockNativeChange.Prepared prepared) {
-                    if(!prepared.effect().containers().stream().allMatch(sources::hot) || pending.values().stream().anyMatch(p->!Collections.disjoint(p.request().accounts(),prepared.effect().accounts())))
+                    boolean sourceAvailable = prepared.effect() instanceof ResourceStockNativeEffect.AttachedCorpseDrop drop
+                            ? drop.asset().equals(mobile.get(drop.asset().containerId())) : prepared.effect().containers().stream().allMatch(sources::hot);
+                    if(!sourceAvailable || pending.values().stream().anyMatch(p->!Collections.disjoint(p.request().accounts(),prepared.effect().accounts())))
                         throw new IllegalArgumentException("native resource effect competes with an admitted borrower");
                     // Validate conservation before issuing native permission. This is
                     // a pure preview, not publication of an unobserved consequence.

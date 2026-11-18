@@ -24,6 +24,9 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
             Supplier<FrontierV3SecurityOwners.Bindings> bindings,Supplier<FrontierV3OwnedStockNative> stockNative,ActorSystem<?> system) {
         this.residents = residents; this.bindings = bindings;this.stockNative=stockNative; this.system = system;
     }
+    @Override public String diagnostic(ServerLevel level, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
+        var owners = bindings.get(); return owners == null ? "" : FrontierV3OwnedAttachedStock.diagnostic(level, owners, actor);
+    }
     @Override public void bindReady(java.util.function.Consumer<io.farfrontier.palemirror.frontier.v3.api.SubjectId> ready) {
         if(actorReady!=null)throw new IllegalStateException("body resource readiness already bound");actorReady=java.util.Objects.requireNonNull(ready);
     }
@@ -61,7 +64,7 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
         for(var address:snapshot.resourceOwners())if(address.kind()==CanonicalOwnerId.Kind.RESOURCE_CUSTODY) {
             var resource=addresses.resources().get(address.subject());var read=resource==null?null:resource.read().orElse(null);
             if(read==null || !resource.owner.equals(address))return false;
-            if(read.nativeIntentions().stream().anyMatch(request->request.effect() instanceof ResourceStockNativeEffect.CorpseDrop drop
+            if(read.nativeIntentions().stream().anyMatch(request->request.effect() instanceof ResourceStockNativeEffect.BodyDrop drop
                     && drop.fatalityTicket().equals(fatality.ticket())))return false;
         }
         return true;
@@ -69,16 +72,22 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
     @Override public boolean settled(ServerLevel level, ActorBodyDied death, FrontierV3OperationReceipt fatality, FrontierV3BodyResourceSnapshot snapshot) {
         var owners = snapshot.resourceOwners();
         if (owners.isEmpty()) return snapshot.slots(level).values().stream().allMatch(net.minecraft.world.item.ItemStack::isEmpty);
-        if(!snapshot.attached().isEmpty())return false;
         var slots = snapshot.slots(level); var hand = new ActorItemSlot.Hand(ActorContainerItemOrder.Hand.MAIN);
         var addresses = bindings.get(); if (addresses == null) return false;
-        var accounted=new HashSet<ActorItemSlot>();var exact=new ArrayList<CanonicalOwnerId>();
+        var accounted=new HashSet<ActorItemSlot>();var attachedAccounted=new HashSet<PhysicalStackAddress.ContainerSlot>();var exact=new ArrayList<CanonicalOwnerId>();
         for(var owner:owners)switch(owner.kind()) {
             case EXACT_CUSTODY -> exact.add(owner);
             case RESOURCE_CUSTODY -> {
                 var service=stockNative.get();if(service==null || !service.settledBody(level,owner,death,fatality,snapshot,accounted))return false;
+                var asset = addresses.attachedStorage(death.body().actorId());
+                if (asset.isPresent() && !FrontierV3AttachedStockDeath.settled(level, addresses.resources().get(owner.subject()), service, asset.orElseThrow(), death, fatality, snapshot, attachedAccounted)) return false;
             }
             default -> throw new IllegalStateException("unsupported declared resident death resource owner");
+        }
+        if (!snapshot.attached().isEmpty()) {
+            var observed = FrontierV3StoredAttachedStorage.load(snapshot.attached());
+            for (var slot : observed.slots()) if (!slot.empty() && !attachedAccounted.contains(new PhysicalStackAddress.ContainerSlot(
+                    new InventoryCustody.ContainerSlot(observed.containerId(), slot.slot())))) return false;
         }
         if(exact.size()>1)throw new IllegalStateException("resident fatality retained competing exact item owners");
         if(slots.entrySet().stream().anyMatch(entry->!entry.getValue().isEmpty() && !accounted.contains(entry.getKey())

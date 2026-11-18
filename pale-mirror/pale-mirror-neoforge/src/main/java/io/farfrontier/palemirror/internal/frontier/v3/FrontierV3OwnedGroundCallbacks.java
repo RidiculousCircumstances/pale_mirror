@@ -130,7 +130,7 @@ final class FrontierV3OwnedGroundCallbacks {
             case ResourceStockNativeEffect.ContainerDrop drop -> {
                 var storage=FrontierV3PersistentHosts.exactMenuMove(level);yield storage!=null && storage.stockDropEligible(level,drop);
             }
-            case ResourceStockNativeEffect.CorpseDrop ignored -> true;
+            case ResourceStockNativeEffect.BodyDrop ignored -> true;
             case StationStockNative ignored -> true;
             case ResourceStockNativeEffect.GroundExit exit -> exit.exit()==ResourceStockNativeEffect.Exit.DESTROYED || playerEligible(level,exit);
             case ResourceStockNativeEffect.GroundHandoff handoff -> {

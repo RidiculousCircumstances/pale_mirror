@@ -108,6 +108,34 @@ final class FrontierV3OwnedAttachedStock {
         }
         return true;
     }
+    static String diagnostic(ServerLevel level, FrontierV3SecurityOwners.Bindings owners, SubjectId actor) {
+        var asset = owners.attachedStorage(actor).orElse(null); if (asset == null) return "";
+        var carried = new TreeMap<String, Integer>(); var ground = new TreeMap<String, Integer>(); var nativeGround = new TreeMap<String, Integer>();
+        int nativeGroundEntities = 0;
+        for (var stock : owners.stockInputs(actor)) {
+            var read = stock.read().orElse(null); if (read == null) continue;
+            for (var account : read.accounts()) {
+                if (account.custody().equals(new ResourceCustody.Container(asset.containerId()))) account.lotQuantities().forEach((lot, count) ->
+                        carried.merge(read.state().resources().lots().get(lot).itemKind(), count, Math::addExact));
+                if (account.custody() instanceof ResourceCustody.Ground position) {
+                    account.lotQuantities().forEach((lot, count) -> ground.merge(read.state().resources().lots().get(lot).itemKind(), count, Math::addExact));
+                    var entity = level.getEntity(position.entityId());
+                    if (entity instanceof net.minecraft.world.entity.item.ItemEntity item && !item.isRemoved() && FrontierV3OwnedGroundAddress.declared(item)) {
+                        nativeGround.merge(BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString(), item.getItem().getCount(), Math::addExact); nativeGroundEntities++;
+                    }
+                }
+            }
+        }
+        var physical = new TreeMap<String, Integer>(); var body = level.getEntity(ActorBodyId.entityId(owners.world(), actor));
+        if (body instanceof Donkey donkey) FrontierV3StoredAttachedStorage.capture(asset, donkey).ifPresent(image -> image.slots().forEach(slot -> {
+            if (!slot.empty()) physical.merge(slot.itemKind(), slot.count(), Math::addExact);
+        }));
+        var json = new com.google.gson.JsonObject(); var gson = new com.google.gson.Gson();
+        json.add("attachedCanonicalItems", gson.toJsonTree(carried)); json.add("attachedNativeItems", gson.toJsonTree(physical));
+        json.add("attachedHomeGroundItems", gson.toJsonTree(ground)); json.add("attachedHomeNativeGroundItems", gson.toJsonTree(nativeGround));
+        json.addProperty("attachedHomeNativeGroundEntities", nativeGroundEntities);
+        var encoded = json.toString(); return "," + encoded.substring(1, encoded.length() - 1);
+    }
     static ResourceStockLayout observe(ServerLevel level, FrontierV3SecurityOwners.Bindings owners,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, CustodyAccount account, List<PhysicalStackBinding> before) {
         if (!(account.custody() instanceof ResourceCustody.Container container)) return null;

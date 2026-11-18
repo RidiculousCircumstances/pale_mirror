@@ -161,6 +161,10 @@ public final class FrontierV3ServerLifecycle {
         return bodies != null && declaration != null && bodies.state(declaration.actorId())
                 .filter(body -> FrontierV3ActorBodyRecognition.recorded(level, body, entity)).isPresent();
     }
+    public static boolean holdsAttachedDeath(ServerLevel level, Entity entity) {
+        var bodies = FrontierV3PersistentHosts.bodies(level); var declaration = FrontierV3ActorCarrierComposition.declaredBy(entity).orElse(null);
+        return bodies != null && declaration != null && bodies.holdsAttachedDeath(level, entity, declaration.actorId());
+    }
     public static boolean commitLivingDeath(ServerLevel level, Entity entity, Entity source,
             Runnable nativeDeath, java.util.function.BooleanSupplier died) {
         var bodies = FrontierV3PersistentHosts.bodies(level);

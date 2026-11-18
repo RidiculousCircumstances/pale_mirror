@@ -42,13 +42,15 @@ public final class FrontierV3PilotFixtureBootstrap {
             boolean clinical = Boolean.getBoolean(FrontierV3ClinicalFixture.PROPERTY);
             boolean ammunition = Boolean.getBoolean(FrontierV3AmmunitionSupplyFixture.PROPERTY);
             boolean trade = Boolean.getBoolean(FrontierV3TradeSupplyFixture.PROPERTY);
+            boolean pack = Boolean.getBoolean(FrontierV3PackStockFixture.PROPERTY);
             boolean weapons = Boolean.getBoolean(FrontierV3WeaponSupplyFixture.PROPERTY);
             boolean food = Boolean.getBoolean(FrontierV3FoodProductionFixture.PROPERTY);
             boolean forestry = Boolean.getBoolean(FrontierV3ForestryRenewalFixture.PROPERTY);
             boolean tools = Boolean.getBoolean(FrontierV3ToolRenewalFixture.PROPERTY) || Boolean.getBoolean(FrontierV3ToolRenewalFixture.SELF_SUPPLY_PROPERTY);
-            int inputs = (supply ? 1 : 0) + (food ? 1 : 0) + (forestry ? 1 : 0) + (tools ? 1 : 0) + (clinical ? 1 : 0) + (ammunition ? 1 : 0) + (weapons ? 1 : 0) + (trade ? 1 : 0);
+            int inputs = (supply ? 1 : 0) + (food ? 1 : 0) + (forestry ? 1 : 0) + (tools ? 1 : 0) + (clinical ? 1 : 0) + (ammunition ? 1 : 0) + (weapons ? 1 : 0) + (trade ? 1 : 0) + (pack ? 1 : 0);
             if (inputs > 1) throw new IllegalArgumentException("select one declared finite stock setup");
-            if (trade) FrontierV3TradeSupplyFixture.start(event.getServer(), rules);
+            if (pack) FrontierV3PackStockFixture.start(event.getServer(), rules);
+            else if (trade) FrontierV3TradeSupplyFixture.start(event.getServer(), rules);
             else if (weapons) FrontierV3WeaponSupplyFixture.start(event.getServer(), rules);
             else if (ammunition) FrontierV3AmmunitionSupplyFixture.start(event.getServer(), rules);
             else if (clinical) FrontierV3ClinicalFixture.start(event.getServer(), rules);

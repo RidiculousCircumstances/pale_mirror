@@ -27,13 +27,24 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
                 || sources.stream().anyMatch(source->!source.container().ownerId().equals(settlement)))
             throw new IllegalArgumentException("resource genesis is not a unique unobserved local stock declaration");
         var containers=sources.stream().map(source->source.container().id()).collect(java.util.stream.Collectors.toSet());
-        if(resources.accounts().values().stream().anyMatch(account->!(account.custody() instanceof ResourceCustody.Container container) || !containers.contains(container.containerId()))
+        var compartments = mobile.values().stream().collect(java.util.stream.Collectors.toMap(
+                io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset::containerId, java.util.function.Function.identity()));
+        if(resources.accounts().values().stream().anyMatch(account->!(account.custody() instanceof ResourceCustody.Container container)
+                    || !containers.contains(container.containerId()) && !compartments.containsKey(container.containerId()))
                 || resources.lots().values().stream().anyMatch(lot->!lot.economicOwnerId().equals(settlement)))
             throw new IllegalArgumentException("resource genesis stock has a foreign economic owner or undeclared endpoint");
         var endpoints=sources.stream().collect(java.util.stream.Collectors.toMap(value->value.container().id(),value->value.container()));
         for(var account:resources.accounts().values()) {
             var custody=(ResourceCustody.Container)account.custody();
-            endpoints.get(custody.containerId()).compartmentLayout().slots(custody.section());
+            if (endpoints.containsKey(custody.containerId())) endpoints.get(custody.containerId()).compartmentLayout().slots(custody.section());
+            else if (!custody.section().equals(ContainerSectionId.STOCK)) throw new IllegalArgumentException("mobile genesis has no declared non-stock compartment");
+        }
+        for (var asset : compartments.values()) {
+            var quantities = new HashMap<String, Integer>();
+            for (var account : resources.accounts().values()) if (account.custody().equals(new ResourceCustody.Container(asset.containerId())))
+                account.lotQuantities().forEach((lot, count) -> quantities.merge(resources.lots().get(lot).itemKind(), count, Math::addExact));
+            if (quantities.values().stream().mapToInt(count -> Math.ceilDiv(count, 64)).sum() > asset.stackSlots())
+                throw new IllegalArgumentException("mobile genesis exceeds its finite declared capacity");
         }
     }
     public ResourceStockState initial(WorldId world) {

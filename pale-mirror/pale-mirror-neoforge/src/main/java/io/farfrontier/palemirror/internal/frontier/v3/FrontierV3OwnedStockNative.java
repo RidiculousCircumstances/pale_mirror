@@ -102,7 +102,7 @@ final class FrontierV3OwnedStockNative {
                 sources.remove(new SourceKey(channel.owner.owner,channel.effect.expected().id()),channel);
                 unpin(channel);
                 var closed=channel.owner.state().orElseThrow().nativeEffects().closed().get(channel.request.operation().sequence());
-                if(channel.effect instanceof ResourceStockNativeEffect.CorpseDrop corpse) {
+                if(channel.effect instanceof ResourceStockNativeEffect.BodyDrop corpse) {
                     var journal=FrontierV3OperationLedger.get(level);
                     boolean parent=journal.find(corpse.fatalityTicket()).map(FrontierV3OperationReceipt::ownerClosed)
                             .orElseThrow(()->new IllegalStateException("corpse resource lost its retained parent result"));
@@ -145,7 +145,7 @@ final class FrontierV3OwnedStockNative {
             var terminal=channel.owner.state().orElseThrow().nativeEffects().closed().get(channel.request.operation().sequence());
             if(terminal!=null) {
                 unpin(channel);
-                if(channel.effect instanceof ResourceStockNativeEffect.CorpseDrop corpse) {
+                if(channel.effect instanceof ResourceStockNativeEffect.BodyDrop corpse) {
                     var journal=FrontierV3OperationLedger.get(level);
                     if(!journal.find(corpse.fatalityTicket()).map(FrontierV3OperationReceipt::ownerClosed)
                             .orElseThrow(()->new IllegalStateException("corpse resource lost its retained parent result"))) {nextTick.add(id);continue;}

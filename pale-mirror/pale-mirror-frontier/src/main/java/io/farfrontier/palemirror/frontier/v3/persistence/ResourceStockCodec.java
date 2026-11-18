@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=18,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=19,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
     static boolean claimed(ResidentAuthorityState.Grant activity) {
         return activity.execution().activityKind() == ActorActivityKind.TRADE_TRANSPORT || activity.execution().activityKind() == ActorActivityKind.GROUP_MEMBER;

@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Exact quantity consequences, reusing the established ledger arithmetic.
  * No old WorldState, activity grant or native effect is manufactured here. */
-public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEffect.CorpseDrop,
+public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEffect.BodyDrop,
         ResourceStockNativeEffect.GroundExit, ResourceStockNativeEffect.GroundHandoff, ResourceStockNativeEffect.ContainerDrop, StationStockNative {
     CustodyAccount expected();
     Set<SubjectId> accounts();
@@ -17,9 +17,12 @@ public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEff
     void requirePreimage(CanonicalOwnerId owner,FungibleResourceLedger resources);
     FungibleResourceLedger apply(CanonicalOwnerId owner,FungibleResourceLedger resources);
 
+    sealed interface BodyDrop extends ResourceStockNativeEffect permits CorpseDrop, AttachedCorpseDrop {
+        ActorBodyDied death(); UUID fatalityTicket(); long fatalitySequence();
+    }
     record CorpseDrop(CustodyAccount expected,PhysicalStackBinding binding,ActorBodyDied death,
             UUID fatalityTicket,long fatalitySequence,long sourceIncarnation,ResourceCustody.Ground destination,long carrierIncarnation)
-            implements ResourceStockNativeEffect {
+            implements BodyDrop {
         public CorpseDrop {
             Objects.requireNonNull(expected);Objects.requireNonNull(binding);Objects.requireNonNull(death);
             Objects.requireNonNull(fatalityTicket);Objects.requireNonNull(destination);
@@ -49,6 +52,44 @@ public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEff
             return resources.releaseObservedActorAccountToGround(expected.id(),death.body().actorId(),
                     ActorBodyId.entityId(owner.world(),death.body().actorId()),binding.authorityEpoch(),destination);
         }
+    }
+    /** One complete account in the declared mobile compartment. All of its
+     * physical slots leave together, through the existing conservation arithmetic. */
+    record AttachedCorpseDrop(CustodyAccount expected, List<PhysicalStackBinding> bindings,
+            io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset asset, ActorBodyDied death,
+            UUID fatalityTicket, long fatalitySequence, long sourceIncarnation, List<DropPortion> portions) implements BodyDrop {
+        public AttachedCorpseDrop {
+            Objects.requireNonNull(expected); bindings = List.copyOf(bindings); Objects.requireNonNull(asset); Objects.requireNonNull(death);
+            Objects.requireNonNull(fatalityTicket); portions = List.copyOf(portions);
+            if (!asset.actorId().equals(death.body().actorId()) || !expected.custody().equals(new ResourceCustody.Container(asset.containerId()))
+                    || !expected.claimQuantities().isEmpty() || bindings.isEmpty() || bindings.size() > asset.stackSlots() || bindings.size() != portions.size()
+                    || fatalitySequence < 1 || sourceIncarnation < 1 || bindings.stream().map(PhysicalStackBinding::address).distinct().count() != bindings.size()
+                    || portions.stream().map(DropPortion::slot).distinct().count() != portions.size()
+                    || portions.stream().map(DropPortion::carrier).distinct().count() != portions.size())
+                throw new IllegalArgumentException("attached corpse drop lost its declared body, compartment or bounded births");
+            var quantities = new HashMap<SubjectId, Integer>();
+            for (var binding : bindings) {
+                if (!binding.accountId().equals(expected.id()) || binding.authorityEpoch() != death.body().physicalEpoch() || !binding.claimQuantities().isEmpty()
+                        || !(binding.address() instanceof PhysicalStackAddress.ContainerSlot slot) || !slot.slot().containerId().equals(asset.containerId())
+                        || slot.slot().slot() >= asset.stackSlots() || portions.stream().noneMatch(part -> part.slot() == slot.slot().slot() && part.quantity() == binding.quantity()))
+                    throw new IllegalArgumentException("attached corpse drop changed a retained slot, epoch or quantity");
+                binding.lotQuantities().forEach((lot, quantity) -> quantities.merge(lot, quantity, Math::addExact));
+            }
+            if (!quantities.equals(expected.lotQuantities())) throw new IllegalArgumentException("attached corpse drop omitted account quantities");
+        }
+        @Override public Set<SubjectId> accounts() {
+            var result = new HashSet<SubjectId>(); result.add(expected.id()); portions.forEach(part -> result.add(part.account())); return Set.copyOf(result);
+        }
+        @Override public Set<SubjectId> containers() { return Set.of(asset.containerId()); }
+        @Override public Optional<SubjectId> actor() { return Optional.of(asset.actorId()); }
+        @Override public void requireScope(CanonicalOwnerId owner) { Objects.requireNonNull(owner); }
+        @Override public void requirePreimage(CanonicalOwnerId owner, FungibleResourceLedger resources) {
+            current(owner, resources, expected, bindings);
+            if (portions.stream().anyMatch(part -> resources.accounts().containsKey(part.account()))) throw new IllegalArgumentException("attached corpse reused a ground carrier");
+            moved(resources);
+        }
+        private FungibleResourceLedger moved(FungibleResourceLedger resources) { return dropped(resources, expected, portions); }
+        @Override public FungibleResourceLedger apply(CanonicalOwnerId owner, FungibleResourceLedger resources) { requirePreimage(owner, resources); return moved(resources); }
     }
     enum Exit { PLAYER_PICKUP, DESTROYED }
     enum Removal { KILLED,DISCARDED }
@@ -185,17 +226,21 @@ public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEff
             moved(resources);
         }
         private FungibleResourceLedger moved(FungibleResourceLedger resources) {
-            for(var portion:portions) {
-                var address=new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(storage.container().id(),portion.slot()));
-                var source=resources.bindingsAtAccount(expected.id()).stream().filter(b->b.address().equals(address)).findFirst().orElseThrow();
-                var receipt=FungiblePhysicalHandoff.transferToSlot(resources,source,portion.quantity(),portion.account(),
-                        new ResourceCustody.Ground(portion.carrier(),portion.position()),1,new PhysicalStackAddress.WorldEntity(portion.carrier()));
-                resources=resources.transferObservedToNewAccount(expected.id(),receipt.destinationAccount(),receipt.sourceEpoch(),receipt.destinationEpoch(),
-                        receipt.lotQuantities(),receipt.claimQuantities(),receipt.remainingSource(),receipt.destinationBindings());
-            }
-            return resources;
+            return dropped(resources, expected, portions);
         }
         @Override public FungibleResourceLedger apply(CanonicalOwnerId owner,FungibleResourceLedger resources){requirePreimage(owner,resources);return moved(resources);}
+    }
+    private static FungibleResourceLedger dropped(FungibleResourceLedger resources, CustodyAccount expected, List<DropPortion> portions) {
+        var custody = (ResourceCustody.Container) expected.custody();
+        for (var portion : portions) {
+            var address = new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(custody.containerId(), portion.slot()));
+            var source = resources.bindingsAtAccount(expected.id()).stream().filter(binding -> binding.address().equals(address)).findFirst().orElseThrow();
+            var receipt = FungiblePhysicalHandoff.transferToSlot(resources, source, portion.quantity(), portion.account(),
+                    new ResourceCustody.Ground(portion.carrier(), portion.position()), 1, new PhysicalStackAddress.WorldEntity(portion.carrier()));
+            resources = resources.transferObservedToNewAccount(expected.id(), receipt.destinationAccount(), receipt.sourceEpoch(), receipt.destinationEpoch(),
+                    receipt.lotQuantities(), receipt.claimQuantities(), receipt.remainingSource(), receipt.destinationBindings());
+        }
+        return resources;
     }
     private static void whole(CustodyAccount account,PhysicalStackBinding binding) {
         if(!binding.accountId().equals(account.id()) || !binding.lotQuantities().equals(account.lotQuantities())

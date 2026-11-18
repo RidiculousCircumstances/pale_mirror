@@ -29,6 +29,8 @@
     "FrontierV3ServerEntityTrackerMixin",
     "FrontierV3EntityDepartureMixin",
     "FrontierV3LivingDeathMixin",
+    "FrontierV3HorseCargoDeathMixin",
+    "FrontierV3ChestedHorseDeathMixin",
     "FrontierV3FieldBlockWriteMixin",
     "FrontierV3TreeCaptureMixin",
     "FrontierV3EntityStorageMixin",

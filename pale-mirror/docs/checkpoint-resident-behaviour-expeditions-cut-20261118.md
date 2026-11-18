@@ -334,3 +334,28 @@ reused from the preceding owner-chain check). This is a source checkpoint,
 not evidence that native economics selected or completed a group delivery.
 Native group/pack traversal, disrupted provisions/receiver recovery, shared-food
 replenishment and pack corpse custody remain open; ordinary MAIN is unchanged.
+
+## Attached cargo fatality (source checkpoint, 2026-11-18)
+
+A body fatality now retains the declared attached inventory before vanilla loot.
+The resource owner disposes each complete unclaimed account with one typed
+AttachedCorpseDrop, including all slots and exact ground births. It reuses the
+existing observed-quantity conservation and native continuation, including the
+parent fatality closure. Mobile declaration mismatch is rejected at resource
+admission; no fixed-building lease is invented for an animal. Stock format19.
+
+Actual Minecraft1.21.1 AbstractHorse.dropEquipment spawns inventory stacks, and
+AbstractChestedHorse also drops/removes its structural chest. The two narrow
+mixins suppress those cargo/chest effects only for the exact declared attached
+body with a retained fatality. Saddle/unrelated native loot remains ordinary.
+Read-only attached canonical/native/ground counts support the next discriminator.
+
+A finite pilot input supplies80wheat+2bread in the declared pack compartment;
+it arranges neither a journey, a death nor its native ground outcome. Genesis
+accepts only explicit mobile compartments within finite capacity. The shared
+pilot stock input now preserves its existing mobile declarations.
+
+Connected main/pilot compile, style and20 focused custody/recovery checks PASS31s
+(build/attached-corpse-chain-20261118.log). New tests cover mixed multi-slot
+account disposal, restored/duplicate receipts, omitted slots and a forged
+carrier. They do not establish physical horse loot or loaded HOT/COLD recovery.

@@ -19,6 +19,7 @@ import org.apache.pekko.actor.typed.ActorSystem;
  */
 final class FrontierV3ResidentBodies {
     interface Resources {
+        String diagnostic(ServerLevel level, SubjectId actor);
         void bindReady(java.util.function.Consumer<SubjectId> ready);
         SubjectId pollReadyActor();
         List<CanonicalOwnerId> capture(ServerLevel level, Mob body, ActorBodyDied death);
@@ -96,6 +97,12 @@ final class FrontierV3ResidentBodies {
                 && !body.confirmation.pinned() && body.confirmation.failure().isEmpty();
     }
     boolean owns(SubjectId actor) { return byActor.containsKey(actor); }
+    boolean holdsAttachedDeath(ServerLevel level, Entity entity, SubjectId actor) {
+        var body = byActor.get(actor);
+        return body != null && body.resident.declaration().attachedStorage().isPresent()
+                && state(actor).filter(value -> FrontierV3ActorBodyRecognition.recorded(level, value, entity)).isPresent()
+                && FrontierV3BodyFatalityOperation.holdsActor(level, actor);
+    }
     boolean rejectRetiredJoin(ServerLevel level, Entity entity) {
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(entity).orElse(null);
         return declaration != null && state(declaration.actorId())
@@ -136,6 +143,7 @@ final class FrontierV3ResidentBodies {
                 + ",\"bodyColdGate\":\"" + FrontierV3ServerDiagnostic.quote(body.travel.diagnostic()) + "\""
                 + ",\"bodyColdTravel\":" + owner.travel().isPresent()
                 + ",\"bodyColdArrivalTick\":" + owner.travel().map(value -> value.journey().arrivalTick()).orElse(-1L)
+                + resources.diagnostic(level, actor)
                 + ",\"bodyFatalityPending\":" + FrontierV3BodyFatalityOperation.holdsActor(level, actor)
                 + ",\"birthOwnerPending\":" + ledger.bodyOperation(actor).isPresent()
                 + ",\"durabilityPending\":" + body.confirmation.pending()
@@ -393,7 +401,9 @@ final class FrontierV3ResidentBodies {
                 FrontierV3BodyObservation.capture(nativeBody).supportedBody(), execution,
                 source == null ? "environment" : "entity:" + source.getUUID());
         var owners = resources.capture(level, nativeBody, consequence);
-        var snapshot = FrontierV3BodyResourceSnapshot.capture(level, nativeBody, new net.minecraft.nbt.CompoundTag(), owners);
+        var attached = body.resident.declaration().attachedStorage().map(asset -> FrontierV3StoredAttachedStorage.capture(asset, nativeBody)
+                .orElseThrow(() -> new IllegalStateException("fatality lost its declared native pack inventory")).save()).orElseGet(net.minecraft.nbt.CompoundTag::new);
+        var snapshot = FrontierV3BodyResourceSnapshot.capture(level, nativeBody, attached, owners);
         FrontierV3BodyFatalityOperation.commitOwned(level, bootstrap.worldId(), nativeBody, consequence, snapshot,
                 () -> { resources.beforeNativeDeath(nativeBody, owners); nativeDeath.run(); }, died);
         body.fatality=true;FrontierV3GoalNavigation.retireIncarnation(nativeBody, id);wake(id.actorId()); return true;
