@@ -456,3 +456,53 @@ component cases; the latter remained UP-TO-DATE on the last test-fixture-only
 correction). New fixture initially put both group bodies at the same station,
 violating existing formation grammar; corrected distinct positions, no weakened
 assertion or old-test edits. No additional runtime or MAIN adoption claim.
+
+### Shared-provision boundary map before implementation
+
+`TransportJob/Review` retain a rest/refill continuation and original itinerary;
+`OwnedTransport` reads actual home nutrition/stock/body grants and asks the shared
+mobile approach policy. `MobileContainerAccess` already owns3-block local reach and
+candidate approach geometry; extract its immutable-input overload rather than a
+new heuristic/planner. `ActorContainerItemOrder` already expresses attached
+container→personal pocket. `ResourceStockChange.Transfer` needs an explicit optional
+live mobile source (real donor body/grant), and `ResourceStockColdChange` an explicit
+two-vacant-body transfer. `ResourceStockState/Genesis` admit the actual declaration,
+account preimages and epochs; codecs retain it. `PersistentResourceStock` busy-body
+projection and `ResourceHandle.prepareCold` must pin BOTH participants.
+`OwnedResourceExecutor` should compose existing fixed access with an explicit mobile
+access; `ResourceTransferOperation` reuses its stack arithmetic and actual two entity
+participants. For a mobile source validate just the source account's actual slots,
+not unrelated cargo accounts in the same compartment. Shared `OwnedCargo` wires the
+common executor; no fake fixed-building lease or second quantity owner.
+
+Shared-provision cut is now wired across group rest, common stock, two native body
+participants and actual COLD transfer. `TransportRest` pauses before contact choice,
+retains the same original itinerary/manifest, then clears only after confirmed
+transfer/release (or an unused/stale attempt). Household nutrition reads only real
+personal food; it does not interpret transport's rest phases. Mobile access reuses
+`MobileContainerAccess` through immutable body inputs, waiting searches remain
+continuations. Both donor and recipient are pinned by pending stock/preparation.
+A source still bound to the prior body epoch is not a valid HOT transfer preimage.
+
+`build/mobile-provisions-connected-20261118.log` PASS32s: linked main/pilot compile,
+style,26 frontier cases +3 native-boundary components. New COLD journey conserves
+2actual bread through stop→mobile source→personal account→release→same itinerary;
+reserved shared stock cannot trigger personal refill. Native HOT refill, paid
+foreign/return replenishment and ordinary economic group journey remain unproved.
+
+Second static boundary review exposed mixed HOT/COLD rest and stale-contact waits.
+The connected fix chooses an approach whose ordinary HOT demand matches the donor's
+current location, using existing movement/LOD conversion; no extra chunk tickets or
+scene-demand override. A short stock Borrow starts only when both representations
+are ready in the same mode. If mode changes before a prepared take, its unused loan
+is released so ordinary body conversion can finish. A confirmed rejected contact
+returns to the same finite mobile approach search. Excluding a mode-incompatible
+current station is respected; unrelated terrain updates preserve those candidates.
+Native displacement/missing participants make an unattempted mobile operation unused,
+instead of waiting forever for an uncommanded donor to return to the captured pose.
+These cases still require a native boundary observation; pure cases are not that proof.
+
+Final shared-provision gate after the second review corrections:
+`build/mobile-provisions-connected-20261118.log` PASS33s (main/pilot compilation,
+style,26frontier +3native component cases). Native mixed-mode, live mobile transfer
+and changed-contact observations are still outstanding; no release/MAIN claim.

@@ -11,7 +11,7 @@ import static io.farfrontier.palemirror.frontier.v3.persistence.CombatWire.id;
 
 /** Current checkpoint mission schema; reused group, custody and fleet grammars. */
 public final class TransportOwnerCodec {
-    private static final int FORMAT = 2, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 4, MAX_BYTES = 4 * 1024 * 1024;
     private TransportOwnerCodec() { }
     public static byte[] snapshot(TransportOwnerState value) { return write(out -> state(out, value)); }
     public static TransportOwnerState snapshot(byte[] bytes) { return read(bytes, TransportOwnerCodec::state); }
@@ -49,6 +49,11 @@ public final class TransportOwnerCodec {
         for (var entry : new TreeMap<>(value.provisionUpdates()).entrySet()) { out.writeInt(entry.getKey()); ResourceItemOrderCodec.write(out, entry.getValue()); }
         out.writeInt(value.receivers().size());
         for (var entry : new TreeMap<>(value.receivers()).entrySet()) { id(out, entry.getKey()); ShipmentStateCodec.endpoint(out, entry.getValue()); }
+        out.writeBoolean(value.rest().isPresent());
+        if (value.rest().isPresent()) {
+            var rest = value.rest().orElseThrow(); id(out, rest.recipient()); id(out, rest.donor()); id(out, rest.sourceAccount()); id(out, rest.personalAccount()); out.writeUTF(rest.food()); ShipmentStateCodec.lots(out, rest.lots());
+            out.writeBoolean(rest.contact().isPresent()); if (rest.contact().isPresent()) ResourceItemOrderCodec.write(out, rest.contact().orElseThrow());
+        }
         out.writeByte(value.phase().tag()); out.writeInt(value.item()); out.writeLong(value.transition());
     }
     public static TransportJob job(DataInputStream in) throws IOException {
@@ -76,8 +81,17 @@ public final class TransportOwnerCodec {
         }
         n = UnitGroupStateCodec.count(in, cargo.size()); var receivers = new HashMap<SubjectId, ShipmentEndpoint>();
         for (int i = 0; i < n; i++) if (receivers.putIfAbsent(id(in), ShipmentStateCodec.endpoint(in)) != null) throw new IOException("duplicate replacement receiver");
+        var rest = Optional.<TransportRest>empty();
+        if (in.readBoolean()) {
+            var recipient = id(in); var donor = id(in); var account = id(in); var personal = id(in); String food = in.readUTF(); var lots = ShipmentStateCodec.lots(in);
+            var contact = Optional.<ActorContainerItemOrder>empty();
+            if (in.readBoolean()) {
+                if (!(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder order)) throw new IOException("rest lacks its declared mobile container"); contact = Optional.of(order);
+            }
+            rest = Optional.of(new TransportRest(recipient, donor, account, personal, food, lots, contact));
+        }
         return new TransportJob(id, requester, request, itinerary, group, admissions, releases, asset, home, source, destination, plan, orders, cargo, slots,
-                TransportJob.Phase.require(in.readUnsignedByte()), in.readInt(), in.readLong(), replacements, receivers);
+                TransportJob.Phase.require(in.readUnsignedByte()), in.readInt(), in.readLong(), replacements, receivers, rest);
     }
     private static void plan(DataOutputStream out, ExpeditionProvisioning.Plan value) throws IOException {
         out.writeUTF(value.foodKind()); out.writeLong(value.durationTicks()); out.writeInt(value.members().size());

@@ -33,12 +33,13 @@ final class FrontierV3OwnedTransport {
     private final class Home {
         final FrontierV3SecurityOwners.TransportHandle owner;
         final Map<CanonicalOwnerId, FrontierV3OwnedCargo> cargo = new HashMap<>();
-        final Map<CanonicalOwnerId, ResourceStockColdChange.Transfer> pins = new HashMap<>();
+        final Map<CanonicalOwnerId, ResourceStockColdChange> pins = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final FrontierV3OwnedTransportPlanning planning = new FrontierV3OwnedTransportPlanning(ready);
         CompletableFuture<PersistentTransport.Receipt> reply;
         TransportOwnerState traced;
         final FrontierV3OwnedSupplyPlanning supplies = new FrontierV3OwnedSupplyPlanning(ready);
+        final FrontierV3OwnedTransportSupplies replenishment = new FrontierV3OwnedTransportSupplies(ready);
         final Map<SurfaceAnchor, Long> unavailableSupplies = new HashMap<>();
         final Map<SubjectId, ShipmentEndpoint> rejectedReceivers = new HashMap<>();
         SubjectId recoveryJob;
@@ -70,8 +71,8 @@ final class FrontierV3OwnedTransport {
                 if (done) stock.completeCold(request); return done;
             });
             if (reply != null && reply.isDone()) { var receipt = reply.join(); reply = null; owner.published(new PersistentTransport.Projection(receipt.state().revision(), receipt.state(), publication.refused())); return; }
-            var job = state.job().orElse(null); if (job == null) { owner.input = null; planning.clear(); supplies.clear(); return; }
-            if (!job.id().equals(recoveryJob)) { recoveryJob = job.id(); unavailableSupplies.clear(); rejectedReceivers.clear(); supplies.clear(); }
+            var job = state.job().orElse(null); if (job == null) { owner.input = null; planning.clear(); supplies.clear(); replenishment.clear(); return; }
+            if (!job.id().equals(recoveryJob)) { recoveryJob = job.id(); unavailableSupplies.clear(); rejectedReceivers.clear(); supplies.clear(); replenishment.clear(); }
             var stocks = new HashMap<CanonicalOwnerId, ResourceStockState>();
             var needed = new HashSet<CanonicalOwnerId>(); needed.add(new CanonicalOwnerId(owner.owner.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, owner.owner.subject()));
             job.cargo().forEach(permit -> { needed.add(permit.source()); needed.add(permit.destination()); });
@@ -97,7 +98,7 @@ final class FrontierV3OwnedTransport {
             var inventoryOrder = FrontierV3TransportBody.inventory(job, base);
             for (var actor : new ArrayList<>(members.keySet())) {
                 var member = members.get(actor); var hot = actuations.get(actor); if (hot == null) continue;
-                var target = job.travelling() ? job.target(actor) : inventoryOrder.filter(value -> value.actorId().equals(actor)).map(ActorContainerItemOrder::station);
+                var target = job.travelling() && job.rest().isEmpty() ? job.target(actor) : inventoryOrder.filter(value -> value.actorId().equals(actor)).map(ActorContainerItemOrder::station);
                 var entity = level.getEntity(ActorBodyId.entityId(owner.owner.world(), actor));
                 if (target.isPresent() && entity instanceof Mob nativeBody && FrontierV3SemanticMovement.arrived(level, nativeBody, target.orElseThrow()))
                     members.put(actor, new TransportReview.Member(member.authority(), member.body(), Optional.of(new ActorStationArrival(new ActorHotObservation(hot, member.body().sequence()), target.orElseThrow())), member.cold()));
@@ -128,14 +129,44 @@ final class FrontierV3OwnedTransport {
             var journey = Optional.<UnitGroup.Journey>empty();
             boolean settled = job.group().journey().map(value -> value.stations().entrySet().stream().allMatch(entry -> !members.get(entry.getKey()).authority().alive()
                     || members.get(entry.getKey()).arrived(entry.getValue()))).orElse(true);
-            if (job.travelling() && settled && members.values().stream().anyMatch(value -> value.authority().alive())
+            if (job.travelling() && job.rest().isEmpty() && settled && members.values().stream().anyMatch(value -> value.authority().alive())
                     && job.group().journey().filter(value -> value.route().getLast().equals(value.destination())).isEmpty()) journey = planning.advance(environment, job, members);
             else planning.clear();
             var inventory = TransportReview.Inventory.waiting();
             if (state.resource().orElse(null) instanceof ResourceStockChange.Borrow access && stocks.get(access.target()).accepted(access) && inventoryOrder.isPresent()) {
                 var stock = bindings.resources().get(access.target().subject()); var order = inventoryOrder.orElseThrow(); var member = members.get(order.actorId());
-                var hot = Optional.ofNullable(actuations.get(order.actorId())); var step = Optional.<ActorItemTransferStep>empty(); var cold = Optional.<ResourceStockColdChange.Transfer>empty(); boolean unavailable = false;
-                if (hot.isPresent() && member.arrived(order.station())) { step = cargo(stock.owner).step(level, order, hot.orElseThrow(), member.body().sequence()); unavailable = step.isEmpty(); }
+                var hot = Optional.ofNullable(actuations.get(order.actorId())); var step = Optional.<ActorItemTransferStep>empty(); var cold = Optional.<ResourceStockColdChange>empty(); boolean unavailable = false;
+                var mobile = Optional.<ResourceStockMobileAccess>empty();
+                if (job.rest().isPresent()) {
+                    var rest = job.rest().orElseThrow(); var donor = members.get(rest.donor()); var donorHot = actuations.get(rest.donor());
+                    boolean bothKnown = (hot.isPresent() || member.cold().isPresent()) && (donorHot != null || donor.cold().isPresent());
+                    if (bothKnown && !mobileReady(job, members, actuations)) unavailable = true;
+                    boolean admitted = member.authority().permitsActuation(job.grant(rest.recipient()).execution())
+                            && donor.authority().permitsActuation(job.grant(rest.donor()).execution())
+                            && MobileContainerAccess.reachable(order.station().standingBody(), donor.body().body().location().body());
+                    if (!admitted) unavailable = true;
+                    else if (hot.isPresent() && donorHot != null && member.arrived(order.station()) && donor.body().travel().isEmpty()) {
+                        var source = new ResourceStockLayout.Attached(new ResourceStockLayout.Actor(donorHot.body(), donor.body()),
+                                new ResourceCustody.Container(job.asset().orElseThrow().containerId()), job.asset().orElseThrow().stackSlots());
+                        mobile = Optional.of(new ResourceStockMobileAccess(source, job.grant(rest.donor())));
+                        var layout = stock.read().orElseThrow().bindings().getOrDefault(rest.sourceAccount(), List.of());
+                        // A newly admitted body can precede its stock observation.
+                        // Keep the same Borrow and await that publication instead of
+                        // turning a known pending layout into repeated failed takes.
+                        if (!layout.isEmpty() && layout.stream().allMatch(binding -> binding.authorityEpoch() == donorHot.body().physicalEpoch())) {
+                            step = cargo(stock.owner).mobileStep(order, hot.orElseThrow(), member.body().sequence(), mobile.orElseThrow()); unavailable = step.isEmpty();
+                        }
+                    } else if (member.cold().isPresent() && donor.cold().isPresent() && member.arrived(order.station())) {
+                        var pinned = pins.get(stock.owner);
+                        if (pinned != null) cold = Optional.of(pinned);
+                        else {
+                            var change = new ResourceStockColdChange.MobileTransfer(stock.owner, new OwnerOperationId(owner.owner, OwnerOperationId.Kind.RESOURCE_TRANSFER,
+                                    stocks.get(stock.owner).operationSequences().getOrDefault(new ResourceStockState.Requester(owner.owner, OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1),
+                                    access, member.cold().orElseThrow(), donor.cold().orElseThrow(), job.asset().orElseThrow().release(job.id()), job.grant(rest.donor()), order);
+                            stock.prepareCold(change); pins.put(stock.owner, change); cold = Optional.of(change);
+                        }
+                    }
+                } else if (hot.isPresent() && member.arrived(order.station())) { step = cargo(stock.owner).step(level, order, hot.orElseThrow(), member.body().sequence()); unavailable = step.isEmpty(); }
                 else if (member.cold().isPresent() && member.arrived(order.station())) {
                     var pinned = pins.get(stock.owner);
                     if (pinned != null) cold = Optional.of(pinned);
@@ -159,7 +190,7 @@ final class FrontierV3OwnedTransport {
                         cargo(stock.owner).rejected(order, level.getGameTime(), bootstrap.ruleset());
                     }
                 }
-                inventory = new TransportReview.Inventory(hot, step, cold, unavailable);
+                inventory = new TransportReview.Inventory(hot, step, cold, unavailable, mobile);
             }
             var provision = Optional.<ActorContainerItemOrder>empty(); var receiving = Optional.<ShipmentEndpoint>empty();
             if (state.resource().isEmpty()) {
@@ -195,11 +226,39 @@ final class FrontierV3OwnedTransport {
                     }
                 }
             }
-            var input = new TransportReview.Input(members, stocks, journey, inventory, publication.refused(), level.getGameTime(), provision, receiving); owner.input = input;
+            var rest = Optional.<TransportRest>empty(); boolean noContact = false;
+            if (state.resource().isEmpty()) {
+                if (job.rest().isPresent() && job.rest().orElseThrow().contact().isEmpty()) {
+                    var result = replenishment.advance(environment, job, job.rest().orElseThrow(), stocks.get(new CanonicalOwnerId(owner.owner.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, owner.owner.subject())),
+                            members, level.getGameTime(), point -> FrontierV3SceneDemand.observe(level, new BlockPosition(point.standingBody().x(), point.standingBody().y(), point.standingBody().z())).active()
+                                == FrontierV3SceneDemand.observe(level, members.get(job.rest().orElseThrow().donor()).body().body().location()).active());
+                    rest = result.rest(); noContact = result.unavailable();
+                } else {
+                    replenishment.clear();
+                    if (job.rest().flatMap(TransportRest::contact).isPresent()) {
+                        var demand = job.rest().orElseThrow(); var contact = demand.contact().orElseThrow();
+                        boolean modeChanged = FrontierV3SceneDemand.observe(level, new BlockPosition(contact.station().standingBody().x(), contact.station().standingBody().y(), contact.station().standingBody().z())).active()
+                                != FrontierV3SceneDemand.observe(level, members.get(demand.donor()).body().body().location()).active();
+                        if (modeChanged || actors.get(demand.recipient()).rejectedRoute(job.grant(demand.recipient()), contact.movementOrder(), environment.geometry()))
+                            rest = Optional.of(new TransportRest(demand.recipient(), demand.donor(), demand.sourceAccount(), demand.personalAccount(), demand.food(), demand.lots(), Optional.empty()));
+                    }
+                    var household = bindings.activities().get(owner.owner.subject());
+                    if (job.rest().isEmpty() && job.travelling() && job.phase() != TransportJob.Phase.ASSEMBLING && household != null && household.state().isPresent())
+                        rest = replenishment.demand(job, stocks.get(new CanonicalOwnerId(owner.owner.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, owner.owner.subject())),
+                                household.state().orElseThrow(), members, bootstrap.ruleset(), level.getGameTime());
+                }
+            }
+            var input = new TransportReview.Input(members, stocks, journey, inventory, publication.refused(), level.getGameTime(), provision, receiving, rest, noContact, mobileReady(job, members, actuations)); owner.input = input;
             trace(level, state);
             reply = AskPattern.<PersistentTransport.Command, PersistentTransport.Receipt>ask(owner.actor,
                     answer -> new PersistentTransport.Review(state.revision(), input, answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             reply.whenComplete((ignored, failure) -> ready.run());
+        }
+        boolean mobileReady(TransportJob job, Map<SubjectId, TransportReview.Member> members, Map<SubjectId, ActorActuationId> hot) {
+            if (job.rest().isEmpty()) return true;
+            var rest = job.rest().orElseThrow();
+            return hot.containsKey(rest.recipient()) && hot.containsKey(rest.donor())
+                    || members.get(rest.recipient()).cold().isPresent() && members.get(rest.donor()).cold().isPresent();
         }
         Optional<ActorContainerItemOrder> replacementSupply(ServerLevel level, FrontierV3ResidentEnvironment environment, TransportJob job, TransportReview.Input input) {
             if (job.phase() != TransportJob.Phase.PROVISIONING || job.item() >= job.supplyOrders().size()) { supplies.clear(); return Optional.empty(); }

@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=20,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=21,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
     /** A group owns two explicitly tagged transfer purposes: unclaimed
      * provisions and reserved merchandise. The stock/claim scope still admits
@@ -49,6 +49,7 @@ public final class ResourceStockCodec {
                 out.writeByte(3);ResidentAuthorityCodec.owner(out,request.target());ResidentAuthorityCodec.operation(out,request.operation());borrow(out,request.access());
                 CombatWire.actuation(out,request.actuation());
                 order(out, request.access(), request.order()); ActorItemTransferStepCodec.write(out, request.step());
+                out.writeBoolean(request.mobile().isPresent()); if (request.mobile().isPresent()) ResourceStockMobileCodec.write(out, request.mobile().orElseThrow());
             }
             case ResourceStockChange.Consume request -> {
                 out.writeByte(4);ResidentAuthorityCodec.owner(out,request.target());ResidentAuthorityCodec.operation(out,request.operation());borrow(out,request.access());
@@ -84,9 +85,8 @@ public final class ResourceStockCodec {
             case 2 -> new ResourceStockChange.Release(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),borrow(in));
             case 3 -> {
                 var owner=ResidentAuthorityCodec.owner(in);var operation=ResidentAuthorityCodec.operation(in);var access=borrow(in);var actuation=CombatWire.actuation(in);
-                yield new ResourceStockChange.Transfer(owner,operation,access,actuation,
-                        order(in, access),
-                        ActorItemTransferStepCodec.read(in));
+                var order = order(in, access); var step = ActorItemTransferStepCodec.read(in);
+                yield new ResourceStockChange.Transfer(owner, operation, access, actuation, order, step, in.readBoolean() ? Optional.of(ResourceStockMobileCodec.read(in)) : Optional.empty());
             }
             case 4 -> new ResourceStockChange.Consume(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),borrow(in),CombatWire.actuation(in),PhysicalStackBindingCodec.read(in),ShipmentStateCodec.lots(in));
             case 5 -> {

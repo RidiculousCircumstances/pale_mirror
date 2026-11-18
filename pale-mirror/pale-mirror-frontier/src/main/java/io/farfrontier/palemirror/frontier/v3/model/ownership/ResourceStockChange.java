@@ -59,7 +59,10 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
         Set<SubjectId> accounts();
     }
     record Transfer(CanonicalOwnerId target, OwnerOperationId operation, Borrow access, ActorActuationId actuation,
-            ActorResourceItemOrder order, ActorItemTransferStep step) implements Prepared {
+            ActorResourceItemOrder order, ActorItemTransferStep step, Optional<ResourceStockMobileAccess> mobile) implements Prepared {
+        public Transfer(CanonicalOwnerId target, OwnerOperationId operation, Borrow access, ActorActuationId actuation, ActorResourceItemOrder order, ActorItemTransferStep step) {
+            this(target, operation, access, actuation, order, step, Optional.empty());
+        }
         public Transfer {
             preparing(target, operation, access, actuation); Objects.requireNonNull(order); Objects.requireNonNull(step);
             if (operation.kind() != OwnerOperationId.Kind.RESOURCE_TRANSFER || !step.observation().actuation().equals(actuation)
@@ -67,7 +70,12 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
                     || !order.actorId().equals(actuation.body().actorId()) || !order.ownerId().equals(actuation.execution().activityOwnerId())
                     || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible))
                 throw new IllegalArgumentException("resource transfer lost its exact actor/order/preimage");
-            ResourceStockTransferScope.require(access, order);
+            ResourceStockTransferScope.require(access, order); Objects.requireNonNull(mobile);
+            if (mobile.isPresent()) {
+                if (!(order instanceof ActorContainerItemOrder container) || !container.containerEndpoint().containerId().equals(mobile.orElseThrow().source().custody().containerId()))
+                    throw new IllegalArgumentException("mobile transfer uses another declared compartment");
+                mobile.orElseThrow().require(access, container, step);
+            }
         }
         @Override public Set<SubjectId> accounts() {
             var portion=(ActorContainerItemOrder.Portion.Fungible)order.portion();

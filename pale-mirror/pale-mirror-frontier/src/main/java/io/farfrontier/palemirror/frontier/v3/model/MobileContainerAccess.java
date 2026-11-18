@@ -15,9 +15,15 @@ public final class MobileContainerAccess {
         var source = state.actorLocations().get(mobile.actorId()); var recipient = state.actorLocations().get(actorId);
         if (source == null || recipient == null || source.condition().status() != ActorLifeStatus.ALIVE
                 || recipient.condition().status() != ActorLifeStatus.ALIVE) return Optional.empty();
+        try { return station(actorId, containerId, recipient, source, knowledge, ServiceDestinationClaims.excludedFor(state, actorId)); }
+        catch (KnownPedestrianNavigation.RouteUnavailable pending) { return Optional.empty(); }
+    }
+    /** Independent owners pass their addressed immutable body views. */
+    public static Optional<SurfaceAnchor> station(SubjectId actorId, SubjectId containerId, ActorLocation recipient, ActorLocation source,
+            KnownPedestrianRouteKnowledge knowledge, Set<SurfaceAnchor> excluded) {
+        if (source.condition().status() != ActorLifeStatus.ALIVE || recipient.condition().status() != ActorLifeStatus.ALIVE) return Optional.empty();
         var origin = recipient.supportingSurface(); var center = source.supportingSurface();
-        if (currentStation(origin, origin, center, source.body())) return Optional.of(origin);
-        var excluded = ServiceDestinationClaims.excludedFor(state, actorId);
+        if (currentStation(origin, origin, center, source.body()) && !excluded.contains(origin)) return Optional.of(origin);
         var geometry = knowledge.geometry(); var candidates = new ArrayList<SurfaceAnchor>();
         for (int x = center.x() - 2; x <= center.x() + 2; x++) for (int z = center.z() - 2; z <= center.z() + 2; z++) {
             if (Math.abs(x - center.x()) + Math.abs(z - center.z()) < 2) continue;
@@ -30,7 +36,7 @@ public final class MobileContainerAccess {
             knowledge.plannedPath(origin, new MovementOrder(containerId, actorId, 0, 1, List.of(candidate), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION));
             return Optional.of(candidate);
         } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-            if (unavailable.status() == PedestrianRouteResult.Status.PLANNING) return Optional.empty();
+            if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) throw unavailable;
         }
         return Optional.empty();
     }

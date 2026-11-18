@@ -402,8 +402,10 @@ final class FrontierV3SecurityOwners {
         final Map<SubjectId,ResourceStockGenesis.Source> sources;
         private volatile PersistentResourceStock.Projection view;
         private final Map<SubjectId, ResourceStockColdChange> coldPreparing = new java.util.concurrent.ConcurrentHashMap<>();
-        void prepareCold(ResourceStockColdChange request) {
+        synchronized void prepareCold(ResourceStockColdChange request) {
             if (!request.target().equals(owner)) throw new IllegalArgumentException("COLD body preparation has another stock owner");
+            if (coldPreparing.values().stream().anyMatch(prior -> !prior.equals(request) && !Collections.disjoint(prior.actors(), request.actors())))
+                throw new IllegalStateException("one of the physical participants already has another COLD resource preparation");
             var prior = coldPreparing.putIfAbsent(request.actor().id(), request);
             if (prior != null && !prior.equals(request)) throw new IllegalStateException("body already has another COLD resource preparation");
         }
@@ -415,7 +417,9 @@ final class FrontierV3SecurityOwners {
                 throw new IllegalArgumentException("cold resource footprint has another declared client");
             if (request.isPresent()) activityCold.put(client, request.orElseThrow()); else activityCold.remove(client);
         }
-        boolean preparingCold(SubjectId actor) { return coldPreparing.containsKey(actor) || activityCold.values().stream().anyMatch(value -> value.actor().id().equals(actor)); }
+        boolean preparingCold(SubjectId actor) {
+            return coldPreparing.values().stream().anyMatch(value -> value.actors().contains(actor)) || activityCold.values().stream().anyMatch(value -> value.actors().contains(actor));
+        }
 
         private volatile boolean failed;
         ResourceHandle(ResourceStockGenesis seed,CanonicalOwnerId owner,ActorRef<PersistentResourceStock.Command> actor){

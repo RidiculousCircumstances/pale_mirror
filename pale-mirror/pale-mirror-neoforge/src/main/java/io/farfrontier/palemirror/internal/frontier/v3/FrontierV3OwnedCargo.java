@@ -71,6 +71,7 @@ final class FrontierV3OwnedCargo {
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
     private final FrontierV3OwnedResourceExecutor executor;
     private final Runnable ready;
+    private ServerLevel nativeLevel;
     private static final class Choice {
         Plan plan;
         CompletableFuture<Optional<ActorContainerItemOrder>> preparing;
@@ -87,17 +88,29 @@ final class FrontierV3OwnedCargo {
         executor = new FrontierV3OwnedResourceExecutor(resource.owner, owner, resource.actor, system, new FrontierV3OwnedResourceExecutor.Source() {
             public Optional<FrontierV3OwnedResourceExecutor.Access> current() {
                 return resource.read().map(read -> {
-                    var pending = read.state().pending().get(owner); var access = Optional.<FrontierV3OwnedResourceExecutor.NativeAccess>empty();
+                    var pending = read.state().pending().get(owner); var access = Optional.<FrontierV3OwnedResourceExecutor.ContainerAccess>empty();
                     if (pending != null && pending.request() instanceof ResourceStockChange.Transfer request && request.order() instanceof ActorContainerItemOrder order) {
                         var source = resource.sources.get(order.containerEndpoint().containerId()); var person = residents.get(order.actorId());
-                        if (source != null && person != null) access = person.actuationFacts().map(facts -> new FrontierV3OwnedResourceExecutor.NativeAccess(facts, source, admitted.test(request)));
+                        if (request.mobile().isPresent() && person != null) {
+                            var mobile = request.mobile().orElseThrow(); var donor = residents.get(mobile.donor().execution().actorId());
+                            if (donor != null) access = person.actuationFacts().flatMap(facts -> donor.actuationFacts()
+                                    .map(carrier -> new FrontierV3OwnedResourceExecutor.MobileAccess(facts, carrier, mobile, admitted.test(request))));
+                        } else if (source != null && person != null) access = person.actuationFacts().map(facts -> new FrontierV3OwnedResourceExecutor.NativeAccess(facts, source, admitted.test(request)));
                     }
                     return new FrontierV3OwnedResourceExecutor.Access(read, access);
                 });
             }
             public boolean stillAdmitted(ResourceStockChange.Prepared request) {
                 var person = residents.get(request.actuation().body().actorId());
-                return person == null || person.authorityView().isEmpty() || person.authorityView().orElseThrow().state().permitsActuation(request.actuation().execution()) && admitted.test(request);
+                boolean current = person == null || person.authorityView().isEmpty() || person.authorityView().orElseThrow().state().permitsActuation(request.actuation().execution()) && admitted.test(request);
+                if (request instanceof ResourceStockChange.Transfer transfer && transfer.mobile().isPresent()) {
+                    var mobile = transfer.mobile().orElseThrow(); var donor = residents.get(mobile.donor().execution().actorId());
+                    current &= donor != null && donor.authorityView().filter(value -> value.state().permitsActuation(mobile.donor().execution())).isPresent()
+                            && donor.actuationFacts().flatMap(ActorActuationFacts::body).filter(value -> value.authorityEpoch() == mobile.source().epoch() && value.phase() == FencedRecoveryPhase.RUNNING).isPresent()
+                            && nativeLevel != null && nativeLevel.getEntity(ActorBodyId.entityId(owner.world(), mobile.donor().execution().actorId())) instanceof net.minecraft.world.entity.Mob
+                            && nativeLevel.getEntity(ActorBodyId.entityId(owner.world(), request.actuation().body().actorId())) instanceof net.minecraft.world.entity.Mob;
+                }
+                return current;
             }
             public boolean exactItem(InventoryCustody.ContainerSlot slot, ItemStack actual) {
                 return bindings.containerEquipment(slot.containerId()).stream().flatMap(value -> value.state().stream())
@@ -106,6 +119,7 @@ final class FrontierV3OwnedCargo {
         }, ready, Duration.ofSeconds(3));
     }
     void advance(ServerLevel level) {
+        nativeLevel = level;
         choices.keySet().retainAll(activeActors.get());
         if (activeActors.get().isEmpty()) unavailableContacts.clear();
         if (executor.advance(level) == FrontierV3OwnedResourceExecutor.Step.CONFLICT) throw new IllegalStateException("owned cargo transfer has an ambiguous native result");
@@ -161,6 +175,14 @@ final class FrontierV3OwnedCargo {
     }
     void rejected(ActorContainerItemOrder order, long tick, FrontierRuleset rules) {
         unavailable.put(order.containerEndpoint().containerId(), tick + Math.max(1, rules.cadence().resourceHarvestRetryInterval())); clear(order.actorId());
+    }
+    Optional<ActorItemTransferStep> mobileStep(ActorContainerItemOrder order, ActorActuationId recipient, long bodySequence, ResourceStockMobileAccess mobile) {
+        List<MaterialSourceSelection.Slice> slices;
+        try { slices = MaterialSourceSelection.select(resource.state().orElseThrow().resources(), order); }
+        catch (IllegalArgumentException changed) { return Optional.empty(); }
+        if (slices.stream().anyMatch(slice -> slice.epoch() != mobile.source().epoch())) return Optional.empty();
+        var step = new ActorItemTransferStep(new ActorHotObservation(recipient, bodySequence), slices, recipient.body().physicalEpoch());
+        mobile.require(resource.state().orElseThrow().access().get(owner), order, step); return Optional.of(step);
     }
     Optional<ActorItemTransferStep> step(ServerLevel level, ActorContainerItemOrder order, ActorActuationId hot, long bodySequence) { var source = resource.sources.get(order.containerEndpoint().containerId());
         if (source == null) return Optional.empty();

@@ -6,11 +6,12 @@ import java.util.*;
 
 /** Atomic COLD stock consequences under the same short activity loan.
  * A positively vacant body is not a synthetic HOT incarnation or a native WAL result. */
-public sealed interface ResourceStockColdChange extends ResourceStockChange permits ResourceStockColdChange.Transfer, ResourceStockColdChange.Consume {
+public sealed interface ResourceStockColdChange extends ResourceStockChange permits ResourceStockColdChange.Transfer, ResourceStockColdChange.Consume, ResourceStockColdChange.MobileTransfer {
     ResourceStockChange.Borrow access();
     Actor actor();
     Set<SubjectId> accounts();
     ActorItemSlot slot();
+    default Set<SubjectId> actors() { return Set.of(actor().id()); }
     record Actor(ActorBodyOwnerState state, ActorColdTravel.Vacancy vacancy) {
         public Actor {
             Objects.requireNonNull(state); Objects.requireNonNull(vacancy); vacancy.require(state.body());
@@ -40,6 +41,26 @@ public sealed interface ResourceStockColdChange extends ResourceStockChange perm
             return Set.of(portion.sourceAccountId(), portion.destinationAccountId());
         }
     }
+    /** Both physical bodies have positive saved/never-created vacancy. Source
+     * metadata declares capacity; it contributes neither stock nor permission. */
+    record MobileTransfer(CanonicalOwnerId target, OwnerOperationId operation, ResourceStockChange.Borrow access,
+            Actor actor, Actor donor, io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset asset,
+            ResidentAuthorityState.Grant donorGrant, ActorContainerItemOrder order) implements ResourceStockColdChange {
+        public MobileTransfer {
+            addressed(target, operation, access, actor, OwnerOperationId.Kind.RESOURCE_TRANSFER);
+            Objects.requireNonNull(donor); Objects.requireNonNull(asset); Objects.requireNonNull(donorGrant); Objects.requireNonNull(order);
+            ResourceStockTransferScope.require(access, order);
+            ResourceStockMobileAccess.require(access, order, donor.id(), donorGrant, donor.state().body().location());
+            if (actor.state().body().location().kind() != ActorKind.RESIDENT || !asset.actorId().equals(donor.id()) || !asset.containerId().equals(order.containerEndpoint().containerId())
+                    || !donor.state().body().owner().world().equals(target.world()) || !actor.state().body().location().supportingSurface().equals(order.station()))
+                throw new IllegalArgumentException("mobile COLD transfer changed its actual donor, compartment or recipient station");
+        }
+        @Override public ActorItemSlot slot() { return order.actorSlot(); }
+        @Override public Set<SubjectId> actors() { return Set.of(actor.id(), donor.id()); }
+        @Override public Set<SubjectId> accounts() {
+            var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion(); return Set.of(portion.sourceAccountId(), portion.destinationAccountId());
+        }
+    }
     record Consume(CanonicalOwnerId target, OwnerOperationId operation, ResourceStockChange.Borrow access,
             Actor actor, CustodyAccount expected, Map<SubjectId, Integer> lots) implements ResourceStockColdChange {
         public Consume {
@@ -63,6 +84,7 @@ public sealed interface ResourceStockColdChange extends ResourceStockChange perm
     default FungibleResourceLedger apply(FungibleResourceLedger resources, ResourceStockSources sources) {
         var lots = switch (this) {
             case Transfer transfer -> ((ActorContainerItemOrder.Portion.Fungible) transfer.order().portion()).lotQuantities();
+            case MobileTransfer transfer -> ((ActorContainerItemOrder.Portion.Fungible) transfer.order().portion()).lotQuantities();
             case Consume consume -> consume.lots();
         };
         if (lots.keySet().stream().anyMatch(id -> resources.lots().get(id) == null || !resources.lots().get(id).economicOwnerId().equals(target().subject())))
@@ -77,6 +99,15 @@ public sealed interface ResourceStockColdChange extends ResourceStockChange perm
                         ? ActorCarriedResources.releaseSavedAttachedBindings(resources, carried, transfer.actor().state(), transfer.actor().vacancy(), attached.containerId())
                         : releaseActor(resources, carried, transfer.actor());
                 var next = released.transferActorOrderCold(transfer.order()); transfer.capacity().ifPresent(value -> value.requireFits(next)); yield next;
+            }
+            case MobileTransfer transfer -> {
+                var portion = (ActorContainerItemOrder.Portion.Fungible) transfer.order().portion();
+                var source = resources.accounts().get(portion.sourceAccountId());
+                if (source == null || !source.custody().equals(new ResourceCustody.Container(transfer.asset().containerId())) || !source.claimQuantities().isEmpty())
+                    throw new IllegalArgumentException("mobile provisions lost their actual unclaimed source account");
+                var released = ActorCarriedResources.releaseSavedAttachedBindings(resources, source.id(), transfer.donor().state(), transfer.donor().vacancy(), transfer.asset().containerId());
+                released = releaseActor(released, portion.destinationAccountId(), transfer.actor());
+                yield released.transferActorOrderCold(transfer.order());
             }
             case Consume consume -> {
                 if (!consume.expected().equals(resources.accounts().get(consume.expected().id())))

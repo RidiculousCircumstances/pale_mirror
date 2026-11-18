@@ -35,6 +35,7 @@ final class FrontierV3TransportBody {
         var handle = handle(addresses, grant); return birth(addresses, grant) && handle.state().orElseThrow().resource().isEmpty();
     }
     static Optional<ActorContainerItemOrder> inventory(TransportJob job, TransportReview.Input input) {
+        if (job.rest().isPresent()) return job.rest().orElseThrow().contact();
         return (job.phase() == TransportJob.Phase.PROVISIONING && job.item() < job.supplyOrders().size()
                 || (job.phase() == TransportJob.Phase.TAKE || job.phase() == TransportJob.Phase.PLACE) && job.item() < job.cargo().size())
                 ? Optional.of(TransportReview.order(job, input)) : Optional.empty();
@@ -45,7 +46,7 @@ final class FrontierV3TransportBody {
         var handle = handle(addresses, grant); var job = job(handle, grant); if (job == null || handle.input == null) return Optional.empty();
         var input = handle.input; var actor = grant.execution().actorId(); SurfaceAnchor target; List<SurfaceAnchor> hint = List.of(); long ordinal, revision;
         Optional<TravelPace> pace = Optional.empty();
-        if (job.travelling()) {
+        if (job.travelling() && job.rest().isEmpty()) {
             if (job.group().journey().isEmpty() || input.members().keySet().stream().filter(job.admissions()::containsKey)
                     .anyMatch(member -> input.members().get(member).authority().alive() && !input.members().get(member).authority().permitsActuation(job.grant(member).execution()))) return Optional.empty();
             target = job.target(actor).orElse(null); if (target == null) return Optional.empty();

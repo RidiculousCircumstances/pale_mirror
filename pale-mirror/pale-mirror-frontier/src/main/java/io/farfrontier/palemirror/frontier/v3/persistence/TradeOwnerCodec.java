@@ -9,7 +9,7 @@ import static io.farfrontier.palemirror.frontier.v3.persistence.CombatWire.*;
 
 /** Current trade process only; inventory and money remain in their own codecs. */
 public final class TradeOwnerCodec {
-    private static final int FORMAT = 5, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 7, MAX_BYTES = 4 * 1024 * 1024;
     private TradeOwnerCodec() { }
     public static byte[] snapshot(TradeOwnerState value) { return write(out -> state(out, value)); }
     public static TradeOwnerState snapshot(byte[] bytes) { return read(bytes, TradeOwnerCodec::state); }

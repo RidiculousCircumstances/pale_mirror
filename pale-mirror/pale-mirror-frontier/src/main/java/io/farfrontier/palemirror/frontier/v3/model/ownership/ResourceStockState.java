@@ -201,6 +201,8 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                 nextPending = ImmutableLookupMap.withoutEntry(pending, client); nextUnattempted = ImmutableLookupMap.withEntry(unattempted, client, value);
             }
             case ResourceStockColdChange value -> {
+                if (value instanceof ResourceStockColdChange.MobileTransfer transfer && !transfer.asset().equals(mobile.get(transfer.asset().containerId())))
+                    throw new IllegalArgumentException("mobile COLD transfer lacks the exact declared finite asset");
                 if (value instanceof ResourceStockColdChange.Transfer transfer && !finiteCargo(transfer.access(), transfer.order()))
                     throw new IllegalArgumentException("cold transfer exceeds its finite cargo permission");
                 var requester = new Requester(value.access().client(), value.operation().kind());
@@ -264,10 +266,16 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
     }
     public boolean available(ResourceStockChange.Prepared request) {
         return (!(request instanceof ResourceStockChange.Transfer transfer) || !(transfer.order() instanceof ActorContainerItemOrder order)
-                    || sources.hot(order.containerEndpoint().containerId()))
+                    || transfer.mobile().isPresent() || sources.hot(order.containerEndpoint().containerId()))
                 && hotAccounts(request) && nativeEffects.available(request.accounts()) && pending.values().stream().noneMatch(prior->overlaps(prior.request(),request));
     }
     private boolean hotAccounts(ResourceStockChange.Prepared request) {
+        if (request instanceof ResourceStockChange.Transfer transfer && transfer.mobile().isPresent()) {
+            var source = transfer.mobile().orElseThrow(); var portion = (ActorContainerItemOrder.Portion.Fungible) transfer.order().portion();
+            var account = resources.accounts().get(portion.sourceAccountId()); var bindings = resources.bindingsAtAccount(portion.sourceAccountId());
+            return source.declared(this) && account != null && account.custody().equals(source.source().custody()) && account.claimQuantities().isEmpty()
+                    && !bindings.isEmpty() && bindings.stream().allMatch(binding -> binding.authorityEpoch() == source.source().epoch());
+        }
         if (!(request instanceof ResourceStockChange.Transfer transfer) || !(transfer.order() instanceof ActorContainerItemOrder order)
                 || !(order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached)) return hotContainers(request.accounts());
         // The station keeps its fixed lease. The other compartment is fenced

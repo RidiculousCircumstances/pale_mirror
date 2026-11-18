@@ -29,6 +29,11 @@ final class ResourceStockColdCodec {
                 ResourceStockSourceCodec.source(out, transfer.source()); out.writeBoolean(transfer.capacity().isPresent());
                 if (transfer.capacity().isPresent()) capacity(out, transfer.capacity().orElseThrow());
             }
+            case ResourceStockColdChange.MobileTransfer transfer -> {
+                out.writeByte(3); actor(out, transfer.donor());
+                TransportFleetStateCodec.write(out, new io.farfrontier.palemirror.frontier.v3.model.expedition.TransportFleet(Map.of(transfer.asset().actorId(), transfer.asset())));
+                ResidentAuthorityCodec.grant(out, transfer.donorGrant()); ResourceStockCodec.order(out, transfer.access(), transfer.order());
+            }
             case ResourceStockColdChange.Consume consume -> {
                 out.writeByte(2); FungibleResourceStateCodec.writeAccount(out, consume.expected()); ShipmentStateCodec.lots(out, consume.lots());
             }
@@ -42,6 +47,13 @@ final class ResourceStockColdCodec {
                         instanceof ActorContainerItemOrder order)) throw new IOException("COLD material order has no fixed container");
                 var source = ResourceStockSourceCodec.source(in);
                 yield new ResourceStockColdChange.Transfer(target, operation, access, actor, order, source, in.readBoolean() ? Optional.of(capacity(in)) : Optional.empty());
+            }
+            case 3 -> {
+                var donor = actor(in); var fleet = TransportFleetStateCodec.read(in);
+                if (fleet.assets().size() != 1) throw new IOException("mobile source requires exactly one declared asset");
+                var grant = ResidentAuthorityCodec.grant(in);
+                if (!(ResourceStockCodec.order(in, access) instanceof ActorContainerItemOrder order)) throw new IOException("mobile transfer requires its declared container");
+                yield new ResourceStockColdChange.MobileTransfer(target, operation, access, actor, donor, fleet.assets().values().iterator().next(), grant, order);
             }
             case 2 -> new ResourceStockColdChange.Consume(target, operation, access, actor, FungibleResourceStateCodec.readAccount(in), ShipmentStateCodec.lots(in));
             default -> throw new IOException("unknown COLD stock consequence");

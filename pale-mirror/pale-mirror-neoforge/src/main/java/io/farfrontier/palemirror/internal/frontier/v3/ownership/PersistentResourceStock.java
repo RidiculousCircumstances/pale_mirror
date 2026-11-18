@@ -205,6 +205,9 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
         var busyActors=new java.util.HashSet<>(java.util.stream.Stream.concat(state.sources().containers().values().stream().flatMap(source -> source.coldLease().stream()).map(lease -> lease.claim().actor()),
                 java.util.stream.Stream.concat(state.pending().values().stream().map(value->value.request().actuation().body().actorId()),
                 state.nativeEffects().pending().values().stream().flatMap(value->value.request().effect().actor().stream()))).collect(java.util.stream.Collectors.toUnmodifiableSet()));
+        state.pending().values().forEach(value -> {
+            if (value.request() instanceof ResourceStockChange.Transfer transfer) transfer.mobile().ifPresent(source -> busyActors.add(source.donor().execution().actorId()));
+        });
         busyActors.addAll(state.cargo().pinnedActors());
         var nativeIntentions=lastPublished!=null && lastPublished.state().nativeEffects()==state.nativeEffects()?lastPublished.nativeIntentions():
                 java.util.stream.Stream.concat(state.nativeEffects().pending().values().stream().map(ResourceStockNativeState.Pending::request),

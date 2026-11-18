@@ -19,6 +19,7 @@ public record TransportOwnerState(CanonicalOwnerId owner, long revision, Set<Sub
                 || !entry.getKey().world().equals(owner.world()) || entry.getValue() < 1)) throw new IllegalArgumentException("transport request watermark has a foreign producer or invalid sequence");
         var people = residents; var fleet = assets;
         job.ifPresent(value -> {
+            value.rest().ifPresent(rest -> rest.require(value));
             if (!value.controller().equals(owner) || value.group().members().stream().anyMatch(member -> !people.contains(member.actorId()) && !fleet.containsKey(member.actorId()))
                     || value.asset().filter(asset -> !asset.equals(fleet.get(asset.actorId()))).isPresent()) throw new IllegalArgumentException("transport job has an undeclared participant or asset reservation");
         });
@@ -39,7 +40,7 @@ public record TransportOwnerState(CanonicalOwnerId owner, long revision, Set<Sub
         }
     }
     public TransportOwnerState admit(TransportJob mission, long requestSequence) {
-        if (requestSequence <= requests.getOrDefault(mission.requester(), 0L) || job.isPresent() || mission.phase() != TransportJob.Phase.ADMITTING || mission.transition() != 1)
+        if (requestSequence <= requests.getOrDefault(mission.requester(), 0L) || job.isPresent() || mission.phase() != TransportJob.Phase.ADMITTING || mission.transition() != 1 || mission.rest().isPresent())
             throw new IllegalArgumentException("transport owner already has a mission or retired this request");
         var fleet = assets;
         if (mission.asset().isPresent()) {

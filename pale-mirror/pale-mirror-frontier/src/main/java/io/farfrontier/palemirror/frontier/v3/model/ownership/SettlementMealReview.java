@@ -124,6 +124,7 @@ public final class SettlementMealReview {
                     var cold = input.coldAction().filter(value -> value.access().equals(access) && value.target().equals(stock.owner())).orElse(null);
                     if (cold != null) {
                         boolean expected = switch (cold) {
+                            case ResourceStockColdChange.MobileTransfer ignored -> false; // The transport owner refills personal stock before an ordinary meal.
                             case ResourceStockColdChange.Transfer transfer -> meal.activity().phase() == ResidentMeal.Phase.TAKE && transfer.order().equals(meal.supply());
                             case ResourceStockColdChange.Consume consume -> meal.activity().phase() == ResidentMeal.Phase.CONSUME
                                     && input.tick() - meal.phaseAt() >= rules.routines().eatingTicks()

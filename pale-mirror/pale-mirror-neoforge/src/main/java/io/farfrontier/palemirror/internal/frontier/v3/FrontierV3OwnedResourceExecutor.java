@@ -21,26 +21,71 @@ import org.apache.pekko.pattern.Patterns;
 /** One client's retained stock transfer through the common native operation executor.
  * Futures wake this continuation; none is joined before completion. */
 final class FrontierV3OwnedResourceExecutor {
-    record NativeAccess(ActorActuationFacts actor, ResourceStockGenesis.Source source, boolean serviceAdmitted) {
-        boolean permitted(ResourceStockChange.Transfer request, Mob resident) {
+    sealed interface ContainerAccess permits NativeAccess, MobileAccess {
+        boolean permitted(ResourceStockChange.Transfer request, Mob recipient);
+        boolean ready(ResourceStockChange.Transfer request, Mob recipient);
+        Optional<FrontierV3PhysicalContainer> storage(ServerLevel level);
+        FrontierV3ResourceTransferOperation.Transfer prepare(ServerLevel level, ResourceStockChange.Transfer request, FrontierV3PhysicalContainer storage, Mob recipient,
+                List<PhysicalStackBinding> before, List<PhysicalStackBinding> destination, java.util.function.BiPredicate<InventoryCustody.ContainerSlot, ItemStack> exact);
+    }
+    record NativeAccess(ActorActuationFacts actor, ResourceStockGenesis.Source source, boolean serviceAdmitted) implements ContainerAccess {
+        public boolean permitted(ResourceStockChange.Transfer request, Mob resident) {
             if (!(request.order() instanceof ActorContainerItemOrder order)) return false;
             var container = source.container(); var surface = source.surface(); var custody = source.custody();
             long epoch = order.direction() == ActorContainerItemOrder.Direction.TAKE ? request.step().sourceEpoch() : request.step().destinationEpoch();
-            return serviceAdmitted && actor.world().equals(request.target().world())
+            return serviceAdmitted && request.mobile().isEmpty() && actor.world().equals(request.target().world())
                     && FrontierV3ActorActuation.current(actor, request.actuation(), resident)
                     && ResourceStockTransferScope.permits(source, request.target().subject(), order)
                     && surface.containerId().equals(container.id()) && surface.fixed() && surface.status() == ContainerSurfaceStatus.ACTIVE
                     && custody.status() == PhysicalCustodyLeaseStatus.ACQUIRED && custody.authorityEpoch() == epoch;
         }
 
-        boolean ready(ResourceStockChange.Transfer request, Mob resident) {
+        public boolean ready(ResourceStockChange.Transfer request, Mob resident) {
             var station = request.order().station();
             return actor.location().supportingSurface().equals(station)
                     && BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN.contains(station, source.surface().position())
                     && FrontierV3EquipmentServicePort.bodyAtAssignedStation(resident, station.support());
         }
+        public Optional<FrontierV3PhysicalContainer> storage(ServerLevel level) {
+            var at = source.surface().position();
+            return FrontierV3FixedContainerProviders.inspect(level, new BlockPos(at.x(), at.y(), at.z()), source.container()).filter(FrontierV3PhysicalContainer::declared);
+        }
+        public FrontierV3ResourceTransferOperation.Transfer prepare(ServerLevel level, ResourceStockChange.Transfer request, FrontierV3PhysicalContainer storage, Mob recipient,
+                List<PhysicalStackBinding> before, List<PhysicalStackBinding> destination, java.util.function.BiPredicate<InventoryCustody.ContainerSlot, ItemStack> exact) {
+            return FrontierV3ResourceTransferOperation.prepare(level, request, source, storage, recipient, before, destination, exact);
+        }
     }
-    record Access(PersistentResourceStock.Indexed read, Optional<NativeAccess> nativeAccess) { }
+    record MobileAccess(ActorActuationFacts actor, ActorActuationFacts carrier, ResourceStockMobileAccess mobile, boolean serviceAdmitted) implements ContainerAccess {
+        private Optional<net.minecraft.world.entity.animal.horse.Donkey> donor(ServerLevel level) {
+            var entity = level.getEntity(ActorBodyId.entityId(actor.world(), mobile.donor().execution().actorId()));
+            return entity instanceof net.minecraft.world.entity.animal.horse.Donkey donkey
+                    && FrontierV3ActorCarrierComposition.declaredBy(donkey).filter(value -> value.actorId().equals(mobile.donor().execution().actorId()) && value.epoch() == mobile.source().epoch()).isPresent()
+                    ? Optional.of(donkey) : Optional.empty();
+        }
+        public boolean permitted(ResourceStockChange.Transfer request, Mob recipient) {
+            if (!(recipient.level() instanceof ServerLevel level) || !serviceAdmitted || !request.mobile().equals(Optional.of(mobile))
+                    || actor.location().kind() != ActorKind.RESIDENT || !FrontierV3ActorActuation.current(actor, request.actuation(), recipient)) return false;
+            var actuation = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId(mobile.source().carrier().body(), mobile.donor().execution());
+            return donor(level).filter(value -> FrontierV3ActorActuation.current(carrier, actuation, value)).isPresent() && ready(request, recipient);
+        }
+        public boolean ready(ResourceStockChange.Transfer request, Mob recipient) {
+            if (!(recipient.level() instanceof ServerLevel level)) return false;
+            var station = request.order().station(); var center = mobile.source().carrier().authority().body().location().supportingSurface();
+            return actor.location().supportingSurface().equals(station) && carrier.location().supportingSurface().equals(center)
+                    && FrontierV3EquipmentServicePort.bodyAtAssignedStation(recipient, station.support())
+                    && donor(level).filter(value -> FrontierV3EquipmentServicePort.bodyAtAssignedStation(value, center.support())
+                        && recipient.distanceToSqr(value) <= 9.0).isPresent();
+        }
+        public Optional<FrontierV3PhysicalContainer> storage(ServerLevel level) {
+            return donor(level).filter(value -> value.hasChest()).map(value -> FrontierV3PhysicalContainer.attached(mobile.source().custody().containerId(), mobile.source().slots(), value))
+                    .filter(FrontierV3PhysicalContainer::declared);
+        }
+        public FrontierV3ResourceTransferOperation.Transfer prepare(ServerLevel level, ResourceStockChange.Transfer request, FrontierV3PhysicalContainer storage, Mob recipient,
+                List<PhysicalStackBinding> before, List<PhysicalStackBinding> destination, java.util.function.BiPredicate<InventoryCustody.ContainerSlot, ItemStack> exact) {
+            return FrontierV3ResourceTransferOperation.prepareMobile(level, request, storage, donor(level).orElseThrow(), recipient, before, destination, exact);
+        }
+    }
+    record Access(PersistentResourceStock.Indexed read, Optional<? extends ContainerAccess> nativeAccess) { }
     interface Source {
         Optional<Access> current();
         boolean exactItem(InventoryCustody.ContainerSlot slot, ItemStack actual);
@@ -113,17 +158,15 @@ final class FrontierV3OwnedResourceExecutor {
             return Step.WAITING_CANONICAL;
         }
         var physical = access.nativeAccess().orElse(null); if (physical == null) return Step.WAITING_FACTS;
-        var position = physical.source().surface().position();
-        var storage = FrontierV3FixedContainerProviders.inspect(level, new BlockPos(position.x(), position.y(), position.z()), physical.source().container())
-                .filter(FrontierV3PhysicalContainer::declared).orElse(null);
+        var storage = physical.storage(level).orElse(null);
         var entity = level.getEntity(ActorBodyId.entityId(owner.world(), request.actuation().body().actorId()));
         if (storage == null || !(entity instanceof Mob resident)) return Step.WAITING_FACTS;
         var body = FrontierV3ActorCarrierComposition.declaredBy(resident).orElse(null);
         if (body == null || body.epoch() != request.actuation().body().physicalEpoch()) return Step.WAITING_FACTS;
         var storageWrites=FrontierV3PersistentHosts.exactMenuMove(level);
-        boolean disrupted=storageWrites!=null && storageWrites.disrupting(physical.source().container().id());
+        boolean disrupted=storageWrites!=null && storageWrites.disrupting(request.order() instanceof ActorContainerItemOrder order ? order.containerEndpoint().containerId() : owner.subject());
         if (!disrupted && physical.permitted(request, resident) && !physical.ready(request, resident)) return Step.WAITING_FACTS;
-        var transfer = FrontierV3ResourceTransferOperation.prepare(level, request, physical.source(), storage, resident, before, destinationBefore, source::exactItem);
+        var transfer = physical.prepare(level, request, storage, resident, before, destinationBefore, source::exactItem);
         var result = transfer.apply(level, () -> !disrupted && source.current().filter(current -> {
             var retainedRequest = current.read().state().pending().get(client);
             return retainedRequest != null && retainedRequest.request().equals(request) && retainedRequest.observed().isEmpty()

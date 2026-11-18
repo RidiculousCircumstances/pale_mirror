@@ -91,6 +91,7 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
         if (!change.target().equals(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, settlement))) return false;
         return switch (change) {
             case ResourceStockColdChange.Consume ignored -> true;
+            case ResourceStockColdChange.MobileTransfer transfer -> transfer.asset().equals(mobile.get(transfer.donor().id()));
             case ResourceStockColdChange.Transfer transfer -> admitsCarrier(transfer.order()) && sources.stream().anyMatch(source -> source.container().id().equals(transfer.source().container())
                     && ResourceStockTransferScope.permits(source, settlement, transfer.order())
                     && transfer.capacity().map(value -> value.layout().equals(source.container().compartmentLayout())).orElse(transfer.order().direction() == ActorContainerItemOrder.Direction.TAKE));
@@ -99,7 +100,9 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
     public boolean admits(ResourceStockChange.Transfer transfer, WorldId world) {
         return transfer.target().equals(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, settlement))
                 && transfer.order() instanceof ActorContainerItemOrder order && admitsCarrier(order)
-                && sources.stream().anyMatch(source -> ResourceStockTransferScope.permits(source, settlement, order));
+                && (transfer.mobile().map(source -> Optional.ofNullable(mobile.get(source.source().carrier().body().actorId()))
+                        .filter(asset -> asset.containerId().equals(source.source().custody().containerId()) && asset.stackSlots() == source.source().slots()).isPresent())
+                    .orElseGet(() -> sources.stream().anyMatch(source -> ResourceStockTransferScope.permits(source, settlement, order))));
     }
     private boolean admitsCarrier(ActorContainerItemOrder order) {
         if (!(order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached)) return true;
