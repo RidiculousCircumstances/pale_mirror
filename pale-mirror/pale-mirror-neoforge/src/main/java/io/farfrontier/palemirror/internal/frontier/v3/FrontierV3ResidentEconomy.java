@@ -346,7 +346,7 @@ final class FrontierV3ResidentEconomy {
                 coldActor = FrontierV3BodyVacancy.read(level, body).map(vacancy -> new ResourceStockColdChange.Actor(body, vacancy));
             if (activity.production().isPresent()) { reviewProduction(level, environment, actor, activity, authority, body, facts, hot); return; }
             var offer = Optional.<SettlementMealReview.Offer>empty();
-            if (activity.meal().isEmpty() && authority.alive() && authority.current().isEmpty() && authority.pending().isEmpty() && authority.continuations().isEmpty()) {
+            if (activity.meal().isEmpty() && authority.alive() && authority.pending().isEmpty() && authority.continuations().isEmpty()) {
                 var policy = authority.current().map(value -> value.request().activity().interruption());
                 var security = bindings.homes().get(home.owner.subject());
                 boolean responding = authority.current().filter(value -> value.execution().activityKind() == ActorActivityKind.GUARD)
@@ -357,9 +357,10 @@ final class FrontierV3ResidentEconomy {
                     var occupied = state.people().entrySet().stream().filter(entry -> entry.getValue().meal().filter(value -> value.stage() != SettlementActivityState.Stage.CLEARING
                             || residents.get(entry.getKey()).bodyView().filter(bodyView -> bodyView.state().body().location().supportingSurface().equals(value.dining())).isPresent()).isPresent())
                             .map(entry -> entry.getValue().meal().orElseThrow().dining()).collect(java.util.stream.Collectors.toSet());
-                    offer = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(ready)).advance(environment,
+                    offer = SettlementMealReview.personal(home.owner, authority, stock.state().orElseThrow(), body.body().location().supportingSurface(), nutrition, bootstrap.ruleset().residentLife(), level.getGameTime());
+                    if (offer.isEmpty() && authority.current().isEmpty()) offer = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(ready)).advance(environment,
                             new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, nutrition, occupied), level.getGameTime());
-                    if (offer.isPresent() && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident) {
+                    if (offer.isPresent() && offer.orElseThrow().meal().source() instanceof ResidentFoodSource.Storage && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident) {
                         var selected = offer.orElseThrow(); var planner = plans.get(actor);
                         boolean sourceLoaded = loadedContact(level, selected.supply().station()), diningLoaded = loadedContact(level, selected.dining());
                         boolean sourceClear = sourceLoaded && FrontierV3SemanticMovement.targetGeometryIsNavigable(level, resident, selected.supply().station());

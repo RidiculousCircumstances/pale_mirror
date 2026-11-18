@@ -1,0 +1,100 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.persistence.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** COLD composition; real native food debit is covered by the unchanged
+ * SettlementMealConsequenceTest. No native movement or packet claim here. */
+class PortableMealJourneyTest {
+    private static final FrontierBootstrap BOOTSTRAP = FrontierBootstrapper.create(new WorldId("test:portable-meals"), 140);
+    private static final Settlement HOME = BOOTSTRAP.settlements().getFirst();
+    private static final ResidentProfile PERSON = HumanPopulation.initialProfile(BOOTSTRAP, HOME.residents().getFirst(), 0);
+    private static final FrontierRuleset.ResidentLife LIFE = BOOTSTRAP.ruleset().residentLife();
+    private static final SubjectId ACTOR = PERSON.id(), ACCOUNT = new SubjectId("test:travel-food"), LOT = new SubjectId("test:bread"), MISSION = new SubjectId("test:journey");
+    private static final CanonicalOwnerId HOUSEHOLD = owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME.id()), TRANSPORT = owner(CanonicalOwnerId.Kind.TRANSPORT, HOME.id());
+    private static final CanonicalOwnerId STOCK = owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME.id()), BODY = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
+    private static final SurfaceAnchor ORIGIN = SurfaceAnchor.at(0, 64, 0), STOPPED = SurfaceAnchor.at(3, 64, 0);
+    private static final long NOW = LIFE.dayTicks() * 4L;
+    private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind, SubjectId id) { return new CanonicalOwnerId(BOOTSTRAP.worldId(), kind, id); }
+    private static ResidentAuthorityState authority() {
+        var authority = ResidentAuthorityState.vacant(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, ACTOR),
+                Map.of(HOUSEHOLD, Set.of(ActorActivityKind.MEAL), TRANSPORT, Set.of(ActorActivityKind.GROUP_MEMBER))).withInitialProfile(PERSON);
+        var acquire = new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(TRANSPORT, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.GROUP_MEMBER, MISSION, ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.GROUP_MEMBER).interruption()),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        return authority.opened(acquire).completed();
+    }
+    private static ResidentAuthorityState handoff(ResidentAuthorityState state, ResidentAuthorityChange change) {
+        var old = state.current(); state = state.opened(change);
+        if (change.predecessor().isPresent()) state = state.checkpointed(new ResidentAuthorityChange.Checkpoint(change, ResidentAuthorityChange.Party.ACTIVITY, old.orElseThrow().controller()))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(change, ResidentAuthorityChange.Party.PHYSICAL, BODY));
+        if (change instanceof ResidentAuthorityChange.Acquire acquire && acquire.admission() == ResidentAuthorityChange.Admission.RESUME)
+            state = state.checkpointed(new ResidentAuthorityChange.Checkpoint(change, ResidentAuthorityChange.Party.RESUMING_ACTIVITY, acquire.operation().producer()));
+        return ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(state.completed()));
+    }
+    private static ResourceStockState stock() {
+        var resources = new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, HOME.id(), FoodCatalog.BREAD, 2, "finite personal provisions", List.of())), Map.of(),
+                Map.of(ACCOUNT, new CustodyAccount(ACCOUNT, new ResourceCustody.Actor(ACTOR), Map.of(LOT, 2), Map.of(), Optional.of(new ActorItemSlot.Pocket(2)))), Map.of());
+        return ResourceStockState.fresh(STOCK, resources, Map.of(HOUSEHOLD, Set.of(ActorActivityKind.MEAL)), ResourceStockSources.fresh(List.of()));
+    }
+    private static SettlementActivityState home() {
+        var hungry = ResidentNutrition.nourishedAtTick(0, LIFE).accrueThrough(NOW, LIFE, PERSON.characteristics().effectiveMetabolismPermille(NOW));
+        return new SettlementActivityState(HOUSEHOLD, 0, Map.of(ACTOR, new SettlementActivityState.Person(hungry, Optional.empty(), 0)), Optional.empty());
+    }
+    private static ResourceStockColdChange.Actor cold(SurfaceAnchor point) {
+        var body = new ActorBodyOwnerState(new ActorBodyState(BODY, ActorLocation.standingOn(point, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        return new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+    }
+    private static SettlementMealReview.Input input(SettlementActivityState home, ResourceStockState stock, ResidentAuthorityState authority, SurfaceAnchor point,
+            Optional<SettlementMealReview.Offer> offer, Optional<ResourceStockColdChange> action, long tick) {
+        var body = cold(point);
+        return new SettlementMealReview.Input(home.revision(), home.people().get(ACTOR), authority, body.state(), stock, Optional.empty(), Optional.empty(), Optional.of(body), action, offer, Optional.empty(), false, tick);
+    }
+    private static SettlementActivityState advance(SettlementActivityState home, SettlementMealReview.Input input) {
+        var event = SettlementMealReview.review(home, input, LIFE).orElseThrow(); var restored = SettlementActivityCodec.event(SettlementActivityCodec.event(event)).apply(home);
+        var snapshot = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(restored)); assertEquals(restored, snapshot); return snapshot;
+    }
+    @Test void carriedFoodSuspendsJourneyConsumesOnceAndResumesAtTheActualHandoffPoint() {
+        var authority = authority(); var original = authority.current().orElseThrow(); var stock = stock(); var home = home();
+        var offer = SettlementMealReview.personal(HOUSEHOLD, authority, stock, ORIGIN, home.people().get(ACTOR).nutrition(), LIFE, NOW).orElseThrow();
+        assertEquals(ResidentAuthorityChange.Admission.SUSPEND, offer.admission().admission()); assertTrue(offer.storageSupply().isEmpty());
+        home = advance(home, input(home, stock, authority, ORIGIN, Optional.of(offer), Optional.empty(), NOW));
+        authority = handoff(authority, offer.admission()); assertEquals(List.of(original), authority.continuations());
+        home = advance(home, input(home, stock, authority, STOPPED, Optional.empty(), Optional.empty(), NOW));
+        assertEquals(STOPPED, home.people().get(ACTOR).meal().orElseThrow().station());
+        long eatingDone = NOW + LIFE.routines().eatingTicks();
+        home = advance(home, input(home, stock, authority, STOPPED, Optional.empty(), Optional.empty(), eatingDone));
+        var access = (ResourceStockChange.Borrow) home.stock().orElseThrow().request(); stock = stock.apply(access);
+        var consume = new ResourceStockColdChange.Consume(STOCK, new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.RESOURCE_CONSUME, 1), access, cold(STOPPED),
+                stock.resources().accounts().get(ACCOUNT), home.people().get(ACTOR).meal().orElseThrow().activity().portion().lotQuantities());
+        home = advance(home, input(home, stock, authority, STOPPED, Optional.empty(), Optional.of(consume), eatingDone));
+        stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(consume))); assertSame(stock, stock.apply(consume));
+        home = advance(home, input(home, stock, authority, STOPPED, Optional.empty(), Optional.empty(), eatingDone));
+        assertEquals(1, home.people().get(ACTOR).mealsConsumed()); assertEquals(2 - offer.meal().portion().quantity(), stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
+        assertTrue(home.people().get(ACTOR).nutrition().satietyUnits() > 0);
+        stock = stock.apply(home.stock().orElseThrow().request());
+        home = advance(home, input(home, stock, authority, STOPPED, Optional.empty(), Optional.empty(), eatingDone));
+        home = advance(home, input(home, stock, authority, STOPPED, Optional.empty(), Optional.empty(), eatingDone));
+        authority = handoff(authority, home.people().get(ACTOR).meal().orElseThrow().release().orElseThrow());
+        home = advance(home, input(home, stock, authority, STOPPED, Optional.empty(), Optional.empty(), eatingDone));
+        var resuming = authority.resumption(TRANSPORT, original.execution()).orElseThrow(); authority = handoff(authority, resuming);
+        assertTrue(home.people().get(ACTOR).meal().isEmpty()); assertEquals(1, home.people().get(ACTOR).mealsConsumed());
+        assertEquals(MISSION, authority.current().orElseThrow().execution().activityOwnerId()); assertEquals(TRANSPORT, authority.current().orElseThrow().controller());
+        assertTrue(authority.continuations().isEmpty()); assertTrue(authority.current().orElseThrow().execution().generation() > original.execution().generation());
+    }
+    @Test void reservedCargoCannotBeConsumedAsPersonalFood() {
+        for (int reserved : List.of(1, 2)) {
+            var before = stock(); var claim = new ClaimAllocation(new SubjectId("test:sale"), MISSION, HOME.id(), FoodCatalog.BREAD, reserved, Map.of(LOT, reserved), ClaimPurpose.GOODS_TRADE);
+            var ledger = before.resources().reserve(claim, ACCOUNT);
+            var stock = ResourceStockState.fresh(STOCK, ledger, before.controllers(), before.sources()); var home = home();
+            assertTrue(SettlementMealReview.personal(HOUSEHOLD, authority(), stock, ORIGIN, home.people().get(ACTOR).nutrition(), LIFE, NOW).isEmpty());
+            assertEquals(2, stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD)); assertEquals(0, home.people().get(ACTOR).mealsConsumed());
+        }
+    }
+}

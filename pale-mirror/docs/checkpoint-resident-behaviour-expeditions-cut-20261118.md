@@ -374,3 +374,34 @@ Connected compile/style and selected custody/read checks PASS56s, log
 build/shared-compartment-reads-20261118.log. R96 native log/failed startup retained;
 all dimensions saved, pending0 and all8compiled roots unchanged. It establishes
 no loaded-pack behavior. The next probe requires a fresh world on the fix.
+
+R97 on523ee2de9 passed physical loaded birth (80wheat+2bread) and the native
+saved departure. Its HOT diagnostic failed: native tracking included the pack,
+but release looked it up in the human-only roster. The adapter now uses the
+explicit common actor directory for preparations and release. The private probe
+also incorrectly demanded departurePending=false; a retained positively saved
+departure is a valid COLD witness. Both mistaken expectations are corrected;
+R97 retains the failure, all dimensions saved08:01:49/pending0/all8roots equal.
+No rebirth/death was exercised in that run.
+
+## Portable self-care composition
+
+Source review found that independent household meals required a free person and
+a warehouse TAKE, so a group member could not consume its loaded provisions.
+Meal now retains an optional storage supply validated against the existing
+explicit Storage/Personal food-source type (household schema9). Personal food
+uses its actual actor account and slot, through the ordinary household owner,
+short Borrow/Consume/Release and common activity SUSPEND/RESUME. It has no storage
+visit. Commercial/partly claimed accounts are excluded, matching the existing
+consumption boundary. Empty hands/slots or absent food create no meal.
+
+A portable Here destination is bound to the actual stopped body checkpoint after
+admission; a moving predecessor need not return to its earlier offer point.
+Ordinary warehouse dining still uses its original transfer and destination.
+Existing refusal/checkpoint handling in PersistentSettlementActivity is reused.
+PortableMealJourneyTest follows group→meal→COLD debit→release→same group resume,
+including codecs, a shifted stop, duplicate debit and reserved-food rejection.
+Connected compile/style and25 selected checks PASS31s
+(build/portable-meal-connected-20261118.log). Unchanged native-consumption tests
+retain their original assertions. No real native portable meal/group journey
+or broader release acceptance is claimed by these checks.

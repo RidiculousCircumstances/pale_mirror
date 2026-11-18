@@ -190,6 +190,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap bootstrap() { return genesis.bootstrap(); }
     FrontierV3PerformanceMetrics metrics() { return metrics; }
     Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents() { return residents; }
+    Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors() { return actors; }
     FrontierV3ResidentBodies bodies() { return bodies; }
     FrontierV3OwnedResourceObservation stockObservation() { return stockObservation; }
     FrontierV3OwnedStockNative stockNative(){return stockNative;}

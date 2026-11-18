@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Closed local household schema, reusing the existing meal, grant and custody encodings. */
 public final class SettlementActivityCodec {
-    private static final int FORMAT = 8, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 9, MAX_BYTES = 4 * 1024 * 1024;
     private SettlementActivityCodec() { }
     public static byte[] event(SettlementActivityState.Changed event) {
         return write(out -> { out.writeByte(FORMAT); out.writeLong(event.expectedRevision()); out.writeUTF(event.resident().value()); person(out, event.person()); stock(out, event.stock()); });
@@ -37,7 +37,8 @@ public final class SettlementActivityCodec {
         out.writeLong(person.mealsConsumed()); out.writeBoolean(person.meal().isPresent());
         if (person.meal().isPresent()) {
             var meal = person.meal().orElseThrow(); ResidentAuthorityCodec.change(out, meal.admission()); HumanPopulationStateCodec.writeMeal(out, meal.activity());
-            ActorSupplyVisitCodec.write(out, new ActorSupplyVisit(meal.activity().executionId(), meal.activity().settlementId(), meal.supply(), Optional.empty()));
+            out.writeBoolean(meal.storageSupply().isPresent());
+            if (meal.storageSupply().isPresent()) ActorSupplyVisitCodec.write(out, new ActorSupplyVisit(meal.activity().executionId(), meal.activity().settlementId(), meal.supply(), Optional.empty()));
             out.writeUTF(meal.stage().name()); out.writeLong(meal.phaseAt()); surface(out, meal.dining()); surface(out, meal.returnTo()); out.writeBoolean(meal.release().isPresent());
             if (meal.release().isPresent()) ResidentAuthorityCodec.change(out, meal.release().orElseThrow());
         }
@@ -48,12 +49,16 @@ public final class SettlementActivityCodec {
         Optional<SettlementActivityState.Meal> meal = Optional.empty();
         if (in.readBoolean()) {
             var admission = ResidentAuthorityCodec.change(in); if (!(admission instanceof ResidentAuthorityChange.Acquire acquire)) throw new IOException("meal lost its admission");
-            var activity = HumanPopulationStateCodec.readMeal(in); var visit = ActorSupplyVisitCodec.read(in);
-            if (!visit.execution().equals(activity.executionId()) || !visit.economicOwner().equals(activity.settlementId()) || !(visit.order() instanceof ActorContainerItemOrder order)) throw new IOException("meal lost its declared supply");
+            var activity = HumanPopulationStateCodec.readMeal(in); Optional<ActorContainerItemOrder> supply = Optional.empty();
+            if (in.readBoolean()) {
+                var visit = ActorSupplyVisitCodec.read(in);
+                if (!visit.execution().equals(activity.executionId()) || !visit.economicOwner().equals(activity.settlementId()) || !(visit.order() instanceof ActorContainerItemOrder order)) throw new IOException("meal lost its declared supply");
+                supply = Optional.of(order);
+            }
             var stage = SettlementActivityState.Stage.valueOf(in.readUTF()); long tick = in.readLong(); var dining = surface(in); var returnTo = surface(in);
             Optional<ResidentAuthorityChange.Release> release = Optional.empty();
             if (in.readBoolean()) { var request = ResidentAuthorityCodec.change(in); if (!(request instanceof ResidentAuthorityChange.Release value)) throw new IOException("meal lost its release"); release = Optional.of(value); }
-            meal = Optional.of(new SettlementActivityState.Meal(acquire, activity, order, stage, tick, dining, returnTo, release));
+            meal = Optional.of(new SettlementActivityState.Meal(acquire, activity, supply, stage, tick, dining, returnTo, release));
         }
         return new SettlementActivityState.Person(nutrition, meal, consumed, in.readBoolean() ? Optional.of(HouseholdProductionCodec.read(in)) : Optional.empty());
     }

@@ -205,10 +205,12 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
         return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry,
                 () -> {
-                    var source = addresses.resources().get(grant.controller().subject()).sources.get(meal.depotId());
                     var passages = new ArrayList<>(ResidentDiningPlaces.passages(geometry, meal.settlementId(), meal.destination()));
                     passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, meal.settlementId(), job.returnTo()));
-                    passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));
+                    if (meal.source() instanceof ResidentFoodSource.Storage storage) {
+                        var source = addresses.resources().get(grant.controller().subject()).sources.get(storage.containerId());
+                        passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));
+                    }
                     return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
                             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts.owned(body.owner(), body.location(),
                                 Optional.ofNullable(body.recovery().current().get(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.recoveryBindingId(meal.residentId()))), authority), passages);

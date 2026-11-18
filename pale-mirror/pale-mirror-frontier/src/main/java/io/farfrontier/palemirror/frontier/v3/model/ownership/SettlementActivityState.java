@@ -9,27 +9,46 @@ import java.util.*;
 public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map<SubjectId, Person> people,
         Optional<StockUse> stock) {
     public enum Stage { ADMITTING, ACTIVE, CLEARING, RELEASING }
-    public record Meal(ResidentAuthorityChange.Acquire admission, ResidentMeal activity, ActorContainerItemOrder supply, Stage stage,
+    public record Meal(ResidentAuthorityChange.Acquire admission, ResidentMeal activity, Optional<ActorContainerItemOrder> storageSupply, Stage stage,
             long phaseAt, SurfaceAnchor dining, SurfaceAnchor returnTo, Optional<ResidentAuthorityChange.Release> release) {
         public Meal {
-            Objects.requireNonNull(admission); Objects.requireNonNull(activity); Objects.requireNonNull(supply);
-            new ActorSupplyVisit(activity.executionId(), activity.settlementId(), supply, Optional.empty());
-            if (!(supply.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion) || !portion.lotQuantities().equals(activity.portion().lotQuantities())
-                    || !portion.destinationAccountId().equals(activity.actorAccountId()) || !supply.actorSlot().equals(activity.inventorySlot()))
-                throw new IllegalArgumentException("meal lost its declared food transfer");
+            Objects.requireNonNull(admission); Objects.requireNonNull(activity); Objects.requireNonNull(storageSupply);
+            switch (activity.source()) {
+                case ResidentFoodSource.Storage ignored -> {
+                    var supply = storageSupply.orElseThrow(() -> new IllegalArgumentException("storage meal omitted its declared transfer"));
+                    new ActorSupplyVisit(activity.executionId(), activity.settlementId(), supply, Optional.empty());
+                    if (!(supply.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion) || !portion.lotQuantities().equals(activity.portion().lotQuantities())
+                            || !portion.destinationAccountId().equals(activity.actorAccountId()) || !supply.actorSlot().equals(activity.inventorySlot()))
+                        throw new IllegalArgumentException("meal lost its declared food transfer");
+                }
+                case ResidentFoodSource.Personal ignored -> {
+                    if (storageSupply.isPresent()) throw new IllegalArgumentException("personal meal cannot declare a storage transfer");
+                }
+            }
             Objects.requireNonNull(stage); Objects.requireNonNull(dining); Objects.requireNonNull(returnTo); Objects.requireNonNull(release);
             if (!admission.successor().equals(activity.executionId()) || admission.activity().kind() != ActorActivityKind.MEAL
                     || phaseAt < 0 || release.isPresent() != (stage == Stage.RELEASING)
                     || release.filter(value -> !value.execution().equals(activity.executionId())).isPresent())
                 throw new IllegalArgumentException("meal lost its retained admission/continuation");
         }
-        public Meal active(ResidentMeal next, long tick) { return new Meal(admission, next, supply, Stage.ACTIVE, tick, dining, returnTo, Optional.empty()); }
-        public Meal clearing(long tick) { return new Meal(admission, activity, supply, Stage.CLEARING, tick, dining, returnTo, Optional.empty()); }
-        public Meal releasing(ResidentAuthorityChange.Release request, long tick) { return new Meal(admission, activity, supply, Stage.RELEASING, tick, dining, returnTo, Optional.of(request)); }
+        public Meal(ResidentAuthorityChange.Acquire admission, ResidentMeal activity, ActorContainerItemOrder supply, Stage stage,
+                long phaseAt, SurfaceAnchor dining, SurfaceAnchor returnTo, Optional<ResidentAuthorityChange.Release> release) {
+            this(admission, activity, Optional.of(supply), stage, phaseAt, dining, returnTo, release);
+        }
+        public ActorContainerItemOrder supply() { return storageSupply.orElseThrow(() -> new IllegalStateException("personal meal has no storage visit")); }
+        public Meal atRest(SurfaceAnchor point, long tick) {
+            if (!activity.portable() || !(activity.destination() instanceof MealDestination.Here)) throw new IllegalArgumentException("only an in-place personal meal can rebind its stopped station");
+            var next = new ResidentMeal(activity.residentId(), activity.settlementId(), activity.source(), point, new MealDestination.Here(point), activity.actorAccountId(), activity.portion(), activity.claimId(),
+                    activity.retainedWorkOwner(), ResidentMeal.Phase.CONSUME, activity.startedAtTick(), activity.waitReason(), Optional.empty(), Optional.empty(), activity.executionId());
+            return new Meal(admission, next, storageSupply, stage, tick, point, point, release);
+        }
+        public Meal active(ResidentMeal next, long tick) { return new Meal(admission, next, storageSupply, Stage.ACTIVE, tick, dining, returnTo, Optional.empty()); }
+        public Meal clearing(long tick) { return new Meal(admission, activity, storageSupply, Stage.CLEARING, tick, dining, returnTo, Optional.empty()); }
+        public Meal releasing(ResidentAuthorityChange.Release request, long tick) { return new Meal(admission, activity, storageSupply, Stage.RELEASING, tick, dining, returnTo, Optional.of(request)); }
         public SurfaceAnchor station() {
             if (stage == Stage.CLEARING) return returnTo;
             return switch (activity.phase()) {
-                case MOVE, TAKE -> supply.station();
+                case MOVE, TAKE -> supply().station();
                 case CLEAR_ACCESS -> activity.clearingSurface();
                 case MOVE_TO_DINING, CONSUME -> dining;
             };

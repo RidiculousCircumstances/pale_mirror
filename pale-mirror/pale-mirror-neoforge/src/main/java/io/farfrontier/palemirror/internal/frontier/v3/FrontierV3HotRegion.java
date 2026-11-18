@@ -173,12 +173,10 @@ public final class FrontierV3HotRegion {
                 .ifPresent(value->remember(r,new ActorBodyId(value.actorId(),value.epoch())));
         var host=FrontierV3PersistentHosts.get(r.level.getServer());if(host==null)return;
         // Include body preparations not inserted yet; losing demand must cancel them through the common controller.
-        var home=host.bootstrap().settlements().stream().filter(value->value.id().equals(r.scope.settlement())).findFirst().orElseThrow();
-        for(var declaration:home.residents()) {
-            var resident=host.residents().get(declaration.id());if(resident==null)continue;
-            resident.bodyView().ifPresent(view->{var body=view.state().body();var p=body.location().supportingSurface();
-                var binding=body.recovery().current().get(ActorBodyId.recoveryBindingId(declaration.id()));
-                if(r.bounds.includesHalo(p.x()>>4,p.z()>>4) && binding!=null)remember(r,new ActorBodyId(declaration.id(),binding.authorityEpoch()));});
+        for (var actor : host.actors().values()) if (actor.declaration().settlementId().equals(r.scope.settlement())) {
+            actor.bodyView().ifPresent(view -> { var body = view.state().body(); var p = body.location().supportingSurface();
+                var binding = body.recovery().current().get(ActorBodyId.recoveryBindingId(actor.declaration().id()));
+                if (r.bounds.includesHalo(p.x() >> 4, p.z() >> 4) && binding != null) remember(r, new ActorBodyId(actor.declaration().id(), binding.authorityEpoch())); });
         }
     }
     private static void remember(Region r, ActorBodyId body) {
@@ -189,7 +187,7 @@ public final class FrontierV3HotRegion {
         var host=FrontierV3PersistentHosts.get(r.level.getServer());if(host==null)return r.bodies.size();
         int count=0;var waiting=new ArrayList<String>();
         for(var entry:r.bodies.entrySet()) {
-            var resident=host.residents().get(entry.getKey());var view=resident==null?null:resident.bodyView().orElse(null);
+            var resident=host.actors().get(entry.getKey());var view=resident==null?null:resident.bodyView().orElse(null);
             if(view==null){count++;if(waiting.size()<16)waiting.add(entry.getKey().value()+":OWNER_UNAVAILABLE");continue;}
             var body=view.state();var binding=body.body().recovery().current().get(ActorBodyId.recoveryBindingId(entry.getKey()));
             if(body.body().location().condition().status()!=ActorLifeStatus.ALIVE || binding!=null && binding.authorityEpoch()!=entry.getValue().physicalEpoch())continue;
