@@ -16,6 +16,8 @@ final class FrontierV3NativePathPreparations {
     private static final int MAX_QUERIES = 256, MAX_PER_BODY = 8, EXPANSIONS_PER_SLICE = 8;
     private static final Map<Mob, Map<Key, Task>> TASKS = new WeakHashMap<>();
     private static final Map<ServerLevel, Turn> TURNS = new WeakHashMap<>();
+    private static final boolean TRACE_RETIREMENT = Boolean.getBoolean("pale_mirror.debug.native_path_continuations");
+    private static final Map<Mob, String> LAST_RETIREMENT = new WeakHashMap<>();
     enum Purpose { MOVEMENT, SERVICE_PARKING_PROBE, COURTESY_PROBE }
     record Key(Purpose purpose, BlockPos target, FrontierV3NavigationScope scope, Optional<UnitNavigationProfile> profile,
                PedestrianTraversalPolicy traversal, List<AABB> obstacles) {
@@ -27,10 +29,16 @@ final class FrontierV3NativePathPreparations {
         final Vec3 origin;
         final float width, height;
         final FrontierV3NativePathSearch search;
+        final long createdAt;
+        long lastStepAt = Long.MIN_VALUE;
+        int slices;
+        boolean queued;
+        String failure = "NONE";
         boolean retired;
         Runnable ready;
         Task(Mob body, Key key) {
             actor = new WeakReference<>(body); this.key = key; origin = body.position(); width=body.getBbWidth();height=body.getBbHeight();
+            createdAt = body.level().getGameTime();
             search = new FrontierV3NativePathSearch(key.target(), 4096, FrontierV3PhysicalPathPolicy.MAX_PATH_NODES);
         }
         boolean current(Mob body, ServerLevel level) {
@@ -39,7 +47,15 @@ final class FrontierV3NativePathPreparations {
                     && width==body.getBbWidth() && height==body.getBbHeight();
         }
         void notifyReady() {var callback=ready;ready=null;if(callback!=null)callback.run();}
-        void retire() {retired=true;notifyReady();}
+        void retire() {
+            if (TRACE_RETIREMENT && !retired && !search.finished()) {
+                var body = actor.get();
+                if (body != null) LAST_RETIREMENT.put(body, "at=" + body.level().getGameTime() + ";created=" + createdAt
+                        + ";slices=" + slices + ";caller=" + StackWalker.getInstance().walk(stream -> stream.skip(1).limit(7)
+                            .map(frame -> frame.getClassName() + "." + frame.getMethodName() + ":" + frame.getLineNumber()).toList()));
+            }
+            retired=true;notifyReady();
+        }
     }
     private static final class Turn { long at = Long.MIN_VALUE; final ArrayDeque<Task> queue = new ArrayDeque<>(); }
 
@@ -65,7 +81,7 @@ final class FrontierV3NativePathPreparations {
             turn.queue.removeIf(value -> value.retired || value.actor.get() == null);
             if (tasks.size() >= MAX_PER_BODY || turn.queue.size() >= MAX_QUERIES)
                 throw new FrontierV3ClearanceProbe.Pending("native-path-capacity");
-            task = new Task(actor, key); tasks.put(key, task); turn.queue.addLast(task);
+            task = new Task(actor, key); tasks.put(key, task); turn.queue.addLast(task); task.queued = true;
         }
         advance(level);
         if (!task.current(actor, level) || !task.search.finished())
@@ -80,10 +96,12 @@ final class FrontierV3NativePathPreparations {
         var budget = new FrontierV3PhysicalTransitionBudget((long)
                 (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D), System::nanoTime);
         while (!turn.queue.isEmpty() && budget.tryStart()) {
-            var task = turn.queue.removeFirst(); var body = task.actor.get();
+            var task = turn.queue.removeFirst(); task.queued = false; var body = task.actor.get();
             if (!task.current(body, level)) { task.retire(); continue; }
-            step(level, body, task);
-            if (!task.search.finished()) turn.queue.addLast(task);
+            task.lastStepAt = level.getGameTime(); task.slices++;
+            try { step(level, body, task); }
+            catch (RuntimeException failed) { task.failure = failed.getClass().getName(); throw failed; }
+            if (!task.search.finished()) { turn.queue.addLast(task); task.queued = true; }
             else task.notifyReady();
         }
     }
@@ -126,8 +144,13 @@ final class FrontierV3NativePathPreparations {
     }
     static String describe(Mob actor) {
         var tasks=TASKS.get(actor);if(tasks==null)return "queries=0";
+        var turn = actor.level() instanceof ServerLevel level ? TURNS.get(level) : null;
         return tasks.values().stream().map(task->task.key.purpose()+":target="+task.key.target()+",visited="+task.search.visited()
-                +",finished="+task.search.finished()+",retired="+task.retired+",origin="+task.origin).toList().toString();
+                +",finished="+task.search.finished()+",retired="+task.retired+",origin="+task.origin
+                +",request="+System.identityHashCode(task)+",created="+task.createdAt+",lastStep="+task.lastStepAt+",slices="+task.slices+",queued="+task.queued
+                +",body="+actor.getId()+",failure="+task.failure).toList()
+                + ";levelTurn=" + (turn == null ? "NONE" : turn.at + ";queue=" + turn.queue.size())
+                + (TRACE_RETIREMENT ? ";lastRetirement=" + LAST_RETIREMENT.getOrDefault(actor, "NONE") : "");
     }
     private FrontierV3NativePathPreparations() { }
 }

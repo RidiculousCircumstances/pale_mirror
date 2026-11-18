@@ -151,3 +151,20 @@ The new roadside/already-arrived edge case and the previous four checks,
 main/pilot compilation and style PASS55s. R117 normal exit saved its joint point
 stop-1795023625-63ee1b18, with one retained pending business operation; no group
 movement success is claimed. All eight compiled roots matched their frozen hashes.
+
+R118 admits actual group assembly and advances it to revision22, but then stops:
+scout2-16 stays at3478.50001977394,67,2825.262263012922, target support3478,66,2825,
+while native MOVEMENT preparation reports visited0/unfinished for over120seconds.
+The other exact member holds its retained station. This proves partial native
+assembly only, not completed two-member formation or route progress. The bounded
+run failed; native region released0tickets/0bodies, activity trace saved5904events,
+normal pending0 exit and jointstop-1795024566-acecf42f PASS; all eight roots match.
+
+Static investigation/reviewer cannot yet distinguish a repeatedly reset query,
+an orphaned queue entry or a slice exception. Zero visits excludes ordinary long
+search after a successful expansion. Add discardable request identity/creation
+tick/last slice/queued/failure diagnostics; optional
+`pale_mirror.debug.native_path_continuations` retains one weakly keyed unfinished
+retirement callsite per body. It changes no queue/search behavior or canonical
+state. Use that discriminator before another behavioral fix; do not suppress the
+wait, relax arrival or claim the partial assembly is deployment evidence.
