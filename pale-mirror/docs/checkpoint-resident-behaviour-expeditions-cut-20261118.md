@@ -513,3 +513,13 @@ policies. Group selection now reports its exact costs and stale admission gate;
 trade diagnostics expose retained endpoints, roster and current mission phase.
 Compile/main/pilot/style PASS8s, build/group-bulk-basis-20261118.log. This is
 preparation for one fresh native economic discriminator, not adoption evidence.
+
+R99 at12a6bc9b2: actual10000openingcash still yields63wheat demand. Native
+selection READY: best group landed298500059/63 (seller dispatcher, no pack),
+ordinary courier204000000/63. Choosing the courier was correct; no stale-grant
+rejection. Saved/exited09:49:32UTC with all8roots unchanged. Evidence
+build/group-bulk-r99-20261118/{courier-selected,exit-roots}.json and activity trace.
+Next discriminator declares empty actual buyer stomachs at genesis, with ordinary
+reserve/manufacturing/quote/dispatch policy unchanged. No jobs or outcomes seeded.
+Compile/main/pilot/style PASS8s before removing unused new overloads; repeat only
+compile for that final signature simplification.

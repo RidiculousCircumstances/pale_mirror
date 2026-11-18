@@ -575,3 +575,10 @@ native launch/basis receipt; omitted means the ordinary registered ruleset balan
 Use ordinary elapsed game time (including an explicitly recorded vanilla tick
 sprint, if needed) to form demand. A richer initial balance alone does not imply
 bulk demand or prove that economics selected a group.
+
+The same trade input accepts `pale_mirror.frontier_v3.pilot.trade_buyer_satiety`
+(0 through the registered stomach capacity). It declares each actual buyer
+resident's initial stomach contents at tick0, through the household owner.
+A zero value is a hungry demand basis, not a procurement order or a dispatch
+override. Treasury, stock and stomach inputs must be recorded separately from
+subsequent economic choice and native transfer evidence.

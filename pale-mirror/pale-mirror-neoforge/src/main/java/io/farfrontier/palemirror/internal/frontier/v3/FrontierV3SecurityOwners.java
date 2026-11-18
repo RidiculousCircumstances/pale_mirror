@@ -617,12 +617,14 @@ final class FrontierV3SecurityOwners {
         Map<SubjectId, EncounterHandle> encounters() { return encounters; }
     }
     static Behavior<Command> create(WorldRegistration registration, FrontierBootstrap bootstrap,
-            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, List<ExactEquipmentGenesis> equipment, List<ResourceStockGenesis> stock, EconomicLedger initialFinance, Rules rules, Runnable ready,
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, List<ExactEquipmentGenesis> equipment, List<ResourceStockGenesis> stock,
+            EconomicLedger initialFinance, Map<SubjectId, ResidentNutrition> initialNutrition, Rules rules, Runnable ready,
             ActorRef<FrontierV3ResidentOwners.Command> residentDirectory) {
-        return Behaviors.setup(context -> new Directory(context, registration, bootstrap, residents, equipment, stock, initialFinance, rules, ready, residentDirectory));
+        return Behaviors.setup(context -> new Directory(context, registration, bootstrap, residents, equipment, stock, initialFinance, initialNutrition, rules, ready, residentDirectory));
     }
     private static final class Directory extends AbstractBehavior<Command> {
         private final UUID incarnation;
+        private final Map<SubjectId, ResidentNutrition> initialNutrition;
         private final WorldRegistration registration;
         private final Map<String,ActorRef<PersistentExactEquipment.Command>> itemAddresses=new HashMap<>();
         private final Map<SubjectId,ExactEquipmentOwnerRecord.Initialized> itemDefinitions=new HashMap<>();
@@ -687,9 +689,10 @@ final class FrontierV3SecurityOwners {
         private ActorRef<Bindings> reply;
         private int offset;
         Directory(ActorContext<Command> context, WorldRegistration registration, FrontierBootstrap bootstrap,
-                Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, List<ExactEquipmentGenesis> equipment, List<ResourceStockGenesis> stock, EconomicLedger initialFinance, Rules rules, Runnable ready,
+                Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, List<ExactEquipmentGenesis> equipment, List<ResourceStockGenesis> stock,
+            EconomicLedger initialFinance, Map<SubjectId, ResidentNutrition> initialNutrition, Rules rules, Runnable ready,
             ActorRef<FrontierV3ResidentOwners.Command> residentDirectory) {
-            super(context);this.registration=Objects.requireNonNull(registration);this.incarnation=registration.incarnation();
+            super(context); this.initialNutrition = Map.copyOf(initialNutrition); this.registration=Objects.requireNonNull(registration);this.incarnation=registration.incarnation();
             if(!registration.owner().world().equals(bootstrap.worldId()))throw new IllegalArgumentException("resource directory belongs to another registered world");
             this.bootstrap = bootstrap; this.residents = Map.copyOf(residents);
             var residentViews=this.residents;
@@ -1227,8 +1230,12 @@ final class FrontierV3SecurityOwners {
                 var activityOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home.id());
                 var peers = new LinkedHashMap<SubjectId, ActorRef<PersistentResidentAuthority.Command>>();
                 for (var person : home.residents()) peers.put(person.id(), residents.get(person.id()).authority());
-                var household = getContext().spawn(PersistentSettlementActivity.create(incarnation,
-                        SettlementActivityState.fresh(activityOwner, peers.keySet(), bootstrap.ruleset().residentLife()), bootstrap.ruleset().residentLife(), peers, stock.actor, homeStations.getOrDefault(home.id(), List.of()).stream()
+                var seed = SettlementActivityState.fresh(activityOwner, peers.keySet(), bootstrap.ruleset().residentLife());
+                var initialPeople = new LinkedHashMap<>(seed.people());
+                for (var person : peers.keySet()) if (initialNutrition.containsKey(person)) initialPeople.put(person,
+                        new SettlementActivityState.Person(initialNutrition.get(person), Optional.empty(), 0));
+                seed = new SettlementActivityState(activityOwner, 0, initialPeople, Optional.empty());
+                var household = getContext().spawn(PersistentSettlementActivity.create(incarnation, seed, bootstrap.ruleset().residentLife(), peers, stock.actor, homeStations.getOrDefault(home.id(), List.of()).stream()
                             .collect(java.util.stream.Collectors.toUnmodifiableMap(value -> value.owner.subject(), value -> value.actor)), activityPublications),
                         "household-" + key(home.id()));
                 activities.put(home.id(), new ActivityHandle(activityOwner, household, stock)); getContext().watchWith(household, new Stopped(activityOwner));

@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.model.EconomicLedger;
+import io.farfrontier.palemirror.frontier.v3.model.ResidentNutrition;
 import io.farfrontier.palemirror.frontier.v3.model.OwnedActorDeclaration;
 
 import com.typesafe.config.ConfigFactory;
@@ -89,9 +90,15 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         this(level,genesis,equipment,List.of());
     }
     FrontierV3PersistentHost(ServerLevel level, FrontierV3WorldGenesis.Prepared genesis, List<ExactEquipmentGenesis> equipment,List<ResourceStockGenesis> stock) {
-        this(level, genesis, equipment, stock, EconomicLedger.bootstrap(genesis.bootstrap()));
+        this(level, genesis, equipment, stock, EconomicLedger.bootstrap(genesis.bootstrap()), Map.of());
     }
-    FrontierV3PersistentHost(ServerLevel level, FrontierV3WorldGenesis.Prepared genesis, List<ExactEquipmentGenesis> equipment, List<ResourceStockGenesis> stock, EconomicLedger finance) {
+    FrontierV3PersistentHost(ServerLevel level, FrontierV3WorldGenesis.Prepared genesis, List<ExactEquipmentGenesis> equipment, List<ResourceStockGenesis> stock,
+            EconomicLedger finance, Map<SubjectId, ResidentNutrition> nutrition) {
+        var initialNutrition = Map.copyOf(nutrition);
+        var people = genesis.bootstrap().settlements().stream().flatMap(home -> home.residents().stream()).map(person -> person.id()).collect(java.util.stream.Collectors.toSet());
+        if (!people.containsAll(initialNutrition.keySet()) || initialNutrition.values().stream().anyMatch(value -> value.lastEvaluatedTick() != 0
+                || value.fractionalProgress() != 0 || value.satietyUnits() > genesis.bootstrap().ruleset().residentLife().satietyCapacityUnits()))
+            throw new IllegalArgumentException("initial nutrition must name declared people and a bounded fresh stomach");
         var ordinary = EconomicLedger.bootstrap(genesis.bootstrap());
         if (!finance.accounts().keySet().equals(ordinary.accounts().keySet()) || !finance.reservations().isEmpty()
                 || finance.accounts().values().stream().anyMatch(account -> account.ownerKind() != ordinary.require(account.ownerId()).ownerKind()
@@ -147,7 +154,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 context.watch(directory); directory.tell(new FrontierV3ResidentOwners.Open(open.reply())); return Behaviors.same();
             }).onMessage(OpenSecurity.class, open -> {
                 if (context.getChild("security").isPresent()) throw new IllegalStateException("security owners opened twice");
-                var directory = context.spawn(FrontierV3SecurityOwners.create(command.declaration(), genesis.bootstrap(), open.residents(), declaredEquipment, declaredStock, finance, open.rules(), () -> ready.run(),
+                var directory = context.spawn(FrontierV3SecurityOwners.create(command.declaration(), genesis.bootstrap(), open.residents(), declaredEquipment, declaredStock, finance, initialNutrition, open.rules(), () -> ready.run(),
                         context.getChild("residents").orElseThrow().unsafeUpcast()), "security");
                 context.watch(directory); directory.tell(new FrontierV3SecurityOwners.Open(open.reply())); return Behaviors.same();
             }).onMessage(AdmitManufactured.class,admit->{

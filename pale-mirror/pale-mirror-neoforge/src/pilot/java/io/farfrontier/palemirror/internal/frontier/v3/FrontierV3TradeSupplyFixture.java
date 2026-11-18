@@ -27,7 +27,16 @@ final class FrontierV3TradeSupplyFixture {
             }
             money = new EconomicLedger(accounts, Map.of());
         }
-        FrontierV3PersistentHosts.start(server, genesis, initial.equipment(), initial.stock(), money);
+        var nutrition = new LinkedHashMap<io.farfrontier.palemirror.frontier.v3.api.SubjectId, ResidentNutrition>();
+        var satiety = System.getProperty("pale_mirror.frontier_v3.pilot.trade_buyer_satiety");
+        if (satiety != null) {
+            int units = Integer.parseInt(satiety);
+            if (units < 0 || units > rules.residentLife().satietyCapacityUnits()) throw new IllegalArgumentException("finite buyer stomach input outside capacity");
+            var status = units == 0 ? ResidentNutritionStatus.STARVING : units < rules.residentLife().eatBelowUnits() ? ResidentNutritionStatus.HUNGRY : ResidentNutritionStatus.NOURISHED;
+            for (var person : genesis.bootstrap().settlements().stream().filter(home -> home.id().equals(buyer)).findFirst().orElseThrow().residents())
+                nutrition.put(person.id(), new ResidentNutrition(status, units, 0, 0));
+        }
+        FrontierV3PersistentHosts.start(server, genesis, initial.equipment(), initial.stock(), money, nutrition);
         io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRADE_INPUT buyer={} seller={} finiteHarvest=768 initialBuyerTreasury={} forcedTrade=false forcedJobs=false forcedOutput=false", buyer, seller, money.require(buyer).balance().raw());
     }
 }
