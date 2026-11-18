@@ -223,7 +223,10 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
         state.people().forEach((actor, person) -> {
             resumePresence(state, actor);
             person.meal().ifPresent(meal -> {
-                ResidentAuthorityChange request = meal.stage() == SettlementActivityState.Stage.ADMITTING ? meal.admission()
+                var currentMeal = authority.get(actor);
+                ResidentAuthorityChange resuming = currentMeal == null || state.stock().filter(value -> value.resident().equals(actor)).isPresent() ? null
+                        : currentMeal.resumption(state.owner(), meal.admission().successor()).orElse(null);
+                ResidentAuthorityChange request = resuming != null ? resuming : meal.stage() == SettlementActivityState.Stage.ADMITTING ? meal.admission()
                         : meal.stage() == SettlementActivityState.Stage.RELEASING && state.stock().filter(value -> value.resident().equals(actor)).isEmpty() ? meal.release().orElseThrow() : null;
                 if (request != null) {
                     retained.add(request);
@@ -236,7 +239,10 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                 }
             });
             person.production().ifPresent(job -> {
-                ResidentAuthorityChange request = job.stage() == SettlementActivityState.Stage.ADMITTING ? job.admission()
+                var currentJob = authority.get(actor);
+                ResidentAuthorityChange resuming = currentJob == null || state.stock().filter(value -> value.resident().equals(actor)).isPresent() ? null
+                        : currentJob.resumption(state.owner(), job.admission().successor()).orElse(null);
+                ResidentAuthorityChange request = resuming != null ? resuming : job.stage() == SettlementActivityState.Stage.ADMITTING ? job.admission()
                         : job.stage() == SettlementActivityState.Stage.RELEASING && state.stock().filter(value -> value.resident().equals(actor)).isEmpty() ? job.release().orElseThrow() : null;
                 if (request != null) {
                     retained.add(request);

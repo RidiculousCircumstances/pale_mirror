@@ -117,6 +117,15 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
         return alive() && pending.isEmpty()
                 && current.map(Grant::execution).equals(Optional.of(execution));
     }
+    /** A family may resume its exact top continuation after a temporary activity
+     * releases the actor. This builds a request, not an admitted execution. */
+    public Optional<ResidentAuthorityChange.Acquire> resumption(CanonicalOwnerId controller, ActorExecutionId retained) {
+        if (!alive() || pending.isPresent() || current.isPresent() || continuations.isEmpty()) return Optional.empty();
+        var top = continuations.getFirst();
+        if (!top.controller().equals(controller) || !top.execution().equals(retained)) return Optional.empty();
+        return Optional.of(new ResidentAuthorityChange.Acquire(owner, new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_RESUME,
+                Math.incrementExact(acceptedSequences.get(controller))), generation, Optional.empty(), top.request().activity(), ResidentAuthorityChange.Admission.RESUME, Optional.of(retained)));
+    }
 
     /** Replay validates event structure. Rule eligibility is decided before persistence. */
     public ResidentAuthorityState opened(ResidentAuthorityChange change) {

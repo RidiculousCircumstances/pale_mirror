@@ -36,6 +36,9 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 FrontierV3ResidentBodyActivities::courierDeparture)),
             Map.entry(ActorActivityKind.TRADE_TRANSPORT, new Capability(FrontierV3ResidentBodyActivities::trade, FrontierV3ResidentBodyActivities::tradeDeparture, FrontierV3ResidentBodyActivities::tradeBirth,
                 FrontierV3ResidentBodyActivities::tradeDeparture)),
+            Map.entry(ActorActivityKind.GROUP_MEMBER, new Capability((composition, authority, body, geometry, grant) ->
+                    FrontierV3TransportBody.goal(composition.bindings.get(), authority, body, geometry, grant), FrontierV3TransportBody::departure, FrontierV3TransportBody::birth,
+                    FrontierV3TransportBody::departure)),
             Map.entry(ActorActivityKind.GUARD, new Capability(FrontierV3ResidentBodyActivities::guard, FrontierV3ResidentBodyActivities::guardDeparture, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::guardDeparture)),
             Map.entry(ActorActivityKind.LEISURE, new Capability(FrontierV3ResidentBodyActivities::personal, FrontierV3ResidentBodyActivities::personalSaved, FrontierV3ResidentBodyActivities::personalDeparture,
                 FrontierV3ResidentBodyActivities::personalDeparture)),

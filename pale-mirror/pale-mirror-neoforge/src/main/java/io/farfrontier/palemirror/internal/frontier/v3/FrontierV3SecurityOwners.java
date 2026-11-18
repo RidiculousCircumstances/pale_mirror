@@ -17,7 +17,7 @@ final class FrontierV3SecurityOwners {
         @Override public void close() { recruitment.close(); equipment.close(); combat.close(); encounter.close();resources.close(); }
     }
     sealed interface Command permits Open, Stop, ChildStopped, Continue, Published, EquipmentPublished, CombatPublished, EconomyPublished,
-            ResidentPublished, ActivityPublished, StationPublished, ClinicalPublished, BehaviourPublished, LogisticsPublished, TradePublished, FinancePublished, CultivationPublished, ForestryPublished, ExtractionPublished,
+            ResidentPublished, ActivityPublished, StationPublished, ClinicalPublished, BehaviourPublished, LogisticsPublished, TradePublished, TransportPublished, FinancePublished, CultivationPublished, ForestryPublished, ExtractionPublished,
                 LandPublished, EncounterPublished,
                     ResourcePublished,Stopped,
                     EquipmentStopped,EquipmentPage,AdmitManufactured { }
@@ -41,6 +41,7 @@ final class FrontierV3SecurityOwners {
     private record EconomyPublished(PersistentSettlementEconomy.Projection projection) implements Command { }
     private record LandPublished(PersistentLandUse.Projection projection) implements Command { }
     private record TradePublished(PersistentTrade.Projection projection) implements Command { }
+    private record TransportPublished(PersistentTransport.Projection projection) implements Command { }
     private record FinancePublished(PersistentFinance.Projection projection) implements Command { }
     private record LogisticsPublished(PersistentLogistics.Projection projection) implements Command { }
     private record BehaviourPublished(PersistentResidentBehaviour.Projection projection) implements Command { }
@@ -156,6 +157,25 @@ final class FrontierV3SecurityOwners {
             if (!owner.equals(next.state().owner()) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign trade publication");
             if (view != null && next.sequence() < view.sequence()) return;
             if (view != null && next.sequence() == view.sequence() && !view.state().equals(next.state())) throw new IllegalStateException("conflicting trade publication");
+            view = next;
+        }
+    }
+    static final class TransportHandle {
+        final CanonicalOwnerId owner; final ActorRef<PersistentTransport.Command> actor;
+        volatile TransportReview.Input input;
+        volatile long nativeTick;
+        volatile List<SurfaceAnchor> route = List.of();
+        volatile io.farfrontier.palemirror.frontier.v3.model.navigation.RouteSpatialIndex routeGeometry;
+        final Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementPermission> spacing = new java.util.concurrent.ConcurrentHashMap<>();
+        private volatile PersistentTransport.Projection view; private volatile boolean failed;
+        TransportHandle(CanonicalOwnerId owner, ActorRef<PersistentTransport.Command> actor) { this.owner = owner; this.actor = actor; }
+        Optional<TransportOwnerState> state() { return Optional.ofNullable(view).map(PersistentTransport.Projection::state); }
+        Optional<PersistentTransport.Projection> view() { return Optional.ofNullable(view); }
+        boolean failed() { return failed; }
+        synchronized void published(PersistentTransport.Projection next) {
+            if (!owner.equals(next.state().owner()) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign transport publication");
+            if (view != null && next.sequence() < view.sequence()) return;
+            if (view != null && next.sequence() == view.sequence() && !view.state().equals(next.state())) throw new IllegalStateException("conflicting transport publication");
             view = next;
         }
     }
@@ -437,6 +457,8 @@ final class FrontierV3SecurityOwners {
         private volatile Map<SubjectId, TradeHandle> trades = Map.of();
         private volatile FinanceHandle finance;
         Map<SubjectId, TradeHandle> trades() { return trades; }
+        private volatile Map<SubjectId, TransportHandle> transports = Map.of();
+        Map<SubjectId, TransportHandle> transports() { return transports; }
         FinanceHandle finance() { return finance; }
         private volatile Map<SubjectId, BehaviourHandle> behaviours = Map.of();
         Map<SubjectId, BehaviourHandle> behaviours() { return behaviours; }
@@ -619,6 +641,8 @@ final class FrontierV3SecurityOwners {
         private final ActorRef<PersistentLogistics.Projection> logisticsPublications;
         private final Map<SubjectId, TradeHandle> trades = new LinkedHashMap<>();
         private final ActorRef<PersistentTrade.Projection> tradePublications;
+        private final Map<SubjectId, TransportHandle> transports = new LinkedHashMap<>();
+        private final ActorRef<PersistentTransport.Projection> transportPublications;
         private Map<CanonicalOwnerId, ActorRef<PersistentResourceStock.Command>> tradeStocks;
         private final FinanceHandle finance;
         private final Map<SubjectId, BehaviourHandle> behaviours = new LinkedHashMap<>();
@@ -680,6 +704,7 @@ final class FrontierV3SecurityOwners {
             publications = context.messageAdapter(PersistentSettlementSecurity.Projection.class, Published::new);
             stationPublications = context.messageAdapter(PersistentProductionStation.Projection.class, StationPublished::new);
             tradePublications = context.messageAdapter(PersistentTrade.Projection.class, TradePublished::new);
+            transportPublications = context.messageAdapter(PersistentTransport.Projection.class, TransportPublished::new);
             var financeOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.FINANCE, new SubjectId("world:finance"));
             var money = context.spawn(PersistentFinance.create(incarnation, new FinanceOwnerState(financeOwner, 0, EconomicLedger.bootstrap(bootstrap), Map.of()),
                     context.messageAdapter(PersistentFinance.Projection.class, FinancePublished::new)), "finance");
@@ -803,6 +828,8 @@ final class FrontierV3SecurityOwners {
             }).onMessage(TradePublished.class, message -> {
                 var home = message.projection().state().owner().subject(); trades.get(home).published(message.projection());
                 ready.run(); return this;
+            }).onMessage(TransportPublished.class, message -> {
+                transports.get(message.projection().state().owner().subject()).published(message.projection()); ready.run(); return this;
             }).onMessage(LogisticsPublished.class, message -> {
                 logistics.get(message.projection().state().owner().subject()).published(message.projection()); ready.run(); return this;
             }).onMessage(BehaviourPublished.class, message -> {
@@ -843,16 +870,19 @@ final class FrontierV3SecurityOwners {
             }).onMessage(ResidentPublished.class, message -> {
                 var publication = message.projection(); var person = residents.get(publication.state().owner().subject());
                 if (person == null || !person.authorityId().equals(publication.state().owner())) throw new IllegalArgumentException("security directory received a foreign resident publication");
-                homes.get(person.declaration().settlementId()).actor().tell(new PersistentSettlementSecurity.AuthorityPublished(publication));
-                var household = activities.get(person.declaration().settlementId());
-                if (household != null) household.actor.tell(new PersistentSettlementActivity.AuthorityChanged(publication));
-                var cultivation = cultivations.get(person.declaration().settlementId()); if (cultivation != null) cultivation.actor.tell(new PersistentCultivation.AuthorityChanged(publication));
-                var mine = extractions.get(person.declaration().settlementId()); if (mine != null) mine.actor.tell(new PersistentExtraction.AuthorityChanged(publication));
-                var trader = trades.get(person.declaration().settlementId()); if (trader != null) trader.actor.tell(new PersistentTrade.AuthorityChanged(publication));
-                var courier = logistics.get(person.declaration().settlementId()); if (courier != null) courier.actor.tell(new PersistentLogistics.AuthorityChanged(publication));
-                var personal = behaviours.get(person.declaration().settlementId()); if (personal != null) personal.actor.tell(new PersistentResidentBehaviour.AuthorityChanged(publication));
-                var clinical = clinicals.get(person.declaration().settlementId()); if (clinical != null) clinical.actor.tell(new PersistentClinical.AuthorityChanged(publication));
-                var forest = forestries.get(person.declaration().settlementId()); if (forest != null) forest.actor.tell(new PersistentForestry.AuthorityChanged(publication));
+                var transport = transports.get(person.declaration().settlementId()); if (transport != null) transport.actor.tell(new PersistentTransport.AuthorityChanged(publication));
+                if (person.declaration().initialLocation().kind() == ActorKind.RESIDENT) {
+                    homes.get(person.declaration().settlementId()).actor().tell(new PersistentSettlementSecurity.AuthorityPublished(publication));
+                    var household = activities.get(person.declaration().settlementId());
+                    if (household != null) household.actor.tell(new PersistentSettlementActivity.AuthorityChanged(publication));
+                    var cultivation = cultivations.get(person.declaration().settlementId()); if (cultivation != null) cultivation.actor.tell(new PersistentCultivation.AuthorityChanged(publication));
+                    var mine = extractions.get(person.declaration().settlementId()); if (mine != null) mine.actor.tell(new PersistentExtraction.AuthorityChanged(publication));
+                    var trader = trades.get(person.declaration().settlementId()); if (trader != null) trader.actor.tell(new PersistentTrade.AuthorityChanged(publication));
+                    var courier = logistics.get(person.declaration().settlementId()); if (courier != null) courier.actor.tell(new PersistentLogistics.AuthorityChanged(publication));
+                    var personal = behaviours.get(person.declaration().settlementId()); if (personal != null) personal.actor.tell(new PersistentResidentBehaviour.AuthorityChanged(publication));
+                    var clinical = clinicals.get(person.declaration().settlementId()); if (clinical != null) clinical.actor.tell(new PersistentClinical.AuthorityChanged(publication));
+                    var forest = forestries.get(person.declaration().settlementId()); if (forest != null) forest.actor.tell(new PersistentForestry.AuthorityChanged(publication));
+                }
                 if(publication.state().death().isPresent())bindings.nativeBodyReady(publication.state().owner().subject());
                 bindings.responseReady(person.declaration().settlementId()); return this;
             }).onMessage(EquipmentPublished.class, message -> {
@@ -926,6 +956,7 @@ final class FrontierV3SecurityOwners {
                 else if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY) activities.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.FINANCE) finance.failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.TRADE) trades.get(owner.subject()).failed = true;
+                else if (owner.kind() == CanonicalOwnerId.Kind.TRANSPORT) transports.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.LOGISTICS) logistics.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR) behaviours.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.CLINICAL) clinicals.get(owner.subject()).failed = true;
@@ -990,7 +1021,7 @@ final class FrontierV3SecurityOwners {
             while(offset<end){spawn(bootstrap.settlements().get(offset-inputs));offset++;}
             if(offset<total){getContext().getSelf().tell(new Continue());return;}
             bindings.homes=Map.copyOf(homes);bindings.economies=Map.copyOf(economies);bindings.activities=Map.copyOf(activities);bindings.stations=Map.copyOf(stations);bindings.cultivations=Map.copyOf(cultivations);
-                    bindings.behaviours=Map.copyOf(behaviours); bindings.clinicals=Map.copyOf(clinicals); bindings.logistics=Map.copyOf(logistics); bindings.trades=Map.copyOf(trades);
+                    bindings.behaviours=Map.copyOf(behaviours); bindings.clinicals=Map.copyOf(clinicals); bindings.logistics=Map.copyOf(logistics); bindings.trades=Map.copyOf(trades); bindings.transports=Map.copyOf(transports);
             trades.values().forEach(value -> value.actor.tell(new PersistentTrade.Peers(value.state().map(TradeOwnerState::participant)
                     .orElseGet(() -> GoodsParticipantDeclarations.initial(bootstrap).participants().get(value.owner.subject())).known().stream()
                     .collect(java.util.stream.Collectors.toUnmodifiableMap(peer -> trades.get(peer.settlementId()).owner, peer -> trades.get(peer.settlementId()).actor)))));
@@ -1122,6 +1153,15 @@ final class FrontierV3SecurityOwners {
                     bootstrap.ruleset().residentLife().routines(), bootstrap.ruleset().evasion(), medicalPeople, behaviourPublications), "behaviour-" + key(home.id()));
             behaviours.put(home.id(), new BehaviourHandle(behaviourOwner, personal)); getContext().watchWith(personal, new Stopped(behaviourOwner));
             home.residents().stream().flatMap(person -> residents.get(person.id()).authorityView().stream()).forEach(view -> personal.tell(new PersistentResidentBehaviour.AuthorityChanged(view)));
+            var transportOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.TRANSPORT, home.id());
+            var fleet = OwnedActorDeclaration.of(bootstrap).values().stream().filter(value -> value.settlementId().equals(home.id())).flatMap(value -> value.attachedStorage().stream())
+                    .collect(java.util.stream.Collectors.toUnmodifiableMap(io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset::actorId, java.util.function.Function.identity()));
+            var groupPeople = new HashMap<>(medicalPeople); fleet.keySet().forEach(actor -> groupPeople.put(actor, residents.get(actor).authority()));
+            var transport = getContext().spawn(PersistentTransport.create(incarnation, TransportOwnerState.fresh(transportOwner, medicalPeople.keySet(), fleet), groupPeople,
+                    tradeStocks, transportPublications), "transport-" + key(home.id()));
+            transports.put(home.id(), new TransportHandle(transportOwner, transport)); getContext().watchWith(transport, new Stopped(transportOwner));
+            residentDirectory.tell(new FrontierV3ResidentOwners.SubscribeController(transportOwner, residentPublications));
+            groupPeople.keySet().stream().flatMap(actor -> residents.get(actor).authorityView().stream()).forEach(view -> transport.tell(new PersistentTransport.AuthorityChanged(view)));
             var tradeOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.TRADE, home.id());
             var trade = getContext().spawn(PersistentTrade.create(incarnation, TradeOwnerState.fresh(tradeOwner, medicalPeople.keySet(),
                     GoodsParticipantDeclarations.initial(bootstrap).participants().get(home.id())), medicalPeople,

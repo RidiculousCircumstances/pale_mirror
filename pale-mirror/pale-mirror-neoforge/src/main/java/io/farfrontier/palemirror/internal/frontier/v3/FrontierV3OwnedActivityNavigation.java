@@ -106,7 +106,7 @@ final class FrontierV3OwnedActivityNavigation {
         if (!FrontierV3LocalGoalCorrection.pursueActivity(level, actor, actuation)) {
             boolean report = overtaken && !overtakenReported;
             boolean localArrival = report && FrontierV3MinecraftGoalNavigation.observation(actor).targets().stream().anyMatch(station -> FrontierV3SemanticMovement.arrived(level, actor, station));
-            var result = FrontierV3GoalNavigation.pursue(level, actor, FrontierV3GoalNavigation.Goal.routed(current.order(), List.of(), current.geometry().bootstrap().bounds()), actuation);
+            var result = FrontierV3GoalNavigation.pursue(level, actor, FrontierV3GoalNavigation.Goal.routed(current.order(), current.routeHint(), current.geometry().bootstrap().bounds()), actuation);
             gate = result.status() + ":" + result.reason();
             if (report) {
                 overtakenReported = true;
@@ -124,8 +124,9 @@ final class FrontierV3OwnedActivityNavigation {
         public boolean permitsActivityGoal(MovementOrder order) { return goal().filter(value -> value.order().equals(order)).isPresent(); }
         public PedestrianTraversalPolicy traversal() { return KnownPedestrianPreferences.of(environment.geometry().bootstrap()); }
         public Optional<TravelPace> pace() {
-            return goal().flatMap(goal -> resident.authorityView().flatMap(value -> value.state().profile())
-                    .map(profile -> ResidentWalkingPace.read(environment.geometry().bootstrap().ruleset(), profile, goal.locomotion())));
+            return goal().map(goal -> goal.pace().orElseGet(() -> resident.authorityView().flatMap(value -> value.state().profile())
+                    .map(profile -> ResidentWalkingPace.read(environment.geometry().bootstrap().ruleset(), profile, goal.locomotion()))
+                    .orElseGet(() -> new TravelPace(1.0 / goal.ticksPerEdge()))));
         }
         public boolean permitsCourtesy() { return true; }
         public void requireWaiting(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, ActorActuationId captured) { throw new IllegalArgumentException("activity has no addressed service courtesy claim"); }

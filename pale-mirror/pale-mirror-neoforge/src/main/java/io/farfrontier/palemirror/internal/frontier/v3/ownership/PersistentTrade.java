@@ -14,8 +14,9 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** Settlement-owned commercial decisions and one pedestrian collection. Peer
  * obligations retain their exact identity while no worker thread is occupied. */
 public final class PersistentTrade extends EventSourcedBehavior<PersistentTrade.Command, TradeOwnerState.Changed, TradeOwnerState> {
-    public sealed interface Command permits OwnerStop, Review, Quote, Sale, Read, Peers, AuthorityChanged, AuthorityDelivered, ResourceDelivered, MoneyDelivered, SaleDelivered, CheckpointDelivered, Retry { }
+    public sealed interface Command permits OwnerStop, Review, ReviewGroup, Quote, Sale, Read, Peers, AuthorityChanged, AuthorityDelivered, ResourceDelivered, MoneyDelivered, SaleDelivered, CheckpointDelivered, Retry { }
     public record Review(long revision, TradeReview.Input input, ActorRef<Receipt> reply) implements Command { }
+    public record ReviewGroup(long revision, GroupTradeReview.Input input, ActorRef<Receipt> reply) implements Command { }
     public record Quote(long revision, GoodsParticipant participant, List<GoodsParticipantPolicy.Intent> intents, long expires, ActorRef<Receipt> reply) implements Command { public Quote { intents = List.copyOf(intents); } }
     public record Sale(TradeSaleChange request, ActorRef<Receipt> reply) implements Command { }
     public record Read(ActorRef<Receipt> reply) implements Command { }
@@ -81,6 +82,12 @@ public final class PersistentTrade extends EventSourcedBehavior<PersistentTrade.
                     if (decision.isEmpty()) { resume(state); return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return persist(state, decision.orElseThrow().next(), command.reply());
                 })
+                .onCommand(ReviewGroup.class, (state, command) -> {
+                    if (command.revision() != state.revision()) return Effect().reply(command.reply(), new Receipt(false, state));
+                    var decision = GroupTradeReview.review(state, command.input());
+                    if (decision.isEmpty()) { resume(state); return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    return persist(state, decision.orElseThrow().next(), command.reply());
+                })
                 .onCommand(AuthorityChanged.class, (state, command) -> {
                     var value = command.publication(); var actor = value.state().owner().subject(); var old = authorities.get(actor);
                     if (!residents.containsKey(actor) || !value.state().owner().world().equals(state.owner().world())) throw new IllegalArgumentException("foreign trade authority");
@@ -124,11 +131,14 @@ public final class PersistentTrade extends EventSourcedBehavior<PersistentTrade.
     private void resume(TradeOwnerState state) {
         var retained = new HashSet<Object>(); var job = state.job().orElse(null);
         if (job != null) {
-            ResidentAuthorityChange request = job.phase() == TradeJob.Phase.ADMITTING ? job.admission() : job.release().orElse(null);
+            var authority = authorities.get(job.actor());
+            boolean handoff = job.phase() == TradeJob.Phase.EXPORTING || job.phase() == TradeJob.Phase.IMPORTING || job.phase() == TradeJob.Phase.ACKNOWLEDGING;
+            ResidentAuthorityChange resuming = authority == null || handoff || state.resource().isPresent() ? null
+                    : authority.state().resumption(state.owner(), job.admission().successor()).orElse(null);
+            ResidentAuthorityChange request = resuming != null ? resuming : job.phase() == TradeJob.Phase.ADMITTING ? job.admission() : job.release().orElse(null);
             if (request != null) { retained.add(request); if (start(request)) context.pipeToSelf(AskPattern.<PersistentResidentAuthority.Command, PersistentResidentAuthority.Receipt>ask(residents.get(job.actor()),
                     reply -> new PersistentResidentAuthority.Change(request, reply), Duration.ofSeconds(3), context.getSystem().scheduler()), (receipt, error) -> new AuthorityDelivered(lifetime, request, receipt, error)); }
-            var authority = authorities.get(job.actor()); var pending = authority == null ? null : authority.state().pending().orElse(null);
-            boolean handoff = job.phase() == TradeJob.Phase.EXPORTING || job.phase() == TradeJob.Phase.IMPORTING || job.phase() == TradeJob.Phase.ACKNOWLEDGING;
+            var pending = authority == null ? null : authority.state().pending().orElse(null);
             if (pending != null && state.resource().isEmpty() && !handoff) {
                 var current = authority.state(); var parties = new ArrayList<ResidentAuthorityChange.Party>();
                 if (current.current().filter(value -> value.controller().equals(state.owner())).isPresent()) parties.add(ResidentAuthorityChange.Party.ACTIVITY);

@@ -286,7 +286,11 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
         var retained = new HashSet<Object>();
         for (var job : state.jobs().values()) {
             if (job.phase() == MiningJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().cold().isPresent()) context.getSelf().tell(WorkRetry.INSTANCE);
-            ResidentAuthorityChange authority = job.phase() == MiningJob.Phase.ADMITTING ? job.admission()
+            var view = authorities.get(job.actor());
+            ResidentAuthorityChange resuming = view == null || job.toolRequest().isPresent() || job.stock().isPresent()
+                    || job.work().filter(value -> value.execution().isPresent() || value.progress().running()).isPresent() ? null
+                    : view.state().resumption(state.owner(), job.admission().successor()).orElse(null);
+            ResidentAuthorityChange authority = resuming != null ? resuming : job.phase() == MiningJob.Phase.ADMITTING ? job.admission()
                     : job.phase() == MiningJob.Phase.RELEASING ? job.release().orElseThrow() : null;
             if (authority != null) {
                 var request = authority; retained.add(request);

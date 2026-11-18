@@ -19,7 +19,7 @@ public record TradeJob(TradeAgreement agreement, ResidentAuthorityChange.Acquire
     public TradeJob {
         Objects.requireNonNull(agreement); Objects.requireNonNull(admission); Objects.requireNonNull(cargo); Objects.requireNonNull(take);
         Objects.requireNonNull(place); Objects.requireNonNull(returnTo); Objects.requireNonNull(phase); Objects.requireNonNull(release);
-        if (!agreement.buyer().equals(admission.operation().producer()) || admission.activity().kind() != ActorActivityKind.TRADE_TRANSPORT
+        if (!(agreement.delivery() instanceof TradeAgreement.Courier) || !agreement.buyer().equals(admission.operation().producer()) || admission.activity().kind() != ActorActivityKind.TRADE_TRANSPORT
                 || !cargo.delivery().equals(agreement.id()) || !cargo.carrier().request().equals(admission)
                 || !cargo.claim().itemKind().equals(agreement.item()) || cargo.claim().quantity() != agreement.quantity()
                 || !cargo.source().subject().equals(agreement.seller().subject()) || !cargo.destination().subject().equals(agreement.buyer().subject())

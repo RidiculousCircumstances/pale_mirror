@@ -28,12 +28,16 @@ public final class ResourceStockTransferScope {
         }
     }
     private static void requireGroupContainer(ResourceStockChange.Borrow access, ActorResourceItemOrder instruction) {
-        if (!(instruction instanceof ActorContainerItemOrder order) || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible)
+        if (!(instruction instanceof ActorContainerItemOrder order) || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
                 || access.activity().controller().kind() != CanonicalOwnerId.Kind.TRANSPORT
                 || !order.actorId().equals(access.activity().execution().actorId()) || !order.ownerId().equals(access.activity().execution().activityOwnerId())
                 || !(order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleContainer)
-                || !(order.actorSlot() instanceof ActorItemSlot.AttachedStorage || order.actorSlot() instanceof ActorItemSlot.Pocket))
+                || portion.delegation().isPresent() || !(order.actorSlot() instanceof ActorItemSlot.AttachedStorage || order.actorSlot() instanceof ActorItemSlot.Pocket))
             throw new IllegalArgumentException("group cargo or provisions lost their exact participant, mission or compartment");
+        var carried = order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached ? new ResourceCustody.Container(attached.containerId()) : new ResourceCustody.Actor(order.actorId());
+        if (!(order.direction() == ActorContainerItemOrder.Direction.TAKE ? portion.destinationCustody() : portion.sourceCustody()).equals(carried))
+            throw new IllegalArgumentException("group transfer changed its exact carrying compartment");
+        container(order);
     }
     private static void requirePersonalContainer(ResourceStockChange.Borrow access, ActorResourceItemOrder instruction,
             CanonicalOwnerId.Kind controller, boolean stationPorts) {

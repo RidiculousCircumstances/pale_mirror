@@ -20,6 +20,7 @@ public final class TradeReview {
         }
     }
     public static Optional<TradeOwnerState.Changed> review(TradeOwnerState state, Input in) {
+        if (state.group().isPresent()) return Optional.empty();
         var job = state.job().orElseGet(() -> in.offer().orElse(null)); if (job == null) return Optional.empty();
         if (!job.agreement().buyer().equals(state.owner()) || !job.cargo().source().equals(in.source().owner()) || !job.cargo().destination().equals(in.destination().owner())
                 || !job.agreement().seller().equals(in.seller().owner()) || !job.actor().equals(in.authority().owner().subject())

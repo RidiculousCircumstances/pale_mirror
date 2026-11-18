@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.ActorPositionView;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementPermission;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.TravelPace;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.RouteSpatialIndex;
 import java.util.*;
 
 /** Read-only elastic formation envelope on the shared route. No leader, pose store or tick journal. */
@@ -34,15 +35,23 @@ public final class GroupTravelCohesion {
                                               MovementPermission previous) {
         var policy = UnitGroupMissionPorts.require(group).travelPolicy(state, group);
         var living = group.members().stream().filter(m -> state.actorLocations().get(m.actorId()).condition().status() == ActorLifeStatus.ALIVE).toList();
+        if (living.isEmpty()) return MovementPermission.hold(MovementPermission.Reason.INACTIVE_MEMBER);
+        double width = living.stream().mapToDouble(m -> state.actorLocations().get(m.actorId()).navigationProfile().width()).max().orElseThrow();
+        return assess(group, actorId, position, positions, previous, policy, living, width, UnitGroupRouteGeometry.read(state, group));
+    }
+    /** Independent owners supply the same declared roster, body envelopes and
+     * immutable route index; the spacing policy has no aggregate-state dependency. */
+    public static MovementPermission assess(UnitGroup group, SubjectId actorId, ActorPositionView.TravelPoint position, ActorPositionView positions,
+            MovementPermission previous, GroupTravelPolicy policy, List<UnitGroup.Member> living, double enclosingWidth, RouteSpatialIndex route) {
+        if (living.isEmpty()) return MovementPermission.hold(MovementPermission.Reason.INACTIVE_MEMBER);
+        if (!group.members().containsAll(living) || living.stream().map(UnitGroup.Member::actorId).distinct().count() != living.size()
+                || !Double.isFinite(enclosingWidth) || enclosingWidth <= 0) throw new IllegalArgumentException("group cohesion lacks its declared surviving roster or body envelope");
         var member = group.member(actorId);
         int slot = living.indexOf(member);
         if (slot < 0) return MovementPermission.hold(MovementPermission.Reason.INACTIVE_MEMBER);
         double basePace = 1.0 / policy.ticksPerEdge();
         if (living.size() == 1) return MovementPermission.allow(new TravelPace(basePace));
-        double enclosingWidth = living.stream().mapToDouble(m -> state.actorLocations().get(m.actorId()).navigationProfile().width())
-                .max().orElseThrow();
         int spacing = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianHeadway.formationSpacing(policy.spacing(), enclosingWidth);
-        var route = UnitGroupRouteGeometry.read(state, group);
         var current = positions.currentPointAt(actorId);
         if (current.isEmpty()) return MovementPermission.hold(MovementPermission.Reason.POSITION_UNAVAILABLE, actorId);
         double currentProgress = route.projection(current.orElseThrow()) + slot * spacing;

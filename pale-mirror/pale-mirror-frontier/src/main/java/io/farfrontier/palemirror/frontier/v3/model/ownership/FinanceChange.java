@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.model.FinancialReservation;
+import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
 import java.util.Objects;
 
 /** Money authority owns funds only. The consumer owns the business decision to
@@ -10,8 +11,12 @@ public sealed interface FinanceChange permits FinanceChange.Hold, FinanceChange.
     record Hold(CanonicalOwnerId target, OwnerOperationId operation, FinancialReservation reservation) implements FinanceChange {
         public Hold { require(target, operation, reservation, OwnerOperationId.Kind.FINANCE_HOLD); }
     }
-    record Settle(CanonicalOwnerId target, OwnerOperationId operation, FinancialReservation reservation) implements FinanceChange {
-        public Settle { require(target, operation, reservation, OwnerOperationId.Kind.FINANCE_SETTLE); }
+    record Settle(CanonicalOwnerId target, OwnerOperationId operation, FinancialReservation reservation, FixedScalar paid) implements FinanceChange {
+        public Settle(CanonicalOwnerId target, OwnerOperationId operation, FinancialReservation reservation) { this(target, operation, reservation, reservation.amount()); }
+        public Settle {
+            require(target, operation, reservation, OwnerOperationId.Kind.FINANCE_SETTLE); Objects.requireNonNull(paid);
+            if (paid.raw() < 0 || paid.compareTo(reservation.amount()) > 0) throw new IllegalArgumentException("settled invoice portion exceeds its exact money hold");
+        }
     }
     record Cancel(CanonicalOwnerId target, OwnerOperationId operation, FinancialReservation reservation) implements FinanceChange {
         public Cancel { require(target, operation, reservation, OwnerOperationId.Kind.FINANCE_CANCEL); }

@@ -29,6 +29,7 @@ final class OwnerPersistenceIds {
         LOGISTICS("logistics", CanonicalOwnerId.Kind.LOGISTICS),
         FINANCE("finance", CanonicalOwnerId.Kind.FINANCE),
         TRADE("trade", CanonicalOwnerId.Kind.TRADE),
+        TRANSPORT("transport", CanonicalOwnerId.Kind.TRANSPORT),
         COMBAT("mechanical-combat", CanonicalOwnerId.Kind.COMBAT),
         ENCOUNTER("combat-coordination", CanonicalOwnerId.Kind.COMBAT_COORDINATION),
         WORLD_REGISTRATION("world-registration", CanonicalOwnerId.Kind.WORLD_REGISTRATION);

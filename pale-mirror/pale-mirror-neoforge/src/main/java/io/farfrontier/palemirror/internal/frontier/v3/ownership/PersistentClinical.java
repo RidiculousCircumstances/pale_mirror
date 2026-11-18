@@ -115,7 +115,9 @@ public final class PersistentClinical extends EventSourcedBehavior<PersistentCli
         if (session != null) {
             for (var participant : session.participants().values()) {
                 var authority = authorities.get(participant.actor());
-                ResidentAuthorityChange request = session.phase() == ClinicalOwnerState.Phase.ADMITTING ? participant.admission() : participant.release().orElse(null);
+                ResidentAuthorityChange resuming = authority == null || session.stock().isPresent() || session.work().running() ? null
+                        : authority.state().resumption(state.owner(), participant.admission().successor()).orElse(null);
+                ResidentAuthorityChange request = resuming != null ? resuming : session.phase() == ClinicalOwnerState.Phase.ADMITTING ? participant.admission() : participant.release().orElse(null);
                 if (request != null) {
                     retained.add(request);
                     if (!sent.contains(request) && !sending.contains(request) && !rejected.contains(request)) {

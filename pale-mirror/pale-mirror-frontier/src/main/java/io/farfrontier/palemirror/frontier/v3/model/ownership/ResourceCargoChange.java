@@ -45,7 +45,7 @@ public sealed interface ResourceCargoChange extends ResourceStockChange permits 
     record Rebind(CanonicalOwnerId target, OwnerOperationId operation, ResourceCargoPermit permit, Role role, long previousGeneration) implements ResourceCargoChange {
         public Rebind {
             require(target, operation, permit, role, OwnerOperationId.Kind.CARGO_REBIND);
-            if (previousGeneration < 1 || permit.carrier().execution().generation() <= previousGeneration || operation.sequence() != permit.carrier().execution().generation())
+            if (previousGeneration < 1 || permit.carrier().execution().generation() <= previousGeneration)
                 throw new IllegalArgumentException("cargo resumption lacks its exact newer execution generation");
         }
     }

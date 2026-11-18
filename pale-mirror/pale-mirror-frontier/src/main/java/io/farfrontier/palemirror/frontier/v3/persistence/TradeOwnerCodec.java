@@ -9,7 +9,7 @@ import static io.farfrontier.palemirror.frontier.v3.persistence.CombatWire.*;
 
 /** Current trade process only; inventory and money remain in their own codecs. */
 public final class TradeOwnerCodec {
-    private static final int FORMAT = 2, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 4, MAX_BYTES = 4 * 1024 * 1024;
     private TradeOwnerCodec() { }
     public static byte[] snapshot(TradeOwnerState value) { return write(out -> state(out, value)); }
     public static TradeOwnerState snapshot(byte[] bytes) { return read(bytes, TradeOwnerCodec::state); }
@@ -21,10 +21,27 @@ public final class TradeOwnerCodec {
         id(out, value.id()); ResidentAuthorityCodec.owner(out, value.buyer()); party(out, value.buyingParty()); ResidentAuthorityCodec.owner(out, value.seller()); party(out, value.sellingParty());
         out.writeUTF(value.item()); out.writeInt(value.quantity()); out.writeLong(value.unitPrice().raw()); out.writeLong(value.transportCost().raw());
         out.writeLong(value.sequence()); out.writeLong(value.quotedAt()); out.writeLong(value.expiresAt());
+        switch (value.delivery()) {
+            case TradeAgreement.Courier ignored -> out.writeByte(1);
+            case TradeAgreement.Group group -> {
+                out.writeByte(2); ResidentAuthorityCodec.owner(out, group.owner()); id(out, group.mission()); out.writeInt(group.parcels().size());
+                for (var parcel : group.parcels()) id(out, parcel);
+            }
+        }
     }
     public static TradeAgreement agreement(DataInputStream in) throws IOException {
-        return new TradeAgreement(id(in), ResidentAuthorityCodec.owner(in), party(in), ResidentAuthorityCodec.owner(in), party(in), in.readUTF(), in.readInt(),
-                new FixedScalar(in.readLong()), new FixedScalar(in.readLong()), in.readLong(), in.readLong(), in.readLong());
+        var id = id(in); var buyer = ResidentAuthorityCodec.owner(in); var buying = party(in); var seller = ResidentAuthorityCodec.owner(in); var selling = party(in);
+        String item = in.readUTF(); int quantity = in.readInt(); var price = new FixedScalar(in.readLong()); var transport = new FixedScalar(in.readLong());
+        long sequence = in.readLong(), quoted = in.readLong(), expires = in.readLong();
+        var delivery = switch (in.readUnsignedByte()) {
+            case 1 -> TradeAgreement.Courier.INSTANCE;
+            case 2 -> {
+                var owner = ResidentAuthorityCodec.owner(in); var mission = id(in); int n = UnitGroupStateCodec.count(in, ResourceCargoState.MAX_PARCELS); var parcels = new ArrayList<SubjectId>();
+                for (int i = 0; i < n; i++) parcels.add(id(in)); yield new TradeAgreement.Group(owner, mission, parcels);
+            }
+            default -> throw new IOException("unknown trade delivery declaration");
+        };
+        return new TradeAgreement(id, buyer, buying, seller, selling, item, quantity, price, transport, sequence, quoted, expires, delivery);
     }
     public static void sale(DataOutputStream out, TradeSaleChange value) throws IOException { agreement(out, value.agreement()); out.writeByte(value.action().tag()); out.writeLong(value.atTick()); }
     public static TradeSaleChange sale(DataInputStream in) throws IOException { return new TradeSaleChange(agreement(in), TradeSaleChange.Action.require(in.readUnsignedByte()), in.readLong()); }
@@ -38,6 +55,7 @@ public final class TradeOwnerCodec {
         out.writeBoolean(s.resource().isPresent()); if (s.resource().isPresent()) ResourceStockCodec.change(out, s.resource().orElseThrow());
         out.writeBoolean(s.money().isPresent()); if (s.money().isPresent()) FinanceOwnerCodec.change(out, s.money().orElseThrow());
         out.writeBoolean(s.counterparty().isPresent()); if (s.counterparty().isPresent()) sale(out, s.counterparty().orElseThrow()); out.writeLong(s.sequence());
+        out.writeBoolean(s.group().isPresent()); if (s.group().isPresent()) grouped(out, s.group().orElseThrow());
     }
     private static TradeOwnerState state(DataInputStream in) throws IOException {
         var owner = ResidentAuthorityCodec.owner(in); long revision = in.readLong(); var members = new HashSet<SubjectId>();
@@ -51,7 +69,15 @@ public final class TradeOwnerCodec {
         var stock = in.readBoolean() ? Optional.of(ResourceStockCodec.change(in, 0)) : Optional.<ResourceStockChange>empty();
         var money = in.readBoolean() ? Optional.of(FinanceOwnerCodec.change(in)) : Optional.<FinanceChange>empty();
         var peer = in.readBoolean() ? Optional.of(sale(in)) : Optional.<TradeSaleChange>empty();
-        return new TradeOwnerState(owner, revision, members, people.participants().get(owner.subject()), intents, expires, sales, work, stock, money, peer, in.readLong());
+        long sequence = in.readLong(); var group = in.readBoolean() ? Optional.of(grouped(in)) : Optional.<GroupTradeJob>empty();
+        return new TradeOwnerState(owner, revision, members, people.participants().get(owner.subject()), intents, expires, sales, work, stock, money, peer, sequence, group);
+    }
+    private static void grouped(DataOutputStream out, GroupTradeJob value) throws IOException {
+        agreement(out, value.agreement()); TransportOwnerCodec.job(out, value.proposal()); out.writeByte(value.phase().tag());
+        out.writeInt(value.acquired()); out.writeLong(value.sequence()); out.writeLong(value.transition());
+    }
+    private static GroupTradeJob grouped(DataInputStream in) throws IOException {
+        return new GroupTradeJob(agreement(in), TransportOwnerCodec.job(in), GroupTradeJob.Phase.require(in.readUnsignedByte()), in.readInt(), in.readLong(), in.readLong());
     }
     private static void job(DataOutputStream out, TradeJob value) throws IOException {
         agreement(out, value.agreement()); ResidentAuthorityCodec.change(out, value.admission()); ResourceCargoCodec.permit(out, value.cargo()); ResourceItemOrderCodec.writeClaimed(out, value.take());

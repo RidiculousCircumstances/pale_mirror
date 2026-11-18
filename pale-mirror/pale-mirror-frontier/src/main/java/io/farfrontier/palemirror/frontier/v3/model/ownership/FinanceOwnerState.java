@@ -30,7 +30,10 @@ public record FinanceOwnerState(CanonicalOwnerId owner, long revision, EconomicL
         } else {
             if (!(prior instanceof FinanceChange.Hold) || prior.operation().sequence() != change.operation().sequence() || !prior.reservation().equals(change.reservation()))
                 throw new IllegalArgumentException("financial completion lost its exact active hold");
-            money = change instanceof FinanceChange.Settle ? ledger.settle(change.reservation().id()) : ledger.release(change.reservation().id());
+            if (change instanceof FinanceChange.Settle settle) {
+                money = settle.paid().raw() == 0 ? ledger : ledger.settlePortion(change.reservation().id(), settle.paid());
+                if (money.reservations().containsKey(change.reservation().id())) money = money.release(change.reservation().id());
+            } else money = ledger.release(change.reservation().id());
         }
         return new FinanceOwnerState(owner, Math.incrementExact(revision), money, ImmutableLookupMap.withEntry(receipts, change.operation().producer(), change));
     }

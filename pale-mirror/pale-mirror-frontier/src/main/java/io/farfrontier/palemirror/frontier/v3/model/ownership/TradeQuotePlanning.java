@@ -23,9 +23,7 @@ public final class TradeQuotePlanning {
             // Consent that has not reached the stock owner is also an obligation.
             // Once admitted, the real claim/export already reduces stored stock.
             int awaiting = state.sales().values().stream().filter(sale -> sale.action() == TradeSaleChange.Action.RESERVE && sale.agreement().item().equals(commodity.itemKind()))
-                    .filter(sale -> Optional.ofNullable(stock.cargo().entry(sale.agreement().buyer(), sale.agreement().id()))
-                        .filter(entry -> entry.permit().delivery().equals(sale.agreement().id()) && entry.phase() != ResourceCargoState.Phase.CANCELLED).isEmpty())
-                    .mapToInt(sale -> sale.agreement().quantity()).sum();
+                    .mapToInt(sale -> awaiting(stock, sale.agreement())).sum();
             facts.put(commodity.itemKind(), new GoodsParticipantView.Stock(held, Math.max(0, held - awaiting), promised));
         }
         var cash = money.ledger().availableToReserve(state.owner().subject()); var participant = state.participant();
@@ -53,5 +51,14 @@ public final class TradeQuotePlanning {
                     Math.toIntExact(Math.min(rules.goodsTrade().supplyPlanning().maximumOrderItems(), amount)), GoodsParticipantPricing.bid(reviewed, commodity)));
         }
         return new Quote(reviewed, intents, Math.addExact(tick, rules.goodsTrade().orderLifetime()));
+    }
+    private static int awaiting(ResourceStockState stock, TradeAgreement agreement) {
+        var entries = switch (agreement.delivery()) {
+            case TradeAgreement.Courier ignored -> List.of(Optional.ofNullable(stock.cargo().entry(agreement.buyer(), agreement.id())));
+            case TradeAgreement.Group group -> group.parcels().stream().map(id -> Optional.ofNullable(stock.cargo().entry(group.owner(), id))).toList();
+        };
+        int reserved = entries.stream().flatMap(Optional::stream).filter(entry -> entry.phase() != ResourceCargoState.Phase.CANCELLED)
+                .mapToInt(entry -> entry.permit().claim().quantity()).sum();
+        return Math.max(0, agreement.quantity() - reserved);
     }
 }

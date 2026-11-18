@@ -1,0 +1,112 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.expedition.*;
+import io.farfrontier.palemirror.frontier.v3.model.group.UnitGroup;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.persistence.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Connected stock/authority/commerce protocol with positive COLD arrival inputs.
+ * These input ports isolate conservation/recovery; they do not prove native movement. */
+class GroupTradeJourneyTest {
+    @Test void consentedTwoParcelMissionRestoresBetweenOwnersAndClosesGoodsMoneyAndParticipants() {
+        var basis = new TradeJourneyTest.Journey(); var original = basis.offer; var actor = original.actor();
+        basis.buyer = basis.buyer.quoted(basis.buyer.participant().reviewed("REAL_NEED_GROUP", 1),
+                List.of(new GoodsParticipantPolicy.Intent("minecraft:coal", GoodsTradeOrder.Side.BUY, 2, FixedScalar.whole(2))), 10000);
+        var owner = new CanonicalOwnerId(original.agreement().buyer().world(), CanonicalOwnerId.Kind.TRANSPORT, original.agreement().buyer().subject());
+        var acquire = new ResidentAuthorityChange.Acquire(basis.authority.owner(), new OwnerOperationId(owner, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.GROUP_MEMBER, original.id(), ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.GROUP_MEMBER).interruption()),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var authority = ResidentAuthorityState.vacant(acquire.target(), Map.of(owner, Set.of(ActorActivityKind.GROUP_MEMBER))).withInitialProfile(TradeJourneyTest.PERSON);
+        var permits = new ArrayList<ResourceCargoPermit>(); var slots = new HashMap<SubjectId, ActorItemSlot>();
+        for (int i = 0; i < 2; i++) {
+            var id = new SubjectId("parcel:group-coal-" + i); var template = original.cargo();
+            var permit = new ResourceCargoPermit(id, template.source(), template.destination(), new ResidentAuthorityState.Grant(acquire, acquire.successor()), template.sourceAccount(),
+                    new SubjectId("custody:group-coal-" + i), new ClaimAllocation(new SubjectId("claim:group-coal-" + i), original.id(), template.source().subject(), "minecraft:coal", 1,
+                        Map.of(TradeJourneyTest.LOT, 1), ClaimPurpose.GOODS_TRADE), template.pickup(), template.receiving(), Map.of(TradeJourneyTest.LOT, new SubjectId("lot:group-coal-" + i)));
+            permits.add(permit); slots.put(id, new ActorItemSlot.Pocket(i));
+        }
+        var group = new UnitGroup(new SubjectId("group:coal"), new UnitGroup.Mission(UnitGroup.MissionKind.TRANSPORT, original.id()),
+                List.of(new UnitGroup.Member(actor, UnitGroup.Role.CARRIER, ActorActivityKind.GROUP_MEMBER, original.id())), UnitGroup.Formation.COLUMN, UnitGroup.Phase.READY, 1, 0, Optional.empty());
+        var forecast = new ExpeditionProvisioning.Plan("minecraft:bread", 100, Map.of(actor, new ExpeditionProvisioning.PersonalSupply(actor, 0, 0)), 0, 2,
+                ExpeditionProvisioning.Transport.WALKING, ExpeditionProvisioning.Refusal.NONE);
+        var proposal = new TransportJob(original.id(), original.agreement().buyer(), original.agreement().id(), TransportOrganization.Itinerary.DESTINATION_COLLECTION, group,
+                Map.of(actor, acquire), Map.of(), Optional.empty(), original.returnTo(), original.cargo().pickup().station(), original.cargo().receiving().station(), forecast, List.of(), permits,
+                slots, TransportJob.Phase.ADMITTING, 0, 1);
+        var deal = original.agreement();
+        deal = new TradeAgreement(deal.id(), deal.buyer(), deal.buyingParty(), deal.seller(), deal.sellingParty(), deal.item(), deal.quantity(), deal.unitPrice(), deal.transportCost(),
+                deal.sequence(), deal.quotedAt(), deal.expiresAt(), new TradeAgreement.Group(owner, proposal.id(), permits.stream().map(ResourceCargoPermit::delivery).toList()));
+        var offer = new GroupTradeJob(deal, proposal, GroupTradeJob.Phase.RESERVING_TRANSPORT, 0, 1, 1);
+        var transport = TransportOwnerState.fresh(owner, Set.of(actor), Map.of());
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, owner.subject()),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.LOGISTICS, Set.of(actor))));
+        var opening = basis.finance.ledger().require(deal.buyer().subject()).balance(); int tick = 1;
+        for (; tick < 240 && (basis.buyer.group().isPresent() || basis.buyer.sequence() == 0); tick++) {
+            var input = new GroupTradeReview.Input(transport, basis.finance, basis.seller, basis.destination, economy, basis.buyer.sequence() == 0 ? Optional.of(offer) : Optional.empty(),
+                    Optional.empty(), Optional.empty(), false, tick);
+            var decision = GroupTradeReview.review(basis.buyer, input);
+            if (decision.isPresent()) basis.buyer = TradeOwnerCodec.event(TradeOwnerCodec.event(decision.orElseThrow())).apply(basis.buyer);
+            basis.buyer = TradeOwnerCodec.snapshot(TradeOwnerCodec.snapshot(basis.buyer));
+            if (basis.buyer.money().isPresent()) basis.finance = FinanceOwnerCodec.snapshot(FinanceOwnerCodec.snapshot(basis.finance.apply(basis.buyer.money().orElseThrow())));
+            if (basis.buyer.counterparty().isPresent()) basis.seller = basis.seller.sale(basis.buyer.counterparty().orElseThrow());
+            var purchase = basis.buyer.group().orElse(null); if (purchase == null) continue;
+            if (purchase.phase() == GroupTradeJob.Phase.RESERVING_TRANSPORT && transport.job().isEmpty()) {
+                transport = transport.admit(proposal, deal.sequence()); authority = authority.opened(acquire).completed();
+            }
+            if (purchase.phase() == GroupTradeJob.Phase.DISPATCHING && transport.job().filter(value -> value.phase() == TransportJob.Phase.WAITING_FUNDING).isPresent())
+                transport = transport.approve(new TransportAdmission(proposal, deal, basis.finance, basis.seller));
+            if (purchase.phase() == GroupTradeJob.Phase.CLEARING && transport.job().isPresent()) {
+                transport = transport.acknowledged(deal.id()); continue;
+            }
+            if (transport.job().isEmpty()) continue;
+            var mission = transport.job().orElseThrow(); var stocks = Map.of(basis.source.owner(), basis.source, basis.destination.owner(), basis.destination);
+            var at = mission.target(actor).orElse(mission.home());
+            if (mission.phase() == TransportJob.Phase.TAKE || mission.phase() == TransportJob.Phase.EXPORTING || mission.phase() == TransportJob.Phase.IMPORTING
+                    || mission.phase() == TransportJob.Phase.ACKNOWLEDGING) at = mission.source();
+            if (mission.phase() == TransportJob.Phase.PLACE || mission.phase() == TransportJob.Phase.RECEIPT) at = mission.destination();
+            var physical = TradeJourneyTest.BODY;
+            var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+            var coldActor = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(physical, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+            var members = Map.of(actor, new TransportReview.Member(authority, body, Optional.empty(), Optional.of(coldActor)));
+            var read = new TransportReview.Input(members, stocks, Optional.empty(), TransportReview.Inventory.waiting(), Optional.empty(), tick);
+            var journey = Optional.<UnitGroup.Journey>empty();
+            if (mission.travelling() && mission.group().journey().isEmpty()) {
+                var target = TransportReview.target(mission); journey = Optional.of(new UnitGroup.Journey(target, List.of(target), 0, Map.of(actor, target)));
+            }
+            var inventory = TransportReview.Inventory.waiting();
+            if (transport.resource().orElse(null) instanceof ResourceStockChange.Borrow borrow && stocks.get(borrow.target()).accepted(borrow)) {
+                var order = TransportReview.order(mission, read); var stock = stocks.get(borrow.target()); var source = stock.sources().containers().get(order.containerEndpoint().containerId());
+                var capacity = order.direction() == ActorContainerItemOrder.Direction.PLACE ? Optional.of(new ColdContainerCapacity(
+                        new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, stock.owner().subject()), source, ContainerCompartmentLayout.stock(2), Set.of()))
+                        : Optional.<ColdContainerCapacity>empty();
+                var transfer = new ResourceStockColdChange.Transfer(stock.owner(), new OwnerOperationId(owner, OwnerOperationId.Kind.RESOURCE_TRANSFER,
+                        stock.operationSequences().getOrDefault(new ResourceStockState.Requester(owner, OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1), borrow, coldActor, order, source, capacity);
+                inventory = new TransportReview.Inventory(Optional.empty(), Optional.empty(), Optional.of(transfer), false);
+            }
+            var next = TransportReview.review(transport, new TransportReview.Input(members, stocks, journey, inventory, Optional.empty(), tick));
+            if (next.isPresent()) transport = TransportOwnerCodec.event(TransportOwnerCodec.event(next.orElseThrow())).apply(transport);
+            transport = TransportOwnerCodec.snapshot(TransportOwnerCodec.snapshot(transport));
+            if (transport.resource().isPresent()) {
+                var request = transport.resource().orElseThrow();
+                if (request.target().equals(basis.source.owner())) basis.source = basis.source.apply(ResourceStockCodec.event(ResourceStockCodec.event(request)));
+                else basis.destination = basis.destination.apply(ResourceStockCodec.event(ResourceStockCodec.event(request)));
+            }
+            var release = transport.job().orElseThrow().releases().get(actor);
+            if (release != null && !authority.lastCompleted().equals(Optional.of(release))) authority = authority.opened(release)
+                    .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, owner))
+                    .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL, physical)).completed();
+        }
+        assertTrue(tick < 240, () -> basis.buyer.toString()); assertTrue(basis.buyer.group().isEmpty()); assertTrue(transport.job().isEmpty());
+        assertEquals(opening.minus(deal.price()), basis.finance.ledger().require(deal.buyer().subject()).balance()); assertTrue(basis.finance.ledger().reservations().isEmpty());
+        assertEquals(2, basis.destination.resources().totalQuantity(deal.buyer().subject(), "minecraft:coal"));
+        assertEquals(4, basis.source.resources().totalQuantity(deal.seller().subject(), "minecraft:coal"));
+        assertTrue(basis.source.resources().claims().isEmpty()); assertTrue(basis.destination.resources().claims().isEmpty());
+        assertTrue(authority.current().isEmpty()); assertTrue(authority.continuations().isEmpty());
+        var terminal = transport; assertThrows(IllegalArgumentException.class, () -> terminal.admit(proposal, 1));
+    }
+}

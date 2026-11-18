@@ -1,0 +1,124 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.expedition.*;
+import io.farfrontier.palemirror.frontier.v3.model.group.UnitGroup;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.persistence.TransportOwnerCodec;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Pure publication-boundary checks. Explicit COLD positions are inputs;
+ * these cases do not claim native pathfinding or a completed economic journey. */
+class TransportJourneyTest {
+    static final WorldId WORLD = new WorldId("test:transport-journey");
+    static final SubjectId HOME = new SubjectId("test:home"), OTHER = new SubjectId("test:other"), GUIDE = new SubjectId("test:guide"), PACK = new SubjectId("test:pack"), MISSION = new SubjectId("test:mission");
+    static final CanonicalOwnerId OWNER = owner(CanonicalOwnerId.Kind.TRANSPORT, HOME);
+    static final SurfaceAnchor ZERO = SurfaceAnchor.at(0, 64, 0), STEP = SurfaceAnchor.at(1, 65, 0), END = SurfaceAnchor.at(2, 65, 0);
+    static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind, SubjectId subject) { return new CanonicalOwnerId(WORLD, kind, subject); }
+    static ResidentAuthorityChange.Acquire acquire(SubjectId actor) {
+        return new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor), new OwnerOperationId(OWNER, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.GROUP_MEMBER, MISSION, ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.GROUP_MEMBER).interruption()),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+    }
+    static final class Fixture {
+        final Map<SubjectId, ResidentAuthorityState> authorities = new HashMap<>();
+        final TransportJob offer;
+        TransportOwnerState state;
+        Fixture() {
+            var requests = Map.of(PACK, acquire(PACK), GUIDE, acquire(GUIDE));
+            for (var request : requests.values()) authorities.put(request.target().subject(), ResidentAuthorityState.vacant(request.target(), Map.of(OWNER, Set.of(ActorActivityKind.GROUP_MEMBER))).opened(request).completed());
+            var asset = new TransportAsset(PACK, HOME, TransportAsset.Kind.CHEST_DONKEY, new SubjectId("test:chest"), 15, END, Optional.empty());
+            var source = new ShipmentEndpoint.Storage(OTHER, new SubjectId("test:source"), ZERO, Optional.empty(), ZERO);
+            var destination = new ShipmentEndpoint.Storage(HOME, new SubjectId("test:receiver"), END, Optional.empty(), END);
+            var lot = new SubjectId("test:lot");
+            var permit = new ResourceCargoPermit(new SubjectId("test:parcel"), owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, OTHER), owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME),
+                    new ResidentAuthorityState.Grant(requests.get(PACK), requests.get(PACK).successor()), ContainerResourceAccounts.id((ResourceCustody.Container) source.custody()), new SubjectId("test:loaded"),
+                    new ClaimAllocation(new SubjectId("test:claim"), MISSION, OTHER, "minecraft:wheat", 64, Map.of(lot, 64), ClaimPurpose.GOODS_TRADE), source, destination,
+                    Map.of(lot, new SubjectId("test:bought")), Optional.of(asset.containerId()));
+            var members = List.of(new UnitGroup.Member(PACK, UnitGroup.Role.CARRIER, ActorActivityKind.GROUP_MEMBER, MISSION), new UnitGroup.Member(GUIDE, UnitGroup.Role.GUIDE, ActorActivityKind.GROUP_MEMBER, MISSION));
+            var group = new UnitGroup(new SubjectId("test:group"), new UnitGroup.Mission(UnitGroup.MissionKind.TRANSPORT, MISSION), members, UnitGroup.Formation.COLUMN, UnitGroup.Phase.READY, 1, 0, Optional.empty());
+            var plan = new ExpeditionProvisioning.Plan("minecraft:bread", 100, Map.of(GUIDE, new ExpeditionProvisioning.PersonalSupply(GUIDE, 0, 0)), 0, 1,
+                    ExpeditionProvisioning.Transport.PACK_ANIMAL, ExpeditionProvisioning.Refusal.NONE);
+            offer = new TransportJob(MISSION, owner(CanonicalOwnerId.Kind.TRADE, HOME), new SubjectId("test:deal"), TransportOrganization.Itinerary.DESTINATION_COLLECTION,
+                    group, requests, Map.of(), Optional.of(asset.reserve(MISSION)), END, ZERO, END, plan, List.of(), List.of(permit),
+                    Map.of(permit.delivery(), new ActorItemSlot.AttachedStorage(asset.containerId())), TransportJob.Phase.ADMITTING, 0, 1);
+            state = TransportOwnerState.fresh(OWNER, Set.of(GUIDE), Map.of(PACK, asset)).admit(offer, 1);
+        }
+        TransportReview.Input input(Map<SubjectId, SurfaceAnchor> positions, Optional<UnitGroup.Journey> journey) {
+            var members = new HashMap<SubjectId, TransportReview.Member>();
+            for (var entry : positions.entrySet()) {
+                var physical = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, entry.getKey());
+                var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(entry.getValue(), entry.getKey().equals(PACK) ? ActorKind.PACK_ANIMAL : ActorKind.RESIDENT,
+                        entry.getKey().equals(PACK) ? UnitNavigationProfile.DONKEY : UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+                members.put(entry.getKey(), new TransportReview.Member(authorities.get(entry.getKey()), body, Optional.empty(), Optional.of(new ResourceStockColdChange.Actor(body,
+                        new ActorColdTravel.Vacancy(physical, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0)))));
+            }
+            var stocks = new HashMap<CanonicalOwnerId, ResourceStockState>();
+            for (var stock : List.of(offer.cargo().getFirst().source(), offer.cargo().getFirst().destination())) stocks.put(stock,
+                    ResourceStockState.fresh(stock, FungibleResourceLedger.empty(), Map.of(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, stock.subject()), Set.of(ActorActivityKind.MEAL)),
+                            ResourceStockSources.fresh(List.of())));
+            return new TransportReview.Input(members, stocks, journey, TransportReview.Inventory.waiting(), Optional.empty(), 10);
+        }
+        void step(TransportReview.Input input) {
+            TransportReview.review(state, input).ifPresent(change -> state = TransportOwnerCodec.event(TransportOwnerCodec.event(change)).apply(state));
+            state = TransportOwnerCodec.snapshot(TransportOwnerCodec.snapshot(state));
+        }
+    }
+    @Test void intermediateSegmentAndOneArrivedMemberCannotAwardTheWholeGroupDestination() {
+        var f = new Fixture(); var initial = Map.of(PACK, ZERO, GUIDE, ZERO);
+        f.step(f.input(initial, Optional.empty()));
+        assertEquals(TransportJob.Phase.WAITING_FUNDING, f.state.job().orElseThrow().phase());
+        // This test starts after the separately checked funding input port.
+        f.state = f.state.working(f.state.job().orElseThrow().phase(TransportJob.Phase.PROVISIONING), Optional.empty());
+        f.step(f.input(initial, Optional.empty()));
+        assertEquals(TransportJob.Phase.ASSEMBLING, f.state.job().orElseThrow().phase());
+        var partial = new UnitGroup.Journey(END, List.of(ZERO, STEP), 1, Map.of(PACK, STEP, GUIDE, ZERO));
+        f.step(f.input(initial, Optional.of(partial)));
+        f.step(f.input(Map.of(PACK, STEP, GUIDE, STEP), Optional.empty()));
+        assertEquals(partial, f.state.job().orElseThrow().group().journey().orElseThrow());
+        f.step(f.input(Map.of(PACK, STEP, GUIDE, ZERO), Optional.empty()));
+        assertEquals(TransportJob.Phase.ASSEMBLING, f.state.job().orElseThrow().phase());
+        var finalLeg = new UnitGroup.Journey(END, List.of(STEP, END), 1, Map.of(PACK, END, GUIDE, STEP));
+        f.step(f.input(Map.of(PACK, STEP, GUIDE, ZERO), Optional.of(finalLeg)));
+        assertEquals(finalLeg, f.state.job().orElseThrow().group().journey().orElseThrow());
+        f.step(f.input(Map.of(PACK, END, GUIDE, ZERO), Optional.empty()));
+        assertEquals(TransportJob.Phase.ASSEMBLING, f.state.job().orElseThrow().phase());
+        f.step(f.input(Map.of(PACK, END, GUIDE, STEP), Optional.empty()));
+        assertEquals(TransportJob.Phase.TO_SOURCE, f.state.job().orElseThrow().phase());
+    }
+    @Test void releasingFirstParticipantDoesNotPreventReleaseOfTheSecond() {
+        var f = new Fixture(); f.state = f.state.working(f.offer.phase(TransportJob.Phase.RELEASING), Optional.empty());
+        for (int i = 0; i < 6 && f.state.job().orElseThrow().phase() == TransportJob.Phase.RELEASING; i++) {
+            f.step(f.input(Map.of(PACK, END, GUIDE, STEP), Optional.empty()));
+            for (var release : f.state.job().orElseThrow().releases().values()) {
+                var authority = f.authorities.get(release.target().subject()); if (authority.lastCompleted().equals(Optional.of(release))) continue;
+                authority = authority.opened(release).checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, OWNER))
+                        .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL, owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, release.target().subject()))).completed();
+                f.authorities.put(release.target().subject(), authority);
+            }
+        }
+        assertEquals(TransportJob.Phase.LOST, f.state.job().orElseThrow().phase());
+        assertTrue(f.authorities.values().stream().allMatch(value -> value.current().isEmpty()));
+        assertEquals(UnitGroup.Phase.CLOSED, f.state.job().orElseThrow().group().phase());
+        assertFalse(f.state.assets().get(PACK).missionId().isEmpty());
+        assertTrue(f.state.acknowledged(f.offer.requestId()).assets().get(PACK).missionId().isEmpty());
+    }
+    @Test void separatedMembersCannotBothWaitWhenJoiningDifferentStationsOfTheSharedRoute() {
+        var f = new Fixture(); var left = SurfaceAnchor.at(-10, 64, 0); var right = SurfaceAnchor.at(10, 64, 0);
+        var a = SurfaceAnchor.at(-1, 64, 10); var b = SurfaceAnchor.at(1, 64, 10);
+        var route = List.of(a, SurfaceAnchor.at(0, 64, 10), b);
+        var group = f.offer.group().start(1, new UnitGroup.Journey(b, route, 2, Map.of(PACK, a, GUIDE, b)));
+        var positions = (io.farfrontier.palemirror.frontier.v3.model.navigation.ActorPositionView) actor -> (actor.equals(PACK) ? left : right).standingBody();
+        var index = new io.farfrontier.palemirror.frontier.v3.model.navigation.RouteSpatialIndex(route);
+        var policy = new io.farfrontier.palemirror.frontier.v3.model.group.GroupTravelPolicy(2, 12, 20);
+        var permissions = new ArrayList<Boolean>();
+        for (var actor : List.of(PACK, GUIDE)) permissions.add(io.farfrontier.palemirror.frontier.v3.model.group.GroupTravelCohesion.assess(group, actor, positions.pointAt(actor), positions,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.MovementPermission.allow(), policy, group.members(), UnitNavigationProfile.DONKEY.width(), index).allowed());
+        assertTrue(permissions.contains(true), "the lagging member must be allowed to close the gap");
+    }
+
+}

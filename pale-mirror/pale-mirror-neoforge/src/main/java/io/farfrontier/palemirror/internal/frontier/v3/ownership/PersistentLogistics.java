@@ -101,16 +101,18 @@ public final class PersistentLogistics extends EventSourcedBehavior<PersistentLo
     private void resume(LogisticsOwnerState state) {
         var retained = new HashSet<Object>();
         for (var job : state.jobs().values()) {
-            ResidentAuthorityChange request = job.phase() == LogisticsJob.Phase.ADMITTING ? job.admission() : job.release().orElse(null);
+            var authority = authorities.get(job.actor());
+            boolean stockIdle = state.stock().filter(use -> LogisticsOwnerState.access(use).activity().execution().actorId().equals(job.actor())).isEmpty();
+            boolean exactIdle = !(job.cargo() instanceof LogisticsJob.Equipment item) || item.pending().isEmpty();
+            ResidentAuthorityChange resuming = authority == null || !stockIdle || !exactIdle ? null : authority.state().resumption(state.owner(), job.admission().successor()).orElse(null);
+            ResidentAuthorityChange request = resuming != null ? resuming : job.phase() == LogisticsJob.Phase.ADMITTING ? job.admission() : job.release().orElse(null);
             if (request != null) {
                 retained.add(request);
                 if (start(request)) context.pipeToSelf(AskPattern.<PersistentResidentAuthority.Command, PersistentResidentAuthority.Receipt>ask(peers.get(job.actor()),
                         reply -> new PersistentResidentAuthority.Change(request, reply), Duration.ofSeconds(3), context.getSystem().scheduler()),
                         (receipt, error) -> new AuthorityDelivered(lifetime, request, receipt, error));
             }
-            var authority = authorities.get(job.actor()); var pending = authority == null ? null : authority.state().pending().orElse(null);
-            boolean stockIdle = state.stock().filter(use -> LogisticsOwnerState.access(use).activity().execution().actorId().equals(job.actor())).isEmpty();
-            boolean exactIdle = !(job.cargo() instanceof LogisticsJob.Equipment item) || item.pending().isEmpty();
+            var pending = authority == null ? null : authority.state().pending().orElse(null);
             if (pending != null && stockIdle && exactIdle) {
                 var current = authority.state(); var parties = new ArrayList<ResidentAuthorityChange.Party>();
                 if (current.current().filter(value -> value.controller().equals(state.owner())).isPresent()) parties.add(ResidentAuthorityChange.Party.ACTIVITY);

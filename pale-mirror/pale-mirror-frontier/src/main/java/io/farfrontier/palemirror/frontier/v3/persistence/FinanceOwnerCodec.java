@@ -8,20 +8,21 @@ import java.util.*;
 
 /** Current finance owner grammar; reuses the existing ledger's monetary format. */
 public final class FinanceOwnerCodec {
-    private static final int FORMAT = 1, MAX_BYTES = 16 * 1024 * 1024;
+    private static final int FORMAT = 2, MAX_BYTES = 16 * 1024 * 1024;
     private FinanceOwnerCodec() { }
     public static byte[] event(FinanceChange value) { return write(out -> change(out, value)); }
     public static FinanceChange event(byte[] bytes) { return read(bytes, FinanceOwnerCodec::change); }
     public static void change(DataOutputStream out, FinanceChange value) throws IOException {
         ResidentAuthorityCodec.owner(out, value.target()); ResidentAuthorityCodec.operation(out, value.operation()); var hold = value.reservation();
         CombatWire.id(out, hold.id()); CombatWire.id(out, hold.payerId()); CombatWire.id(out, hold.payeeId()); CombatWire.id(out, hold.reasonId()); out.writeLong(hold.amount().raw());
+        if (value instanceof FinanceChange.Settle settle) out.writeLong(settle.paid().raw());
     }
     public static FinanceChange change(DataInputStream in) throws IOException {
         var owner = ResidentAuthorityCodec.owner(in); var operation = ResidentAuthorityCodec.operation(in);
         var hold = new FinancialReservation(CombatWire.id(in), CombatWire.id(in), CombatWire.id(in), CombatWire.id(in), new FixedScalar(in.readLong()));
         return switch (operation.kind()) {
             case FINANCE_HOLD -> new FinanceChange.Hold(owner, operation, hold);
-            case FINANCE_SETTLE -> new FinanceChange.Settle(owner, operation, hold);
+            case FINANCE_SETTLE -> new FinanceChange.Settle(owner, operation, hold, new FixedScalar(in.readLong()));
             case FINANCE_CANCEL -> new FinanceChange.Cancel(owner, operation, hold);
             default -> throw new IOException("operation is not a financial command");
         };

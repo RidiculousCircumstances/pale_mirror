@@ -135,7 +135,8 @@ final class FrontierV3ResidentOwners {
                 var home = bootstrap.settlements().stream().filter(value -> value.id().equals(message.controller().subject())).findFirst().orElseThrow();
                 var old = listeners.putIfAbsent(message.controller(), message.notifications());
                 if (old != null && !old.equals(message.notifications())) throw new IllegalStateException("resident controller has competing publication consumers");
-                getContext().getSelf().tell(new ReplayController(message.controller(), home.residents().stream().map(Resident::id).toList(), 0)); return this;
+                getContext().getSelf().tell(new ReplayController(message.controller(), residents.stream().filter(actor -> actor.settlementId().equals(home.id()))
+                        .map(OwnedActorDeclaration::id).toList(), 0)); return this;
             }).onMessage(ReplayController.class, message -> {
                 int end = Math.min(message.actors().size(), message.offset() + 16); var listener = listeners.get(message.controller());
                 for (int index = message.offset(); index < end; index++) {

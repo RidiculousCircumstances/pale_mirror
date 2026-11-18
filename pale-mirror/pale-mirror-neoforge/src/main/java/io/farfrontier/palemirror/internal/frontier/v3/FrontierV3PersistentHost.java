@@ -331,7 +331,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     if (!securityRules.isDone()) return false;
                     if (securityBindings == null) {
                         securityBindings = AskPattern.<Command, FrontierV3SecurityOwners.Bindings>ask(system,
-                                response -> new OpenSecurity(securityRules.join(), residents, response), Duration.ofSeconds(10), system.scheduler()).toCompletableFuture();
+                                response -> new OpenSecurity(securityRules.join(), actors, response), Duration.ofSeconds(10), system.scheduler()).toCompletableFuture();
                         return false;
                     }
                     if (!securityBindings.isDone()) return false;
@@ -345,7 +345,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     exactMenuMove=new FrontierV3OwnedExactMenuMove(securityBindings.join(),system,()->ready.run());
                     security = new FrontierV3ResidentSecurity(genesis.bootstrap(), residents, securityBindings.join(), system,
                             level::getGameTime, () -> ready.run());
-                    economy = new FrontierV3ResidentEconomy(genesis.bootstrap(), securityBindings.join(), residents, system, () -> ready.run(), this::admitManufactured);
+                    economy = new FrontierV3ResidentEconomy(genesis.bootstrap(), securityBindings.join(), residents, actors, system, () -> ready.run(), this::admitManufactured);
                     courtesy = new FrontierV3OwnedCourtesy(residents, bodies, bodyActivities, securityBindings.join(), () -> ready.run());
                     var fieldSources = economy.fieldSources();
                     securityBindings.join().fieldsRecovered().whenComplete((ignored, error) -> {

@@ -8,14 +8,29 @@ import java.util.*;
  * delivered item nor that a source remains available until stock reserves it. */
 public record TradeAgreement(SubjectId id, CanonicalOwnerId buyer, GoodsTradeParty buyingParty,
         CanonicalOwnerId seller, GoodsTradeParty sellingParty, String item, int quantity, FixedScalar unitPrice,
-        FixedScalar transportCost, long sequence, long quotedAt, long expiresAt) {
+        FixedScalar transportCost, long sequence, long quotedAt, long expiresAt, Delivery delivery) {
+    public sealed interface Delivery permits Courier, Group { }
+    public enum Courier implements Delivery { INSTANCE }
+    public record Group(CanonicalOwnerId owner, SubjectId mission, List<SubjectId> parcels) implements Delivery {
+        public Group {
+            Objects.requireNonNull(owner); Objects.requireNonNull(mission); parcels = List.copyOf(parcels);
+            if (owner.kind() != CanonicalOwnerId.Kind.TRANSPORT || parcels.isEmpty() || parcels.size() > ResourceCargoState.MAX_PARCELS || parcels.stream().distinct().count() != parcels.size())
+                throw new IllegalArgumentException("trade group contract lost its explicit dispatcher, mission or parcel manifest");
+        }
+    }
+    public TradeAgreement(SubjectId id, CanonicalOwnerId buyer, GoodsTradeParty buyingParty, CanonicalOwnerId seller, GoodsTradeParty sellingParty,
+            String item, int quantity, FixedScalar unitPrice, FixedScalar transportCost, long sequence, long quotedAt, long expiresAt) {
+        this(id, buyer, buyingParty, seller, sellingParty, item, quantity, unitPrice, transportCost, sequence, quotedAt, expiresAt, Courier.INSTANCE);
+    }
     public TradeAgreement {
         Objects.requireNonNull(id); Objects.requireNonNull(buyer); Objects.requireNonNull(seller); Objects.requireNonNull(buyingParty); Objects.requireNonNull(sellingParty);
-        Objects.requireNonNull(item); Objects.requireNonNull(unitPrice); Objects.requireNonNull(transportCost);
+        Objects.requireNonNull(item); Objects.requireNonNull(unitPrice); Objects.requireNonNull(transportCost); Objects.requireNonNull(delivery);
         if (buyer.kind() != CanonicalOwnerId.Kind.TRADE || seller.kind() != CanonicalOwnerId.Kind.TRADE || !buyer.world().equals(seller.world()) || buyer.equals(seller)
                 || !buyer.subject().equals(buyingParty.id()) || !seller.subject().equals(sellingParty.id())
                 || buyingParty.kind() != EconomicOwnerKind.SETTLEMENT_TREASURY || sellingParty.kind() != EconomicOwnerKind.SETTLEMENT_TREASURY
-                || sequence < 1 || quantity < 1 || quantity > 64 || unitPrice.raw() <= 0 || transportCost.raw() < 0 || quotedAt < 0 || expiresAt <= quotedAt)
+                || sequence < 1 || quantity < 1 || quantity > (delivery instanceof Group group ? group.parcels().size() * 64 : 64)
+                || delivery instanceof Group group && (!group.owner().world().equals(buyer.world()) || !group.owner().subject().equals(buyer.subject()) && !group.owner().subject().equals(seller.subject()))
+                || unitPrice.raw() <= 0 || transportCost.raw() < 0 || quotedAt < 0 || expiresAt <= quotedAt)
             throw new IllegalArgumentException("trade agreement lost its complete participant declarations or bounded economical lot");
         unitPrice.multiply(quantity);
     }

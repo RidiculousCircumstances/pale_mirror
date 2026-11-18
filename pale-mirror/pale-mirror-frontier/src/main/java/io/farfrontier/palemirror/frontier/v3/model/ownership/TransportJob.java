@@ -1,0 +1,114 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.model.expedition.*;
+import io.farfrontier.palemirror.frontier.v3.model.group.UnitGroup;
+import java.util.*;
+
+/** One transport-owned roster and journey. Stock and commercial owners retain
+ * quantities, title, payment and consent; the mission retains their exact references. */
+public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId requestId, TransportOrganization.Itinerary itinerary,
+        UnitGroup group, Map<SubjectId, ResidentAuthorityChange.Acquire> admissions, Map<SubjectId, ResidentAuthorityChange.Release> releases,
+        Optional<TransportAsset> asset, SurfaceAnchor home, SurfaceAnchor source, SurfaceAnchor destination,
+        ExpeditionProvisioning.Plan provisions, List<ActorContainerItemOrder> supplyOrders, List<ResourceCargoPermit> cargo, Map<SubjectId, ActorItemSlot> cargoSlots,
+        Phase phase, int item, long transition) {
+    public enum Phase {
+        ADMITTING(1), PROVISIONING(2), ASSEMBLING(3), TO_SOURCE(4), RESERVING(5), TAKE(6), EXPORTING(7), IMPORTING(8), ACKNOWLEDGING(9),
+        TO_DESTINATION(10), PLACE(11), RECEIPT(12), RETURNING(13), RELEASING(14), COMPLETE(15), CANCELLING(16), LOST(17), WAITING_FUNDING(18);
+        private final int tag; Phase(int tag) { this.tag = tag; } public int tag() { return tag; }
+        public static Phase require(int tag) { for (var value : values()) if (value.tag == tag) return value; throw new IllegalArgumentException("unknown transport phase"); }
+    }
+    public TransportJob {
+        Objects.requireNonNull(id); Objects.requireNonNull(requester); Objects.requireNonNull(requestId); Objects.requireNonNull(itinerary); Objects.requireNonNull(group);
+        admissions = Map.copyOf(admissions); releases = Map.copyOf(releases); Objects.requireNonNull(asset); Objects.requireNonNull(home); Objects.requireNonNull(source); Objects.requireNonNull(destination);
+        Objects.requireNonNull(provisions); supplyOrders = List.copyOf(supplyOrders); cargo = List.copyOf(cargo); cargoSlots = Map.copyOf(cargoSlots); Objects.requireNonNull(phase);
+        var roster = group.members().stream().map(UnitGroup.Member::actorId).collect(java.util.stream.Collectors.toSet());
+        if (requester.kind() != CanonicalOwnerId.Kind.TRADE || !group.mission().equals(new UnitGroup.Mission(UnitGroup.MissionKind.TRANSPORT, id))
+                || !admissions.keySet().equals(roster) || !roster.containsAll(releases.keySet()) || admissions.isEmpty()
+                || admissions.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().target().subject()) || !entry.getValue().activity().owner().equals(id)
+                    || entry.getValue().activity().kind() != ActorActivityKind.GROUP_MEMBER || entry.getValue().operation().producer().kind() != CanonicalOwnerId.Kind.TRANSPORT
+                    || !entry.getValue().operation().producer().world().equals(requester.world()))
+                || admissions.values().stream().map(value -> value.operation().producer()).distinct().count() != 1
+                || !provisions.feasible() || cargo.isEmpty() || cargo.size() > ResourceCargoState.MAX_PARCELS || item < 0 || transition < 1
+                || cargo.stream().map(ResourceCargoPermit::delivery).distinct().count() != cargo.size()
+                || cargo.stream().map(ResourceCargoPermit::cargoAccount).distinct().count() != cargo.size()
+                || !cargoSlots.keySet().equals(cargo.stream().map(ResourceCargoPermit::delivery).collect(java.util.stream.Collectors.toSet()))
+                || asset.filter(value -> !roster.contains(value.actorId()) || !value.missionId().equals(Optional.of(id))).isPresent())
+            throw new IllegalArgumentException("transport mission lost its exact home, roster, provisions or parcel manifest");
+        var grants = admissions; var permittedAsset = asset;
+        for (var member : group.members()) if (member.activityKind() != ActorActivityKind.GROUP_MEMBER || !member.activityOwnerId().equals(id))
+            throw new IllegalArgumentException("transport member lost its declared group activity");
+        for (var permit : cargo) {
+            if (!permit.carrier().request().equals(grants.get(permit.actor())) || !permit.carrier().controller().equals(controllerOf(grants))
+                    || !permit.pickup().station().equals(source) || !permit.receiving().station().equals(destination)
+                    || permit.attachedContainer().isPresent() && permittedAsset.filter(value -> value.actorId().equals(permit.actor())
+                        && permit.attachedContainer().equals(Optional.of(value.containerId()))).isEmpty())
+                throw new IllegalArgumentException("transport parcel lost its retained carrier, compartment or endpoints");
+            var slot = cargoSlots.get(permit.delivery());
+            if (permit.attachedContainer().isPresent() ? !slot.equals(new ActorItemSlot.AttachedStorage(permit.attachedContainer().orElseThrow())) : !(slot instanceof ActorItemSlot.Pocket))
+                throw new IllegalArgumentException("transport parcel changed its declared carrying slot");
+        }
+        if (asset.isPresent() && (provisions.transport() != ExpeditionProvisioning.Transport.PACK_ANIMAL
+                || cargo.stream().filter(value -> value.actor().equals(asset.orElseThrow().actorId())).count() + Math.ceilDiv(provisions.sharedFoodItems(), 64) > asset.orElseThrow().stackSlots()))
+            throw new IllegalArgumentException("transport cargo and shared provisions exceed the actual finite asset");
+        for (var order : supplyOrders) if (!roster.contains(order.actorId()) || !order.ownerId().equals(id) || order.direction() != ActorContainerItemOrder.Direction.TAKE
+                || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion) || portion.claimId().isPresent() || !order.portion().itemKind().equals(provisions.foodKind()))
+            throw new IllegalArgumentException("transport provision order lost its actual unclaimed food allocation");
+        var supplied = new HashMap<SubjectId, Integer>();
+        for (var order : supplyOrders) supplied.merge(order.actorId(), order.portion().quantity(), Math::addExact);
+        for (var supply : provisions.members().values()) if (supplied.getOrDefault(supply.actorId(), 0) != supply.loadFoodItems())
+            throw new IllegalArgumentException("transport personal provisions differ from their forecast allocation");
+        if (provisions.sharedFoodItems() > 0 && asset.isEmpty()
+                || asset.isPresent() && supplied.getOrDefault(asset.orElseThrow().actorId(), 0) != provisions.sharedFoodItems())
+            throw new IllegalArgumentException("transport shared provisions differ from the finite asset load");
+        var humans = new HashSet<>(roster); asset.ifPresent(value -> humans.remove(value.actorId()));
+        if (!provisions.members().keySet().equals(humans)) throw new IllegalArgumentException("transport forecast lost an actual human participant");
+        for (var release : releases.values()) if (!release.execution().equals(grants.get(release.target().subject()).successor()))
+            throw new IllegalArgumentException("transport release changed the retained member generation");
+        int bound = phase == Phase.PROVISIONING ? supplyOrders.size() : cargo.size();
+        if (item > bound) throw new IllegalArgumentException("transport inventory cursor exceeds its manifest");
+    }
+    private static CanonicalOwnerId controllerOf(Map<SubjectId, ResidentAuthorityChange.Acquire> admissions) { return admissions.values().iterator().next().operation().producer(); }
+    public CanonicalOwnerId controller() { return controllerOf(admissions); }
+    public ResidentAuthorityState.Grant grant(SubjectId actor) {
+        var request = admissions.get(actor); if (request == null) throw new IllegalArgumentException("actor is outside transport roster");
+        return new ResidentAuthorityState.Grant(request, request.successor());
+    }
+    public TransportJob phase(Phase next) { return copy(group, admissions, releases, cargo, next, 0); }
+    public TransportJob phase(Phase next, int cursor) { return copy(group, admissions, releases, cargo, next, cursor); }
+    public TransportJob nextItem() { return copy(group, admissions, releases, cargo, phase, item + 1); }
+    public TransportJob journey(UnitGroup next) { return copy(next, admissions, releases, cargo, phase, item); }
+    public TransportJob release(ResidentAuthorityChange.Release value) {
+        return copy(group, admissions, ImmutableLookupMap.withEntry(releases, value.target().subject(), value), cargo, phase, item);
+    }
+    public TransportJob resumed(ResidentAuthorityState.Grant grant) {
+        if (!grant.controller().equals(controller()) || !grant.execution().activityOwnerId().equals(id)
+                || !admissions.containsKey(grant.execution().actorId())) throw new IllegalArgumentException("resumed transport member belongs to another mission");
+        var requests = ImmutableLookupMap.withEntry(admissions, grant.execution().actorId(), grant.request());
+        var manifest = cargo.stream().map(permit -> permit.actor().equals(grant.execution().actorId()) ? permit.withCarrier(grant) : permit).toList();
+        return copy(group, requests, ImmutableLookupMap.withoutEntry(releases, grant.execution().actorId()), manifest, phase, item);
+    }
+    private TransportJob copy(UnitGroup nextGroup, Map<SubjectId, ResidentAuthorityChange.Acquire> requests, Map<SubjectId, ResidentAuthorityChange.Release> closing,
+            List<ResourceCargoPermit> manifest, Phase next, int cursor) {
+        return new TransportJob(id, requester, requestId, itinerary, nextGroup, requests, closing, asset, home, source, destination,
+                provisions, supplyOrders, manifest, cargoSlots, next, cursor, Math.incrementExact(transition));
+    }
+    public boolean travelling() { return phase == Phase.ASSEMBLING || phase == Phase.TO_SOURCE || phase == Phase.TO_DESTINATION || phase == Phase.RETURNING; }
+    public boolean handingOff() { return phase == Phase.EXPORTING || phase == Phase.IMPORTING || phase == Phase.ACKNOWLEDGING; }
+    /** An addressed retry may arrive after participant resumption. Compare the
+     * admitted business declaration, not the mutable cursor or grant generation. */
+    public boolean matchesRequest(TransportJob proposed) {
+        if (!id.equals(proposed.id()) || !requester.equals(proposed.requester()) || !requestId.equals(proposed.requestId()) || itinerary != proposed.itinerary()
+                || !group.id().equals(proposed.group().id()) || !group.members().equals(proposed.group().members()) || !admissions.keySet().equals(proposed.admissions().keySet())
+                || !asset.equals(proposed.asset()) || !home.equals(proposed.home()) || !source.equals(proposed.source()) || !destination.equals(proposed.destination())
+                || !provisions.equals(proposed.provisions()) || !supplyOrders.equals(proposed.supplyOrders()) || !cargoSlots.equals(proposed.cargoSlots()) || cargo.size() != proposed.cargo().size()) return false;
+        for (int index = 0; index < cargo.size(); index++) {
+            var old = cargo.get(index); var next = proposed.cargo().get(index);
+            if (!old.actor().equals(next.actor()) || !old.carrier().controller().equals(next.carrier().controller()) || !old.withCarrier(next.carrier()).equals(next)) return false;
+        }
+        return true;
+    }
+    public Optional<SurfaceAnchor> target(SubjectId actor) { return group.journey().map(value -> value.stations().get(actor)); }
+}

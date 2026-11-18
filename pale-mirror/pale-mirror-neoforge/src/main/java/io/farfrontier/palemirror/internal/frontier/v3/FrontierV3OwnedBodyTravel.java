@@ -14,8 +14,17 @@ import net.minecraft.server.level.ServerLevel;
  * never selects a job, awards arrival or moves a native entity. */
 final class FrontierV3OwnedBodyTravel {
     record Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
-        FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge) {
+        FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint, Optional<TravelPace> pace) {
+        Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
+                FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge) {
+            this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, List.of(), Optional.empty());
+        }
+        Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
+                FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint) {
+            this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, Optional.empty());
+        }
         Goal {
+            routeHint = List.copyOf(routeHint); Objects.requireNonNull(pace);
             Objects.requireNonNull(grant); Objects.requireNonNull(order); Objects.requireNonNull(urgency); Objects.requireNonNull(locomotion); Objects.requireNonNull(geometry); Objects.requireNonNull(knowledge);
             if (!order.actorId().equals(grant.execution().actorId()) || !order.ownerId().equals(grant.execution().activityOwnerId()) || ticksPerEdge < 1)
                 throw new IllegalArgumentException("body goal lacks its exact admitted activity and pace");
@@ -117,7 +126,13 @@ final class FrontierV3OwnedBodyTravel {
         var origin = body.location().supportingSurface();
         environment.<PedestrianRoutePlanning.Prepared<Optional<Route>>>prepareOwnerSlices(key.owner(), selected.urgency(), () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads, () -> {
-                try { return Optional.of(new Route(selected, selected.knowledge().get().plannedPath(origin, selected.order()))); }
+                try { var knowledge = selected.knowledge().get();
+                    var path = selected.routeHint().isEmpty() ? knowledge.plannedPath(origin, selected.order())
+                            : KnownRouteJoining.path(knowledge, origin, selected.order(), selected.routeHint(), false);
+                    // A clipped advisory join is not a COLD arrival. The retained
+                    // trajectory must actually end at this member's legal goal.
+                    if (!selected.order().arrivedAt(path.getLast())) path = knowledge.plannedPath(origin, selected.order());
+                    return Optional.of(new Route(selected, path)); }
                 catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                     return unavailable.status() == PedestrianRouteResult.Status.NO_PATH ? Optional.of(new Route(selected, List.of())) : Optional.<Route>empty();
                 }

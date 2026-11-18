@@ -58,6 +58,58 @@ from this path, not preserved as a compatibility mode.
 Status: dependency map recorded; implementation in progress, no new runtime
 result or completed migration claimed.
 
+Transport contract checkpoint06:44UTC: independent TRANSPORT owner, current
+codec and native adapter/body capability are registered. The owner retains the
+exact group, finite asset, provisions, parcel cursor, group route and requester
+receipt. Existing GroupFormation/KnownRouteJoining and GroupTravelCohesion are
+reused. Cohesion now accepts independent published positions and a worker-built
+RouteSpatialIndex; the legacy aggregate adapter delegates to that same policy.
+Native participant iteration retains its cursor under the existing main budget.
+No additional movement owner, pool or scheduler was introduced.
+
+GroupTradeJob/GroupTradeReview retain commercial consent/payment separately
+from TransportJob. Reserve the selected roster first, wait for its admission,
+then hold funds/obtain seller consent/approve transport. WAITING_FUNDING cannot
+start supplies or cargo. Cargo/finance remain their existing authorities. A
+terminal mission remains until its requester acknowledges it; per-requester
+watermarks reject a retired dispatch. Explicit Courier/Group delivery references
+and parcel IDs prevent source quote double-counting. Partial invoice completion
+reuses EconomicLedger.settlePortion and releases the unpaid remainder atomically.
+Finance codec2/trade codec4 are fresh-world schemas; no save conversion.
+
+The scoped read-only reviewer identified three reachable continuation defects:
+no RESUME request after temporary activity; operation sequence confused with
+execution generation during multi-parcel rebind; different per-member targets
+could make both participants yield. All are corrected. The neutral authority
+resumption request is reused by transport/trade and the existing household,
+cultivation, forestry, extraction, logistics and clinical owners, whose own
+inventory/work checkpoint predicates remain intact. Exact previous/new cargo
+generation checks remain; the operation sequence has its own identity. Cohesion
+uses the retained common polyline and existing hysteresis rather than a new
+distance heuristic. New negative cases cover resume→two parcel rebind, symmetric
+joining, intermediate segment/one-member arrival and sequential member release.
+
+Shared actor wiring was completed after source review: OpenSecurity receives
+all declared actors; household/economy receive actual humans; transport receives
+the explicit humans/assets. Controller replay includes declared animals only
+when their permissions name that controller. Pack publications are excluded
+from human-only domain fanout. This has not yet been exercised by a native pack.
+
+build/group-trade-owner-chain-20261118.log PASS30s: linked compile/style and
+connected group/courier/cargo boundary checks. The new GroupTradeJourneyTest
+uses real stock/finance/authority transitions and codecs between owners: funded
+consented two-parcel dispatch→actual ledger handoff→warehouse receipt→payment→
+return/release/ack, quantities6=4+2 and money conserved, no outstanding claims,
+holds or participant authority; retired redispatch rejected. COLD arrival is an
+explicit input port in this pure check, not native movement evidence. Initial
+style failure before execution is retained only as a formatting correction.
+
+Still missing: live economic group offer/dispatch producer, actual full native
+group route and attached-cargo/death verification, return replenishment/purchases,
+dynamic stale-supply/receiver replacement and ordinary fresh MAIN adoption. SIT
+also still needs native confirmation. Do not equate the registered actor or
+the pure protocol check with these remaining gameplay outcomes.
+
 Group cargo checkpoint05:49UTC: resource custody now addresses each parcel by
 the exact consumer and delivery, retaining bounded active parcels and a consumer
 admission watermark after terminal compaction. A TRANSPORT/GROUP_MEMBER grant

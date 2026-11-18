@@ -95,4 +95,46 @@ class GroupedCargoHandoffTest {
         assertThrows(IllegalArgumentException.class, () -> recovered.apply(new ResourceCargoChange.Admit(DESTINATION, op(OwnerOperationId.Kind.CARGO_ADMIT, 1), first, ResourceCargoChange.Role.DESTINATION)));
         assertEquals(128, recovered.resources().lots().values().stream().mapToInt(ResourceLot::quantity).sum());
     }
+    @Test void resumedCarrierRebindsEveryParcelUsingDistinctOperationsWithoutChangingTheirQuantity() {
+        var template = permit(0).carrier().request(); var human = new SubjectId("test:human-carrier");
+        var request = new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, human), template.operation(), template.expectedGeneration(),
+                template.predecessor(), template.activity(), template.admission(), template.continuation());
+        var old = new ResidentAuthorityState.Grant(request, request.successor());
+        var permits = List.of(permit(0), permit(1)).stream().map(value -> new ResourceCargoPermit(value.delivery(), value.source(), value.destination(), old,
+                value.sourceAccount(), value.cargoAccount(), value.claim(), value.pickup(), value.receiving(), value.splitLots())).toList();
+        var p0 = permits.getFirst(); var p1 = permits.getLast();
+        var mealOwner = owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, BUYER);
+        var authority = ResidentAuthorityState.vacant(old.request().target(), Map.of(TRANSPORT, Set.of(ActorActivityKind.GROUP_MEMBER), mealOwner, Set.of(ActorActivityKind.MEAL)))
+                .opened(old.request()).completed();
+        var body = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, human);
+        var meal = new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(mealOwner, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), authority.generation(), Optional.of(old.execution()),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("test:temporary-meal"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.SUSPEND, Optional.empty());
+        authority = authority.opened(meal).checkpointed(new ResidentAuthorityChange.Checkpoint(meal, ResidentAuthorityChange.Party.ACTIVITY, TRANSPORT))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(meal, ResidentAuthorityChange.Party.PHYSICAL, body)).completed();
+        assertTrue(authority.resumption(TRANSPORT, old.execution()).isEmpty());
+        var release = new ResidentAuthorityChange.Release(authority.owner(), new OwnerOperationId(mealOwner, OwnerOperationId.Kind.ACTIVITY_RELEASE, 2), authority.generation(), meal.successor());
+        authority = authority.opened(release).checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, mealOwner))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL, body)).completed();
+        assertTrue(authority.current().isEmpty()); assertEquals(old, authority.continuations().getFirst());
+        assertTrue(authority.resumption(mealOwner, old.execution()).isEmpty());
+        var resume = authority.resumption(TRANSPORT, old.execution()).orElseThrow();
+        authority = authority.opened(resume).checkpointed(new ResidentAuthorityChange.Checkpoint(resume, ResidentAuthorityChange.Party.RESUMING_ACTIVITY, TRANSPORT))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(resume, ResidentAuthorityChange.Party.PHYSICAL, body)).completed();
+        var grant = authority.current().orElseThrow(); assertTrue(authority.permitsActuation(grant.execution()));
+        var lot = new ResourceLot(LOT, SELLER, "minecraft:wheat", 128, "finite-input", List.of());
+        var account = new CustodyAccount(p0.sourceAccount(), p0.pickup().custody(), Map.of(LOT, 128), Map.of());
+        var source = state(SOURCE, FROM, new FungibleResourceLedger(Map.of(LOT, lot), Map.of(), Map.of(account.id(), account), Map.of()));
+        int index = 0;
+        for (var original : List.of(p0, p1)) {
+            source = source.apply(new ResourceCargoChange.Admit(SOURCE, op(OwnerOperationId.Kind.CARGO_ADMIT, ++index), original, ResourceCargoChange.Role.SOURCE));
+            var rebound = new ResourceCargoChange.Rebind(SOURCE, op(OwnerOperationId.Kind.CARGO_REBIND, 30 + index), original.withCarrier(grant), ResourceCargoChange.Role.SOURCE, old.execution().generation());
+            source = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(source.apply(ResourceStockCodec.event(ResourceStockCodec.event(rebound)))));
+            assertSame(source, source.apply(rebound));
+        }
+        assertEquals(2, source.cargo().entries().size());
+        assertTrue(source.cargo().entries().values().stream().allMatch(entry -> entry.permit().carrier().equals(grant)));
+        assertEquals(128, source.resources().totalQuantity(SELLER, "minecraft:wheat"));
+    }
+
 }
