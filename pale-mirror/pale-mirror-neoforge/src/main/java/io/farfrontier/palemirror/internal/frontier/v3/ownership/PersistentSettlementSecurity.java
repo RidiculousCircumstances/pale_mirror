@@ -981,6 +981,10 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         return Effect().persist(event).thenRun(next -> {
             publishAndResume(next);
             if (event instanceof GuardRecruitmentEvent.Appointed) {
+                // Acquisition can publish before Appointed exists; that early
+                // notification has no duty to address. Read after admission so
+                // current guard consumers do not wait for an unrelated handoff.
+                readGuardAuthority(next, attempt.offer().duty());
                 resumeStock(next, attempt.offer().duty());
                 // Staffing may have changed while reservation/acquisition was in flight.
                 // Recheck the retained current policy after the appointment exists.

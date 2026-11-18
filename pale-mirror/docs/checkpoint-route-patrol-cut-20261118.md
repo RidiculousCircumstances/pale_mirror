@@ -104,3 +104,14 @@ GUARD movements at their observed origins, with the existing weapon loans intact
 A completed plan may replace that selection only with the same exact origins,
 roster and explicitly declared leader/unit; failure ends its membership visibly.
 This avoids chasing moving preparation origins or an unowned volatile freeze.
+
+R115 native discriminator: two swords were economically appointed and acquired,
+both guards physically moved, but group selection was repeatedly refused before
+PREPARING. The initial authority publication can reach security before Appointed;
+it is then ignored because no appointment addresses it. Admission did not perform
+the authority read that recovery already performs. Read the existing authority
+after Appointed, using the same correlated reader; keep group checks unchanged.
+R115 was explicitly ended after diagnosis, HOT region released all tickets/bodies,
+activity trace saved 2886 events, normal server exit and all eight frozen roots
+unchanged. This is failure evidence, not patrol success. Changed code needs a new
+world/database for its next connected check.
