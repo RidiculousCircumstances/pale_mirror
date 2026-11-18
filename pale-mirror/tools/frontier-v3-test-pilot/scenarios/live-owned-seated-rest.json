@@ -16,7 +16,7 @@
       "checks": [
         {
           "view": "actor",
-          "id": "resident:1-21",
+          "id": "resident:1-28",
           "expect": {
             "status": "ok",
             "ownership": "PEKKO_PERSISTENT",
@@ -40,7 +40,7 @@
       "position": {
         "diagnostic": {
           "view": "actor",
-          "id": "resident:1-21",
+          "id": "resident:1-28",
           "field": "position"
         }
       },
@@ -60,7 +60,7 @@
     {
       "type": "wait_until_diagnostic",
       "view": "actor",
-      "id": "resident:1-21",
+      "id": "resident:1-28",
       "expect": {
         "status": "ok",
         "personalRoutine": "SIT",
@@ -78,11 +78,11 @@
       "nameContains": {
         "diagnostic": {
           "view": "actor",
-          "id": "resident:1-21",
+          "id": "resident:1-28",
           "field": "name"
         }
       },
-      "workerId": "resident:1-21",
+      "workerId": "resident:1-28",
       "standOff": 3,
       "maxDistance": 128,
       "timeoutMs": 30000
@@ -93,23 +93,23 @@
       "nameContains": {
         "diagnostic": {
           "view": "actor",
-          "id": "resident:1-21",
+          "id": "resident:1-28",
           "field": "name"
         }
       },
-      "workerId": "resident:1-21",
+      "workerId": "resident:1-28",
       "maxDistance": 8,
       "timeoutMs": 15000
     },
     {
       "type": "inspect",
       "view": "actor",
-      "id": "resident:1-21"
+      "id": "resident:1-28"
     },
     {
       "type": "wait_until_diagnostic",
       "view": "actor",
-      "id": "resident:1-21",
+      "id": "resident:1-28",
       "expect": {
         "status": "ok",
         "personalPurpose": "NONE",

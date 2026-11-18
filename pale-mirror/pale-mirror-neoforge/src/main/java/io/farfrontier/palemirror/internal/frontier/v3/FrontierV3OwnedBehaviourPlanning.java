@@ -101,14 +101,20 @@ final class FrontierV3OwnedBehaviourPlanning {
                     }
                 }
                 if (safety && candidate >= candidates.size() && !safetyColumns.exhausted()) { PedestrianRoutePlanning.retireCompletedReadPhase(); candidates = null; candidate = 0; }
+                if (!safety && exhausted()) return stationaryRest();
                 return Optional.of(new Step(Optional.empty()));
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                 if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) return Optional.empty();
-                refusedOrigin = true; candidates = List.of(); return Optional.of(new Step(Optional.empty()));
+                refusedOrigin = true; candidates = List.of();
+                return basis.purpose() == ResidentBehaviourState.Purpose.LEISURE ? stationaryRest() : Optional.of(new Step(Optional.empty()));
             } finally {
                 observation = Map.of("stage", candidates == null ? "ENUMERATING" : "CHECKING_ROUTES", "columnsVisited", safetyColumns == null ? 0 : safetyColumns.visited(),
                         "columnsTotal", safetyColumns == null ? 0 : safetyColumns.total(), "candidate", candidate, "candidates", candidates == null ? 0 : candidates.size());
             }
+        }
+        private Optional<Step> stationaryRest() {
+            return Optional.of(new Step(Optional.of(new Selection(Optional.of(ResidentRoutine.Kind.LOOK_AROUND),
+                    basis.facts().location().supportingSurface(), Optional.empty()))));
         }
         boolean permitted(SurfaceAnchor point) {
             // A declared seat approach is a semantic destination. The generic

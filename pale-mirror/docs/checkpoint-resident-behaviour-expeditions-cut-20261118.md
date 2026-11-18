@@ -614,3 +614,20 @@ files already exceeded1000lines before this cut (SecurityOwners grew1163→1265)
 numerous aggregate tests still use removed executors. Further repetitive old-suite
 execution was interrupted, not reported as passing. No old tests/ceilings changed.
 Ordinary MAIN remains the previous trade build pending this cut's adoption.
+
+
+R103 stopped for a source-proven optional-planning liveness defect, not a
+completed seating claim. When all STROLL/SIT candidates are conclusively absent
+or NO_PATH, selection returned no offer while its ordinal remained unchanged;
+the same failed optional choice repeated indefinitely. Exhaustion now selects
+stationary LOOK_AROUND, permitting the ordinary completion/cooldown/next ordinal.
+Pending native reads, yielded portions and SAFETY searches remain pending.
+Known physically unavailable seats are excluded before routing; unknown
+availability is not treated as absence. Destination trace distinguishes requested
+and selected routine. R103 saved/exited11:35:12UTC and all8roots matched.
+
+Read-only decode of the actual saved natural manifest located REST furniture:
+hall benches approach3607/3608,71,2361; resident1-28 starts3609,71,2367 (about6blocks).
+The earlier1-21 target was out of range. The permanent scenario now uses the
+manifest-supported1-28 prerequisite, with no teleported/assigned resident. Evidence:
+build/seating-r103-20261118/authored-seats.txt. It remains pending native proof.
