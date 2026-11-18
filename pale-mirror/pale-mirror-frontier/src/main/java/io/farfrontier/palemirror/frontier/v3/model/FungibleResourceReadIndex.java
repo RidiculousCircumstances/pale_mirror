@@ -17,29 +17,38 @@ final class FungibleResourceReadIndex {
             result.replaceAll((owner, values) -> Map.copyOf(values)); return Map.copyOf(result);
         }
     }
-    private static final ImmutableNestedMapView<SubjectId, CustodyAccount, SubjectId, CustodyAccount> STOCK_ACCOUNTS =
+    private record StockAccount(CustodyAccount account, Available available) { }
+    private static final ImmutableGroupView<SubjectId, StockAccount, SubjectId> STOCK_ACCOUNTS = new ImmutableGroupView<>();
+    private static final ImmutableNestedMapView<SubjectId, List<StockAccount>, SubjectId, Available> STOCK_BALANCES =
             new ImmutableNestedMapView<>(FungibleResourceLedger.MAX_ACCOUNTS, FungibleResourceLedger.MAX_ACCOUNTS);
     private static final ImmutableReferenceIndex.Source<FungibleResourceLedger, SubjectId, ResourceLot> LOTS =
             new ImmutableReferenceIndex.Source<>(FungibleResourceLedger::lots);
     private static final ImmutableReferenceIndex.Source<FungibleResourceLedger, SubjectId, ClaimAllocation> CLAIMS =
             new ImmutableReferenceIndex.Source<>(FungibleResourceLedger::claims);
-    private static final ImmutableReadProjection<FungibleResourceLedger, SubjectId, CustodyAccount, Available> STOCKS =
+    private static final ImmutableReadProjection<FungibleResourceLedger, SubjectId, CustodyAccount, StockAccount> STOCKS =
             new ImmutableReadProjection<>(FungibleResourceLedger.MAX_ACCOUNTS,
                     FungibleResourceLedger.MAX_LOTS + FungibleResourceLedger.MAX_CLAIMS, List.of(LOTS, CLAIMS),
                     (ledger, account) -> {
                         var reads = new ArrayList<ImmutableReferenceIndex.Read<FungibleResourceLedger>>();
                         account.lotQuantities().keySet().forEach(id -> reads.add(LOTS.at(id)));
                         account.claimQuantities().keySet().forEach(id -> reads.add(CLAIMS.at(id))); return reads;
-                    }, (ledger, account) -> new Available(balances(ledger, account)));
+                    }, (ledger, account) -> new StockAccount(account, new Available(balances(ledger, account))));
     /** Container-addressed absence and amounts, shared by inventory consumers.
      * Lot title/quality and claims update only their declared account readers. */
     static Map<SubjectId, Available> stockAvailability(FungibleResourceLedger ledger) {
-        requireUniqueContainerSections(ledger);
-        var accounts = STOCK_ACCOUNTS.project(STOCK_ACCOUNTS, ledger.accounts(), account ->
-                account.custody() instanceof ResourceCustody.Container holder && holder.section().equals(ContainerSectionId.STOCK)
-                        ? Map.of(holder.containerId(), account) : Map.of());
-        return STOCKS.project(STOCKS, accounts, ledger);
+        var accounts = STOCKS.project(STOCKS, ledger.accounts(), ledger);
+        var groups = STOCK_ACCOUNTS.groupedRows(STOCK_ACCOUNTS, accounts, row ->
+                row.account().custody() instanceof ResourceCustody.Container holder && holder.section().equals(ContainerSectionId.STOCK)
+                        ? Set.of(holder.containerId()) : Set.of());
+        return STOCK_BALANCES.project(STOCK_BALANCES, groups, rows -> {
+            var combined = new HashMap<Balance, Quantities>();
+            for (var row : rows) row.available().quantities().forEach((key, value) -> combined.merge(key, value,
+                    (left, right) -> new Quantities(Math.addExact(left.held(), right.held()), Math.addExact(left.available(), right.available()))));
+            var holder = (ResourceCustody.Container) rows.getFirst().account().custody();
+            return Map.of(holder.containerId(), new Available(Map.copyOf(combined)));
+        });
     }
+
     private record Image(Map<SubjectId, ResourceLot> lots, Map<SubjectId, ClaimAllocation> claims,
                          Map<SubjectId, CustodyAccount> accounts,
                          Map<SubjectId, Available> available) { }
@@ -49,7 +58,6 @@ final class FungibleResourceReadIndex {
     private record ActorQuery(SubjectId actor) implements Query { }
     private enum GroundQuery implements Query { INSTANCE }
     private static final ImmutableGroupView<SubjectId, CustodyAccount, Query> CUSTODIES = new ImmutableGroupView<>();
-    private static final ImmutableGroupView<SubjectId, CustodyAccount, ResourceCustody.Container> SECTIONS = new ImmutableGroupView<>();
     // Retain one immutable image per owner thread, not accumulated world revisions.
     private static final ThreadLocal<Image> CURRENT = new ThreadLocal<>();
     private FungibleResourceReadIndex() { }
@@ -79,6 +87,7 @@ final class FungibleResourceReadIndex {
 
     static Optional<CustodyAccount> container(FungibleResourceLedger ledger, SubjectId container, ContainerSectionId section) {
         var rows = at(ledger, new HolderQuery(new ResourceCustody.Container(Objects.requireNonNull(container), Objects.requireNonNull(section))));
+        if (rows.size() > 1) throw new IllegalArgumentException("single-account container query is ambiguous");
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
     }
 
@@ -110,7 +119,6 @@ final class FungibleResourceReadIndex {
     private static final ImmutableGroupView<SubjectId, GroundOwners, SubjectId> OWNED_GROUND = new ImmutableGroupView<>();
     /** Closed title-addressed ground query, including a new lot in an unchanged account. */
     static List<CustodyAccount> groundAccounts(FungibleResourceLedger ledger, SubjectId owner) {
-        requireUniqueContainerSections(ledger);
         var facts = GROUND_OWNERS.project(GROUND_OWNERS, ledger.accounts(), ledger);
         return OWNED_GROUND.unorderedRows(OWNED_GROUND, facts, GroundOwners::owners, owner).stream().map(GroundOwners::account).toList();
     }
@@ -143,18 +151,12 @@ final class FungibleResourceReadIndex {
         return at(ledger, query, false);
     }
     private static List<CustodyAccount> at(FungibleResourceLedger ledger, Query query, boolean producerOrder) {
-        requireUniqueContainerSections(ledger);
-        // A unique container account and ID-sorted aggregate reads do not need
-        // ranks for every other world account. accountsAt alone promises the
-        // producer's order; it must retain that explicit ordered query.
+        // A compartment can hold independent cargo/provision accounts. These
+        // read-only groups retain each account; singular callers reject ambiguity.
+        // accountsAt alone promises the producer's order.
         return producerOrder
                 ? CUSTODIES.rows(FungibleResourceReadIndex.class, ledger.accounts(), FungibleResourceReadIndex::memberships, query)
                 : CUSTODIES.unorderedRows(FungibleResourceReadIndex.class, ledger.accounts(), FungibleResourceReadIndex::memberships, query);
-    }
-    static void requireUniqueContainerSections(FungibleResourceLedger ledger) {
-        if (!SECTIONS.uniqueMemberships(FungibleResourceReadIndex.class, ledger.accounts(), account ->
-                account.custody() instanceof ResourceCustody.Container holder ? Set.of(holder) : Set.of()))
-            throw new IllegalArgumentException("container section has competing resource accounts");
     }
     private static Set<Query> memberships(CustodyAccount account) {
         var groups = new HashSet<Query>(); groups.add(new HolderQuery(account.custody()));

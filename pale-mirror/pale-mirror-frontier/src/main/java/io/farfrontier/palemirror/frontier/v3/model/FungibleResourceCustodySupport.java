@@ -22,10 +22,6 @@ public final class FungibleResourceCustodySupport {
             FungibleResourceLedger before, FungibleResourceLedger after) {
         Objects.requireNonNull(before); Objects.requireNonNull(after);
         if (before.accounts() == after.accounts()) return java.util.Set.of();
-        // A delta query must preserve the ordinary ledger read's global
-        // container-section uniqueness, including an unrelated changed holder.
-        FungibleResourceReadIndex.requireUniqueContainerSections(before);
-        FungibleResourceReadIndex.requireUniqueContainerSections(after);
         var holders = new java.util.HashSet<ResourceCustody.Container>();
         ImmutableMapChanges.forEachIdentityChangedKey(before.accounts(), after.accounts(), id -> {
             var old = before.accounts().get(id); var next = after.accounts().get(id);

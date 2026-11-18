@@ -359,3 +359,18 @@ Connected main/pilot compile, style and20 focused custody/recovery checks PASS31
 (build/attached-corpse-chain-20261118.log). New tests cover mixed multi-slot
 account disposal, restored/duplicate receipts, omitted slots and a forged
 carrier. They do not establish physical horse loot or loaded HOT/COLD recovery.
+
+R96's first native pack input exposed an earlier shared-read contradiction before
+HOT admission: ResidentFoodStock.absent reached the global
+FungibleResourceReadIndex container-section uniqueness assertion. Cargo and food
+are separate accounts in the same explicitly declared compartment, including
+normal multi-parcel loads. The fix retains all custody rows and aggregates their
+balances with the existing incremental projections/group views. Singular
+container readers reject local ambiguity instead of selecting the first row;
+foreign warehouse/actor/ground and changed-holder reads no longer reject an
+unrelated multi-account compartment. New regression covers actual account
+multiplicity and preservation of unchanged foreign-warehouse cached balances.
+Connected compile/style and selected custody/read checks PASS56s, log
+build/shared-compartment-reads-20261118.log. R96 native log/failed startup retained;
+all dimensions saved, pending0 and all8compiled roots unchanged. It establishes
+no loaded-pack behavior. The next probe requires a fresh world on the fix.
