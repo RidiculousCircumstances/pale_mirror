@@ -33,6 +33,12 @@ final class FrontierV3ResidentOwners {
         private volatile PersistentResidentAuthority.Projection authorityView;
         private volatile PersistentBodyOwner.Projection bodyView;
         private volatile boolean failed;
+        private FrontierV3OwnedRouteRejection routeRejection;
+        void rejectedRoute(FrontierV3OwnedRouteRejection value) { routeRejection = value; }
+        boolean rejectedRoute(ResidentAuthorityState.Grant grant, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order,
+                io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState geometry) {
+            return routeRejection != null && bodyView != null && routeRejection.matches(grant, order, bodyView.state().body().location().supportingSurface(), geometry);
+        }
         private final Map<CanonicalOwnerId, Runnable> bodyListeners = new java.util.concurrent.ConcurrentHashMap<>();
         private final java.util.concurrent.CompletableFuture<Void> recovered = new java.util.concurrent.CompletableFuture<>();
         private ResidentHandle(OwnedActorDeclaration declaration, CanonicalOwnerId authorityId, CanonicalOwnerId bodyId,

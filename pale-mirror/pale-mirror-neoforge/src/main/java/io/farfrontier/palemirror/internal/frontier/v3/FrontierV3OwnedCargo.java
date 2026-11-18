@@ -28,14 +28,17 @@ final class FrontierV3OwnedCargo {
         final String kind;
         final boolean cold;
         final ActorActuationFacts facts;
-        final ResidentProfile profile;
+        final Optional<ResidentProfile> profile;
+        final ActorItemSlot slot;
+        final Set<SurfaceAnchor> excludedContacts;
         final List<ResourceStockGenesis.Source> stores;
         KnownPedestrianRouteKnowledge knowledge;
         List<SurfaceAnchor> contacts;
         int store, contact;
-        Plan(FrontierWorldState geometry, Job job, CustodyAccount cargo, String kind, ActorActuationFacts facts, ResidentProfile profile, List<ResourceStockGenesis.Source> stores, boolean cold) {
+        Plan(FrontierWorldState geometry, Job job, CustodyAccount cargo, String kind, ActorActuationFacts facts, Optional<ResidentProfile> profile, ActorItemSlot slot,
+                List<ResourceStockGenesis.Source> stores, boolean cold, Set<SurfaceAnchor> excludedContacts) {
             this.cold = cold; this.geometry = geometry; latestGeometry = geometry;
-            this.job = job; this.cargo = cargo; this.kind = kind; this.facts = facts; this.profile = profile; this.stores = stores;
+            this.job = job; this.cargo = cargo; this.kind = kind; this.facts = facts; this.profile = profile; this.slot = slot; this.stores = stores; this.excludedContacts = Set.copyOf(excludedContacts);
         }
         Optional<Optional<ActorContainerItemOrder>> advance() {
             var latest = latestGeometry;
@@ -43,19 +46,21 @@ final class FrontierV3OwnedCargo {
             if (knowledge == null) {
                 var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, job.admission().operation().producer().subject(), facts.location().supportingSurface()));
                 stores.forEach(value -> passages.addAll(ShipmentEndpointComposition.passages(geometry, value.container().storage().orElseThrow().endpoint())));
-                knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, profile, facts, passages);
+                knowledge = profile.map(value -> PedestrianLocalDeparture.forOwnedResident(geometry, value, facts, passages))
+                        .orElseGet(() -> PedestrianLocalDeparture.departure(geometry, facts.location().supportingSurface(), passages).forOwnedActor(facts));
             }
             if (store >= stores.size()) return Optional.of(Optional.empty());
             var selected = stores.get(store); if (contacts == null) contacts = StorageInteractionStations.potential(selected.surface().position());
             if (contact >= contacts.size()) { store++; contact = 0; contacts = null; return Optional.empty(); }
             var point = contacts.get(contact);
+            if (excludedContacts.contains(point)) { contact++; return Optional.empty(); }
             if (!knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point)) { contact++; return Optional.empty(); }
             try { knowledge.plannedBetween(facts.location().supportingSurface(), point); }
             catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) contact++; return Optional.empty(); }
             var destination = new ResourceCustody.Container(selected.container().id());
             return Optional.of(Optional.of(new ActorContainerItemOrder(job.id(), job.actor(), ActorContainerItemOrder.Direction.PLACE,
                     new ActorContainerItemOrder.Portion.Fungible(cargo.id(), cargo.custody(), ContainerResourceAccounts.id(destination), destination, Optional.empty(), kind, cargo.lotQuantities()),
-                    new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(selected.container().id()), point, cargo.actorPresentation().orElseThrow(),
+                    new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(selected.container().id()), point, slot,
                     job.admission().operation().sequence(), 1)));
         }
     }
@@ -74,6 +79,7 @@ final class FrontierV3OwnedCargo {
     }
     private final Map<SubjectId, Choice> choices = new HashMap<>();
     private final Map<SubjectId, Long> unavailable = new HashMap<>();
+    private final Map<SurfaceAnchor, FrontierWorldState> unavailableContacts = new HashMap<>();
     FrontierV3OwnedCargo(CanonicalOwnerId owner, java.util.function.Supplier<Set<SubjectId>> activeActors, java.util.function.Predicate<ResourceStockChange.Prepared> admitted,
             FrontierV3SecurityOwners.ResourceHandle resource,
             FrontierV3SecurityOwners.Bindings bindings, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
@@ -101,6 +107,7 @@ final class FrontierV3OwnedCargo {
     }
     void advance(ServerLevel level) {
         choices.keySet().retainAll(activeActors.get());
+        if (activeActors.get().isEmpty()) unavailableContacts.clear();
         if (executor.advance(level) == FrontierV3OwnedResourceExecutor.Step.CONFLICT) throw new IllegalStateException("owned cargo transfer has an ambiguous native result");
     }
     Optional<ActorContainerItemOrder> destination(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, boolean cold) {
@@ -122,11 +129,19 @@ final class FrontierV3OwnedCargo {
         }
         if (choice.preparing != null || level.getGameTime() < choice.nextPlan) return Optional.empty();
         var kind = stock.resources().lots().get(cargo.lotQuantities().keySet().iterator().next()).itemKind();
-        var stores = resource.sources.values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), owner.subject(), kind,
+        var stores = resource.sources.values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), resource.owner.subject(), kind,
                 Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))
                         && (cold ? Optional.ofNullable(stock.sources().containers().get(value.container().id())).filter(ResourceStockSource::permitsCold).isPresent() : stock.sources().hot(value.container().id()))
                     && unavailable.getOrDefault(value.container().id(), 0L) <= level.getGameTime()).sorted(Comparator.comparing(value -> value.container().id())).toList();
-        choice.plan = new Plan(environment.geometry(), job, cargo, kind, person.actuationFacts().orElseThrow(), person.authorityView().orElseThrow().state().profile().orElseThrow(), stores, cold);
+        var slot = cargo.actorPresentation().orElseGet(() -> {
+            if (cargo.custody() instanceof ResourceCustody.Container container) {
+                var asset = stock.mobile().get(container.containerId());
+                if (asset != null && asset.actorId().equals(job.actor())) return new ActorItemSlot.AttachedStorage(container.containerId());
+            }
+            throw new IllegalArgumentException("cargo receiving has no declared actor slot or attached compartment");
+        });
+        unavailableContacts.entrySet().removeIf(entry -> !KnownPedestrianRouteKnowledge.sameGeometryInputs(entry.getValue(), environment.geometry()));
+        choice.plan = new Plan(environment.geometry(), job, cargo, kind, person.actuationFacts().orElseThrow(), person.authorityView().orElseThrow().state().profile(), slot, stores, cold, unavailableContacts.keySet());
         var retained = choice.plan;
         environment.<Optional<ActorContainerItemOrder>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()), ScheduledExecutionUrgency.ORDINARY,
                 retained::advance).ifPresent(value -> { choice.preparing = value; value.whenComplete((ignored, failure) -> ready.run()); });
@@ -137,6 +152,12 @@ final class FrontierV3OwnedCargo {
         var choice = choices.get(actor); if (choice == null) return;
         if (choice.preparing != null) choice.preparing.cancel(false);
         choice.preparing = null; choice.plan = null; choice.selected = Optional.empty();
+    }
+    /** An impossible approach rejects only that contact, not an otherwise
+     * usable warehouse. Repeating the same observation cannot reset a search. */
+    void rejectedContact(ActorContainerItemOrder order, FrontierWorldState geometry) {
+        var old = unavailableContacts.put(order.station(), geometry);
+        if (old == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(old, geometry)) clear(order.actorId());
     }
     void rejected(ActorContainerItemOrder order, long tick, FrontierRuleset rules) {
         unavailable.put(order.containerEndpoint().containerId(), tick + Math.max(1, rules.cadence().resourceHarvestRetryInterval())); clear(order.actorId());

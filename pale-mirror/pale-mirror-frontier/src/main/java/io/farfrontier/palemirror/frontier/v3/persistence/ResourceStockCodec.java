@@ -8,10 +8,24 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=19,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=20,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
-    static boolean claimed(ResidentAuthorityState.Grant activity) {
-        return activity.execution().activityKind() == ActorActivityKind.TRADE_TRANSPORT || activity.execution().activityKind() == ActorActivityKind.GROUP_MEMBER;
+    /** A group owns two explicitly tagged transfer purposes: unclaimed
+     * provisions and reserved merchandise. The stock/claim scope still admits
+     * the decoded request; its wire tag grants no additional authority. */
+    static void order(DataOutputStream out, ResourceStockChange.Borrow access, ActorResourceItemOrder value) throws IOException {
+        boolean claimed = access.activity().execution().activityKind() == ActorActivityKind.TRADE_TRANSPORT;
+        if (access.activity().execution().activityKind() == ActorActivityKind.GROUP_MEMBER) {
+            claimed = ((ActorContainerItemOrder.Portion.Fungible) value.portion()).claimId().isPresent(); out.writeByte(claimed ? 2 : 1);
+        }
+        if (claimed) ResourceItemOrderCodec.writeClaimed(out, value); else ResourceItemOrderCodec.write(out, value);
+    }
+    static ActorResourceItemOrder order(DataInputStream in, ResourceStockChange.Borrow access) throws IOException {
+        boolean claimed = access.activity().execution().activityKind() == ActorActivityKind.TRADE_TRANSPORT;
+        if (access.activity().execution().activityKind() == ActorActivityKind.GROUP_MEMBER) claimed = switch (in.readUnsignedByte()) {
+            case 1 -> false; case 2 -> true; default -> throw new IOException("unknown group transfer purpose");
+        };
+        return claimed ? ResourceItemOrderCodec.readClaimed(in) : ResourceItemOrderCodec.read(in);
     }
     public static byte[] event(ResourceStockChange event) { return write(out->{out.writeByte(FORMAT);change(out,event);}); }
     public static ResourceStockChange event(byte[] bytes) { return read(bytes,in->{format(in);return change(in,0);}); }
@@ -34,8 +48,7 @@ public final class ResourceStockCodec {
             case ResourceStockChange.Transfer request -> {
                 out.writeByte(3);ResidentAuthorityCodec.owner(out,request.target());ResidentAuthorityCodec.operation(out,request.operation());borrow(out,request.access());
                 CombatWire.actuation(out,request.actuation());
-                        if (ResourceStockCodec.claimed(request.access().activity())) ResourceItemOrderCodec.writeClaimed(out, request.order());
-                else ResourceItemOrderCodec.write(out, request.order()); ActorItemTransferStepCodec.write(out, request.step());
+                order(out, request.access(), request.order()); ActorItemTransferStepCodec.write(out, request.step());
             }
             case ResourceStockChange.Consume request -> {
                 out.writeByte(4);ResidentAuthorityCodec.owner(out,request.target());ResidentAuthorityCodec.operation(out,request.operation());borrow(out,request.access());
@@ -72,7 +85,7 @@ public final class ResourceStockCodec {
             case 3 -> {
                 var owner=ResidentAuthorityCodec.owner(in);var operation=ResidentAuthorityCodec.operation(in);var access=borrow(in);var actuation=CombatWire.actuation(in);
                 yield new ResourceStockChange.Transfer(owner,operation,access,actuation,
-                        (ResourceStockCodec.claimed(access.activity()) ? ResourceItemOrderCodec.readClaimed(in) : ResourceItemOrderCodec.read(in)),
+                        order(in, access),
                         ActorItemTransferStepCodec.read(in));
             }
             case 4 -> new ResourceStockChange.Consume(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),borrow(in),CombatWire.actuation(in),PhysicalStackBindingCodec.read(in),ShipmentStateCodec.lots(in));

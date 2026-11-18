@@ -52,7 +52,7 @@ final class FrontierV3OwnedTransportPlanning {
     Optional<UnitGroup.Journey> advance(FrontierV3ResidentEnvironment environment, TransportJob job, Map<SubjectId, TransportReview.Member> members) {
         var geometry = environment.geometry();
         if (task != null && (!task.job.id().equals(job.id()) || task.job.phase() != job.phase() || task.job.group().revision() != job.group().revision()
-                || !task.origins.equals(origins(members)))) clear();
+                || !task.origins.equals(origins(members)) || !task.job.cargo().equals(job.cargo()))) clear();
         if (task == null) task = new Task(job, members, geometry);
         var cursor = task;
         if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.latest, geometry)) cursor.blocked = false;
@@ -72,6 +72,10 @@ final class FrontierV3OwnedTransportPlanning {
             var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance)));
             return result.observation().result().isPresent() || !result.observation().requests().isEmpty() ? Optional.of(result) : Optional.empty();
         }).ifPresent(value -> { cursor.future = value; value.whenComplete((ignored, failure) -> ready.run()); }); return Optional.empty();
+    }
+    boolean unavailable(TransportJob job, Map<SubjectId, TransportReview.Member> members, FrontierWorldState geometry) {
+        return task != null && task.blocked && task.job.phase() == job.phase() && task.job.group().revision() == job.group().revision()
+                && task.job.cargo().equals(job.cargo()) && task.origins.equals(origins(members)) && KnownPedestrianRouteKnowledge.sameGeometryInputs(task.geometry, geometry);
     }
     void clear() {
         if (task != null) { if (task.future != null) task.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(task.key); task = null; }

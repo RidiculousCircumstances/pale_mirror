@@ -13,7 +13,15 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
         UnitGroup group, Map<SubjectId, ResidentAuthorityChange.Acquire> admissions, Map<SubjectId, ResidentAuthorityChange.Release> releases,
         Optional<TransportAsset> asset, SurfaceAnchor home, SurfaceAnchor source, SurfaceAnchor destination,
         ExpeditionProvisioning.Plan provisions, List<ActorContainerItemOrder> supplyOrders, List<ResourceCargoPermit> cargo, Map<SubjectId, ActorItemSlot> cargoSlots,
-        Phase phase, int item, long transition) {
+        Phase phase, int item, long transition, Map<Integer, ActorContainerItemOrder> provisionUpdates, Map<SubjectId, ShipmentEndpoint> receivers) {
+    public TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId requestId, TransportOrganization.Itinerary itinerary,
+            UnitGroup group, Map<SubjectId, ResidentAuthorityChange.Acquire> admissions, Map<SubjectId, ResidentAuthorityChange.Release> releases,
+            Optional<TransportAsset> asset, SurfaceAnchor home, SurfaceAnchor source, SurfaceAnchor destination,
+            ExpeditionProvisioning.Plan provisions, List<ActorContainerItemOrder> supplyOrders, List<ResourceCargoPermit> cargo, Map<SubjectId, ActorItemSlot> cargoSlots,
+            Phase phase, int item, long transition) {
+        this(id, requester, requestId, itinerary, group, admissions, releases, asset, home, source, destination, provisions, supplyOrders, cargo, cargoSlots,
+                phase, item, transition, Map.of(), Map.of());
+    }
     public enum Phase {
         ADMITTING(1), PROVISIONING(2), ASSEMBLING(3), TO_SOURCE(4), RESERVING(5), TAKE(6), EXPORTING(7), IMPORTING(8), ACKNOWLEDGING(9),
         TO_DESTINATION(10), PLACE(11), RECEIPT(12), RETURNING(13), RELEASING(14), COMPLETE(15), CANCELLING(16), LOST(17), WAITING_FUNDING(18);
@@ -24,6 +32,7 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
         Objects.requireNonNull(id); Objects.requireNonNull(requester); Objects.requireNonNull(requestId); Objects.requireNonNull(itinerary); Objects.requireNonNull(group);
         admissions = Map.copyOf(admissions); releases = Map.copyOf(releases); Objects.requireNonNull(asset); Objects.requireNonNull(home); Objects.requireNonNull(source); Objects.requireNonNull(destination);
         Objects.requireNonNull(provisions); supplyOrders = List.copyOf(supplyOrders); cargo = List.copyOf(cargo); cargoSlots = Map.copyOf(cargoSlots); Objects.requireNonNull(phase);
+        provisionUpdates = Map.copyOf(provisionUpdates); receivers = Map.copyOf(receivers);
         var roster = group.members().stream().map(UnitGroup.Member::actorId).collect(java.util.stream.Collectors.toSet());
         if (requester.kind() != CanonicalOwnerId.Kind.TRADE || !group.mission().equals(new UnitGroup.Mission(UnitGroup.MissionKind.TRANSPORT, id))
                 || !admissions.keySet().equals(roster) || !roster.containsAll(releases.keySet()) || admissions.isEmpty()
@@ -56,6 +65,14 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
         for (var order : supplyOrders) if (!roster.contains(order.actorId()) || !order.ownerId().equals(id) || order.direction() != ActorContainerItemOrder.Direction.TAKE
                 || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion) || portion.claimId().isPresent() || !order.portion().itemKind().equals(provisions.foodKind()))
             throw new IllegalArgumentException("transport provision order lost its actual unclaimed food allocation");
+        for (var entry : provisionUpdates.entrySet()) {
+            if (entry.getKey() < 0 || entry.getKey() >= supplyOrders.size()) throw new IllegalArgumentException("replacement provision index is outside the declaration");
+            requireProvisionReplacement(supplyOrders.get(entry.getKey()), entry.getValue());
+        }
+        for (var entry : receivers.entrySet()) {
+            var permit = cargo.stream().filter(value -> value.delivery().equals(entry.getKey())).findFirst().orElseThrow();
+            permit.withReceiving(entry.getValue());
+        }
         var supplied = new HashMap<SubjectId, Integer>();
         for (var order : supplyOrders) supplied.merge(order.actorId(), order.portion().quantity(), Math::addExact);
         for (var supply : provisions.members().values()) if (supplied.getOrDefault(supply.actorId(), 0) != supply.loadFoodItems())
@@ -93,7 +110,41 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
     private TransportJob copy(UnitGroup nextGroup, Map<SubjectId, ResidentAuthorityChange.Acquire> requests, Map<SubjectId, ResidentAuthorityChange.Release> closing,
             List<ResourceCargoPermit> manifest, Phase next, int cursor) {
         return new TransportJob(id, requester, requestId, itinerary, nextGroup, requests, closing, asset, home, source, destination,
-                provisions, supplyOrders, manifest, cargoSlots, next, cursor, Math.incrementExact(transition));
+                provisions, supplyOrders, manifest, cargoSlots, next, cursor, Math.incrementExact(transition), provisionUpdates, receivers);
+    }
+    /** Original declarations remain the dispatch identity; these are the currently
+     * accepted physical allocations and contacts. */
+    public List<ActorContainerItemOrder> declaredSupplies() { return supplyOrders; }
+    public List<ResourceCargoPermit> declaredCargo() { return cargo; }
+    @Override public List<ActorContainerItemOrder> supplyOrders() {
+        if (provisionUpdates.isEmpty()) return supplyOrders;
+        var result = new ArrayList<>(supplyOrders); provisionUpdates.forEach(result::set); return List.copyOf(result);
+    }
+    @Override public List<ResourceCargoPermit> cargo() {
+        if (receivers.isEmpty()) return cargo;
+        return cargo.stream().map(value -> receivers.containsKey(value.delivery()) ? value.withReceiving(receivers.get(value.delivery())) : value).toList();
+    }
+    static void requireProvisionReplacement(ActorContainerItemOrder before, ActorContainerItemOrder after) {
+        if (!before.actorId().equals(after.actorId()) || !before.ownerId().equals(after.ownerId()) || after.direction() != ActorContainerItemOrder.Direction.TAKE
+                || !(after.portion() instanceof ActorContainerItemOrder.Portion.Fungible next) || next.claimId().isPresent()
+                || !before.portion().itemKind().equals(next.itemKind()) || before.portion().quantity() != next.quantity()
+                || !((ActorContainerItemOrder.Portion.Fungible) before.portion()).destinationAccountId().equals(next.destinationAccountId())
+                || !((ActorContainerItemOrder.Portion.Fungible) before.portion()).destinationCustody().equals(next.destinationCustody())
+                || before.actorSlot() instanceof ActorItemSlot.AttachedStorage && !before.actorSlot().equals(after.actorSlot()))
+            throw new IllegalArgumentException("replacement provision changed the recipient, food allocation or declared compartment");
+    }
+    public TransportJob provision(ActorContainerItemOrder order) {
+        if (phase != Phase.PROVISIONING || item >= supplyOrders.size()) throw new IllegalArgumentException("no provision allocation is being replaced");
+        requireProvisionReplacement(supplyOrders.get(item), order);
+        return new TransportJob(id, requester, requestId, itinerary, group, admissions, releases, asset, home, source, destination, provisions,
+                supplyOrders, cargo, cargoSlots, phase, item, Math.incrementExact(transition), ImmutableLookupMap.withEntry(provisionUpdates, item, order), receivers);
+    }
+    public TransportJob receiver(ResourceCargoPermit permit) {
+        var before = cargo().stream().filter(value -> value.delivery().equals(permit.delivery())).findFirst().orElseThrow();
+        if (!before.withReceiving(permit.receiving()).equals(permit)) throw new IllegalArgumentException("receiver replacement changed the admitted cargo");
+        var nextGroup = phase == Phase.TO_DESTINATION && group.journey().isPresent() ? group.stopJourney() : group;
+        return new TransportJob(id, requester, requestId, itinerary, nextGroup, admissions, releases, asset, home, source, destination, provisions,
+                supplyOrders, cargo, cargoSlots, phase, item, Math.incrementExact(transition), provisionUpdates, ImmutableLookupMap.withEntry(receivers, permit.delivery(), permit.receiving()));
     }
     public boolean travelling() { return phase == Phase.ASSEMBLING || phase == Phase.TO_SOURCE || phase == Phase.TO_DESTINATION || phase == Phase.RETURNING; }
     public boolean handingOff() { return phase == Phase.EXPORTING || phase == Phase.IMPORTING || phase == Phase.ACKNOWLEDGING; }
@@ -103,9 +154,9 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
         if (!id.equals(proposed.id()) || !requester.equals(proposed.requester()) || !requestId.equals(proposed.requestId()) || itinerary != proposed.itinerary()
                 || !group.id().equals(proposed.group().id()) || !group.members().equals(proposed.group().members()) || !admissions.keySet().equals(proposed.admissions().keySet())
                 || !asset.equals(proposed.asset()) || !home.equals(proposed.home()) || !source.equals(proposed.source()) || !destination.equals(proposed.destination())
-                || !provisions.equals(proposed.provisions()) || !supplyOrders.equals(proposed.supplyOrders()) || !cargoSlots.equals(proposed.cargoSlots()) || cargo.size() != proposed.cargo().size()) return false;
+                || !provisions.equals(proposed.provisions()) || !supplyOrders.equals(proposed.declaredSupplies()) || !cargoSlots.equals(proposed.cargoSlots()) || cargo.size() != proposed.cargo().size()) return false;
         for (int index = 0; index < cargo.size(); index++) {
-            var old = cargo.get(index); var next = proposed.cargo().get(index);
+            var old = cargo.get(index); var next = proposed.declaredCargo().get(index);
             if (!old.actor().equals(next.actor()) || !old.carrier().controller().equals(next.carrier().controller()) || !old.withCarrier(next.carrier()).equals(next)) return false;
         }
         return true;

@@ -108,6 +108,8 @@ final class FrontierV3OwnedActivityNavigation {
             boolean localArrival = report && FrontierV3MinecraftGoalNavigation.observation(actor).targets().stream().anyMatch(station -> FrontierV3SemanticMovement.arrived(level, actor, station));
             var result = FrontierV3GoalNavigation.pursue(level, actor, FrontierV3GoalNavigation.Goal.routed(current.order(), current.routeHint(), current.geometry().bootstrap().bounds()), actuation);
             gate = result.status() + ":" + result.reason();
+            if (result.blockReason().equals(Optional.of(FrontierV3GoalNavigation.BlockReason.KNOWN_NO_PATH)))
+                resident.rejectedRoute(new FrontierV3OwnedRouteRejection(current.grant(), current.order(), facts.location().supportingSurface(), knowledgeGeometry));
             if (report) {
                 overtakenReported = true;
                 io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_ACTIVITY_KNOWLEDGE_ADOPTED actor={} preparedGeometry={} currentGeometry={} localArrived={} navigation={}:{}",

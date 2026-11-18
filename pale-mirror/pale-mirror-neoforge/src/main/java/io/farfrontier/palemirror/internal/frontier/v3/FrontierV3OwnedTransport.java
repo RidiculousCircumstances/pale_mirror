@@ -38,6 +38,10 @@ final class FrontierV3OwnedTransport {
         final FrontierV3OwnedTransportPlanning planning = new FrontierV3OwnedTransportPlanning(ready);
         CompletableFuture<PersistentTransport.Receipt> reply;
         TransportOwnerState traced;
+        final FrontierV3OwnedSupplyPlanning supplies = new FrontierV3OwnedSupplyPlanning(ready);
+        final Map<SurfaceAnchor, Long> unavailableSupplies = new HashMap<>();
+        final Map<SubjectId, ShipmentEndpoint> rejectedReceivers = new HashMap<>();
+        SubjectId recoveryJob;
         int navigationCursor;
         List<SurfaceAnchor> indexing = List.of();
         CompletableFuture<io.farfrontier.palemirror.frontier.v3.model.navigation.RouteSpatialIndex> routeIndex;
@@ -66,7 +70,8 @@ final class FrontierV3OwnedTransport {
                 if (done) stock.completeCold(request); return done;
             });
             if (reply != null && reply.isDone()) { var receipt = reply.join(); reply = null; owner.published(new PersistentTransport.Projection(receipt.state().revision(), receipt.state(), publication.refused())); return; }
-            var job = state.job().orElse(null); if (job == null) { owner.input = null; planning.clear(); return; }
+            var job = state.job().orElse(null); if (job == null) { owner.input = null; planning.clear(); supplies.clear(); return; }
+            if (!job.id().equals(recoveryJob)) { recoveryJob = job.id(); unavailableSupplies.clear(); rejectedReceivers.clear(); supplies.clear(); }
             var stocks = new HashMap<CanonicalOwnerId, ResourceStockState>();
             var needed = new HashSet<CanonicalOwnerId>(); needed.add(new CanonicalOwnerId(owner.owner.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, owner.owner.subject()));
             job.cargo().forEach(permit -> { needed.add(permit.source()); needed.add(permit.destination()); });
@@ -144,16 +149,77 @@ final class FrontierV3OwnedTransport {
                                         access, member.cold().orElseThrow(), order, source, capacity);
                                 stock.prepareCold(change); pins.put(stock.owner, change); cold = Optional.of(change);
                             } else unavailable = true;
-                        }
+                        } else if (source == null || source.phase() == ResourceStockSource.Phase.DETACHED) unavailable = true;
+                    }
+                }
+                if (unavailable) {
+                    if (job.phase() == TransportJob.Phase.PROVISIONING) unavailableSupplies.put(order.station(), level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()));
+                    if (job.phase() == TransportJob.Phase.PLACE) {
+                        var permit = job.cargo().get(job.item()); rejectedReceivers.put(permit.delivery(), permit.receiving());
+                        cargo(stock.owner).rejected(order, level.getGameTime(), bootstrap.ruleset());
                     }
                 }
                 inventory = new TransportReview.Inventory(hot, step, cold, unavailable);
             }
-            var input = new TransportReview.Input(members, stocks, journey, inventory, publication.refused(), level.getGameTime()); owner.input = input;
+            var provision = Optional.<ActorContainerItemOrder>empty(); var receiving = Optional.<ShipmentEndpoint>empty();
+            if (state.resource().isEmpty()) {
+                provision = replacementSupply(level, environment, job, base);
+                if ((job.phase() == TransportJob.Phase.PLACE || job.phase() == TransportJob.Phase.TO_DESTINATION) && job.item() < job.cargo().size()) {
+                    var permit = job.cargo().get(job.item()); var destination = bindings.resources().get(permit.destination().subject());
+                    var source = stocks.get(permit.destination()).sources().containers().get(permit.receiving().containerId());
+                    var rejected = rejectedReceivers.get(permit.delivery());
+                    var currentOrder = TransportReview.order(job, base);
+                    boolean unreachable = actors.get(permit.actor()).rejectedRoute(job.grant(permit.actor()), currentOrder.movementOrder(), environment.geometry());
+                    if (job.phase() == TransportJob.Phase.TO_DESTINATION) {
+                        unreachable |= planning.unavailable(job, members, environment.geometry());
+                        if (job.group().journey().isPresent()) for (var participant : job.admissions().keySet()) {
+                            var station = job.target(participant);
+                            if (station.isPresent()) unreachable |= actors.get(participant).rejectedRoute(job.grant(participant),
+                                    new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), participant, job.group().goalOrdinal(), job.group().revision(),
+                                        List.of(station.orElseThrow()), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION), environment.geometry());
+                        }
+                    }
+                    if (unreachable) {
+                        rejected = permit.receiving(); rejectedReceivers.put(permit.delivery(), rejected);
+                        cargo(destination.owner).rejectedContact(currentOrder, environment.geometry());
+                    }
+                    if (rejected != null && !rejected.equals(permit.receiving())) { rejectedReceivers.remove(permit.delivery()); rejected = null; }
+                    if (rejected != null || source == null || source.phase() == ResourceStockSource.Phase.DETACHED) {
+                        var actor = actors.get(permit.actor());
+                        if (actor.authorityView().orElseThrow().state().permitsActuation(job.grant(permit.actor()).execution())) {
+                            var replacement = cargo(destination.owner).destination(level, environment,
+                                    new FrontierV3OwnedCargo.Job(job.admissions().get(permit.actor()), permit.cargoAccount()), !actuations.containsKey(permit.actor()));
+                            receiving = replacement.map(order -> destination.sources.get(order.containerEndpoint().containerId()).container().storage().orElseThrow().endpoint().withStation(order.station()));
+                            if (receiving.equals(Optional.of(permit.receiving()))) rejectedReceivers.remove(permit.delivery());
+                        }
+                    }
+                }
+            }
+            var input = new TransportReview.Input(members, stocks, journey, inventory, publication.refused(), level.getGameTime(), provision, receiving); owner.input = input;
             trace(level, state);
             reply = AskPattern.<PersistentTransport.Command, PersistentTransport.Receipt>ask(owner.actor,
                     answer -> new PersistentTransport.Review(state.revision(), input, answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             reply.whenComplete((ignored, failure) -> ready.run());
+        }
+        Optional<ActorContainerItemOrder> replacementSupply(ServerLevel level, FrontierV3ResidentEnvironment environment, TransportJob job, TransportReview.Input input) {
+            if (job.phase() != TransportJob.Phase.PROVISIONING || job.item() >= job.supplyOrders().size()) { supplies.clear(); return Optional.empty(); }
+            unavailableSupplies.entrySet().removeIf(entry -> entry.getValue() <= level.getGameTime());
+            var order = job.supplyOrders().get(job.item()); var stock = bindings.resources().get(owner.owner.subject());
+            boolean contactRejected = actors.get(order.actorId()).rejectedRoute(job.grant(order.actorId()), order.movementOrder(), environment.geometry());
+            if (contactRejected) unavailableSupplies.put(order.station(), level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()));
+            if (TransportReview.currentProvision(job, stock.state().orElseThrow(), order) && !unavailableSupplies.containsKey(order.station())) { supplies.clear(); return Optional.empty(); }
+            var member = input.members().get(order.actorId()); var person = actors.get(order.actorId());
+            if (!member.authority().permitsActuation(job.grant(order.actorId()).execution()) || member.body().travel().isPresent()) return Optional.empty();
+            var facts = person.actuationFacts().orElseThrow(); var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
+            var attached = order.actorSlot() instanceof ActorItemSlot.AttachedStorage value ? Optional.of(value) : Optional.<ActorItemSlot.AttachedStorage>empty();
+            var result = supplies.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(environment.geometry(), owner.owner.subject(), job.grant(order.actorId()).execution(),
+                    job.transition(), 1, portion.destinationAccountId(), portion.itemKind(), facts, stock.read().orElseThrow(), stock.sources, geometry -> {
+                        var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, owner.owner.subject(), facts.location().supportingSurface()));
+                        stock.sources.values().forEach(source -> source.container().storage().ifPresent(storage -> passages.addAll(ShipmentEndpointComposition.passages(geometry, storage.endpoint()))));
+                        return member.authority().profile().map(profile -> PedestrianLocalDeparture.forOwnedResident(geometry, profile, facts, passages))
+                                .orElseGet(() -> PedestrianLocalDeparture.departure(geometry, facts.location().supportingSurface(), passages).forOwnedActor(facts));
+                    }, portion.quantity(), portion.quantity(), unavailableSupplies.keySet(), Optional.empty(), attached), level.getGameTime());
+            return result.selected().map(FrontierV3OwnedSupplyPlanning.Selection::order);
         }
         void trace(ServerLevel level, TransportOwnerState state) {
             if (traced == state) return; var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());

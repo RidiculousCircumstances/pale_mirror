@@ -11,7 +11,7 @@ import static io.farfrontier.palemirror.frontier.v3.persistence.CombatWire.id;
 
 /** Current checkpoint mission schema; reused group, custody and fleet grammars. */
 public final class TransportOwnerCodec {
-    private static final int FORMAT = 1, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 2, MAX_BYTES = 4 * 1024 * 1024;
     private TransportOwnerCodec() { }
     public static byte[] snapshot(TransportOwnerState value) { return write(out -> state(out, value)); }
     public static TransportOwnerState snapshot(byte[] bytes) { return read(bytes, TransportOwnerCodec::state); }
@@ -43,8 +43,12 @@ public final class TransportOwnerCodec {
         out.writeInt(value.releases().size()); for (var entry : new TreeMap<>(value.releases()).entrySet()) ResidentAuthorityCodec.change(out, entry.getValue());
         TransportFleetStateCodec.write(out, new TransportFleet(value.asset().map(asset -> Map.of(asset.actorId(), asset)).orElse(Map.of())));
         UnitGroupStateCodec.surface(out, value.home()); UnitGroupStateCodec.surface(out, value.source()); UnitGroupStateCodec.surface(out, value.destination()); plan(out, value.provisions());
-        out.writeInt(value.supplyOrders().size()); for (var order : value.supplyOrders()) ResourceItemOrderCodec.writeClaimed(out, order);
-        out.writeInt(value.cargo().size()); for (var permit : value.cargo()) { ResourceCargoCodec.permit(out, permit); ActorItemSlotCodec.write(out, value.cargoSlots().get(permit.delivery())); }
+        out.writeInt(value.declaredSupplies().size()); for (var order : value.declaredSupplies()) ResourceItemOrderCodec.write(out, order);
+        out.writeInt(value.declaredCargo().size()); for (var permit : value.declaredCargo()) { ResourceCargoCodec.permit(out, permit); ActorItemSlotCodec.write(out, value.cargoSlots().get(permit.delivery())); }
+        out.writeInt(value.provisionUpdates().size());
+        for (var entry : new TreeMap<>(value.provisionUpdates()).entrySet()) { out.writeInt(entry.getKey()); ResourceItemOrderCodec.write(out, entry.getValue()); }
+        out.writeInt(value.receivers().size());
+        for (var entry : new TreeMap<>(value.receivers()).entrySet()) { id(out, entry.getKey()); ShipmentStateCodec.endpoint(out, entry.getValue()); }
         out.writeByte(value.phase().tag()); out.writeInt(value.item()); out.writeLong(value.transition());
     }
     public static TransportJob job(DataInputStream in) throws IOException {
@@ -61,11 +65,19 @@ public final class TransportOwnerCodec {
         var fleet = TransportFleetStateCodec.read(in); if (fleet.assets().size() > 1) throw new IOException("transport mission has multiple undeclared assets");
         var asset = fleet.assets().values().stream().findFirst(); var home = UnitGroupStateCodec.surface(in); var source = UnitGroupStateCodec.surface(in); var destination = UnitGroupStateCodec.surface(in); var plan = plan(in);
         n = UnitGroupStateCodec.count(in, UnitGroup.MAX_MEMBERS * 10 + 15); var orders = new ArrayList<ActorContainerItemOrder>();
-        for (int i = 0; i < n; i++) { if (!(ResourceItemOrderCodec.readClaimed(in) instanceof ActorContainerItemOrder order)) throw new IOException("transport supply lacks its container"); orders.add(order); }
+        for (int i = 0; i < n; i++) { if (!(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder order)) throw new IOException("transport supply lacks its container"); orders.add(order); }
         n = UnitGroupStateCodec.count(in, ResourceCargoState.MAX_PARCELS); var cargo = new ArrayList<ResourceCargoPermit>(); var slots = new HashMap<SubjectId, ActorItemSlot>();
         for (int i = 0; i < n; i++) { var permit = ResourceCargoCodec.permit(in); cargo.add(permit); if (slots.putIfAbsent(permit.delivery(), ActorItemSlotCodec.read(in)) != null) throw new IOException("duplicate transport parcel slot"); }
+        n = UnitGroupStateCodec.count(in, orders.size()); var replacements = new HashMap<Integer, ActorContainerItemOrder>();
+        for (int i = 0; i < n; i++) {
+            int index = in.readInt();
+            if (!(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder order) || replacements.putIfAbsent(index, order) != null)
+                throw new IOException("invalid or duplicate replacement provision");
+        }
+        n = UnitGroupStateCodec.count(in, cargo.size()); var receivers = new HashMap<SubjectId, ShipmentEndpoint>();
+        for (int i = 0; i < n; i++) if (receivers.putIfAbsent(id(in), ShipmentStateCodec.endpoint(in)) != null) throw new IOException("duplicate replacement receiver");
         return new TransportJob(id, requester, request, itinerary, group, admissions, releases, asset, home, source, destination, plan, orders, cargo, slots,
-                TransportJob.Phase.require(in.readUnsignedByte()), in.readInt(), in.readLong());
+                TransportJob.Phase.require(in.readUnsignedByte()), in.readInt(), in.readLong(), replacements, receivers);
     }
     private static void plan(DataOutputStream out, ExpeditionProvisioning.Plan value) throws IOException {
         out.writeUTF(value.foodKind()); out.writeLong(value.durationTicks()); out.writeInt(value.members().size());

@@ -16,8 +16,27 @@ final class FrontierV3OwnedMaterialPlacement {
     private FrontierV3OwnedMaterialPlacement() { }
     static Optional<ActorItemTransferStep> step(ServerLevel level, ActorContainerItemOrder order, ActorActuationId actor, long bodySequence,
             List<MaterialSourceSelection.Slice> source, PersistentResourceStock.Indexed stock, ResourceStockGenesis.Source installed) {
-        if (order.direction() == ActorContainerItemOrder.Direction.TAKE)
-            return Optional.of(new ActorItemTransferStep(new ActorHotObservation(actor, bodySequence), source, actor.body().physicalEpoch()));
+        if (order.direction() == ActorContainerItemOrder.Direction.TAKE) {
+            var observation = new ActorHotObservation(actor, bodySequence);
+            if (!(order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached))
+                return Optional.of(new ActorItemTransferStep(observation, source, actor.body().physicalEpoch()));
+            var asset = stock.state().mobile().get(attached.containerId());
+            var entity = level.getEntity(ActorBodyId.entityId(stock.state().owner().world(), order.actorId()));
+            if (asset == null || !asset.actorId().equals(order.actorId()) || !(entity instanceof net.minecraft.world.entity.animal.horse.Donkey donkey)
+                    || !FrontierV3ActorCarrierComposition.declaredBy(donkey).filter(value -> value.actorId().equals(order.actorId()) && value.epoch() == actor.body().physicalEpoch()).isPresent())
+                return Optional.empty();
+            var physical = FrontierV3PhysicalContainer.attached(attached.containerId(), asset.stackSlots(), donkey);
+            if (!physical.declared()) return Optional.empty();
+            var occupied = new HashSet<Integer>();
+            for (var account : FungibleResourceCustodySupport.accountsAtContainer(stock.state().resources(), attached.containerId()))
+                for (var binding : stock.bindings().getOrDefault(account.id(), List.of()))
+                    if (binding.address() instanceof PhysicalStackAddress.ContainerSlot slot) occupied.add(slot.slot().slot());
+            var item = FrontierV3FungibleItemStacks.stack(order.portion().itemKind(), order.portion().quantity());
+            for (int slot = 0; slot < asset.stackSlots(); slot++) if (!occupied.contains(slot) && physical.inventory().getItem(slot).isEmpty()
+                    && physical.inventory().canPlaceItem(slot, item) && item.getCount() <= Math.min(item.getMaxStackSize(), physical.inventory().getMaxStackSize()))
+                return Optional.of(new ActorItemTransferStep(observation, source, actor.body().physicalEpoch(), slot, 0));
+            return Optional.empty();
+        }
         var custody = ResourceStockTransferScope.container(order); var at = installed.surface().position();
         var position = new BlockPos(at.x(), at.y(), at.z()); if (!FrontierV3LoadedWorld.ready(level, position)) return Optional.empty();
         var physical = FrontierV3FixedContainerProviders.inspect(level, position, installed.container()).filter(FrontierV3PhysicalContainer::declared).orElse(null);

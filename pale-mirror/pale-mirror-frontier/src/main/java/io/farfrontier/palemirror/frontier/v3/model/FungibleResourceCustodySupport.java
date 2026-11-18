@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -86,6 +87,11 @@ public final class FungibleResourceCustodySupport {
                         && container.containerId().equals(containerId)).flatMap(account -> account.lotQuantities().entrySet().stream()
                         .filter(entry -> entry.getValue() >= minimumQuantity).map(entry -> new LotAtContainer(account.id(), resources.lots().get(entry.getKey()), entry.getValue())))
                 .filter(value -> value.lot().itemKind().equals(itemKind)).sorted(Comparator.comparing(value -> value.lot().id())).findFirst();
+    }
+
+    /** All independently owned accounts in one finite physical compartment. */
+    public static List<CustodyAccount> accountsAtContainer(FungibleResourceLedger resources, SubjectId containerId) {
+        return FungibleResourceReadIndex.containerAccounts(resources, containerId);
     }
 
     public static Optional<CustodyAccount> accountAtContainer(FrontierWorldState state, SubjectId containerId) {

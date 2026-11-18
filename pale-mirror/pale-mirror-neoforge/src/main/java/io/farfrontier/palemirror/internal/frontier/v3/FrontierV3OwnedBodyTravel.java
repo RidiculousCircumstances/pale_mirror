@@ -116,7 +116,9 @@ final class FrontierV3OwnedBodyTravel {
             }
             var route = step.observation().result().orElseThrow();
             if (route.path().isEmpty()) {
-                clear(); blocked = new Blocked(selected, body.location().supportingSurface(), geometry); gate = "KNOWN_ROUTE_UNAVAILABLE"; return false;
+                clear(); blocked = new Blocked(selected, body.location().supportingSurface(), geometry);
+                resident.rejectedRoute(new FrontierV3OwnedRouteRejection(selected.grant(), selected.order(), body.location().supportingSurface(), geometry));
+                gate = "KNOWN_ROUTE_UNAVAILABLE"; return false;
             }
             var journey = new TimedKnownRoute(selected.order(), route.path(), level.getGameTime(), selected.ticksPerEdge(), selected.grant().execution().generation());
             confirmation.change(command("cold-departure", state.sequence()), new ActorBodyOwnerEvent.TravelStarted(new ActorColdTravel(selected.grant(), journey, vacancy.orElseThrow())));

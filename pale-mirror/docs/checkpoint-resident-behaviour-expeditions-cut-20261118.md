@@ -405,3 +405,54 @@ Connected compile/style and25 selected checks PASS31s
 (build/portable-meal-connected-20261118.log). Unchanged native-consumption tests
 retain their original assertions. No real native portable meal/group journey
 or broader release acceptance is claimed by these checks.
+
+### R98 boundary evidence and connected recovery cut
+
+R98 (`0a098f568`) proves actual declared pack inventory 80 wheat + 2 bread survives
+native birth → positive saved departure → higher-epoch rebirth, then native harm
+settles exactly those quantities into three actual ground item entities. All eight
+compiled roots match on exit, all dimensions saved, HOT ends STOPPED with no held
+tickets/bodies. Receipt: `build/pack-cargo-r98-20261118/outcome.json` and
+`exit-roots.json`. This is operator harm, not player/graphics or group-delivery proof.
+
+Source map for remaining recovery: TransportJob keeps its admitted commercial
+manifest and provision forecast; actual receiving contacts/food allocations may
+change without changing request identity. TransportReview owns replacement
+admission and its resource continuation; shared OwnedSupplyPlanning chooses a real
+replacement, shared OwnedCargo chooses a real receiver. Both common planners must
+support declared finite attached storage and actor bodies without human profiles.
+No new quantity authority or replacement transport planner. A receiver retarget
+must be accepted by the destination stock before the mission adopts it. A refused
+replacement leaves the previous declaration intact and retries from current facts.
+Shared pack-to-person transfer and paid foreign return provisions remain separate
+unimplemented connections; do not claim expeditions complete before those paths.
+
+Recovery implementation now retains original declarations plus bounded accepted
+provision/receiving replacements (Transport2, Trade5, Stock20 schemas; fresh worlds
+only). Stock codecs explicitly distinguish GROUP_MEMBER provisions from reserved
+merchandise; the previous blanket claimed grammar could not save nonempty supplies.
+Replacement provisions use current quantities/free actual recipient slot and the
+shared source planner. Receiver retarget adopts only after destination stock ACK;
+TO_DESTINATION stops the old journey and targets the accepted receiving contact.
+
+Read-only reviewer found two connected omissions, addressed in the same cut:
+actual HOT TAKE into a pack must select a specific free declared native chest slot;
+and a confirmed unavailable contact must wake replacement before inventory arrival.
+Shared HOT/COLD navigation now exposes a disposable negative result scoped to the
+exact grant/order/origin/geometry. Waiting searches/chunks/traffic are not rejection.
+A failed warehouse approach excludes that contact, preserving other contacts of the
+same store. Group route preparation exposes its current negative result as well.
+No scheduler, extra pool, economic authority or second navigation planner added.
+
+Native loading from fixed storage and changed-contact recovery still need native
+observation; R98's seeded loaded inventory does not prove either operation. The
+connected TransportRecoveryTest checks vanished food → actual COLD transfer once,
+and refused retarget → stock ACK → changed group destination → actual unload with
+snapshot/event reconstruction. These explicit COLD inputs are not native path proof.
+
+Final connected recovery check: build/transport-recovery-connected-20261118.log
+PASS (main+pilot compilation, Java style,24 frontier cases and3 native-boundary
+component cases; the latter remained UP-TO-DATE on the last test-fixture-only
+correction). New fixture initially put both group bodies at the same station,
+violating existing formation grammar; corrected distinct positions, no weakened
+assertion or old-test edits. No additional runtime or MAIN adoption claim.
