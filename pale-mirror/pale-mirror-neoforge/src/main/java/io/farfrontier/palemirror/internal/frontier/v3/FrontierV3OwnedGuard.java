@@ -761,7 +761,8 @@ final class FrontierV3OwnedGuard {
             boolean rejoining = inspection.patrol().filter(value -> value.mode() == GuardRoutePatrol.Mode.REJOINING).isPresent();
             if (!rejoining && FrontierV3LoadedWorld.ready(level, new net.minecraft.core.BlockPos(order.legalStations().getFirst().x(),
                     order.legalStations().getFirst().y(), order.legalStations().getFirst().z()))
-                    && FrontierV3OwnedRoutePatrol.obstruction(level, order.legalStations().getFirst())) {
+                    && FrontierV3OwnedRoutePatrol.obstruction(level, order.legalStations().getFirst(),
+                        facts(appointment.duty().execution().actorId()).location().navigationProfile()).orElse(false)) {
                 FrontierV3GoalNavigation.stop(fighter, actuation); navigationOrder = order;
                 navigationStatus = FrontierV3GoalNavigation.Status.BLOCKED; navigationBlockReason = Optional.of(FrontierV3GoalNavigation.BlockReason.KNOWN_NO_PATH);
                 navigationGate = "RETAINED_ROUTE_CELL_OBSTRUCTED"; return false;

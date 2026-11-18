@@ -10,6 +10,19 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NavigationShapeIntegrationTest {
+    @Test void anOpenVerticalTrapdoorBesideTheFootprintIsNotABlockedApproach() {
+        var support = SurfaceAnchor.at(3478, 66, 2829);
+        var open = new NavigationCell(new NavigationShape(List.of(new NavigationShape.Box(0, 0, 0, .1875, 1, 1))), true);
+        NavigationCollisionView view = position -> Optional.of(position.equals(support.support()) ? NavigationCell.SOLID
+                : position.equals(support.support().offset(0, 1, 0)) ? open : NavigationCell.AIR);
+        assertFalse(NavigationBodyGeometry.contacts(view, support, UnitNavigationProfile.VILLAGER, .5, .5).isEmpty());
+        var closed = new NavigationCell(new NavigationShape(List.of(new NavigationShape.Box(0, 0, 0, 1, .1875, 1))), true);
+        NavigationCollisionView blocked = position -> Optional.of(position.equals(support.support()) ? NavigationCell.SOLID
+                : position.equals(support.support().offset(0, 1, 0)) ? closed : NavigationCell.AIR);
+        assertTrue(NavigationBodyGeometry.contacts(blocked, support, UnitNavigationProfile.VILLAGER, .5, .5).isEmpty());
+        NavigationCollisionView missing = position -> position.equals(support.support().offset(0, 1, 0)) ? Optional.empty() : view.cell(position);
+        assertFalse(NavigationBodyGeometry.known(missing, support, UnitNavigationProfile.VILLAGER));
+    }
     @Test void aCornerStairSupportsTheWholeFootprintEvenWhenTheCentreRayMissesItsUpperQuarter() {
         var support = SurfaceAnchor.at(20, 66, 20);
         var corner = new NavigationShape(List.of(new NavigationShape.Box(0, 0, 0, 1, .5, 1),

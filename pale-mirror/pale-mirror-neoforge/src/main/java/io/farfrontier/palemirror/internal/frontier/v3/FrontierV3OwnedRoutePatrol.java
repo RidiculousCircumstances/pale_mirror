@@ -13,7 +13,7 @@ import java.util.concurrent.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.level.block.DoorBlock;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import org.apache.pekko.actor.typed.ActorSystem;
 import org.apache.pekko.actor.typed.javadsl.AskPattern;
 
@@ -68,6 +68,7 @@ final class FrontierV3OwnedRoutePatrol {
     private record DeclaredRoute(TraversalTopology route, List<SurfaceAnchor> surfaces, List<SurfaceAnchor> observations, Set<SurfaceAnchor> cells) { }
     private final class Home {
         final FrontierV3SecurityOwners.Handle owner;
+        final UnitNavigationProfile surveyProfile;
         CompletableFuture<PersistentSettlementSecurity.Receipt> update;
         CompletableFuture<DeclaredRoute> routePreparation;
         TraversalTopology route;
@@ -76,7 +77,12 @@ final class FrontierV3OwnedRoutePatrol {
         Set<SurfaceAnchor> cells = Set.of();
         int surface, inspectionProbe;
         String gate = "RECOVERING";
-        Home(FrontierV3SecurityOwners.Handle owner) { this.owner = owner; }
+        Home(FrontierV3SecurityOwners.Handle owner) {
+            this.owner = owner;
+            surveyProfile = UnitNavigationProfile.enclosing(OwnedActorDeclaration.of(bootstrap).values().stream()
+                    .filter(value -> value.settlementId().equals(owner.owner().subject()) && value.profile().isPresent())
+                    .map(value -> value.initialLocation().navigationProfile()).toList());
+        }
         Map<SubjectId, ActorActuationFacts> facts() {
             var current = owner.view().orElseThrow().state(); var result = new LinkedHashMap<SubjectId, ActorActuationFacts>();
             current.appointments().values().forEach(value -> {
@@ -140,7 +146,9 @@ final class FrontierV3OwnedRoutePatrol {
             for (int i = 0; i < 16 && budget.tryStart(); i++) {
                 surface = Math.floorMod(surface, observations.size()); var point = observations.get(surface++);
                 if (!FrontierV3SceneDemand.observe(level, point.support()).active()) continue;
-                boolean lost = obstruction(level, point);
+                var observed = obstruction(level, point, surveyProfile);
+                if (observed.isEmpty()) continue;
+                boolean lost = observed.orElseThrow();
                 if (lost != state.routePatrols().losses().containsKey(point.support())) {
                     send(new GuardRecruitmentEvent.RouteObserved(route, point.support(), lost, tick), bodies); gate = "OBSERVING_ROUTE_CHANGE"; return;
                 }
@@ -219,7 +227,7 @@ final class FrontierV3OwnedRoutePatrol {
                 var binding = body.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING);
                 if (!(entity instanceof Mob observer) || binding.isEmpty() || !FrontierV3ActorActuation.current(body,
                         new ActorActuationId(new ActorBodyId(actor, binding.orElseThrow().authorityEpoch()), group.members().get(actor)), observer)) continue;
-                if (obstruction(level, point) && visible(level, observer, point)) {
+                if (obstruction(level, point, body.location().navigationProfile()).orElse(false) && visible(level, observer, point)) {
                     send(new GuardRecruitmentEvent.RouteEnded(id, predecessor, Optional.of(point.support()), Optional.empty()), bodies); gate = "CONFIRMING_OBSERVED_OBSTRUCTION"; return;
                 }
             }
@@ -231,12 +239,15 @@ final class FrontierV3OwnedRoutePatrol {
                     gate = "KNOWN_COLD_ROUTE_OBSTRUCTION"; return;
                 }
                 var body = bodies.get(actor); var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
-                if (entity instanceof Mob observer && obstruction(level, target) && visible(level, observer, target)) {
+                if (entity instanceof Mob observer && obstruction(level, target, body.location().navigationProfile()).orElse(false) && visible(level, observer, target)) {
                     var binding = body.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING);
                     if (binding.isPresent() && FrontierV3ActorActuation.current(body,
                             new ActorActuationId(new ActorBodyId(actor, binding.orElseThrow().authorityEpoch()), group.members().get(actor)), observer)) {
-                        send(new GuardRecruitmentEvent.RouteEnded(id, predecessor, Optional.of(target.support()), Optional.empty()), bodies);
-                        gate = "CONFIRMING_RETAINED_EDGE_OBSTRUCTION"; return;
+                        boolean inspectedRoute = cells.contains(target);
+                        send(new GuardRecruitmentEvent.RouteEnded(id, predecessor,
+                                inspectedRoute ? Optional.of(target.support()) : Optional.empty(),
+                                inspectedRoute ? Optional.empty() : Optional.of(RoutePatrolBlockReason.PLAYER_OR_WORLD_OBSTRUCTION)), bodies);
+                        gate = inspectedRoute ? "CONFIRMING_RETAINED_EDGE_OBSTRUCTION" : "BLOCKED_ASSEMBLY_APPROACH"; return;
                     }
                 }
                 var physical = residents.get(actor).bodyView().map(value -> value.state());
@@ -318,15 +329,14 @@ final class FrontierV3OwnedRoutePatrol {
                     && value.item().custody().equals(new InventoryCustody.Actor(duty.execution().actorId()))).isPresent()
                 && (combat == null || combat.state().filter(value -> !value.busy()).isPresent());
     }
-    static boolean obstruction(ServerLevel level, SurfaceAnchor point) {
-        var support = new BlockPos(point.x(), point.y(), point.z()); var feet = support.above();
-        if (!FrontierV3LoadedWorld.ready(level, support) || !FrontierV3LoadedWorld.ready(level, feet.above())) return false;
-        if (level.getBlockState(support).getCollisionShape(level, support).isEmpty()) return true;
-        for (var position : List.of(feet, feet.above())) {
-            var state = level.getBlockState(position);
-            if (!(state.getBlock() instanceof DoorBlock) && !state.getCollisionShape(level, position).isEmpty()) return true;
-        }
-        return false;
+    /** Uses the same declared body and passage geometry as navigation. A shape
+     * beside the footprint is not a wall; unavailable geometry is not a repair. */
+    static Optional<Boolean> obstruction(ServerLevel level, SurfaceAnchor point, UnitNavigationProfile profile) {
+        Map<BlockPosition, Optional<NavigationCell>> cells = new HashMap<>();
+        NavigationCollisionView view = position -> cells.computeIfAbsent(position,
+                value -> FrontierV3NavigationShapes.capture(level, value).cell().map(NavigationCell::passageTransit));
+        if (!NavigationBodyGeometry.known(view, point, profile)) return Optional.empty();
+        return Optional.of(NavigationBodyGeometry.contacts(view, point, profile, .5, .5).isEmpty());
     }
     private static boolean visible(ServerLevel level, Mob observer, SurfaceAnchor point) {
         var position = new BlockPos(point.x(), point.y(), point.z());

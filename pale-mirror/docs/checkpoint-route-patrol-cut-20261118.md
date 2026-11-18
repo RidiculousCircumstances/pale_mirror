@@ -188,3 +188,26 @@ callers supply the actual or explicitly declared width. A quarter stair cannot
 use its colliding lower point, while a chair back outside the footprint cannot
 raise its seat.14shape cases+5patrol cases, main/pilot compilation and Java style
 PASS44s. Actual geographic continuation and joint recovery remain to verify.
+
+R120 confirms the corner-stair correction: both actual armed members move under
+GROUP_ROUTE and assembly advances past the former stuck cell to revision26.
+It then stops at3478,66,2829 support: inner_left stair, open vertical spruce
+trapdoor above it (east-facing thin side strip), air at the head. The patrol's
+new obstruction detector incorrectly equates any shape in either body cell with
+blocked clearance. That strip does not intersect the .6-wide centred body.
+The detector also tries to confirm this approach cell as an inspection-route
+obstruction; RoutePatrol.confirm correctly rejects the foreign point, producing
+repeated refused commands. Retained event decoding proves the exact next body
+3478,67,2829; owner gate CONFIRMING_RETAINED_EDGE_OBSTRUCTION never advances.
+R120 failed, normally released all region tickets/bodies, saved5977activity events,
+quiesced pending0, jointstop-1795029813-08505ad4PASS, all8roots unchanged.
+
+Route observation/continuation now use existing NavigationBodyGeometry and the
+native shape provider with explicit declared body profiles and conditional
+passage geometry. Unknown shapes do not erase an existing loss. Broad survey
+uses the enclosing declared resident envelope; participant checks use that exact
+body's current profile. True obstructions outside the inspected route explicitly
+block the approach; they cannot claim confirmation of a foreign route cell.
+One focused geometry regression distinguishes an open edge trapdoor, a closed
+blocking trapdoor and unavailable clearance.15shape+5patrol cases/main+pilotcompile/stylePASS41s. Actual group terminal progress and
+fresh MAIN adoption remain required.
