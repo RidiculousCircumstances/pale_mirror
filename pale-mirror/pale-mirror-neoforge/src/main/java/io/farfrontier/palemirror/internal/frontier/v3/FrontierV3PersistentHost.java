@@ -258,6 +258,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             nativePass.begin(level.getGameTime());
             long allowance = (long) (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D);
             io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(() -> {
+                economy.resumeUrgent(level, environment);
                 nativePass.run(nativeServices.size(), () -> nativePass.elapsed() < allowance, index -> nativeServices.get(index).run());
                 return null;
             });

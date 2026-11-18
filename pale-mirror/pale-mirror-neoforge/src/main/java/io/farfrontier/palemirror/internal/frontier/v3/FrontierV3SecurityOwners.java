@@ -191,14 +191,16 @@ final class FrontierV3SecurityOwners {
         final CanonicalOwnerId owner; final ActorRef<PersistentResidentBehaviour.Command> actor;
         private volatile PersistentResidentBehaviour.Projection view; private volatile boolean failed;
         final Set<SubjectId> readyActors = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        private volatile Runnable continuationReady = () -> { };
         BehaviourHandle(CanonicalOwnerId owner, ActorRef<PersistentResidentBehaviour.Command> actor) { this.owner = owner; this.actor = actor; }
         Optional<ResidentBehaviourState> state() { return Optional.ofNullable(view).map(PersistentResidentBehaviour.Projection::state); }
         boolean failed() { return failed; }
+        void onContinuationReady(Runnable listener) { continuationReady = Objects.requireNonNull(listener); continuationReady.run(); }
         synchronized void published(PersistentResidentBehaviour.Projection next) {
             if (!owner.equals(next.state().owner())) throw new IllegalArgumentException("foreign personal publication");
             if (view != null && view.sequence() > next.sequence()) return;
             if (view != null && view.sequence() == next.sequence() && !view.state().equals(next.state())) throw new IllegalArgumentException("conflicting personal publication");
-            view = next; readyActors.addAll(next.changedActors());
+            view = next; readyActors.addAll(next.changedActors()); continuationReady.run();
         }
     }
     static final class ClinicalHandle {

@@ -145,3 +145,25 @@ real shared15-slot capacity, return provisions/replenishment, and death/blockage
 cleanup. Prior sources impose no new animal-feeding gameplay. Next narrow physical
 seam is loaded attached chest saved-unload→COLD→HOT, before expanding the mission
 coordinator. No group code or completion claimed yet.
+
+R93 (374cefd95) narrows the remaining delay: real motion began but failed the
+unchanged three-block/four-second assertion. Capture c4462f15-bf69-458e-8d6f-e12881e3142b
+shows first candidate at tick1252; repeated native-route delivery/computation
+round trips until READY1313, WALKING1317, actual path active1327. Native sampling
+records movement3523→3521 at tick1332. This is late initiation, not proof of a
+blocked physical path. All8 compiled roots unchanged; client/HOT region removed,
+JVM/ports gone, display stopped. Stop pending2 is not an accepted recovery point.
+Evidence: build/behaviour-r93-20261118/player-{progress,final-trace,exit-roots}.*.
+
+Source correction: ready personal work was queued only into the global native
+pass and then its independent economic round. Each native-read/worker response
+therefore waited for that adapter again. Reuse FrontierV3ResponsiveWork for
+addressed urgent personal homes, before the economic round; publications, body
+facts and calculation completion enqueue the same home. Its500us/32-invocation
+allowance is shared across callbacks of one native tick. The ordinary economic
+round retains its existing budget. No new executor, scheduler replacement or
+weakened ownership checks. Inactive/finished safety removes the readiness hint;
+the authoritative actor and exact body/navigation remain the state owners.
+Focused existing responsive queue boundary checks, linked compile/pilot, style
+and JAR packaging PASS12s(build/behaviour-safety-ready-20261118.log). Physical
+latency correction remains unproved until the next unchanged scenario.

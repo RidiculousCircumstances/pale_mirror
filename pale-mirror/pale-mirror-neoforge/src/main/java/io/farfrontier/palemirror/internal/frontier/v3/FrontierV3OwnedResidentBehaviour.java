@@ -33,6 +33,10 @@ final class FrontierV3OwnedResidentBehaviour {
     private final Runnable ready;
     private final List<Home> homes;
     private final FrontierV3ResidentBodyActivities motions;
+    private final FrontierV3ResponsiveWork responsive = new FrontierV3ResponsiveWork();
+    private ServerLevel urgentLevel;
+    private FrontierV3ResidentEnvironment urgentEnvironment;
+    private volatile long observedTick;
     FrontierV3OwnedResidentBehaviour(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
@@ -40,6 +44,12 @@ final class FrontierV3OwnedResidentBehaviour {
         homes = bindings.behaviours().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
+    /** Ready safety continuations do not wait for a complete economic round.
+     * Repeated worker callbacks spend the same native tick's bounded allowance. */
+    void resumeUrgent(ServerLevel level, FrontierV3ResidentEnvironment environment) {
+        urgentLevel = level; urgentEnvironment = environment; observedTick = level.getGameTime();
+        responsive.drain(observedTick, 500_000L, System::nanoTime, () -> true);
+    }
     String diagnostic(SubjectId actor) {
         var handle = bindings.behaviours().get(bindings.residentHome(actor));
         var state = handle == null ? null : handle.state().orElse(null); var job = state == null ? null : state.jobs().get(actor);
@@ -57,12 +67,24 @@ final class FrontierV3OwnedResidentBehaviour {
         SubjectId delivering; long deliveringRevision; ServerLevel nativeLevel;
         Home(FrontierV3SecurityOwners.BehaviourHandle owner) {
             this.owner = owner;
+            owner.onContinuationReady(this::urgentReady);
             residents.values().stream().filter(value -> value.declaration().settlementId().equals(owner.owner.subject())).forEach(resident ->
                     resident.onBodyChange(owner.owner, () -> {
                         if (owner.state().filter(value -> value.jobs().containsKey(resident.declaration().id())).isPresent()) wake(resident.declaration().id());
                     }));
         }
-        void wake(SubjectId actor) { owner.readyActors.add(actor); ready.run(); }
+        boolean urgent(long tick) {
+            return owner.state().filter(state -> state.jobs().values().stream().anyMatch(job -> job.purpose() == Purpose.SAFETY)
+                    || state.threats().values().stream().anyMatch(threat -> tick < threat.quietUntil())).isPresent();
+        }
+        void urgentReady() {
+            if (urgent(observedTick)) responsive.offer(owner.owner, () -> {
+                if (urgentLevel == null) return false;
+                advance(urgentLevel, urgentEnvironment);
+                return !urgent(urgentLevel.getGameTime());
+            });
+        }
+        void wake(SubjectId actor) { owner.readyActors.add(actor); urgentReady(); ready.run(); }
         void schedule(SubjectId actor, long tick) { var next = new Due(actor, tick); var old = scheduled.put(actor, next); if (old != null) due.remove(old); due.add(next); }
         void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
             nativeLevel = level;
@@ -147,7 +169,7 @@ final class FrontierV3OwnedResidentBehaviour {
             delivering = actor; deliveringRevision = state.revision();
             delivery = AskPattern.<PersistentResidentBehaviour.Command, PersistentResidentBehaviour.Receipt>ask(owner.actor,
                     reply -> new PersistentResidentBehaviour.Review(state.revision(), input, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-            delivery.whenComplete((ignored, failure) -> ready.run());
+            delivery.whenComplete((ignored, failure) -> { urgentReady(); ready.run(); });
             schedule(actor, tick + (danger ? bootstrap.ruleset().evasion().reviewTicks() : rules.admissionInterval()));
         }
         Optional<FrontierV3OwnedBehaviourPlanning.Selection> plan(FrontierV3ResidentEnvironment environment, ResidentBehaviourState state, ResidentAuthorityState authority,

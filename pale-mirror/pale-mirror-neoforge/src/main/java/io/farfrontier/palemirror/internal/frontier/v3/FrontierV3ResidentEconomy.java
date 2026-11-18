@@ -89,6 +89,7 @@ final class FrontierV3ResidentEconomy {
     private static void register(Map<CanonicalOwnerId, RegisteredStep> registered, CanonicalOwnerId owner, ReadyStep step, Set<ProductionRecipe.Id> plannedRecipes) {
         if (registered.putIfAbsent(owner, new RegisteredStep(new Binding(owner, plannedRecipes), step)) != null) throw new IllegalArgumentException("duplicate resident economy owner adapter");
     }
+    void resumeUrgent(ServerLevel level, FrontierV3ResidentEnvironment environment) { behaviours.resumeUrgent(level, environment); }
     void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         if (!demandOwnersRecovered) {
             if (bindings.finance().state().isEmpty() || bindings.trades().values().stream().anyMatch(value -> value.state().isEmpty())
