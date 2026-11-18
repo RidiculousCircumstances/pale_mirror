@@ -168,3 +168,23 @@ tick/last slice/queued/failure diagnostics; optional
 retirement callsite per body. It changes no queue/search behavior or canonical
 state. Use that discriminator before another behavioral fix; do not suppress the
 wait, relax arrival or claim the partial assembly is deployment evidence.
+
+R119 discriminator: the body ID stays755, but each native turn exposes a new
+request created in that same turn, queued with0slices; no unfinished retirement
+was recorded. Searches are therefore completing/consumed and immediately
+reissued, not one orphaned long-running query. Trace stopped once distinguished;
+normal region0/native exit, jointstop-1795028277-2c357533 PASS(pending1 retained),
+and all eight roots unchanged. See continuation-failure.json/progress.jsonl.
+
+The exact saved MCA target is stone_brick_stairs[bottom,south,outer_right] at
+3478,66,2825 with air above. ModLens's actual1.21.1 StairBlock geometry has the
+upper quarter atx[0,.5),z[.5,1); WalkNodeEvaluator.getFloorLevel takes shape.maxY,
+so native planning/actual feet use67. PM's centre-only topAt(.5,.5) misses that
+quarter and selects66.5, intersecting the upper quarter touched by the villager
+footprint. This prevents station alignment while complete paths are rebuilt.
+The same footprint-contact policy now supplies station contacts, projection,
+native target/centering and unpublished-body placement; all width-dependent
+callers supply the actual or explicitly declared width. A quarter stair cannot
+use its colliding lower point, while a chair back outside the footprint cannot
+raise its seat.14shape cases+5patrol cases, main/pilot compilation and Java style
+PASS44s. Actual geographic continuation and joint recovery remain to verify.

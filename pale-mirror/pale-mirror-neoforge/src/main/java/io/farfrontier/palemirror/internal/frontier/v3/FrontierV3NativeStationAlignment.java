@@ -37,7 +37,7 @@ final class FrontierV3NativeStationAlignment {
             return java.util.Optional.of(Rejection.NO_ACCEPTED_ENDPOINT);
         if (!alreadySupported && accepted.getNextNodeIndex() < accepted.getNodeCount() - 1)
             return java.util.Optional.of(Rejection.ENDPOINT_NOT_REACHED);
-        Vec3 centre = FrontierV3SemanticMovement.point(level, target);
+        Vec3 centre = FrontierV3SemanticMovement.point(level, target, actor.getBbWidth());
         Vec3 delta = centre.subtract(actor.position());
         // Vanilla offsets a node by floor(width + 1) / 2. A wide body can finish
         // in the adjacent support column: requiring exact support before steering

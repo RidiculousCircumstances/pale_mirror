@@ -45,22 +45,24 @@ public final class NavigationBodyGeometry {
 
     public static List<NavigationContact> contacts(NavigationCollisionView view, SurfaceAnchor support,
                                                     UnitNavigationProfile profile, double offsetX, double offsetZ) {
-        return contacts(view, support, profile, offsetX, offsetZ, false);
-    }
-    private static List<NavigationContact> contacts(NavigationCollisionView view, SurfaceAnchor support,
-            UnitNavigationProfile profile, double offsetX, double offsetZ, boolean footprintSupport) {
         var cell = view.cell(support.support());
         if (cell.isEmpty() || !cell.orElseThrow().supportSafe()) return List.of();
         var levels = new TreeSet<Double>(Comparator.reverseOrder());
         for (var box : cell.orElseThrow().shape().boxes())
-            if (footprintSupport ? footprintOverlaps(box, offsetX, offsetZ, profile.width() / 2) : box.covers(offsetX, offsetZ))
-                levels.add(support.y() + box.maxY());
+            if (footprintOverlaps(box, offsetX, offsetZ, profile.width() / 2)) levels.add(support.y() + box.maxY());
         var result = new ArrayList<NavigationContact>();
         for (double top : levels) {
             var contact = new NavigationContact(support, support.x() + offsetX, top, support.z() + offsetZ);
             if (clearance(view, profile, contact.x(), top, contact.z()) == Clearance.CLEAR) result.add(contact);
         }
         return List.copyOf(result);
+    }
+    /** Height under a physical footprint, not a zero-width ray. On a corner
+     * stair the centre ray can miss the upper quarter touched by the body. */
+    public static OptionalDouble supportTop(NavigationShape shape, double offsetX, double offsetZ, double width) {
+        if (!Double.isFinite(offsetX) || !Double.isFinite(offsetZ) || !Double.isFinite(width) || width <= 0)
+            throw new IllegalArgumentException("invalid physical support footprint");
+        return shape.boxes().stream().filter(box -> footprintOverlaps(box, offsetX, offsetZ, width / 2)).mapToDouble(NavigationShape.Box::maxY).max();
     }
 
     /** At most 24 extra poses, and only for a partial support whose centre failed.
@@ -72,7 +74,7 @@ public final class NavigationBodyGeometry {
         var result = new ArrayList<NavigationContact>();
         for (double x : EDGE_OFFSETS) for (double z : EDGE_OFFSETS) {
             if (x == .5 && z == .5) continue;
-            result.addAll(contacts(view, support, profile, x, z, true));
+            result.addAll(contacts(view, support, profile, x, z));
         }
         return List.copyOf(result);
     }

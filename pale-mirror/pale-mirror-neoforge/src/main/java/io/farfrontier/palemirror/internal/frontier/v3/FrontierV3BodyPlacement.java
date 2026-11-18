@@ -95,7 +95,7 @@ final class FrontierV3BodyPlacement {
             if (!level.areEntitiesLoaded(ChunkPos.asLong(support))) { rejected.add(new Rejection(surface, Reason.ENTITY_STORAGE_PENDING)); continue; }
             BlockPos feet = standing.apply(level, support);
             if (feet == null || !feet.equals(support.above())) { rejected.add(new Rejection(surface, Reason.NO_EXACT_SUPPORT)); continue; }
-            var point = FrontierV3SemanticMovement.point(level, surface);
+            var point = FrontierV3SemanticMovement.point(level, surface, candidate.getBbWidth());
             candidate.setPos(point.x, point.y, point.z);
             if (!available(level, candidate, candidate.getBoundingBox())) { rejected.add(new Rejection(surface, Reason.SPACE_OCCUPIED)); continue; }
             // Resolve the current owner's declared dependency before any native proof.
@@ -123,11 +123,11 @@ final class FrontierV3BodyPlacement {
     }
     /** Cheap candidate preference only. Final unpublished-body admission repeats every proof. */
     static boolean available(ServerLevel level, net.minecraft.world.entity.EntityType<?> type, SurfaceAnchor surface) {
-        AABB volume = type.getDimensions().makeBoundingBox(FrontierV3SemanticMovement.point(level, surface));
+        AABB volume = type.getDimensions().makeBoundingBox(FrontierV3SemanticMovement.point(level, surface, type.getDimensions().width()));
         return level.noCollision((net.minecraft.world.entity.Entity) null, volume) && !occupied(level, type, surface);
     }
     static boolean occupied(ServerLevel level, net.minecraft.world.entity.EntityType<?> type, SurfaceAnchor surface) {
-        AABB volume = type.getDimensions().makeBoundingBox(FrontierV3SemanticMovement.point(level, surface));
+        AABB volume = type.getDimensions().makeBoundingBox(FrontierV3SemanticMovement.point(level, surface, type.getDimensions().width()));
         return !level.getEntities((net.minecraft.world.entity.Entity) null, volume.inflate(0.001D),
                 entity -> entity instanceof LivingEntity living && living.isAlive() && !living.isSpectator()).isEmpty();
     }

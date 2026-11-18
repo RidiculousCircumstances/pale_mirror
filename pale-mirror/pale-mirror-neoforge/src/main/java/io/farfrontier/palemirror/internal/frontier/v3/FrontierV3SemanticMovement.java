@@ -58,13 +58,13 @@ final class FrontierV3SemanticMovement {
     /** Goal selection keeps pedestrians soft; shared traffic still forbids entering their bodies. */
     static boolean targetGeometryIsNavigable(ServerLevel level, Mob worker, SurfaceAnchor surface) {
         BlockPos support = block(surface);
-        AABB body = worker.getBoundingBox().move(point(level, surface).subtract(worker.position()));
+        AABB body = worker.getBoundingBox().move(point(level, surface, worker.getBbWidth()).subtract(worker.position()));
         var border = level.getWorldBorder();
         boolean clear = level.noBlockCollision(worker, body) && (!border.isInsideCloseToBorder(worker, body)
                 || !net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(border.getCollisionShape(),
                     net.minecraft.world.phys.shapes.Shapes.create(body), net.minecraft.world.phys.shapes.BooleanOp.AND));
         return SemanticTraversalArrival.target(new SemanticTraversalArrival.Observation(surface,
-                medium(level, support.above()), hasSupport(level, support), clear),
+                medium(level, support.above()), hasSupport(level, support, worker.getBbWidth()), clear),
                 pedestrian(surface)) == SemanticTraversalArrival.Disposition.IN_PROGRESS;
     }
 
@@ -119,26 +119,27 @@ final class FrontierV3SemanticMovement {
     private static SemanticTraversalArrival.Observation targetObservation(ServerLevel level, Mob worker, SurfaceAnchor surface) {
         BlockPos support = block(surface);
         return new SemanticTraversalArrival.Observation(surface, medium(level, support.above()),
-                hasSupport(level, support), clear(level, worker, surface));
+                hasSupport(level, support, worker.getBbWidth()), clear(level, worker, surface));
     }
 
-    private static boolean hasSupport(ServerLevel level, BlockPos support) {
+    private static boolean hasSupport(ServerLevel level, BlockPos support, double width) {
         return FrontierV3NavigationShapes.capture(level, new BlockPosition(support.getX(), support.getY(), support.getZ()))
-                .cell().filter(cell -> cell.dry() && cell.shape().topAt(.5, .5).isPresent()).isPresent();
+                .cell().filter(cell -> cell.dry() && io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry
+                        .supportTop(cell.shape(), .5, .5, width).isPresent()).isPresent();
     }
 
     /** Uses the exact target body volume, so slabs and carpets are valid only when they really support this body. */
     private static boolean clear(ServerLevel level, Mob worker, SurfaceAnchor surface) {
         if (!clearGeometry(level, worker, surface)) return false;
-        AABB target = worker.getBoundingBox().move(point(level, surface).subtract(worker.position()));
+        AABB target = worker.getBoundingBox().move(point(level, surface, worker.getBbWidth()).subtract(worker.position()));
         return level.getEntities(worker, target.inflate(0.001D),
                 entity -> entity instanceof LivingEntity living && living.isAlive() && !living.isSpectator()).isEmpty();
     }
 
     private static boolean clearGeometry(ServerLevel level, Mob worker, SurfaceAnchor surface) {
         BlockPos support = block(surface);
-        if (!hasSupport(level, support) || !level.getFluidState(support.above()).isEmpty()) return false;
-        Vec3 point = point(level, surface);
+        if (!hasSupport(level, support, worker.getBbWidth()) || !level.getFluidState(support.above()).isEmpty()) return false;
+        Vec3 point = point(level, surface, worker.getBbWidth());
         AABB target = worker.getBoundingBox().move(point.subtract(worker.position()));
         // Terrain and hard collision remain mandatory even when a semantic goal is
         // occupied by a pedestrian that the shared traffic owner may ask to yield.
@@ -164,9 +165,10 @@ final class FrontierV3SemanticMovement {
      * must be allowed to take the next retained horizontal edge instead of endlessly trying to
      * lift to the integer cell above the anchor.
      */
-    static Vec3 point(ServerLevel level, SurfaceAnchor surface) {
+    static Vec3 point(ServerLevel level, SurfaceAnchor surface, double width) {
         var cell = FrontierV3NavigationShapes.capture(level, surface.support()).cell();
-        var top = cell.isPresent() ? cell.orElseThrow().shape().topAt(.5, .5) : java.util.OptionalDouble.empty();
+        var top = cell.isPresent() ? io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry
+                .supportTop(cell.orElseThrow().shape(), .5, .5, width) : java.util.OptionalDouble.empty();
         // The nominal point is only a request coordinate; target admission above
         // rejects missing support. It must never grant an observed arrival.
         return top.isPresent() ? new Vec3(surface.x() + .5D, surface.y() + top.orElseThrow(), surface.z() + .5D)

@@ -198,7 +198,8 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
                     || !bounds().contains(target.support()) || !knowsSupport(target) || !clearStation(target)) return false;
             var view = collisions().orElseThrow();
             var source = view.cell(retained.support()).flatMap(cell -> {
-                var top = cell.shape().topAt(.5, .5); return top.isPresent() ? Optional.of(retained.y() + top.orElseThrow()) : Optional.empty();
+                var top = NavigationBodyGeometry.supportTop(cell.shape(), .5, .5, profile.width());
+                return top.isPresent() ? Optional.of(retained.y() + top.orElseThrow()) : Optional.empty();
             });
             if (source.isEmpty()) return false;
             return NavigationBodyGeometry.contacts(view, target, profile, .5, .5).stream().anyMatch(contact ->

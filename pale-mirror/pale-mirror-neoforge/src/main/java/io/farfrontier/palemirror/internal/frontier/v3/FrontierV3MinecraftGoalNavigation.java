@@ -400,7 +400,7 @@ final class FrontierV3MinecraftGoalNavigation {
     private static boolean settleObservedStation(ServerLevel level, Mob actor, Control control) {
         if (FrontierV3SemanticMovement.arrived(level, actor, control.target())
                 || !FrontierV3NativeStationAlignment.safe(level, actor, control.target(), control.progressPath(), control.scope(), control.permission().navigationProfile())) return false;
-        Vec3 point = FrontierV3SemanticMovement.point(level, control.target());
+        Vec3 point = FrontierV3SemanticMovement.point(level, control.target(), actor.getBbWidth());
         actor.getMoveControl().setWantedPosition(point.x, point.y, point.z, speed(actor, control.permission()));
         return true;
     }
@@ -484,7 +484,7 @@ final class FrontierV3MinecraftGoalNavigation {
         if (control != null && control.permission().current(actor)) {
             String alignment = "";
             if (actor.level() instanceof ServerLevel level && FrontierV3LoadedWorld.ready(level, new BlockPos(control.target().x(), control.target().y(), control.target().z()))
-                    && actor.position().distanceToSqr(FrontierV3SemanticMovement.point(level, control.target())) <= 9.0D)
+                    && actor.position().distanceToSqr(FrontierV3SemanticMovement.point(level, control.target(), actor.getBbWidth())) <= 9.0D)
                 alignment = ";endpoint-alignment=" + FrontierV3NativeStationAlignment.rejection(level, actor, control.target(),
                         control.progressPath(), control.scope(), control.permission().navigationProfile()).map(Enum::name).orElse("CLEAR");
             var path = actor.getNavigation().getPath();

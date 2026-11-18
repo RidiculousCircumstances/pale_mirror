@@ -10,6 +10,25 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NavigationShapeIntegrationTest {
+    @Test void aCornerStairSupportsTheWholeFootprintEvenWhenTheCentreRayMissesItsUpperQuarter() {
+        var support = SurfaceAnchor.at(20, 66, 20);
+        var corner = new NavigationShape(List.of(new NavigationShape.Box(0, 0, 0, 1, .5, 1),
+                new NavigationShape.Box(0, .5, .5, .5, 1, 1)));
+        NavigationCollisionView view = p -> Optional.of(p.equals(support.support()) ? new NavigationCell(corner, true)
+                : p.y() < 66 ? NavigationCell.SOLID : NavigationCell.AIR);
+        var contacts = NavigationBodyGeometry.contacts(view, support, UnitNavigationProfile.VILLAGER, .5, .5);
+        assertEquals(List.of(new NavigationContact(support, 20.5, 67, 20.5)), contacts);
+        assertTrue(NavigationBodyGeometry.supports(view, UnitNavigationProfile.VILLAGER, contacts.getFirst()));
+        assertFalse(NavigationBodyGeometry.supports(view, UnitNavigationProfile.VILLAGER, new NavigationContact(support, 20.5, 66.5, 20.5)),
+                "the lower centre-ray height intersects the stair quarter touched by the body");
+        assertEquals(1, NavigationBodyGeometry.supportTop(corner, .5, .5, UnitNavigationProfile.VILLAGER.width()).orElseThrow());
+        NavigationCollisionView blocked = p -> p.equals(support.support().offset(0, 1, 0)) ? Optional.of(NavigationCell.SOLID) : view.cell(p);
+        assertTrue(NavigationBodyGeometry.contacts(blocked, support, UnitNavigationProfile.VILLAGER, .5, .5).isEmpty());
+        var seat = new NavigationShape(List.of(new NavigationShape.Box(0, 0, 0, 1, .5, 1),
+                new NavigationShape.Box(0, .5, .9, 1, 1.5, 1)));
+        assertEquals(.5, NavigationBodyGeometry.supportTop(seat, .5, .5, UnitNavigationProfile.VILLAGER.width()).orElseThrow(),
+                "a backrest outside the footprint cannot lift the seated or standing point");
+    }
     @Test void wetCellAllowsOnlyRealDryTopContactAndRetainsSurfaceHazardsThroughRecovery() {
         var from=SurfaceAnchor.at(20,63,20);var to=SurfaceAnchor.at(21,63,20);
         var top=new NavigationShape(List.of(new NavigationShape.Box(0,.8125,0,1,1,1)));

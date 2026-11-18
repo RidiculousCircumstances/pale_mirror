@@ -241,8 +241,8 @@ final class FrontierV3ActorBodyController {
             var contact = reconstructionContact(pose, facts.reconstructionGeometry().get(), navigationProfile, surface -> {
                 var support = new BlockPos(surface.x(), surface.y(), surface.z());
                 return support.above().equals(request.standing().apply(level, support))
-                        && (surface.y() != pose.y() || FrontierV3SemanticMovement.point(level, surface).y >= pose.y()
-                            && FrontierV3SemanticMovement.point(level, surface).y < pose.y() + 1.0D);
+                        && (surface.y() != pose.y() || FrontierV3SemanticMovement.point(level, surface, navigationProfile.width()).y >= pose.y()
+                            && FrontierV3SemanticMovement.point(level, surface, navigationProfile.width()).y < pose.y() + 1.0D);
             });
             if (contact.isPresent() && surfaces.getFirst().equals(pose.supportingSurface())) {
                 var grounded = contact.orElseThrow();
@@ -264,7 +264,7 @@ final class FrontierV3ActorBodyController {
             return Result.DEFERRED;
         }
         var point = retainedContact.map(contact -> new net.minecraft.world.phys.Vec3(contact.x(), contact.feetY(), contact.z()))
-                .orElseGet(() -> FrontierV3SemanticMovement.point(level, placement.orElseThrow()));
+                .orElseGet(() -> FrontierV3SemanticMovement.point(level, placement.orElseThrow(), navigationProfile.width()));
         body.setPos(point.x, point.y, point.z);
         FrontierV3BodyObservation.refreshGroundContact(level, body);
         body.setPersistenceRequired();
