@@ -544,3 +544,36 @@ off-node parking intersection/free-neighbour negative: All1requiredpassed,
 PASS30s courtesy-footprint-native log. This is the parking/physics boundary,
 not terminal expedition proof. Changed code still requires fresh world before
 geographic adoption; MAIN remains636.
+
+## R139 terminal and fresh MAIN delivery (08:47UTC)
+
+052bc3e5f R139 ordinary economy selected174wheat/guide2-12+pack; real provision,
+assembly and load passed. Joint capture+restore stop-1795076489-64e7796b PASS,
+full174actual native cargo reborn. Same blocker1-29 yielded to a different safe
+station3618,73,2368 at08:32:38, parked, then released COMMAND_CHANGED. The pack
+continued; no need to broaden exact-local-Demand courtesy identity.
+
+Original ResourceStockCodec APPLIED proves nativePLACE64+64+46=174 at destination.
+SourceHOTTAKE174 is reusedR130 (unchanged inventory executor); currentsource load
+wasCOLD. R139 returned homeCOLD, TransportOwner COMPLETE08:36:50 with BOTH release
+entries/job+assetclear; FinanceOwner FINANCE_SETTLE182000172. Currentguide meal
+wasCOLD; separateR136 actualHOTbread proof remains explicit. No visibleHOTreturn
+or current-runHOTsource/HOTmeal claim. HOT0tickets/0bodies/traceSAVED, normalstop,
+all8frozenroot hashes match. Evidence build/packed-expedition-r139-20261119/
+evidence.json, typedstock/terminal event readers and continuation receipts.
+
+MAIN technical deployment completed through outer publish/install scripts:
+100.100.78.29:25565, natural-packed-seed140-20261119, freshpm_main_packed_20261119,
+code052bc3e5f/JAR786c97e0b0c7119330e05764cbc19e9be7ec936076515aa988c55bd936f03c393078da493e3cbc9fdba1cdf422a9c7a22d138fc5f7a35156d8cfafe7e4d63882.
+Bootstrap excludedusers, all59owners/stockready/sourceconflicts0. Normaljoint
+capture+restore stop-1795077855-9422949e PASS, exact originalops/whitelist/access
+restored; final user service/Java22 PID/listening25565/exactJAR/freshstartup/
+no newquarantine verified by root frontier-v3-deploy-verify.sh. No pilot/operatorHOT,
+heap2G6G/high8G/max9G, observed~7.9GBcgroup/swap0. Receipt
+build/main-packed-20261119/receipt.json. Source clean at actual build/deploy052;
+this later documentation-only record changes no deployed code.
+
+This completes the scoped packed-expedition integration and requested MAIN
+deployment. Broad migration Goal API remainsPAUSED. Full inherited check remains
+RED on obsolete scanners/tests and architecture ceilings; no formal release,
+HUMAN or full-v3-migration claim. Outer inherited WIP preserved, no push.
