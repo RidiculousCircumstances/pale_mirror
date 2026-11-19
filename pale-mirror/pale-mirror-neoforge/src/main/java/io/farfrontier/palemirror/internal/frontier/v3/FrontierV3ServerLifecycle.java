@@ -18,6 +18,10 @@ public final class FrontierV3ServerLifecycle {
             net.minecraft.server.level.ServerLevel level, net.minecraft.world.level.ChunkPos column,
             java.util.concurrent.CompletableFuture<java.util.Optional<net.minecraft.nbt.CompoundTag>> read) {
         if (!enabled() || !FrontierV3PhysicalWorld.isPhysical(level)) return read;
+        // C2ME starts its actual disk-load continuation on a worker. Native
+        // owner catalogues and admission still belong to the chunk main queue.
+        if (!level.getServer().isSameThread()) return java.util.concurrent.CompletableFuture.completedFuture(read)
+                .thenComposeAsync(value -> FrontierV3PersistentHosts.restoreStockSourceChunk(level, column, value), FrontierV3StoredTerrainInspection.loadExecutor(level));
         return FrontierV3PersistentHosts.restoreStockSourceChunk(level, column, read);
     }
     public static boolean blocksNativeCropGrowth(ServerLevel level, net.minecraft.core.BlockPos position) {

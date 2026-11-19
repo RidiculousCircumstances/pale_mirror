@@ -7,6 +7,8 @@
     "FrontierV3ClientPredictionAccessor"
   ],
   "mixins": [
+    "FrontierV3C2meSourceLoadMixin",
+    "FrontierV3C2meAsyncSourceLoadMixin",
     "FrontierV3NbtOutputMixin",
     "FrontierV3NativeMobGenerationMixin",
     "FrontierV3BlockCollisionAccessor",
