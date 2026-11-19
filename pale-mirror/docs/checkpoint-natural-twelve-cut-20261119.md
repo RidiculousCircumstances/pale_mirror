@@ -156,3 +156,33 @@ unchanged clock. Actual same-description scale memory verification is pending.
 MAT also finds~761MB in BuildingSpatialPlan's weak projection cache; strong
 candidate-site cache keys explain retained candidates. Do not label this bounded
 secondary cost an unbounded native leak or claim it fixed without evidence.
+
+
+The first real generator forecasts took15.4–21.6s/site (12 reports), with8 fit
+and4 false negative estimates on already preflighted coastal patches. Source
+analysis found an input-model defect: the estimator treated wet sample squares
+as missing ground, stopping street assembly before the shared pedestrian geometry
+could remove impassable branches. Forecast v2 retains interpolated sea-floor
+support and explicit sea level, with unsafe water above. A sea/ocean still fails;
+a coast can retain its connected dry component. Reusing the same7500 native
+height samples, all12 full building programs fit in13.9s total layout CPU/wall
+(elapsed separately from original noise sampling). This is advisory comparison,
+not proof of false-positive rate over rejected sites or final world admission.
+Native query format v2 and its sea-level data are explicit; no old report/schema
+is accepted as authoritative state. Rescore outputs retain their old source report
+IDs and explicitly label no new native query.
+
+Fresh R141 on775, same seed/description/heap8GiB: after7–8patches, live histogram
+shows314LevelChunks+1368ProtoChunks versus26014+19153 in the earlier mid-generation
+capture; total live heap1,612,731,360bytes versus4,254,801,144. Counts are samples,
+not identical-timing benchmarks. Retained native chunks no longer accumulate
+across old windows; actual server queue service addresses the demonstrated root.
+R141 is stopped as diagnostic/preparation evidence; no economic adoption claimed.
+
+Before final capture, the12 saved patches total7500tiles/9,559,567runs/55,805,389
+encoded bytes. Extrapolation to14088selectedtiles is~17.96mruns/~105MB (100MiB) asset.
+The previous16.78m run cap was inconsistent with this selected-area size despite
+its128MiB byte allowance. Raise the finite global run bound to24m (25,165,824,
+~96MiB compact run arrays); retain16384tile/128MiBasset/192MiBmanifest bounds.
+This changes capacity admission, not terrain, residents, patches or walking
+criteria. A fresh candidate world is required; do not relabel R141's artifact.

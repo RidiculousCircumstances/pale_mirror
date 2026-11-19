@@ -136,7 +136,7 @@ public final class FrontierV3TerrainSearchCommands {
                     var estimate=NaturalLayoutForecast.evaluate(seed,request.index(),request.rules(),grid,
                             ()->job.cancelled || Thread.currentThread().isInterrupted());
                     check(job);var report=new JsonObject();
-                    report.addProperty("format","pm-natural-layout-forecast-v1");report.addProperty("searchId",job.id.toString());
+                    report.addProperty("format","pm-natural-layout-forecast-v2");report.addProperty("searchId",job.id.toString());
                     report.addProperty("seed",seed);report.addProperty("dimension",dimension);
                     report.addProperty("generationSha256",generationSha256);report.add("generator",generatorJson);
                     report.addProperty("evidence",estimate.evidence());report.addProperty("placementAuthority",false);

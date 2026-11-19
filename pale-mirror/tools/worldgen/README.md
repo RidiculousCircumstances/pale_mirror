@@ -79,11 +79,11 @@ pale_mirror terrain status
 The existing single search worker also owns this command; `terrain cancel`
 stops sampling or layout evaluation. Resident execution need not be enabled.
 The report under `debug/pale-mirror/terrain-search/` includes the seed, generator
-fingerprint, ruleset digest, retained height/dryness grid, requested content,
+fingerprint, ruleset digest, retained height grid and sea level, requested content,
 placed building contours/facings, approximate earthwork and public paving.
 
 Default preparation radius192 with step16 uses625 native density-column probes,
-then interpolates between them. `FIT_ESTIMATE` and `NO_FIT_ESTIMATE` are both
+then interpolates between them. The sea floor remains known support; water above it stays unsafe for pedestrians. `FIT_ESTIMATE` and `NO_FIT_ESTIMATE` are both
 advisory: sub-grid cliffs, vegetation, caves and later features are unknown.
 Neither result replaces the exact post-feature building, resident-ingress and
 inter-settlement walking checks. This command creates no chunks, land, residents,
