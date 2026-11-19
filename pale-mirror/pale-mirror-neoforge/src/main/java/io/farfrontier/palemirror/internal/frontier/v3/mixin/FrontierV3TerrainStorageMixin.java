@@ -14,7 +14,10 @@ import java.util.concurrent.CompletableFuture;
 @Mixin(ChunkStorage.class)
 abstract class FrontierV3TerrainStorageMixin implements FrontierV3TerrainStorageAccess {
     @Shadow @Final private IOWorker worker;
-    @Override public CompletableFuture<Void> frontierV3$synchronizeTerrain() { return worker.synchronize(true); }
+    @Unique private final FrontierV3StorageFlushFence frontierV3$flushFence = new FrontierV3StorageFlushFence();
+    @Override public CompletableFuture<Void> frontierV3$synchronizeTerrain(long writeEpoch, java.util.concurrent.Executor queued) {
+        return frontierV3$flushFence.synchronize(writeEpoch, queued, () -> worker.synchronize(true));
+    }
     @Inject(method = "write", at = @At("RETURN"), require = 1)
     private void frontierV3$observeTerrainWrite(ChunkPos chunk, CompoundTag data, CallbackInfoReturnable<CompletableFuture<Void>> callback) {
         if ((Object) this instanceof FrontierV3TerrainStorageOwner owner)

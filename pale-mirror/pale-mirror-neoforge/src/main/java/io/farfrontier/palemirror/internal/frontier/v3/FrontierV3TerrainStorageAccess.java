@@ -4,5 +4,5 @@ import java.util.concurrent.CompletableFuture;
 
 /** Native region storage's actual asynchronous flush, without loading or requesting chunks. */
 public interface FrontierV3TerrainStorageAccess {
-    CompletableFuture<Void> frontierV3$synchronizeTerrain();
+    CompletableFuture<Void> frontierV3$synchronizeTerrain(long writeEpoch, java.util.concurrent.Executor queued);
 }

@@ -30,9 +30,14 @@ public final class FrontierV3StoredTerrainInspection {
         if (!unloaded(level, column)) throw new IllegalArgumentException("stored terrain inspection requires an unloaded column");
         var storage = level.getChunkSource().chunkMap;
         long before = epoch(level);
-        return ((FrontierV3TerrainStorageAccess) storage).frontierV3$synchronizeTerrain()
-                .thenCompose(ignored -> storage.read(column))
-                .thenApplyAsync(raw -> new Snapshot(column, raw.map(CompoundTag::copy), before), level.getServer());
+        // execute() may run inline on this thread; tell() always queues. In
+        // C2ME a flush drains its own worker queue, so recursively submitting
+        // many flushes/read continuations there can overflow the worker stack.
+        var main = ((FrontierV3UnloadingTerrainAccessor) storage).frontierV3$getMainThreadExecutor();
+        java.util.concurrent.Executor queued = main::tell;
+        return ((FrontierV3TerrainStorageAccess) storage).frontierV3$synchronizeTerrain(before, queued)
+                .thenComposeAsync(ignored -> storage.read(column), queued)
+                .thenApplyAsync(raw -> new Snapshot(column, raw.map(CompoundTag::copy), before), queued);
     }
     record Snapshot(ChunkPos column, Optional<CompoundTag> data, long writeEpoch) {
         Snapshot {
