@@ -3,6 +3,21 @@
 These tools prepare geography. They grant no production, route, land or trade
 orders and do not establish completed natural-settlement integration.
 
+`pale_mirror terrain ...` exposes the same search/capture owner before a resident
+simulation exists. Use the actual noise dimension; the pack's Overworld may be
+flat while `pale_mirror:frontier_graybox` uses natural noise. Run sustained searches
+in an isolated packaged server with resident execution disabled, rather than
+competing with players on MAIN.
+
+`select-natural-world.py --reports REPORT... --output PROPOSAL.properties`
+combines reports from one exact generator context into a finite connected site
+proposal. It retains source-report hashes and rejects mixed seeds/configurations,
+duplicate sites and a disconnected selection. `--maximum-connection` declares
+the intended neighbourhood distance, not an executable route. The packaged
+properties contain placements/styles, seed, survey limits and connection links.
+`NaturalWorldDescription` loads these as immutable profile data; exact native
+building, ingress and walking admission is still required at fresh genesis.
+
 With operator permission4, from the intended noise dimension:
 
 ```

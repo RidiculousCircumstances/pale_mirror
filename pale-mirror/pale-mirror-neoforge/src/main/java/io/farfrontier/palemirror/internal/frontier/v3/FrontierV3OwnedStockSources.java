@@ -7,12 +7,16 @@ import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentResour
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeoutException;
+import java.util.function.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.level.ChunkPos;
 import org.apache.pekko.actor.typed.ActorSystem;
+import org.apache.pekko.actor.typed.ActorRef;
 import org.apache.pekko.actor.typed.javadsl.AskPattern;
 
 /** Native source handoff within the existing source-content stage. No quantity authority. */
@@ -69,23 +73,55 @@ final class FrontierV3OwnedStockSources {
         if (!channel.stock.owner.equals(owner)) throw new IllegalArgumentException("source presenter has another stock owner");
         return channel;
     }
-    private CompletableFuture<PersistentResourceStock.Receipt> change(Channel channel, ResourceStockChange request) {
-        var future = AskPattern.<PersistentResourceStock.Command, PersistentResourceStock.Receipt>ask(channel.stock.actor,
-                reply -> new PersistentResourceStock.Change(request, reply), TIMEOUT, system.scheduler()).toCompletableFuture();
+    private CompletableFuture<PersistentResourceStock.Receipt> change(ServerLevel level,Channel channel, ResourceStockChange request) {
+        var future = request(level,channel,reply -> new PersistentResourceStock.Change(request,reply));
         future.whenComplete((ignored, error) -> ready.run()); return future;
     }
-    private CompletableFuture<PersistentResourceStock.Receipt> begin(Channel channel, ResourceStockSource source) {
+    private CompletableFuture<PersistentResourceStock.Receipt> begin(ServerLevel level,Channel channel, ResourceStockSource source) {
         var publisher = new CanonicalOwnerId(source.owner().world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, source.owner().subject());
-        var future = AskPattern.<PersistentResourceStock.Command, PersistentResourceStock.Receipt>ask(channel.stock.actor,
-                reply -> new PersistentResourceStock.BeginSourceLoad(source, publisher, FrontierV3StockSourceProjection.currentExact(source.owner(), source.container(), owners), reply), TIMEOUT, system.scheduler()).toCompletableFuture();
+        var exact=FrontierV3StockSourceProjection.currentExact(source.owner(),source.container(),owners);
+        var future = request(level,channel,reply -> new PersistentResourceStock.BeginSourceLoad(source,publisher,exact,reply));
         future.whenComplete((ignored, error) -> ready.run()); return future;
+    }
+    private CompletableFuture<PersistentResourceStock.Receipt> request(ServerLevel level,Channel channel,
+            Function<ActorRef<PersistentResourceStock.Receipt>,PersistentResourceStock.Command> command) {
+        return retainedAsk(channel.stock.actor,command,system,FrontierV3StoredTerrainInspection.loadExecutor(level),
+                channel.stock::failed,error->report(channel,"reply-timeout; retaining exact request"),TIMEOUT);
+    }
+    /** A lost reply is not refusal. Keep the same immutable request; the existing
+     * stock owner deduplicates it or rejects its stale predecessor. Never replay native writes. */
+    static CompletableFuture<PersistentResourceStock.Receipt> retainedAsk(ActorRef<PersistentResourceStock.Command> actor,
+            Function<ActorRef<PersistentResourceStock.Receipt>,PersistentResourceStock.Command> command,ActorSystem<?> system,
+            Executor executor,BooleanSupplier unavailable,Consumer<Throwable> waiting,Duration timeout) {
+        var result=new CompletableFuture<PersistentResourceStock.Receipt>();
+        attempt(actor,command,system,executor,unavailable,waiting,timeout,result);
+        return result;
+    }
+    private static void attempt(ActorRef<PersistentResourceStock.Command> actor,
+            Function<ActorRef<PersistentResourceStock.Receipt>,PersistentResourceStock.Command> command,ActorSystem<?> system,
+            Executor executor,BooleanSupplier unavailable,Consumer<Throwable> waiting,Duration timeout,
+            CompletableFuture<PersistentResourceStock.Receipt> result) {
+        if(result.isDone())return;
+        if(unavailable.getAsBoolean() || system.getWhenTerminated().toCompletableFuture().isDone()) {
+            result.completeExceptionally(new IllegalStateException("source owner unavailable"));return;
+        }
+        AskPattern.<PersistentResourceStock.Command,PersistentResourceStock.Receipt>ask(actor,command::apply,timeout,system.scheduler())
+                .whenCompleteAsync((receipt,error)->{
+                    if(error==null) {result.complete(receipt);return;}
+                    Throwable cause=error;
+                    while(cause instanceof java.util.concurrent.CompletionException && cause.getCause()!=null)cause=cause.getCause();
+                    if(!(cause instanceof TimeoutException)) {result.completeExceptionally(cause);return;}
+                    waiting.accept(cause);
+                    system.scheduler().scheduleOnce(Duration.ofMillis(50),()->executor.execute(()->
+                            attempt(actor,command,system,executor,unavailable,waiting,timeout,result)),system.executionContext());
+                },executor);
     }
     private static OwnerOperationId outcome(ResourceStockSource source, OwnerOperationId.Kind kind) {
         return new OwnerOperationId(source.loading().orElseThrow().operation().producer(), kind, source.generation());
     }
-    private void conflict(Channel channel, ResourceStockSource source, ResourceStockSourceChange.Problem problem) {
+    private void conflict(ServerLevel level,Channel channel, ResourceStockSource source, ResourceStockSourceChange.Problem problem) {
         report(channel, "load:" + source.generation() + ":" + problem);
-        channel.pending = change(channel, new ResourceStockSourceChange.Conflict(source, outcome(source, OwnerOperationId.Kind.RESOURCE_SOURCE_CONFLICT), problem));
+        channel.pending = change(level,channel, new ResourceStockSourceChange.Conflict(source, outcome(source, OwnerOperationId.Kind.RESOURCE_SOURCE_CONFLICT), problem));
     }
     private static void report(Channel channel, String problem) {
         if (problem.equals(channel.reportedProblem)) return;
@@ -108,28 +144,28 @@ final class FrontierV3OwnedStockSources {
             // returning source image. The header stage never manufactures its stack.
             if (FrontierV3ObservedEquipment.registrationPending(owners, physical.inventory())) return;
             if (source.phase() == ResourceStockSource.Phase.HOT) return;
-            if (source.phase() != ResourceStockSource.Phase.LOADING) { channel.pending = begin(channel, source); return; }
+            if (source.phase() != ResourceStockSource.Phase.LOADING) { channel.pending = begin(level,channel, source); return; }
             if (channel.projectedGeneration != source.generation()) {
                 // Only the first endowment can be created in an already exposed,
                 // empty initial container. A returning source must pass readChunk.
                 boolean virgin = source.loading().orElseThrow().predecessor() == ResourceStockSource.Phase.NEVER_WRITTEN
                         && FrontierV3InitialSourceLedger.get(level).find(plan.container().id(), plan.fingerprint()).isEmpty();
-                if (!virgin) { conflict(channel, source, ResourceStockSourceChange.Problem.FOREIGN_IMAGE); return; }
+                if (!virgin) { conflict(level,channel, source, ResourceStockSourceChange.Problem.FOREIGN_IMAGE); return; }
                 try {
                     FrontierV3StockSourceProjection.apply(plan, channel.state(), source, physical.inventory(), owners);
                     initialized(level, plan); channel.projectedGeneration = source.generation();
-                } catch (IllegalArgumentException rejected) { conflict(channel, source, ResourceStockSourceChange.Problem.FOREIGN_IMAGE); return; }
+                } catch (IllegalArgumentException rejected) { conflict(level,channel, source, ResourceStockSourceChange.Problem.FOREIGN_IMAGE); return; }
             }
             try {
                 var layouts = layouts(channel, physical.inventory());
                 physical.inventory().setChanged(); // Loaded raw projections participate in native autosave too.
-                channel.pending = change(channel, new ResourceStockSourceChange.Loaded(source, outcome(source, OwnerOperationId.Kind.RESOURCE_SOURCE_LOADED), layouts));
-            } catch (IllegalArgumentException rejected) { conflict(channel, source, ResourceStockSourceChange.Problem.FOREIGN_IMAGE); }
+                channel.pending = change(level,channel, new ResourceStockSourceChange.Loaded(source, outcome(source, OwnerOperationId.Kind.RESOURCE_SOURCE_LOADED), layouts));
+            } catch (IllegalArgumentException rejected) { conflict(level,channel, source, ResourceStockSourceChange.Problem.FOREIGN_IMAGE); }
             return;
         }
         if (FrontierV3LoadedWorld.ready(level, position)) {
-            if (source.phase() != ResourceStockSource.Phase.LOADING) channel.pending = begin(channel, source);
-            else conflict(channel, source, ResourceStockSourceChange.Problem.MISSING_SOURCE);
+            if (source.phase() != ResourceStockSource.Phase.LOADING) channel.pending = begin(level,channel, source);
+            else conflict(level,channel, source, ResourceStockSourceChange.Problem.MISSING_SOURCE);
             return;
         }
         if (source.phase() != ResourceStockSource.Phase.HOT || !FrontierV3StoredTerrainInspection.unloaded(level, column)) return;
@@ -147,7 +183,7 @@ final class FrontierV3OwnedStockSources {
             if (!saved.current(level) || !source.equals(channel.source())) return;
             for (var layout : layouts) if (!FungiblePhysicalObservation.matchesCurrentLayout(channel.state().resources(), layout.expected().id(),
                     layout.source().epoch(), layout.observed())) {
-                channel.pending = change(channel, new ResourceStockChange.LayoutObserved(channel.stock.owner,
+                channel.pending = change(level,channel, new ResourceStockChange.LayoutObserved(channel.stock.owner,
                         new OwnerOperationId(channel.stock.owner, OwnerOperationId.Kind.RESOURCE_LAYOUT_OBSERVED, channel.state().revision() + 1), layout));
                 return;
             }
@@ -158,7 +194,7 @@ final class FrontierV3OwnedStockSources {
             }
             var witnessed = layouts.stream().flatMap(layout -> layout.bindingsBefore().stream()).sorted(Comparator.comparing(PhysicalStackBinding::id)).toList();
             var publisher = new CanonicalOwnerId(source.owner().world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, source.owner().subject());
-            channel.pending = change(channel, new ResourceStockSourceChange.Detached(source,
+            channel.pending = change(level,channel, new ResourceStockSourceChange.Detached(source,
                     new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_SOURCE_DETACHED, channel.state().revision() + 1), witnessed, exact));
             channel.reportedProblem = null;
         } catch (IllegalArgumentException rejected) { report(channel, "saved-image:" + rejected.getMessage()); }
@@ -189,8 +225,7 @@ final class FrontierV3OwnedStockSources {
         if (source == null) {
             // Opening the address directory does not mean this independent
             // stock owner has finished replay. Read is handled after recovery.
-            return AskPattern.<PersistentResourceStock.Command, PersistentResourceStock.Receipt>ask(channel.stock.actor,
-                    PersistentResourceStock.Read::new, TIMEOUT, system.scheduler()).toCompletableFuture().thenComposeAsync(receipt -> {
+            return request(level,channel,PersistentResourceStock.Read::new).thenComposeAsync(receipt -> {
                         channel.acknowledged(receipt); return restore(level, declaration, raw);
                     }, FrontierV3StoredTerrainInspection.loadExecutor(level));
         }
@@ -207,11 +242,11 @@ final class FrontierV3OwnedStockSources {
                 // construction. It has no saved predecessor to restore. The
                 // existing first live initialization will project current stock.
                 if (frozen.loading().orElseThrow().predecessor() != ResourceStockSource.Phase.NEVER_WRITTEN)
-                    conflict(channel, frozen, ResourceStockSourceChange.Problem.MISSING_SOURCE);
+                    conflict(level,channel, frozen, ResourceStockSourceChange.Problem.MISSING_SOURCE);
                 return null;
             }
             var decoded = FrontierV3StoredContainerObservation.decode(plan.container(), plan.surface().position(), raw, level.registryAccess()).orElse(null);
-            if (decoded == null) { conflict(channel, frozen, ResourceStockSourceChange.Problem.MISSING_SOURCE); return raw; }
+            if (decoded == null) { conflict(level,channel, frozen, ResourceStockSourceChange.Problem.MISSING_SOURCE); return raw; }
             try {
                 if (!decoded.physical().declared() && frozen.loading().orElseThrow().predecessor() == ResourceStockSource.Phase.NEVER_WRITTEN)
                     decoded.physical().stampPreparedProjection();
@@ -220,7 +255,7 @@ final class FrontierV3OwnedStockSources {
                 replace(raw, decoded.entity().saveWithFullMetadata(level.registryAccess()));
                 initialized(level, plan); channel.projectedGeneration = frozen.generation();
                 return raw;
-            } catch (IllegalArgumentException rejected) { conflict(channel, frozen, ResourceStockSourceChange.Problem.FOREIGN_IMAGE); return raw; }
+            } catch (IllegalArgumentException rejected) { conflict(level,channel, frozen, ResourceStockSourceChange.Problem.FOREIGN_IMAGE); return raw; }
         }, FrontierV3StoredTerrainInspection.loadExecutor(level));
     }
     private CompletableFuture<PersistentResourceStock.Receipt> freeze(ServerLevel level, Channel channel) {
@@ -228,7 +263,7 @@ final class FrontierV3OwnedStockSources {
         if (source == null || channel.stock.failed()) return CompletableFuture.failedFuture(new IllegalStateException("source owner unavailable"));
         if (source.phase() == ResourceStockSource.Phase.LOADING || source.phase() == ResourceStockSource.Phase.HOT || source.phase() == ResourceStockSource.Phase.CONFLICT)
             return CompletableFuture.completedFuture(new PersistentResourceStock.Receipt(PersistentResourceStock.Status.CURRENT, channel.state()));
-        return begin(channel, source).thenComposeAsync(receipt -> {
+        return begin(level,channel, source).thenComposeAsync(receipt -> {
             channel.acknowledged(receipt);
             if (receipt.status() == PersistentResourceStock.Status.CURRENT) return CompletableFuture.completedFuture(receipt);
             var resumed = new CompletableFuture<PersistentResourceStock.Receipt>();

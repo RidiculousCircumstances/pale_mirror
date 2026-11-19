@@ -21,6 +21,10 @@ public record GuardDuty(SubjectId id, SubjectId home, ActorExecutionId execution
         return new MovementOrder(id, execution.actorId(), 20, revision, List.of(goal.station()), TraversalCapability.PEDESTRIAN,
                 MovementOrder.ArrivalPolicy.EXACT_STATION);
     }
+    /** A response can precede the first prepared mission; it has no arrival yet. */
+    public boolean missionArrivedAt(SurfaceAnchor station) {
+        return phase==Phase.ON_DUTY && mission.isPresent() && missionOrder().arrivedAt(station);
+    }
     public enum Phase {
         EQUIPPING(1), ON_DUTY(2), RETURNING(3), RESUPPLYING(4);
         private final int tag;

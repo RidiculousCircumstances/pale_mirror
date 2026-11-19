@@ -317,7 +317,7 @@ final class FrontierV3OwnedGuard {
             rangedPlanning.clear();
             if (plan != null) { plan.cancel(false); plan = null; }
             var observed = FrontierV3SurfaceObservation.observedBody(fighter).supportingSurface();
-            advanceInvestigation(environment, body, duty, duty.missionOrder().arrivedAt(observed)
+            advanceInvestigation(environment, body, duty, duty.missionArrivedAt(observed)
                     && observed.equals(body.location().supportingSurface()), level.getGameTime());
             if (command == null) follow(level, fighter, actuation);
             return;

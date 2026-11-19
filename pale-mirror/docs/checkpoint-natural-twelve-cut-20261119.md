@@ -61,6 +61,40 @@ mutable class directories with the checkout or canonical DB with MAIN.
 Status: dependency map established; world-data/network implementation and actual
 site selection in progress. No twelve-town performance or deployment claim yet.
 
+Candidate selection: four isolated seed140 queries retained15 distinct sites;
+the southern window correctly returned zero suitable candidates. A connected12
+site proposal with maximum connection4096 covers14088 exact planned columns and
+11 links. Reports and selection provenance remain under build/natural-twelve-20261119;
+packaged seed140-twelve.properties is still a PROPOSAL until native admission.
+No second seed or weakened land/building criteria were used.
+
+The named native chunk-window check on e1acb2e94 passed1/1:65 columns spanning
+two batches release their own updating/pending native custody; real gold-block
+writes survive reload and game time does not advance. Native exit/root hashes
+are retained in native-window-exit.json. The total native-loaded count includes
+the GameTest's other regions, so3548 is not a64-column-only memory claim.
+
+MAIN incident discovered during preparation: code052 stopped09:13UTC after a
+five-second PersistentResourceStock.Change reply timeout escaped from
+OwnedStockSources.advance.pending.join. It had slow native ready turns and DB
+connection waits; the cause of the complete load spike is not established by
+the later JFR. Earlier guard conflict is independently exact: a retained security
+response preceded the guard's first mission, but advanceCurrent320 unconditionally
+called missionOrder. Search already supports that no-mission predecessor.
+
+MAIN was restored on unchanged052 using the previous valid joint point; ordinary
+Done09:33:20, real service/listener/SHA/world verification PASS in
+main-incident/restored-verify.log. No old data was relabelled with changed code.
+The candidate retains exact immutable stock asks across lost timeout replies
+through the existing Pekko ask/scheduler and chunk-load executor; canonical owner
+dedup/refusal remain authoritative, no native write is retried. Confirmed peer
+failure and non-timeout errors still fail visibly. The guard's common optional
+mission arrival returns false before assignment or during supply work.
+scale-incident-check.log PASS50s: lost reply after one actual pure state change,
+peer failure, actual refusal; missing/resupplying guard mission; description
+negatives; main/pilot compile, style, package/JAR. No live timeout or combat
+performance improvement is claimed from those local checks alone.
+
 Source checkpoint: world description/network admission and native chunk-window
 implementation are connected. All selected local boundary cases pass except the
 pre-existing fixed r38 hash assertion in NaturalWorldProfileTest. The exact

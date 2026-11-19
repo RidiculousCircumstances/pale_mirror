@@ -52,8 +52,7 @@ public record NaturalWorldDescription(FrontierWorldLayout layout, WorldGenesisSp
         for (int i=1;i<=2;i++) { int[] point=reader.numbers("hive."+i,2);hives.add(new BlockPosition(point[0],0,point[1])); }
         var policy=new WorldGenesisSpec.NaturalPreparation(seed,reader.integer("survey.radius"),reader.integer("survey.hiveRadius"),
                 reader.integer("survey.corridorHalfWidth"),reader.integer("survey.maximumChunks"),reader.integer("survey.depth"),
-                reader.integer("survey.landParcelChunks"),InitialSitePreparation.VANILLA_VEGETATION_V2,
-                count==2 ? List.of() : links);
+                reader.integer("survey.landParcelChunks"),InitialSitePreparation.VANILLA_VEGETATION_V2,links);
         var genesis=new WorldGenesisSpec(WorldGenesisSpec.Provider.NATURAL_NOISE,WorldGenesisSpec.Worksites.ECONOMIC_DEVELOPMENT,
                 hives,Optional.of(policy),reader.integer("streetExtent"));
         if (!values.isEmpty()) throw new IllegalArgumentException("unknown natural world properties: "+new TreeSet<>(values.keySet()));

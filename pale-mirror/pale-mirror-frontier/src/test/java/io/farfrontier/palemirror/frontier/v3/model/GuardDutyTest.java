@@ -14,6 +14,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Complete causal path with actual material consumption, station work, travel and custody. */
 class GuardDutyTest {
+    @Test void responseBeforeFirstMissionHasNoArrivalAndRetainedMissionDoesNotAuthorizeResupplyArrival() {
+        var actor=new SubjectId("resident:arrival");var home=new SubjectId("settlement:arrival");var id=new SubjectId("guard:arrival");
+        var station=SurfaceAnchor.at(0,63,0);
+        var source=new ShipmentEndpoint.Depot(home,new SubjectId("facility:arrival"),new SubjectId("container:arrival"),station);
+        var duty=new GuardDuty(id,home,new ActorExecutionId(actor,ActorActivityKind.GUARD,id,1),new SubjectId("weapon:arrival"),
+                source,GuardDuty.Phase.ON_DUTY,1,io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.CROSSBOW);
+        assertFalse(duty.missionArrivedAt(station));
+        var planned=duty.withMission(new io.farfrontier.palemirror.frontier.v3.model.security.GuardMission(
+                io.farfrontier.palemirror.frontier.v3.model.security.ProtectedTarget.Kind.SETTLEMENT,home,station,0,0,
+                io.farfrontier.palemirror.frontier.v3.model.security.GuardMission.Stage.PATROL));
+        assertTrue(planned.missionArrivedAt(station));assertFalse(planned.missionArrivedAt(station.offset(1,0,0)));
+        assertFalse(planned.resupplying(source).missionArrivedAt(station));
+    }
     @Test void assignedSecurityResponseCannotYieldToCareBeforeThePatrolMissionRedirects() {
         var state=armed();var duty=state.strategicPlans().guards().values().iterator().next();
         var actor=duty.execution().actorId();
