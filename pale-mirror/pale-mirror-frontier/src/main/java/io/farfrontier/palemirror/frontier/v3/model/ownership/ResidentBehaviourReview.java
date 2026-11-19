@@ -83,7 +83,11 @@ public final class ResidentBehaviourReview {
         } else if (job != null) {
             boolean owned = authority.current().filter(value -> value.equals(job.grant())).isPresent();
             if (job.phase() == Phase.ADMITTING) {
-                if (authority.permitsActuation(job.admission().successor())) jobs.put(actor, job.phase(job.purpose() == Purpose.SAFETY ? Phase.SELECTING : Phase.WALKING, tick));
+                // The grant may complete and be replaced before our first activation review.
+                // Its predecessor still owns activity cleanup, even though actuation is fenced.
+                if (owned && authority.pending().isPresent()) jobs.put(actor, job.phase(job.seat()
+                        .filter(value -> value.phase() == SeatUse.Phase.SEATED || value.pendingBody().isPresent()).isPresent() ? Phase.EXITING : Phase.CLEARING, tick));
+                else if (authority.permitsActuation(job.admission().successor())) jobs.put(actor, job.phase(job.purpose() == Purpose.SAFETY ? Phase.SELECTING : Phase.WALKING, tick));
                 else if (input.rejected().contains(job.admission()) || authority.generation() > job.admission().expectedGeneration()
                         && !owned && authority.pending().filter(value -> value.change().equals(job.admission())).isEmpty()) jobs.remove(actor);
             } else if (!owned && authority.pending().filter(value -> value.change().equals(job.release().orElse(null))).isEmpty()) {

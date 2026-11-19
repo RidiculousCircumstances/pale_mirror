@@ -75,6 +75,37 @@ class ResidentBehaviourLifecycleTest {
                 .map(event -> ResidentBehaviourCodec.event(ResidentBehaviourCodec.event(event)).apply(state)).orElse(state);
     }
     private static ActorHotObservation proof(ActorBodyOwnerState body, Job job) { return new ActorHotObservation(new ActorActuationId(new ActorBodyId(PERSON, 1), job.admission().successor()), body.sequence()); }
+    @Test void grantReplacedBeforeFirstActivationStillClearsItsOwnActivityAfterRecovery() {
+        var authority = authority(); var leisure = request(authority, BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.VACANT);
+        var state = state(job(leisure, Purpose.LEISURE, Phase.ADMITTING));
+        authority = authority.opened(leisure);
+        assertEquals(state, review(state, person(authority, body(), Optional.empty()), Optional.empty(), Optional.empty(), false, 1001),
+                "an acquire still awaiting its predecessor cannot clear somebody else's activity");
+        authority = complete(authority(), leisure);
+        var replacement = request(authority, HOUSE, ActorActivityKind.MEAL, 1, ResidentAuthorityChange.Admission.REPLACE);
+        authority = ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(authority.opened(replacement)));
+        state = ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(state));
+        assertFalse(authority.permitsActuation(leisure.successor()));
+        state = review(state, person(authority, body(), Optional.empty()), Optional.empty(), Optional.empty(), true, 1002);
+        assertEquals(Phase.CLEARING, state.jobs().get(PERSON).phase());
+        assertEquals(leisure.successor(), state.jobs().get(PERSON).grant().execution());
+        assertTrue(state.jobs().get(PERSON).release().isEmpty(), "the replacement owns the pending operation");
+        var activity = new ResidentAuthorityChange.Checkpoint(replacement, ResidentAuthorityChange.Party.ACTIVITY, BEHAVIOUR);
+        authority = authority.checkpointed(activity);
+        assertTrue(authority.pending().orElseThrow().activityReady());
+        assertFalse(authority.pending().orElseThrow().physicalReady());
+        authority = authority.checkpointed(new ResidentAuthorityChange.Checkpoint(replacement, ResidentAuthorityChange.Party.PHYSICAL, BODY_OWNER)).completed();
+        state = review(state, person(authority, body(), Optional.empty()), Optional.empty(), Optional.empty(), true, 1003);
+        assertTrue(state.jobs().isEmpty());
+
+        var work = request(authority(), HOUSE, ActorActivityKind.PRODUCTION, 2, ResidentAuthorityChange.Admission.VACANT);
+        var predecessor = complete(authority(), work);
+        var safety = request(predecessor, BEHAVIOUR, ActorActivityKind.SAFETY, 1, ResidentAuthorityChange.Admission.SUSPEND);
+        var waiting = state(job(safety, Purpose.SAFETY, Phase.ADMITTING));
+        var acquiring = predecessor.opened(safety);
+        assertEquals(waiting, review(waiting, person(acquiring, body(), Optional.empty()), Optional.empty(), Optional.empty(), true, 1004),
+                "pending personal admission must not acknowledge the foreign predecessor's handoff");
+    }
     @Test void pendingHandoffCanExitItsRetainedSeatButCannotEnterANewOneOrAcceptAnOldBodyResult() {
         var authority = authority(); var request = request(authority, BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.VACANT);
         authority = complete(authority, request); var job = job(request, Purpose.LEISURE, Phase.SEATING); var body = live(); var state = state(job);

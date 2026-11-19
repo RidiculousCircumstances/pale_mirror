@@ -396,3 +396,30 @@ package/isolated/style12s. Finalready-waitdispositioncompile/package/style10s,
 no repeatedunchangedunitrun. Logsready-frontier-{retention,final}-20261119.
 Actualownedcohort/entity-boundaryadoption remains nextfreshgeographiccase;
 no artificialtest-onlypermissionoroutcomeinjection added. MAIN still636.
+
+## R135 admission handoff race (06:43UTC)
+
+Fresh b74 R135 never reached HOT. Economic PACK174 selected resident:2-12,
+but transport stayed ADMITTING. Original typed authority events prove leisure
+Acquire38 completed at06:29:19.634, then transport REPLACE opened at06:29:20.921
+against that exact grant. Personal job still ADMITTING; pending handoff fenced
+actuation, while persistent personal owner only acknowledges ACTIVITY from
+CLEARING/RELEASING. Physical correctly waited for ACTIVITY. This is a closed
+wait before movement, not a native search failure.
+
+ResidentBehaviourReview now sends an exactly owned ADMITTING grant with a pending
+handoff through the existing CLEARING/EXITING cleanup. It neither starts work nor
+acknowledges somebody else's predecessor; persistent ACTIVITY acknowledgment and
+shared physical handoff remain unchanged. Seat obligations retain the existing
+exit protocol. Recovery/codec regression also covers an unaccepted personal
+Acquire and a foreign production predecessor: neither may be cleared by this job.
+Existing four lifecycle cases passed; compile/pilot/JAR/isolated/style passed37s:
+build/packed-expedition-admission-handoff-20261119.log. Initial task-name mistakes
+failed configuration before execution and are not evidence. No new owner/schema,
+native allowance, appointment forcing or admission filter. Actual economic
+handoff adoption and native destination delivery still pending fresh world.
+
+Evidence: build/packed-expedition-r135-20261119/{pre-admission-inspect.json,
+admission-events.tsv,admission-evidence.txt,ReadAdmission.java}. Controller stopped,
+trace saved and Minecraft stopped normally06:37:50; all eight compiled root hashes
+matched in exit-roots.json. No loaded joint basis exists for R135. MAIN unchanged.
