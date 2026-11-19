@@ -219,7 +219,10 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     FrontierV3ResidentSecurity security() { return security; }
     FrontierV3ResidentEconomy economy() { return economy; }
     Optional<WorldRegistration> diagnosticRegistration() { return stamp == null ? Optional.empty() : Optional.of(stamp.declaration()); }
-    Optional<FrontierV3SecurityOwners.Bindings> diagnosticOwners() { return securityBindings == null || !securityBindings.isDone() || securityBindings.isCompletedExceptionally() ? Optional.empty() : Optional.of(securityBindings.join()); }
+    Optional<FrontierV3SecurityOwners.Bindings> diagnosticOwners() {
+        return securityBindings == null || !securityBindings.isDone() || securityBindings.isCompletedExceptionally() ? Optional.empty()
+                : Optional.of(securityBindings.join()).filter(value -> value.catalogueReady().isDone() && !value.catalogueReady().isCompletedExceptionally());
+    }
     CompletableFuture<Void> recoveredBodies(Set<SubjectId> actors) {
         return ownerAddresses.thenCompose(addresses -> CompletableFuture.allOf(actors.stream()
                 .map(addresses::get).filter(Objects::nonNull).map(FrontierV3ResidentOwners.ResidentHandle::recovered)
@@ -339,10 +342,9 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                         throw new IllegalStateException("actor owner addresses differ from sealed producer declarations");
                     residents = actors.entrySet().stream().filter(entry -> entry.getValue().declaration().profile().isPresent())
                             .collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
-                    bodyActivities = new FrontierV3ResidentBodyActivities(() -> securityBindings != null && securityBindings.isDone() ? securityBindings.join() : null);
+                    bodyActivities = new FrontierV3ResidentBodyActivities(() -> diagnosticOwners().orElse(null));
                     bodies = new FrontierV3ResidentBodies(genesis.bootstrap(), actors, system, () -> ready.run(),
-                            new FrontierV3ResidentDeathResources(actors, () -> securityBindings != null && securityBindings.isDone()
-                                ? securityBindings.join() : null, ()->stockNative,system),
+                            new FrontierV3ResidentDeathResources(actors, () -> diagnosticOwners().orElse(null), ()->stockNative,system),
                             bodyActivities);
                     ownerAddresses.complete(actors);
                     phase = Phase.SECURITY_OWNERS;
@@ -355,6 +357,9 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                         return false;
                     }
                     if (!securityBindings.isDone()) return false;
+                    var catalogue = securityBindings.join().catalogueReady();
+                    if (!catalogue.isDone()) return false;
+                    catalogue.join();
                     var sources = new FrontierV3OwnedStockSources(securityBindings.join(), initialContent, system, () -> ready.run());
                     initialContent.bind(sources); stockSourceAddress.complete(sources);
                     stockObservation = new FrontierV3OwnedResourceObservation(securityBindings.join(),actors,system,() -> ready.run(), id -> initialContent.ready(level, id));
@@ -426,7 +431,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         var reply=new CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>();system.tell(new AdmitEquipment(declared,reply));return reply;
     }
     void outputReady(){ready.run();}
-    FrontierV3SecurityOwners.Bindings equipmentBindings(){return securityBindings!=null && securityBindings.isDone()?securityBindings.join():null;}
+    FrontierV3SecurityOwners.Bindings equipmentBindings(){return diagnosticOwners().orElse(null);}
     FrontierV3PlayerInformation playerInformation() { return playerInformation; }
     WorldRegistration worldRegistration(){if(stamp==null || phase!=Phase.REGISTERED)throw new IllegalStateException("world registration is not admitted");return stamp.declaration();}
     UUID incarnation() { if (stamp == null) throw new IllegalStateException("world namespace not ready"); return stamp.declaration().incarnation(); }

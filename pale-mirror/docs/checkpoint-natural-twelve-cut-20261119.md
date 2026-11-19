@@ -300,3 +300,38 @@ local192-radius preflight and per-operation journey checks are unchanged. The
 original11-link selection evidence is retained as historical proposal provenance.
 No lazy on-demand geography mechanism was implemented or claimed. A fresh world
 on the new artifact is still required; R145 is not reused after code changes.
+
+## R146 completed geography, owner startup acknowledgement failure
+
+R146/b8b built all12sites/199buildings/330residents, generated9060columns,
+retained11,882,867survey runs and applied the full genesis manifest. Minecraft
+reported Done at14:25:50UTC. At14:26:09 OpenSecurity exceeded its10-second ask;
+only88/330residents had recovered at the next observation. ActorSystem shutdown
+preceded the subsequent pool-closed errors. No sustained COLD/HOT acceptance is
+claimed. The stopped R146 world is retained as diagnosis input, not reused on a
+changed artifact. Cgroup peak10.14GiB/high7131/noOOM shows startup reclamation;
+the120-second startup/failure JFR is not a steady330-resident CPU measurement.
+
+The resource directory formerly acknowledged Open only after equipment discovery,
+recovery and construction of its complete address catalogue. That variable-duration
+work is now represented by catalogueReady; Open acknowledges only the directory
+header. The host waits for catalogue completion before wiring native consumers
+or exposing diagnostic/equipment/body-resource bindings. Stop/failure before
+publication completes that wait exceptionally. The short ask deadline remains10s;
+no repeated Open or cancellation assumption is introduced.
+
+The existing Pekko persistence recovery permit gate now defaults to the configured
+R2DBC connection-factory max-size (4 in this installation), rather than queuing50
+recoveries through4connections. Installation overrides remain authoritative.
+No extra database pool, dispatcher, persistence implementation or thread is added.
+
+The ignored CheckOwnerCatalogue diagnostic decodes the real R146 manifest and
+starts actual ResidentOwners/SecurityOwners using their real108equipment and
+12stock genesis inputs against an isolated PostgreSQL schema with the same pool
+configuration. OpenACK1.122s precedes catalogue readiness; all342actor handles
+(330residents+12transport animals),12home and12stock-owner addresses recovered
+in4.139s. A separate ordinary Stop before readiness fails the partial catalogue
+future instead of exposing it or hanging. Evidence:
+build/natural-twelve-20261119/catalogue-probe/{probe.log,stop-before-ready.log}.
+This is owner-start/failure component evidence, not Minecraft economics, HOT,
+combat or joint checkpoint recovery acceptance.

@@ -438,6 +438,8 @@ final class FrontierV3SecurityOwners {
     }
     /** One routing writer publishes immutable address maps; native consumers never create an actor. */
     static final class Bindings {
+        private final java.util.concurrent.CompletableFuture<Void> catalogueReady = new java.util.concurrent.CompletableFuture<>();
+        java.util.concurrent.CompletableFuture<Void> catalogueReady() { return catalogueReady; }
         private volatile Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset> mobileActors = Map.of();
         private volatile Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset> mobileContainers = Map.of();
         Optional<io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset> attachedStorage(SubjectId actor) { return Optional.ofNullable(mobileActors.get(actor)); }
@@ -748,7 +750,8 @@ final class FrontierV3SecurityOwners {
         @Override public Receive<Command> createReceive() {
             return newReceiveBuilder().onMessage(Stop.class, ignored -> stopOwners()).onMessage(Open.class, message -> {
                 if (reply != null) throw new IllegalStateException("security directory opened twice");
-                reply = message.reply(); getContext().getSelf().tell(new Continue()); return this;
+                reply = message.reply(); reply.tell(bindings);
+                getContext().getSelf().tell(new Continue()); return this;
             }).onMessage(Continue.class, ignored -> {
                 continueOpen();return this;
             }).onMessage(AdmitEquipment.class,message->{
@@ -988,6 +991,9 @@ final class FrontierV3SecurityOwners {
                 else if (owner.kind() == CanonicalOwnerId.Kind.COMBAT_COORDINATION) encounters.get(owner.subject()).failed = true;
                 else fights.get(owner.subject()).failed = true;
                 ready.run(); return this;
+            }).onSignal(PostStop.class, ignored -> {
+                bindings.catalogueReady.completeExceptionally(new IllegalStateException("resource directory stopped before catalogue readiness"));
+                return this;
             }).build();
         }
         private Map<CanonicalOwnerId, ActorRef<PersistentExactEquipment.Command>> equipmentPeers(SubjectId home) {
@@ -995,6 +1001,7 @@ final class FrontierV3SecurityOwners {
             homeItems.getOrDefault(home,Map.of()).forEach((owner,item)->result.put(owner,item.actor));return Map.copyOf(result);
         }
         private Behavior<Command> stopOwners() {
+            bindings.catalogueReady.completeExceptionally(new IllegalStateException("resource directory stopped before catalogue readiness"));
             var remaining = new HashSet<ActorRef<?>>();
             getContext().getChildren().forEach(remaining::add);
             if (remaining.isEmpty()) return Behaviors.stopped();
@@ -1051,7 +1058,7 @@ final class FrontierV3SecurityOwners {
             if (cultivations.values().stream().allMatch(value -> value.state().isPresent())) bindings.fieldsRecovered.complete(null);
             if (forestries.values().stream().allMatch(value -> value.state().isPresent())) bindings.forestsRecovered.complete(null);
             if (extractions.values().stream().allMatch(value -> value.state().isPresent())) bindings.minesRecovered.complete(null);
-            reply.tell(bindings);
+            bindings.catalogueReady.complete(null); ready.run();
         }
         private void queryEquipmentPage() {
             pageInFlight=true;pageReceived=false;

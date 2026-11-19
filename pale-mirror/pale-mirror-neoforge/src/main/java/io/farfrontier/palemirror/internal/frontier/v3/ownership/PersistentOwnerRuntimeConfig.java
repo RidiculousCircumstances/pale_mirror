@@ -27,6 +27,9 @@ public final class PersistentOwnerRuntimeConfig {
             // Explicit installation configuration may override these defaults.
             return ConfigFactory.parseString("""
                     pekko.actor.provider = local
+                    # Use the library recovery permit gate rather than flooding
+                    # a small local database pool when many owners start together.
+                    pekko.persistence.max-concurrent-recoveries = ${pekko.persistence.r2dbc.connection-factory.max-size}
                     pekko.persistence.r2dbc.journal.circuit-breaker.reset-timeout = 2s
                     pekko.persistence.r2dbc.snapshot.circuit-breaker.reset-timeout = 2s
                     """).withFallback(defaults);
