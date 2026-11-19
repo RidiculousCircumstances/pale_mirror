@@ -19,11 +19,20 @@ final class FrontierV3GenesisChunkWindow {
     static void visit(ServerLevel level,List<Region> regions,String phase,Consumer<Region> visitor) {
         visit(level,regions,phase,visitor,false);
     }
-    private static void visit(ServerLevel level,List<Region> regions,String phase,Consumer<Region> visitor,boolean generation) {
-        if(!level.getServer().getPlayerList().getPlayers().isEmpty())
-            throw new IllegalStateException("initial geography must precede player admission");
+    private static int visit(ServerLevel level,List<Region> regions,String phase,Consumer<Region> visitor,boolean generation) {
         if(regions.size()>SurveyedTerrain.MAX_TILES || new HashSet<>(regions).size()!=regions.size())
             throw new IllegalArgumentException("unbounded or duplicate genesis chunk window");
+        if(!level.getServer().isSameThread()) {
+            long started=System.nanoTime();int peak=0;
+            for(int offset=0;offset<regions.size();offset+=BATCH) {
+                var batch=List.copyOf(regions.subList(offset,Math.min(offset+BATCH,regions.size())));
+                peak=Math.max(peak,onServer(level,()->visit(level,batch,phase+"/window",visitor,generation)));
+            }
+            PaleMirrorMod.LOGGER.info("PMV3_NATURAL_WINDOW phase={} columns={} peakNativeLoaded={} elapsedMillis={}",phase,regions.size(),peak,(System.nanoTime()-started)/1_000_000);
+            return peak;
+        }
+        if(!level.getServer().getPlayerList().getPlayers().isEmpty())
+            throw new IllegalStateException("initial geography must precede player admission");
         long started=System.nanoTime();int peak=0;
         for(int offset=0;offset<regions.size();offset+=BATCH) {
             var batch=regions.subList(offset,Math.min(offset+BATCH,regions.size()));
@@ -41,27 +50,37 @@ final class FrontierV3GenesisChunkWindow {
         }
         PaleMirrorMod.LOGGER.info("PMV3_NATURAL_WINDOW phase={} columns={} peakNativeLoaded={} elapsedMillis={}",
                 phase,regions.size(),peak,(System.nanoTime()-started)/1_000_000);
+        return peak;
+    }
+    static <T> T onServer(ServerLevel level,java.util.function.Supplier<T> action) {
+        if(level.getServer().isSameThread())return action.get();
+        if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException("native preparation cancelled");
+        var submitted=level.getServer().submit(action);
+        try {return submitted.get();}
+        catch(InterruptedException interrupted){submitted.cancel(false);Thread.currentThread().interrupt();throw new java.util.concurrent.CancellationException("native preparation cancelled");}
+        catch(java.util.concurrent.ExecutionException failure){throw new java.util.concurrent.CompletionException(failure.getCause());}
     }
     private static void release(ServerLevel level,List<Region> batch) {
         var chunks=level.getChunkSource();
         long deadline=System.nanoTime()+java.time.Duration.ofSeconds(30).toNanos();
-        if(!level.getServer().isReady())drainStartupTasks(level.getServer(),deadline);
+        drainStartupTasks(level.getServer(),deadline);
         chunks.save(false);
         // UNKNOWN tickets expire strictly after their one-tick lifetime. One
         // purge is insufficient; native futures/unload callbacks may need more.
         do {
             chunks.tick(()->System.nanoTime()<deadline,false);
             for(int tasks=0;tasks<256 && chunks.pollTask();tasks++) { }
-            if(!level.getServer().isReady())drainStartupTasks(level.getServer(),deadline);
+            drainStartupTasks(level.getServer(),deadline);
             if(batch.stream().allMatch(region->FrontierV3StoredTerrainInspection.unloaded(level,new ChunkPos(region.x(),region.z()))))return;
             if(System.nanoTime()>=deadline || Thread.currentThread().isInterrupted())
                 throw new IllegalStateException("native genesis chunk window did not release its columns: "+batch);
             LockSupport.parkNanos(1_000_000L);
         } while(true);
     }
-    /** Chunk generation also posts ordinary ServerLevel notifications to the server queue.
-     * During synchronous startup its normal tick loop has not begun. Managed task service
-     * bypasses only the tick-age gate; it runs no world tick and discards no notification. */
+    /** Chunk generation/unload also posts ServerLevel notifications to the server queue.
+     * A pre-admission window can now run inside an ordinary server task; its
+     * callbacks still need managed service before that enclosing task returns.
+     * This runs no world tick and discards no notification. */
     static void drainStartupTasks(net.minecraft.server.MinecraftServer server,long deadline) {
         var condition=new StartupDrainCondition(server::getPendingTasksCount,System::nanoTime,deadline);
         server.managedBlock(condition);

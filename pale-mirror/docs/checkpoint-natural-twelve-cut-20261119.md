@@ -378,3 +378,34 @@ flat component case is not a natural-world throughput comparison or C2ME proof.
 Focused generation-config coverage (including new saved-progress exclusion),
 compile/style/package checks PASS15s. Source inputs/evidence under
 build/chunky-c2me-20261119/; actual fresh natural-world result follows separately.
+
+### R148 startup watchdog and cooperative bootstrap correction
+
+R148/802 actually enabled C2ME/Chunky and generated successive625-column patches
+in10.717/7.712/7.603s versus81.760/68.287/67.933s onR147. These are component
+observations, not a completed-world speedup. At15:30:30UTC the ordinary60-second
+watchdog stopped it inside terrain capture. DedicatedServer starts its watchdog
+BEFORE firing ServerStarting; moving the entire synchronous genesis there was
+therefore invalid despite faster per-chunk work. The world never reached owner
+startup or accepted COLD. Crash input remains under r148/runtime/crash-reports.
+
+The final lifecycle keeps the watchdog unchanged and uses one virtual coordinator
+for preparation orchestration/file work. It submits bounded64-column native
+windows to the ordinary server executor and awaits completion off-thread. All
+block reads/writes, native callbacks, registration fingerprint capture and final
+native save still run on the server thread. Pure layout/manifest work runs on the
+coordinator. Normal Minecraft ticks occur BETWEEN windows; no game clock is reset
+or artificially advanced. The resident host waits for prepared completion.
+Player negotiation explicitly rejects entry until preparation is ready. Stop or
+level unload interrupts only the pending coordinator and cancels queued submits.
+
+A native window running inside a server task also needs managed SERVER callbacks
+while releasing its columns, even after vanilla isReady. Restricting that service
+to !isReady caused an actual30-second unload failure in the first asynchronous
+native case. Release now services both queues within this pre-admission window;
+it does not execute an extra gameplay tick. The same65-column nativecase, extended
+with a real virtual-coordinator request, passes1/1required in1.678s: native saved
+writes/reload survive, foreign task remains untouched, and ordinary server time
+advances BETWEEN coordinator calls. Original synchronous-window time stays fixed.
+Evidence async-native-window.log (failed boundary), async-native-window-fixed.log
+(corrected boundary). Full fresh-world/paired-restart evidence remains separate.

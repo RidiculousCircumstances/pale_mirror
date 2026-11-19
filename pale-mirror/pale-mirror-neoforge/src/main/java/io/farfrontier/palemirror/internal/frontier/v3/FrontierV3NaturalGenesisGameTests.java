@@ -53,7 +53,18 @@ public final class FrontierV3NaturalGenesisGameTests {
             helper.assertTrue(level.getBlockState(position).is(Blocks.GOLD_BLOCK),"unload must retain the actual native write");
         });
         helper.assertTrue(level.getGameTime()==time,"reload must not tick the simulation");
-        helper.succeed();
+        var asynchronous=new java.util.concurrent.CompletableFuture<Void>();
+        Thread.ofVirtual().start(()-> {
+            try {
+                FrontierV3GenesisChunkWindow.visit(level,regions.subList(0,1),"native-check-coordinator",region->
+                        helper.assertTrue(level.getBlockState(positions.getFirst()).is(Blocks.GOLD_BLOCK),"coordinator must read actual saved blocks on the server thread"));
+                asynchronous.complete(null);
+            }catch(Throwable error){asynchronous.completeExceptionally(error);}
+        });
+        helper.succeedWhen(()-> {
+            helper.assertTrue(asynchronous.isDone(),"waiting for the background coordinator");asynchronous.join();
+            helper.assertTrue(level.getGameTime()>time,"ordinary server ticks must continue between coordinator windows");
+        });
     }
     private FrontierV3NaturalGenesisGameTests() { }
 }

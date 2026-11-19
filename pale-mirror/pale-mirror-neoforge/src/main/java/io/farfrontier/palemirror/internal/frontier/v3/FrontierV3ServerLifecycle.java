@@ -139,9 +139,12 @@ public final class FrontierV3ServerLifecycle {
         if (!enabled() || FrontierV3PersistentHosts.contains(server)) return;
         STOPPING.remove(server);
         var level = FrontierV3PhysicalWorld.require(server);
-        FrontierV3PersistentHosts.start(server, FrontierV3WorldGenesis.prepare(level, FrontierV3WorldgenSettings.ruleset()));
+        var rules=FrontierV3WorldgenSettings.ruleset();
+        if(!FrontierV3WorldGenesis.ready(level,rules))return;
+        FrontierV3PersistentHosts.start(server, FrontierV3WorldGenesis.prepare(level,rules));
     }
     public static void tick(MinecraftServer server) {
+        if(!stopping(server) && enabled() && !FrontierV3PersistentHosts.contains(server))start(server);
         if (stopping(server) || !FrontierV3PersistentHosts.advance(server)) return;
         FrontierV3PersistentHosts.tickNative(server);
     }

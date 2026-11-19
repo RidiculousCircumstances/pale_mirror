@@ -34,15 +34,18 @@ final class FrontierV3NaturalGenesis {
     static FrontierV3WorldGenesis.Prepared prepare(ServerLevel level,FrontierRuleset rules) {
         if(rules.genesis().provider()!=WorldGenesisSpec.Provider.NATURAL_NOISE)
             throw new IllegalArgumentException("natural genesis requires its declared provider");
-        requireSterileGeneration(level.getServer().getWorldData().worldGenOptions().generateStructures());
-        level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false,level.getServer());
+        FrontierV3GenesisChunkWindow.onServer(level,()-> {
+            requireSterileGeneration(level.getServer().getWorldData().worldGenOptions().generateStructures());
+            level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false,level.getServer());
+            return null;
+        });
         var policy=rules.genesis().natural().orElseThrow();
         if(policy.seed()!=level.getSeed() || !(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator))
             throw new IllegalArgumentException("natural genesis seed/generator mismatch");
         Path root=level.getServer().getWorldPath(LevelResource.ROOT).resolve("frontier-natural-genesis");
         Path manifestFile=root.resolve("manifest.bin"),applied=root.resolve("applied.sha256");
         try {
-            String provenance=FrontierV3TerrainSearchCommands.generationFingerprint(level);
+            String provenance=FrontierV3GenesisChunkWindow.onServer(level,()->FrontierV3TerrainSearchCommands.generationFingerprint(level));
             String context="pm-natural-genesis-source-v1\n"+FrontierV3PhysicalWorld.WORLD_ID.value()+"\n"+level.getSeed()+"\n"
                     +rules.contentSha256()+"\n"+provenance+"\n";
             requirePreparationContext(root,context,hasNativeHistory(net.minecraft.world.level.dimension.DimensionType.getStorageFolder(
@@ -60,7 +63,7 @@ final class FrontierV3NaturalGenesis {
                 Path canonical=level.getServer().getWorldPath(LevelResource.ROOT).resolve("frontier-v3")
                         .resolve(FrontierV3PhysicalWorld.WORLD_ID.value().replace(':','_'));
                 if(Files.exists(canonical))throw new IllegalStateException("canonical world lacks its natural genesis manifest");
-                if(!level.getServer().getPlayerList().getPlayers().isEmpty())throw new IllegalStateException("natural genesis must precede player admission");
+                requireNoPlayers(level);
                 var areas=NaturalPreparationAreas.compile(rules.worldLayout().bounds(),rules.worldLayout().settlements(),rules.genesis().hiveAnchors(),policy);
                 long started=System.nanoTime();var generated=new HashSet<Region>();
                 for(int index=0;index<rules.worldLayout().settlements().size();index++) {
@@ -106,14 +109,20 @@ final class FrontierV3NaturalGenesis {
                 if(!Files.readString(applied).equals(digest))throw new IllegalStateException("natural genesis receipt does not match manifest");
                 return manifest.prepared(); // Recovered world: never reapply or repair initial fabric.
             }
-            if(!level.getServer().getPlayerList().getPlayers().isEmpty())throw new IllegalStateException("incomplete natural genesis cannot admit players");
+            requireNoPlayers(level);
             apply(level,manifest);
             // Native chunks/attachments must be durable before the completion receipt.
-            if(!level.getServer().saveAllChunks(false,true,true))throw new IllegalStateException("natural genesis native save failed");
+            if(!FrontierV3GenesisChunkWindow.onServer(level,()->level.getServer().saveAllChunks(false,true,true)))throw new IllegalStateException("natural genesis native save failed");
             writeAtomic(applied,digest.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             PaleMirrorMod.LOGGER.info("PMV3_NATURAL_GENESIS applied manifest={}",digest);
             return manifest.prepared();
         } catch(IOException error) { throw new IllegalStateException("natural genesis persistence failed",error); }
+    }
+    private static void requireNoPlayers(ServerLevel level) {
+        FrontierV3GenesisChunkWindow.onServer(level,()-> {
+            if(!level.getServer().getPlayerList().getPlayers().isEmpty())throw new IllegalStateException("natural genesis must precede player admission");
+            return null;
+        });
     }
     /** Saved native options, not server.properties, govern both old and new chunks. */
     static void requireSterileGeneration(boolean generateStructures) {
