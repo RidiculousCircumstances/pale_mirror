@@ -31,10 +31,14 @@ final class FrontierV3RouteNavigation {
             return new FrontierV3MinecraftGoalNavigation.Result(FrontierV3MinecraftGoalNavigation.Status.IN_PROGRESS,
                     "local-leg-reached;semantic-goal-retained");
         if (result.transitHint().isEmpty() || !permission.current(actor)) return result;
+        if (!FrontierV3MinecraftGoalNavigation.consumeFrontier(actor, goal, result, permission))
+            return waiting("native-frontier-no-longer-current");
         var route = result.transitHint();
         var leg = new Leg(goal, route, 0, List.of(route.getLast()));
         LEGS.put(actor, leg);
         var advanced = pursueLeg(level, actor, leg, permission);
+        if (!advanced.transitHint().isEmpty())
+            return waiting("native-frontier-ready-for-next-owned-turn"); // Its ready Failure remains until the next acceptance.
         return advanced.status() == FrontierV3MinecraftGoalNavigation.Status.ARRIVED
                 && !goal.legalStations().contains(advanced.arrivedStation().orElseThrow())
                 ? new FrontierV3MinecraftGoalNavigation.Result(FrontierV3MinecraftGoalNavigation.Status.IN_PROGRESS,
@@ -95,10 +99,12 @@ final class FrontierV3RouteNavigation {
         var passing = FrontierV3MinecraftGoalNavigation.transitHandoff(actor,
                 new FrontierV3MinecraftGoalNavigation.Demand(leg.stations(), goal.scope(), goal.order()), goal.legalStations());
         if (passing.isPresent()) {
-            int index = leg.route().subList(leg.startIndex(), leg.route().size()).indexOf(passing.orElseThrow());
-            if (index >= 0 && leg.startIndex() + index < leg.route().size() - 1) {
-                leg = leg(goal, leg.route(), leg.startIndex() + index); LEGS.put(actor, leg);
+            var continued = afterTransitHandoff(leg, passing.orElseThrow());
+            if (continued.isEmpty()) {
+                LEGS.remove(actor);
+                return pursueSelected(level, actor, goal, permission); // Original semantic goal remains unacknowledged.
             }
+            leg = continued.orElseThrow(); LEGS.put(actor, leg);
         }
         var result = pursueLeg(level, actor, leg, permission);
         if (refineLocalRefusal(result)) {
@@ -115,7 +121,7 @@ final class FrontierV3RouteNavigation {
             var replanned = plan(level, actor, goal, permission);
             if (replanned.result().isPresent()) return replanned.result().orElseThrow();
             var advanced = pursueLeg(level, actor, LEGS.get(actor), permission);
-            return advanced.status() == FrontierV3MinecraftGoalNavigation.Status.BLOCKED
+            return advanced.status() == FrontierV3MinecraftGoalNavigation.Status.BLOCKED && advanced.transitHint().isEmpty()
                     ? waiting("local-leg-blocked;semantic-goal-retained") : advanced;
         }
         if (result.status() != FrontierV3MinecraftGoalNavigation.Status.ARRIVED) return result;
@@ -210,6 +216,13 @@ final class FrontierV3RouteNavigation {
             FrontierV3GoalNavigation.ProviderPermission permission) {
         return FrontierV3MinecraftGoalNavigation.pursue(level, actor, leg.stations(), leg.goal().scope(), leg.goal().order(), permission,
                 leg.stations().stream().allMatch(leg.goal().legalStations()::contains));
+    }
+    /** Empty means refine from the actual body after the final NONsemantic pass-through. */
+    static Optional<Leg> afterTransitHandoff(Leg leg, SurfaceAnchor passed) {
+        int index = leg.route().subList(leg.startIndex(), leg.route().size()).indexOf(passed);
+        if (index < 0) return Optional.of(leg);
+        int next = leg.startIndex() + index;
+        return next == leg.route().size() - 1 ? Optional.empty() : Optional.of(leg(leg.goal(), leg.route(), next));
     }
     static Leg leg(FrontierV3GoalNavigation.Goal goal, List<SurfaceAnchor> route, int start) {
         var stations = new ArrayList<SurfaceAnchor>();

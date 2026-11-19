@@ -56,6 +56,10 @@ class FrontierV3RouteNavigationTest {
         assertEquals(List.of(start.offset(12,0,0),start.offset(8,0,0),start.offset(4,0,0)),leg.stations());
         var last = FrontierV3RouteNavigation.leg(goal,prefix,20);
         assertEquals(List.of(prefix.getLast()),last.stations());
+        assertTrue(FrontierV3RouteNavigation.afterTransitHandoff(last,prefix.getLast()).isEmpty(),
+                "the final advisory pass-through must request the next prefix without centering or awarding the distant goal");
+        var advanced=FrontierV3RouteNavigation.afterTransitHandoff(leg,start.offset(12,0,0)).orElseThrow();
+        assertEquals(goal,advanced.goal());assertEquals(12,advanced.startIndex());
         assertFalse(last.stations().contains(target),"prefix exhaustion cannot submit the distant terminal goal to a local provider");
     }
     @Test void movementWaitCannotFollowAReplacementBodyOrActivityGeneration() {

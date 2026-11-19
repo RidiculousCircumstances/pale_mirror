@@ -345,3 +345,54 @@ SUCCESS alonewasNOTclaimednativeproof. compile/pilot/package/isolated/style19s
 firstlogportable-meal-contact; native-onlycorrectrun30s. This proves contact,
 not actualfooddebit/resumedgroup; freshgeographicadoption remains next.
 MAIN unchanged636; no delivery/payment/return yet.
+
+
+## R133 COLD terminal / R134 ready-result sink (06:23UTC)
+
+On0e R133 observer process receivedSIGTERM143 afterCOLDloaded174, before
+resume wroteanyfile. MinecraftremainedACTIVE/noOOM/swap0 andcontinuedCOLD;
+SIGTERMsourceunknown, not a native/productcrash. Exactread-onlyRCON36832tick
+showedpaid182000172/noholds/guide1meal. OriginalTransportOwnerCodec and
+FinanceOwnerCodec events independentlyprove exactmissionCOMPLETE05:47:45,
+bothparticipantreleaseentries, jobcleared/assetunreserved, FINANCE_SETTLE
+182000172: build/packed-expedition-r133-20261119/cold-terminal-owner-evidence.txt
+plusoriginalterminal-events.tsv/ReadTerminal.java. FullCOLDsuccess, noHOTclaim.
+
+R134sameclean0e movedcontroller toNAMEDsystemdunits, matchingexisting native
+service supervision. OrdinaryCOLD economicPACK174/guide2-6→normalstop with
+fullcargo→pairedcapturePASSstop1795067902-9b6ab6a3/all8rootsmatch→sameartifact
+pairedrestorePASS. Loadedjoint retained separately for repeatableSAMEartifact
+setup; changingcode stillrequiresfreshworld. HOTwindow shifted16west atsame
+225corecolumns toincludeapproachroadx3529. Fullnative174 rebirth; guide1meal
+wasCOLD (intermediateNativeConsumeAPPLIEDcount0), no HOTdebitclaim.
+
+At06:04:36 progressguardfailed: pack3534.5,66,2511.5, guidepassedtoY65/Z2502.
+Exactdiagnostic: RADIUS_LIMIT2196visited421prunes,11nodes/end3537,66,2501;
+frontier=VERIFIED, yetno physicalmove. This rulesout speculativeterrain
+relaxation as the next action. NativeOFF/all8rootsmatch; rootloadedpoint
+retainedunchanged. The observer now has reliable process/lifecycle evidence.
+
+SecondPROVENcontinuation sink: MinecraftGoalNavigation.advanceAtEntityBoundary
+calledpursue anddiscardedResult. noPathbranchstoredFailurewithouttransitHint,
+thenonlywrappedtheimmediatereturn. Owner'slaterfailureResult had nohint, so
+71'supperconsumerfix neverreceivedtheresult. Read-onlyreview confirmed all
+sinks, includingRouteNavigation'sknown-replanBLOCKED→WAITINGwrapper.
+
+Coherentrevision: existingFailure nowholdsimmutableboundedhint+departureblock;
+completedadvice survivesbackoff untilconsumed, andactualblockdisplacement
+invalidatesit. failureResult carriesit onEVERYdelivery. RouteNavigation consumes
+onlymatchingliveactorpermission/scope/order/origin/hint BEFOREpursuingnewleg,
+removingthefailure evenifold/newendpointcoincide. Known-replanwrapper preserves
+nonemptyhints; anestedreadyhint isretainedfornextownedturn asWAITING ratherthan
+falsecanonicalrefusal. No newmaps, owner, journal, codec or steeringloop.
+
+LastNONsemanticpass-through nowrefinesfromactualbody afterexistingnative-end/
+support/permissionproof; oldphysicalControl/path isretiredwith existing
+finishStation(false), keepingmomentum evenifnextplanningwaits. Earlier code
+requiredcenteringatthefinaladvisoryprefix orkeptsteeringitsoldcentre. Semantic
+workgoals areexcluded bytransitHandoff andretainexactarrival. Existing4route
+unitcasesPASSwith finalprefix/retainedsemanticgoal assertions;compile/pilot/
+package/isolated/style12s. Finalready-waitdispositioncompile/package/style10s,
+no repeatedunchangedunitrun. Logsready-frontier-{retention,final}-20261119.
+Actualownedcohort/entity-boundaryadoption remains nextfreshgeographiccase;
+no artificialtest-onlypermissionoroutcomeinjection added. MAIN still636.
