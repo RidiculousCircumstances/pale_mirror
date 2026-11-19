@@ -2,6 +2,8 @@ package io.farfrontier.palemirror.frontier.v3.model;
 
 /** Canonical retention headroom, not a physical mob/scene admission limit. */
 public final class SimulationCapacity {
+    /** Retained regional knowledge, not concurrently loaded Minecraft chunks. */
+    public static final int MAX_SPATIAL_REGIONS = 16_384;
     public static final int MAX_SETTLEMENTS = 100;
     public static final int MAX_RESIDENTS = 8_192;
     public static final int MAX_HOUSEHOLDS = 2_048;

@@ -5,7 +5,7 @@ import java.util.*;
 /** Sparse changed/admitted natural sources. Untouched authored forest stays in its provider.
  * Region partitions share unchanged data; an edit never rescans the whole known forest. */
 public final class ForestState {
-    public static final int MAX_REGIONS = 4096;
+    public static final int MAX_REGIONS = io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_SPATIAL_REGIONS;
     public static final int MAX_TREES_PER_REGION = 256;
     private final Map<ForestRegion, Map<TreeId, ForestTree>> regions;
     private final Map<ForestRegion, Map<TreeId, ForestRegion>> links;

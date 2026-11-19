@@ -230,3 +230,38 @@ Focused description/isolated-survey cases (3) and the existing unknown-seam
 walking-refusal case (1) pass; main compilation, Java style and packaged JAR
 verification pass in optional-connectivity-check.log (55s). This is component
 evidence; fresh12-town economics/HOT/recovery remain unproved.
+
+
+## R144 forest capacity and offline full-genesis proof
+
+R144/e288 passed all12 sites, all14088 generated columns and the final survey,
+then stopped before manifest/owners at the old16384-tree forest capture bound.
+The adjacent ForestState4096-region bound was also insufficient for this exact
+world. Read-only inspection of stopped region files with nbtlib2.0.4 retained
+27348 raw candidates/267343 logs/6672 occupied regions; these are upper bounds
+before post-feature, fabric and overlap filtering, not admitted timber.
+
+A shared SimulationCapacity.MAX_SPATIAL_REGIONS=16384 now supplies both terrain
+and forest storage bounds. Forest initialization retains finite aggregate caps
+65536trees/1048576logs; per-region256trees, per-tree4096logs, terrain128MiB and
+manifest192MiB bounds remain. No candidate is clipped or silently omitted to
+satisfy a budget. Existing exact-state/fabric selection is factored unchanged
+into retained(), used by both native capture and saved-input diagnosis.
+
+CheckNaturalGenesis.java (ignored build diagnostic) reconstructs the exact saved
+R144 survey and native feature declarations, calls production retained() and
+unambiguous(), then production FrontierV3NaturalGenesis.encode/decode with all
+518271 real fabric preimages. Result:26416trees,6543 owning regions,254578logs.
+Manifest136167680bytes (129.86MiB), encode1717ms/decode5205ms; exact forest,
+preimages and bootstrap digest restored. The existing log cap was NOT proved
+exceeded after filtering; it was near capacity. The two proved failures were
+tree count and regional storage. Raw source/history and output remain under
+build/natural-twelve-20261119/r144/{native-forest-counts.json,native-trees.jsonl,
+full-genesis-roundtrip.log}; no chunks, canonical owners or native world files
+were mutated by this offline diagnosis.
+
+The focused unambiguous-overlap case and a20000-tree/6667-region no-truncation
+case pass, compilation/style/package checks pass in forest-capacity-check.log29s.
+The full manifest roundtrip above checks actual strict codecs before spending
+another fresh native campaign. R144 has no accepted economic runtime or initial
+canonical checkpoint; all observers were stopped after its JVM exited.

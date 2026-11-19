@@ -24,4 +24,12 @@ class FrontierV3NaturalForestGenesisTest {
         assertEquals(result,FrontierV3NaturalForestGenesis.unambiguous(List.of(independent,overlapping,first)));
         assertTrue(FrontierV3NaturalForestGenesis.unambiguous(List.of(first,first)).treeDirectory().isEmpty());
     }
+    @Test void independentForestSpanningThousandsOfRegionsIsNotTruncatedToTheFormerSmallWorldBudget() {
+        var trees=new ArrayList<TreeDescriptor>();
+        for(int i=0;i<20_000;i++)trees.add(tree(i+1,new BlockPosition((i/3%100)*16+(i%3)*4,64,(i/300)*16)));
+        var result=FrontierV3NaturalForestGenesis.unambiguous(trees);
+        assertEquals(20_000,result.treeDirectory().size());assertEquals(6_667,result.regions().size());
+        assertEquals(40_000,result.regions().values().stream().flatMap(part->part.values().stream()).mapToInt(ForestTree::remaining).sum());
+        assertEquals(ForestTree.initial(trees.getLast()),result.require(TreeReference.declaredBy(trees.getLast())));
+    }
 }

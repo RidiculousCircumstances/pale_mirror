@@ -9,7 +9,9 @@ import java.util.*;
 
 /** Initial biological history checked against the final exact post-feature terrain survey. */
 final class FrontierV3NaturalForestGenesis {
-    private static final int MAX_TREES=16_384,MAX_LOGS=262_144;
+    // Aggregate source-history budgets for bounded geography, independent of
+    // the existing per-region density and per-tree size limits.
+    private static final int MAX_TREES=SimulationCapacity.MAX_SPATIAL_REGIONS*4,MAX_LOGS=MAX_TREES*16;
     static ForestState capture(ServerLevel level,FrontierBootstrap bootstrap,Set<BlockPosition> fabric) {
         var survey=bootstrap.terrain().surveyedTerrain().orElseThrow();var coverage=survey.tiles().keySet();
         var candidates=new ArrayList<TreeDescriptor>();
@@ -20,19 +22,23 @@ final class FrontierV3NaturalForestGenesis {
             var facts=chunk.getData(ForestRegistration.GENERATED).orElse(null);if(facts==null)return;
             FrontierV3GenerationConfiguration.require(bootstrap,facts.seed(),facts.configuration());
             for(var tree:facts.trees()) {
-                boolean retained=true;
-                for(int log=0;log<tree.logs().size();log++) {
-                    var p=tree.logs().position(tree.origin(),log);
-                    var observed=survey.cellAt(p).flatMap(cell->cell.observedState());var expected=tree.logs().block(log);
-                    if(!bootstrap.bounds().contains(p) || !coverage.contains(new Region(p.x()>>4,p.z()>>4)) || fabric.contains(p)
-                            || observed.isEmpty() || !observed.orElseThrow().kind().equals(expected.kind())
-                            || !observed.orElseThrow().properties().equals(expected.properties())) {retained=false;break;}
-                }
-                if(retained)candidates.add(tree);
+                if(retained(bootstrap,fabric,tree))candidates.add(tree);
                 if(candidates.size()>MAX_TREES)throw new IllegalStateException("native initial forest tree budget exceeded");
             }
         });
         return unambiguous(candidates);
+    }
+    /** Exact shared selection for native capture and read-only saved-input diagnosis. */
+    static boolean retained(FrontierBootstrap bootstrap,Set<BlockPosition> fabric,TreeDescriptor tree) {
+        var survey=bootstrap.terrain().surveyedTerrain().orElseThrow();
+        for(int log=0;log<tree.logs().size();log++) {
+            var p=tree.logs().position(tree.origin(),log);
+            var observed=survey.cellAt(p).flatMap(cell->cell.observedState());var expected=tree.logs().block(log);
+            if(!bootstrap.bounds().contains(p) || !survey.tiles().containsKey(new Region(p.x()>>4,p.z()>>4)) || fabric.contains(p)
+                    || observed.isEmpty() || !observed.orElseThrow().kind().equals(expected.kind())
+                    || !observed.orElseThrow().properties().equals(expected.properties()))return false;
+        }
+        return true;
     }
     /** Overlapping successful features cannot award the same native log to two biological sources. */
     static ForestState unambiguous(List<TreeDescriptor> candidates) {
