@@ -82,8 +82,9 @@ final class FrontierV3OwnedGroupTrade {
     }
     void prepare(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing) {
         if (prepared != null && (prepared.agreement().expiresAt() <= level.getGameTime() || !current(prepared))) {
-            selection(level, state, "REJECTED", prepared.agreement().expiresAt() <= level.getGameTime() ? "QUOTE_EXPIRED" : currentGate(prepared));
-            prepared = null; searched = false; planning.clear(); clearOffers();
+            boolean expired = prepared.agreement().expiresAt() <= level.getGameTime();
+            selection(level, state, "REJECTED", expired ? "QUOTE_EXPIRED" : currentGate(prepared));
+            prepared = null; searched = false; if (expired) planning.clear(); else planning.reconsider(); clearOffers();
         }
         if (searched && prepared == null && level.getGameTime() >= retryAt) searched = false;
         if (prepared != null || searched) return;
@@ -133,7 +134,10 @@ final class FrontierV3OwnedGroupTrade {
     boolean prefer(TradeJob courier) { return prepared != null && (courier == null || FrontierV3OwnedGroupTradePlanning.cost(prepared) < (double) courier.agreement().landedCost().raw() / courier.agreement().quantity()); }
     boolean offer(ServerLevel level, TradeOwnerState state) {
         if (prepared == null) return false;
-        if (!current(prepared)) { selection(level, state, "REJECTED", currentGate(prepared)); return false; }
+        if (!current(prepared)) {
+            selection(level, state, "REJECTED", currentGate(prepared));
+            prepared = null; searched = false; planning.reconsider(); clearOffers(); return true;
+        }
         var dispatch = bindings.transports().get(prepared.proposal().controller().subject()); var economy = bindings.economies().get(dispatch.owner.subject()).state().orElseThrow();
         if (prepared.proposal().provisions().members().keySet().stream().anyMatch(actor -> !economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor))) {
             // Re-evaluate with the allocator's actual preferred workers. A

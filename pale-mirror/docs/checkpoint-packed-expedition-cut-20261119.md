@@ -103,3 +103,37 @@ exact declarations. The prior review of body admission did not cover this
 earlier fixed-content constructor; constructor/recovery tests alone did not
 prove full host startup. R125 crash and8unchangedcompiledroots retained under
 build/packed-expedition-r125-20261119; no journey/checkpoint claim.
+
+## R126 economic result and stale final proposal
+
+802b8ae0c passes actual native genesis,59owners and joint bootstrap recovery.
+The ordinary search DID select a cheaper packed174-wheat seller-dispatched
+proposal (landedunit2492817.08046), but rejected resident:2-12's historical
+generation at tick4397 after searching8candidates. It immediately admitted a
+64-wheat single courier instead (landedunit2896875). This is a real stale
+preparation boundary, not evidence that an animal must be forced by input.
+Saved group-trade-selection OFFER/REJECTED and trade ADMITTING events retain
+the exact cause under build/packed-expedition-r126-20261119/runtime/debug.
+Controller correctly refused nonpacked first choice and stopped normally;
+pending0, all8frozenroots match. No loaded journey claimed.
+
+Correction: retain only the selected geometric endpoints/participant identities
+across finalization. Within the same worker-sliced planner, reconstruct that
+candidate from fresh published local human/asset availability, live buy/sell
+quotes, finance and manufacturing demand, actual personal pockets, nutrition,
+food and merchandise. Re-prove current route/profile endpoints and call the
+existing complete prepare() to regenerate provisions, parcels and exact Acquire
+requests together. Do not patch generations on old cargo grants. If the tiny
+finalization-to-admission window changes again, keep this endpoint choice and
+retry its finalization; currentGate remains exact and consumes that offer visit
+without falling into the courier branch. Actual unavailable/dead/critical-task
+people are omitted by the existing input collector; no proposal acquires a
+worker, manipulates priorities or bypasses finance/stock/authority admission.
+A nonawaitable route failure ends finalization rather than looping on its path;
+awaitable native reads retain the ordinary wait index and ready continuation.
+Clear releases all retained work once accepted/replaced/expired.
+
+Connected main/pilot compilation, isolated runtime, packaged-JAR and style
+verificationPASS11s (build/packed-expedition-current-proposal-20261119.log).
+No repeated unchanged model tests or artificial helper test added; the next
+meaningful discriminator is this exact formerly stale native economic choice.
