@@ -37,6 +37,8 @@ final class FrontierV3NativePathFrontier {
         return nodes.stream().map(node -> SurfaceAnchor.at(node.x, node.y - 1, node.z)).toList();
     }
     static boolean advances(BlockPos origin, BlockPos end, BlockPos target) {
-        return origin.distManhattan(target) > end.distManhattan(target) && !origin.equals(end);
+        // Match the native search heuristic: a diagonal hillside detour can
+        // reduce Euclidean distance while increasing the coordinate sum.
+        return origin.distSqr(target) > end.distSqr(target) && !origin.equals(end);
     }
 }

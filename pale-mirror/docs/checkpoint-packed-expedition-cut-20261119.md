@@ -231,3 +231,35 @@ cursor tests now distinguish real closed loop from radius/visit limits;5PASS.
 Main/pilot compile, packaged JAR, isolated runtime and style PASS12s:
 build/packed-expedition-bounded-frontier-20261119.log. Native geographic adoption
 of this correction remains to prove in a FRESH world; MAIN remains636858e42.
+
+
+## R130 proved bounded progress, exposed inconsistent distance (04:49UTC)
+
+Fresh159a8b2d6 world again selected actualPACK174/guide2-6, native source
+TAKE64+64+46/full174, loaded jointstop1795063133-51ce0255→sameartifactrestore
+fullcargo/exactcrew, COLD1meal and destinationnativefull174. All8rootsmatched
+normalexit; retained build/packed-expedition-r130-20261119. The original hill
+block passed: donkey progressed from3604,68,2393 to3619.437,72,2393.560,
+guide3628.103,74,2393.930. Actual VISIT_LIMIT4096 and RADIUS_LIMIT prunes now
+visible in continuation/progress.jsonl; no guessed termination.
+
+Then90s no progress at the higher slope (continuation/error.json04:47:38).
+Concrete mismatch: NativePathSearch's closest node uses Euclidean distance,
+NativePathFrontier.advances required Manhattan reduction. Firstlocalpartial:
+target3631,75,2393 feet, radius-cut2087visited/564prunes,7nodes ending3623,72,
+2388. From origin3619,72,2393, its coordinate sum grows while Euclidean distance
+shrinks. Finalgoalpartial46nodes similarlyended3632,75,2379. The old prefix
+gate rejected the proven approach before scope/profile/nativeclearance.
+
+Use squared Euclidean reduction to match the native heuristic, still strict
+and disallowing zero displacement. Existing prefix-size/currentpermission/
+originalgoal/loaded/scope/profile/sweptcollision checks unchanged. One regression
+case uses the observedorigin/target/end, rejects reversal/stationary/away.
+PASS1 plus compile/pilot/package/isolated/style11s; log
+build/packed-expedition-frontier-distance-20261119.log. No extra fullsuite.
+
+Nextfreshgeographicnative run will use ordinary COLD provision/source stages,
+then HOT at destination to test this changed hill/delivery boundary and actual
+return/settlement. Reuse unchanged R130 nativeTAKE and jointrecovery evidence;
+do not describe its COLD setup as native source proof or same-run recovery.
+MAIN remains636858e42; no delivery/payment/return yet.
