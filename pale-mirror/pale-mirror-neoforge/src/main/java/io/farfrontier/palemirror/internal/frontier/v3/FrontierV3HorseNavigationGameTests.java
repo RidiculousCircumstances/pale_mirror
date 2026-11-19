@@ -58,4 +58,51 @@ public final class FrontierV3HorseNavigationGameTests {
     }
 
     private FrontierV3HorseNavigationGameTests() { }
+
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 60)
+    public static void preparedNativeTrajectoryRechecksTrafficAndExpiredSteering(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var supports = new ArrayList<SurfaceAnchor>();
+        for (int x = 3; x <= 19; x++) for (int z = 3; z <= 13; z++) {
+            var support = helper.absolutePos(new BlockPos(x,30,z));
+            level.setBlock(support,Blocks.STONE.defaultBlockState(),3);
+            level.setBlock(support.above(),Blocks.AIR.defaultBlockState(),3);
+            level.setBlock(support.above(2),Blocks.AIR.defaultBlockState(),3);
+            supports.add(SurfaceAnchor.at(support.getX(),support.getY(),support.getZ()));
+        }
+        var target = helper.absolutePos(new BlockPos(17,31,10));
+        var station = SurfaceAnchor.at(target.getX(),target.getY()-1,target.getZ());
+        var scope = new FrontierV3NavigationScope.Restricted(LocalNavigationEnvelope.along(supports,List.of(station)));
+        var profile = Optional.of(io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.DONKEY);
+        var policy = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianTraversalPolicy.ORDINARY;
+        var donkey = helper.spawnWithNoFreeWill(EntityType.DONKEY,new Vec3(4.5,31,4.5));
+        helper.runAfterDelay(1, () -> {
+            var searched = FrontierV3PedestrianTraffic.query(level,donkey,target,scope,profile,policy);
+            helper.assertTrue(searched.clearanceVerified() && searched.path() != null,"fixture must have a real native path");
+            var ready = FrontierV3NativePathFrontier.boundedPrefix(searched.path());
+            var accepted = FrontierV3PedestrianTraffic.progressPreparedQuery(level,donkey,ready,scope,profile,policy);
+            helper.assertTrue(accepted.clearanceVerified() && accepted.path() == ready,"ready trajectory must survive admission without another terrain search");
+
+            var blocker = helper.spawnWithNoFreeWill(EntityType.VILLAGER,new Vec3(17.5,31,10.5));
+            blocker.moveTo(ready.getEntityPosAtNode(donkey,ready.getNodeCount()-1));
+            var occupied = FrontierV3PedestrianTraffic.progressPreparedQuery(level,donkey,ready,scope,profile,policy);
+            helper.assertTrue(!occupied.clearanceVerified() && !occupied.blockers().isEmpty(),"a newly occupied endpoint cannot use yesterday's terrain proof");
+            blocker.discard();
+            helper.assertTrue(FrontierV3PedestrianTraffic.progressPreparedQuery(level,donkey,ready,scope,profile,policy).path() == ready,
+                    "clearing traffic must retain the prepared trajectory");
+
+            var obstruction = ready.getNode(Math.min(2,ready.getNodeCount()-1)).asBlockPos();
+            level.setBlock(obstruction,Blocks.STONE.defaultBlockState(),3);
+            helper.assertTrue(!FrontierV3PedestrianTraffic.progressPreparedQuery(level,donkey,ready,scope,profile,policy).clearanceVerified(),
+                    "a real block edit invalidates a prepared path");
+
+            var impulse = new Vec3(.23,.12,-.11);
+            donkey.setDeltaMovement(impulse); donkey.setXxa(1); donkey.setYya(1); donkey.setZza(1); donkey.getJumpControl().jump();
+            FrontierV3MobMotionLifecycle.suppressUnownedSteering(donkey);
+            helper.assertTrue(donkey.xxa == 0 && donkey.yya == 0 && donkey.zza == 0,"waiting without an admitted path cannot retain walking inputs");
+            helper.assertTrue(donkey.getDeltaMovement().equals(impulse),"expired steering cannot erase a physical impulse");
+            donkey.discard(); helper.succeed();
+        });
+    }
 }

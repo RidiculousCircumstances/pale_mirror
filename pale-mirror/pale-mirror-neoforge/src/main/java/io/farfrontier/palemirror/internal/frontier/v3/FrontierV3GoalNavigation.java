@@ -370,6 +370,9 @@ final class FrontierV3GoalNavigation {
     static boolean controls(Mob actor) {
         return validateRetainedActuation(actor) && FrontierV3MinecraftGoalNavigation.controls(actor);
     }
+    static boolean steering(Mob actor) {
+        return validateRetainedActuation(actor) && FrontierV3MinecraftGoalNavigation.steering(actor);
+    }
     static void stop(Mob actor) {
         requireUnfenced(actor);
         clearProvider(actor);

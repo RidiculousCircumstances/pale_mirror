@@ -65,7 +65,7 @@ final class FrontierV3MinecraftGoalNavigation {
         SurfaceAnchor target; Path path;
         boolean unloaded;
         String rejection = "";
-        List<SurfaceAnchor> hint = List.of();
+        FrontierV3NativePathFrontier.Approach frontier;
         FrontierV3GoalNavigation.BlockReason reason = FrontierV3GoalNavigation.BlockReason.PATH_UNAVAILABLE;
         FrontierV3PedestrianTraffic.Query traffic;
         Preparation(Demand demand, Mob actor, FrontierV3GoalNavigation.ProviderPermission permission, boolean brake) {
@@ -197,7 +197,7 @@ final class FrontierV3MinecraftGoalNavigation {
         Path path = preparation.path;
         boolean unloaded = preparation.unloaded;
         String rejection = preparation.rejection;
-        List<SurfaceAnchor> transitHint = preparation.hint;
+        var frontier = preparation.frontier;
         FrontierV3GoalNavigation.BlockReason rejectionReason = preparation.reason;
         FrontierV3PedestrianTraffic.Query traffic = preparation.traffic;
         // A service region is one semantic goal. Minecraft may choose whichever declared
@@ -213,7 +213,7 @@ final class FrontierV3MinecraftGoalNavigation {
                     : FrontierV3PedestrianTraffic.query(level, actor, feet, scope, permission.navigationProfile(), permission.traversalPolicy()); }
             catch (FrontierV3ClearanceProbe.Pending pending) {
                 preparation.stationIndex = stationIndex; preparation.target = target; preparation.path = path;
-                preparation.unloaded = unloaded; preparation.rejection = rejection; preparation.hint = transitHint;
+                preparation.unloaded = unloaded; preparation.rejection = rejection; preparation.frontier = frontier;
                 preparation.reason = rejectionReason; preparation.traffic = traffic;
                 PREPARATIONS.put(actor, preparation);
                 if (pending instanceof FrontierV3PedestrianTraffic.DetourPending blocked)
@@ -223,9 +223,9 @@ final class FrontierV3MinecraftGoalNavigation {
             Path candidate = query.path();
             var refused = FrontierV3PhysicalPathPolicy.reject(level, candidate, scope);
             if (refused.isPresent() || !query.clearanceVerified()) {
-                var approach = transitHint.isEmpty() ? FrontierV3NativePathFrontier.hint(level, actor,
+                var approach = frontier == null ? FrontierV3NativePathFrontier.hint(level, actor,
                         query.advisoryPath(), feet, scope, permission.navigationProfile()) : null;
-                if (approach != null) transitHint = approach.route();
+                if (approach != null && approach.path().isPresent()) frontier = approach;
                 if (traffic == null && query.trafficBlocked(level, scope)) traffic = query;
                 if (rejection.isEmpty()) {
                     rejection = FrontierV3PathExplanation.rejected(level, station, candidate, scope)
@@ -257,10 +257,17 @@ final class FrontierV3MinecraftGoalNavigation {
             retry(level, actor, legalStations, scope, order, permission, level.getGameTime(),
                     unloaded ? "target-chunk-unloaded" : "minecraft-path-unavailable[" + rejection + "]",
                     unloaded ? FrontierV3GoalNavigation.BlockReason.TARGET_CHUNK_UNLOADED : rejectionReason);
-            var ready = FAILURES.get(actor).withHint(transitHint);
+            var ready = FAILURES.get(actor).withFrontier(Optional.ofNullable(frontier));
             FAILURES.put(actor, ready);
             return failureResult(ready);
         }
+        return admitPath(level, actor, legalStations, target, scope, order, permission, path, current, brakeOnArrival);
+    }
+
+    private static Result admitPath(ServerLevel level, Mob actor, List<SurfaceAnchor> legalStations, SurfaceAnchor target,
+            FrontierV3NavigationScope scope, Optional<MovementOrder> order, FrontierV3GoalNavigation.ProviderPermission permission,
+            Path path, Control current, boolean brakeOnArrival) {
+        if (!permission.current(actor)) return new Result(Status.AMBIGUOUS, "stale-provider-authority");
         // A prior candidate can have waited while another station was prepared. It is
         // advice until its complete current native proof passes again at admission.
         if (FrontierV3PhysicalPathPolicy.reject(level, path, scope).isPresent()
@@ -419,6 +426,12 @@ final class FrontierV3MinecraftGoalNavigation {
                 || preparation != null && preparation.permission.current(actor);
     }
 
+    /** A pending computation owns its lifecycle, but supplies no walking command. */
+    static boolean steering(Mob actor) {
+        var control = ACTIVE.get(actor);
+        return control != null && control.permission().current(actor);
+    }
+
     /** A current unfinished physical leg, not velocity imparted by another body. */
     static boolean travelling(Mob actor) {
         var control = ACTIVE.get(actor);
@@ -564,6 +577,7 @@ final class FrontierV3MinecraftGoalNavigation {
         FrontierV3PedestrianTraffic.forget(actor);
         FrontierV3PhysicalPathInspection.forget(actor);
         actor.getNavigation().stop();
+        FrontierV3MobMotionLifecycle.retireSteering(actor);
     }
 
     private static void finishStation(Mob actor, boolean brake) {
@@ -600,9 +614,9 @@ final class FrontierV3MinecraftGoalNavigation {
         Failure next = previous == null || !previous.legalStations().equals(legalStations) || !previous.scope().equals(scope)
                 || !previous.order().equals(order)
                 ? new Failure(legalStations, scope, order, permission, tick, tick, reason, blockReason, actor.onGround(),
-                        FrontierV3PedestrianTraffic.goalOccupants(level, actor, legalStations), actor.blockPosition(), List.of())
+                        FrontierV3PedestrianTraffic.goalOccupants(level, actor, legalStations), actor.blockPosition(), Optional.empty())
                 : new Failure(legalStations, scope, order, permission, previous.since(), tick, reason, blockReason, actor.onGround(),
-                        FrontierV3PedestrianTraffic.goalOccupants(level, actor, legalStations), actor.blockPosition(), List.of());
+                        FrontierV3PedestrianTraffic.goalOccupants(level, actor, legalStations), actor.blockPosition(), Optional.empty());
         FAILURES.put(actor, next);
         return failureResult(next);
     }
@@ -615,15 +629,44 @@ final class FrontierV3MinecraftGoalNavigation {
         return new Result(Status.BLOCKED, failure.reason(), Optional.of(failure.blockReason()), Optional.empty(), failure.transitHint());
     }
 
-    /** Consume only the ready outcome just delivered to this live semantic owner. */
-    static boolean consumeFrontier(Mob actor, FrontierV3GoalNavigation.Goal goal, Result result,
+    /** Admit the actual ready trajectory once, without repeating its terrain search. */
+    static Optional<Result> acceptFrontier(ServerLevel level, Mob actor, FrontierV3GoalNavigation.Goal goal, Result result,
                                    FrontierV3GoalNavigation.ProviderPermission permission) {
         var failure = FAILURES.get(actor);
         if (failure == null || result.transitHint().isEmpty() || !permission.current(actor)
                 || !failure.permission().current(actor) || !failure.scope().equals(goal.scope())
                 || !failure.order().equals(goal.order()) || !failure.origin().equals(actor.blockPosition())
-                || !failure.transitHint().equals(result.transitHint())) return false;
-        return FAILURES.remove(actor, failure);
+                || !failure.transitHint().equals(result.transitHint()) || failure.frontier().isEmpty()) return Optional.empty();
+        if (failure.blockReason() == FrontierV3GoalNavigation.BlockReason.TRAFFIC_BLOCKED
+                && level.getGameTime() - failure.lastAttemptAt() < RETRY_TICKS)
+            return Optional.of(new Result(Status.WAITING, "prepared-path-awaiting-traffic"));
+        var frontier = failure.frontier().orElseThrow();
+        var path = frontier.path().orElseThrow(); var target = frontier.route().getLast();
+        FrontierV3PedestrianTraffic.Query query;
+        try { query = FrontierV3PedestrianTraffic.progressPreparedQuery(level, actor, path, goal.scope(),
+                permission.navigationProfile(), permission.traversalPolicy()); }
+        catch (FrontierV3ClearanceProbe.Pending pending) {
+            if (pending instanceof FrontierV3PedestrianTraffic.DetourPending blocked)
+                FrontierV3PedestrianYieldRequests.request(level, actor, permission, blocked.obstruction(),
+                        new Demand(failure.legalStations(), goal.scope(), goal.order()));
+            return Optional.of(new Result(Status.WAITING, pending.getMessage()));
+        }
+        if (query.trafficBlocked(level, goal.scope()) || query.budgetExhausted()) {
+            if (query.trafficBlocked(level, goal.scope())) FrontierV3PedestrianYieldRequests.request(level, actor, permission, query,
+                        new Demand(failure.legalStations(), goal.scope(), goal.order()));
+            FAILURES.put(actor, new Failure(failure.legalStations(), failure.scope(), failure.order(), permission,
+                    failure.since(), level.getGameTime(), "prepared-path-awaiting-traffic", FrontierV3GoalNavigation.BlockReason.TRAFFIC_BLOCKED,
+                    actor.onGround(), failure.goalOccupants(), failure.origin(), failure.frontier()));
+            return Optional.of(new Result(Status.WAITING, "prepared-path-awaiting-traffic"));
+        }
+        if (!query.clearanceVerified() || FrontierV3PhysicalPathPolicy.reject(level, query.path(), goal.scope()).isPresent()) {
+            FAILURES.remove(actor, failure);
+            return Optional.of(retry(level, actor, failure.legalStations(), goal.scope(), goal.order(), permission,
+                    level.getGameTime(), "prepared-frontier-changed", FrontierV3GoalNavigation.BlockReason.PATH_UNAVAILABLE));
+        }
+        if (!FAILURES.remove(actor, failure)) return Optional.empty();
+        return Optional.of(admitPath(level, actor, List.of(target), target, goal.scope(), goal.order(), permission,
+                query.path(), ACTIVE.get(actor), false));
     }
 
     static boolean pathWithinEnvelope(ServerLevel level, Path path, LocalNavigationEnvelope envelope) {
@@ -701,14 +744,15 @@ final class FrontierV3MinecraftGoalNavigation {
                            Optional<MovementOrder> order, FrontierV3GoalNavigation.ProviderPermission permission,
                            long since, long lastAttemptAt, String reason,
                            FrontierV3GoalNavigation.BlockReason blockReason, boolean groundedAtAttempt,
-                           List<FrontierV3PedestrianTraffic.Body> goalOccupants, BlockPos origin, List<SurfaceAnchor> transitHint) {
-        private Failure { origin = origin.immutable(); transitHint = List.copyOf(transitHint); }
-        private Failure withHint(List<SurfaceAnchor> hint) {
-            return new Failure(legalStations, scope, order, permission, since, lastAttemptAt, reason, blockReason, groundedAtAttempt, goalOccupants, origin, hint);
+                           List<FrontierV3PedestrianTraffic.Body> goalOccupants, BlockPos origin, Optional<FrontierV3NativePathFrontier.Approach> frontier) {
+        private Failure { origin = origin.immutable(); Objects.requireNonNull(frontier); }
+        private List<SurfaceAnchor> transitHint() { return frontier.map(FrontierV3NativePathFrontier.Approach::route).orElse(List.of()); }
+        private Failure withFrontier(Optional<FrontierV3NativePathFrontier.Approach> ready) {
+            return new Failure(legalStations, scope, order, permission, since, lastAttemptAt, reason, blockReason, groundedAtAttempt, goalOccupants, origin, ready);
         }
         private Failure withPermission(FrontierV3GoalNavigation.ProviderPermission currentPermission) {
             return new Failure(legalStations, scope, order, currentPermission, since, lastAttemptAt, reason,
-                    blockReason, groundedAtAttempt, goalOccupants, origin, transitHint);
+                    blockReason, groundedAtAttempt, goalOccupants, origin, frontier);
         }
     }
 }

@@ -431,7 +431,11 @@ full174 loaded06:50:46, normal joint capture+restore PASS
 stop-1795071050-41124a1b/all8rootsmatch. Full actual HOT174/higher body epoch
 reborn06:55. b74 continuation delivery is now adopted: pack passed oldZ2511
 stall, followed west road, turned towards buyer and reached3609,69,2396.
-Guide reached3615,72,2396. One COLD meal; no HOT consumption claim.
+Guide reached3615,72,2396. Corrected07:08: its meal was HOT, not COLD.
+Original ResourceStockCodec Closed APPLIED06:55:05 proves1bread debit for
+resident2-12/physicalEpoch1, ticket0a73dddc-02ff-4c19-bbe9-bc8e9cdc4d3f and
+native fingerprint. partial-native-stock-evidence.txt retains the exact event;
+0→1 consumption followed native birth. Earlier COLD label was premature.
 
 New actual refusal at06:59:00: target3616,72,2395,45-node native path,
 RADIUS_LIMIT visited2464/radiusPruned457,end3615,72,2398. First12-node prefix
@@ -453,3 +457,52 @@ build/packed-expedition-bounded-bypass-20261119.log. Positive U-shaped detour an
 negative progress only outside54 complement prior diagonal-progress regression.
 Current-artifact native destination adoption still requires fresh world; no
 reuse of cd2's saved world on changed code. MAIN remains636.
+
+## R137 and systemic continuation correction (07:37UTC)
+
+320 R137 ordinary guide2-12 passed provision/assembly/load174; joint capture
+and restore PASS stop-1795072376-a5cb9c90, HOT full174/epoch1 rebirth07:16.
+The45node bypass passed and pack advanced to3624,73,2390. Then CLOSED10nodes
+at that departure; guide3633,75,2393.90s no-motion observer failed07:23:27,
+drained HOT and stopped native normally; final-exit-roots.json all8match.
+No destination PLACE/payment. Original progress.jsonl shows metres of body
+displacement during PLANNING and repeated origin invalidation. Displacement
+alone cannot distinguish expired steering from lawful momentum and does not
+prove the sole cause of CLOSED.
+
+User explicitly prefers a systemic correction over further local tuning.
+Two real source contradictions were mapped before repair:
+
+- stopPath removed ACTIVE but left walk/jump inputs. PREPARATIONS still made
+  controls=true, so the MobMixin preserved inputs while cancelling vanilla AI.
+  Pending preparation advanced no MoveControl but ordinary travel consumed
+  previous inputs. Now lifecycle/physics/horse ownership remains ACTIVE|PREP;
+  a separate validated ACTIVE predicate owns steering. stopPath and each tick
+  without admitted steering retire inputs/queued jump, preserving velocity,
+  gravity and external impulses. No second physical integrator.
+- Frontier built and validated an actual native Path, then returned anchors.
+  RouteNavigation discarded that trajectory/cursor and searched again. Now
+  existing Preparation/Failure retains the bounded Path; atomic acceptFrontier
+  rechecks current permission/body/origin/scope/order and current terrain,
+  profile and people, then uses the SAME common admitPath→moveTo→ACTIVE/Control.
+  Ordinary and prepared paths share traffic resolution. Only live obstacles
+  can require the existing cooperative traffic-detour search. Pending retains
+  ready work; traffic refusal keeps it with the existing20tick retry. Original
+  semantic goal remains with RouteNavigation, local endpoint is pass-through.
+
+The320 first-improving-after12 selection is superseded: preserve the full native
+best path inside EXISTING54node cap, with ordered nodes and its own execution
+cursor. Closed short paths/no actual improvement still refuse. No new owner,
+map, durable record, scheduler, radius/visit-budget increase or terrain waiver.
+ModLens actualMC1.21.1/NeoForge21.1.248 PathNavigation/Path/WalkNodeEvaluator
+confirmed waypoint offset/start/completion semantics. No coordinate-frame or
+new endpoint-centering change is justified yet.
+
+Six affected frontier/route cases, compile/pilot/JAR/package/isolated/style
+PASS14s (prepared-continuation log). One actual named native case PASS31s,
+preparednativetrajectoryrecheckstrafficandexpiredsteering, local-navigation
+slice (NO class prefix). Actualdonkey/native search: free path admission keeps
+same Path; newly occupied endpoint and real block edit refuse; expired inputs
+clear while exact external velocity survives. This tests physical boundaries,
+not full canonical cohort acceptance. Geographic destination adoption remains
+unproved; unchanged sourceHOT/recovery/COLDterminal/HOTmeal evidence is retained.

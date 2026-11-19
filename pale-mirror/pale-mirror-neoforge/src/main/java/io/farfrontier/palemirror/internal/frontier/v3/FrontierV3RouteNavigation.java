@@ -31,14 +31,14 @@ final class FrontierV3RouteNavigation {
             return new FrontierV3MinecraftGoalNavigation.Result(FrontierV3MinecraftGoalNavigation.Status.IN_PROGRESS,
                     "local-leg-reached;semantic-goal-retained");
         if (result.transitHint().isEmpty() || !permission.current(actor)) return result;
-        if (!FrontierV3MinecraftGoalNavigation.consumeFrontier(actor, goal, result, permission))
+        var admitted = FrontierV3MinecraftGoalNavigation.acceptFrontier(level, actor, goal, result, permission);
+        if (admitted.isEmpty())
             return waiting("native-frontier-no-longer-current");
-        var route = result.transitHint();
-        var leg = new Leg(goal, route, 0, List.of(route.getLast()));
-        LEGS.put(actor, leg);
-        var advanced = pursueLeg(level, actor, leg, permission);
-        if (!advanced.transitHint().isEmpty())
-            return waiting("native-frontier-ready-for-next-owned-turn"); // Its ready Failure remains until the next acceptance.
+        var advanced = admitted.orElseThrow();
+        if (advanced.status() == FrontierV3MinecraftGoalNavigation.Status.IN_PROGRESS) {
+            var route = result.transitHint();
+            LEGS.put(actor, new Leg(goal, route, 0, List.of(route.getLast())));
+        }
         return advanced.status() == FrontierV3MinecraftGoalNavigation.Status.ARRIVED
                 && !goal.legalStations().contains(advanced.arrivedStation().orElseThrow())
                 ? new FrontierV3MinecraftGoalNavigation.Result(FrontierV3MinecraftGoalNavigation.Status.IN_PROGRESS,

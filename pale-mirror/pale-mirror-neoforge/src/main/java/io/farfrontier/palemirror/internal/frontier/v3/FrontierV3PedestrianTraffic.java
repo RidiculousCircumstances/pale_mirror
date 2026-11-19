@@ -212,6 +212,20 @@ final class FrontierV3PedestrianTraffic {
         FrontierV3NativePathPreparations.completed(actor, target, purpose);
         return result;
     }
+    /** Revalidate a computed terrain trajectory, searching only if current people require a detour. */
+    static Query progressPreparedQuery(ServerLevel level, Mob actor, Path prepared, FrontierV3NavigationScope scope,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile,
+            PedestrianTraversalPolicy traversal) {
+        var target = prepared.getEndNode().asBlockPos();
+        boolean passages = profile.map(io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile::operatesPassages).orElse(false);
+        actor.getNavigation().getNodeEvaluator().setCanOpenDoors(passages);
+        actor.getNavigation().getNodeEvaluator().setCanPassDoors(true);
+        var clearance = new FrontierV3PathClearance.Query(level, actor, passages);
+        var result = resolveTraffic(level, actor, target, scope, profile, traversal, true,
+                FrontierV3NativePathPreparations.Purpose.MOVEMENT, prepared, clearance);
+        FrontierV3NativePathPreparations.completed(actor, target, FrontierV3NativePathPreparations.Purpose.MOVEMENT);
+        return result;
+    }
     private static Query query(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope,
             java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile,
             PedestrianTraversalPolicy traversal, boolean cooperative, FrontierV3NativePathPreparations.Purpose purpose) {
@@ -226,10 +240,17 @@ final class FrontierV3PedestrianTraffic {
                 : FrontierV3PhysicalPathPolicy.reject(level, unconstrained, scope).isPresent() || !permitsProfile(unconstrained, profile)
                 || !clearance.path(unconstrained) || penalized(unconstrained, traversal)
                 ? search(level, actor, target, scope, List.of(), profile, traversal, clearance) : unconstrained;
+        if (ordinary == null) return new Query(null, List.of(), List.of(), false, unconstrained, false);
+        return resolveTraffic(level, actor, target, scope, profile, traversal, cooperative, purpose, ordinary, clearance);
+    }
+    private static Query resolveTraffic(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile,
+            PedestrianTraversalPolicy traversal, boolean cooperative, FrontierV3NativePathPreparations.Purpose purpose,
+            Path ordinary, FrontierV3PathClearance.Query clearance) {
         if (FrontierV3PhysicalPathPolicy.reject(level, ordinary, scope).isPresent()
                 || !clearance.path(ordinary))
             return new Query(ordinary, List.of(), List.of(), false,
-                    ordinary == null ? unconstrained : ordinary, false);
+                    ordinary, false);
         java.util.Map<java.util.UUID, Body> blockers = new java.util.LinkedHashMap<>();
         java.util.List<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> passage = new java.util.ArrayList<>();
         AABB routeArea = actor.getBoundingBox();

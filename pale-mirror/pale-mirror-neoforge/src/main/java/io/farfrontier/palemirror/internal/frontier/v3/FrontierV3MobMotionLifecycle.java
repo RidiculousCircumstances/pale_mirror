@@ -19,9 +19,13 @@ public final class FrontierV3MobMotionLifecycle {
 
     /** Clear expired steering inputs, never the physical velocity imparted by a hit or collision. */
     public static void suppressUnownedSteering(Mob mob) {
-        if (!usesMinecraftGoalNavigation(mob)) {
-            mob.setXxa(0); mob.setYya(0); mob.setZza(0); mob.setJumping(false);
-        }
+        if (!FrontierV3GoalNavigation.steering(mob)) retireSteering(mob);
+    }
+
+    /** Discard an expired command without cancelling external motion or gravity. */
+    static void retireSteering(Mob mob) {
+        mob.getJumpControl().tick(); // Consume a queued jump without leaving it for the next admitted path.
+        mob.setXxa(0); mob.setYya(0); mob.setZza(0); mob.setJumping(false);
     }
 
     public static void advanceAtEntityBoundary(Mob mob) {
