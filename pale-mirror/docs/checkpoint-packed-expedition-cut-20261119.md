@@ -423,3 +423,33 @@ Evidence: build/packed-expedition-r135-20261119/{pre-admission-inspect.json,
 admission-events.tsv,admission-evidence.txt,ReadAdmission.java}. Controller stopped,
 trace saved and Minecraft stopped normally06:37:50; all eight compiled root hashes
 matched in exit-roots.json. No loaded joint basis exists for R135. MAIN unchanged.
+
+## R136: ready-result adoption and bounded hillside bypass (07:05UTC)
+
+cd2ff0997 ordinary economy again selected guide2-12. Admission/assembly passed,
+full174 loaded06:50:46, normal joint capture+restore PASS
+stop-1795071050-41124a1b/all8rootsmatch. Full actual HOT174/higher body epoch
+reborn06:55. b74 continuation delivery is now adopted: pack passed oldZ2511
+stall, followed west road, turned towards buyer and reached3609,69,2396.
+Guide reached3615,72,2396. One COLD meal; no HOT consumption claim.
+
+New actual refusal at06:59:00: target3616,72,2395,45-node native path,
+RADIUS_LIMIT visited2464/radiusPruned457,end3615,72,2398. First12-node prefix
+ends3601,68,2406 and is farther away; full path ends closer. Truncation before
+the progress check rejects a genuine bypass and repeats until the observer's
+90s no-motion bound. No actual destination PLACE/payment. Controller drained
+HOT and native stopped normally07:00; final-exit-roots.json all8match.
+Exact reasons remain in continuation/progress.jsonl (06:59:00/06:59:56/07:00:00).
+
+NativePathFrontier now extends an away-leading ordinary prefix only through
+the first improving endpoint inside the EXISTING54node native cap. It retains
+every intervening node and validates the complete prefix with unchanged native
+policy/profile/clearance. Existing consumer keeps original goal and permission;
+no semantic arrival, path radius/visit budget increase, terrain relaxation,
+new state map/owner or new search. Closed short graphs remain refused.
+Read-only reviewer found no contradiction under those exact bounds. Two frontier
+and four route cases PASS, compile/pilot/JAR/package/isolated/style PASS11s,
+build/packed-expedition-bounded-bypass-20261119.log. Positive U-shaped detour and
+negative progress only outside54 complement prior diagonal-progress regression.
+Current-artifact native destination adoption still requires fresh world; no
+reuse of cd2's saved world on changed code. MAIN remains636.

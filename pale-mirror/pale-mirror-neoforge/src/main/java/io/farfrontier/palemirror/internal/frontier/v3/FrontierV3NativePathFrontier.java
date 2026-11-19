@@ -24,14 +24,13 @@ final class FrontierV3NativePathFrontier {
                 && candidate.getNodeCount() <= FrontierV3PhysicalPathPolicy.MAX_PATH_NODES
                 && !FrontierV3NativePathSearch.boundedPartial(candidate)) return refused("SHORT_CLOSED");
         int first = candidate.getNextNodeIndex();
-        int last = Math.min(candidate.getNodeCount() - 1, first + FrontierV3RouteNavigation.MAX_LEG_SUPPORTS);
-        if (last <= first) return refused("EXHAUSTED_PREFIX");
+        if (candidate.getNodeCount() - 1 <= first) return refused("EXHAUSTED_PREFIX");
+        int last = frontierEnd(candidate, body.blockPosition(), target);
+        if (last < 0) return refused("NO_FORWARD_PREFIX;origin=" + body.blockPosition().toShortString()
+                + ";candidateEnd=" + candidate.getEndNode().asBlockPos().toShortString());
         var nodes = new ArrayList<net.minecraft.world.level.pathfinder.Node>();
         for (int index = first; index <= last; index++) nodes.add(candidate.getNode(index));
         var end = nodes.getLast().asBlockPos();
-        if (!advances(body.blockPosition(), end, target)) return refused("NO_FORWARD_PREFIX;origin="
-                + body.blockPosition().toShortString() + ";prefixEnd=" + end.toShortString()
-                + ";candidateEnd=" + candidate.getEndNode().asBlockPos().toShortString());
         // Only the observed prefix gets a local endpoint. This cannot turn the
         // incomplete original candidate into a complete semantic route.
         var prefix = new Path(nodes, end, true);
@@ -41,6 +40,17 @@ final class FrontierV3NativePathFrontier {
         if (!FrontierV3PathClearance.path(level, body, prefix)) return refused("PREFIX_CLEARANCE");
         return new Approach(nodes.stream().map(node -> SurfaceAnchor.at(node.x, node.y - 1, node.z)).toList(),
                 "VERIFIED;prefixEnd=" + end.toShortString());
+    }
+    static int frontierEnd(Path candidate, BlockPos origin, BlockPos target) {
+        int first = candidate.getNextNodeIndex();
+        int last = Math.min(candidate.getNodeCount() - 1, first + FrontierV3RouteNavigation.MAX_LEG_SUPPORTS);
+        int bound = Math.min(candidate.getNodeCount() - 1, first + FrontierV3PhysicalPathPolicy.MAX_PATH_NODES - 1);
+        // A hillside bypass can initially lead away. Retain it through a closer endpoint
+        // rather than repeatedly discard its first twelve steps. The complete prefix
+        // still fits the existing native bound and receives every ordinary proof below.
+        for (int index = last; index > first && index <= bound; index++)
+            if (advances(origin, candidate.getNode(index).asBlockPos(), target)) return index;
+        return -1;
     }
     static boolean advances(BlockPos origin, BlockPos end, BlockPos target) {
         // Match the native search heuristic: a diagonal hillside detour can
