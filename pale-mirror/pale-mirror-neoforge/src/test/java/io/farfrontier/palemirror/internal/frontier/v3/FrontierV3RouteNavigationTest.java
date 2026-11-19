@@ -19,6 +19,12 @@ class FrontierV3RouteNavigationTest {
                     FrontierV3RouteNavigation.refineLocalRefusal(result),
                     "only incomplete local walking detail can ask the retained owner graph: " + reason);
         }
+        var verified = new FrontierV3MinecraftGoalNavigation.Result(
+                FrontierV3MinecraftGoalNavigation.Status.BLOCKED, "bounded-native-approach",
+                Optional.of(FrontierV3GoalNavigation.BlockReason.PATH_UNAVAILABLE), Optional.empty(),
+                List.of(SurfaceAnchor.at(3606,67,2394), SurfaceAnchor.at(3614,71,2398)));
+        assertFalse(FrontierV3RouteNavigation.refineLocalRefusal(verified),
+                "a verified continuation must reach the existing consumer before refusal refinement can discard it");
         assertFalse(FrontierV3RouteNavigation.refineLocalRefusal(new FrontierV3MinecraftGoalNavigation.Result(
                 FrontierV3MinecraftGoalNavigation.Status.IN_PROGRESS, "native-path-active")),
                 "ordinary travel cannot launch competing route work");

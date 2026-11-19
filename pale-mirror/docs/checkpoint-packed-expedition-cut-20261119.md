@@ -263,3 +263,42 @@ then HOT at destination to test this changed hill/delivery boundary and actual
 return/settlement. Reuse unchanged R130 nativeTAKE and jointrecovery evidence;
 do not describe its COLD setup as native source proof or same-run recovery.
 MAIN remains636858e42; no delivery/payment/return yet.
+
+
+## R131 exposed native-continuation loss in its consumer (05:10UTC)
+
+Freshb8 COLD economic choice selected actualPACK174 with freeguide2-12.
+Ordinary COLD provision/assembly/source174 then HOTdestination: nativepack
+reborn epoch1 withfull174, no current-run sourceHOT or restart claim. Legacy
+resume error field restored=true means only basis matched in this unsplit run;
+it does NOT establish restart. Native stopped normally/all8rootsmatched.
+At05:02:22 the90snonprogress guard failed: donkey3606.3017578125,68,
+2394.5491900909083; guide3608.1466003,68,2397.2546017. Native partial46/end
+3614,72,2398 atRADIUS_LIMIT2858visited532prunes, target3614,71support,2396.
+Known fallback said start has no clear support/body column. That model anchor
+is not proof the ACTUAL fractional body collides; do not centre/teleport it.
+
+Connected source defect, independently confirmed by scoped read-only reviewer:
+RouteNavigation.pursueSelected processed refineLocalRefusal BEFORE outerpursue
+consumed transitHint. Thus a verified native approach accompanying local
+BLOCKED/PATH_UNAVAILABLE could be replaced by terminal attempt/known replan;
+the direct branch did the same. ExactR131 cycleslocal→terminal→knownstart→local
+are consistent; oldtrace cannot establish which12-nodeprefix passedguards.
+Previous narrow159 review missed this connected consumer defect.
+
+refineLocalRefusal now excludes a nonempty verified hint so both branches return
+it to the EXISTING outer consumer. No new mover/state/permission; originalgoal
+and live checks remain. ExistingRouteNavigationTest (4cases) extended with
+positivehint vs ordinaryemptyfailure policy. PASS4;compile/pilot/package/
+isolated/style16s. A read-only Approach disposition now distinguishes empty,
+closedshort, nonforwardprefix (includes candidate vs prefix endpoints), profile,
+scope and nativeclearance rejection. Active diagnostics show EXISTING retained
+leg/end/originalsemanticgoal, nativeendpoint and existingnear-endalignment/
+semanticpoint; no new maps or extra endpointcollision pass per tick. Final
+packaging/style12s after this diagnostic cost adjustment; no redundant test
+repeat. Logsbuild/packed-expedition-frontier-consumer[-final]-20261119.log.
+
+Related uncertainty remains unproved: wide native node+1.0 vs centred+.5
+endpoint; only an ACTUALLYaccepted hint's retainedleg/alignment can discriminate.
+No speculativegeometrychange, fullrouteallowance or budgetincrease added.
+FreshfocusedgeographicCOLDsetup→HOTdestination remains next; MAIN unchanged636.

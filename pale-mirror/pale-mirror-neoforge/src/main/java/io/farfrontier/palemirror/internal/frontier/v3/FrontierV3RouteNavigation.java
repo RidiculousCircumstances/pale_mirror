@@ -133,7 +133,10 @@ final class FrontierV3RouteNavigation {
         return pursueLeg(level, actor, leg, permission);
     }
     static boolean refineLocalRefusal(FrontierV3MinecraftGoalNavigation.Result result) {
-        return result.status() == FrontierV3MinecraftGoalNavigation.Status.BLOCKED
+        // A verified native continuation must reach pursue() before a refusal
+        // can replace it with known-route work. In particular its actual fractional
+        // departure can be clear while the known centred support is blocked.
+        return result.transitHint().isEmpty() && result.status() == FrontierV3MinecraftGoalNavigation.Status.BLOCKED
                 && result.blockReason().filter(reason -> reason == FrontierV3GoalNavigation.BlockReason.PATH_UNAVAILABLE
                         || reason == FrontierV3GoalNavigation.BlockReason.PATH_STALLED).isPresent();
     }
@@ -223,6 +226,12 @@ final class FrontierV3RouteNavigation {
             if (distance<best) {nearest=i;best=distance;}
         }
         return nearest;
+    }
+    /** Read-only current route disposition, not another retained execution record. */
+    static String describeLeg(Mob actor) {
+        var leg = LEGS.get(actor);
+        return leg == null ? ";leg=NONE" : ";leg=" + leg.startIndex() + "/" + leg.route().size()
+                + ";legEnd=" + leg.route().getLast() + ";semanticGoal=" + leg.goal().legalStations();
     }
     static Optional<FrontierV3MinecraftGoalNavigation.Observation> waitingObservation(Mob actor) {
         var retry = RETRIES.get(actor);

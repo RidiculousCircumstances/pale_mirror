@@ -220,11 +220,13 @@ final class FrontierV3MinecraftGoalNavigation {
             Path candidate = query.path();
             var refused = FrontierV3PhysicalPathPolicy.reject(level, candidate, scope);
             if (refused.isPresent() || !query.clearanceVerified()) {
-                if (transitHint.isEmpty()) transitHint = FrontierV3NativePathFrontier.hint(level, actor,
-                        query.advisoryPath(), feet, scope, permission.navigationProfile());
+                var approach = transitHint.isEmpty() ? FrontierV3NativePathFrontier.hint(level, actor,
+                        query.advisoryPath(), feet, scope, permission.navigationProfile()) : null;
+                if (approach != null) transitHint = approach.route();
                 if (traffic == null && query.trafficBlocked(level, scope)) traffic = query;
                 if (rejection.isEmpty()) {
-                    rejection = FrontierV3PathExplanation.rejected(level, station, candidate, scope);
+                    rejection = FrontierV3PathExplanation.rejected(level, station, candidate, scope)
+                            + ";frontier=" + (approach == null ? "PREVIOUS_VERIFIED" : approach.disposition());
                     rejectionReason = query.budgetExhausted()
                             ? FrontierV3GoalNavigation.BlockReason.SEARCH_BUDGET_EXHAUSTED
                             : refused.map(FrontierV3PhysicalPathPolicy.Rejection::reason).orElse(FrontierV3GoalNavigation.BlockReason.PATH_UNAVAILABLE);
@@ -483,16 +485,22 @@ final class FrontierV3MinecraftGoalNavigation {
             return new Observation("WAITING_FOR_CROSSING", "bounded-native-crossing-wait", control.legalStations(), List.of());
         if (control != null && control.permission().current(actor)) {
             String alignment = "";
-            if (actor.level() instanceof ServerLevel level && FrontierV3LoadedWorld.ready(level, new BlockPos(control.target().x(), control.target().y(), control.target().z()))
-                    && actor.position().distanceToSqr(FrontierV3SemanticMovement.point(level, control.target(), actor.getBbWidth())) <= 9.0D)
-                alignment = ";endpoint-alignment=" + FrontierV3NativeStationAlignment.rejection(level, actor, control.target(),
-                        control.progressPath(), control.scope(), control.permission().navigationProfile()).map(Enum::name).orElse("CLEAR");
+            if (actor.level() instanceof ServerLevel level && FrontierV3LoadedWorld.ready(level, new BlockPos(control.target().x(), control.target().y(), control.target().z()))) {
+                var requestedPoint = FrontierV3SemanticMovement.point(level, control.target(), actor.getBbWidth());
+                if (actor.position().distanceToSqr(requestedPoint) <= 9.0D)
+                    alignment = ";endpoint-alignment=" + FrontierV3NativeStationAlignment.rejection(level, actor, control.target(),
+                            control.progressPath(), control.scope(), control.permission().navigationProfile()).map(Enum::name).orElse("CLEAR")
+                            + ";semanticEnd=" + requestedPoint;
+            }
             var path = actor.getNavigation().getPath();
             String progress = ";native-done=" + actor.getNavigation().isDone() + ";no-progress-ticks="
                     + (actor.level().getGameTime() - control.lastProgressAt()) + ";following-wait="
                     + control.followingWait().duration(actor.level().getGameTime());
             if (path != null) {
-                progress += ";node=" + path.getNextNodeIndex() + "/" + path.getNodeCount();
+                progress += ";node=" + path.getNextNodeIndex() + "/" + path.getNodeCount()
+                        + ";nativeEnd=" + path.getEntityPosAtNode(actor, path.getNodeCount() - 1)
+                        + ";selectedSupport=" + control.target()
+                        + FrontierV3RouteNavigation.describeLeg(actor);
                 if (!path.isDone()) {
                     var next = path.getNextNodePos();
                     progress += ";next=" + next.getX() + "," + next.getY() + "," + next.getZ();
