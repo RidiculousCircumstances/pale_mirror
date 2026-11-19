@@ -582,3 +582,12 @@ resident's initial stomach contents at tick0, through the household owner.
 A zero value is a hungry demand basis, not a procurement order or a dispatch
 override. Treasury, stock and stomach inputs must be recorded separately from
 subsequent economic choice and native transfer evidence.
+
+The same finite trade basis can enable
+`pale_mirror.frontier_v3.pilot.trade_carried_input=true`: each declared human
+starts with one cobblestone, spruce log, coal, raw iron and string in five
+explicit personal pockets. These real finite possessions reduce free carrying
+space; they do not reserve a resident or select a carrier. The ordinary market,
+funding, staffing and path/vehicle cost comparison still choose courier, human
+cohort or pack animal. Record the occupied slots as arranged inputs separately
+from actual economic choice, loading, journey and payment. Default is disabled.

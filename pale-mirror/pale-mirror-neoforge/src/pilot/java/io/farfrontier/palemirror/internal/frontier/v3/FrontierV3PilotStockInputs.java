@@ -5,10 +5,34 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.util.*;
 
-/** Finite, explicit pilot prerequisites through ordinary declared warehouses.
+/** Finite, explicit pilot prerequisites through ordinary declared warehouses and personal slots.
  * No work, ownership result, route or production progress is arranged here. */
 final class FrontierV3PilotStockInputs {
     private FrontierV3PilotStockInputs() { }
+    /** Declared initial possessions occupy real personal slots. This changes
+     * finite stock only; no activity or transport outcome is admitted here. */
+    static FrontierV3InitialResources carried(FrontierV3InitialResources initial, Collection<OwnedActorDeclaration> people,
+            List<String> items, String tag) {
+        if (items.size() > 8) throw new IllegalArgumentException("finite carried input exceeds declared pockets");
+        var stocks = new ArrayList<ResourceStockGenesis>();
+        for (var seed : initial.stock()) {
+            var ledger = seed.resources();
+            for (var actor : people.stream().filter(value -> value.settlementId().equals(seed.settlement())).sorted(Comparator.comparing(OwnedActorDeclaration::id)).toList()) {
+                if (actor.initialLocation().kind() != ActorKind.RESIDENT) throw new IllegalArgumentException("personal input needs a declared human");
+                for (int index = 0; index < items.size(); index++) {
+                    var slot = new ActorItemSlot.Pocket(index);
+                    if (ActorCarriedResources.accounts(ledger, actor.id()).stream().anyMatch(account -> account.actorPresentation().equals(Optional.of(slot))))
+                        throw new IllegalArgumentException("finite input cannot replace an occupied personal slot");
+                    var suffix = tag + "-" + actor.id().value().replace(':', '-') + "-" + index;
+                    var lot = new SubjectId("lot:" + suffix); var account = new SubjectId("custody:" + suffix);
+                    ledger = ledger.issue(new ResourceLot(lot, seed.settlement(), items.get(index), 1, "explicit-pilot-input:" + tag, List.of()),
+                            new CustodyAccount(account, new ResourceCustody.Actor(actor.id()), Map.of(lot, 1), Map.of(), Optional.of(slot)));
+                }
+            }
+            stocks.add(new ResourceStockGenesis(seed.settlement(), ledger, seed.sources(), seed.mobile()));
+        }
+        return new FrontierV3InitialResources(initial.equipment(), stocks);
+    }
     static FrontierV3InitialResources prepare(FrontierV3InitialResources initial, SubjectId home,
             Set<String> removed, Map<String, Integer> added, String tag) {
         var stocks = new ArrayList<ResourceStockGenesis>();
