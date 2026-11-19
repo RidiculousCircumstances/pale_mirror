@@ -186,3 +186,16 @@ its128MiB byte allowance. Raise the finite global run bound to24m (25,165,824,
 ~96MiB compact run arrays); retain16384tile/128MiBasset/192MiBmanifest bounds.
 This changes capacity admission, not terrain, residents, patches or walking
 criteria. A fresh candidate world is required; do not relabel R141's artifact.
+
+R142's exact local preflight passed all12settlements/330residents. At8704/14088
+columns it exposed an introduced drain-completion race: generation8704 logged
+16:20:35.320 and the notification failure16:20:35.345, only25ms into a30s wait.
+managedBlock had observed an empty queue, but a concurrent producer posted before
+the caller's second pending-count read. That read incorrectly fabricated timeout.
+The correction retains the predicate's actual exit reason. Only an observed
+expired deadline fails; later callbacks remain ordinary work for the next window.
+One deterministic late-producer/late-consumer case verifies that neither can
+change an already observed exit reason; main/pilot compilation, style and packaged
+JAR checks pass in startup-drain-race-check.log15s. No timeout was enlarged and
+no notification was dropped. R142neverstarteditsowner/economicruntime; MAIN052
+remains unchanged. Fresh R143 is required for the corrected packaged candidate.

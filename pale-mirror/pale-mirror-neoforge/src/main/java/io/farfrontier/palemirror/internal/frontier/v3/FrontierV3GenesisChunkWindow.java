@@ -50,8 +50,25 @@ final class FrontierV3GenesisChunkWindow {
      * During synchronous startup its normal tick loop has not begun. Managed task service
      * bypasses only the tick-age gate; it runs no world tick and discards no notification. */
     static void drainStartupTasks(net.minecraft.server.MinecraftServer server,long deadline) {
-        server.managedBlock(()->server.getPendingTasksCount()==0 || System.nanoTime()>=deadline);
-        if(server.getPendingTasksCount()!=0)throw new IllegalStateException("native genesis server notifications did not drain");
+        var condition=new StartupDrainCondition(server::getPendingTasksCount,System::nanoTime,deadline);
+        server.managedBlock(condition);
+        if(condition.expired())throw new IllegalStateException("native genesis server notification deadline exceeded");
+    }
+    /** Retain why this particular task wait ended. Producers remain live after an empty observation. */
+    static final class StartupDrainCondition implements java.util.function.BooleanSupplier {
+        private final java.util.function.IntSupplier pending;
+        private final java.util.function.LongSupplier now;
+        private final long deadline;
+        private boolean expired;
+        StartupDrainCondition(java.util.function.IntSupplier pending,java.util.function.LongSupplier now,long deadline) {
+            this.pending=pending;this.now=now;this.deadline=deadline;
+        }
+        public boolean getAsBoolean() {
+            if(pending.getAsInt()==0)return true;
+            expired=now.getAsLong()>=deadline;
+            return expired;
+        }
+        boolean expired(){return expired;}
     }
     private FrontierV3GenesisChunkWindow() { }
 }
