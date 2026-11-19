@@ -239,7 +239,7 @@ final class FrontierV3ResidentEconomy {
                     var activity = meal(actor).filter(value -> value.activity().executionId().equals(request.actuation().execution())).orElse(null);
                     var production = production(actor).filter(value -> value.admission().successor().equals(request.actuation().execution())).orElse(null);
                     var entity = nativeLevel == null ? null : nativeLevel.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
-                    if (entity instanceof Villager resident && (activity != null && !FrontierV3SemanticMovement.arrived(nativeLevel, resident, activity.station())
+                    if (entity instanceof Villager resident && (activity != null && !FrontierV3MealContact.arrived(nativeLevel, resident, activity.activity(), activity.station())
                             || production != null && !FrontierV3SemanticMovement.arrived(nativeLevel, resident, production.target()))) return false;
                     if (request instanceof ResourceStockChange.Transfer transfer && transfer.order() instanceof ActorContainerItemOrder order) {
                         var source = stock.sources.get(order.containerEndpoint().containerId()); if (source == null) return false;
@@ -258,7 +258,7 @@ final class FrontierV3ResidentEconomy {
                     return meal(request.actuation().body().actorId()).filter(value -> value.stage() == SettlementActivityState.Stage.ACTIVE
                             && value.activity().executionId().equals(request.actuation().execution()) && value.activity().phase() == ResidentMeal.Phase.CONSUME
                             && resident.level().getGameTime() - value.phaseAt() >= bootstrap.ruleset().residentLife().routines().eatingTicks()
-                            && FrontierV3EquipmentServicePort.bodyAtAssignedStation(resident, value.dining().support())).isPresent();
+                            && FrontierV3MealContact.arrived((ServerLevel) resident.level(), resident, value.activity(), value.station())).isPresent();
                 }
             }, ready, Duration.ofSeconds(3));
         }
@@ -337,7 +337,7 @@ final class FrontierV3ResidentEconomy {
             var arrival = Optional.<ActorStationArrival>empty();
             if (hot.isPresent() && activity.meal().isPresent() && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident) {
                 var station = activity.meal().orElseThrow().station();
-                if (FrontierV3SemanticMovement.arrived(level, resident, station))
+                if (FrontierV3MealContact.arrived(level, resident, activity.meal().orElseThrow().activity(), station))
                     arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), station));
             }
             var coldActor = Optional.<ResourceStockColdChange.Actor>empty();

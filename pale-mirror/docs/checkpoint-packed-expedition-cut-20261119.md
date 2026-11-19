@@ -302,3 +302,46 @@ Related uncertainty remains unproved: wide native node+1.0 vs centred+.5
 endpoint; only an ACTUALLYaccepted hint's retainedleg/alignment can discriminate.
 No speculativegeometrychange, fullrouteallowance or budgetincrease added.
 FreshfocusedgeographicCOLDsetup→HOTdestination remains next; MAIN unchanged636.
+
+
+## R132: portable meal centred-arrival livelock (05:34UTC)
+
+Fresh71 actualPACK174 used guide2-12, exactmissiontransport:trade-group-
+settlement-1-2 (bindselected IDs; do NOTassume1-1). COLDfull174→destination
+HOTactualfull174, then05:22:21 progressguardfailed atpack3581.037,67,2400.939
+andguide3582.401588,68,2398.259837. Native stopped normally/all8rootsmatched.
+Controllerfilename errorafterCOLDload was correctedinplace (observerstem vs
+resume filename), no game/code reset. Retainedcold-loaded-basis.json explicitly
+notrestartproof; resume basisMatched fieldcorrectedfrommisleadingrestored.
+
+This failure is NOT proven navigation or body persistence failure. Guide's
+meal ADMITTING completedin1sec at05:20:51, thenACTIVE/CONSUME neverfinished.
+Packbodysequence/pendingcontinuedchanging, so its incidental durabilityPending
+sample is not the cause. ActualPGSettlementActivityCodec read proves323meal
+changes, phaseAtreset about every7ticks: meal-cycle-evidence.txt plusoriginal
+household-events.tsv. Portable=true, destinationHere, exactretainedsupport
+3582,67,2398; actorz2398.2598 is0.2402fromcentre, outsidevillagerstrict0.2.
+Navigation correctlyhasNO_OWNED_GOALforpersonalHere. Native input arrival
+incorrectlyrequiredSemanticMovement.arrived (centred); puremealreview repeatedly
+calledatRest/reapproach and reset eatingtimer. No portion debited, bothgroup
+memberspausedasnutritionheldguideauthority.
+
+New meal-owned read-only FrontierV3MealContact uses existing neutral
+SemanticMovement.at (exactactualsupport/dryclearbody) ONLYforpersonalHere;
+assigned dining uses unchanged strictarrived. ResidentEconomy uses thissame
+witness for inputActorStationArrival, stillAdmitted andconsumptionAdmitted,
+removing the latter's foreignEquipmentServicePorthook. Grant/bodyepoch/foodlot/
+quantity/nativeinventory/ticket checks unchanged; no schema or new mover.
+
+One named native test offcentredactualpose positive; strictDiningArea, foreign
+support, realblockcollision andremovedfloor negatives. PASS1 (explicitAll1
+requiredpassed) build/packed-expedition-portable-meal-native-named-20261119.log.
+Exactcommandparameters: frontierV3GameTestSlice=local-navigation,
+frontierV3GameTestName=portablemealusesactualsupportwithoutinventingstationarrival.
+@PrefixGameTestTemplate(false) meansNOclassprefix: first2setupattemptsnamedthe
+classandselected0tests. Earlierdefaultsliceexclusionguesswaswrong; SCENEdoes
+includebatch. ModLensactualMCGameTestRegistry sourceclarified exactname. Gradle
+SUCCESS alonewasNOTclaimednativeproof. compile/pilot/package/isolated/style19s
+firstlogportable-meal-contact; native-onlycorrectrun30s. This proves contact,
+not actualfooddebit/resumedgroup; freshgeographicadoption remains next.
+MAIN unchanged636; no delivery/payment/return yet.
