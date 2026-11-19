@@ -17,6 +17,8 @@ final class FrontierV3PathExplanation {
                 + ";targetFeet=" + BuiltInRegistries.BLOCK.getKey(level.getBlockState(support.above()).getBlock());
         if (path == null) return prefix + ";candidate=null";
         String result = prefix + ";reachable=" + path.canReach() + ";nodes=" + path.getNodeCount();
+        if (path instanceof FrontierV3NativePathSearch.EvidencePath evidence)
+            result += ";termination=" + evidence.termination + ";visited=" + evidence.visited + ";radiusPruned=" + evidence.radiusPruned;
         if (path.getNodeCount() > 54) return result + ";nodeBoundExceeded=true";
         if (path.getNodeCount() > 0) result += ";end=" + path.getEndNode().asBlockPos().toShortString();
         for (int index = path.getNextNodeIndex(); index < path.getNodeCount(); index++) {

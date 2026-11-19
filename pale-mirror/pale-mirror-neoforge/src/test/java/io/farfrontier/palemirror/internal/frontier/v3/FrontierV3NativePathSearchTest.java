@@ -35,6 +35,8 @@ class FrontierV3NativePathSearchTest {
         var search=new FrontierV3NativePathSearch(new BlockPos(3,0,0),30,20);
         for(int n=0;n<10 && !search.finished();n++)search.advance(graph,1);
         assertTrue(search.finished());assertFalse(search.result().canReach());assertEquals(2,search.visited());
+        assertFalse(FrontierV3NativePathSearch.boundedPartial(search.result()));
+        assertEquals(FrontierV3NativePathSearch.Termination.CLOSED, ((FrontierV3NativePathSearch.EvidencePath)search.result()).termination);
     }
     @Test void exhaustionAndRadiusAreTerminalPartialEvidenceNotAnUnfinishedPromise() {
         var graph = new FrontierV3NativePathSearch.Graph() {
@@ -46,6 +48,10 @@ class FrontierV3NativePathSearchTest {
         var bounded=new FrontierV3NativePathSearch(new BlockPos(20,0,0),100,3);
         bounded.advance(graph,100);assertTrue(bounded.finished());assertFalse(bounded.result().canReach());
         assertTrue(bounded.result().getNodeCount()<=3);
+        assertTrue(FrontierV3NativePathSearch.boundedPartial(exhausted.result()));
+        assertTrue(FrontierV3NativePathSearch.boundedPartial(bounded.result()));
+        assertEquals(FrontierV3NativePathSearch.Termination.VISIT_LIMIT, ((FrontierV3NativePathSearch.EvidencePath)exhausted.result()).termination);
+        assertEquals(FrontierV3NativePathSearch.Termination.RADIUS_LIMIT, ((FrontierV3NativePathSearch.EvidencePath)bounded.result()).termination);
     }
     @Test void aMoreExpensiveDiscoveredNodeCanBeImprovedWithoutLosingItsQueuedIdentity() {
         var graph = new FrontierV3NativePathSearch.Graph() {

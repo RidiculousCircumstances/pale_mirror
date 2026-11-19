@@ -16,10 +16,11 @@ final class FrontierV3NativePathFrontier {
     static List<SurfaceAnchor> hint(ServerLevel level, Mob body, Path candidate, BlockPos target,
             FrontierV3NavigationScope scope, Optional<UnitNavigationProfile> profile) {
         if (candidate == null || candidate.getNodeCount() < 2) return List.of();
-        // A short blocked station is a real local failure: its caller must
-        // retain ordinary alternatives/courtesy, not approach a dead end first.
+        // Only an exhausted local graph proves a short station blocked. Radius/visit
+        // limits can cut a legitimate detour even when its target is nearby.
         if (body.blockPosition().distManhattan(target) <= FrontierV3PhysicalPathPolicy.MAX_PATH_NODES
-                && candidate.getNodeCount() <= FrontierV3PhysicalPathPolicy.MAX_PATH_NODES) return List.of();
+                && candidate.getNodeCount() <= FrontierV3PhysicalPathPolicy.MAX_PATH_NODES
+                && !FrontierV3NativePathSearch.boundedPartial(candidate)) return List.of();
         int first = candidate.getNextNodeIndex();
         int last = Math.min(candidate.getNodeCount() - 1, first + FrontierV3RouteNavigation.MAX_LEG_SUPPORTS);
         if (last <= first) return List.of();

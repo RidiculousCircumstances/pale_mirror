@@ -195,3 +195,39 @@ connects actualGroupFormation.first to exactMovementOrders for normal and
 one-station legs; validates distinct targets, valid hintends, no invented
 connector, and off-route guide's emptyhint. PASS plus main/pilot/package/
 isolatedruntime/stylePASS32s (build/packed-expedition-formation-hint-20261119.log).
+
+
+## R129 loaded recovery and hill approach (19Nov04:28UTC)
+
+On c6a0460c8 the ordinary economic choice PACK174 used guide resident:2-6 and
+pack actor:pack/settlement-2. Actual source HOT transfers were64+64+46; native
+and canonical attached cargo agreed174 at TO_DESTINATION. Normal region drain,
+joint stop-1795060771-fec36e32 and same-artifact restart preserved exact trade,
+mission and crew. A COLD meal consumed1 bread; destination HOT rebirth epoch3
+again had actual and canonical174. Original receipts under
+build/packed-expedition-r129-20261119 and continuation/. Source debug exports
+were evicted by the bounded ring; authoritative original stock events decoded
+with the real ResourceStockCodec retain three APPLIED NativeTickets:
+native-source-owner-evidence.txt, SOURCE_HOT_NATIVE_TAKE_TOTAL=174. The empty
+native-source-transfers.json is NOT evidence.
+
+Destination ascent stalled90s: donkey3604.345,68,2393.603 and guide3608.809,69,
+2397.407; goal support3656,75,2393. Partial query endpoints3614,72,2398 and
+3623,72,2385, no arrival/delivery/payment/return claim. Native stopped normally,
+all8compiledroots matched. Same-artifact short probe failed SETUP (HOT region
+not ACTIVE while frozen); it yields no path outcome.
+
+Static connected defect: NativePathSearch bounds BOTH spatial and walked radius
+at54, not256 (256 is query count). NativePathFrontier nevertheless rejected
+all short-target partials as closed local terrain. A detour can exceed walked
+radius even with a nearby target. New discardable EvidencePath preserves exact
+REACHED/VISIT_LIMIT/RADIUS_LIMIT/CLOSED reason plus visited/pruned counts. A
+bounded partial may now supply the EXISTING <=12-node verified approach hint;
+a closed short graph still refuses. Original semantic goal, hard scope,
+profile, dry/loaded checks, swept native clearance and monotonic progress remain.
+No bound increase, second mover, semantic arrival or persisted schema change.
+PathExplanation exposes the reason without another search. Existing native
+cursor tests now distinguish real closed loop from radius/visit limits;5PASS.
+Main/pilot compile, packaged JAR, isolated runtime and style PASS12s:
+build/packed-expedition-bounded-frontier-20261119.log. Native geographic adoption
+of this correction remains to prove in a FRESH world; MAIN remains636858e42.
