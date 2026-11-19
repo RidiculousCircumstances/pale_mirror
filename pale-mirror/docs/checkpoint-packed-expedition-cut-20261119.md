@@ -117,7 +117,7 @@ the exact cause under build/packed-expedition-r126-20261119/runtime/debug.
 Controller correctly refused nonpacked first choice and stopped normally;
 pending0, all8frozenroots match. No loaded journey claimed.
 
-Correction: retain only the selected geometric endpoints/participant identities
+Correction: retain the selected geometric endpoints and crew size
 across finalization. Within the same worker-sliced planner, reconstruct that
 candidate from fresh published local human/asset availability, live buy/sell
 quotes, finance and manufacturing demand, actual personal pockets, nutrition,
@@ -137,3 +137,31 @@ Connected main/pilot compilation, isolated runtime, packaged-JAR and style
 verificationPASS11s (build/packed-expedition-current-proposal-20261119.log).
 No repeated unchanged model tests or artificial helper test added; the next
 meaningful discriminator is this exact formerly stale native economic choice.
+
+## R127 live staffing discriminator
+
+311a3af03 actual startup/jointrestorePASS; finalization finished in~100ms,
+returning NONE rather than a stale grant. Offline business-codec read of the
+original PostgreSQL events explains this: resident:2-12 acquired LOGISTICS/
+COURIER at03:25:02, while selection was still on candidate7; finalization
+03:25:12 correctly omitted this now-busy worker. This is not a route stall or
+justification to weaken currentGate. Raw authority-events.tsv and decoded
+read-basis.txt are retained in build/packed-expedition-r127-20261119. Native
+manifest decoded with the real model codec also proves both original pack
+home stations are supported and clear for the enclosing actual profiles; that
+hypothesis was not adopted as a fix. Normal stop/pending0/all8rootsmatch.
+
+The remaining preparation omission was retaining the prospective old human
+identity after no participant had yet been acquired. Finalization now takes the
+same number of people from Home.people(), the existing fresh economically
+ranked eligible list. It does not preempt the occupied courier. Complete
+prepare() regenerates these workers' food, pockets, parcel grants, typed
+admissions and prices; the common enclosing-profile route proof uses the new
+crew. Insufficient available staff still refuses the proposal. Once accepted,
+the ordinary exact committed roster/mission and currentGate remain unchanged.
+
+When the allocator has not yet permitted that fresh crew, retain the existing
+prospective staffing request and reconsider the same endpoints instead of
+restarting all candidate geometry. This does not grant the request or preempt a
+worker. Connected compile/pilot/package/stylePASS10s
+(build/packed-expedition-live-staffing-final-20261119.log).

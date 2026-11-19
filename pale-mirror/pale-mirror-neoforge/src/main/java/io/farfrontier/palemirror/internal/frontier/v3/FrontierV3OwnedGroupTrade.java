@@ -142,7 +142,7 @@ final class FrontierV3OwnedGroupTrade {
         if (prepared.proposal().provisions().members().keySet().stream().anyMatch(actor -> !economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor))) {
             // Re-evaluate with the allocator's actual preferred workers. A
             // prospective quote never grants or pins a particular worker itself.
-            prepared = null; searched = false; planning.clear(); return true;
+            prepared = null; searched = false; planning.reconsider(); return true;
         }
         var job = prepared; var seller = bindings.trades().get(job.agreement().seller().subject()).state().orElseThrow(); var publication = owner.view().orElseThrow();
         send(state, new GroupTradeReview.Input(dispatch.state().orElseThrow(), bindings.finance().state().orElseThrow(), seller,

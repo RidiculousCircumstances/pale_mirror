@@ -149,11 +149,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             var seller = input.sellers().stream().filter(value -> value.trade().owner().equals(prior.seller().trade().owner())
                     && value.trade().quoteExpires() > input.tick()).findFirst().orElse(null);
             if (home == null || seller == null || input.buyer().quoteExpires() <= input.tick()) return Optional.empty();
-            var people = home.people().stream().collect(java.util.stream.Collectors.toMap(value -> value.authority().owner().subject(), java.util.function.Function.identity()));
-            var crew = new ArrayList<Participant>();
-            for (var person : prior.crew()) {
-                var current = people.get(person.authority().owner().subject()); if (current == null) return Optional.empty(); crew.add(current);
-            }
+            // No participant has been acquired yet. Use today's ranked available
+            // workers; a person taking another real job does not invalidate the
+            // route or authorize taking them back from that job.
+            if (home.people().size() < prior.crew().size()) return Optional.empty();
+            var crew = home.people().subList(0, prior.crew().size());
             var asset = prior.asset().map(value -> home.transport().assets().get(value.actorId()));
             if (prior.asset().isPresent() && (asset.isEmpty() || asset.orElseThrow().missionId().isPresent()
                     || !home.assets().containsKey(asset.orElseThrow().actorId()))) return Optional.empty();
