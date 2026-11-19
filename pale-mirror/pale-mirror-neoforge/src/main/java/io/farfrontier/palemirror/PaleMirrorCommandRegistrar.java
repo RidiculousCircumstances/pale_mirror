@@ -52,6 +52,9 @@ final class PaleMirrorCommandRegistrar {
         v3.then(inspect);
         io.farfrontier.palemirror.internal.frontier.v3.FrontierV3DeveloperCommands.branches().forEach(v3::then);
         root.then(v3);
+        // Generator-only preparation is useful before a resident world exists.
+        // This is the same bounded search owner, independent of simulation admission.
+        root.then(io.farfrontier.palemirror.internal.frontier.v3.FrontierV3TerrainSearchCommands.branch());
         root.then(Commands.literal("performance").requires(source -> source.hasPermission(2)).executes(context -> {
             context.getSource().sendSuccess(() -> Component.literal(PaleMirrorRuntime
                     .forServer(context.getSource().getServer()).performanceStatus()), false);
