@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import com.google.gson.Gson;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.farfrontier.palemirror.PaleMirrorMod;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
@@ -37,7 +38,7 @@ public final class FrontierV3HotRegion {
         final UUID id = UUID.randomUUID();
         final ServerLevel level;
         final ActivityTrace.Scope scope;
-        final FrontierV3HotRegionBounds bounds;
+        final FrontierV3HotRegionSelection selection;
         final List<ChunkPos> core, full;
         final Set<ChunkPos> held = new LinkedHashSet<>();
         final Set<ChunkPos> pending = new HashSet<>();
@@ -50,8 +51,8 @@ public final class FrontierV3HotRegion {
         List<String> waitingFor = List.of();
         long activeAt, drainingAt;
         boolean failed;
-        Region(ServerLevel level, ActivityTrace.Scope scope, FrontierV3HotRegionBounds bounds, int seconds) {
-            this.level=level;this.scope=scope;this.bounds=bounds;core=bounds.core();full=bounds.full();duration=Duration.ofSeconds(seconds).toNanos();
+        Region(ServerLevel level, ActivityTrace.Scope scope, FrontierV3HotRegionSelection selection, int seconds) {
+            this.level=level;this.scope=scope;this.selection=selection;core=selection.core;full=selection.full;duration=Duration.ofSeconds(seconds).toNanos();
         }
     }
     private FrontierV3HotRegion() { }
@@ -61,7 +62,14 @@ public final class FrontierV3HotRegion {
                 var level=DimensionArgument.getDimension(c,"dimension");
                 var bounds=new FrontierV3HotRegionBounds(IntegerArgumentType.getInteger(c,"minX"),IntegerArgumentType.getInteger(c,"minZ"),
                         IntegerArgumentType.getInteger(c,"maxX"),IntegerArgumentType.getInteger(c,"maxZ"));
-                start(level,new SubjectId(ResourceLocationArgument.getId(c,"settlement").toString()),bounds,IntegerArgumentType.getInteger(c,"seconds"));
+                start(level,new SubjectId(ResourceLocationArgument.getId(c,"settlement").toString()),new FrontierV3HotRegionSelection(List.of(bounds)),IntegerArgumentType.getInteger(c,"seconds"));
+                return reply(c.getSource(),status(c.getSource().getServer()));
+            } catch(IllegalArgumentException | IllegalStateException refused) { return reply(c.getSource(),"HOT region refused: "+refused.getMessage()); }
+        });
+        var areas=Commands.argument("areas",StringArgumentType.greedyString()).executes(c -> {
+            try {
+                start(DimensionArgument.getDimension(c,"dimension"),new SubjectId(ResourceLocationArgument.getId(c,"settlement").toString()),
+                        FrontierV3HotRegionSelection.parse(StringArgumentType.getString(c,"areas")),IntegerArgumentType.getInteger(c,"seconds"));
                 return reply(c.getSource(),status(c.getSource().getServer()));
             } catch(IllegalArgumentException | IllegalStateException refused) { return reply(c.getSource(),"HOT region refused: "+refused.getMessage()); }
         });
@@ -70,22 +78,25 @@ public final class FrontierV3HotRegion {
                     .then(Commands.argument("dimension",DimensionArgument.dimension())
                         .then(Commands.argument("minX",IntegerArgumentType.integer()).then(Commands.argument("minZ",IntegerArgumentType.integer())
                             .then(Commands.argument("maxX",IntegerArgumentType.integer()).then(Commands.argument("maxZ",IntegerArgumentType.integer()).then(seconds))))))))
+                .then(Commands.literal("start_many").then(Commands.argument("settlement",ResourceLocationArgument.id())
+                    .then(Commands.argument("dimension",DimensionArgument.dimension())
+                        .then(Commands.argument("seconds",IntegerArgumentType.integer(1,3600)).then(areas)))))
                 .then(Commands.literal("status").executes(c->reply(c.getSource(),status(c.getSource().getServer()))))
                 .then(Commands.literal("stop").executes(c->{stop(c.getSource().getServer(),"OPERATOR_STOP");return reply(c.getSource(),status(c.getSource().getServer()));}));
     }
-    static void start(ServerLevel level, SubjectId settlement, FrontierV3HotRegionBounds bounds, int seconds) {
+    static void start(ServerLevel level, SubjectId settlement, FrontierV3HotRegionSelection selection, int seconds) {
         if(!FrontierV3PhysicalWorld.isPhysical(level))throw new IllegalArgumentException("select the Frontier physical dimension");
         if(seconds<1 || seconds>3600)throw new IllegalArgumentException("duration must be1..3600seconds");
         var server=level.getServer();var previous=REGIONS.get(server);
         if(previous!=null && previous.phase!=Phase.STOPPED && previous.phase!=Phase.FAILED)throw new IllegalStateException("HOT region already active/preparing/draining");
         var host=FrontierV3PersistentHosts.get(server);
         if(host==null || host.diagnosticRegistration().isEmpty())throw new IllegalStateException("Persistent owners not ready");
-        for(var column:bounds.full())if(!level.getWorldBorder().isWithinBounds(new BlockPos(column.getMinBlockX(),0,column.getMinBlockZ()))
+        for(var column:selection.full)if(!level.getWorldBorder().isWithinBounds(new BlockPos(column.getMinBlockX(),0,column.getMinBlockZ()))
                 || !level.getWorldBorder().isWithinBounds(new BlockPos(column.getMaxBlockX(),0,column.getMaxBlockZ())))throw new IllegalArgumentException("area/halo leaves world border");
         var registration=host.diagnosticRegistration().orElseThrow();
-        var region=new Region(level,new ActivityTrace.Scope(registration.incarnation(),registration.owner().world(),settlement),bounds,seconds);
+        var region=new Region(level,new ActivityTrace.Scope(registration.incarnation(),registration.owner().world(),settlement),selection,seconds);
         region.trace=FrontierV3ActivityTrace.begin(server,settlement,120,64,Map.of("hotRegion",region.id.toString(),"dimension",level.dimension().location().toString(),
-                "coreBounds",bounds.toString(),"coreColumns",region.core.size(),"fullColumns",region.full.size(),"activeSeconds",seconds,"noPlayerRequired",true));
+                "coreBounds",selection.areas.toString(),"coreColumns",region.core.size(),"fullColumns",region.full.size(),"activeSeconds",seconds,"noPlayerRequired",true));
         REGIONS.put(server,region);
     }
     static boolean busy(MinecraftServer server) {
@@ -95,10 +106,10 @@ public final class FrontierV3HotRegion {
         var r=REGIONS.get(server);return r!=null && r.trace.equals(trace) && r.phase!=Phase.STOPPED && r.phase!=Phase.FAILED;
     }
     static boolean activeAt(ServerLevel level, int chunkX, int chunkZ) {
-        var r=REGIONS.get(level.getServer());return r!=null && r.level==level && r.phase==Phase.ACTIVE && r.bounds.contains(chunkX,chunkZ);
+        var r=REGIONS.get(level.getServer());return r!=null && r.level==level && r.phase==Phase.ACTIVE && r.selection.contains(chunkX,chunkZ);
     }
     static boolean requested(ServerLevel level, int chunkX, int chunkZ) {
-        var r=REGIONS.get(level.getServer());return r!=null && r.level==level && (r.phase==Phase.PREPARING || r.phase==Phase.ACTIVE) && r.bounds.contains(chunkX,chunkZ);
+        var r=REGIONS.get(level.getServer());return r!=null && r.level==level && (r.phase==Phase.PREPARING || r.phase==Phase.ACTIVE) && r.selection.contains(chunkX,chunkZ);
     }
     static boolean hasDemand(ServerLevel level) {
         var r=REGIONS.get(level.getServer());return r!=null && r.level==level && r.phase==Phase.ACTIVE;
@@ -166,17 +177,19 @@ public final class FrontierV3HotRegion {
                 && level.getChunkSource().chunkMap.getDistanceManager().inEntityTickingRange(column.toLong());
     }
     private static void track(Region r) {
-        var first=r.full.getFirst();var last=r.full.getLast();
-        var box=new AABB(first.getMinBlockX(),r.level.getMinBuildHeight(),first.getMinBlockZ(),last.getMaxBlockX()+1,r.level.getMaxBuildHeight(),last.getMaxBlockZ()+1);
-        for(var body:r.level.getEntitiesOfClass(Mob.class,box))FrontierV3ActorCarrierComposition.declaredBy(body)
+        for(var area:r.selection.areas) {
+            var box=new AABB(((area.minX()>>4)-2)*16,r.level.getMinBuildHeight(),((area.minZ()>>4)-2)*16,
+                    ((area.maxX()>>4)+3)*16,r.level.getMaxBuildHeight(),((area.maxZ()>>4)+3)*16);
+            for(var body:r.level.getEntitiesOfClass(Mob.class,box))FrontierV3ActorCarrierComposition.declaredBy(body)
                 .filter(value->value.owner()==FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY)
                 .ifPresent(value->remember(r,new ActorBodyId(value.actorId(),value.epoch())));
+        }
         var host=FrontierV3PersistentHosts.get(r.level.getServer());if(host==null)return;
         // Include body preparations not inserted yet; losing demand must cancel them through the common controller.
         for (var actor : host.actors().values()) {
             actor.bodyView().ifPresent(view -> { var body = view.state().body(); var p = body.location().supportingSurface();
                 var binding = body.recovery().current().get(ActorBodyId.recoveryBindingId(actor.declaration().id()));
-                if (r.bounds.includesHalo(p.x() >> 4, p.z() >> 4) && binding != null) remember(r, new ActorBodyId(actor.declaration().id(), binding.authorityEpoch())); });
+                if (r.selection.includesHalo(p.x() >> 4, p.z() >> 4) && binding != null) remember(r, new ActorBodyId(actor.declaration().id(), binding.authorityEpoch())); });
         }
     }
     private static void remember(Region r, ActorBodyId body) {
@@ -201,7 +214,7 @@ public final class FrontierV3HotRegion {
     private static String status(MinecraftServer server) {
         var r=REGIONS.get(server);if(r==null)return "PMV3_HOT_REGION {}";
         var value=new TreeMap<String,Object>();value.put("id",r.id.toString());value.put("phase",r.phase.name());value.put("reason",r.reason);
-        value.put("dimension",r.level.dimension().location().toString());value.put("settlement",r.scope.settlement().value());value.put("bounds",r.bounds);
+        value.put("dimension",r.level.dimension().location().toString());value.put("settlement",r.scope.settlement().value());value.put("areas",r.selection.areas);
         value.put("coreColumns",r.core.size());value.put("fullColumns",r.full.size());value.put("heldTickets",r.held.size());value.put("ready",r.ready);
         value.put("remainingBodies",r.drainingBodies);value.put("trackedBodies",r.bodies.size());value.put("waitingFor",r.waitingFor);
         value.put("loadedCore",r.core.stream().filter(column->r.level.getChunkSource().getChunkNow(column.x,column.z)!=null).count());

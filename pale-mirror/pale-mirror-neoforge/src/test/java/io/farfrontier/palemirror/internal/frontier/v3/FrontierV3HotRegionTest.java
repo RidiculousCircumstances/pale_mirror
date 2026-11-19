@@ -8,6 +8,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3HotRegionTest {
+    @Test void disconnectedAreasKeepTheirGapsColdAndDeduplicateNativeTickets() {
+        var selection=FrontierV3HotRegionSelection.parse("-1,-1,-1,-1;1600,1600,1600,1600;-1,-1,-1,-1");
+        assertEquals(2,selection.core.size());assertEquals(50,selection.full.size());
+        assertTrue(selection.contains(-1,-1));assertTrue(selection.contains(100,100));
+        assertFalse(selection.contains(50,50));assertFalse(selection.includesHalo(50,50));
+        assertTrue(selection.includesHalo(98,98));
+    }
+    @Test void aggregateCapacityAndMalformedTailAreRefusedBeforeAnyLoading() {
+        String fiveLarge=java.util.stream.IntStream.range(0,5).mapToObj(i->(i*1000)+",0,"+(i*1000+255)+",255").collect(java.util.stream.Collectors.joining(";"));
+        assertThrows(IllegalArgumentException.class,()->FrontierV3HotRegionSelection.parse(fiveLarge));
+        for(var invalid:java.util.List.of("","1,2,3","0,0,0,0;","0,0,0,0;0,0,2147483648,0"))
+            assertThrows(IllegalArgumentException.class,()->FrontierV3HotRegionSelection.parse(invalid));
+        assertThrows(IllegalArgumentException.class,()->FrontierV3HotRegionSelection.parse("0,0,0,0;".repeat(12)+"0,0,0,0"));
+    }
     @Test void negativeCoordinatesUseTheirActualColumnAndNativeHaloCountsAgainstCapacity() {
         var tiny=new FrontierV3HotRegionBounds(-1,-1,-1,-1);
         assertEquals(java.util.List.of(new ChunkPos(-1,-1)),tiny.core());
