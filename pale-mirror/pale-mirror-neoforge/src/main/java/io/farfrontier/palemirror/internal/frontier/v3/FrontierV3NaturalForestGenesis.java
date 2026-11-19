@@ -7,28 +7,31 @@ import io.farfrontier.palemirror.internal.forestry.ForestRegistration;
 import net.minecraft.server.level.ServerLevel;
 import java.util.*;
 
-/** Initial biological knowledge captured while the finite genesis areas are still loaded. */
+/** Initial biological history checked against the final exact post-feature terrain survey. */
 final class FrontierV3NaturalForestGenesis {
     private static final int MAX_TREES=16_384,MAX_LOGS=262_144;
     static ForestState capture(ServerLevel level,FrontierBootstrap bootstrap,Set<BlockPosition> fabric) {
-        var coverage=bootstrap.terrain().surveyedTerrain().orElseThrow().tiles().keySet();
+        var survey=bootstrap.terrain().surveyedTerrain().orElseThrow();var coverage=survey.tiles().keySet();
         var candidates=new ArrayList<TreeDescriptor>();
-        for(var region:coverage.stream().sorted(Comparator.comparingInt(Region::x).thenComparingInt(Region::z)).toList()) {
+        var regions=coverage.stream().sorted(Comparator.comparingInt(Region::x).thenComparingInt(Region::z)).toList();
+        FrontierV3GenesisChunkWindow.visit(level,regions,"forest",region->{
             var chunk=level.getChunkSource().getChunkNow(region.x(),region.z());
             if(chunk==null)throw new IllegalStateException("natural genesis lost a prepared forest chunk");
-            var facts=chunk.getData(ForestRegistration.GENERATED).orElse(null);if(facts==null)continue;
+            var facts=chunk.getData(ForestRegistration.GENERATED).orElse(null);if(facts==null)return;
             FrontierV3GenerationConfiguration.require(bootstrap,facts.seed(),facts.configuration());
             for(var tree:facts.trees()) {
                 boolean retained=true;
                 for(int log=0;log<tree.logs().size();log++) {
                     var p=tree.logs().position(tree.origin(),log);
-                    if(!bootstrap.bounds().contains(p) || !coverage.contains(new Region(p.x()>>4,p.z()>>4)) || fabric.contains(p)) {retained=false;break;}
+                    var observed=survey.cellAt(p).flatMap(cell->cell.observedState());var expected=tree.logs().block(log);
+                    if(!bootstrap.bounds().contains(p) || !coverage.contains(new Region(p.x()>>4,p.z()>>4)) || fabric.contains(p)
+                            || observed.isEmpty() || !observed.orElseThrow().kind().equals(expected.kind())
+                            || !observed.orElseThrow().properties().equals(expected.properties())) {retained=false;break;}
                 }
-                if(retained && FrontierV3ForestryObservation.currentTree(level,tree)==FrontierV3ForestryObservation.TreeReading.CURRENT)
-                    candidates.add(tree);
+                if(retained)candidates.add(tree);
                 if(candidates.size()>MAX_TREES)throw new IllegalStateException("native initial forest tree budget exceeded");
             }
-        }
+        });
         return unambiguous(candidates);
     }
     /** Overlapping successful features cannot award the same native log to two biological sources. */

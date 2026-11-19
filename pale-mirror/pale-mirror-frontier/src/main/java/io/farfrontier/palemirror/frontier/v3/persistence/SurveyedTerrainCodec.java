@@ -9,7 +9,7 @@ import java.util.*;
 /** Exact bounded terrain asset and snapshot grammar. It never invokes a generator during hydration. */
 public final class SurveyedTerrainCodec {
     private static final int MAGIC=0x53545231, VERSION=2;
-    public static final int MAX_BYTES=64*1024*1024;
+    public static final int MAX_BYTES=128*1024*1024;
     public static byte[] encode(SurveyedTerrain terrain) {
         try {
             var bytes=new ByteArrayOutputStream(); write(new DataOutputStream(bytes),terrain);

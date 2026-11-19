@@ -10,7 +10,9 @@ import java.util.*;
 
 /** Immutable complete surveyed chunk columns. Missing tiles/heights are UNKNOWN, never a plane. */
 public final class SurveyedTerrain {
-    public static final int MAX_TILES = 4096, MAX_PALETTE = 4096, MAX_CLIMATES = 1024, MAX_RUNS = 4_194_304;
+    // Twelve192-radius town patches alone require7500 distinct tiles. The world
+    // description still admits a finite exact union, including its survey links.
+    public static final int MAX_TILES = 16_384, MAX_PALETTE = 4096, MAX_CLIMATES = 1024, MAX_RUNS = 16_777_216;
     public static final short NO_GROUND = Short.MIN_VALUE;
     public static final short UNKNOWN_CELL = -1;
     public static final int COLUMNS_PER_TILE = 256;

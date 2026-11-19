@@ -1,0 +1,37 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.PaleMirrorMod;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.*;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.gametest.*;
+import java.util.*;
+
+/** Native pre-admission save/unload, not resident or economic acceptance. */
+@GameTestHolder(PaleMirrorMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class FrontierV3NaturalGenesisGameTests {
+    @GameTest(batch="pm-frontier-v3-scene-local-navigation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=200)
+    public static void naturalGenesisBatchesSaveAndReleaseWithoutAdvancingGameplay(GameTestHelper helper) {
+        var level=helper.getLevel();long time=level.getGameTime();
+        var regions=new ArrayList<Region>();
+        for(int x=512;x<577;x++)regions.add(new Region(x,512));
+        var positions=new ArrayList<BlockPos>();
+        FrontierV3GenesisChunkWindow.visit(level,regions,"native-check-write",region->{
+            var position=new BlockPos(region.x()*16+8,level.getMinBuildHeight()+8,region.z()*16+8);
+            level.setBlock(position,Blocks.GOLD_BLOCK.defaultBlockState(),2);positions.add(position);
+        });
+        helper.assertTrue(level.getGameTime()==time,"chunk task pumping must not advance world gameplay");
+        helper.assertTrue(regions.stream().allMatch(region->FrontierV3StoredTerrainInspection.unloaded(level,new ChunkPos(region.x(),region.z()))),
+                "finished windows must release their own native columns, not only their ticket handles");
+        FrontierV3GenesisChunkWindow.visit(level,regions,"native-check-reload",region->{
+            var position=positions.get(region.x()-512);
+            helper.assertTrue(level.getBlockState(position).is(Blocks.GOLD_BLOCK),"unload must retain the actual native write");
+        });
+        helper.assertTrue(level.getGameTime()==time,"reload must not tick the simulation");
+        helper.succeed();
+    }
+    private FrontierV3NaturalGenesisGameTests() { }
+}

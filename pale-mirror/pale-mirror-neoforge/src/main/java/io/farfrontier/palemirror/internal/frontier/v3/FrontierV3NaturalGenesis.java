@@ -22,7 +22,7 @@ import java.util.*;
 /** Pre-runtime natural genesis. Its durable preimages authorize initial fabric exactly once.
  * It neither advances the economy nor changes a recovered settlement. */
 final class FrontierV3NaturalGenesis {
-    private static final int FORMAT=2, MAX_BYTES=64*1024*1024, MAX_CELLS=1_000_000;
+    private static final int FORMAT=2, MAX_BYTES=192*1024*1024, MAX_CELLS=1_000_000;
     private static final String PROVIDER="pale_mirror:natural_structures_v1";
     record Manifest(FrontierBootstrap bootstrap,io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState forest,
                     Map<BlockPosition,BlockExtraction.Block> before) {
@@ -81,18 +81,22 @@ final class FrontierV3NaturalGenesis {
                         areas.size(),survey.data().tiles().values().stream().mapToLong(SurveyedTerrain.Tile::runCount).sum(),survey.data().sha256());
                 var bootstrap=FrontierBootstrapper.create(FrontierV3PhysicalWorld.WORLD_ID,level.getSeed(),rules,TerrainSurfacePlan.surveyed(survey));
                 var initial=FrontierWorldState.initial(bootstrap);
-                var connection=NaturalSettlementConnectivity.require(initial);
-                PaleMirrorMod.LOGGER.info("PMV3_NATURAL_GENESIS connected origin={} destination={} pedestrianEdges={}",
-                        connection.origin(),connection.destination(),connection.edges());
+                for(var connection:NaturalSettlementConnectivity.require(initial))
+                    PaleMirrorMod.LOGGER.info("PMV3_NATURAL_GENESIS connected origin={} destination={} pedestrianEdges={}",
+                            connection.origin(),connection.destination(),connection.edges());
                 var cells=FrontierGrayboxPlan.compileInitialSettlementFabric(bootstrap).cells();
                 if(cells.size()>MAX_CELLS)throw new IllegalStateException("natural initial fabric budget exceeded");
                 var before=new LinkedHashMap<BlockPosition,BlockExtraction.Block>();
-                for(var p:ordered(cells.keySet())) {
-                    if(!survey.tiles().containsKey(new Region(p.x()>>4,p.z()>>4)))throw new IllegalStateException("fabric escapes surveyed geography at "+p);
-                    var position=position(p);var current=level.getBlockState(position);
-                    if(current.hasBlockEntity())throw new IllegalStateException("initial fabric overlaps native block entity at "+p);
-                    before.put(p,FrontierV3MinecraftBlockExtraction.describe(current));
-                }
+                var fabric=byChunk(cells);
+                FrontierV3GenesisChunkWindow.visit(level,List.copyOf(fabric.keySet()),"fabric-preimage",region->{
+                    for(var pos:fabric.get(region).keySet()) {
+                        var p=new BlockPosition(pos.getX(),pos.getY(),pos.getZ());
+                        if(!survey.tiles().containsKey(region))throw new IllegalStateException("fabric escapes surveyed geography at "+p);
+                        var current=level.getBlockState(pos);
+                        if(current.hasBlockEntity())throw new IllegalStateException("initial fabric overlaps native block entity at "+p);
+                        before.put(p,FrontierV3MinecraftBlockExtraction.describe(current));
+                    }
+                });
                 var forest=FrontierV3NaturalForestGenesis.capture(level,bootstrap,cells.keySet());
                 manifest=new Manifest(bootstrap,forest,Map.copyOf(before));bytes=encode(manifest);
                 Files.createDirectories(root);writeAtomic(manifestFile,bytes);
@@ -118,14 +122,16 @@ final class FrontierV3NaturalGenesis {
         if(generateStructures)throw new IllegalStateException("sterile natural world requires saved generate-structures=false; select a fresh world");
     }
     private static void generate(ServerLevel level,List<Region> regions,Set<Region> generated,int total) {
-        for(var region:regions)if(generated.add(region)) {
-            level.getChunk(region.x(),region.z());
+        var pending=regions.stream().filter(region->!generated.contains(region)).toList();
+        FrontierV3GenesisChunkWindow.visit(level,pending,"generation",region->{
+            generated.add(region);
             if(generated.size()%64==0)PaleMirrorMod.LOGGER.info("PMV3_NATURAL_GENESIS generated={}/{}",generated.size(),total);
-        }
+        });
     }
     private static WorldTerrainSurvey capture(ServerLevel level,List<Region> regions,WorldGenesisSpec.NaturalPreparation policy,String provenance) {
         var assembly=new SurveyedTerrain.Builder(level.getMinBuildHeight(),level.getMaxBuildHeight());
-        for(var region:regions)assembly.add(FrontierV3TerrainCapture.readLoaded(level,region.x(),region.z(),policy.depthBelowGround()).terrain());
+        FrontierV3GenesisChunkWindow.visit(level,regions,"survey",region->
+                assembly.add(FrontierV3TerrainCapture.readLoaded(level,region.x(),region.z(),policy.depthBelowGround()).terrain()));
         return new WorldTerrainSurvey(WorldTerrainSurvey.Producer.NATIVE_GENERATOR,FrontierV3PhysicalWorld.WORLD_ID,
                 level.getSeed(),provenance,assembly.build());
     }
@@ -160,32 +166,38 @@ final class FrontierV3NaturalGenesis {
     private static void apply(ServerLevel level,Manifest manifest) {
         var bootstrap=manifest.bootstrap();var cells=FrontierGrayboxPlan.compileInitialSettlementFabric(bootstrap).cells();
         if(!cells.keySet().equals(manifest.before().keySet()))throw new IllegalStateException("natural genesis preimage coverage changed");
-        var byChunk=new TreeMap<Region,Map<BlockPos,GrayboxCell>>(Comparator.comparingInt(Region::x).thenComparingInt(Region::z));
+        var byChunk=byChunk(cells);var regions=List.copyOf(byChunk.keySet());
         // Validate the complete intent before the first mutation; partial restart accepts only exact pre/postimages.
-        for(var p:ordered(cells.keySet())) {
-            var cell=cells.get(p);var pos=position(p);level.getChunk(p.x()>>4,p.z()>>4);
-            var current=level.getBlockState(pos);var expected=FrontierV3GrayboxPalette.block(cell.material());
-            requirePreimage(pos,current,expected,manifest.before().get(p));
-            byChunk.computeIfAbsent(new Region(p.x()>>4,p.z()>>4),ignored->new LinkedHashMap<>()).put(pos,cell);
-        }
-        for(var entry:byChunk.entrySet()) {
-            var chunk=level.getChunk(entry.getKey().x(),entry.getKey().z());
+        FrontierV3GenesisChunkWindow.visit(level,regions,"fabric-preflight",region->{
+            var entry=byChunk.get(region);
+            for(var cell:entry.values()) {
+                var p=cell.position();var pos=position(p);var current=level.getBlockState(pos);
+                requirePreimage(pos,current,FrontierV3GrayboxPalette.block(cell.material()),manifest.before().get(p));
+            }
+            var chunk=level.getChunk(region.x(),region.z());
             if(chunk.hasData(GeologyRegistration.STRUCTURES)) {
                 var actual=chunk.getData(GeologyRegistration.STRUCTURES);
-                var expected=new FrontierV3GeneratedStructures(PROVIDER,bootstrap.ruleset().contentSha256(),bootstrap.seed(),entry.getValue());
+                var expected=new FrontierV3GeneratedStructures(PROVIDER,bootstrap.ruleset().contentSha256(),bootstrap.seed(),entry);
                 requireReceipt(actual,expected);
             }
-        }
+        });
         // The manifest is one initial structure, not a succession of player placements.
         // Updating a native plant above a newly placed lower door can destroy that door
         // before its upper half is written. Keep declared shapes throughout the intent.
-        for(var entry:byChunk.values()) for(var cell:entry.values()) applyFabricCell(level,cell);
-        requireFabricPostimages(level,cells.values());
-        for(var entry:byChunk.entrySet()) {
-            var chunk=level.getChunk(entry.getKey().x(),entry.getKey().z());
+        FrontierV3GenesisChunkWindow.visit(level,regions,"fabric-apply",region->{
+            for(var cell:byChunk.get(region).values()) applyFabricCell(level,cell);
+        });
+        FrontierV3GenesisChunkWindow.visit(level,regions,"fabric-postimage",region->{
+            requireFabricPostimages(level,byChunk.get(region).values());
+            var chunk=level.getChunk(region.x(),region.z());
             chunk.setData(GeologyRegistration.STRUCTURES,Optional.of(new FrontierV3GeneratedStructures(
-                    PROVIDER,bootstrap.ruleset().contentSha256(),bootstrap.seed(),entry.getValue())));
-        }
+                    PROVIDER,bootstrap.ruleset().contentSha256(),bootstrap.seed(),byChunk.get(region))));
+        });
+    }
+    private static NavigableMap<Region,Map<BlockPos,GrayboxCell>> byChunk(Map<BlockPosition,GrayboxCell> cells) {
+        var result=new TreeMap<Region,Map<BlockPos,GrayboxCell>>(Comparator.comparingInt(Region::x).thenComparingInt(Region::z));
+        for(var p:ordered(cells.keySet()))result.computeIfAbsent(new Region(p.x()>>4,p.z()>>4),ignored->new LinkedHashMap<>()).put(position(p),cells.get(p));
+        return result;
     }
     static void applyFabricCell(ServerLevel level,GrayboxCell cell) {
         var pos=position(cell.position());var expected=FrontierV3GrayboxPalette.block(cell.material());

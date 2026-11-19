@@ -2,18 +2,23 @@ package io.farfrontier.palemirror.frontier.v3.worldgen;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import java.util.*;
 
 /** Read-only initial geography admission. A walking proof grants no road, order or shipment. */
 public final class NaturalSettlementConnectivity {
-    public static PedestrianPathProof require(FrontierWorldState state) {
-        if(state.bootstrap().ruleset().genesis().provider()!=WorldGenesisSpec.Provider.NATURAL_NOISE
-                || state.bootstrap().settlements().size()!=2)
-            throw new IllegalArgumentException("natural connectivity requires the declared two-settlement geography");
-        var endpoints=state.bootstrap().settlements().stream().map(home ->
-                state.inventory().containers().get(FrontierWorldState.depotId(home.id())).storage().orElseThrow().endpoint()).toList();
-        var knowledge=ShipmentEndpointComposition.knowledge(state,endpoints).forProfile(UnitNavigationProfile.VILLAGER);
-        var from=endpoints.getFirst().station();var to=endpoints.getLast().station();
-        return knowledge.plannedItinerary(from,to);
+    public static List<PedestrianPathProof> require(FrontierWorldState state) {
+        var bootstrap=state.bootstrap();
+        if(bootstrap.ruleset().genesis().provider()!=WorldGenesisSpec.Provider.NATURAL_NOISE)
+            throw new IllegalArgumentException("natural connectivity requires declared natural geography");
+        var links=bootstrap.ruleset().genesis().natural().orElseThrow().connections(bootstrap.settlements().size());
+        var proofs=new ArrayList<PedestrianPathProof>();
+        for(var link:links) {
+            var endpoints=List.of(bootstrap.settlements().get(link.from()),bootstrap.settlements().get(link.to())).stream().map(home ->
+                    state.inventory().containers().get(FrontierWorldState.depotId(home.id())).storage().orElseThrow().endpoint()).toList();
+            var knowledge=ShipmentEndpointComposition.knowledge(state,endpoints).forProfile(UnitNavigationProfile.VILLAGER);
+            proofs.add(knowledge.plannedItinerary(endpoints.getFirst().station(),endpoints.getLast().station()));
+        }
+        return List.copyOf(proofs);
     }
     private NaturalSettlementConnectivity() { }
 }

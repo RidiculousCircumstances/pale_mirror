@@ -15,12 +15,17 @@ public final class NaturalPreparationAreas {
     public static List<Region> compile(WorldBounds bounds,List<BlockPosition> settlements,List<BlockPosition> hives,
                                        WorldGenesisSpec.NaturalPreparation policy) {
         Objects.requireNonNull(bounds);Objects.requireNonNull(policy);
-        if(settlements.size()!=2 || hives.size()!=2)throw new IllegalArgumentException("first natural slice requires two settlements and two declared hives");
+        if(hives.size()!=2)throw new IllegalArgumentException("natural preparation requires two declared hive anchors");
+        var links=policy.connections(settlements.size());
         var regions=new HashSet<Region>();
         for(var town:settlements)regions.addAll(settlementPatch(bounds,town,policy));
         if(regions.size()>policy.maximumChunks())throw new IllegalArgumentException("natural preparation chunk budget exhausted");
         for(var hive:hives)addArea(bounds,regions,hive.x(),hive.z(),policy.hiveSurveyRadius(),policy.maximumChunks());
-        var from=settlements.get(0);var to=settlements.get(1);
+        for(var link:links) addCorridor(bounds,regions,settlements.get(link.from()),settlements.get(link.to()),policy);
+        return ordered(regions);
+    }
+    private static void addCorridor(WorldBounds bounds,Set<Region> regions,BlockPosition from,BlockPosition to,
+            WorldGenesisSpec.NaturalPreparation policy) {
         int x=from.x()>>4,z=from.z()>>4,targetX=to.x()>>4,targetZ=to.z()>>4;
         long dx=Math.abs((long)targetX-x),dz=Math.abs((long)targetZ-z);
         if(Math.max(dx,dz)>SurveyedTerrain.MAX_TILES)throw new IllegalArgumentException("natural corridor exceeds preparation safety bound");
@@ -31,7 +36,6 @@ public final class NaturalPreparationAreas {
             if(x==targetX && z==targetZ)break;
             long twice=2*error;if(twice > -dz){error-=dz;x+=sx;}if(twice < dx){error+=dx;z+=sz;}
         }
-        return ordered(regions);
     }
     private static List<Region> ordered(Set<Region> regions) {
         return regions.stream().sorted(Comparator.comparingInt(Region::x).thenComparingInt(Region::z)).toList();

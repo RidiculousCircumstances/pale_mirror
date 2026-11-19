@@ -32,7 +32,7 @@ class NaturalFirstFieldTest {
         assertTrue(state.bootstrap().settlements().stream().flatMap(home->home.structures().stream())
                 .map(building->io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSitePlan.compile(state.bootstrap().terrain(),building))
                 .anyMatch(site->site.removedBlocks()>0),"building volumes also retain their exact foliage work");
-        var route=NaturalSettlementConnectivity.require(state);assertTrue(route.edges()>0);
+        var route=NaturalSettlementConnectivity.require(state);assertTrue(route.getFirst().edges()>0);
         var codec=new FrontierWorldStateCodec();var restored=codec.decode(codec.encode(state));assertEquals(state,restored);
         assertEquals(InitialSitePreparation.VANILLA_VEGETATION_V1,restored.bootstrap().terrain().preparation());
         assertTrue(state.forest().treeDirectory().isEmpty());assertTrue(state.siteUses().grants().isEmpty());
@@ -40,7 +40,7 @@ class NaturalFirstFieldTest {
     @Test void initialConnectivityUsesTheSharedWalkingProofAndRefusesAnUnknownSeamWithoutGrantingTransport() {
         var state=world(new SurfaceClimate("test:plain",700,700,true,false));
         var proof=NaturalSettlementConnectivity.require(state);
-        assertTrue(proof.edges()>0);assertTrue(state.shipments().shipments().isEmpty());
+        assertTrue(proof.getFirst().edges()>0);assertTrue(state.shipments().shipments().isEmpty());
         var survey=state.bootstrap().terrain().surveyedTerrain().orElseThrow();var data=survey.data();
         var homes=state.bootstrap().ruleset().worldLayout().settlements();var from=homes.getFirst();var to=homes.getLast();
         boolean splitX=Math.abs(from.x()-to.x())>=Math.abs(from.z()-to.z());

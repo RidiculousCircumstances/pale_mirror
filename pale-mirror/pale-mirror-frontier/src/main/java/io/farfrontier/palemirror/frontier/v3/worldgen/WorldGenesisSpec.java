@@ -19,7 +19,12 @@ public record WorldGenesisSpec(Provider provider, Worksites worksites, List<Bloc
     }
     public record NaturalPreparation(long seed, int settlementSurveyRadius, int hiveSurveyRadius,
                                      int routeCorridorHalfWidth, int maximumChunks, int depthBelowGround, int landParcelChunks,
-                                     InitialSitePreparation sitePreparation) {
+                                     InitialSitePreparation sitePreparation, List<NaturalSettlementNetwork.Link> connections) {
+        public NaturalPreparation(long seed,int settlementSurveyRadius,int hiveSurveyRadius,int routeCorridorHalfWidth,
+                int maximumChunks,int depthBelowGround,int landParcelChunks,InitialSitePreparation sitePreparation) {
+            this(seed,settlementSurveyRadius,hiveSurveyRadius,routeCorridorHalfWidth,maximumChunks,depthBelowGround,
+                    landParcelChunks,sitePreparation,List.of());
+        }
         public NaturalPreparation(long seed,int settlementSurveyRadius,int hiveSurveyRadius,int routeCorridorHalfWidth,
                 int maximumChunks,int depthBelowGround) {
             this(seed,settlementSurveyRadius,hiveSurveyRadius,routeCorridorHalfWidth,maximumChunks,depthBelowGround,4,InitialSitePreparation.NONE);
@@ -29,14 +34,19 @@ public record WorldGenesisSpec(Provider provider, Worksites worksites, List<Bloc
             this(seed,settlementSurveyRadius,hiveSurveyRadius,routeCorridorHalfWidth,maximumChunks,depthBelowGround,landParcelChunks,InitialSitePreparation.NONE);
         }
         public NaturalPreparation {
-            Objects.requireNonNull(sitePreparation);
+            Objects.requireNonNull(sitePreparation); connections=List.copyOf(connections);
             if(landParcelChunks<1 || landParcelChunks>16 || settlementSurveyRadius<64 || settlementSurveyRadius>512 || hiveSurveyRadius<32 || hiveSurveyRadius>128
                     || routeCorridorHalfWidth<16 || routeCorridorHalfWidth>128 || depthBelowGround<4 || depthBelowGround>64 || maximumChunks<16 || maximumChunks>SurveyedTerrain.MAX_TILES)
                 throw new IllegalArgumentException("invalid bounded natural genesis preparation policy");
         }
         public String canonicalText() {
             return seed+":"+settlementSurveyRadius+":"+hiveSurveyRadius+":"+routeCorridorHalfWidth+":"+maximumChunks
-                    +":"+depthBelowGround+":"+landParcelChunks+":"+sitePreparation.canonicalText();
+                    +":"+depthBelowGround+":"+landParcelChunks+":"+sitePreparation.canonicalText()
+                    +(connections.isEmpty()?"":":connections="+connections);
+        }
+        public List<NaturalSettlementNetwork.Link> connections(int settlements) {
+            return NaturalSettlementNetwork.requireConnected(settlements,
+                    connections.isEmpty() && settlements==2 ? List.of(new NaturalSettlementNetwork.Link(0,1)) : connections);
         }
     }
     private static final WorldGenesisSpec GRAYBOX=new WorldGenesisSpec(Provider.AUTHORED_GRAYBOX,Worksites.AUTHORED_GRAYBOX,
