@@ -30,7 +30,7 @@ do not repeat them or describe them as actual multi-body native proof.
 Reuse the existing pilot TradeSupplyFixture and geographic seed140. R101's
 finite buyer/seller stock, treasury and hunger inputs remain explicit. Actual
 174-unit demand fits one human's8pockets and correctly need not select an animal.
-An optional finite carried-input basis puts five distinct vanilla possessions,
+An optional finite carried-input basis puts six distinct vanilla possessions,
 one item each, into declared personal pockets of actual human residents. Current
 capacity/quotes/staffing/forecast decide the cheaper delivery. No inventory-size
 change, artificial demand, forced crew, job, route, receipt or output. Default
@@ -47,5 +47,38 @@ substitute for the admitted mission. No extra recorder or client harness.
 Choose focused checks for any actual changed boundary. Native observation
 answers the connected multi-body/attached-transfer uncertainty; cheap static
 analysis precedes repair. No per-helper test or repeated economy setup campaign.
-Status: dependency map established; finite basis implementation next; no new
-native expedition or MAIN result claimed.
+Status: finite basis and exact personal-stock admission implemented; native
+startup R124 rejected the formerly container-only initial stock before any
+journey. Correction verified locally; actual packed journey and MAIN remain.
+
+## R124 preparation boundary and correction
+
+R124 first native startup on63e23566f stopped BEFORE owner registration:
+ResourceStockGenesis admitted only fixed/mobile container initial custody;
+the new pilot personal possessions were rejected at that constructor. No group
+choice, journey or loading occurred. Normal native dimensions saved/JVM exited;
+all8frozenroots match; no canonical world/valid joint checkpoint was created.
+Receipt build/packed-expedition-r124-20261119/runtime/logs/latest.log.
+
+The common initial-stock declaration now optionally includes exact local human
+OwnedActorDeclarations. Actor custody requires that exact map key/value/home/kind
+and an explicit personal Pocket; initial bindings/claims and foreign lot owners
+remain rejected. The existing bootstrap census supplies declarations; its input
+adapter retains actual personal accounts, and pilot stock copies preserve them.
+No current resource/quantity/slot codec changes, new runtime owner or effect WAL.
+Ordinary initial stock quantities remain unchanged. New meaningful constructor/
+snapshot recovery case and unchanged attached-stock recovery cases, main/pilot
+compile/stylePASS47s (packed-expedition-personal-genesis-20261119.log).
+
+The finite basis now uses SIX possessions (adds one stick in pocket5), so even a
+satiated conductor has at most2cargo pockets. With5possessions a recently fed
+conductor might not need a food pocket and174units could still fit. This changes
+arranged finite inputs, not production capacity, useful demand or chosen crew.
+Next: actual economic choice and packed native loading in a fresh candidate.
+
+Focused personal-stock case1 and existing attached-stock recovery cases2PASS;
+pilot compile, isolated runtime and packaged-JAR/style verificationPASS
+(build/packed-expedition-personal-package-20261119.log). Advisory read-only
+review found the existing stockInputs→OwnedBodyStock.expected→private-body
+birth permit path already connected; no separate inventory materializer needed.
+Next discriminator is actual personal inventory and ordinary economic choice.

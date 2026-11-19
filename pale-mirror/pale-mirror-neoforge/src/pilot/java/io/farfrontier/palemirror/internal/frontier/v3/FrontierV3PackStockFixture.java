@@ -24,7 +24,7 @@ final class FrontierV3PackStockFixture {
             var custody = new ResourceCustody.Container(asset.containerId()); var account = new CustodyAccount(new SubjectId("custody:pilot-pack-input"), custody, Map.of(wheat.id(), 80), Map.of());
             var food = new CustodyAccount(new SubjectId("custody:pilot-pack-food"), custody, Map.of(bread.id(), 2), Map.of());
             var resources = seed.resources().issue(wheat, account).issue(bread, food);
-            stock.add(new ResourceStockGenesis(home, resources, seed.sources(), seed.mobile()));
+            stock.add(new ResourceStockGenesis(home, resources, seed.sources(), seed.mobile(), seed.personal()));
         }
         FrontierV3PersistentHosts.start(server, genesis, initial.equipment(), stock);
         io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_PACK_INPUT actor={} container={} finiteWheat=80 finiteBread=2 forcedMovement=false forcedDeath=false forcedGround=false", asset.actorId(), asset.containerId());

@@ -585,7 +585,7 @@ subsequent economic choice and native transfer evidence.
 
 The same finite trade basis can enable
 `pale_mirror.frontier_v3.pilot.trade_carried_input=true`: each declared human
-starts with one cobblestone, spruce log, coal, raw iron and string in five
+starts with one cobblestone, spruce log, coal, raw iron, string and stick in six
 explicit personal pockets. These real finite possessions reduce free carrying
 space; they do not reserve a resident or select a carrier. The ordinary market,
 funding, staffing and path/vehicle cost comparison still choose courier, human

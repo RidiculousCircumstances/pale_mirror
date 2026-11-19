@@ -30,16 +30,21 @@ record FrontierV3InitialResources(List<ExactEquipmentGenesis> equipment, List<Re
         for (var home : bootstrap.settlements()) {
             var local = sources.values().stream().filter(source -> source.container().ownerId().equals(home.id())).toList();
             if (local.isEmpty()) continue;
+            var people = OwnedActorDeclaration.of(bootstrap).values().stream()
+                    .filter(actor -> actor.settlementId().equals(home.id()) && actor.initialLocation().kind() == ActorKind.RESIDENT)
+                    .collect(java.util.stream.Collectors.toUnmodifiableMap(OwnedActorDeclaration::id, java.util.function.Function.identity()));
             var accounts = new TreeMap<SubjectId, CustodyAccount>(); var lots = new TreeMap<SubjectId, ResourceLot>();
             for (var account : original.accounts().values()) {
-                if (!(account.custody() instanceof ResourceCustody.Container container) || !sources.containsKey(container.containerId())
-                        || !sources.get(container.containerId()).container().ownerId().equals(home.id())) continue;
+                boolean localAccount = account.custody() instanceof ResourceCustody.Actor actor ? people.containsKey(actor.actorId())
+                        : account.custody() instanceof ResourceCustody.Container container && sources.containsKey(container.containerId())
+                            && sources.get(container.containerId()).container().ownerId().equals(home.id());
+                if (!localAccount) continue;
                 accounts.put(account.id(), account);
                 account.lotQuantities().keySet().forEach(id -> lots.put(id, original.lots().get(id)));
             }
             var mobile = OwnedActorDeclaration.of(bootstrap).values().stream().flatMap(actor -> actor.attachedStorage().stream())
                     .collect(java.util.stream.Collectors.toUnmodifiableMap(io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset::actorId, java.util.function.Function.identity()));
-            stock.add(new ResourceStockGenesis(home.id(), new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), local, mobile));
+            stock.add(new ResourceStockGenesis(home.id(), new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), local, mobile, people));
         }
         return new FrontierV3InitialResources(equipment, stock);
     }

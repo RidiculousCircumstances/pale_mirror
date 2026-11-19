@@ -7,7 +7,12 @@ import java.util.*;
 
 /** Finite declared input and immutable physical endpoints. Initial quantity is not a HOT observation. */
 public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger resources,List<Source> sources,
-        Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset> mobile) {
+        Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset> mobile,
+        Map<SubjectId, OwnedActorDeclaration> personal) {
+    public ResourceStockGenesis(SubjectId settlement, FungibleResourceLedger resources, List<Source> sources,
+            Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset> mobile) {
+        this(settlement, resources, sources, mobile, Map.of());
+    }
     public ResourceStockGenesis(SubjectId settlement, FungibleResourceLedger resources, List<Source> sources) { this(settlement, resources, sources, Map.of()); }
     public record Source(ContainerRecord container,ContainerSurface surface,PhysicalCustodyLease custody) {
         public Source {
@@ -17,7 +22,10 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
         }
     }
     public ResourceStockGenesis {
-        mobile = Map.copyOf(mobile);
+        mobile = Map.copyOf(mobile); personal = Map.copyOf(personal);
+        if (personal.size() > HumanPopulation.MAX_RESIDENTS || personal.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().id())
+                || !entry.getValue().settlementId().equals(settlement) || entry.getValue().initialLocation().kind() != ActorKind.RESIDENT))
+            throw new IllegalArgumentException("personal stock lost its explicit local human declaration");
         if (mobile.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().actorId()) || entry.getValue().missionId().isPresent())
                 || mobile.size() > SimulationCapacity.MAX_SETTLEMENTS)
             throw new IllegalArgumentException("mobile stock producer declarations are invalid or excessive");
@@ -29,12 +37,16 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
         var containers=sources.stream().map(source->source.container().id()).collect(java.util.stream.Collectors.toSet());
         var compartments = mobile.values().stream().collect(java.util.stream.Collectors.toMap(
                 io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset::containerId, java.util.function.Function.identity()));
-        if(resources.accounts().values().stream().anyMatch(account->!(account.custody() instanceof ResourceCustody.Container container)
-                    || !containers.contains(container.containerId()) && !compartments.containsKey(container.containerId()))
+        var declaredPeople = personal;
+        if(resources.accounts().values().stream().anyMatch(account -> account.custody() instanceof ResourceCustody.Actor actor
+                    ? !declaredPeople.containsKey(actor.actorId()) || !(account.actorPresentation().orElse(null) instanceof ActorItemSlot.Pocket)
+                    : !(account.custody() instanceof ResourceCustody.Container container)
+                        || !containers.contains(container.containerId()) && !compartments.containsKey(container.containerId()))
                 || resources.lots().values().stream().anyMatch(lot->!lot.economicOwnerId().equals(settlement)))
             throw new IllegalArgumentException("resource genesis stock has a foreign economic owner or undeclared endpoint");
         var endpoints=sources.stream().collect(java.util.stream.Collectors.toMap(value->value.container().id(),value->value.container()));
         for(var account:resources.accounts().values()) {
+            if (account.custody() instanceof ResourceCustody.Actor) continue; // Exact declared personal pocket validated above.
             var custody=(ResourceCustody.Container)account.custody();
             if (endpoints.containsKey(custody.containerId())) endpoints.get(custody.containerId()).compartmentLayout().slots(custody.section());
             else if (!custody.section().equals(ContainerSectionId.STOCK)) throw new IllegalArgumentException("mobile genesis has no declared non-stock compartment");

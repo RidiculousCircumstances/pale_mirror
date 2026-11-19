@@ -19,7 +19,7 @@ final class FrontierV3TradeSupplyFixture {
         initial = FrontierV3PilotStockInputs.prepare(initial, seller, Set.of("minecraft:wheat", "minecraft:bread"), Map.of("minecraft:wheat", 768, "minecraft:bread", 16), "trade-seller-harvest");
         if (Boolean.getBoolean(CARRIED_PROPERTY)) initial = FrontierV3PilotStockInputs.carried(initial,
                 OwnedActorDeclaration.of(genesis.bootstrap()).values().stream().filter(actor -> actor.initialLocation().kind() == ActorKind.RESIDENT).toList(),
-                List.of("minecraft:cobblestone", "minecraft:spruce_log", "minecraft:coal", "minecraft:raw_iron", "minecraft:string"), "trade-carried-input");
+                List.of("minecraft:cobblestone", "minecraft:spruce_log", "minecraft:coal", "minecraft:raw_iron", "minecraft:string", "minecraft:stick"), "trade-carried-input");
         var money = EconomicLedger.bootstrap(genesis.bootstrap()); var amount = System.getProperty(TREASURY_PROPERTY);
         if (amount != null) {
             long whole = Long.parseLong(amount); if (whole < 0 || whole > 1000000) throw new IllegalArgumentException("finite trade treasury input outside fixture range");

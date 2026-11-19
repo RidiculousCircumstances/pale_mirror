@@ -29,7 +29,7 @@ final class FrontierV3PilotStockInputs {
                             new CustodyAccount(account, new ResourceCustody.Actor(actor.id()), Map.of(lot, 1), Map.of(), Optional.of(slot)));
                 }
             }
-            stocks.add(new ResourceStockGenesis(seed.settlement(), ledger, seed.sources(), seed.mobile()));
+            stocks.add(new ResourceStockGenesis(seed.settlement(), ledger, seed.sources(), seed.mobile(), seed.personal()));
         }
         return new FrontierV3InitialResources(initial.equipment(), stocks);
     }
@@ -55,7 +55,7 @@ final class FrontierV3PilotStockInputs {
                 ledger = ledger.accounts().containsKey(destination) ? ledger.transfer(staging, destination, Map.of(lot, material.getValue()), Map.of())
                         : ledger.transferToNewAccount(staging, new CustodyAccount(destination, custody, Map.of(lot, material.getValue()), Map.of()));
             }
-            stocks.add(new ResourceStockGenesis(home, ledger, seed.sources(), seed.mobile()));
+            stocks.add(new ResourceStockGenesis(home, ledger, seed.sources(), seed.mobile(), seed.personal()));
         }
         return new FrontierV3InitialResources(initial.equipment(), stocks);
     }
