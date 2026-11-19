@@ -13,7 +13,7 @@ final class NavigationGeometryCodec {
         out.writeLong(value.revision()); writeCells(out, value.cells()); writeDefinitions(out, value.definitions());
     }
     static NavigationGeometryState read(DataInputStream in) throws IOException {
-        return new NavigationGeometryState(in.readLong(), readCells(in, NavigationGeometryState.MAX_CELLS),
+        return new NavigationGeometryState(in.readLong(), readCells(in, Integer.MAX_VALUE),
                 readDefinitions(in, NavigationGeometryState.MAX_DEFINITIONS));
     }
     private static void writeCells(DataOutputStream out, Map<BlockPosition, NavigationObservation> cells) throws IOException {
@@ -87,7 +87,11 @@ final class NavigationGeometryCodec {
             }
     }
     private static Map<BlockPosition, NavigationObservation> readCells(DataInputStream in, int bound) throws IOException {
-        int count = in.readInt(); if (count < 0 || count > bound) throw new IllegalArgumentException("unbounded geometry cells");
+        // Every entry needs at least position(12), kind(4), presence(1) and
+        // dependency count(4). Bound allocation by this actual byte-array image,
+        // independently of the smaller command batch limit supplied by callers.
+        int count = in.readInt();
+        if (count < 0 || count > bound || count > in.available() / 21) throw new IllegalArgumentException("unbounded geometry cells");
         var cells = new LinkedHashMap<BlockPosition, NavigationObservation>();
         for (int i = 0; i < count; i++) {
             var position = FrontierWorldStateCodec.readPosition(in);

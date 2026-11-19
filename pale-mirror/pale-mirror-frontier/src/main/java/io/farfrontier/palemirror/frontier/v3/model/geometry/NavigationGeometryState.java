@@ -6,12 +6,14 @@ import java.util.*;
 /** Retained observation overlay, never a second world writer. Unknown entries fence stale bootstrap facts. */
 public record NavigationGeometryState(long revision, Map<BlockPosition, NavigationObservation> cells,
         Map<NavigationBlockState, NavigationObservation> definitions) {
-    public static final int MAX_CELLS = 262_144;
     public static final int MAX_CHANGE = 512;
     public static final int MAX_DEFINITIONS = 4_096;
     public NavigationGeometryState(long revision, Map<BlockPosition, NavigationObservation> cells) { this(revision, cells, Map.of()); }
     public NavigationGeometryState {
-        if (revision < 0 || cells.size() > MAX_CELLS || definitions.size() > MAX_DEFINITIONS) throw new IllegalArgumentException("unbounded navigation knowledge");
+        // Like KnownBlockExclusions, these are spatially bounded retained facts,
+        // including fences against stale baseline geometry, not an evictable cache.
+        // A lifetime observation count must not crash an otherwise valid world.
+        if (revision < 0 || definitions.size() > MAX_DEFINITIONS) throw new IllegalArgumentException("invalid navigation knowledge");
         cells = RegionalBlockMap.copyOf(cells);
         definitions = Map.copyOf(definitions);
         definitions.forEach((block, observation) -> {
