@@ -50,8 +50,17 @@ class NaturalWorldDescriptionTest {
         assertNotEquals(policy.canonicalText(),decode(description().replace("1-2,2-3","1-3,2-3"))
                 .genesis().natural().orElseThrow().canonicalText(),"recovery must distinguish a changed survey network");
     }
-    @Test void disconnectedOrAmbiguousSelectionsAndInsufficientBudgetsFailBeforeNativeGeneration() {
-        assertThrows(IllegalArgumentException.class,()->decode(description().replace("1-2,2-3","1-2")));
+    @Test void isolatedTownsAreAdmittedWithoutInventingSurveyConnections() {
+        var selected=decode(description().replace("1-2,2-3","1-2"));
+        var policy=selected.genesis().natural().orElseThrow();
+        var areas=NaturalPreparationAreas.compile(selected.layout().bounds(),selected.layout().settlements(),selected.genesis().hiveAnchors(),policy);
+        assertTrue(areas.containsAll(NaturalPreparationAreas.settlementPatch(selected.layout().bounds(),selected.layout().settlements().getLast(),policy)));
+        assertFalse(areas.contains(new Region(32,16)),"isolation must not silently acquire an undeclared corridor");
+        var isolated=decode(description().replace("1-2,2-3",""));
+        assertTrue(isolated.genesis().natural().orElseThrow().connections(3).isEmpty());
+        assertTrue(isolated.genesis().natural().orElseThrow().connections(2).isEmpty(),"two settlements also require an explicit survey link");
+    }
+    @Test void ambiguousSelectionsAndInsufficientBudgetsFailBeforeNativeGeneration() {
         assertThrows(IllegalArgumentException.class,()->decode(description().replace("1-2,2-3","1-2,2-1,2-3")));
         assertThrows(IllegalArgumentException.class,()->decode(description().replace("1-2,2-3","1-2,2-4")));
         assertThrows(IllegalArgumentException.class,()->decode(description().replace("maximumChunks=1024","maximumChunks=32")));

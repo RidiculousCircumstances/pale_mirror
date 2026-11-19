@@ -17,9 +17,9 @@ the broader paused migration goal is unchanged. No automatic push.
   No dynamic mutable ruleset registry or alternate save store is needed.
 - `NaturalPreparationAreas` only accepts two towns and draws one survey corridor.
   `NaturalSettlementConnectivity` only proves that pair. Both must consume the
-  same declared connected network. A corridor supplies knowledge, not an
-  artificial built road or permission to ship. Native exact walking proof and
-  complete building/ingress admission remain mandatory.
+  same declared survey links. A corridor supplies knowledge, not an
+  artificial built road or permission to ship. Current accepted policy below
+  supersedes the original all-world connectivity requirement.
 - `FrontierV3NaturalGenesis` owns selected native generation, post-feature survey,
   ordinary `FrontierBootstrapper` preflight, initial fabric and its manifest.
   It must not retain a whole-world scan or manufacture fit, resources or routes.
@@ -37,7 +37,7 @@ the broader paused migration goal is unchanged. No automatic push.
 ## Verification and evidence
 
 First complete the connected description/network/generation path and meaningful
-negative checks (disconnected network, unavailable corridor, unsuitable plot,
+negative checks (ambiguous network, unavailable individual journey, unsuitable plot,
 bounded survey and mismatched recovery). Retain existing unchanged gameplay
 evidence. Measure geography generation separately from steady COLD, then one and
 multiple HOT towns, combat with economy, and matched stop/recovery. Compare real
@@ -199,3 +199,34 @@ change an already observed exit reason; main/pilot compilation, style and packag
 JAR checks pass in startup-drain-race-check.log15s. No timeout was enlarged and
 no notification was dropped. R142neverstarteditsowner/economicruntime; MAIN052
 remains unchanged. Fresh R143 is required for the corrected packaged candidate.
+
+## Accepted correction: connectivity is local to journeys
+
+R143 completed all14088 native columns and the final18,751,890-run post-feature
+survey without OOM. All12 building/ingress preflights passed (199 buildings,
+330 residents). The global connectivity admission then refused startup before
+fabric/owner creation. Read-only reconstruction of the saved exact survey proved
+links6–7 and8–12; nine others returned UNKNOWN_GEOMETRY with
+NO_CONNECTED_KNOWN_REGION_PATH. These results do not prove physical impossibility:
+known survey corridors can omit possible detours. Evidence remains in
+build/natural-twelve-20261119/r143/connections-analysis.log.
+
+The user accepted that all settlements need not form one pedestrian network.
+Genesis now admits independent settlements without an all-links walking gate.
+Description validation accepts isolated groups and empty explicit links, while
+still rejecting duplicate/absent endpoints and unbounded survey selections.
+No implicit two-town corridor is synthesized. The optional read-only
+NaturalSettlementConnectivity audit remains available to explicitly prove links.
+Individual owned trade/group transport planners retain their actual route,
+contact and return checks; no unavailable journey receives cargo or completion.
+The compact distance-connected selection remains a placement preference, not a
+world validity or walking guarantee. Site/layout/resource-access checks remain.
+
+Next fresh candidate must establish actual12-owner economic progress, then
+bounded HOT/combat and paired recovery before MAIN adoption; R143 is not an
+accepted economic world and is not reused after the code change.
+
+Focused description/isolated-survey cases (3) and the existing unknown-seam
+walking-refusal case (1) pass; main compilation, Java style and packaged JAR
+verification pass in optional-connectivity-check.log (55s). This is component
+evidence; fresh12-town economics/HOT/recovery remain unproved.

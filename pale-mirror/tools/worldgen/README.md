@@ -16,7 +16,11 @@ duplicate sites and a disconnected selection. `--maximum-connection` declares
 the intended neighbourhood distance, not an executable route. The packaged
 properties contain placements/styles, seed, survey limits and connection links.
 `NaturalWorldDescription` loads these as immutable profile data; exact native
-building, ingress and walking admission is still required at fresh genesis.
+building and local ingress admission is still required at fresh genesis. The selector
+prefers a compact distance-connected proposal; this does not promise a walking
+network. A description may declare separate groups or no survey links. World
+startup does not require pedestrian connectivity between settlements. Individual
+transport operations must still prove their actual routes before admission.
 
 With operator permission4, from the intended noise dimension:
 
@@ -85,6 +89,6 @@ placed building contours/facings, approximate earthwork and public paving.
 Default preparation radius192 with step16 uses625 native density-column probes,
 then interpolates between them. The sea floor remains known support; water above it stays unsafe for pedestrians. `FIT_ESTIMATE` and `NO_FIT_ESTIMATE` are both
 advisory: sub-grid cliffs, vegetation, caves and later features are unknown.
-Neither result replaces the exact post-feature building, resident-ingress and
-inter-settlement walking checks. This command creates no chunks, land, residents,
+Neither result replaces the exact post-feature building and resident-ingress
+checks, or the route checks of individual journeys. This command creates no chunks, land, residents,
 orders or native blocks and never changes the world-description coordinates.

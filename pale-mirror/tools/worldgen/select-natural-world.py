@@ -2,7 +2,8 @@
 """Select one finite connected proposal from native generator reports.
 
 The output is placement input, never proof of building fit, resources or roads.
-Native genesis still admits every actual plot and walking connection.
+Native genesis still admits every actual plot and local ingress.
+Distance links request survey coverage, never executable walking routes.
 """
 import argparse
 import hashlib
@@ -92,7 +93,7 @@ def main():
     min_z = math.floor((min(p['z'] for p in points) - 512) / 16) * 16
     max_x = math.ceil((max(p['x'] for p in points) + 512) / 16) * 16
     max_z = math.ceil((max(p['z'] for p in points) + 512) / 16) * 16
-    lines = ['# Generator-selected proposal; native plot/route admission remains mandatory.',
+    lines = ['# Generator-selected proposal; native plot admission and per-journey route checks remain mandatory.',
              'format=1', f'seed={context[0]}', f'bounds={min_x},{min_z},{max_x-min_x},{max_z-min_z}',
              f'settlements={len(selected)}']
     for index, site in enumerate(selected, 1):

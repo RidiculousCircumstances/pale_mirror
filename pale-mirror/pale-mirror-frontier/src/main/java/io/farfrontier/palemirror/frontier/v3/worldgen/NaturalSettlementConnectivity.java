@@ -4,7 +4,8 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import java.util.*;
 
-/** Read-only initial geography admission. A walking proof grants no road, order or shipment. */
+/** Optional read-only audit of declared survey links; not a world admission requirement.
+ * A walking proof grants no road, order or shipment. */
 public final class NaturalSettlementConnectivity {
     public static List<PedestrianPathProof> require(FrontierWorldState state) {
         var bootstrap=state.bootstrap();

@@ -45,8 +45,7 @@ public record WorldGenesisSpec(Provider provider, Worksites worksites, List<Bloc
                     +(connections.isEmpty()?"":":connections="+connections);
         }
         public List<NaturalSettlementNetwork.Link> connections(int settlements) {
-            return NaturalSettlementNetwork.requireConnected(settlements,
-                    connections.isEmpty() && settlements==2 ? List.of(new NaturalSettlementNetwork.Link(0,1)) : connections);
+            return NaturalSettlementNetwork.validate(settlements, connections);
         }
     }
     private static final WorldGenesisSpec GRAYBOX=new WorldGenesisSpec(Provider.AUTHORED_GRAYBOX,Worksites.AUTHORED_GRAYBOX,

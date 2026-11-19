@@ -80,10 +80,8 @@ final class FrontierV3NaturalGenesis {
                 PaleMirrorMod.LOGGER.info("PMV3_NATURAL_GENESIS surveyed chunks={} runs={} sha256={}",
                         areas.size(),survey.data().tiles().values().stream().mapToLong(SurveyedTerrain.Tile::runCount).sum(),survey.data().sha256());
                 var bootstrap=FrontierBootstrapper.create(FrontierV3PhysicalWorld.WORLD_ID,level.getSeed(),rules,TerrainSurfacePlan.surveyed(survey));
-                var initial=FrontierWorldState.initial(bootstrap);
-                for(var connection:NaturalSettlementConnectivity.require(initial))
-                    PaleMirrorMod.LOGGER.info("PMV3_NATURAL_GENESIS connected origin={} destination={} pedestrianEdges={}",
-                            connection.origin(),connection.destination(),connection.edges());
+                // Inter-settlement reachability belongs to each admitted journey, not world genesis.
+                // Survey corridors provide knowledge; they promise neither roads nor shipments.
                 var cells=FrontierGrayboxPlan.compileInitialSettlementFabric(bootstrap).cells();
                 if(cells.size()>MAX_CELLS)throw new IllegalStateException("natural initial fabric budget exceeded");
                 var before=new LinkedHashMap<BlockPosition,BlockExtraction.Block>();

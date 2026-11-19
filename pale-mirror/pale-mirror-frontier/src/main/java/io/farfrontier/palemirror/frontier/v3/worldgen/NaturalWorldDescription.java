@@ -47,7 +47,7 @@ public record NaturalWorldDescription(FrontierWorldLayout layout, WorldGenesisSp
             if (ends.length!=2) throw new IllegalArgumentException("invalid natural connection");
             links.add(new NaturalSettlementNetwork.Link(Integer.parseInt(ends[0])-1,Integer.parseInt(ends[1])-1));
         }
-        links=new ArrayList<>(NaturalSettlementNetwork.requireConnected(count,links));
+        links=new ArrayList<>(NaturalSettlementNetwork.validate(count,links));
         var hives=new ArrayList<BlockPosition>();
         for (int i=1;i<=2;i++) { int[] point=reader.numbers("hive."+i,2);hives.add(new BlockPosition(point[0],0,point[1])); }
         var policy=new WorldGenesisSpec.NaturalPreparation(seed,reader.integer("survey.radius"),reader.integer("survey.hiveRadius"),
