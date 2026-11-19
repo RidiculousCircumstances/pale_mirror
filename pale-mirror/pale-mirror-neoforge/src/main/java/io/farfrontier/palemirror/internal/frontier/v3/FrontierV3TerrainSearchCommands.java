@@ -7,6 +7,9 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.serialization.JsonOps;
 import io.farfrontier.palemirror.PaleMirrorMod;
 import io.farfrontier.palemirror.frontier.v3.worldgen.NaturalTerrainSearch;
+import io.farfrontier.palemirror.frontier.v3.worldgen.NaturalLayoutForecast;
+import io.farfrontier.palemirror.frontier.v3.model.FrontierRuleset;
+import io.farfrontier.palemirror.frontier.v3.model.FrontierRulesets;
 import net.minecraft.commands.*;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.Registries;
@@ -43,6 +46,7 @@ public final class FrontierV3TerrainSearchCommands {
         volatile boolean cancelled, finished; volatile String status = "RUNNING";
         void cancel() { cancelled = true; if (worker != null) worker.interrupt(); }
     }
+    private record ForecastRequest(FrontierRuleset rules,int index) { }
     public static LiteralArgumentBuilder<CommandSourceStack> branch() {
         return Commands.literal("terrain").requires(s -> s.hasPermission(4))
                 .then(Commands.literal("search").then(Commands.argument("seed", LongArgumentType.longArg())
@@ -50,6 +54,12 @@ public final class FrontierV3TerrainSearchCommands {
                                 .then(Commands.argument("z", IntegerArgumentType.integer(-29_000_000,29_000_000))
                                         .executes(c -> reply(c.getSource(), () -> start(c.getSource(), LongArgumentType.getLong(c,"seed"),
                                                 IntegerArgumentType.getInteger(c,"x"),IntegerArgumentType.getInteger(c,"z"))))))))
+                .then(Commands.literal("forecast")
+                        .then(Commands.argument("ruleset",com.mojang.brigadier.arguments.StringArgumentType.word())
+                                .then(Commands.argument("settlement",IntegerArgumentType.integer(1,128))
+                                        .executes(c->reply(c.getSource(),()->forecast(c.getSource(),
+                                                com.mojang.brigadier.arguments.StringArgumentType.getString(c,"ruleset"),
+                                                IntegerArgumentType.getInteger(c,"settlement")))))))
                 .then(Commands.literal("source").executes(c->reply(c.getSource(),()->{
                     var level=c.getSource().getLevel();var spawn=level.getSharedSpawnPos();
                     return "seed="+level.getSeed()+" dimension="+level.dimension().location()+" spawnChunk="+(spawn.getX()>>4)+","+(spawn.getZ()>>4)
@@ -71,6 +81,17 @@ public final class FrontierV3TerrainSearchCommands {
                 })));
     }
     private static String start(CommandSourceStack source, long seed, int x, int z) {
+        return start(source,seed,x,z,Optional.empty());
+    }
+    private static String forecast(CommandSourceStack source,String ruleset,int settlement) {
+        var rules=FrontierRulesets.installed(ruleset);var policy=rules.genesis().natural().orElseThrow(
+                ()->new IllegalArgumentException("forecast requires a natural world description"));
+        int index=settlement-1;
+        if(index>=rules.worldLayout().settlements().size())throw new IllegalArgumentException("absent settlement declaration");
+        var center=rules.worldLayout().settlements().get(index);
+        return start(source,policy.seed(),center.x(),center.z(),Optional.of(new ForecastRequest(rules,index)));
+    }
+    private static String start(CommandSourceStack source,long seed,int x,int z,Optional<ForecastRequest> forecast) {
         MinecraftServer server = source.getServer(); var previous = JOBS.get(server);
         if (previous != null && !previous.finished) throw new IllegalStateException("terrain search already active; use status/cancel");
         ServerLevel level = source.getLevel(); var generator = level.getChunkSource().getGenerator();
@@ -106,6 +127,32 @@ public final class FrontierV3TerrainSearchCommands {
                     public int firstAir(int bx, int bz) { return sampler.firstAir(bx,bz); }
                     public int seaLevel() { return copy.getSeaLevel(); }
                 };
+                if(forecast.isPresent()) {
+                    var request=forecast.orElseThrow();var preparation=request.rules().genesis().natural().orElseThrow();
+                    job.status="SAMPLING_LAYOUT_GRID";
+                    var grid=NaturalLayoutForecast.sample(origin,preparation.settlementSurveyRadius(),16,terrain,
+                            ()->job.cancelled || Thread.currentThread().isInterrupted());
+                    check(job);job.status="ESTIMATING_LAYOUT";
+                    var estimate=NaturalLayoutForecast.evaluate(seed,request.index(),request.rules(),grid,
+                            ()->job.cancelled || Thread.currentThread().isInterrupted());
+                    check(job);var report=new JsonObject();
+                    report.addProperty("format","pm-natural-layout-forecast-v1");report.addProperty("searchId",job.id.toString());
+                    report.addProperty("seed",seed);report.addProperty("dimension",dimension);
+                    report.addProperty("generationSha256",generationSha256);report.add("generator",generatorJson);
+                    report.addProperty("evidence",estimate.evidence());report.addProperty("placementAuthority",false);
+                    report.addProperty("assumptions",estimate.assumptions());report.addProperty("outcome",estimate.outcome().name());
+                    report.addProperty("rulesetSha256",estimate.rulesetSha256());report.addProperty("settlement",estimate.settlement());
+                    report.addProperty("residents",estimate.residents());report.addProperty("requestedBuildings",estimate.requestedBuildings());
+                    report.addProperty("nativeColumnSamples",sampler.columnsSampled());report.add("grid",JSON.toJsonTree(estimate.grid()));
+                    report.add("buildings",JSON.toJsonTree(estimate.buildings()));
+                    estimate.layout().ifPresent(layout->report.add("layout",JSON.toJsonTree(layout)));
+                    estimate.reason().ifPresent(reason->report.addProperty("reason",reason));
+                    report.addProperty("elapsedMillis",(System.nanoTime()-started)/1_000_000);
+                    Path file=reports.resolve(job.id+".json");Files.writeString(file,JSON.toJson(report),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+                    job.status=estimate.outcome()+" buildings="+estimate.buildings().size()+" report="+file;
+                    PaleMirrorMod.LOGGER.info("PMV3_TERRAIN_FORECAST id={} seed={} status={}",job.id,seed,job.status);
+                    return;
+                }
                 job.status = "SAMPLING";
                 var result = NaturalTerrainSearch.search(origin,policy,terrain,()->job.cancelled || Thread.currentThread().isInterrupted());
                 // Repeated native queries check stable context ownership and prevent cached approximation drift.

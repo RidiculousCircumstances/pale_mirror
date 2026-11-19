@@ -16,13 +16,24 @@ public final class FrontierV3NaturalGenesisGameTests {
     @GameTest(batch="pm-frontier-v3-scene-local-navigation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=200)
     public static void naturalGenesisBatchesSaveAndReleaseWithoutAdvancingGameplay(GameTestHelper helper) {
         var level=helper.getLevel();long time=level.getGameTime();
+        var notified=new java.util.concurrent.atomic.AtomicInteger();
+        // Startup notifications use the SERVER task queue, not the chunk queue.
+        // Keep the native chunk in the closure, matching ServerLevel's structure callback.
         var regions=new ArrayList<Region>();
         for(int x=512;x<577;x++)regions.add(new Region(x,512));
         var positions=new ArrayList<BlockPos>();
         FrontierV3GenesisChunkWindow.visit(level,regions,"native-check-write",region->{
             var position=new BlockPos(region.x()*16+8,level.getMinBuildHeight()+8,region.z()*16+8);
             level.setBlock(position,Blocks.GOLD_BLOCK.defaultBlockState(),2);positions.add(position);
+            var chunk=level.getChunk(region.x(),region.z());
+            var server=level.getServer();
+            server.tell(new net.minecraft.server.TickTask(server.getTickCount(),()->{
+                helper.assertTrue(chunk.getBlockState(position).is(Blocks.GOLD_BLOCK),"queued notification retains its exact native chunk");
+                notified.incrementAndGet();
+            }));
+            FrontierV3GenesisChunkWindow.drainStartupTasks(server,System.nanoTime()+java.time.Duration.ofSeconds(30).toNanos());
         });
+        helper.assertTrue(notified.get()==regions.size(),"every queued server notification must run before the next window");
         helper.assertTrue(level.getGameTime()==time,"chunk task pumping must not advance world gameplay");
         helper.assertTrue(regions.stream().allMatch(region->FrontierV3StoredTerrainInspection.unloaded(level,new ChunkPos(region.x(),region.z()))),
                 "finished windows must release their own native columns, not only their ticket handles");

@@ -45,7 +45,14 @@ public final class SettlementLayoutPlanner {
             TerrainSurfacePlan terrain,WorldBounds world,List<Request> requests,int streetExtent) {
         if(streetExtent<32 || streetExtent>160)throw new IllegalArgumentException("invalid declared street extent");
         return PLANS.get(new Input(seed,settlementId,style,center,terrain,world,requests,streetExtent),
-                ()->compile(seed,settlementId,style,center,terrain,world,requests,streetExtent));
+                ()->compile(seed,settlementId,style,center,SettlementLayoutTerrain.observed(terrain),world,requests,streetExtent));
+    }
+
+    /** Advisory only. Same content/plot/frontage algorithm, supplied with explicitly estimated geometry. */
+    public static Result forecast(long seed,SubjectId settlementId,BuildingStyleId style,BlockPosition center,
+            BuildingSiteSurvey estimated,WorldBounds world,List<Request> requests,int streetExtent) {
+        if(streetExtent<32 || streetExtent>160)throw new IllegalArgumentException("invalid declared street extent");
+        return compile(seed,settlementId,style,center,SettlementLayoutTerrain.estimated(estimated),world,List.copyOf(requests),streetExtent);
     }
 
     private static Result compile(
@@ -53,7 +60,7 @@ public final class SettlementLayoutPlanner {
             SubjectId settlementId,
             BuildingStyleId style,
             BlockPosition center,
-            TerrainSurfacePlan terrain,
+            SettlementLayoutTerrain terrain,
             WorldBounds world,
             List<Request> requests,int streetExtent) {
         var policy = SettlementLayoutRules.standard();
@@ -153,7 +160,7 @@ public final class SettlementLayoutPlanner {
                     int distance = projection + half + policy.plotGap() + 1;
                     int x = center.x() + point.x() - facing.x() * distance,
                             z = center.z() + point.z() - facing.z() * distance;
-                    var knownAnchor = BuildingSitePlanner.knownAnchor(terrain, def, x, z, facing);
+                    var knownAnchor = BuildingSitePlanner.knownAnchor(terrain.survey(), def, x, z, facing);
                     if(knownAnchor.isEmpty())continue;
                     var anchor=knownAnchor.orElseThrow();
                     var candidate =
@@ -197,7 +204,7 @@ public final class SettlementLayoutPlanner {
                     var candidateBuildings=new ArrayList<>(buildings);candidateBuildings.add(candidate);
                     try {
                         var checked=new LinkedHashSet<BlockPosition>();
-                        for(var pointOnFrontage:frontage)addConnector(checked,candidateBuildings,candidate,pointOnFrontage,terrain);
+                        for(var pointOnFrontage:frontage)addConnector(checked,candidateBuildings,candidate,pointOnFrontage);
                         var proposal=new LinkedHashSet<>(road);proposal.addAll(frontage);
                         if(!new SettlementPavingGeometry(terrain,world,candidateBuildings,proposal).joins(frontage,road))continue;
                     } catch(IllegalArgumentException obstructedFrontage) { continue; }
@@ -224,6 +231,9 @@ public final class SettlementLayoutPlanner {
     }
 
     public static Result connect(Result plan, TerrainSurfacePlan terrain) {
+        return connect(plan,SettlementLayoutTerrain.observed(terrain));
+    }
+    private static Result connect(Result plan, SettlementLayoutTerrain terrain) {
         var road = new LinkedHashSet<>(plan.layout().paving());
         var buildings = plan.buildings();
         var plots = plan.layout().plots();
@@ -236,7 +246,7 @@ public final class SettlementLayoutPlanner {
                             .findFirst()
                             .orElseThrow();
             for (var p : frontageCells(building, plot.streetAccess(), terrain))
-                addConnector(road, buildings, building, p, terrain);
+                addConnector(road, buildings, building, p);
         }
 
         var layout = plan.layout();
@@ -253,7 +263,7 @@ public final class SettlementLayoutPlanner {
     }
 
     private static Set<BlockPosition> frontageCells(
-            SettlementStructure building, SurfaceAnchor street, TerrainSurfacePlan terrain) {
+            SettlementStructure building, SurfaceAnchor street, SettlementLayoutTerrain terrain) {
         var result = new LinkedHashSet<BlockPosition>();
         var end = street.support();
         for (var passage : building.definition().passages().values()) {
@@ -281,9 +291,11 @@ public final class SettlementLayoutPlanner {
         return Set.copyOf(result);
     }
 
-    static boolean levelFootprint(
-            TerrainSurfacePlan terrain, SettlementStructure building) {
-        try { BuildingSitePlan.compile(terrain, building); return true; }
+    static boolean levelFootprint(TerrainSurfacePlan terrain,SettlementStructure building) {
+        return levelFootprint(SettlementLayoutTerrain.observed(terrain),building);
+    }
+    private static boolean levelFootprint(SettlementLayoutTerrain terrain,SettlementStructure building) {
+        try { terrain.site(building); return true; }
         catch (BuildingSitePlan.GeometryPending pending) { throw pending; }
         catch (IllegalArgumentException unsuitable) { return false; }
     }
@@ -292,8 +304,7 @@ public final class SettlementLayoutPlanner {
             Set<BlockPosition> road,
             List<SettlementStructure> buildings,
             SettlementStructure owner,
-            BlockPosition p,
-            TerrainSurfacePlan terrain) {
+            BlockPosition p) {
         for (var building : buildings) {
             if (!building.id().equals(owner.id())
                     && building.placement().volume(building.definition().parcel()).contains(p))

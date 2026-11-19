@@ -66,3 +66,25 @@ Worldgen preparation may generate selected bounded areas through its own named
 genesis owner. A diagnostic, capture command or acceptance fixture may not acquire
 chunk tickets to manufacture read-only evidence. Ordinary economy/navigation and
 physical ownership remain with their existing PM owners.
+
+## Preview a declared settlement before chunk generation
+
+On an isolated full-pack server with the same generator/dimension, run:
+
+```
+execute in pale_mirror:frontier_graybox run pale_mirror terrain forecast frontier-v3-natural-twelve-r42 1
+pale_mirror terrain status
+```
+
+The existing single search worker also owns this command; `terrain cancel`
+stops sampling or layout evaluation. Resident execution need not be enabled.
+The report under `debug/pale-mirror/terrain-search/` includes the seed, generator
+fingerprint, ruleset digest, retained height/dryness grid, requested content,
+placed building contours/facings, approximate earthwork and public paving.
+
+Default preparation radius192 with step16 uses625 native density-column probes,
+then interpolates between them. `FIT_ESTIMATE` and `NO_FIT_ESTIMATE` are both
+advisory: sub-grid cliffs, vegetation, caves and later features are unknown.
+Neither result replaces the exact post-feature building, resident-ingress and
+inter-settlement walking checks. This command creates no chunks, land, residents,
+orders or native blocks and never changes the world-description coordinates.

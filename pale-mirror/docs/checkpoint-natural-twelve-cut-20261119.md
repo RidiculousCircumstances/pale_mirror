@@ -116,3 +116,43 @@ attachment phases use the same windows; the final flushed save before applied
 remains. Global finite ceilings are16ktiles/16mruns/128MiBasset/192MiBmanifest;
 the selected description separately bounds the actual prepared union. Native
 verification and measured encoded size/peak loaded chunks remain required.
+
+## Advisory layout forecast and scale-memory failure
+
+The accepted heightmap trial shares SettlementLayoutPlanner and its actual
+content/plot/site/frontage geometry through SettlementLayoutTerrain. Exact
+TerrainSurfacePlan callers retain their existing preparation and cache identity.
+The estimated provider is query-local and produces no WorldTerrainSurvey.
+`terrain forecast <ruleset> <one-based-settlement>` shares the existing single
+search worker, source fingerprint, cancellation and report owner. Radius192 at
+step16 takes625 native columns, then bilinearly interpolates dry ground. Reports
+retain heights, contours, facings, approximate earthwork and connected streets;
+both fit/no-fit outcomes are estimates requiring exact native admission.
+Two connected grid/water/cancellation/content cases and existing vegetation-site
+cases, compile/style/JAR checks passed in forecast-package-check.log35s.
+Native generator forecast comparison remains outstanding.
+
+R140 on packaged013 failed during generation with heap8GiB. Original evidence:
+build/natural-twelve-20261119/r140/oom-incident/first-failure.log. A same-artifact
+restart of this disposable interrupted genesis was diagnostic only; no recovered
+gameplay or successful admission is claimed. It provided all12preflight assets
+and a native heap snapshot, then was stopped. No MAIN code/world changed.
+Eclipse MAT1.17.0 live_Leak_Suspects.zip identifies DedicatedServer's ordinary
+ConcurrentLinkedQueue retaining3,434,384,704bytes (64.87% of sampled live heap).
+Its queued TickTasks contain ServerLevel notification closures; pinned MC source
+onStructureStartsAvailable schedules a server task retaining ChunkAccess.
+The synchronous genesis window serviced only the separate chunk task queue.
+Thus FULL-count1186 did not bound retained chunks: histogram includes26014
+LevelChunks and19153 ProtoChunks. This is the evidenced primary memory root,
+not the secondary unload deadline failure afterOOM.
+
+The correction services the existing server task queue through managedBlock
+between pre-admission batches and during unload. It changes neither game time
+nor tick count, processes rather than drops ordinary notifications, and has the
+same finite drain deadline. Active-game window callers do not bypass normal
+server scheduling. The existing native save/unload case additionally queues
+real chunk-retaining server notifications and checks their completion with an
+unchanged clock. Actual same-description scale memory verification is pending.
+MAT also finds~761MB in BuildingSpatialPlan's weak projection cache; strong
+candidate-site cache keys explain retained candidates. Do not label this bounded
+secondary cost an unbounded native leak or claim it fixed without evidence.

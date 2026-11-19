@@ -30,18 +30,28 @@ final class FrontierV3GenesisChunkWindow {
                 phase,regions.size(),peak,(System.nanoTime()-started)/1_000_000);
     }
     private static void release(ServerLevel level,List<Region> batch) {
-        var chunks=level.getChunkSource();chunks.save(false);
+        var chunks=level.getChunkSource();
         long deadline=System.nanoTime()+java.time.Duration.ofSeconds(30).toNanos();
+        if(!level.getServer().isReady())drainStartupTasks(level.getServer(),deadline);
+        chunks.save(false);
         // UNKNOWN tickets expire strictly after their one-tick lifetime. One
         // purge is insufficient; native futures/unload callbacks may need more.
         do {
             chunks.tick(()->System.nanoTime()<deadline,false);
             for(int tasks=0;tasks<256 && chunks.pollTask();tasks++) { }
+            if(!level.getServer().isReady())drainStartupTasks(level.getServer(),deadline);
             if(batch.stream().allMatch(region->FrontierV3StoredTerrainInspection.unloaded(level,new ChunkPos(region.x(),region.z()))))return;
             if(System.nanoTime()>=deadline || Thread.currentThread().isInterrupted())
                 throw new IllegalStateException("native genesis chunk window did not release its columns: "+batch);
             LockSupport.parkNanos(1_000_000L);
         } while(true);
+    }
+    /** Chunk generation also posts ordinary ServerLevel notifications to the server queue.
+     * During synchronous startup its normal tick loop has not begun. Managed task service
+     * bypasses only the tick-age gate; it runs no world tick and discards no notification. */
+    static void drainStartupTasks(net.minecraft.server.MinecraftServer server,long deadline) {
+        server.managedBlock(()->server.getPendingTasksCount()==0 || System.nanoTime()>=deadline);
+        if(server.getPendingTasksCount()!=0)throw new IllegalStateException("native genesis server notifications did not drain");
     }
     private FrontierV3GenesisChunkWindow() { }
 }

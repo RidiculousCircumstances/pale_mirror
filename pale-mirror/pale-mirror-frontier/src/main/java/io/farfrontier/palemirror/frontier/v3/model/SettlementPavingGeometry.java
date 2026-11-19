@@ -13,6 +13,9 @@ final class SettlementPavingGeometry {
     private final Map<TerrainColumn,SurfaceAnchor> nodes=new LinkedHashMap<>();
     private final PedestrianRouteGeometry geometry;
     SettlementPavingGeometry(TerrainSurfacePlan terrain,WorldBounds bounds,List<SettlementStructure> buildings,Set<BlockPosition> paving) {
+        this(SettlementLayoutTerrain.observed(terrain),bounds,buildings,paving);
+    }
+    SettlementPavingGeometry(SettlementLayoutTerrain terrain,WorldBounds bounds,List<SettlementStructure> buildings,Set<BlockPosition> paving) {
         if(paving.isEmpty() || paving.size()>32768)throw new IllegalArgumentException("invalid bounded paving proposal");
         var planned=Set.copyOf(paving);
         var entrances=buildings.stream().flatMap(building->BuildingSpatialPlan.of(building).publicEntrances().stream())
@@ -24,11 +27,11 @@ final class SettlementPavingGeometry {
             if(nodes.putIfAbsent(new TerrainColumn(p.x(),p.z()),new SurfaceAnchor(p))!=null)
                 throw new IllegalArgumentException("street has competing surface heights");
         }
-        var fabric=buildings.stream().map(building->FABRIC.get(List.of(terrain),building,()->new Fabric(
+        var fabric=buildings.stream().map(building->FABRIC.get(List.of(terrain.cacheIdentity()),building,()->new Fabric(
                 building.placement().volume(building.definition().parcel()),BuildingSpatialPlan.of(building).blocks(),
-                BuildingSitePlan.compile(terrain,building).preparation(),SettlementStructureFootprint.foundationFill(terrain,building)))).toList();
-        var ground=BuildingSiteSurvey.terrain(terrain);
-        var clearance=InitialPavingPreparation.clearance(terrain,planned,buildings);
+                terrain.site(building).preparation(),terrain.foundation(building)))).toList();
+        var ground=terrain.survey();
+        var clearance=terrain.clearance(planned,buildings);
         NavigationCollisionView collisions=p->{
             for(var owner:fabric) {
                 if(p.x()<owner.parcel().min().x() || p.x()>=owner.parcel().max().x()

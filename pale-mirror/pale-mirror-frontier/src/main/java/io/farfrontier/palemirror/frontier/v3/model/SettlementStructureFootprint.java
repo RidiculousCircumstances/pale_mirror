@@ -42,10 +42,13 @@ public final class SettlementStructureFootprint {
 
     /** Provider-owned fill below every declared support surface, excluding the finished floor. */
     public static Set<BlockPosition> foundationFill(TerrainSurfacePlan terrain, SettlementStructure structure) {
+        return foundationFill(io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSiteSurvey.terrain(terrain),structure);
+    }
+    static Set<BlockPosition> foundationFill(io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSiteSurvey terrain, SettlementStructure structure) {
         Objects.requireNonNull(terrain, "terrain"); Objects.requireNonNull(structure, "structure");
         LinkedHashSet<BlockPosition> fill = new LinkedHashSet<>();
         for (SurfaceAnchor surface : supportSurfaces(structure)) {
-            int terrainY = terrain.supportYAt(surface.x(), surface.z());
+            int terrainY = terrain.groundAt(surface.x(), surface.z()).orElseThrow(()->new IllegalArgumentException("unknown foundation ground")).y();
             if (terrainY >= surface.y()
                     && structure.definition().representation() != io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.Representation.AUTHORED) {
                 throw new IllegalArgumentException("surveyed terrain occupies or exceeds structure floor at " + surface.support());
