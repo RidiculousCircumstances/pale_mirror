@@ -49,7 +49,10 @@ public final class ForestryWorkReview {
                 return change(input, job.transition(ForestryJob.Phase.DRAIN, job.toolRequest(), job.work(), release(request), Optional.empty(), job.release(), tick));
             if (!(request instanceof ResourceStockChange.Borrow loan) || !stock.accepted(loan)) return Optional.empty();
             boolean placing = job.phase() == ForestryJob.Phase.DEPOSIT;
-            if (!authority.permitsActuation(loan.activity().execution()) || !placing && job.phase() != ForestryJob.Phase.WORK)
+            // A loan without a submitted effect must not pin an unloaded body:
+            // COLD admission itself waits for this resource checkpoint to close.
+            if (!authority.permitsActuation(loan.activity().execution()) || !placing && job.phase() != ForestryJob.Phase.WORK
+                    || job.goal().filter(target -> arrived(input, target)).isEmpty())
                 return change(input, job.transition(job.phase(), job.toolRequest(), job.work(), release(request), job.delivery(), job.release(), tick));
             if (placing && input.transferUnavailable())
                 return change(input, job.transition(ForestryJob.Phase.DRAIN, job.toolRequest(), job.work(), release(request), Optional.empty(), job.release(), tick));

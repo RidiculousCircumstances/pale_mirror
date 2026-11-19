@@ -54,7 +54,10 @@ public final class CultivationWorkReview {
             if (request instanceof ResourceStockChange.Borrow loan && stock.accepted(loan)) {
                 boolean harvest = job.phase() == CultivationJob.Phase.WORK && job.work().filter(value -> value.outcome() == ResourceFieldCycle.WorkOutcome.HARVESTED).isPresent();
                 boolean placing = job.phase() == CultivationJob.Phase.DEPOSIT && job.delivery().isPresent();
-                if (!input.authority().permitsActuation(loan.activity().execution()) || !harvest && !placing)
+                // Loss of native contact must release an unused loan before
+                // the body's resource checkpoint can admit COLD continuation.
+                if (!input.authority().permitsActuation(loan.activity().execution()) || !harvest && !placing
+                        || job.goal().filter(target -> arrived(input, target)).isEmpty())
                     return change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), job.work(), release(use), job.delivery(), job.release(), tick)));
                 if (placing && input.transferUnavailable())
                     return change(input, Optional.of(job.transition(CultivationJob.Phase.SELECT_CELL, job.toolRequest(), Optional.empty(), release(use), Optional.empty(), job.release(), tick)));

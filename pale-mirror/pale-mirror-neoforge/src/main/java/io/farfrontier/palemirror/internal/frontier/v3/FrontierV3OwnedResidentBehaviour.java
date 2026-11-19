@@ -34,6 +34,14 @@ final class FrontierV3OwnedResidentBehaviour {
     private ServerLevel urgentLevel;
     private FrontierV3ResidentEnvironment urgentEnvironment;
     private volatile long observedTick;
+    /** Empty means unknown delivery outcome; the caller must recapture inputs. */
+    static Optional<PersistentResidentBehaviour.Receipt> reviewReceipt(CompletableFuture<PersistentResidentBehaviour.Receipt> delivery) {
+        try { return Optional.of(delivery.join()); }
+        catch (java.util.concurrent.CompletionException unavailable) {
+            if (!(unavailable.getCause() instanceof java.util.concurrent.TimeoutException)) throw unavailable;
+            return Optional.empty();
+        }
+    }
     FrontierV3OwnedResidentBehaviour(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
@@ -88,8 +96,16 @@ final class FrontierV3OwnedResidentBehaviour {
             if (owner.failed()) throw new IllegalStateException("personal behaviour owner stopped");
             if (owner.state().isEmpty()) return;
             if (delivery != null) {
-                if (!delivery.isDone()) return; var receipt = delivery.join(); delivery = null;
-                if (!receipt.accepted() && receipt.state().revision() != deliveringRevision) schedule(delivering, level.getGameTime()); delivering = null;
+                if (!delivery.isDone()) return;
+                var receipt = reviewReceipt(delivery);
+                if (receipt.isEmpty()) io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn(
+                        "PMV3_BEHAVIOUR_REVIEW_TIMEOUT owner={} actor={} revision={} result=UNKNOWN recapture=true", owner.owner, delivering, deliveringRevision);
+                // Ask timeout is an unknown result, not owner death. The
+                // command may still commit. Recompute from current views;
+                // the owner's expected revision rejects a late duplicate.
+                if (receipt.isEmpty() || !receipt.orElseThrow().accepted() && receipt.orElseThrow().state().revision() != deliveringRevision)
+                    schedule(delivering, level.getGameTime());
+                delivery = null; delivering = null;
             }
             for (var actor : owner.readyActors) if (owner.readyActors.remove(actor)) schedule(actor, level.getGameTime());
             if (!due.ready(level.getGameTime())) return;

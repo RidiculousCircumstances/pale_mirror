@@ -1,0 +1,86 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
+import io.farfrontier.palemirror.frontier.v3.model.forestry.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Regression for R152: native unload between stock Borrow and effect preparation.
+ * No missing body/vacancy is fabricated into a successful extraction. */
+class ForestryDepartureLoanTest {
+    private static final WorldId WORLD = new WorldId("test:departure-loan");
+    private static final SubjectId HOME = new SubjectId("settlement:forest"), PERSON = new SubjectId("resident:worker");
+    private static final FrontierRuleset RULES = FrontierRulesets.installed("frontier-v3-natural-twelve-r42");
+    private static final SurfaceAnchor AT = SurfaceAnchor.at(0, 64, 0);
+    private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind, SubjectId id) { return new CanonicalOwnerId(WORLD, kind, id); }
+    private static final class Fixture {
+        final CanonicalOwnerId forest = owner(CanonicalOwnerId.Kind.FORESTRY, HOME), physical = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, PERSON);
+        final ResidentAuthorityChange.Acquire acquire = new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, PERSON),
+                new OwnerOperationId(forest, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.FORESTRY, new SubjectId("forest-work:departure"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        final ResidentAuthorityState authority;
+        final ActorBodyOwnerState body;
+        final ExactEquipmentState tool;
+        final ResourceStockChange.Borrow loan;
+        final ResourceStockState stock;
+        final ForestryJob job;
+        final ForestryOwnerState state;
+        Fixture() {
+            var authority = ResidentAuthorityState.vacant(acquire.target(), Map.of(forest, Set.of(ActorActivityKind.FORESTRY))).opened(acquire);
+            for (var party : ResidentAuthorityChange.Party.values()) authority = authority.checkpointed(new ResidentAuthorityChange.Checkpoint(acquire, party,
+                    party == ResidentAuthorityChange.Party.PHYSICAL ? physical : forest));
+            this.authority = authority.completed();
+            var raw = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(AT, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+            var bounds = new WorldBounds(-16, -16, 32, 32);
+            raw = raw.apply(new ActorBodyOwnerEvent(physical, new UUID(0, 1), 0, new ActorBodyOwnerEvent.Prepared(new ActorBodyId(PERSON, 1))), bounds);
+            var at = raw.body().location();
+            body = raw.apply(new ActorBodyOwnerEvent(physical, new UUID(0, 2), 1, new ActorBodyOwnerEvent.Observed(new ActorBodyPresent(new ActorBodyId(PERSON, 1),
+                    at.body(), at.condition().health(), at.body(), at.condition().health(), Optional.empty(), Optional.empty()))), bounds);
+            var item = new ExactItemStack(new SubjectId("item:axe"), HOME, "minecraft:iron_axe", 1, new InventoryCustody.Actor(PERSON), new ItemCondition(250, 0));
+            tool = ExactEquipmentState.fresh(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()), item, Map.of(forest, Set.of(ActorActivityKind.FORESTRY)));
+            var source = new ShipmentEndpoint.Depot(HOME, new SubjectId("building:depot"), new SubjectId("container:depot"), AT);
+            var claim = new ExactEquipmentChange.Reserve(tool.owner(), new OwnerOperationId(forest, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), 0, item, acquire, source);
+            var resources = ResourceStockState.fresh(owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME), FungibleResourceLedger.empty(),
+                    Map.of(forest, Set.of(ActorActivityKind.FORESTRY)), ResourceStockSources.fresh(List.of()));
+            loan = new ResourceStockChange.Borrow(resources.owner(), new OwnerOperationId(forest, OwnerOperationId.Kind.RESOURCE_BORROW, 1), forest, this.authority.current().orElseThrow());
+            stock = resources.apply(loan);
+            var log = new BlockExtraction.Block("minecraft:oak_log", Map.of("axis", "y")); var origin = new BlockPosition(1, 65, 0);
+            var tree = ForestTree.initial(new TreeDescriptor(new TreeId(new UUID(0, 3)), 1, "minecraft:oak", "minecraft:oak", origin, TreeBlocks.capture(origin, Map.of(origin, log))));
+            var work = new ForestryJob.Work(TreeFelling.prepareKnown(tree, acquire.successor(), AT, "forestry:departure", RULES.forestry()), 0, WorkProgress.pending(1, 0), Optional.empty(), Optional.empty());
+            job = new ForestryJob(acquire, ForestryJob.Phase.WORK, claim, source, new InventoryCustody.ContainerSlot(source.containerId(), 0), Optional.empty(), Optional.of(work),
+                    Optional.of(loan), Optional.empty(), AT, Optional.empty(), 1, 0);
+            var areaId = new SubjectId("area:forest");
+            var area = new SiteUseState.Area(areaId, SiteUseState.Kind.FORESTRY, new BlockVolume(new BlockPosition(0, 64, 0), new BlockPosition(15, 90, 15)), Set.of(HOME));
+            var admitted = new ForestryOwnerState.Source(tree, new SiteUseState.Operation(SiteUseState.Kind.FORESTRY, areaId), area,
+                    new SiteUseState.Grant(areaId, SiteUseState.Kind.FORESTRY, HOME, 1), Optional.empty());
+            state = new ForestryOwnerState(forest, 0, Map.of(tree.declaration().id(), admitted), Optional.empty(), 0, 1, Map.of(PERSON, job));
+        }
+        Optional<ForestryOwnerState.JobChanged> review(ResourceStockState stock, Optional<ActorStationArrival> arrival) {
+            var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(), Map.of()));
+            return ForestryWorkReview.review(state, RULES, new ForestryWorkReview.Input(PERSON, Optional.of(job), authority, body, economy, tool, stock, arrival,
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, 10));
+        }
+    }
+    @Test void unloadClosesUnusedLoanBeforeColdVacancyCanExist() {
+        var f = new Fixture();
+        var next = f.review(f.stock, Optional.empty()).orElseThrow().apply(f.state).jobs().get(PERSON);
+        var release = assertInstanceOf(ResourceStockChange.Release.class, next.stock().orElseThrow());
+        assertEquals(f.loan, release.access());
+        var released = f.stock.apply(release);
+        assertTrue(released.access().isEmpty()); assertEquals(f.stock.resources(), released.resources());
+        assertTrue(next.work().orElseThrow().execution().isEmpty());
+    }
+    @Test void delayedBorrowReplyCannotReleaseAnUnacceptedAccessOrInventWork() {
+        var f = new Fixture();
+        var before = ResourceStockState.fresh(f.stock.owner(), FungibleResourceLedger.empty(), Map.of(f.forest, Set.of(ActorActivityKind.FORESTRY)), ResourceStockSources.fresh(List.of()));
+        assertTrue(f.review(before, Optional.empty()).isEmpty());
+    }
+}
