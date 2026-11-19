@@ -60,7 +60,7 @@ final class FrontierV3TransportBody {
             var permission = GroupTravelCohesion.assess(job.group(), actor, positions.pointAt(actor), positions, handle.spacing.getOrDefault(actor, MovementPermission.allow()),
                     new GroupTravelPolicy(policy.formationSpacing(), policy.maxFormationStretch(), policy.ticksPerRouteEdge()), living, width, handle.routeGeometry);
             handle.spacing.put(actor, permission); if (!permission.allowed()) return Optional.empty(); pace = permission.pace();
-            hint = job.group().journey().orElseThrow().route(); ordinal = job.group().goalOrdinal(); revision = job.group().revision();
+            hint = GroupFormation.routeHint(job.group().journey().orElseThrow(), actor); ordinal = job.group().goalOrdinal(); revision = job.group().revision();
         } else {
             var order = inventory(job, input).filter(value -> value.actorId().equals(actor)).orElse(null); if (order == null) return Optional.empty();
             target = order.station(); ordinal = order.goalOrdinal(); revision = order.goalRevision();

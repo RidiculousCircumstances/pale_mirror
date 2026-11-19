@@ -165,3 +165,33 @@ prospective staffing request and reconsider the same endpoints instead of
 restarting all candidate geometry. This does not grant the request or preempt a
 worker. Connected compile/pilot/package/stylePASS10s
 (build/packed-expedition-live-staffing-final-20261119.log).
+
+## R128 actual choice/provisions and formation hint boundary
+
+7c128387d actual economic acceptance: FIRSTwheattrade:group-settlement-1-1
+WAITING, missiontransport:trade-group-settlement-1-1,174wheat, buyer1/seller+
+dispatcher2, price182000172 and transportCost251750000, actual financehold.
+Rosterpackactor:pack/settlement-2 + freshavailable resident:2-6 (old2-12kept
+localcourier). Actualnativeepoch1 guide/donkey; explicitdimension read of
+indexedpockets proves six1-itempossessions and twoempty. Guidewalkedtofood
+and native transfer OWNER_CLOSED/APPLIED/HOT took1bread fromauthoredcontainer
+03429bbd-ba6e-3971-b5a8-cc0312a5e335 at03:39:17.384Z. Native-provisions.json
+and originaltrace retained. Then ASSEMBLING, not cargo-loaded.
+
+At03:39:22 native turn failed atGoal.routed: TransportBody passed the ENTIRE
+group route to each member although their distinct formation stations differ.
+The guide's legal station was before the animal's final station; the exact
+last-hint/goal contract correctly rejected it. This multi-body path was not
+exercised by R101's one-human group. Normalnativeexit/pending0/8rootsmatch;
+no successful journey/checkpoint claim from that failed turn.
+
+Neutral GroupFormation.routeHint now derives only the actual common-route
+prefix ending at that member's retained station. A short-leg fallback station
+off the commonroute gives no hint: normal shared navigation plans the actual
+approach; no lateral edge is fabricated. Fullcommonroute/cohesion, exact
+individualgoal, profile, hardscope and arrival checks remain. TransportBody
+uses the helper for both HOT and COLD. One meaningful mixedcrew boundary case
+connects actualGroupFormation.first to exactMovementOrders for normal and
+one-station legs; validates distinct targets, valid hintends, no invented
+connector, and off-route guide's emptyhint. PASS plus main/pilot/package/
+isolatedruntime/stylePASS32s (build/packed-expedition-formation-hint-20261119.log).

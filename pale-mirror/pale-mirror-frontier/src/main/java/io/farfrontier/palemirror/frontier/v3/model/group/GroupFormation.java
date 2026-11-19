@@ -12,6 +12,14 @@ import java.util.Optional;
 /** Formation projects goals onto a legal route, never inventing off-route flat offsets. */
 public final class GroupFormation {
     private GroupFormation() { }
+    /** An individual's advisory route must end at their own formation station.
+     * A short leg can place them off the common route; normal navigation must
+     * then find that real approach rather than inventing a connector. */
+    public static List<SurfaceAnchor> routeHint(UnitGroup.Journey journey, SubjectId actor) {
+        var station = java.util.Objects.requireNonNull(journey.stations().get(actor), "actor has no formation station");
+        int end = journey.route().lastIndexOf(station);
+        return end < 0 ? List.of() : List.copyOf(journey.route().subList(0, end + 1));
+    }
     public static Map<SubjectId, SurfaceAnchor> stations(UnitGroup group, List<SurfaceAnchor> route, int cursor,
                                                        KnownPedestrianRouteKnowledge knowledge, int spacing) {
         return stations(group.members(), route, cursor, knowledge, spacing);
