@@ -506,3 +506,41 @@ same Path; newly occupied endpoint and real block edit refuse; expired inputs
 clear while exact external velocity survives. This tests physical boundaries,
 not full canonical cohort acceptance. Geographic destination adoption remains
 unproved; unchanged sourceHOT/recovery/COLDterminal/HOTmeal evidence is retained.
+
+## R138: shared physical courtesy footprint (08:12UTC)
+
+120 R138 ordinary PACK174/guide2-12 loaded07:46:45; normal joint capture and
+restore PASS stop-1795074409-4e48a6cd/all8rootsmatch. Full actual HOT174 rebirth,
+ready43node bypass executed; pack reached3622,72,2389. At this departure a46node path was ready; actual traffic blocked its admission.
+navigationBlockers names ONLY resident:1-29/epoch1; guide2-12 was NOT the
+blocker. Earlier spoken assumption about the guide was corrected from data.
+
+Actual1-29 PRESENCE courtesy admitted07:55:19 and PARKED3617,73,2367, but remained
+the sole blocker until90s no-motion failure07:56:44. Exact progress/logs retain
+prepared-prefix46 and its current blocker. HOT drained, normalstop and
+final-exit-roots.json all8match. Still no destination PLACE/payment.
+
+Source contradiction: OwnedCourtesy selected/admitted parking outside named
+passage supports; traffic uses nativeNodeBodyAt volumes with the requester's
+width-dependent offset. A nominally adjacent cell therefore remains obstructing.
+Also, the PARKED early return ignored a fresh same-command path intersecting
+that body's new position; Claim correctly continued waiting for the FORMER
+obstruction, which is a different duty and must not be replaced.
+
+Shared detached PassageFootprint now uses that SAME nativeNodeBodyAt geometry,
+bounded by existing54supports. Worker selection excludes the projected yielding
+body; native admission rechecks the actual projected body/floor. Individual
+node volumes preserve empty corners/elevated space; no giant enclosing box.
+Selection key includes node geometry/dimensions but no refreshedAt or ordinary
+requester motion. Fresh same-command/lineage/body-epoch/blocker evidence can
+reopen PARKED selection with a fresh Claim. Original obstruction-completion
+logic stays intact. No teleport, forced appointment, new owner/map/WAL or
+collision allowance. Read-only reviewer confirmed both source seams and bounds.
+
+CourtesyPassage7+YieldRequests3 PASS; compile/pilot/JAR/package/isolated/style
+PASS9s, courtesy-footprint log. First compile failed missingVec3 import only;
+fixed before checks. Existing named native case extended with actual donkey
+off-node parking intersection/free-neighbour negative: All1requiredpassed,
+PASS30s courtesy-footprint-native log. This is the parking/physics boundary,
+not terminal expedition proof. Changed code still requires fresh world before
+geographic adoption; MAIN remains636.

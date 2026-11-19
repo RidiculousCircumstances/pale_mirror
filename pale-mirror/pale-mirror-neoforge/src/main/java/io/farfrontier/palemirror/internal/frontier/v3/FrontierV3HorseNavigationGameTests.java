@@ -84,6 +84,16 @@ public final class FrontierV3HorseNavigationGameTests {
             var accepted = FrontierV3PedestrianTraffic.progressPreparedQuery(level,donkey,ready,scope,profile,policy);
             helper.assertTrue(accepted.clearanceVerified() && accepted.path() == ready,"ready trajectory must survive admission without another terrain search");
 
+            var endpoint = ready.getEndNode().asBlockPos();
+            var passage = List.of(new BlockPosition(endpoint.getX(),endpoint.getY()-1,endpoint.getZ()));
+            var footprint = FrontierV3PedestrianTraffic.passageFootprint(donkey,passage);
+            var neighbour = SurfaceAnchor.at(endpoint.getX()+1,endpoint.getY()-1,endpoint.getZ());
+            var humanBox = new net.minecraft.world.phys.AABB(-.3,0,-.3,.3,1.95,.3);
+            helper.assertTrue(!passage.contains(neighbour.support()) && footprint.intersects(humanBox.move(FrontierV3SemanticMovement.point(neighbour))),
+                    "off-node parking can still block the actual wide native trajectory");
+            helper.assertTrue(!footprint.intersects(humanBox.move(FrontierV3SemanticMovement.point(neighbour.offset(2,0,0)))),
+                    "a genuinely clear adjacent parking position stays available");
+
             var blocker = helper.spawnWithNoFreeWill(EntityType.VILLAGER,new Vec3(17.5,31,10.5));
             blocker.moveTo(ready.getEntityPosAtNode(donkey,ready.getNodeCount()-1));
             var occupied = FrontierV3PedestrianTraffic.progressPreparedQuery(level,donkey,ready,scope,profile,policy);

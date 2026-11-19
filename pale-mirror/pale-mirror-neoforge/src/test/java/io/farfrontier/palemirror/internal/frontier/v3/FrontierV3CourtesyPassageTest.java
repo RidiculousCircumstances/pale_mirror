@@ -14,6 +14,25 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3CourtesyPassageTest {
+    @Test void parkingOutsideNamedSupportsStillHasToClearTheActualWideNativeBodies() {
+        float width = 1.3964844F;
+        var origin = new Vec3(0,64,0);
+        var body = new AABB(-width/2,64,-width/2,width/2,65.5,width/2);
+        var passage = List.of(new BlockPosition(2,63,0));
+        var footprint = FrontierV3PedestrianTraffic.passageFootprint(body,origin,width,passage);
+        var adjacent = SurfaceAnchor.at(3,63,0);
+        assertFalse(passage.contains(adjacent.support()));
+        assertTrue(footprint.intersects(bodyAt(3.5,64,.5)),
+                "a nominally adjacent cell still intersects the offset donkey trajectory");
+        assertFalse(footprint.intersects(bodyAt(5.5,64,.5)));
+        assertFalse(footprint.intersects(bodyAt(3.5,66,.5)),"an elevated free position is not part of the lower passage");
+        var bent = FrontierV3PedestrianTraffic.passageFootprint(body,origin,width,
+                List.of(new BlockPosition(2,63,0),new BlockPosition(2,63,4),new BlockPosition(6,63,4)));
+        assertFalse(bent.intersects(bodyAt(6.5,64,.5)),"the empty corner of a bent passage cannot become one huge reserved box");
+        var refreshed = FrontierV3PedestrianTraffic.passageFootprint(body.move(.5,0,0),origin.add(.5,0,0),width,passage);
+        assertEquals(footprint.nodes(),refreshed.nodes(),"ordinary requester motion cannot restart selection for the same node geometry");
+        assertNotEquals(footprint.nodes(),bent.nodes(),"a changed same-command path must invalidate its old parking selection");
+    }
     @Test void parkingIsNotPassageCompletionAndAMissingPathCannotInventCompletion() {
         assertEquals(FrontierV3CourtesyPassage.Status.WAITING,
                 FrontierV3CourtesyPassage.assess(FrontierV3CourtesyPassage.Hold.empty(), true, true, 0, Optional.of(true)).status());

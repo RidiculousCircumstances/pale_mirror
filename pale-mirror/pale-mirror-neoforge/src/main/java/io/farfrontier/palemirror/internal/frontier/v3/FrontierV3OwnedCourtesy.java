@@ -13,7 +13,8 @@ import net.minecraft.world.entity.Mob;
 
 /** Independent owner adapter for the common native courtesy protocol. No task, inventory or position writer. */
 final class FrontierV3OwnedCourtesy {
-    private record Key(ActorActuationId authority, ActorLocation location, UUID requester, FrontierV3MinecraftGoalNavigation.Demand demand) { }
+    private record Key(ActorActuationId authority, ActorLocation location, UUID requester, FrontierV3MinecraftGoalNavigation.Demand demand,
+                       List<net.minecraft.world.phys.AABB> passage) { }
     private record Selection(ServiceClearanceRoutes clearance, Optional<SurfaceAnchor> destination) { }
     /** Existing local geometry and opportunity cursors; one owner worker advances a bounded portion. */
     private static final class SelectionTask {
@@ -186,7 +187,10 @@ final class FrontierV3OwnedCourtesy {
         var facts = authority.source().current().orElseThrow().authority(); facts.require(authority.id());
         var observed = FrontierV3BodyObservation.capture(body).supportedBody().orElse(null);
         if (observed == null || !observed.supportingSurface().equals(facts.location().supportingSurface())) return Optional.empty();
-        var origin = facts.location().supportingSurface(); var key = new Key(authority.id(), facts.location(), request.requester(), request.demand());
+        var requester = request.source().get();
+        if (requester == null || !request.current(level)) return Optional.empty();
+        var passage = FrontierV3PedestrianTraffic.passageFootprint(requester, request.passage());
+        var origin = facts.location().supportingSurface(); var key = new Key(authority.id(), facts.location(), request.requester(), request.demand(), passage.nodes());
         var geometry = geometry(); var search = searches.get(body);
         int radius = FrontierV3PhysicalPathPolicy.MAX_PATH_NODES + facts.location().navigationProfile().footprintRadius() + 2;
         var area = new WorldBounds(origin.x() - radius, origin.z() - radius, radius * 2 + 1, radius * 2 + 1);
@@ -202,11 +206,12 @@ final class FrontierV3OwnedCourtesy {
             var resident = residents.get(facts.actorId()); var profile = resident.authorityView().orElseThrow().state().profile().orElseThrow();
             var snapshot = spatial(); var exclusions = new HashSet<>(courtesyClaims);
             var rejected = search.probes == null ? Set.<SurfaceAnchor>of() : search.probes.rejections();
-            var passage = Set.copyOf(request.passage());
+            var localBody = body.getBoundingBox().move(body.position().scale(-1));
             var retainedClearance = search.clearance;
             var selection = new SelectionTask(() -> retainedClearance != null ? retainedClearance : ServiceClearanceRoutes.fromOwned(geometry, facts,
                     PedestrianLocalDeparture.forOwnedResident(geometry, profile, facts, List.of()), snapshot.demanded()), origin, snapshot.claims().excludedFor(facts.actorId()),
-                    station -> !exclusions.contains(station) && !rejected.contains(station) && !passage.contains(station.support()));
+                    station -> !exclusions.contains(station) && !rejected.contains(station)
+                            && !passage.intersects(localBody.move(FrontierV3SemanticMovement.point(station))));
             environment.<Selection>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, profile.settlementId()), ScheduledExecutionUrgency.ORDINARY,
                     selection::advance).ifPresent(future -> { var current = searches.get(body); current.preparing = future; future.whenComplete((ignored, failure) -> ready.run()); });
         }
@@ -225,7 +230,8 @@ final class FrontierV3OwnedCourtesy {
         }
         var station = candidate.orElseThrow(); search.probes.nextTurn(level.getGameTime());
         var scope = new FrontierV3NavigationScope.ObservedWorld(geometry.bootstrap().bounds());
-        if (request.passage().contains(station.support()) || courtesyClaims.contains(station) || spatial().claims().excludedFor(facts.actorId()).contains(station)
+        var parkedBody = body.getBoundingBox().move(FrontierV3SemanticMovement.point(level, station, body.getBbWidth()).subtract(body.position()));
+        if (passage.intersects(parkedBody) || courtesyClaims.contains(station) || spatial().claims().excludedFor(facts.actorId()).contains(station)
                 || !FrontierV3SemanticMovement.targetIsNavigable(level, body, station)
                 || !search.probes.test(station, () -> FrontierV3GoalNavigation.canReachForCourtesy(level, body,
                         FrontierV3GoalNavigation.Goal.station(station, scope), authority, request))) {

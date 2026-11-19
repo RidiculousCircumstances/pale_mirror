@@ -11,6 +11,7 @@ import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.PathfindingContext;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import java.util.List;
 import java.util.Set;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianTraversalPolicy;
@@ -116,8 +117,22 @@ final class FrontierV3PedestrianTraffic {
     /** A current traffic refusal still carries its validated native terrain path; no search or arrival here. */
     static boolean needsCapturedPassage(Mob requester,
             List<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> passage, AABB formerObstruction) {
-        return requester.getBoundingBox().intersects(formerObstruction) || passage.stream().anyMatch(support ->
-                nativeNodeBodyAt(requester, new BlockPos(support.x(), support.y() + 1, support.z())).intersects(formerObstruction));
+        return passageFootprint(requester, passage).intersects(formerObstruction);
+    }
+
+    /** Detached native node volumes, shared by traffic and both courtesy-selection boundaries. */
+    record PassageFootprint(AABB departure, List<AABB> nodes) {
+        PassageFootprint { nodes = List.copyOf(nodes); }
+        boolean intersects(AABB other) { return departure.intersects(other) || nodes.stream().anyMatch(node -> node.intersects(other)); }
+    }
+    static PassageFootprint passageFootprint(Mob requester, List<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> passage) {
+        return passageFootprint(requester.getBoundingBox(), requester.position(), requester.getBbWidth(), passage);
+    }
+    static PassageFootprint passageFootprint(AABB bounds, Vec3 position, float width,
+            List<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> passage) {
+        if (passage.size() > FrontierV3PhysicalPathPolicy.MAX_PATH_NODES) throw new IllegalArgumentException("oversized courtesy passage");
+        return new PassageFootprint(bounds, passage.stream().map(support ->
+                nativeNodeBodyAt(bounds, position, width, new BlockPos(support.x(), support.y() + 1, support.z()))).toList());
     }
 
     static java.util.Optional<Boolean> needsPassage(AABB body, net.minecraft.world.phys.Vec3 position, float width,

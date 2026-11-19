@@ -31,6 +31,18 @@ final class FrontierV3CourtesyPassage {
                     .map(fresh -> FrontierV3PedestrianTraffic.needsCapturedPassage(requester, fresh.passage(), obstruction.observedBounds()));
             return assess(hold, current, sameCommand, level.getGameTime(), needed);
         }
+        /** A fresh obstruction of this same command can invalidate an already parked place.
+         * This does not replace the separate wait for passage through the former obstruction. */
+        Optional<FrontierV3PedestrianYieldRequests.Request> reblocked(ServerLevel level, net.minecraft.world.entity.Mob body,
+                io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId identity) {
+            return FrontierV3PedestrianYieldRequests.currentPassage(level, request)
+                    .filter(fresh -> fresh.blockers().stream().anyMatch(blocker -> FrontierV3PedestrianYieldRequests.matches(
+                            blocker, body.getUUID(), identity, body.getBoundingBox())))
+                    .filter(fresh -> {
+                        var requester = fresh.source().get();
+                        return requester != null && FrontierV3PedestrianTraffic.passageFootprint(requester, fresh.passage()).intersects(body.getBoundingBox());
+                    });
+        }
     }
 
     private FrontierV3CourtesyPassage() { }

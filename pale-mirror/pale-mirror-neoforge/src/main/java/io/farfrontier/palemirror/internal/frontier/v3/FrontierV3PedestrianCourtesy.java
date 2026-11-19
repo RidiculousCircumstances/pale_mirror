@@ -85,6 +85,7 @@ final class FrontierV3PedestrianCourtesy {
         if (target != null && !target.authority().id().equals(actuation.id())) {
             cancel(body); target = null;
         }
+        var request = FrontierV3PedestrianYieldRequests.forBody(level, body, actuation.id().body(), source::canYield);
         if (target != null) {
             var observation = target.passage().observe(level, target.hold());
             var status = observation.status();
@@ -98,10 +99,14 @@ final class FrontierV3PedestrianCourtesy {
                 return false;
             }
             target = target.holding(observation.hold()); TARGETS.put(body, target);
-            if (target.parkedAt().isPresent() && FrontierV3SemanticMovement.arrived(level, body, target.station())) return true;
+            if (target.parkedAt().isPresent() && FrontierV3SemanticMovement.arrived(level, body, target.station())) {
+                var reblocked = target.passage().reblocked(level, body, actuation.id().body());
+                if (reblocked.isEmpty()) return true;
+                source.cancel(body); cancel(body); NEXT_QUERY.remove(body); target = null; request = reblocked;
+                io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_RESELECT actor={} reason=parked-body-blocks-current-passage", actor.value());
+            }
             // A pushed body returns through the same navigator without resetting missing-evidence wait.
         }
-        var request = FrontierV3PedestrianYieldRequests.forBody(level, body, actuation.id().body(), source::canYield);
         if (target == null && request.isEmpty()) { source.cancel(body); return false; }
         if (target == null || !FrontierV3SemanticMovement.targetIsNavigable(level, body, target.station())) {
             if (request.isEmpty()) { source.cancel(body); cancel(body); return false; }
