@@ -121,7 +121,7 @@ final class FrontierV3NaturalGenesis {
     }
     private static void generate(ServerLevel level,List<Region> regions,Set<Region> generated,int total) {
         var pending=regions.stream().filter(region->!generated.contains(region)).toList();
-        FrontierV3GenesisChunkWindow.visit(level,pending,"generation",region->{
+        FrontierV3GenesisChunkWindow.generate(level,pending,region->{
             generated.add(region);
             if(generated.size()%64==0)PaleMirrorMod.LOGGER.info("PMV3_NATURAL_GENESIS generated={}/{}",generated.size(),total);
         });

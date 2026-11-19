@@ -206,6 +206,9 @@ dependencies {
     compileOnly 'maven.modrinth:entitytexturefeatures:lwNx1nD1'
     // Exact optional furniture API. The pack supplies its runtime; PM never shades Handcrafted.
     compileOnly 'maven.modrinth:handcrafted:JfqnpP2Z'
+    // Native preparation delegates asynchronous chunk work to the pack's pinned Chunky.
+    compileOnly 'maven.modrinth:chunky:LuFhm4eU'
+    runtimeOnly 'maven.modrinth:chunky:LuFhm4eU'
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     // Minecraft supplies Gson at runtime; unit tests execute outside its launch classpath.

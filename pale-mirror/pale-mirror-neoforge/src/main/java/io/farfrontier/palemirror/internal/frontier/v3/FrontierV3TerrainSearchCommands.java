@@ -236,8 +236,7 @@ public final class FrontierV3TerrainSearchCommands {
                 }
                 for (var directory : List.of(server.getServerDirectory().resolve("config"), server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("serverconfig"))) {
                     if (!Files.exists(directory)) continue;
-                    List<Path> paths;
-                    try (var walk = Files.walk(directory)) { paths = walk.filter(Files::isRegularFile).limit(16_385).sorted().toList(); }
+                    var paths=FrontierV3GenerationConfigBytes.files(directory);
                     if ((files += paths.size()) > 16_384) throw new IllegalStateException("generation config file limit exceeded");
                     update(digest,directory.getFileName().toString());
                     for (var file : paths) {

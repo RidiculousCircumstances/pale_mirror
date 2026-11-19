@@ -335,3 +335,46 @@ future instead of exposing it or hanging. Evidence:
 build/natural-twelve-20261119/catalogue-probe/{probe.log,stop-before-ready.log}.
 This is owner-start/failure component evidence, not Minecraft economics, HOT,
 combat or joint checkpoint recovery acceptance.
+
+## Chunky/C2ME preparation cut
+
+The accepted next change replaces serial per-column getChunk waits with Chunky
+1.4.23 and selects C2ME NeoForge0.4.0-alpha.0.124 CPU/DFC acceleration. Native math
+in that C2ME build is compiled forJava25; the server remainsJava22 and disables
+native math. No OpenCL, new generator or additional PM worker pool is introduced.
+The pack owns mod pins/configuration and installer defaults; PM compileOnly calls
+the pinned Chunky API, never shades it. Dev/runtime checks receive the sameChunky.
+
+Natural preparation now runs at LOWEST ServerStarting, after Chunky's NORMAL
+initialization and before ServerStarted/resident admission/gameplay. Chunky owns
+actual GenerationTasks on its scheduler and uses a finite custom shape/loop
+iterator for the exact selected columns. PM retains64-column native windows,
+submits their asynchronous requests together and validates actual FULL chunks
+before native readers/writers. Temporary UUID tickets pin only that window;
+existing native saves and observed unload remain required. The outer initial
+world preparation barrier remains; per-settlement lazy admission is a separate
+architecture change, not claimed here.
+
+Exact Chunky1.4.23 code exposes two important seams: finish events precede the
+last in-flight callback, and task errors otherwise count as progress. The adapter
+waits for enumeration plus atomic final count and observes exceptions in the
+returned chain before Chunky's counter callback. On abort it stops/interupts only
+its runner and drains its tracked per-column continuations, spanning a negative
+isGenerated answer through the following async load. Active or paused saved
+same-dimension tasks are refused; completed task state may be replaced by the
+next ordinary task. No global scheduler cancellation or foreign ticket release.
+Startup services both server and chunk task queues without a world tick.
+
+Chunky saves task progress beneath config/chunky/tasks. That derived operational
+state is excluded from generation provenance; actual config/chunky/config.json
+and all other effective generation inputs remain included. Otherwise normal
+preparation would invalidate its own generation fingerprint on restart.
+
+The existing native65-column save/write/queued-callback/unload/reload case now
+uses real Chunky GenerationTasks first and checks refusal without replacing an
+existing task. All1required nativecasePASS3.380s (generationwindow2.500s), with
+unchanged gameplay time and actual persisted gold blocks after reload. This
+flat component case is not a natural-world throughput comparison or C2ME proof.
+Focused generation-config coverage (including new saved-progress exclusion),
+compile/style/package checks PASS15s. Source inputs/evidence under
+build/chunky-c2me-20261119/; actual fresh natural-world result follows separately.

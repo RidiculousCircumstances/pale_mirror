@@ -21,6 +21,17 @@ public final class FrontierV3NaturalGenesisGameTests {
         // Keep the native chunk in the closure, matching ServerLevel's structure callback.
         var regions=new ArrayList<Region>();
         for(int x=512;x<577;x++)regions.add(new Region(x,512));
+        var chunky=org.popcraft.chunky.ChunkyProvider.get();
+        var world=new org.popcraft.chunky.platform.NeoForgeWorld(level);
+        var foreign=new org.popcraft.chunky.GenerationTask(chunky,org.popcraft.chunky.Selection.builder(chunky,world).build());
+        chunky.getGenerationTasks().put(world.getName(),foreign);
+        try {
+            boolean refused=false;
+            try {FrontierV3ChunkyPreparation.generate(level,regions.subList(0,1));}
+            catch(IllegalStateException expected){refused=true;}
+            helper.assertTrue(refused && chunky.getGenerationTasks().get(world.getName())==foreign,"preparation must refuse without cancelling another Chunky task");
+        } finally {chunky.getGenerationTasks().remove(world.getName(),foreign);}
+        FrontierV3GenesisChunkWindow.generate(level,regions,region->{});
         var positions=new ArrayList<BlockPos>();
         FrontierV3GenesisChunkWindow.visit(level,regions,"native-check-write",region->{
             var position=new BlockPos(region.x()*16+8,level.getMinBuildHeight()+8,region.z()*16+8);

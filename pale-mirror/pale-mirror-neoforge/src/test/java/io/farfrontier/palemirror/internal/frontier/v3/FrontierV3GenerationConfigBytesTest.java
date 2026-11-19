@@ -7,6 +7,15 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationConfigBytesTest {
+    @Test void savingChunkyProgressDoesNotChangeGenerationInputsButActualConfigurationRemainsIncluded(@org.junit.jupiter.api.io.TempDir Path root)throws Exception {
+        var config=root.resolve("config");java.nio.file.Files.createDirectories(config.resolve("chunky"));
+        var settings=config.resolve("chunky/config.json");java.nio.file.Files.writeString(settings,"{\"continueOnRestart\":false}");
+        var before=FrontierV3GenerationConfigBytes.files(config);
+        var tasks=config.resolve("chunky/tasks/pale_mirror");java.nio.file.Files.createDirectories(tasks);
+        java.nio.file.Files.writeString(tasks.resolve("frontier_graybox.properties"),"chunks=64\ncancelled=true\n");
+        assertEquals(java.util.List.of(settings),before);
+        assertEquals(before,FrontierV3GenerationConfigBytes.files(config));
+    }
     private static byte[] canonical(String text)throws Exception {
         return FrontierV3GenerationConfigBytes.canonical(Path.of("zfastnoise.mixin.properties"),text.getBytes(StandardCharsets.UTF_8));
     }

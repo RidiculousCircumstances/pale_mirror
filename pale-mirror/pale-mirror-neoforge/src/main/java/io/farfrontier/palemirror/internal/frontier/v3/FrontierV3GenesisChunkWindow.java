@@ -12,7 +12,14 @@ import java.util.function.Consumer;
 /** Pre-admission native I/O window. Pumps chunk tasks, never gameplay or the resident clock. */
 final class FrontierV3GenesisChunkWindow {
     private static final int BATCH=64;
+    private static final net.minecraft.server.level.TicketType<UUID> TICKET=net.minecraft.server.level.TicketType.create("pale_mirror_preparation",UUID::compareTo);
+    static void generate(ServerLevel level,List<Region> regions,Consumer<Region> visitor) {
+        visit(level,regions,"generation",visitor,true);
+    }
     static void visit(ServerLevel level,List<Region> regions,String phase,Consumer<Region> visitor) {
+        visit(level,regions,phase,visitor,false);
+    }
+    private static void visit(ServerLevel level,List<Region> regions,String phase,Consumer<Region> visitor,boolean generation) {
         if(!level.getServer().getPlayerList().getPlayers().isEmpty())
             throw new IllegalStateException("initial geography must precede player admission");
         if(regions.size()>SurveyedTerrain.MAX_TILES || new HashSet<>(regions).size()!=regions.size())
@@ -20,11 +27,17 @@ final class FrontierV3GenesisChunkWindow {
         long started=System.nanoTime();int peak=0;
         for(int offset=0;offset<regions.size();offset+=BATCH) {
             var batch=regions.subList(offset,Math.min(offset+BATCH,regions.size()));
+            var ticket=UUID.randomUUID();
             try {
-                for(var region:batch)level.getChunk(region.x(),region.z());
+                for(var region:batch)level.getChunkSource().addRegionTicket(TICKET,new ChunkPos(region.x(),region.z()),0,ticket);
+                if(generation)FrontierV3ChunkyPreparation.generate(level,batch);
+                FrontierV3ChunkyPreparation.load(level,batch);
                 peak=Math.max(peak,level.getChunkSource().getLoadedChunksCount());
                 for(var region:batch)visitor.accept(region);
-            } finally { release(level,batch); }
+            } finally {
+                for(var region:batch)level.getChunkSource().removeRegionTicket(TICKET,new ChunkPos(region.x(),region.z()),0,ticket);
+                release(level,batch);
+            }
         }
         PaleMirrorMod.LOGGER.info("PMV3_NATURAL_WINDOW phase={} columns={} peakNativeLoaded={} elapsedMillis={}",
                 phase,regions.size(),peak,(System.nanoTime()-started)/1_000_000);

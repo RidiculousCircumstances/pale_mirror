@@ -21,7 +21,7 @@ public final class FrontierV3WorldGenesis {
             WorldGenesisSpec.Provider.NATURAL_NOISE,new Owner((level,rules)-> {
                 if(LOADED.containsKey(level))throw new IllegalStateException("natural level prepared twice");
                 LOADED.put(level,FrontierV3NaturalGenesis.prepare(level,rules));
-            },(level,rules)->Objects.requireNonNull(LOADED.remove(level),"natural genesis must complete during level loading"),(level,bootstrap)-> {
+            },(level,rules)->Objects.requireNonNull(LOADED.remove(level),"natural genesis must complete before resident startup"),(level,bootstrap)-> {
                 var survey=bootstrap.terrain().surveyedTerrain().orElseThrow(()->new IllegalStateException("natural bootstrap lost its terrain survey"));
                 survey.requireWorld(FrontierV3PhysicalWorld.WORLD_ID,level.getSeed());
                 if(!(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator)
@@ -31,11 +31,16 @@ public final class FrontierV3WorldGenesis {
     static {
         if(!OWNERS.keySet().equals(EnumSet.allOf(WorldGenesisSpec.Provider.class)))throw new ExceptionInInitializerError("incomplete genesis owners");
     }
-    @net.neoforged.bus.api.SubscribeEvent
-    public static void loaded(net.neoforged.neoforge.event.level.LevelEvent.Load event) {
-        if(event.getLevel() instanceof ServerLevel level && FrontierV3PhysicalWorld.isPhysical(level)
-                && FrontierV3ServerLifecycle.v3LaunchOwnsPhysicalWorld()) {
-            var rules=FrontierV3WorldgenSettings.ruleset();OWNERS.get(rules.genesis().provider()).levelLoad().accept(level,rules);
+    // Chunky initializes at NORMAL ServerStarting, after levels are available.
+    // Finish genesis before ServerStarted admits the resident host or gameplay ticks.
+    @net.neoforged.bus.api.SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void starting(net.neoforged.neoforge.event.server.ServerStartingEvent event) {
+        if(FrontierV3ServerLifecycle.v3LaunchOwnsPhysicalWorld()) {
+            var level=FrontierV3PhysicalWorld.require(event.getServer());
+            var rules=FrontierV3WorldgenSettings.ruleset();
+            if(rules.genesis().provider()==WorldGenesisSpec.Provider.NATURAL_NOISE && !net.neoforged.fml.ModList.get().isLoaded("chunky"))
+                throw new IllegalStateException("natural geography preparation requires Chunky1.4.23");
+            OWNERS.get(rules.genesis().provider()).levelLoad().accept(level,rules);
             var prepared = LOADED.get(level);
             if (prepared != null) FrontierV3PersistentHosts.declareStockSources(level, initialResources(prepared).stock());
         }
