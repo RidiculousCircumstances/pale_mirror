@@ -67,7 +67,7 @@ final class FrontierV3OwnedFieldSources {
             }
             if (!capture.reading.isDone()) return;
             var snapshot = capture.reading.join(); capture.reading = null;
-            if (!snapshot.current(level) || snapshot.data().isEmpty()) { captures.remove(site); return; }
+            if (!snapshot.current(level) || !snapshot.hasData()) { captures.remove(site); return; }
             capture.snapshots.put(column, snapshot); capture.images.put(column, new FrontierV3StoredFieldImage(snapshot.data().orElseThrow(), column)); capture.column++; return;
         }
         // Bounded observations; decoding one section is shared across its cells.

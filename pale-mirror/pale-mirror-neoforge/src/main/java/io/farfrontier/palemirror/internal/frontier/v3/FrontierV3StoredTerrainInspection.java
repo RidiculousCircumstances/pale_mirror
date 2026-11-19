@@ -35,12 +35,14 @@ public final class FrontierV3StoredTerrainInspection {
         // many flushes/read continuations there can overflow the worker stack.
         var main = ((FrontierV3UnloadingTerrainAccessor) storage).frontierV3$getMainThreadExecutor();
         java.util.concurrent.Executor queued = main::tell;
-        return ((FrontierV3TerrainStorageAccess) storage).frontierV3$synchronizeTerrain(before, queued)
+        var access = (FrontierV3TerrainStorageAccess) storage;
+        return access.frontierV3$terrainReads().read(new ReadKey(column, before), () -> access.frontierV3$synchronizeTerrain(before, queued)
                 .thenComposeAsync(ignored -> storage.read(column), queued)
-                .thenApplyAsync(raw -> new Snapshot(column, raw.map(CompoundTag::copy), before), queued);
+                .thenApplyAsync(raw -> new Snapshot(column, raw, before), queued));
     }
-    record Snapshot(ChunkPos column, Optional<CompoundTag> data, long writeEpoch) {
-        Snapshot {
+    public record ReadKey(ChunkPos column, long writeEpoch) { }
+    public record Snapshot(ChunkPos column, Optional<CompoundTag> data, long writeEpoch) {
+        public Snapshot {
             data = data.map(CompoundTag::copy);
             data.ifPresent(tag -> {
                 if (!tag.contains("xPos", Tag.TAG_INT) || !tag.contains("zPos", Tag.TAG_INT)
@@ -48,6 +50,10 @@ public final class FrontierV3StoredTerrainInspection {
                     throw new IllegalArgumentException("stored terrain has a foreign column address");
             });
         }
+        // The shared private image is never exposed for a reader to mutate.
+        // Copy on consumption, not once per outstanding container request.
+        @Override public Optional<CompoundTag> data() { return data.map(CompoundTag::copy); }
+        boolean hasData() { return data.isPresent(); }
         boolean current(ServerLevel level) { return epoch(level) == writeEpoch && unloaded(level, column); }
     }
 }

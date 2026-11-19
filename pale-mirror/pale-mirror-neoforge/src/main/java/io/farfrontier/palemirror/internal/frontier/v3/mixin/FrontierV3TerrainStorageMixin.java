@@ -15,6 +15,8 @@ import java.util.concurrent.CompletableFuture;
 abstract class FrontierV3TerrainStorageMixin implements FrontierV3TerrainStorageAccess {
     @Shadow @Final private IOWorker worker;
     @Unique private final FrontierV3StorageFlushFence frontierV3$flushFence = new FrontierV3StorageFlushFence();
+    @Unique private final FrontierV3StorageReadSharing<FrontierV3StoredTerrainInspection.ReadKey, FrontierV3StoredTerrainInspection.Snapshot> frontierV3$reads = new FrontierV3StorageReadSharing<>();
+    @Override public FrontierV3StorageReadSharing<FrontierV3StoredTerrainInspection.ReadKey, FrontierV3StoredTerrainInspection.Snapshot> frontierV3$terrainReads() { return frontierV3$reads; }
     @Override public CompletableFuture<Void> frontierV3$synchronizeTerrain(long writeEpoch, java.util.concurrent.Executor queued) {
         return frontierV3$flushFence.synchronize(writeEpoch, queued, () -> worker.synchronize(true));
     }

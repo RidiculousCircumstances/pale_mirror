@@ -69,7 +69,7 @@ final class FrontierV3OwnedForestrySources {
             }
             if (!capture.reading.isDone()) return;
             var snapshot = capture.reading.join(); capture.reading = null;
-            if (!snapshot.current(level) || snapshot.data().isEmpty()) { captures.remove(id); return; }
+            if (!snapshot.current(level) || !snapshot.hasData()) { captures.remove(id); return; }
             var image = new FrontierV3StoredForestryImage(snapshot.data().orElseThrow(), column); var tree = capture.expected.tree().declaration();
             var known = image.foreignFabric(bootstrap, tree);
             if (known.isEmpty()) { captures.remove(id); return; } var fabric = known.orElseThrow();

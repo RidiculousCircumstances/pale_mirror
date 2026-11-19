@@ -75,7 +75,7 @@ final class FrontierV3OwnedMiningSources {
             }
             if (!capture.reading.isDone()) return;
             var snapshot = capture.reading.join(); capture.reading = null;
-            if (!snapshot.current(level) || snapshot.data().isEmpty()) { captures.remove(id); return; }
+            if (!snapshot.current(level) || !snapshot.hasData()) { captures.remove(id); return; }
             capture.snapshots.put(column, snapshot); capture.images.put(column, new FrontierV3StoredMiningImage(bootstrap, snapshot.data().orElseThrow(), column)); capture.column++; return;
         }
         int end = Math.min(capture.footprint.size(), capture.point + 16);
