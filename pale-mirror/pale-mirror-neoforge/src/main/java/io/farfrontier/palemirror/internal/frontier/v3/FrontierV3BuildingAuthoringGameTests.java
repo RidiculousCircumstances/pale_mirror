@@ -13,6 +13,38 @@ import java.nio.file.*;
 @GameTestHolder(PaleMirrorMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class FrontierV3BuildingAuthoringGameTests {
+    @GameTest(batch="pm-frontier-v3-scene-local-navigation",templateNamespace="minecraft",template="bastion/treasure/big_air_full",timeoutTicks=30)
+    public static void initialFabricRetainsGolemShapedDecorationsWithoutPlacementGameplay(GameTestHelper helper) {
+        var level=helper.getLevel();var base=helper.absolutePos(new net.minecraft.core.BlockPos(12,31,12));
+        var snapshots=java.util.List.copyOf(level.capturedBlockSnapshots);
+        var owner=new io.farfrontier.palemirror.frontier.v3.model.PhysicalDeltaSemanticTarget(
+                io.farfrontier.palemirror.frontier.v3.model.PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE,
+                new io.farfrontier.palemirror.frontier.v3.api.SubjectId("structure:native-genesis-decoration"));
+        var cells=new java.util.ArrayList<io.farfrontier.palemirror.frontier.v3.model.GrayboxCell>();
+        for(int index=0;index<2;index++) {
+            var stem=base.east(index*6);
+            for(var at:java.util.List.of(stem,stem.above(),stem.above().west(),stem.above().east(),stem.above(2))) {
+                var block=at.equals(stem.above(2)) ? index==0 ? net.minecraft.world.level.block.Blocks.CARVED_PUMPKIN
+                        : net.minecraft.world.level.block.Blocks.JACK_O_LANTERN : net.minecraft.world.level.block.Blocks.IRON_BLOCK;
+                cells.add(new io.farfrontier.palemirror.frontier.v3.model.GrayboxCell(
+                        new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(at.getX(),at.getY(),at.getZ()),owner,
+                        new io.farfrontier.palemirror.frontier.v3.model.StructureMaterial.Authored(
+                                FrontierV3BlockStates.describe(block.defaultBlockState()),net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block).toString(),java.util.Optional.empty()),
+                        io.farfrontier.palemirror.frontier.v3.model.GrayboxSemanticPart.WALL));
+            }
+        }
+        for(var cell:cells)FrontierV3NaturalGenesis.applyFabricCell(level,cell);
+        FrontierV3NaturalGenesis.requireFabricPostimages(level,cells);
+        helper.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.animal.IronGolem.class,
+                new net.minecraft.world.phys.AABB(base).inflate(12)).isEmpty(),"initial assembly must not consume decorations or spawn a native golem");
+        helper.assertTrue(!level.captureBlockSnapshots && level.capturedBlockSnapshots.equals(snapshots),"assembly must restore capture state without retaining temporary snapshots");
+        var ordinary=base.south(8);
+        for(var at:java.util.List.of(ordinary,ordinary.above(),ordinary.above().west(),ordinary.above().east()))
+            level.setBlock(at,net.minecraft.world.level.block.Blocks.IRON_BLOCK.defaultBlockState(),18);
+        level.setBlock(ordinary.above(2),net.minecraft.world.level.block.Blocks.CARVED_PUMPKIN.defaultBlockState(),18);
+        helper.assertTrue(level.getBlockState(ordinary).isAir(),"ordinary placement after assembly must still create its golem");
+        helper.succeed();
+    }
     @GameTest(batch="pm-frontier-v3-building-authoring",templateNamespace="minecraft",template="bastion/treasure/big_air_full",timeoutTicks=30)
     public static void naturalFabricKeepsBothDoorHalvesWhenReplacingSoilAndItsPlant(GameTestHelper helper) {
         var level=helper.getLevel();var base=helper.absolutePos(new net.minecraft.core.BlockPos(5,31,5));

@@ -265,3 +265,38 @@ case pass, compilation/style/package checks pass in forest-capacity-check.log29s
 The full manifest roundtrip above checks actual strict codecs before spending
 another fresh native campaign. R144 has no accepted economic runtime or initial
 canonical checkpoint; all observers were stopped after its JVM exited.
+
+
+## R145 native placement callback and reduced survey coverage
+
+R145/016 completed all12 plots, all14088 native columns and the forest manifest:
+518255fabric cells/136159262bytes, prepared18:39:15local (13:39UTC). It passed
+complete native fabric preflight, then failed at ordinary Level.setBlock during
+fabric-apply: CarvedPumpkinBlock.onPlace searched for a golem and dereferenced
+BlockInWorld.getState()==null at an unloaded neighbouring chunk. This is native
+placement gameplay during initial structure assembly, not another capacity/OOM
+failure. Crash/evidence remain under r145/runtime/crash-reports and logs.
+No economic owner runtime started. The prematurely armed JFR is partial because
+the JVM exited; no COLD profile is claimed.
+
+ActualMC1.21.1/Neo21.1.248 sources show UPDATE_KNOWN_SHAPE does not suppress
+LevelChunk.onPlace. Natural genesis now uses NeoForge captureBlockSnapshots only
+around each exact initial cell mutation, discards only that transient capture,
+restores the flag in finally, and runs markAndNotifyBlock for normal
+state/POI/client bookkeeping with the same known-shape flags. Native chunk
+heightmaps/light/block-entity creation still run. Ordinary block placement is
+unchanged; this scope is initial-manifest application only, not another journal.
+The named native initialFabricRetainsGolemShapedDecorationsWithoutPlacementGameplay
+case passes1/1required in433ms (total32s): both carved-pumpkin and jack-o-lantern
+iron-T decorations remain intact/no new golem; capture state/list are restored;
+subsequent ordinary placement still consumes its iron-T and creates a golem.
+Compile/style PASS8s. Evidence fabric-callback-native.log and compilelog.
+
+Following the accepted optional-connectivity policy, seed140-twelve.properties
+now retains all12 original sites but only survey links6–7 and8–12, previously
+proved in R143. These remain knowledge proposals, not road/trade grants or fresh
+world walking certificates. The finite union falls14088→9060 native columns;
+local192-radius preflight and per-operation journey checks are unchanged. The
+original11-link selection evidence is retained as historical proposal provenance.
+No lazy on-demand geography mechanism was implemented or claimed. A fresh world
+on the new artifact is still required; R145 is not reused after code changes.

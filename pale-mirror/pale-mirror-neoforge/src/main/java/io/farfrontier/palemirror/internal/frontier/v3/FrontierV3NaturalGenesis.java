@@ -199,8 +199,25 @@ final class FrontierV3NaturalGenesis {
     }
     static void applyFabricCell(ServerLevel level,GrayboxCell cell) {
         var pos=position(cell.position());var expected=FrontierV3GrayboxPalette.block(cell.material());
-        if(!level.getBlockState(pos).equals(expected))
-            level.setBlock(pos,expected,Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        var previous=level.getBlockState(pos);
+        if(!previous.equals(expected)) {
+            if(level.captureBlockSnapshots)throw new IllegalStateException("initial fabric cannot join another block capture");
+            int snapshots=level.capturedBlockSnapshots.size();boolean changed;
+            int flags=Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+            // Initial structure assembly must not run per-placement gameplay
+            // (pumpkin golems, scheduled placement reactions, etc.). NeoForge's
+            // capture preserves chunk lighting/heightmaps/block entities while
+            // suppressing onPlace. Keep only our existing manifest as history.
+            level.captureBlockSnapshots=true;
+            try { changed=level.setBlock(pos,expected,flags); }
+            finally {
+                level.captureBlockSnapshots=false;
+                level.capturedBlockSnapshots.subList(snapshots,level.capturedBlockSnapshots.size()).clear();
+            }
+            // Preserve normal state/POI/client bookkeeping without onPlace or
+            // shape cascades. The native three-argument setter uses this limit.
+            if(changed)level.markAndNotifyBlock(pos,level.getChunkAt(pos),previous,expected,flags,512);
+        }
         if(!level.getBlockState(pos).equals(expected))throw new IllegalStateException("natural fabric write failed at "+pos);
         FrontierV3AuthoredBlockData.apply(level,pos,cell.material());
     }
