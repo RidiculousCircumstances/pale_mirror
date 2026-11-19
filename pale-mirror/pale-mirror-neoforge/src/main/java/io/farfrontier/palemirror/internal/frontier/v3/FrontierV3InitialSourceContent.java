@@ -51,7 +51,7 @@ final class FrontierV3InitialSourceContent {
                     throw new IllegalArgumentException("initial exact items overlap");
             }
             for (var resource : stock) for (var account : resource.resources().accounts().values()) {
-                var custody = (ResourceCustody.Container)account.custody(); if (!custody.containerId().equals(record.id())) continue;
+                if (!(account.custody() instanceof ResourceCustody.Container custody) || !custody.containerId().equals(record.id())) continue;
                 var quantities = new TreeMap<String, Integer>();
                 account.lotQuantities().forEach((id, count) -> quantities.merge(resource.resources().lots().get(id).itemKind(), count, Math::addExact));
                 var excluded = new HashSet<>(slots.keySet());

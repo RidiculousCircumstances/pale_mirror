@@ -82,3 +82,24 @@ pilot compile, isolated runtime and packaged-JAR/style verificationPASS
 review found the existing stockInputs→OwnedBodyStock.expected→private-body
 birth permit path already connected; no separate inventory materializer needed.
 Next discriminator is actual personal inventory and ordinary economic choice.
+
+## R125 connected initial-source consumer
+
+Fresh geographic generation completed, but native registration on426d80369
+failed before owners: InitialSourceContent54 unconditionally cast every stock
+account to Container while planning fixed-source slots. The newly valid personal
+accounts exposed that omitted consumer. It now projects only accounts actually
+belonging to that fixed container; personal birth remains under its existing
+body-stock owner. No extra materializer, quantity or world migration.
+
+Static follow-through: PersistentHost112 initial fixed-source plans precede
+SecurityOwners owner creation; registration digest includes the complete
+fungible ledger. Stock birth inputs and actor index accept personal accounts.
+PersistentResourceStock.supply239 explicitly filters Container before all
+OwnedSupplyPlanning casts; fixed-stock projections already pattern-match.
+ProductionMaterialSupply selects only container accounts, cargo endpoint casts
+are constrained by their fixed receiving endpoint. Personal copies preserve
+exact declarations. The prior review of body admission did not cover this
+earlier fixed-content constructor; constructor/recovery tests alone did not
+prove full host startup. R125 crash and8unchangedcompiledroots retained under
+build/packed-expedition-r125-20261119; no journey/checkpoint claim.
