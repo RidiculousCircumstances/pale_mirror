@@ -340,7 +340,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     return step.job().filter(value -> value.agreement().expiresAt() > tick);
                 }
                 FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
-            } else { cursor.waiting = true; FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); return Optional.empty(); }
+            } else { cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); return Optional.empty(); }
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {

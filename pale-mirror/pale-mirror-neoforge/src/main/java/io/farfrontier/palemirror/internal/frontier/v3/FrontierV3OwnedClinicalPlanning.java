@@ -115,7 +115,7 @@ final class FrontierV3OwnedClinicalPlanning {
         if (plan.future != null) {
             if (!plan.future.isDone()) return Optional.empty(); var result = plan.future.join(); plan.future = null;
             if (result.observation().result().isPresent()) { var answer = result.observation().result().orElseThrow(); gate = answer.session().isPresent() ? "OFFERED" : "NO_CONTACT_ROUTE"; clear(); return answer.session(); }
-            plan.waiting = true; FrontierV3ResidentNavigation.awaitNative(plan.key, result, ready); return Optional.empty();
+            plan.waiting = FrontierV3ResidentNavigation.awaitNative(plan.key, result, ready); return Optional.empty();
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(plan.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(plan.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {

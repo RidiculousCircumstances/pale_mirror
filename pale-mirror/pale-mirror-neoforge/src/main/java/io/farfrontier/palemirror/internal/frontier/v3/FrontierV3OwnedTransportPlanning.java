@@ -71,7 +71,7 @@ final class FrontierV3OwnedTransportPlanning {
                 if (journey.isPresent()) { clear(); return journey; }
                 FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result); cursor.blocked = true; return Optional.empty();
             }
-            cursor.waiting = true; FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); return Optional.empty();
+            cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); return Optional.empty();
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {

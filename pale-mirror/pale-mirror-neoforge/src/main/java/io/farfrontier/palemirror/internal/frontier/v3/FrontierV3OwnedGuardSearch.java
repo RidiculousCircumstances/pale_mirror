@@ -131,7 +131,7 @@ final class FrontierV3OwnedGuardSearch {
             if (!selected.future.isDone()) return result(home, duty, contact, Optional.empty(), false, "PREPARING_SEARCH");
             var step = selected.future.join(); selected.future = null;
             if (step.observation().result().isEmpty()) {
-                selected.waiting = true; FrontierV3ResidentNavigation.awaitNative(selected.key, step, ready);
+                selected.waiting = FrontierV3ResidentNavigation.awaitNative(selected.key, step, ready);
                 return result(home, duty, contact, Optional.empty(), false, "WAITING_SEARCH_ROUTE");
             }
             observation = step.observation().result().orElseThrow(); observedRevision = sighting.revision();

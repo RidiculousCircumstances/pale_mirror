@@ -127,7 +127,7 @@ final class FrontierV3OwnedBodyTravel {
             if (!preparation.isDone()) return true;
             var step = preparation.join(); preparation = null;
             if (step.observation().result().isEmpty()) {
-                waiting = true; FrontierV3ResidentNavigation.awaitNative(key, step, ready); gate = "WAITING_KNOWN_ROUTE"; return true;
+                waiting = FrontierV3ResidentNavigation.awaitNative(key, step, ready); gate = "WAITING_KNOWN_ROUTE"; return true;
             }
             var route = step.observation().result().orElseThrow();
             boolean currentGeometry = route.path().isEmpty()

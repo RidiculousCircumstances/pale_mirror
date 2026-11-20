@@ -197,7 +197,7 @@ final class FrontierV3OwnedSupplyPlanning {
             if (!selected.future.isDone()) return new Result(Optional.empty(), "PREPARING_STOCK_SOURCE", false);
             var step = selected.future.join(); selected.future = null;
             if (step.observation().result().isEmpty()) {
-                selected.waiting = true; FrontierV3ResidentNavigation.awaitNative(selected.key, step, ready);
+                selected.waiting = FrontierV3ResidentNavigation.awaitNative(selected.key, step, ready);
                 return new Result(Optional.empty(), "WAITING_STOCK_ROUTE", false);
             }
             var result = step.observation().result().orElseThrow();

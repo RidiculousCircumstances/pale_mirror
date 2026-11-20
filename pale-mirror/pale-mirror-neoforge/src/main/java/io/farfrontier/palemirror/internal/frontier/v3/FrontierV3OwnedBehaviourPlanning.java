@@ -187,7 +187,7 @@ final class FrontierV3OwnedBehaviourPlanning {
                 if (current.exhausted()) { clear(); negative = input; retryAfter = tick + input.geometry().bootstrap().ruleset().evasion().reviewTicks(); return Optional.empty(); }
                 // Continue the yielded calculation immediately. Only missing native evidence waits for an external wake.
             } else {
-                current.waiting = true; FrontierV3ResidentNavigation.awaitNative(current.key, step, ready); return Optional.empty();
+                current.waiting = FrontierV3ResidentNavigation.awaitNative(current.key, step, ready); return Optional.empty();
             }
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(current.key);

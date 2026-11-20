@@ -83,7 +83,7 @@ final class FrontierV3OwnedGuardPatrol {
             if (!selected.future.isDone()) return idle("PREPARING_POST");
             var step = selected.future.join(); selected.future = null;
             if (step.observation().result().isEmpty()) {
-                selected.waiting = true; FrontierV3ResidentNavigation.awaitNative(selected.key, step, ready); return idle("WAITING_POST_ROUTE");
+                selected.waiting = FrontierV3ResidentNavigation.awaitNative(selected.key, step, ready); return idle("WAITING_POST_ROUTE");
             }
             var result = step.observation().result().orElseThrow();
             if (!result.obligations().current(current.geometry(), duty.home())) { clear(); return idle("REFRESHING_POST_OBLIGATIONS"); }

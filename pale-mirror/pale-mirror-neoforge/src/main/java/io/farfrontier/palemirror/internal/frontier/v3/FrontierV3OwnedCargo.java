@@ -34,6 +34,7 @@ final class FrontierV3OwnedCargo {
         final List<ResourceStockGenesis.Source> stores;
         KnownPedestrianRouteKnowledge knowledge;
         List<SurfaceAnchor> contacts;
+        PedestrianRouteCandidates<SurfaceAnchor> approaches;
         int store, contact;
         Plan(FrontierWorldState geometry, Job job, CustodyAccount cargo, String kind, ActorActuationFacts facts, Optional<ResidentProfile> profile, ActorItemSlot slot,
                 List<ResourceStockGenesis.Source> stores, boolean cold, Set<SurfaceAnchor> excludedContacts) {
@@ -42,7 +43,10 @@ final class FrontierV3OwnedCargo {
         }
         Optional<Optional<ActorContainerItemOrder>> advance() {
             var latest = latestGeometry;
-            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
+                geometry = latest; knowledge = null;
+                if (approaches != null) approaches.refreshDescriptions();
+            }
             if (knowledge == null) {
                 var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, job.admission().operation().producer().subject(), facts.location().supportingSurface()));
                 stores.forEach(value -> passages.addAll(ShipmentEndpointComposition.passages(geometry, value.container().storage().orElseThrow().endpoint())));
@@ -51,12 +55,19 @@ final class FrontierV3OwnedCargo {
             }
             if (store >= stores.size()) return Optional.of(Optional.empty());
             var selected = stores.get(store); if (contacts == null) contacts = StorageInteractionStations.potential(selected.surface().position());
-            if (contact >= contacts.size()) { store++; contact = 0; contacts = null; return Optional.empty(); }
-            var point = contacts.get(contact);
-            if (excludedContacts.contains(point)) { contact++; return Optional.empty(); }
-            if (!knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point)) { contact++; return Optional.empty(); }
-            try { knowledge.plannedBetween(facts.location().supportingSurface(), point); }
-            catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (!unavailable.awaitable()) contact++; return Optional.empty(); }
+            if (approaches == null) approaches = new PedestrianRouteCandidates<>(contacts.size(), 8);
+            var selectedContact = approaches.advance(index -> {
+                contact = Math.toIntExact(index); var point = contacts.get(contact);
+                if (excludedContacts.contains(point) || !knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point))
+                    return Optional.empty();
+                return Optional.of(new PedestrianRouteCandidates.Choice<>(point,
+                        knowledge.routeRequest(facts.location().supportingSurface(), point, PedestrianRouteExtent.COMPLETE)));
+            }, PreparationSliceBudget.bounded(128));
+            if (selectedContact.isEmpty()) return Optional.empty();
+            if (selectedContact.orElseThrow().isEmpty()) {
+                store++; contact = 0; contacts = null; approaches = null; return Optional.empty();
+            }
+            var point = selectedContact.orElseThrow().orElseThrow().value();
             var destination = new ResourceCustody.Container(selected.container().id());
             return Optional.of(Optional.of(new ActorContainerItemOrder(job.id(), job.actor(), ActorContainerItemOrder.Direction.PLACE,
                     new ActorContainerItemOrder.Portion.Fungible(cargo.id(), cargo.custody(), ContainerResourceAccounts.id(destination), destination, Optional.empty(), kind, cargo.lotQuantities()),
@@ -142,7 +153,7 @@ final class FrontierV3OwnedCargo {
         if (choice.preparing != null && choice.preparing.isDone()) {
             var step = choice.preparing.join(); choice.preparing = null;
             if (step.observation().result().isEmpty()) {
-                choice.waiting = true; FrontierV3ResidentNavigation.awaitNative(choice.key, step, ready);
+                choice.waiting = FrontierV3ResidentNavigation.awaitNative(choice.key, step, ready);
             } else {
                 choice.selected = step.observation().result().orElseThrow();
                 FrontierV3ResidentNavigation.releaseNative(choice.key); choice.key = null;

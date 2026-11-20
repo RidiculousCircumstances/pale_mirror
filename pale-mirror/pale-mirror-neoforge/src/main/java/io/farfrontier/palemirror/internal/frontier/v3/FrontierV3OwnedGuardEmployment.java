@@ -184,7 +184,7 @@ final class FrontierV3OwnedGuardEmployment {
                     if (result.decision().expectedRevision() != state.revision()) return;
                     send(home.id(), economy, result.decision()); gate = "PUBLISHING_ECONOMIC_CHOICE"; return;
                 }
-                plan.waiting = true; FrontierV3ResidentNavigation.awaitNative(plan.key, step, ready); gate = "WAITING_EQUIPMENT_ROUTE"; return;
+                plan.waiting = FrontierV3ResidentNavigation.awaitNative(plan.key, step, ready); gate = "WAITING_EQUIPMENT_ROUTE"; return;
             }
             prepare(environment, plan); return;
         }

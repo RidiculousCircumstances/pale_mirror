@@ -219,8 +219,7 @@ final class FrontierV3OwnedFieldWork {
                 FrontierV3ResidentNavigation.releaseNative(home.key);
                 home.nextPlan = level.getGameTime();
             } else if (step.observation().result().isEmpty()) {
-                if (step.observation().requests().isEmpty()) FrontierV3ResidentNavigation.retainNativeReads(home.key, step);
-                else { home.waiting = true; FrontierV3ResidentNavigation.awaitNative(home.key, step, home.ready); }
+                home.waiting = FrontierV3ResidentNavigation.awaitNative(home.key, step, home.ready);
             } else {
                 offer = step.observation().result().orElseThrow().job().filter(job -> economy.state().orElseThrow().permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor()));
                 home.preparation = null; FrontierV3ResidentNavigation.releaseNative(home.key);

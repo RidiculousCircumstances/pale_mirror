@@ -183,7 +183,7 @@ final class FrontierV3OwnedRoutePatrol {
             if (!work.future.isDone()) return;
             var step = work.future.join(); work.future = null;
             if (step.observation().result().isEmpty()) {
-                work.waiting = true; FrontierV3ResidentNavigation.awaitNative(work.key, step, ready); gate = "WAITING_ASSEMBLY_GEOMETRY"; return;
+                work.waiting = FrontierV3ResidentNavigation.awaitNative(work.key, step, ready); gate = "WAITING_ASSEMBLY_GEOMETRY"; return;
             }
             var outcome = step.observation().result().orElseThrow(); assembly = null; FrontierV3ResidentNavigation.releaseNative(work.key);
             if (outcome.selected().isEmpty()) { send(new GuardRecruitmentEvent.RouteSelectionFailed(selection, work.blockReason), bodies); return; }

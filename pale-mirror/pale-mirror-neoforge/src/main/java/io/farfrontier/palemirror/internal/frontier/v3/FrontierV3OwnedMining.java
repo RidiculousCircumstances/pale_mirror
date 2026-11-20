@@ -100,8 +100,7 @@ final class FrontierV3OwnedMining {
             if (!task.planning.isDone()) return;
             var step = task.planning.join(); task.planning = null;
             if (step.observation().result().isEmpty()) {
-                if (step.observation().requests().isEmpty()) FrontierV3ResidentNavigation.retainNativeReads(task.key, step);
-                else { task.waiting = true; FrontierV3ResidentNavigation.awaitNative(task.key, step, bindings.economicContinuation(home.owner, ready)); }
+                task.waiting = FrontierV3ResidentNavigation.awaitNative(task.key, step, bindings.economicContinuation(home.owner, ready));
                 return;
             }
             var selected = step.observation().result().orElseThrow();

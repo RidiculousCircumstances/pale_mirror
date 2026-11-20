@@ -95,7 +95,7 @@ final class FrontierV3OwnedProductionPlanning {
                 if (cursor.station >= cursor.stations.size()) { clear(); retryAfter = tick + 40; stage = "AWAITING_STATION_SUPPLY"; }
                 return Optional.empty();
             }
-            cursor.waiting = true; FrontierV3ResidentNavigation.awaitNative(cursor.key, step, ready); return Optional.empty();
+            cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, step, ready); return Optional.empty();
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {

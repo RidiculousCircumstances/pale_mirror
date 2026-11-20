@@ -126,7 +126,7 @@ final class FrontierV3OwnedGuardRangedPlanning {
             var result = step.observation().result();
             if (result.isEmpty() || result.orElseThrow().gate().equals("RANGED_WAITING_ROUTE")) {
                 if (!step.observation().requests().isEmpty()) {
-                    selected.waiting = true; FrontierV3ResidentNavigation.awaitNative(selected.key, step, ready); return Optional.empty();
+                    selected.waiting = FrontierV3ResidentNavigation.awaitNative(selected.key, step, ready); return Optional.empty();
                 }
             } else { clear(); return result; }
         }

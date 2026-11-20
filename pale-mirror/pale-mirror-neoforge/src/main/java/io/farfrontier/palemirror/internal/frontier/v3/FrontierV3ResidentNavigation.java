@@ -106,11 +106,19 @@ final class FrontierV3ResidentNavigation {
     static synchronized void retainNativeReads(PedestrianPreparationWaitIndex.Key key, PedestrianRoutePlanning.Prepared<?> step) {
         wakes.remove(key); waits.retain(key, step).forEach(planner::discardUnobserved);
     }
-    static synchronized void awaitNative(PedestrianPreparationWaitIndex.Key key, PedestrianRoutePlanning.Prepared<?> step, Runnable wake) {
+    /** Returns whether this continuation actually awaits external route evidence. */
+    static synchronized boolean awaitNative(PedestrianPreparationWaitIndex.Key key, PedestrianRoutePlanning.Prepared<?> step, Runnable wake) {
+        Objects.requireNonNull(wake);
+        if (step.observation().requests().isEmpty()) {
+            retainNativeReads(key, step);
+            wake.run();
+            return false;
+        }
         wakes.put(key, Objects.requireNonNull(wake)); waits.retain(key, step).forEach(planner::discardUnobserved);
         waits.changed(step.acquire(waits.reads(key)), PedestrianRoutePlanning::readFact);
         if (waits.ready(key)) wake.run();
         calculationReady.set(true); ready.run();
+        return true;
     }
     static synchronized void releaseNative(PedestrianPreparationWaitIndex.Key key) {
         wakes.remove(key); var requests = waits.remove(key);

@@ -65,7 +65,7 @@ final class FrontierV3OwnedTransportSupplies {
             if (!future.isDone()) return new Result(Optional.empty(), false);
             var prepared = future.join(); future = null;
             if (prepared.observation().result().isEmpty()) {
-                waiting = true; FrontierV3ResidentNavigation.awaitNative(key, prepared, ready); return new Result(Optional.empty(), false);
+                waiting = FrontierV3ResidentNavigation.awaitNative(key, prepared, ready); return new Result(Optional.empty(), false);
             }
             var point = prepared.observation().result().orElseThrow().point();
             if (point.isEmpty()) { clear(); retryAfter = tick + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()); return new Result(Optional.empty(), true); }
