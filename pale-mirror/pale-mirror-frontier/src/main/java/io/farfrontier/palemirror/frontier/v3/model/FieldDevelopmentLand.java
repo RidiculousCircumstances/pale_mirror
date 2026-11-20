@@ -48,6 +48,7 @@ public final class FieldDevelopmentLand {
         private final Optional<Facts> evidence;
         private final List<io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Area> availableAreas;
         private final int limit;
+        private final Optional<WorldBounds> geometryFootprint;
         private Survey(Input state, SubjectId home,ResourceSiteKind crop, List<ResourceSite> fields, List<FieldDevelopmentCell> cells, Optional<Origin> origin) {
             this(state,home,crop,fields,cells,origin,Optional.empty(),-1);
         }
@@ -55,6 +56,20 @@ public final class FieldDevelopmentLand {
                 List<FieldDevelopmentCell> cells, Optional<Origin> origin, Optional<Facts> evidence, int limit) {
             this.state = state; this.home = home;this.crop=crop; this.fields = List.copyOf(fields); this.cells = List.copyOf(cells);this.origin=origin;
             this.evidence=evidence;this.limit=limit;this.availableAreas=limit==0?List.of():availableAreas(state,home);
+            geometryFootprint = evidence.map(Facts::regions).filter(regions -> !regions.isEmpty()).map(regions -> {
+                int minX = regions.stream().mapToInt(Region::x).min().orElseThrow() * 16 - 16;
+                int minZ = regions.stream().mapToInt(Region::z).min().orElseThrow() * 16 - 16;
+                int maxX = (regions.stream().mapToInt(Region::x).max().orElseThrow() + 1) * 16 + 16;
+                int maxZ = (regions.stream().mapToInt(Region::z).max().orElseThrow() + 1) * 16 + 16;
+                return new WorldBounds(minX, minZ, maxX - minX, maxZ - minZ);
+            });
+        }
+        /** Fence a completed worker validation by its complete survey footprint,
+         * including a conservative extra collision halo. Remote native observations
+         * cannot cancel this evidence; structural inputs and every local page still must match. */
+        public boolean geometryInputsUnchanged(FrontierWorldState before, FrontierWorldState after) {
+            return KnownPedestrianRouteKnowledge.sameGeometryInputs(before, after)
+                    || geometryFootprint.filter(area -> KnownPedestrianRouteKnowledge.sameGeometryInputs(before, after, area)).isPresent();
         }
         public ResourceSiteKind crop() { return crop; }
         public List<FieldDevelopmentCell> cells() { return cells; }

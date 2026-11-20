@@ -32,6 +32,9 @@ public final class CultivationLandPlanning {
         int limit = workers.isEmpty() || missing == 0 ? 0 : Math.min(rules.maximumNewCells(), Math.max(0, rules.maximumCells() - area));
         survey = FieldDevelopmentLand.prepare(input, owner.owner().subject(), crop, fields, limit);
     }
+    public boolean geometryInputsUnchanged(FrontierWorldState before, FrontierWorldState after) {
+        return proof != null && proof.geometryInputsUnchanged(before, after);
+    }
     public boolean current(FieldDevelopmentLand.Input actual) {
         if (completed == null || proof == null || !CultivationOwnerState.sameLand(actual.resourceSites(), owner.fields())) return false;
         if (completed.request().isPresent() && completed.request().orElseThrow().areas().entrySet().stream().anyMatch(entry -> entry.getValue().stream()

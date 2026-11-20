@@ -123,7 +123,13 @@ final class FrontierV3OwnedFieldWork {
     }
     private static final class Home {
         Preparation preparation;
-        CompletableFuture<Result> planning;
+        CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> planning;
+        final PedestrianPreparationWaitIndex.Key key;
+        boolean waiting;
+        Home(CanonicalOwnerId owner) {
+            key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()),
+                    new CommandId("executor:field-selection/" + owner.subject().value().replace(':', '/')));
+        }
         CompletableFuture<PersistentCultivation.Receipt> delivery;
         java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentCultivation.Receipt>, PersistentCultivation.Command> retry;
         FrontierV3OwnedCargo cargo;
@@ -150,7 +156,7 @@ final class FrontierV3OwnedFieldWork {
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.CultivationHandle owner) {
         var state = owner.state().orElse(null); var economy = bindings.economies().get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
         if (state == null || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;
-        var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> new Home());
+        var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> new Home(owner.owner));
         if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(owner.owner,
                 () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
                 request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actuation().body().actorId())))
@@ -185,33 +191,45 @@ final class FrontierV3OwnedFieldWork {
         retireColdTools(home, state); retireColdStock(home, state, resources, level.getGameTime());
         if (observe(level, home, owner, state)) return;
         var offer = Optional.<CultivationJob>empty();
+        if (home.waiting && FrontierV3ResidentNavigation.nativeReady(home.key)) home.waiting = false;
         if (home.planning != null && home.planning.isDone()) {
-            offer = home.planning.join().job().filter(job -> economy.state().orElseThrow().permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor()));
-            home.planning = null; home.preparation = null;
-        }
-        if (offer.isEmpty() && home.planning == null && level.getGameTime() >= home.nextPlan) {
-            var people = new ArrayList<Person>();
-            for (var declaration : FrontierWorldStateSupport.settlement(bootstrap, owner.owner.subject()).residents()) {
-                var person = residents.get(declaration.id()); if (person == null || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
-                var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), declaration.id()));
-                var body = person.bodyView().orElseThrow().state();
-                var cold = body.travel().isEmpty() ? FrontierV3BodyVacancy.read(level, body).map(vacancy -> new OwnedWorkEffect.ColdResult(body, vacancy)) : Optional.<OwnedWorkEffect.ColdResult>empty();
-                people.add(new Person(person.authorityView().orElseThrow().state(), body, person.actuationFacts().orElseThrow(), entity instanceof Villager && entity.isAlive(), cold));
+            var step = home.planning.join(); home.planning = null;
+            if (step.observation().result().isEmpty()) {
+                if (step.observation().requests().isEmpty()) FrontierV3ResidentNavigation.retainNativeReads(home.key, step);
+                else { home.waiting = true; FrontierV3ResidentNavigation.awaitNative(home.key, step, ready); }
+            } else {
+                offer = step.observation().result().orElseThrow().job().filter(job -> economy.state().orElseThrow().permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor()));
+                home.preparation = null; FrontierV3ResidentNavigation.releaseNative(home.key);
+                home.nextPlan = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
             }
-            var tools = new ArrayList<Tool>();
-            for (var item : bindings.homeEquipment(owner.owner.subject())) item.state().ifPresent(value -> {
-                if (!(value.lastItem().custody() instanceof InventoryCustody.ContainerSlot slot)) return;
-                var storage = bindings.equipmentSources().get(slot.containerId());
-                var returning = EquipmentSourceAccess.returning(bindings.equipmentSources().values(), value.lastItem());
-                if (storage != null && returning.isPresent()) tools.add(new Tool(value, storage, returning.orElseThrow(), resources.state().orElseThrow().sources().hot(slot.containerId()),
-                        Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId())).filter(ResourceStockSource::permitsCold).isPresent()));
-            });
-            home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), level.getGameTime()));
-            var preparation = home.preparation; preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
-            environment.prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()), ScheduledExecutionUrgency.ORDINARY, preparation::advance)
-                    .ifPresent(future -> { home.planning = future; future.whenComplete((ignored, failure) -> ready.run()); });
-            home.nextPlan = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
         }
+        if (offer.isEmpty() && home.planning == null && !home.waiting && level.getGameTime() >= home.nextPlan) {
+            if (home.preparation == null) {
+                var people = new ArrayList<Person>();
+                for (var declaration : FrontierWorldStateSupport.settlement(bootstrap, owner.owner.subject()).residents()) {
+                    var person = residents.get(declaration.id()); if (person == null || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
+                    var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), declaration.id()));
+                    var body = person.bodyView().orElseThrow().state();
+                    var cold = body.travel().isEmpty() ? FrontierV3BodyVacancy.read(level, body).map(vacancy -> new OwnedWorkEffect.ColdResult(body, vacancy)) : Optional.<OwnedWorkEffect.ColdResult>empty();
+                    people.add(new Person(person.authorityView().orElseThrow().state(), body, person.actuationFacts().orElseThrow(), entity instanceof Villager && entity.isAlive(), cold));
+                }
+                var tools = new ArrayList<Tool>();
+                for (var item : bindings.homeEquipment(owner.owner.subject())) item.state().ifPresent(value -> {
+                    if (!(value.lastItem().custody() instanceof InventoryCustody.ContainerSlot slot)) return;
+                    var storage = bindings.equipmentSources().get(slot.containerId());
+                    var returning = EquipmentSourceAccess.returning(bindings.equipmentSources().values(), value.lastItem());
+                    if (storage != null && returning.isPresent()) tools.add(new Tool(value, storage, returning.orElseThrow(), resources.state().orElseThrow().sources().hot(slot.containerId()),
+                            Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId())).filter(ResourceStockSource::permitsCold).isPresent()));
+                });
+                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), level.getGameTime()));
+            }
+            var preparation = home.preparation; preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+            var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(home.key);
+            environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.ORDINARY,
+                    () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(preparation::advance)))
+                    .ifPresent(future -> { home.planning = future; future.whenComplete((ignored, failure) -> ready.run()); });
+        }
+
         if (state.jobs().isEmpty() && offer.isEmpty()) return;
         var actor = offer.map(CultivationJob::actor).orElseGet(() -> {
             var actors = state.jobs().keySet().stream().sorted().toList(); home.cursor = Math.floorMod(home.cursor, actors.size()); return actors.get(home.cursor++);

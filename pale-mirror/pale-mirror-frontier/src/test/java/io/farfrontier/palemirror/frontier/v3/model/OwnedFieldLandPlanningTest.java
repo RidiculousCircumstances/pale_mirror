@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.worldgen.SurfaceClimate;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -25,10 +26,22 @@ class OwnedFieldLandPlanningTest {
         var stores = geometry.inventory().containers().values().stream().filter(value -> ResourceStorageSelection.permits(value, home.id(), "minecraft:wheat",
                 Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(value -> geometry.inventory().surfaces().get(value.id()).position()).toList();
         var input = FieldDevelopmentLand.Input.owned(geometry, fields.fields(), geometry.siteUses(), Map.of());
-        var selected = finish(new CultivationLandPlanning(input, fields, ResourceSiteKind.WHEAT_FIELD, demand.wheatMissing(), workers, SettlementDailySchedule.from(rules.residentLife()), stores));
+        var planning = new CultivationLandPlanning(input, fields, ResourceSiteKind.WHEAT_FIELD, demand.wheatMissing(), workers, SettlementDailySchedule.from(rules.residentLife()), stores);
+        var selected = finish(planning);
         assertFalse(selected.fields().declarations().isEmpty()); assertTrue(selected.request().isPresent());
         var forecast = new FieldWorkForecast(bootstrap, SettlementDailySchedule.from(rules.residentLife()), workers, rules.fields().cultivationCrop(), stores);
         var cell = selected.fields().cycles().values().iterator().next().layout().cells().getFirst();
+        var remote = bootstrap.settlements().getLast().structures().getFirst().anchor();
+        var observed = geometry.navigationGeometry().observe(geometry.navigationGeometry().revision(),
+                Map.of(remote, NavigationObservation.known(NavigationCell.AIR)));
+        var otherTown = geometry.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(observed));
+        assertFalse(KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, otherTown));
+        assertTrue(planning.geometryInputsUnchanged(geometry, otherTown), "observing another town must not restart a completed local land validation");
+        for (var fact : List.of(NavigationObservation.known(NavigationCell.SOLID), NavigationObservation.unavailable(NavigationObservation.Kind.WRITE_PENDING))) {
+            var changed = observed.observe(observed.revision(), Map.of(cell.crop(), fact));
+            var local = otherTown.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(changed));
+            assertFalse(planning.geometryInputsUnchanged(geometry, local), "local obstacles and unknown writes both require a new validation");
+        }
         long lead = forecast.lead(new FieldSupplyCapacity.Cell(cell.crop(), selected.fields().cycles().values().iterator().next().cell(cell.id()), true, rules.fields().cultivationCrop()));
         assertTrue(lead > rules.fields().cultivation().orElseThrow().stableDemandDays() * rules.residentLife().dayTicks(), "the fixture must exercise growth beyond the former wrong deadline");
         assertTrue(lead <= rules.goodsTrade().supplyPlanning().economics().orElseThrow().horizonDays() * rules.residentLife().dayTicks());

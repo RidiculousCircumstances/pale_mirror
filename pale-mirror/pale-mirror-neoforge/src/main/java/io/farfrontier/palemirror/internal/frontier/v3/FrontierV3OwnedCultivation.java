@@ -90,7 +90,7 @@ final class FrontierV3OwnedCultivation {
             // This is an ordinary publication gap, not corrupt owner state.
             if (current.fields().cycles().entrySet().stream().anyMatch(entry -> !entry.getValue().layout().equals(layouts.get(entry.getKey())))) return;
             if (task.checked != null && !task.checked.isDone()) return;
-            if (task.checked == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(task.validation.geometry(), geometry)
+            if (task.checked == null || !task.preparation.geometryInputsUnchanged(task.validation.geometry(), geometry)
                     || task.validation.rights() != rights || task.validation.layouts() != layouts) {
                 task.checked = null; task.validation = new Validation(geometry, rights, layouts); var captured = task.validation; var cursor = task;
                 environment.<Boolean>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner.subject()), ScheduledExecutionUrgency.ORDINARY,
