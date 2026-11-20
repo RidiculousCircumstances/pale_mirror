@@ -80,7 +80,11 @@ final class FrontierV3PedestrianCourtesy {
     }
 
     static java.util.Set<SurfaceAnchor> claimedStations(ServerLevel level) {
+        return claimedStations(level, java.util.Set.of());
+    }
+    static java.util.Set<SurfaceAnchor> claimedStations(ServerLevel level, java.util.Set<java.util.UUID> ignored) {
         return TARGETS.entrySet().stream().filter(entry -> entry.getKey().level() == level && entry.getValue().authority().current(entry.getKey()))
+                .filter(entry -> !ignored.contains(entry.getKey().getUUID()))
                 .map(entry -> entry.getValue().station()).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
     private static void cancel(Mob body) {
@@ -119,6 +123,13 @@ final class FrontierV3PedestrianCourtesy {
             // a descendant, retaining every ancestor of its original obligation.
             request = request.filter(incoming -> incoming.requester().equals(held.requester()) && incoming.demand().equals(held.demand())
                     || incoming.ancestors().stream().anyMatch(link -> link.requester().equals(held.requester()) && link.demand().equals(held.demand())));
+            if (target.parkedAt().isEmpty() && source.reconsiderBlocked(body, actuation, target.station())) {
+                // A child proved that this leg cannot clear. Retire only that leg,
+                // retaining the original passage/hold while choosing another place.
+                FrontierV3GoalNavigation.stopCourtesy(body, target.authority());
+                request = FrontierV3PedestrianYieldRequests.currentPassage(level, target.clearance());
+                relocate = true;
+            }
             if (target.parkedAt().isPresent() && FrontierV3SemanticMovement.arrived(level, body, target.station())) {
                 var reblocked = target.passage().reblocked(level, body, actuation.id().body());
                 // Parking clears one obstruction, not every later leg of the same chain.

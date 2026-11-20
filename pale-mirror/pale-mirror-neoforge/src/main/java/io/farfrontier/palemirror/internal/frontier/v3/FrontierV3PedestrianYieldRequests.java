@@ -125,6 +125,10 @@ final class FrontierV3PedestrianYieldRequests {
 
     static void clear(Mob requester) { REQUESTS.remove(requester); }
 
+    static Optional<Request> outgoing(ServerLevel level, Mob requester) {
+        return Optional.ofNullable(REQUESTS.get(requester)).filter(request -> request.current(level));
+    }
+
     static List<ActorBodyId> observedBlockers(Mob requester) {
         var request = REQUESTS.get(requester);
         return request != null && requester.level() instanceof ServerLevel level && request.current(level)

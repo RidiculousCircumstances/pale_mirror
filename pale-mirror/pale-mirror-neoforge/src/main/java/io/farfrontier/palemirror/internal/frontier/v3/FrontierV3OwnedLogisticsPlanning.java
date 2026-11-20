@@ -62,6 +62,12 @@ final class FrontierV3OwnedLogisticsPlanning {
             if (kind == null) return List.of();
             return input.sources().values().stream().filter(value -> source ? ResourceStorageSelection.permitsWithdrawal(value.container(), input.owner().owner().subject(), roles)
                         : ResourceStorageSelection.permits(value.container(), input.owner().owner().subject(), kind, roles))
+                    // Empty/claimed stores cannot supply this immutable offer. Exclude them
+                    // before constructing passage geometry or spending route-selection turns.
+                    // The selected portion is checked again against current stock at admission.
+                    .filter(value -> !source || !(need.payload() instanceof CargoDeliveryNeed.Material)
+                        || FungibleResourceCustodySupport.accountsAt(input.stock().resources(), value.container().storage().orElseThrow().endpoint().custody()).stream()
+                            .anyMatch(account -> input.stock().resources().unclaimedQuantity(account.id(), input.owner().owner().subject(), kind) > 0))
                     .filter(value -> !source || input.owner().jobs().values().stream().noneMatch(job -> job.cargo() instanceof LogisticsJob.Materials material
                         && material.trip().take().portion().itemKind().equals(kind) && material.trip().take().containerEndpoint().containerId().equals(value.container().id())
                         && (job.phase() == LogisticsJob.Phase.ADMITTING || job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TAKE)))

@@ -85,7 +85,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         if (!fieldDeparture(addresses, grant)) return false;
         var job = addresses.cultivations().get(grant.controller().subject()).state().orElseThrow().jobs().get(grant.execution().actorId());
         return job.admission().successor().equals(grant.execution()) && job.work().filter(value -> value.completed().isPresent()).isEmpty() && switch (job.phase()) {
-            case TO_TOOL, SELECT_CELL, TO_CELL, TO_STORE, TO_RETURN_TOOL, CLEARING -> true;
+            case TO_TOOL, TAKE_TOOL, SELECT_CELL, TO_CELL, TO_STORE, TO_RETURN_TOOL, RETURN_TOOL, CLEARING -> true;
             default -> false;
         };
     }
@@ -93,7 +93,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         if (!forestDeparture(addresses, grant)) return false;
         var job = addresses.forestries().get(grant.controller().subject()).state().orElseThrow().jobs().get(grant.execution().actorId());
         return job.admission().successor().equals(grant.execution()) && job.work().filter(value -> value.completed().isPresent()).isEmpty() && switch (job.phase()) {
-            case TO_TOOL, TO_TREE, TO_STORE, TO_RETURN_TOOL, CLEARING -> true;
+            case TO_TOOL, TAKE_TOOL, TO_TREE, TO_STORE, TO_RETURN_TOOL, RETURN_TOOL, CLEARING -> true;
             default -> false;
         };
     }
@@ -101,7 +101,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         if (!mineDeparture(addresses, grant)) return false;
         var job = addresses.extractions().get(grant.controller().subject()).state().orElseThrow().jobs().get(grant.execution().actorId());
         return job.admission().successor().equals(grant.execution()) && job.work().filter(value -> value.completed().isPresent()).isEmpty() && switch (job.phase()) {
-            case TO_TOOL, TO_FACE, TO_STORE, TO_RETURN_TOOL, CLEARING -> true;
+            case TO_TOOL, TAKE_TOOL, TO_FACE, TO_STORE, TO_RETURN_TOOL, RETURN_TOOL, CLEARING -> true;
             default -> false;
         };
     }
