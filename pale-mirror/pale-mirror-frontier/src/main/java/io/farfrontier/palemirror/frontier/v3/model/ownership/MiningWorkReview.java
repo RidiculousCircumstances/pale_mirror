@@ -69,7 +69,7 @@ public final class MiningWorkReview {
                 }
             }
         }
-        if (job.phase() == MiningJob.Phase.RELEASING) return authority.lastCompleted().equals(job.release()) || !authority.alive()
+        if (job.phase() == MiningJob.Phase.RELEASING) return job.release().filter(authority::released).isPresent() || !authority.alive()
                 ? Optional.of(new ExtractionOwnerState.JobChanged(input.actor(), input.expected(), Optional.empty())) : Optional.empty();
         if (job.toolRequest().orElse(null) instanceof ExactEquipmentChange.Transfer transfer && !tool.nativePending()) {
             var closed = tool.lastSettled().filter(value -> value.observed().transfer().equals(transfer)).orElse(null);

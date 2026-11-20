@@ -56,7 +56,7 @@ public final class TradeReview {
         if (grant != null && !grant.execution().equals(job.admission().successor()))
             return changed(state, Optional.of(job.resumed(grant)), Optional.empty(), Optional.empty(), Optional.empty());
         if (job.release().isPresent()) {
-            if (in.authority().death().isPresent() || in.authority().lastCompleted().equals(job.release())) return changed(state, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+            if (in.authority().death().isPresent() || job.release().filter(in.authority()::released).isPresent()) return changed(state, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
             return Optional.empty();
         }
         var sourceEntry = entry(in.source(), job); var destinationEntry = entry(in.destination(), job);

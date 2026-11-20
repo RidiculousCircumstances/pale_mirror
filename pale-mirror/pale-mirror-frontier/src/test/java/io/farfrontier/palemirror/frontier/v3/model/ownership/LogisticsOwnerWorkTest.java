@@ -100,11 +100,15 @@ class LogisticsOwnerWorkTest {
         authority = authority.opened(interrupt).checkpointed(new ResidentAuthorityChange.Checkpoint(interrupt, ResidentAuthorityChange.Party.ACTIVITY, LOGISTICS))
                 .checkpointed(new ResidentAuthorityChange.Checkpoint(interrupt, ResidentAuthorityChange.Party.PHYSICAL, bodyOwner)).completed();
         var mealRelease = new ResidentAuthorityChange.Release(authority.owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_RELEASE, 2), authority.generation(), authority.current().orElseThrow().execution());
-        authority = authority.opened(mealRelease).checkpointed(new ResidentAuthorityChange.Checkpoint(mealRelease, ResidentAuthorityChange.Party.ACTIVITY, HOUSE))
+        authority = authority.opened(mealRelease);
+        assertFalse(authority.released(mealRelease), "accepting a handoff is not its completion");
+        authority = authority.checkpointed(new ResidentAuthorityChange.Checkpoint(mealRelease, ResidentAuthorityChange.Party.ACTIVITY, HOUSE))
                 .checkpointed(new ResidentAuthorityChange.Checkpoint(mealRelease, ResidentAuthorityChange.Party.PHYSICAL, bodyOwner)).completed();
         var resume = new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.ACTIVITY_RESUME, 2), authority.generation(), Optional.empty(),
                 job.admission().activity(), ResidentAuthorityChange.Admission.RESUME, Optional.of(job.admission().successor()));
         authority = authority.opened(resume).checkpointed(new ResidentAuthorityChange.Checkpoint(resume, ResidentAuthorityChange.Party.RESUMING_ACTIVITY, LOGISTICS)).completed();
+        assertTrue(authority.released(mealRelease), "resumption of another family cannot hide the completed meal release");
+        assertFalse(authority.released(oldRelease), "a skipped sequence does not prove release of a still active job");
         var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);
         state = review(state, input(ACTOR, authority, stock(), FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
         assertEquals(LogisticsJob.Phase.CLEARING, state.jobs().get(ACTOR).phase());
@@ -114,6 +118,30 @@ class LogisticsOwnerWorkTest {
         assertNotEquals(oldRelease, state.jobs().get(ACTOR).release().orElseThrow());
         assertThrows(IllegalArgumentException.class, () -> new CargoDeliveryNeed.Material("minecraft:iron_ingot", 65));
     }
+    @Test void legitimateConsumptionLeavesADeliverableRemainderAndNeverRecreatesThePickup() {
+        var job = job(ACTOR, LogisticsJob.Phase.TO_DESTINATION, new SubjectId("delivery:interrupted"));
+        var trip = ((LogisticsJob.Materials) job.cargo()).trip(); var old = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
+        var remainder = new ActorContainerItemOrder.Portion.Fungible(old.sourceAccountId(), old.sourceCustody(), old.destinationAccountId(),
+                old.destinationCustody(), old.claimId(), old.itemKind(), Map.of(LOT, 1), old.delegation());
+        var redirected = trip.place().withPortion(remainder);
+        var cargo = new LogisticsJob.Materials(new CargoTrip(trip.take(), redirected));
+        var account = new CustodyAccount(old.sourceAccountId(), old.sourceCustody(), Map.of(LOT, 1), Map.of(), Optional.of(trip.place().actorSlot()));
+        var remaining = ResourceStockState.fresh(STOCK, new FungibleResourceLedger(Map.of(LOT,
+                new ResourceLot(LOT, HOME, old.itemKind(), 1, "remaining-after-consumption", List.of())), Map.of(), Map.of(account.id(), account), Map.of()),
+                Map.of(LOGISTICS, Set.of(ActorActivityKind.COURIER)), stock().sources());
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);
+        var revised = review(state, input(ACTOR, authority(ACTOR, true), remaining, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(cargo), false));
+        var accepted = ((LogisticsJob.Materials) revised.jobs().get(ACTOR).cargo()).trip();
+        assertEquals(trip.take(), accepted.take(), "the original pickup remains historical; it is never replayed");
+        assertEquals(Map.of(LOT, 1), ((ActorContainerItemOrder.Portion.Fungible) accepted.place().portion()).lotQuantities());
+        assertEquals(revised, review(revised, input(ACTOR, authority(ACTOR, true), remaining, FROM,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new LogisticsJob.Materials(trip)), false)), "an obsolete larger portion cannot be restored");
+        var empty = ResourceStockState.fresh(STOCK, FungibleResourceLedger.empty(), remaining.controllers(), remaining.sources());
+        var cleared = review(revised, input(ACTOR, authority(ACTOR, true), empty, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertEquals(LogisticsJob.Phase.CLEARING, cleared.jobs().get(ACTOR).phase(), "fully consumed cargo closes without inventing a delivery");
+        assertEquals(1, remaining.resources().totalQuantity(HOME, old.itemKind()));
+    }
+
     @Test void rejectedDepositReleasesAccessAndKeepsTheActualPortionForAnotherReceiver() {
         var job = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:iron")); var stock = stock();
         var pickupAccess = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_BORROW, 1), LOGISTICS, job.grant());

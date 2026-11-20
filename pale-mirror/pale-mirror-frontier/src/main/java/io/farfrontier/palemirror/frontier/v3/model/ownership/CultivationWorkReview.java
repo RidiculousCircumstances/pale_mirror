@@ -76,7 +76,7 @@ public final class CultivationWorkReview {
             if (!(request instanceof ResourceStockChange.Borrow loan) || !stock.accepted(loan)) return Optional.empty();
         }
         if (job.phase() == CultivationJob.Phase.RELEASING) {
-            return authority.lastCompleted().equals(job.release()) || !authority.alive() ? change(input, Optional.empty()) : Optional.empty();
+            return job.release().filter(authority::released).isPresent() || !authority.alive() ? change(input, Optional.empty()) : Optional.empty();
         }
         // A revoked grant does not prevent an already submitted item operation
         // from reaching its terminal/unused result and releasing the checkpoint.

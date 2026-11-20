@@ -98,7 +98,7 @@ public final class ResidentBehaviourReview {
             } else if (!owned && authority.pending().filter(value -> value.change().equals(job.release().orElse(null))).isEmpty()) {
                 jobs.remove(actor); cooldowns.put(actor, new Cooldown(cooldowns.getOrDefault(actor, new Cooldown(0, 0)).completedSequence() + 1, tick + routines.cooldownTicks()));
             } else if (job.phase() == Phase.RELEASING) {
-                if (authority.lastCompleted().filter(job.release().orElseThrow()::equals).isPresent()) {
+                if (authority.released(job.release().orElseThrow())) {
                     jobs.remove(actor); cooldowns.put(actor, new Cooldown(cooldowns.getOrDefault(actor, new Cooldown(0, 0)).completedSequence() + 1, tick + routines.cooldownTicks()));
                 }
             } else {

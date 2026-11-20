@@ -72,7 +72,7 @@ public final class LogisticsReview {
             var resumed = input.authority().current().filter(value -> value.controller().equals(state.owner()) && value.execution().activityOwnerId().equals(releasing.id())
                     && !value.execution().equals(releasing.admission().successor())).orElse(null);
             if (resumed != null && input.authority().permitsActuation(resumed.execution())) return change(state, state.changed(job.resumed(resumed), state.stock()));
-            if (input.authority().lastCompleted().equals(job.release()) || !input.authority().alive()) return change(state, state.removed(actor));
+            if (job.release().filter(input.authority()::released).isPresent() || !input.authority().alive()) return change(state, state.removed(actor));
             return Optional.empty();
         }
         var retained = job;
@@ -80,7 +80,7 @@ public final class LogisticsReview {
                 && input.authority().permitsActuation(value.execution())).orElse(null);
         if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && input.receiving().isPresent() && !job.cargo().equals(input.receiving().orElseThrow())) {
             var next = input.receiving().orElseThrow();
-            boolean same = job.cargo() instanceof LogisticsJob.Materials material && next instanceof LogisticsJob.Materials replacement && material.trip().take().equals(replacement.trip().take())
+            boolean same = job.cargo() instanceof LogisticsJob.Materials material && next instanceof LogisticsJob.Materials replacement && material.trip().take().equals(replacement.trip().take()) && carriedMatches(stock, replacement.trip().place())
                     || job.cargo() instanceof LogisticsJob.Equipment exact && next instanceof LogisticsJob.Equipment replacementExact && exact.item().equals(replacementExact.item())
                         && exact.pickup().equals(replacementExact.pickup()) && exact.reservation().equals(replacementExact.reservation()) && exact.pending().equals(replacementExact.pending());
             if (!same) return Optional.empty();
@@ -97,6 +97,12 @@ public final class LogisticsReview {
         }
         if (grant == null) return Optional.empty();
         if (job.phase() == LogisticsJob.Phase.ADMITTING) return change(state, state.changed(job.advance(LogisticsJob.Phase.TO_SOURCE), state.stock()));
+        if (job.cargo() instanceof LogisticsJob.Materials material && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)) {
+            var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
+            var carried = stock.resources().accounts().get(portion.sourceAccountId());
+            if (carried == null || carried.lotQuantities().isEmpty())
+                return change(state, state.changed(job.advance(LogisticsJob.Phase.CLEARING), state.stock()));
+        }
         if (!grant.execution().equals(job.admission().successor())) return change(state, state.changed(job.resumed(grant), state.stock()));
         if (job.phase() == LogisticsJob.Phase.CLEARING) {
             if (!arrived(input, job.returnTo())) return Optional.empty();
@@ -118,6 +124,13 @@ public final class LogisticsReview {
             return change(state, state.changed(job, Optional.of(access)));
         }
         return Optional.empty();
+    }
+    private static boolean carriedMatches(ResourceStockState stock, ActorContainerItemOrder place) {
+        var portion = (ActorContainerItemOrder.Portion.Fungible) place.portion();
+        var account = stock.resources().accounts().get(portion.sourceAccountId());
+        return account != null && account.custody().equals(portion.sourceCustody())
+                && account.lotQuantities().equals(portion.lotQuantities())
+                && account.actorPresentation().equals(Optional.of(place.actorSlot()));
     }
     private static boolean duplicate(LogisticsOwnerState state, LogisticsJob offered) {
         return state.jobs().values().stream().anyMatch(job -> {

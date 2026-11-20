@@ -117,6 +117,17 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
         return alive() && pending.isEmpty()
                 && current.map(Grant::execution).equals(Optional.of(execution));
     }
+    /** Completion survives a later controller's resume overwriting lastCompleted.
+     * An accepted-but-pending release or the same retained activity is not done. */
+    public boolean released(ResidentAuthorityChange.Release release) {
+        if (!release.target().equals(owner) || generation < release.expectedGeneration()
+                || acceptedSequences.getOrDefault(release.operation().producer(), 0L) < release.operation().sequence()
+                || pending.filter(value -> value.change().equals(release)).isPresent()) return false;
+        var producer = release.operation().producer(); var activity = release.execution().activityOwnerId();
+        return java.util.stream.Stream.concat(current.stream(), continuations.stream())
+                .noneMatch(grant -> grant.controller().equals(producer) && grant.execution().activityOwnerId().equals(activity));
+    }
+
     /** A family may resume its exact top continuation after a temporary activity
      * releases the actor. This builds a request, not an admitted execution. */
     public Optional<ResidentAuthorityChange.Acquire> resumption(CanonicalOwnerId controller, ActorExecutionId retained) {

@@ -181,7 +181,7 @@ public final class TransportReview {
                 for (var actor : job.admissions().keySet().stream().sorted().toList()) {
                     var authority = in.members().get(actor).authority(); var release = job.releases().get(actor);
                     if (!authority.alive()) continue;
-                    if (release != null && authority.lastCompleted().equals(Optional.of(release))) continue;
+                    if (release != null && authority.released(release)) continue;
                     if (authority.pending().isPresent()) return Optional.empty();
                     if (authority.current().filter(value -> value.controller().equals(state.owner()) && value.execution().activityOwnerId().equals(job.id())).isEmpty()
                             && authority.continuations().stream().noneMatch(value -> value.controller().equals(state.owner()) && value.execution().activityOwnerId().equals(job.id()))) continue;
@@ -189,7 +189,7 @@ public final class TransportReview {
                     if (release == null) return changed(state, job.release(new ResidentAuthorityChange.Release(authority.owner(),
                             new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE, authority.acceptedSequences().getOrDefault(state.owner(), 0L) + 1),
                             job.grant(actor).execution().generation(), job.grant(actor).execution())), Optional.empty());
-                    if (!authority.lastCompleted().equals(Optional.of(release))) return Optional.empty();
+                    if (!authority.released(release)) return Optional.empty();
                 }
                 boolean delivered = job.cargo().stream().allMatch(permit -> Optional.ofNullable(in.stock(permit.destination()).cargo().entry(state.owner(), permit.delivery()))
                         .filter(entry -> entry.phase() == ResourceCargoState.Phase.FINISHED).isPresent());

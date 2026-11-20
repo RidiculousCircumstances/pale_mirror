@@ -191,7 +191,7 @@ public final class SettlementMealReview {
             return Optional.empty();
         }
         if (meal.stage() == SettlementActivityState.Stage.RELEASING) {
-            if (input.authority().lastCompleted().equals(meal.release()) || !input.authority().alive())
+            if (meal.release().filter(input.authority()::released).isPresent() || !input.authority().alive())
                 return changed(state, actor, before.withMeal(Optional.empty()), state.stock());
             return Optional.empty();
         }

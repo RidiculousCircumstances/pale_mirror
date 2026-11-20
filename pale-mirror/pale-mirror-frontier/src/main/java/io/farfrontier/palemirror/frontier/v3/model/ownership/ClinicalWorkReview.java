@@ -142,7 +142,8 @@ public final class ClinicalWorkReview {
         if (session.phase() == Phase.RELEASING) {
             boolean done = session.participants().values().stream().allMatch(person -> {
                 var authority = input.people().get(person.actor()).authority();
-                return !authority.alive() || person.release().isPresent() && (authority.lastCompleted().equals(person.release()) || input.rejected().contains(person.release().orElseThrow()))
+                return !authority.alive() || person.release().isPresent() && (person.release().filter(change -> change instanceof ResidentAuthorityChange.Release release
+                        ? authority.released(release) : authority.lastCompleted().equals(Optional.of(change))).isPresent() || input.rejected().contains(person.release().orElseThrow()))
                         || !owns(person, authority);
             });
             return done ? new Outcome(Optional.empty(), false, 0) : keep(session);

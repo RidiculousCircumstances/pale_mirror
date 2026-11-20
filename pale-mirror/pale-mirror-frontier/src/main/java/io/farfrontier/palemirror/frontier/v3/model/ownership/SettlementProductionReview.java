@@ -75,7 +75,7 @@ public final class SettlementProductionReview {
             return changed(state, actor, person.withProduction(Optional.of(offered)), state.stock());
         }
         if (job.stage() == SettlementActivityState.Stage.RELEASING) {
-            if (input.authority().lastCompleted().equals(job.release()) || !input.authority().alive()) return changed(state, actor, person.withProduction(Optional.empty()), state.stock());
+            if (job.release().filter(input.authority()::released).isPresent() || !input.authority().alive()) return changed(state, actor, person.withProduction(Optional.empty()), state.stock());
             return Optional.empty();
         }
         if (job.maintenance().isPresent() && job.stage() == SettlementActivityState.Stage.ACTIVE) {
