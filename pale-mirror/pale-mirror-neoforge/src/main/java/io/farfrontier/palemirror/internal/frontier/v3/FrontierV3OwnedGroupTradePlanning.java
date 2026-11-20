@@ -326,7 +326,9 @@ final class FrontierV3OwnedGroupTradePlanning {
     Optional<GroupTradeJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         if (task != null && (task.input.buyer().sequence() != input.buyer().sequence() || task.input.buyer().quoteExpires() <= tick)) clear();
         if (task == null) { if (tick < retryAfter) return Optional.empty(); task = new Task(input); }
-        var cursor = task; cursor.latest = input.geometry(); cursor.latestInput = input; cursor.complete = false;
+        var cursor = task;
+        if (cursor.future == null) { cursor.latest = input.geometry(); cursor.latestInput = input; }
+        cursor.complete = false;
         if (cursor.waiting) { if (!FrontierV3ResidentNavigation.nativeReady(cursor.key) && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, cursor.latest)) return Optional.empty(); cursor.waiting = false; }
         if (cursor.future != null) {
             if (!cursor.future.isDone()) return Optional.empty(); var result = cursor.future.join(); cursor.future = null;

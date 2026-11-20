@@ -166,7 +166,7 @@ final class FrontierV3OwnedTradePlanning {
                         !task.input.body().location().supportingSurface().equals(input.body().location().supportingSurface()) || task.input.geometry().bootstrap() != input.geometry().bootstrap()
                 || task.input.buyer().sequence() != input.buyer().sequence() || task.input.buyer().quoteExpires() <= tick)) clear();
         if (task == null) { if (tick < retryAfter) return Optional.empty(); task = new Planning(input); }
-        var cursor = task; cursor.latest = input.geometry();
+        var cursor = task; if (cursor.future == null) cursor.latest = input.geometry();
         if (cursor.waiting && !FrontierV3ResidentNavigation.nativeReady(cursor.key) && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, cursor.latest)) return Optional.empty(); cursor.waiting = false;
         if (cursor.future != null) {
             if (!cursor.future.isDone()) return Optional.empty(); var result = cursor.future.join(); cursor.future = null;

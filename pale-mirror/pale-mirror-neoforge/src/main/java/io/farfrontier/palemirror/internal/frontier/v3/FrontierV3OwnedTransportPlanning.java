@@ -58,8 +58,11 @@ final class FrontierV3OwnedTransportPlanning {
                 || !task.origins.equals(origins(members)) || !task.job.cargo().equals(job.cargo()))) clear();
         if (task == null) task = new Task(job, members, geometry);
         var cursor = task;
-        if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.latest, geometry)) cursor.blocked = false;
-        cursor.latest = geometry; if (cursor.blocked) return Optional.empty();
+        if (cursor.future == null) {
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.latest, geometry)) cursor.blocked = false;
+            cursor.latest = geometry;
+        }
+        if (cursor.blocked) return Optional.empty();
         if (cursor.waiting) { if (!FrontierV3ResidentNavigation.nativeReady(cursor.key)) return Optional.empty(); cursor.waiting = false; }
         if (cursor.future != null) {
             if (!cursor.future.isDone()) return Optional.empty(); var result = cursor.future.join(); cursor.future = null;

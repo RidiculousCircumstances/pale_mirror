@@ -174,7 +174,8 @@ final class FrontierV3OwnedBehaviourPlanning {
     Optional<Selection> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         if (task != null && !matches(task.basis, input)) clear();
         if (negative != null && matches(negative, input) && KnownPedestrianRouteKnowledge.sameGeometryInputs(negative.geometry(), input.geometry()) && tick < retryAfter) return Optional.empty();
-        if (task == null) task = new Planning(input); var current = task; current.latest = input.geometry();
+        if (task == null) task = new Planning(input); var current = task;
+        if (current.future == null) current.latest = input.geometry();
         if (current.waiting && !FrontierV3ResidentNavigation.nativeReady(current.key) && KnownPedestrianRouteKnowledge.sameGeometryInputs(current.geometry, current.latest)) return Optional.empty();
         current.waiting = false;
         if (current.future != null) {
