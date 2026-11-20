@@ -80,6 +80,13 @@ public final class MiningWorkReview {
             var closed = tool.coldUse().last().filter(value -> value.request().equals(transfer)).orElse(null);
             return closed == null ? Optional.empty() : toolFinished(input, job, transfer.source().direction(), closed.applied());
         }
+        // Cancellation preserves an already submitted loan operation until
+        // its owner publication settles it. A late Reserve must not outlive
+        // the draining job that is still responsible for releasing it.
+        if (job.phase() == MiningJob.Phase.DRAIN && job.toolRequest().orElse(null) instanceof ExactEquipmentChange.Reserve reserve) {
+            if (!tool.reservation().equals(Optional.of(reserve))) return Optional.empty();
+            return change(input, job.transition(job.phase(), Optional.empty(), job.work(), job.stock(), job.delivery(), job.release(), tick));
+        }
         if (job.phase() == MiningJob.Phase.RESERVING_TOOL && tool.reservation().equals(Optional.of(job.toolClaim())))
             return change(input, job.transition(MiningJob.Phase.TO_TOOL, Optional.empty(), job.work(), job.stock(), job.delivery(), Optional.empty(), tick));
         if (job.phase() == MiningJob.Phase.RELEASE_TOOL && tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isEmpty())
@@ -139,6 +146,7 @@ public final class MiningWorkReview {
         if (job.phase() == MiningJob.Phase.DEPOSIT) return !arrived(input, job.delivery().orElseThrow().station())
                 ? change(input, job.phase(MiningJob.Phase.TO_STORE, tick)) : borrow(state, input, job, grant);
         if (job.phase() == MiningJob.Phase.DRAIN) {
+            if (job.toolRequest().isPresent()) return Optional.empty();
             var cargo = input.stock().resources().accounts().get(job.cargoAccount());
             if (cargo != null && !cargo.lotQuantities().isEmpty()) {
                 var order = input.deposit().orElse(null);
@@ -200,7 +208,8 @@ public final class MiningWorkReview {
         return change(input, next);
     }
     private static Optional<ExtractionOwnerState.JobChanged> toolFinished(Input input, MiningJob job, ActorContainerItemOrder.Direction direction, boolean applied) {
-        var next = direction == ActorContainerItemOrder.Direction.TAKE ? applied ? MiningJob.Phase.TO_FACE : MiningJob.Phase.TO_TOOL
+        var next = job.phase() == MiningJob.Phase.DRAIN ? MiningJob.Phase.DRAIN
+                : direction == ActorContainerItemOrder.Direction.TAKE ? applied ? MiningJob.Phase.TO_FACE : MiningJob.Phase.TO_TOOL
                 : applied ? MiningJob.Phase.RETURN_TOOL : MiningJob.Phase.TO_RETURN_TOOL;
         return change(input, job.transition(next, Optional.empty(), job.work(), job.stock(), job.delivery(), job.release(), input.tick()));
     }

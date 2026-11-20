@@ -78,4 +78,39 @@ class AbandonedMiningToolReturnTest {
         var held = ExactEquipmentState.fresh(f.tool.owner(), f.tool.item().withCustody(new InventoryCustody.Actor(ACTOR)), Map.of(f.mine, Set.of(ActorActivityKind.EXTRACTION)));
         assertTrue(f.review(MiningJob.Phase.RETURN_TOOL, held, Optional.empty()).isEmpty());
     }
+    @Test void cancellationWaitsForItsSubmittedReservationBeforeDraining() {
+        var f = new Fixture();
+        assertTrue(f.review(MiningJob.Phase.DRAIN, f.tool, Optional.of(f.claim)).isEmpty());
+        var reserved = f.tool.apply(f.claim);
+        var next = f.review(MiningJob.Phase.DRAIN, reserved, Optional.of(f.claim)).orElseThrow().next().orElseThrow();
+        assertEquals(MiningJob.Phase.DRAIN, next.phase());
+        assertTrue(next.toolRequest().isEmpty());
+        assertEquals(Optional.of(f.claim), reserved.reservation(), "the acknowledged loan remains owned until ordinary return/release");
+    }
+
+    @ParameterizedTest @EnumSource(value = ExactEquipmentChange.Outcome.class, names = {"APPLIED", "UNUSED"})
+    void cancelledPickupSettlesWithoutRestartingTheAbandonedCut(ExactEquipmentChange.Outcome outcome) {
+        var f = new Fixture(); var reserved = f.tool.apply(f.claim);
+        var physical = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
+        var custody = new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(f.endpoint.containerId()), f.endpoint.containerId(),
+                ReferenceContainerCustody.PROVIDER_ID, 1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
+        var visit = new EquipmentVisit(ActorContainerItemOrder.Direction.TAKE,
+                new EquipmentServiceRequest(new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.EXTRACTION, f.acquire.activity().owner(), ACTOR, f.endpoint.containerId()), 0),
+                new FixedPosition(FixedScalar.ZERO, FixedScalar.ZERO, FixedScalar.ZERO));
+        var transfer = new ExactEquipmentChange.Transfer(reserved.owner(), new OwnerOperationId(f.mine, OwnerOperationId.Kind.EQUIPMENT_TRANSFER, 2),
+                f.claim.operation(), reserved.revision(), reserved.item(), new ActorActuationId(new ActorBodyId(ACTOR, 1), f.acquire.successor()), visit,
+                f.endpoint, (InventoryCustody.ContainerSlot) reserved.item().custody(), custody);
+        var pending = reserved.apply(transfer);
+        assertTrue(f.review(MiningJob.Phase.DRAIN, pending, Optional.of(transfer)).isEmpty());
+        var observed = new ExactEquipmentChange.Observed(transfer, new OwnerOperationId(physical, OwnerOperationId.Kind.EQUIPMENT_NATIVE_OUTCOME, 1),
+                outcome, new UUID(0, 1), "a".repeat(64));
+        var closed = pending.apply(observed).apply(new ExactEquipmentChange.Closed(observed,
+                new OwnerOperationId(physical, OwnerOperationId.Kind.EQUIPMENT_NATIVE_CLOSED, 1)));
+        var next = f.review(MiningJob.Phase.DRAIN, closed, Optional.of(transfer)).orElseThrow().next().orElseThrow();
+        assertEquals(MiningJob.Phase.DRAIN, next.phase(), "settling a pickup must not resurrect the cancelled source or borrowing step");
+        assertTrue(next.toolRequest().isEmpty()); assertTrue(next.work().isEmpty());
+        assertEquals(outcome == ExactEquipmentChange.Outcome.APPLIED,
+                closed.item().custody().equals(new InventoryCustody.Actor(ACTOR)));
+    }
+
 }
