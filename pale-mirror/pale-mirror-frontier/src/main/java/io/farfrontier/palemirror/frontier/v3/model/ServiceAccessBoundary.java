@@ -2,13 +2,25 @@ package io.farfrontier.palemirror.frontier.v3.model;
 
 import java.util.Objects;
 import java.util.Set;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalFactVersion;
 
 /** Physical occupancy boundary of one shared service point, independent of its job lifecycle. */
-public record ServiceAccessBoundary(Set<SurfaceAnchor> occupiedSurfaces) {
-    public ServiceAccessBoundary {
-        occupiedSurfaces = Set.copyOf(Objects.requireNonNull(occupiedSurfaces, "service access surfaces"));
+public final class ServiceAccessBoundary {
+    private final Set<SurfaceAnchor> occupiedSurfaces;
+    private final transient RegionalFactVersion version;
+
+    public ServiceAccessBoundary(Set<SurfaceAnchor> occupiedSurfaces) {
+        this.occupiedSurfaces = Set.copyOf(Objects.requireNonNull(occupiedSurfaces, "service access surfaces"));
         if (occupiedSurfaces.isEmpty()) throw new IllegalArgumentException("service access needs a physical boundary");
+        version = RegionalFactVersion.of(this.occupiedSurfaces);
     }
+
+    public Set<SurfaceAnchor> occupiedSurfaces() { return occupiedSurfaces; }
+    @Override public int hashCode() { return version.hashCode(); }
+    @Override public boolean equals(Object other) {
+        return this == other || other instanceof ServiceAccessBoundary boundary && version.equals(boundary.version);
+    }
+    @Override public String toString() { return "ServiceAccessBoundary[occupiedSurfaces=" + occupiedSurfaces + "]"; }
 
     public boolean occupied(BodyPosition body) {
         return body != null && occupiedSurfaces.contains(body.supportingSurface());

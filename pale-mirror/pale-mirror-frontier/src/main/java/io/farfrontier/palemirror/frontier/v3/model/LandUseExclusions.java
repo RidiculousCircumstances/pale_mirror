@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model;
 
 import java.util.*;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalColumnSet;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalFactVersion;
 
 /** Shared protected land for development owners. Crop work never recompiles this geometry. */
 public final class LandUseExclusions {
@@ -9,10 +10,15 @@ public final class LandUseExclusions {
         private AccessImage { boundaries = List.copyOf(boundaries); }
     }
     private static final ImmutableSnapshotView<Boolean,RegionalColumnSet> SNAPSHOTS = new ImmutableSnapshotView<>(4,1);
-    private static final ImmutableResultView<AccessImage, RegionalColumnSet> VIEW = new ImmutableResultView<>(16);
+    private static final ImmutableResultView<String, RegionalColumnSet> VIEW = new ImmutableResultView<>(16), FIXED = new ImmutableResultView<>(16);
+    // Read only the components that determine service footprints, not the world
+    // revision, item quantities, visitors or reservations. Reconstructed equal
+    // declarations share the same exact value even across preparation threads.
+    private static final ImmutableResultView<String, RegionalColumnSet> SERVICE_INPUTS = new ImmutableResultView<>(8);
+    private static final ImmutableResultView<RegionalFactVersion, RegionalColumnSet> SERVICE_VALUES = new ImmutableResultView<>(16);
     private static final ImmutableResultView<String, RegionalColumnSet> BASE = new ImmutableResultView<>(4), ROADS = new ImmutableResultView<>(4), ORGANS = new ImmutableResultView<>(4);
-    private static final ImmutableRegistryView<io.farfrontier.palemirror.frontier.v3.api.SubjectId, ResourceFieldLayout, RegionalColumnSet>
-            FIELDS = new ImmutableRegistryView<>(ResourceSiteState.MAX_SITES);
+    private static final ImmutableResultView<String, RegionalColumnSet> FIELDS = new ImmutableResultView<>(ResourceSiteState.MAX_SITES);
+    private static final ImmutableResultView<RegionalFactVersion, RegionalColumnSet> FIELD_VALUES = new ImmutableResultView<>(ResourceSiteState.MAX_SITES);
     public static RegionalColumnSet columns(FrontierWorldState state) {
         // Prospect alternatives all read the same protected-land image. Avoid
         // rebuilding its field/access keys for each blueprint on one snapshot;
@@ -45,24 +51,29 @@ public final class LandUseExclusions {
         });
         var organs = ORGANS.get(List.of(state.hiveColony().addedOrgans()), "added", () -> RegionalColumnSet.fromPositions(
                 FrontierGrayboxPlan.intactOrganOccupancy(List.copyOf(state.hiveColony().addedOrgans().values()))));
-        var parts = new ArrayList<>(List.of(base, roads, organs));
-        FIELDS.project(state.bootstrap(), layouts, (id, layout) -> RegionalColumnSet.fromPositions(layout.managedSlots()))
-                .entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> parts.add(entry.getValue()));
-        var inputs = new ArrayList<Object>(parts);
-        var endpoints = state.inventory().containers().values().stream().filter(container -> container.storage().isPresent())
-                .sorted(Comparator.comparing(ContainerRecord::id)).map(container -> container.storage().orElseThrow().endpoint()).toList();
-        inputs.addAll(endpoints);
-        var access = endpoints.stream().map(endpoint -> ServiceAccessCoordinator.boundary(state,endpoint.containerId())).toList();
-        // Declaration-cache refresh can reconstruct equal access boundaries.
-        // Their object identity is not a land revision; retain complete values
-        // in the query while canonical owner inputs remain identity fenced.
-        var accessImage = new AccessImage(access);
-        // The preparation worker and reducer consume the same immutable land.
-        // Share only completed results; no global monitor covers geometry work.
-        return VIEW.get(inputs, accessImage, () -> {
-            parts.add(RegionalColumnSet.fromPositions(access.stream().flatMap(value -> value.occupiedSurfaces().stream())
-                    .map(SurfaceAnchor::support).toList()));
-            return RegionalColumnSet.union(parts);
+        var access = serviceColumns(state);
+        var fixed = FIXED.get(List.of(base, roads, organs, access), "fixed", () -> RegionalColumnSet.union(List.of(base, roads, organs, access)));
+        if (layouts.size() > ResourceSiteState.MAX_SITES) throw new IllegalArgumentException("derived registry exceeds its declared producer bound");
+        var parts = new ArrayList<RegionalColumnSet>(); parts.add(fixed);
+        layouts.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> parts.add(
+                FIELDS.get(List.of(entry.getValue()), "field", () -> {
+                    var columns = RegionalColumnSet.fromPositions(entry.getValue().managedSlots());
+                    // Revision/ordering/height metadata cannot change the horizontal
+                    // footprint when the complete projected columns are still equal.
+                    return FIELD_VALUES.get(List.of(), RegionalFactVersion.of(columns), () -> columns);
+                })));
+        // All parts are completed shared immutable projections. Cache lookup
+        // hashes their identities; it never hashes occupied cells or field slots.
+        return VIEW.get(new ArrayList<Object>(parts), "land", () -> RegionalColumnSet.union(parts));
+    }
+    private static RegionalColumnSet serviceColumns(FrontierWorldState state) {
+        return SERVICE_INPUTS.get(List.of(state.bootstrap(), state.inventory().containers(), state.inventory().surfaces()), "services", () -> {
+            var access = state.inventory().containers().values().stream().filter(container -> container.storage().isPresent())
+                    .sorted(Comparator.comparing(ContainerRecord::id)).map(container -> container.storage().orElseThrow().endpoint())
+                    .map(endpoint -> ServiceAccessCoordinator.boundary(state, endpoint.containerId())).toList();
+            var version = RegionalFactVersion.of(new AccessImage(access));
+            return SERVICE_VALUES.get(List.of(state.bootstrap()), version, () -> RegionalColumnSet.fromPositions(
+                    access.stream().flatMap(value -> value.occupiedSurfaces().stream()).map(SurfaceAnchor::support).toList()));
         });
     }
     private LandUseExclusions() { }
