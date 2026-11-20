@@ -19,7 +19,7 @@ public record StationStockNative(StationStockUse use, ResourceStockLayout.Contai
                 || use instanceof StationStockUse.Fuel fuel && fuel.burn().authorityEpoch() != authority.epoch())
             throw new IllegalArgumentException("native station use lacks its complete declared port/epoch");
     }
-    @Override public CustodyAccount expected() { return use.expected(); }
+    public CustodyAccount expected() { return use.expected(); }
     @Override public Set<SubjectId> accounts() { return use.accounts(); }
     @Override public Set<SubjectId> containers() { return Set.of(use.station().containerId()); }
     @Override public Optional<SubjectId> actor() { return Optional.empty(); }

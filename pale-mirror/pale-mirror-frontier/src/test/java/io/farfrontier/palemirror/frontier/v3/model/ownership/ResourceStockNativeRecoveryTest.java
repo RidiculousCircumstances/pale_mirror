@@ -169,4 +169,37 @@ class ResourceStockNativeRecoveryTest {
         assertThrows(IllegalArgumentException.class,()->current.prepareNative(request.intentId(),effect,request.fingerprint(),0));
         assertEquals(4,quantity(state));assertEquals(source.binding(),state.resources().bindings().get(source.binding().id()));
     }
+    @Test void firstPlayerGiftIsPreviewedWithoutCreditAndItsRecoveredObservationCreditsExactlyOnce() {
+        var container=new SubjectId("container:first-player-gift");
+        var holder=new ResourceCustody.Container(container);
+        var lease=new PhysicalCustodyLease(new SubjectId("scope:first-player-gift"),container,new SubjectId("provider:stock"),1,0,0,PhysicalCustodyLeaseStatus.ACQUIRED,null);
+        var source=new ResourceStockSource(OWNER,container,0,ResourceStockSource.Phase.HOT,List.of(),ContainerExactImage.empty(OWNER,container),Optional.empty(),0,Optional.empty());
+        var state=ResourceStockState.fresh(OWNER,FungibleResourceLedger.empty(),Map.of(SECURITY,Set.of(ActorActivityKind.GUARD)),ResourceStockSources.fresh(List.of(source)));
+        var after=List.of(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(container,4)),"minecraft:wheat",64));
+        var move=new PlayerStockContainerMove(new ResourceStockLayout.Container(OWNER,holder,lease),Optional.empty(),List.of(),after,
+                UUID.randomUUID(),UUID.randomUUID(),1,1,1,1,27,0,"b".repeat(64),"c".repeat(64));
+        var request=prepare(1,move);state=persist(state,request);
+        assertEquals(0,state.resources().totalQuantity(HOME,"minecraft:wheat"),"preparation is not a donation");
+        assertFalse(state.nativeEffects().available(Set.of(move.sourceAccount())),"the vacant account address is reserved too");
+        var observation=observed(request,ResourceStockChange.Outcome.APPLIED,UUID.randomUUID());state=persist(state,observation);
+        assertEquals(64,state.resources().totalQuantity(HOME,"minecraft:wheat"));
+        assertSame(state,state.apply(observation),"a repeated acknowledgement cannot create a second lot");
+        state=persist(state,closed(observation));state=persist(state,acknowledge(closed(observation)));
+        assertEquals(64,state.resources().totalQuantity(HOME,"minecraft:wheat"));assertTrue(state.nativeEffects().available(move.accounts()));
+        var stale=state;assertThrows(IllegalArgumentException.class,()->move.apply(OWNER,stale.resources()));
+    }
+    @Test void cancelledPlayerGiftDoesNotCreateStockOrFenceTheNextNativeOperation() {
+        var container=new SubjectId("container:cancelled-player-gift");var holder=new ResourceCustody.Container(container);
+        var lease=new PhysicalCustodyLease(new SubjectId("scope:cancelled-player-gift"),container,new SubjectId("provider:stock"),1,0,0,PhysicalCustodyLeaseStatus.ACQUIRED,null);
+        var source=new ResourceStockSource(OWNER,container,0,ResourceStockSource.Phase.HOT,List.of(),ContainerExactImage.empty(OWNER,container),Optional.empty(),0,Optional.empty());
+        var state=ResourceStockState.fresh(OWNER,FungibleResourceLedger.empty(),Map.of(SECURITY,Set.of(ActorActivityKind.GUARD)),ResourceStockSources.fresh(List.of(source)));
+        var move=new PlayerStockContainerMove(new ResourceStockLayout.Container(OWNER,holder,lease),Optional.empty(),List.of(),
+                List.of(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(container,0)),"minecraft:wheat",3)),
+                UUID.randomUUID(),UUID.randomUUID(),1,1,1,1,27,0,"b".repeat(64),"c".repeat(64));
+        var request=prepare(1,move);state=persist(state,request);
+        var observation=observed(request,ResourceStockChange.Outcome.UNUSED,UUID.randomUUID());state=persist(state,observation);state=persist(state,closed(observation));
+        assertTrue(state.resources().lots().isEmpty());assertTrue(state.nativeEffects().available(move.accounts()));
+        state=persist(state,prepare(2,move));assertEquals(1,state.nativeEffects().pending().size());
+    }
+
 }

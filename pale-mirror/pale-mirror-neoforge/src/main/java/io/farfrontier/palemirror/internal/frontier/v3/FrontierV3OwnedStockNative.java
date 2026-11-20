@@ -72,8 +72,15 @@ final class FrontierV3OwnedStockNative {
                 || !bindings.getFirst().address().equals(new PhysicalStackAddress.WorldEntity(entity.getUUID())))return null;
         return new Source(handle,account,bindings.getFirst(),address.incarnation());
     }
+    boolean playerMenuPending(UUID player) {
+        return channels.values().stream().anyMatch(channel -> channel.effect instanceof PlayerStockContainerMove move && move.player().equals(player));
+    }
+    boolean holdPlayerMenu(net.minecraft.server.level.ServerPlayer player,net.minecraft.world.inventory.AbstractContainerMenu menu,
+            int slot,int button,net.minecraft.world.inventory.ClickType kind) {
+        return FrontierV3PlayerStockMenu.hold(player,menu,slot,button,kind,this,owners);
+    }
     Channel begin(FrontierV3SecurityOwners.ResourceHandle owner,ResourceStockNativeEffect effect) {
-        var key=new SourceKey(owner.owner,effect.expected().id());var existing=sources.get(key);
+        var key=new SourceKey(owner.owner,effect.sourceAccount());var existing=sources.get(key);
         if(existing!=null)return existing;
         var read=owner.state().orElse(null);if(read==null || channels.size()>=FrontierV3OperationLedger.maximumPendingOperations())return null;
         var id=UUID.randomUUID();var channel=new Channel(owner,id,effect,read.nativeEffects().admitted(),system,()->wake(id));
@@ -99,7 +106,7 @@ final class FrontierV3OwnedStockNative {
         var step=channel.execution.advance(level,channel.request,declaration,attempt);
         switch(step) {
             case CLOSED -> {
-                sources.remove(new SourceKey(channel.owner.owner,channel.effect.expected().id()),channel);
+                sources.remove(new SourceKey(channel.owner.owner,channel.effect.sourceAccount()),channel);
                 unpin(channel);
                 var closed=channel.owner.state().orElseThrow().nativeEffects().closed().get(channel.request.operation().sequence());
                 if(channel.effect instanceof ResourceStockNativeEffect.BodyDrop corpse) {
@@ -150,7 +157,7 @@ final class FrontierV3OwnedStockNative {
                     if(!journal.find(corpse.fatalityTicket()).map(FrontierV3OperationReceipt::ownerClosed)
                             .orElseThrow(()->new IllegalStateException("corpse resource lost its retained parent result"))) {nextTick.add(id);continue;}
                 }
-                sources.remove(new SourceKey(channel.owner.owner,channel.effect.expected().id()),channel);
+                sources.remove(new SourceKey(channel.owner.owner,channel.effect.sourceAccount()),channel);
                 if (!stationAdopted(channel)) { nextTick.add(channel.intent); continue; }
                 if(channel.execution.acknowledge(level,terminal)==FrontierV3OwnedStockOperation.Step.ACKNOWLEDGED)forget(channel);
                 continue;
@@ -190,12 +197,12 @@ final class FrontierV3OwnedStockNative {
         if(!channel.effect.equals(request.effect()) || !channel.owner.owner.equals(request.target()))throw new IllegalStateException("resource intention address changed");
         channel.request=request;
         if(owner.state().orElseThrow().nativeEffects().pending().containsKey(request.operation().sequence())) {
-            sources.put(new SourceKey(owner.owner,request.effect().expected().id()),channel);pin(channel);
+            sources.put(new SourceKey(owner.owner,request.effect().sourceAccount()),channel);pin(channel);
         }
         wake(channel.intent);
     }
     private void forget(Channel channel) {
-        channels.remove(channel.intent,channel);sources.remove(new SourceKey(channel.owner.owner,channel.effect.expected().id()),channel);unpin(channel);nextTick.remove(channel.intent);
+        channels.remove(channel.intent,channel);sources.remove(new SourceKey(channel.owner.owner,channel.effect.sourceAccount()),channel);unpin(channel);nextTick.remove(channel.intent);
     }
     private void cancelAbsent(Channel channel) {
         var publisher=new CanonicalOwnerId(channel.owner.owner.world(),CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION,channel.owner.owner.subject());

@@ -16,6 +16,7 @@ import net.minecraft.world.item.ItemStack;
 final class FrontierV3OwnedStockNativeEffects {
     static FrontierV3OperationReceipt.Protocol protocol(ResourceStockNativeEffect effect) {
         return switch(effect) {
+            case PlayerStockContainerMove ignored -> FrontierV3OperationReceipt.Protocol.PLAYER_CONTAINER_CLICK;
             case StationStockNative station -> station.use() instanceof StationStockUse.Fuel ? FrontierV3OperationReceipt.Protocol.STATION_FUEL : FrontierV3OperationReceipt.Protocol.STATION_RECIPE;
             case ResourceStockNativeEffect.ContainerDrop ignored -> FrontierV3OperationReceipt.Protocol.OWNED_CONTAINER_DROP;
             case ResourceStockNativeEffect.BodyDrop ignored -> FrontierV3OperationReceipt.Protocol.OWNED_STOCK_CORPSE_DROP;
@@ -31,6 +32,7 @@ final class FrontierV3OwnedStockNativeEffects {
     }
     static Optional<FrontierV3OwnedStockOperation.Attempt> autonomous(ServerLevel level,FrontierV3SecurityOwners.ResourceHandle owner,ResourceStockNativeChange.Prepared request) {
         return switch(request.effect()) {
+            case PlayerStockContainerMove move -> FrontierV3PlayerStockMenu.attempt(level,owner,move);
             case StationStockNative station -> FrontierV3StationStockOperation.attempt(level, owner, station);
             case ResourceStockNativeEffect.ContainerDrop ignored -> Optional.empty();
             case ResourceStockNativeEffect.CorpseDrop drop -> corpse(level,owner,drop);

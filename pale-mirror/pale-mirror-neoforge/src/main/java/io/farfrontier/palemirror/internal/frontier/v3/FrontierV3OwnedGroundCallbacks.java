@@ -127,6 +127,7 @@ final class FrontierV3OwnedGroundCallbacks {
     }
     static boolean eligible(ServerLevel level,ResourceStockNativeEffect effect) {
         return switch(effect) {
+            case PlayerStockContainerMove move -> FrontierV3PlayerStockMenu.eligible(level,move);
             case ResourceStockNativeEffect.ContainerDrop drop -> {
                 var storage=FrontierV3PersistentHosts.exactMenuMove(level);yield storage!=null && storage.stockDropEligible(level,drop);
             }

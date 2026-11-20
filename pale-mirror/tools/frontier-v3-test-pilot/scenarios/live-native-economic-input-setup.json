@@ -49,19 +49,26 @@
     {
       "type": "command",
       "command": "/give @s pale_mirror:bandage 8"
-    },
+    }
+  ],
+  "actions": [
     {
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
-        "x": 3530,
-        "y": 68,
-        "z": 2842
+        "diagnostic": {
+          "view": "container",
+          "id": "container:2-depot",
+          "field": "position"
+        }
+      },
+      "offset": {
+        "x": 0,
+        "y": 1,
+        "z": 0
       },
       "settleMs": 500
-    }
-  ],
-  "actions": [
+    },
     {
       "type": "open_container",
       "position": {
@@ -85,13 +92,8 @@
       "id": "container:2-depot",
       "expect": {
         "status": "ok",
-        "surface": "ACTIVE",
-        "custody": {
-          "status": "ACQUIRED"
-        },
-        "physicalSocket": {
-          "mismatch": ""
-        }
+        "nativePresent": true,
+        "sourcePhase": "HOT"
       },
       "timeoutMs": 30000
     },

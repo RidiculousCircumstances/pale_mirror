@@ -56,9 +56,19 @@ final class ResourceStockNativeCodec {
         out.writeByte(switch(effect) {
             case ResourceStockNativeEffect.CorpseDrop ignored->1;case ResourceStockNativeEffect.GroundExit ignored->2;
             case ResourceStockNativeEffect.GroundHandoff ignored->3;case ResourceStockNativeEffect.ContainerDrop ignored->4; case StationStockNative ignored -> 5;
-            case ResourceStockNativeEffect.AttachedCorpseDrop ignored -> 6;
+            case ResourceStockNativeEffect.AttachedCorpseDrop ignored -> 6; case PlayerStockContainerMove ignored -> 7;
         });
         switch(effect) {
+            case PlayerStockContainerMove value -> {
+                ResidentAuthorityCodec.owner(out,value.source().stock());
+                FungibleResourceStateCodec.writeResourceCustody(out,value.source().custody());
+                PhysicalReplicaCustodyPayloadCodecs.writeLease(out,value.source().authority());
+                out.writeBoolean(value.before().isPresent());if(value.before().isPresent())FungibleResourceStateCodec.writeAccount(out,value.before().orElseThrow());
+                bindings(out,value.bindings());PhysicalObservationStackCodec.writeStacks(out,value.after());
+                CombatWire.uuid(out,value.player());CombatWire.uuid(out,value.interaction());
+                out.writeLong(value.sourceIncarnation());out.writeLong(value.playerIncarnation());out.writeInt(value.menuId());out.writeLong(value.menuIncarnation());
+                out.writeInt(value.slot());out.writeByte(value.button());out.writeUTF(value.playerBefore());out.writeUTF(value.playerAfter());
+            }
             case ResourceStockNativeEffect.AttachedCorpseDrop value -> {
                 source(out, value.expected(), value.bindings().getFirst(), value.sourceIncarnation()); bindings(out, value.bindings());
                 TransportFleetStateCodec.write(out, new io.farfrontier.palemirror.frontier.v3.model.expedition.TransportFleet(Map.of(value.asset().actorId(), value.asset())));
@@ -113,7 +123,16 @@ final class ResourceStockNativeCodec {
     }
     private static Source source(DataInputStream in)throws IOException{return new Source(FungibleResourceStateCodec.readAccount(in),PhysicalStackBindingCodec.read(in),in.readLong());}
     private static ResourceStockNativeEffect effect(DataInputStream in)throws IOException {
-        int tag=in.readUnsignedByte(); if (tag == 5) return StationStockCodec.hot(in); var source=source(in);
+        int tag=in.readUnsignedByte(); if (tag == 5) return StationStockCodec.hot(in);
+        if(tag==7) {
+            var owner=ResidentAuthorityCodec.owner(in);var holder=FungibleResourceStateCodec.readResourceCustody(in);
+            if(!(holder instanceof ResourceCustody.Container container))throw new IOException("player move needs a declared container");
+            var authority=new ResourceStockLayout.Container(owner,container,PhysicalReplicaCustodyPayloadCodecs.readLease(in));
+            var before=in.readBoolean()?Optional.of(FungibleResourceStateCodec.readAccount(in)):Optional.<CustodyAccount>empty();
+            return new PlayerStockContainerMove(authority,before,bindings(in),PhysicalObservationStackCodec.readStacks(in),CombatWire.uuid(in),CombatWire.uuid(in),
+                    in.readLong(),in.readLong(),in.readInt(),in.readLong(),in.readInt(),in.readUnsignedByte(),in.readUTF(),in.readUTF());
+        }
+        var source=source(in);
         return switch(tag) {
             case 6 -> {
                 var bindings = bindings(in); var fleet = TransportFleetStateCodec.read(in);

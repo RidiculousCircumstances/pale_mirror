@@ -8,8 +8,18 @@ import java.util.*;
 /** Exact quantity consequences, reusing the established ledger arithmetic.
  * No old WorldState, activity grant or native effect is manufactured here. */
 public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEffect.BodyDrop,
-        ResourceStockNativeEffect.GroundExit, ResourceStockNativeEffect.GroundHandoff, ResourceStockNativeEffect.ContainerDrop, StationStockNative {
-    CustodyAccount expected();
+        ResourceStockNativeEffect.GroundExit, ResourceStockNativeEffect.GroundHandoff, ResourceStockNativeEffect.ContainerDrop, StationStockNative, PlayerStockContainerMove {
+    default SubjectId sourceAccount() {
+        return switch (this) {
+            case PlayerStockContainerMove move -> move.sourceAccount();
+            case StationStockNative station -> station.expected().id();
+            case CorpseDrop drop -> drop.expected().id();
+            case AttachedCorpseDrop drop -> drop.expected().id();
+            case GroundExit exit -> exit.expected().id();
+            case GroundHandoff handoff -> handoff.expected().id();
+            case ContainerDrop drop -> drop.expected().id();
+        };
+    }
     Set<SubjectId> accounts();
     Set<SubjectId> containers();
     Optional<SubjectId> actor();

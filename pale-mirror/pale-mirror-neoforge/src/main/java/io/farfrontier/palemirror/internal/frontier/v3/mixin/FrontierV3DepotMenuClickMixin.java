@@ -31,5 +31,9 @@ abstract class FrontierV3DepotMenuClickMixin implements FrontierV3MenuIdentity {
         if(FrontierV3ServerLifecycle.holdExactMenuMove(serverPlayer,(AbstractContainerMenu)(Object)this,slot,button,kind)) {
             ((AbstractContainerMenu)(Object)this).broadcastFullState();callback.cancel();return;
         }
+        if(FrontierV3ServerLifecycle.admittedQuantityMenuMove(serverPlayer,(AbstractContainerMenu)(Object)this,slot,button,kind))return;
+        if(FrontierV3ServerLifecycle.holdQuantityMenuMove(serverPlayer,(AbstractContainerMenu)(Object)this,slot,button,kind)) {
+            ((AbstractContainerMenu)(Object)this).broadcastFullState();callback.cancel();
+        }
     }
 }

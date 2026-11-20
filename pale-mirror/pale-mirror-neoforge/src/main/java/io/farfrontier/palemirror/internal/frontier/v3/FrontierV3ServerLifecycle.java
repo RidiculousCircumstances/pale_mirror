@@ -77,6 +77,14 @@ public final class FrontierV3ServerLifecycle {
         return FrontierV3OwnedExactMenuMove.performing(player,menu,slot,button,kind);
     }
 
+    public static boolean admittedQuantityMenuMove(ServerPlayer player,net.minecraft.world.inventory.AbstractContainerMenu menu,int slot,int button,net.minecraft.world.inventory.ClickType kind) {
+        return FrontierV3PlayerStockMenu.performing(player,menu,slot,button,kind);
+    }
+    public static boolean holdQuantityMenuMove(ServerPlayer player,net.minecraft.world.inventory.AbstractContainerMenu menu,int slot,int button,net.minecraft.world.inventory.ClickType kind) {
+        var service=FrontierV3PersistentHosts.stockNative(player.serverLevel());
+        return service!=null && service.holdPlayerMenu(player,menu,slot,button,kind);
+    }
+
     public static boolean holdExactMenuMove(ServerPlayer player,net.minecraft.world.inventory.AbstractContainerMenu menu,int slot,int button,
             net.minecraft.world.inventory.ClickType kind) {
         var service=FrontierV3PersistentHosts.exactMenuMove(player.serverLevel());

@@ -143,6 +143,15 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
                 && source.container().productionStation().equals(Optional.of(use.station())));
     }
     public boolean admits(ResourceStockNativeEffect effect,WorldId world) {
+        if (effect instanceof PlayerStockContainerMove move) {
+            var container=move.source();
+            return container.stock().world().equals(world) && container.stock().subject().equals(settlement)
+                    && sources.stream().anyMatch(declared -> declared.container().id().equals(container.custody().containerId())
+                        && declared.custody().equals(container.authority())
+                        && declared.container().compartmentLayout().sections().containsKey(container.custody().section())
+                        && move.after().stream().allMatch(stack -> stack.address() instanceof PhysicalStackAddress.ContainerSlot address
+                            && declared.container().compartmentLayout().slots(container.custody().section()).contains(address.slot().slot())));
+        }
         if (effect instanceof StationStockNative station) return admits(station.use(), world)
                 && sources.stream().anyMatch(source -> source.custody().equals(station.authority().authority()) && source.container().id().equals(station.use().station().containerId()));
         if(!(effect instanceof ResourceStockNativeEffect.GroundHandoff handoff)
