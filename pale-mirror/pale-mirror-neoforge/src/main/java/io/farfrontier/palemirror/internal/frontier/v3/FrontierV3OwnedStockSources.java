@@ -7,8 +7,6 @@ import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentResour
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
-import java.util.concurrent.TimeoutException;
 import java.util.function.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
@@ -17,7 +15,6 @@ import net.minecraft.world.Container;
 import net.minecraft.world.level.ChunkPos;
 import org.apache.pekko.actor.typed.ActorSystem;
 import org.apache.pekko.actor.typed.ActorRef;
-import org.apache.pekko.actor.typed.javadsl.AskPattern;
 
 /** Native source handoff within the existing source-content stage. No quantity authority. */
 final class FrontierV3OwnedStockSources {
@@ -85,36 +82,8 @@ final class FrontierV3OwnedStockSources {
     }
     private CompletableFuture<PersistentResourceStock.Receipt> request(ServerLevel level,Channel channel,
             Function<ActorRef<PersistentResourceStock.Receipt>,PersistentResourceStock.Command> command) {
-        return retainedAsk(channel.stock.actor,command,system,FrontierV3StoredTerrainInspection.loadExecutor(level),
+        return FrontierV3RetainedOwnerAsk.ask(channel.stock.actor,command,system,FrontierV3StoredTerrainInspection.loadExecutor(level),
                 channel.stock::failed,error->report(channel,"reply-timeout; retaining exact request"),TIMEOUT);
-    }
-    /** A lost reply is not refusal. Keep the same immutable request; the existing
-     * stock owner deduplicates it or rejects its stale predecessor. Never replay native writes. */
-    static CompletableFuture<PersistentResourceStock.Receipt> retainedAsk(ActorRef<PersistentResourceStock.Command> actor,
-            Function<ActorRef<PersistentResourceStock.Receipt>,PersistentResourceStock.Command> command,ActorSystem<?> system,
-            Executor executor,BooleanSupplier unavailable,Consumer<Throwable> waiting,Duration timeout) {
-        var result=new CompletableFuture<PersistentResourceStock.Receipt>();
-        attempt(actor,command,system,executor,unavailable,waiting,timeout,result);
-        return result;
-    }
-    private static void attempt(ActorRef<PersistentResourceStock.Command> actor,
-            Function<ActorRef<PersistentResourceStock.Receipt>,PersistentResourceStock.Command> command,ActorSystem<?> system,
-            Executor executor,BooleanSupplier unavailable,Consumer<Throwable> waiting,Duration timeout,
-            CompletableFuture<PersistentResourceStock.Receipt> result) {
-        if(result.isDone())return;
-        if(unavailable.getAsBoolean() || system.getWhenTerminated().toCompletableFuture().isDone()) {
-            result.completeExceptionally(new IllegalStateException("source owner unavailable"));return;
-        }
-        AskPattern.<PersistentResourceStock.Command,PersistentResourceStock.Receipt>ask(actor,command::apply,timeout,system.scheduler())
-                .whenCompleteAsync((receipt,error)->{
-                    if(error==null) {result.complete(receipt);return;}
-                    Throwable cause=error;
-                    while(cause instanceof java.util.concurrent.CompletionException && cause.getCause()!=null)cause=cause.getCause();
-                    if(!(cause instanceof TimeoutException)) {result.completeExceptionally(cause);return;}
-                    waiting.accept(cause);
-                    system.scheduler().scheduleOnce(Duration.ofMillis(50),()->executor.execute(()->
-                            attempt(actor,command,system,executor,unavailable,waiting,timeout,result)),system.executionContext());
-                },executor);
     }
     private static OwnerOperationId outcome(ResourceStockSource source, OwnerOperationId.Kind kind) {
         return new OwnerOperationId(source.loading().orElseThrow().operation().producer(), kind, source.generation());

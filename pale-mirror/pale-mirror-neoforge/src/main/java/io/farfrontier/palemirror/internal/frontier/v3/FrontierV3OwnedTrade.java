@@ -13,7 +13,6 @@ import java.util.concurrent.CompletableFuture;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.npc.Villager;
 import org.apache.pekko.actor.typed.ActorSystem;
-import org.apache.pekko.actor.typed.javadsl.AskPattern;
 
 /** Current-world trade adapter. Minecraft work uses the shared native cargo
  * executor; pure quote and make-or-buy/route preparation run in worker slices. */
@@ -44,6 +43,7 @@ final class FrontierV3OwnedTrade {
         CompletableFuture<TradeQuotePlanning.Quote> quotation;
         long nextQuote, quoteRevision;
         boolean quoteReply;
+        final java.util.concurrent.atomic.AtomicBoolean replyWaitReported = new java.util.concurrent.atomic.AtomicBoolean();
         TradeJob prepared;
         boolean rejectedReceiver;
         ServerLevel nativeLevel;
@@ -87,7 +87,7 @@ final class FrontierV3OwnedTrade {
             });
             trace(level, state);
             if (reply != null) {
-                if (!reply.isDone()) return; var receipt = reply.join(); reply = null;
+                if (!reply.isDone()) return; var receipt = reply.join(); reply = null; replyWaitReported.set(false);
                 if (quoteReply) { nextQuote = level.getGameTime() + (receipt.accepted() ? Math.max(1, bootstrap.ruleset().cadence().strategicReviewInterval()) : 0); quoteReply = false; }
                 owner.published(new PersistentTrade.Projection(receipt.state().revision(), receipt.state(), publication.refusedResource(), publication.refusedMoney(), publication.refusedSale())); return;
             }
@@ -174,8 +174,14 @@ final class FrontierV3OwnedTrade {
             }
             var input = new TradeReview.Input(authority, body, source.state().orElseThrow(), destination.state().orElseThrow(), finance, seller.state().orElseThrow(), economy, hot, arrival, coldActor, cold, transfer,
                     offer, receiving, receivingEndpoint, publication.refusedResource(), publication.refusedMoney(), publication.refusedSale(), unavailable, level.getGameTime());
-            reply = AskPattern.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor, answer -> new PersistentTrade.Review(state.revision(), input, answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            reply = FrontierV3RetainedOwnerAsk.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor,
+                    answer -> new PersistentTrade.Review(state.revision(), input, answer), system, FrontierV3StoredTerrainInspection.loadExecutor(level),
+                    owner::failed, error -> reportReplyWait("review"), Duration.ofSeconds(3));
             reply.whenComplete((ignored, failure) -> ready.run());
+        }
+        private void reportReplyWait(String operation) {
+            if (replyWaitReported.compareAndSet(false, true))
+                io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_TRADE_REPLY_WAIT owner={} operation={} result=UNKNOWN retaining=true", owner.owner, operation);
         }
         SubjectId candidate(SettlementEconomyState economy) {
             return people.stream().filter(actor -> {
@@ -189,9 +195,10 @@ final class FrontierV3OwnedTrade {
         }
         boolean quote(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance) {
             if (quotation != null) {
-                if (!quotation.isDone()) return true; var next = quotation.join(); quotation = null;
-                reply = AskPattern.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor, answer -> new PersistentTrade.Quote(quoteRevision, next.participant(), next.intents(), next.expires(), answer), Duration.ofSeconds(3),
-                        system.scheduler()).toCompletableFuture();
+                if (!quotation.isDone()) return true; var next = quotation.join(); quotation = null; long revision = quoteRevision;
+                reply = FrontierV3RetainedOwnerAsk.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor,
+                        answer -> new PersistentTrade.Quote(revision, next.participant(), next.intents(), next.expires(), answer), system,
+                        FrontierV3StoredTerrainInspection.loadExecutor(level), owner::failed, error -> reportReplyWait("quote"), Duration.ofSeconds(3));
                 quoteReply = true; reply.whenComplete((ignored, failure) -> ready.run()); return true;
             }
             if (level.getGameTime() < nextQuote) return false;
