@@ -466,6 +466,9 @@ neoForge {
 // Created when neoForge.version enables the <=1.21.8 development runtime.
 // Ordinary implementation libraries otherwise remain invisible to its module layer.
 dependencies {
+    // Dev clients register the main GameTest signatures too. Chunky is already
+    // a declared runtime dependency; retain it in the direct pilot's module layer.
+    additionalRuntimeClasspath 'maven.modrinth:chunky:LuFhm4eU'
     pekkoRuntimeCoordinates.each { coordinate ->
         additionalRuntimeClasspath(coordinate) {
             transitive = false
