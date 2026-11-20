@@ -110,7 +110,7 @@ final class FrontierV3TerrainAtlas implements AutoCloseable {
             if (closed.get()) throw new CancellationException();
             int bx=originX+x*tile.step()+tile.step()/2, bz=originZ+z*tile.step()+tile.step()/2;
             int y=(int)Math.round(interpolate(heights,heightSide,(x+.5)/HEIGHT_STRIDE,(z+.5)/HEIGHT_STRIDE));
-            var biome=generator.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(bx),QuartPos.fromBlock(y),QuartPos.fromBlock(bz),random.sampler());
+            var biome=generator.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(bx),QuartPos.fromBlock(Math.max(y,generator.getSeaLevel())),QuartPos.fromBlock(bz),random.sampler());
             String id=biome.unwrapKey().orElseThrow().location().toString();
             if (!indices.containsKey(id)) {
                 indices.put(id,palette.size()); palette.add(row("id",id,"water",biome.is(BiomeTags.IS_OCEAN)||biome.is(BiomeTags.IS_RIVER)));
