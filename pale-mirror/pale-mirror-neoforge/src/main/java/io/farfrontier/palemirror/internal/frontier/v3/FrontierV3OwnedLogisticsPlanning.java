@@ -26,6 +26,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         int need, sourceIndex, sourceContact, receiverIndex, receiverContact;
         List<ShipmentEndpoint> sources, receivers;
         List<SurfaceAnchor> sourceContacts, receiverContacts;
+        PedestrianRouteCandidates<SurfaceAnchor> sourceApproaches, receiverApproaches;
         ShipmentEndpoint pickup;
         FungibleResourceCustodySupport.LotSelection portion;
         ActorItemSlot.Pocket pocket;
@@ -51,7 +52,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             var to = selected.route() instanceof CargoDeliveryNeed.Supply supply ? Optional.of(supply.receiving())
                     : selected.route() instanceof CargoDeliveryNeed.Relocate move ? Optional.of(move.receiving()) : Optional.<ShipmentEndpoint>empty();
             sources = from.map(List::of).orElseGet(() -> stores(selected, true)); receivers = to.map(List::of).orElseGet(() -> stores(selected, false));
-            sourceIndex = 0; sourceContact = 0; receiverIndex = 0; receiverContact = 0; sourceContacts = null; receiverContacts = null; pickup = null; portion = null;
+            sourceIndex = 0; sourceContact = 0; receiverIndex = 0; receiverContact = 0; sourceContacts = null; receiverContacts = null; sourceApproaches = null; receiverApproaches = null; pickup = null; portion = null;
             pocket = ActorConsumables.freePocket(input.stock().resources(), admission.target().subject()).orElse(null);
         }
         private List<ShipmentEndpoint> stores(CargoDeliveryNeed need, boolean source) {
@@ -77,7 +78,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         Optional<Step> advance() {
             var budget = PreparationSliceBudget.bounded(128);
             while (budget.tryAcquire()) {
-                var result = advanceOne();
+                var result = advanceOne(budget);
                 if (result.isPresent()) PedestrianRoutePlanning.retireCompletedReadPhase();
                 observation = new Observation(need, sourceIndex, sourceContact, receiverIndex, receiverContact,
                         result.isEmpty() ? "WAITING_ROUTE" : need >= needs.size() ? "NO_DELIVERY" : pickup == null ? "SELECTING_SOURCE" : "SELECTING_RECEIVER");
@@ -85,8 +86,8 @@ final class FrontierV3OwnedLogisticsPlanning {
             }
             return Optional.of(new Step(Optional.empty()));
         }
-        Optional<Step> advanceOne() {
-            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
+        Optional<Step> advanceOne(PreparationSliceBudget budget) {
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; sourceApproaches = null; receiverApproaches = null; }
             if (need >= needs.size()) return Optional.of(new Step(Optional.empty())); var selected = needs.get(need);
             if (sources == null) { initialize(selected); return Optional.of(new Step(Optional.empty())); }
             if (selected.payload() instanceof CargoDeliveryNeed.Material && pocket == null) { next(); return Optional.of(new Step(Optional.empty())); }
@@ -100,36 +101,46 @@ final class FrontierV3OwnedLogisticsPlanning {
                 if (sourceIndex >= sources.size()) { next(); return Optional.of(new Step(Optional.empty())); }
                 var source = sources.get(sourceIndex);
                 if (sourceContacts == null) sourceContacts = contacts(source);
-                if (sourceContact >= sourceContacts.size()) { sourceIndex++; sourceContact = 0; sourceContacts = null; portion = null; return Optional.of(new Step(Optional.empty())); }
                 if (selected.payload() instanceof CargoDeliveryNeed.Material material && portion == null) {
                     var resources = input.stock().resources();
                     var account = FungibleResourceCustodySupport.accountsAt(resources, source.custody()).stream()
                             .filter(value -> resources.unclaimedQuantity(value.id(), input.owner().owner().subject(), material.kind()) > 0)
                             .max(Comparator.comparingInt(value -> resources.unclaimedQuantity(value.id(), input.owner().owner().subject(), material.kind()))).orElse(null);
-                    if (account == null) { sourceContact = sourceContacts.size(); return Optional.of(new Step(Optional.empty())); }
+                    if (account == null) { nextSource(); return Optional.of(new Step(Optional.empty())); }
                     int count = Math.min(material.quantity(), resources.unclaimedQuantity(account.id(), input.owner().owner().subject(), material.kind()));
                     portion = FungibleResourceCustodySupport.selectAtAccount(resources, account.id(), input.owner().owner().subject(), material.kind(), count).orElse(null);
-                    if (portion == null) { sourceContact = sourceContacts.size(); return Optional.of(new Step(Optional.empty())); }
+                    if (portion == null) { nextSource(); return Optional.of(new Step(Optional.empty())); }
                 }
-                var point = sourceContacts.get(sourceContact);
-                if (!supported(point)) { sourceContact++; return Optional.of(new Step(Optional.empty())); }
                 if (selected.payload() instanceof CargoDeliveryNeed.Equipment equipment) {
                     var exact = input.equipment().stream().filter(value -> value.owner().equals(equipment.item())).findFirst().orElse(null);
                     if (exact == null || exact.reservation().isPresent() || exact.nativePending() || !(exact.item().custody() instanceof InventoryCustody.ContainerSlot slot)
                             || !slot.containerId().equals(source.containerId())) { next(); return Optional.of(new Step(Optional.empty())); }
                 }
-                try { knowledge.plannedBetween(input.body().location().supportingSurface(), point); }
-                catch (KnownPedestrianNavigation.RouteUnavailable pending) { if (!pending.awaitable()) { sourceContact++; return Optional.of(new Step(Optional.empty())); } return Optional.empty(); }
-                pickup = source.withStation(point); return Optional.of(new Step(Optional.empty()));
+                if (sourceApproaches == null) sourceApproaches = new PedestrianRouteCandidates<>(sourceContacts.size(), 8);
+                var chosen = sourceApproaches.advance(index -> {
+                    sourceContact = Math.toIntExact(index); var point = sourceContacts.get(sourceContact);
+                    return supported(point) ? Optional.of(new PedestrianRouteCandidates.Choice<>(point,
+                            knowledge.routeRequest(input.body().location().supportingSurface(), point, PedestrianRouteExtent.COMPLETE))) : Optional.empty();
+                }, budget);
+                if (chosen.isEmpty()) return Optional.empty();
+                if (chosen.orElseThrow().isEmpty()) { nextSource(); return Optional.of(new Step(Optional.empty())); }
+                pickup = source.withStation(chosen.orElseThrow().orElseThrow().value()); sourceApproaches = null;
+                return Optional.of(new Step(Optional.empty()));
             }
             if (receiverIndex >= receivers.size()) { next(); return Optional.of(new Step(Optional.empty())); }
             var destination = receivers.get(receiverIndex); if (receiverContacts == null) receiverContacts = contacts(destination);
-            if (receiverContact >= receiverContacts.size()) { receiverIndex++; receiverContact = 0; receiverContacts = null; return Optional.of(new Step(Optional.empty())); }
-            var point = receiverContacts.get(receiverContact);
-            if (!supported(point)) { receiverContact++; return Optional.of(new Step(Optional.empty())); }
-            try { knowledge.plannedBetween(pickup.station(), point); }
-            catch (KnownPedestrianNavigation.RouteUnavailable pending) { if (!pending.awaitable()) { receiverContact++; return Optional.of(new Step(Optional.empty())); } return Optional.empty(); }
-            var receiving = destination.withStation(point); LogisticsJob.Cargo cargo;
+            if (receiverApproaches == null) receiverApproaches = new PedestrianRouteCandidates<>(receiverContacts.size(), 8);
+            var chosen = receiverApproaches.advance(index -> {
+                receiverContact = Math.toIntExact(index); var point = receiverContacts.get(receiverContact);
+                return supported(point) ? Optional.of(new PedestrianRouteCandidates.Choice<>(point,
+                        knowledge.routeRequest(pickup.station(), point, PedestrianRouteExtent.COMPLETE))) : Optional.empty();
+            }, budget);
+            if (chosen.isEmpty()) return Optional.empty();
+            if (chosen.orElseThrow().isEmpty()) {
+                receiverIndex++; receiverContact = 0; receiverContacts = null; receiverApproaches = null;
+                return Optional.of(new Step(Optional.empty()));
+            }
+            var receiving = destination.withStation(chosen.orElseThrow().orElseThrow().value()); LogisticsJob.Cargo cargo;
             if (selected.payload() instanceof CargoDeliveryNeed.Material material) {
                 var carried = new ResourceCustody.Actor(admission.target().subject());
                 var take = new ActorContainerItemOrder(claim, admission.target().subject(), ActorContainerItemOrder.Direction.TAKE,
@@ -142,7 +153,10 @@ final class FrontierV3OwnedLogisticsPlanning {
             } else cargo = new LogisticsJob.Equipment(((CargoDeliveryNeed.Equipment) selected.payload()).item(), pickup, receiving, Optional.empty(), Optional.empty());
             return Optional.of(new Step(Optional.of(new LogisticsJob(admission, selected.requester(), selected.id(), cargo, LogisticsJob.Phase.ADMITTING, input.body().location().supportingSurface(), Optional.empty(), 1))));
         }
-        private void next() { need++; sources = null; receivers = null; pickup = null; portion = null; knowledge = null; }
+        private void nextSource() {
+            sourceIndex++; sourceContact = 0; sourceContacts = null; sourceApproaches = null; portion = null;
+        }
+        private void next() { need++; sources = null; receivers = null; pickup = null; portion = null; knowledge = null; sourceApproaches = null; receiverApproaches = null; }
     }
     private static ResourceCustody.Container container(ShipmentEndpoint endpoint) {
         if (!(endpoint.custody() instanceof ResourceCustody.Container custody)) throw new IllegalArgumentException("pedestrian delivery requires a declared container endpoint");
