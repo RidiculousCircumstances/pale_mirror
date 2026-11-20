@@ -103,6 +103,14 @@ public final class MiningWorkReview {
             return Optional.empty();
         }
         if (!grant.execution().equals(job.admission().successor())) return resumed(state, rules, input, job, grant);
+        // A source can be invalidated before this job borrows its tool. There
+        // is then no return visit to perform; submitted transfers still settle
+        // above, and an owned reservation must still be released normally.
+        if ((job.phase() == MiningJob.Phase.TO_RETURN_TOOL || job.phase() == MiningJob.Phase.RETURN_TOOL)
+                && job.toolRequest().isEmpty() && job.stock().isEmpty() && !tool.nativePending()
+                && tool.bodyCustodyReleased(input.actor())
+                && tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isEmpty())
+            return change(input, job.transition(MiningJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick));
         if (job.phase() == MiningJob.Phase.TO_TOOL || job.phase() == MiningJob.Phase.TO_RETURN_TOOL || job.phase() == MiningJob.Phase.CLEARING) {
             if (!arrived(input, job.goal().orElseThrow())) return Optional.empty();
             if (job.phase() != MiningJob.Phase.CLEARING) return change(input, job.phase(job.phase() == MiningJob.Phase.TO_TOOL ? MiningJob.Phase.TAKE_TOOL : MiningJob.Phase.RETURN_TOOL, tick));
