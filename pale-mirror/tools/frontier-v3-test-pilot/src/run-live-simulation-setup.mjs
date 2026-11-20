@@ -28,7 +28,8 @@ import { bindCombatActor } from './combat-subject.mjs';
 async function diagnostic(runtime, view, id = '') {
   const response = await serverCommand(join(runtime, 'server.properties'), `pale_mirror v3 inspect ${view}${id ? ' ' + id : ''}`);
   const value = parseServerDiagnostic(response, view, id);
-  if (value.status !== 'ok') throw new Error(`Fixture diagnostic is unavailable: ${view}/${id}: ${value.status}`);
+  const ready = view === 'status' || view === 'summary' ? 'REGISTERED' : 'ok';
+  if (value.status !== ready) throw new Error(`Fixture diagnostic is unavailable: ${view}/${id}: ${value.status}`);
   return value;
 }
 
