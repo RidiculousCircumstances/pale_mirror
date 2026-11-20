@@ -169,6 +169,14 @@ public final class PedestrianRoutePlanning {
         finally { context.service = previous; }
     }
 
+    /** Physical progress shares the existing local service even across a town.
+     * A surrounding clearance or immediate reaction keeps its stronger service. */
+    public static <T> T forMovementExecution(java.util.function.Supplier<T> calculation) {
+        var service = CONTEXT.get().service;
+        return service == null || service == PedestrianPlanningService.ORDINARY
+                ? withService(PedestrianPlanningService.MOVEMENT_EXECUTION, calculation) : calculation.get();
+    }
+
     /** The consumer declares a dependency only when an unresolved calculation actually prevents its result. */
     public static void await(PedestrianRouteRequest request) {
         var context = CONTEXT.get();

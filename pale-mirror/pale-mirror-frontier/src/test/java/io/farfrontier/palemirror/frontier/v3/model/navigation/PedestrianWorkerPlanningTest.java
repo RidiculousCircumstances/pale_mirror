@@ -265,6 +265,38 @@ class PedestrianWorkerPlanningTest {
         }
     }
 
+    @Test void admittedMovementAcrossTownReclaimsPreviewCapacityAndKeepsStrongerService() throws Exception {
+        var workers = new ManualWorkers(); var revision = PedestrianGeometryRevision.initial();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 1024, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { assertTrue(workers.calculating); return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        var start = SurfaceAnchor.at(1, 63, 1); var destination = SurfaceAnchor.at(101, 63, 1);
+        try (var planner = new CooperativePedestrianPlanner(workers); var binding = PedestrianRoutePlanning.bind(planner)) {
+            for (int i = 0; i < 20; i++) planner.query(geometry, start, SurfaceAnchor.at(900 + i, 63, 1));
+            var request = PedestrianRouteRequest.of(geometry, start, destination, PedestrianRouteExtent.MOVEMENT_SEGMENT);
+            for (var service : List.of(PedestrianPlanningService.ORDINARY, PedestrianPlanningService.IMMEDIATE_REACTION, PedestrianPlanningService.PASSAGE_CLEARANCE)) {
+                var prepared = PedestrianRoutePlanning.withService(service, () -> PedestrianRoutePlanning.forMovementExecution(() ->
+                        PedestrianRoutePlanning.prepare(planner.readView(), PedestrianCalculationMemory.empty(), () -> {
+                            PedestrianRoutePlanning.query(geometry, start, destination, request.extent()); PedestrianRoutePlanning.await(request); return false;
+                        })));
+                assertEquals(service == PedestrianPlanningService.ORDINARY ? PedestrianPlanningService.MOVEMENT_EXECUTION : service, prepared.demands().get(request));
+                prepared.acquire();
+                assertTrue(planner.activeDiagnostics().stream().anyMatch(value -> value.target().equals(destination)),
+                        "an admitted movement cannot remain behind distant previews merely because it crosses the near-radius boundary");
+                assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 8);
+            }
+            for (int turn = 0; turn < 32 && planner.peek(geometry, start, destination, request.extent()).orElseThrow().status() == PedestrianRouteResult.Status.PLANNING; turn++) {
+                planner.advance(BUDGET * 4); workers.drain();
+            }
+            assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, destination, request.extent()).orElseThrow().status());
+        }
+        workers.drain();
+    }
+
     @Test void aTownCrossingReceivesServiceWhileOlderJourneysOccupyItsSameLane() {
         var workers = new ManualWorkers(); var revision = PedestrianGeometryRevision.initial();
         var geometry = new PedestrianRouteGeometry() {
