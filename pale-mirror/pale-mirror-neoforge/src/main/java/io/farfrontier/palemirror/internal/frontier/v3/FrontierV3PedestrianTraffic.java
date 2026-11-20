@@ -244,6 +244,14 @@ final class FrontierV3PedestrianTraffic {
     private static Query query(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope,
             java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile,
             PedestrianTraversalPolicy traversal, boolean cooperative, FrontierV3NativePathPreparations.Purpose purpose) {
+        return query(level, actor, target, scope, profile, traversal, cooperative, purpose,
+                FrontierV3PedestrianCourtesy.ancestorBounds(level, actor));
+    }
+    /** Ancestors are hard route constraints; all other live pedestrians remain negotiable traffic. */
+    static Query query(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile,
+            PedestrianTraversalPolicy traversal, boolean cooperative, FrontierV3NativePathPreparations.Purpose purpose,
+            List<AABB> hardBodies) {
         boolean manualPassages = profile.map(io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile::operatesPassages).orElse(false);
         actor.getNavigation().getNodeEvaluator().setCanOpenDoors(manualPassages);
         actor.getNavigation().getNodeEvaluator().setCanPassDoors(true);
@@ -251,10 +259,10 @@ final class FrontierV3PedestrianTraffic {
         Path unconstrained = cooperative ? null : actor.getNavigation().createPath(target, 0);
         // A rejected unconstrained shortest path does not prove no legal scoped detour.
         // Failed terrain evidence cannot, however, be attributed to other bodies.
-        Path ordinary = cooperative ? FrontierV3NativePathPreparations.search(level, actor, target, scope, List.of(), profile, traversal, purpose)
-                : FrontierV3PhysicalPathPolicy.reject(level, unconstrained, scope).isPresent() || !permitsProfile(unconstrained, profile)
+        Path ordinary = cooperative ? FrontierV3NativePathPreparations.search(level, actor, target, scope, hardBodies, profile, traversal, purpose)
+                : FrontierV3PhysicalPathPolicy.reject(level, unconstrained, scope).isPresent() || occupied(actor, unconstrained, hardBodies) || !permitsProfile(unconstrained, profile)
                 || !clearance.path(unconstrained) || penalized(unconstrained, traversal)
-                ? search(level, actor, target, scope, List.of(), profile, traversal, clearance) : unconstrained;
+                ? search(level, actor, target, scope, hardBodies, profile, traversal, clearance) : unconstrained;
         if (ordinary == null) return new Query(null, List.of(), List.of(), false, unconstrained, false);
         return resolveTraffic(level, actor, target, scope, profile, traversal, cooperative, purpose, ordinary, clearance);
     }

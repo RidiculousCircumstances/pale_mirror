@@ -103,6 +103,32 @@ public final class FrontierV3JourneyContinuationGameTests {
         worker.discard(); helper.succeed();
     }
 
+    @GameTest(batch = "pm-frontier-v3-scene-native-continuations", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 40)
+    public static void courtesyExecutionKeepsAncestorObstaclesWhenAnotherPedestrianBlocksItsDetour(GameTestHelper helper) {
+        var level = helper.getLevel(); var supports = new HashSet<BlockPosition>();
+        for (int x = 3; x <= 8; x++) for (int z = 5; z <= 6; z++) {
+            var floor = helper.absolutePos(new BlockPos(x, 30, z));
+            level.setBlock(floor, Blocks.STONE.defaultBlockState(), 3);
+            for (int y = 1; y <= 3; y++) level.setBlock(floor.above(y), Blocks.AIR.defaultBlockState(), 3);
+            supports.add(new BlockPosition(floor.getX(), floor.getY(), floor.getZ()));
+        }
+        var actor = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new Vec3(3.5, 31, 5.5));
+        var parent = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new Vec3(5.5, 31, 5.5));
+        var peer = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new Vec3(5.5, 31, 6.5));
+        var scope = new FrontierV3NavigationScope.Restricted(new LocalNavigationEnvelope(supports));
+        helper.runAfterDelay(1, () -> {
+            var query = FrontierV3PedestrianTraffic.query(level, actor, helper.absolutePos(new BlockPos(8, 31, 5)), scope,
+                    Optional.of(UnitNavigationProfile.VILLAGER), PedestrianTraversalPolicy.ORDINARY, false,
+                    FrontierV3NativePathPreparations.Purpose.MOVEMENT, List.of(parent.getBoundingBox()));
+            helper.assertTrue(query.trafficBlocked(level, scope), "the only detour still needs the sibling to move: " + query);
+            helper.assertTrue(query.blockers().stream().anyMatch(value -> value.id().equals(peer.getUUID()))
+                    && query.blockers().stream().noneMatch(value -> value.id().equals(parent.getUUID())),
+                    "execution must request the negotiable sibling, never the ancestor already waiting for it: " + query);
+            actor.discard(); parent.discard(); peer.discard(); helper.succeed();
+        });
+    }
+
     private record Fixture(MovementOrder order, FrontierV3ActorActuation actuation) { }
     private static Fixture fixture(Mob worker, SurfaceAnchor start, SurfaceAnchor target, AtomicBoolean current, String name) {
         var world = new WorldId("test:native-journey"); var actor = new SubjectId("resident:" + name);

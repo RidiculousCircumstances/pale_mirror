@@ -113,6 +113,7 @@ final class FrontierV3ResidentNavigation {
         return Map.ofEntries(Map.entry("ready", true), Map.entry("tick", tick), Map.entry("workUnits", planner.workUnits()),
                 Map.entry("pending", planner.pendingCount()), Map.entry("inFlight", planner.inFlightCount()), Map.entry("deferred", planner.deferredCount()),
                 Map.entry("awaitingPublication", planner.awaitingPublicationCount()), Map.entry("retainedResults", planner.retainedResultCount()),
+                Map.entry("regionCache", planner.regionCacheDiagnostic()),
                 Map.entry("protectedResults", planner.protectedResultCount()), Map.entry("completed", planner.completedCount()),
                 Map.entry("outcomes", planner.completedOutcomes()), Map.entry("active", planner.activeDiagnostics()),
                 Map.entry("unknownGeometry", planner.knowledgeDiagnostics(8).stream().map(value -> Map.of(

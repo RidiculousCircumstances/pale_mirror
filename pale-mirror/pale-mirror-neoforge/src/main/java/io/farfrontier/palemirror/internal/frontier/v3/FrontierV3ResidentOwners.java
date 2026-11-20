@@ -68,6 +68,9 @@ final class FrontierV3ResidentOwners {
                     || authorityListeners.putIfAbsent(controller, Objects.requireNonNull(callback)) != null)
                 throw new IllegalStateException("duplicate or excessive authority readiness listener");
         }
+        /** Native steering changed without another canonical body position publication.
+         * Existing registered consumers recheck their own facts; this grants no authority. */
+        void nativeMovementChanged() { bodyListeners.values().forEach(Runnable::run); }
         Optional<ActorActuationFacts> actuationFacts() {
             var physical = bodyView; var activity = authorityView;
             if (failed || physical == null || activity == null) return Optional.empty();

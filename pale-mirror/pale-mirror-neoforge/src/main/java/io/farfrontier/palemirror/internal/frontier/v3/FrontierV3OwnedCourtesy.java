@@ -268,6 +268,9 @@ final class FrontierV3OwnedCourtesy {
         public Optional<TravelPace> pace() { return residents.get(actor).authorityView().flatMap(view -> view.state().profile())
                 .map(profile -> ResidentWalkingPace.read(geometry().bootstrap().ruleset(), profile, LocomotionMode.WALK)); }
         public boolean permitsCourtesy() { return canYield(body.get()); }
+        public void movementChanged() {
+            var resident = residents.get(actor); if (resident != null) resident.nativeMovementChanged();
+        }
         public void requireWaiting(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, ActorActuationId captured) { throw new IllegalArgumentException("no service waiting authority"); }
         public KnownPedestrianRouteKnowledge waitingKnowledge(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, SurfaceAnchor origin) { throw new IllegalArgumentException("no service waiting authority"); }
         public Optional<KnownPedestrianRouteKnowledge> movementKnowledge(MovementOrder order) { return Optional.empty(); }

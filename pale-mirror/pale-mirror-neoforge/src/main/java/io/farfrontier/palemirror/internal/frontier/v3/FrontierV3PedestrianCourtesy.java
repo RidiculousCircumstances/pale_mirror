@@ -71,6 +71,14 @@ final class FrontierV3PedestrianCourtesy {
                 ? java.util.Optional.of(target.clearance()) : java.util.Optional.empty();
     }
 
+    /** The same immutable obstacle input is required by the probe and actual native movement.
+     * A child cannot ask its waiting ancestors to yield to it. */
+    static List<net.minecraft.world.phys.AABB> ancestorBounds(ServerLevel level, Mob body) {
+        return requestFor(body).filter(request -> request.link().current(level) && request.lineageCurrent(level))
+                .map(request -> request.continuation().stream().map(link -> link.source().get())
+                        .filter(java.util.Objects::nonNull).map(Mob::getBoundingBox).toList()).orElse(List.of());
+    }
+
     static java.util.Set<SurfaceAnchor> claimedStations(ServerLevel level) {
         return TARGETS.entrySet().stream().filter(entry -> entry.getKey().level() == level && entry.getValue().authority().current(entry.getKey()))
                 .map(entry -> entry.getValue().station()).collect(java.util.stream.Collectors.toUnmodifiableSet());
@@ -106,6 +114,11 @@ final class FrontierV3PedestrianCourtesy {
                 return false;
             }
             target = target.holding(observation.hold()); TARGETS.put(body, target);
+            var held = target.passage().request();
+            // This protocol is a dependency tree. A parked participant may help
+            // a descendant, retaining every ancestor of its original obligation.
+            request = request.filter(incoming -> incoming.requester().equals(held.requester()) && incoming.demand().equals(held.demand())
+                    || incoming.ancestors().stream().anyMatch(link -> link.requester().equals(held.requester()) && link.demand().equals(held.demand())));
             if (target.parkedAt().isPresent() && FrontierV3SemanticMovement.arrived(level, body, target.station())) {
                 var reblocked = target.passage().reblocked(level, body, actuation.id().body());
                 // Parking clears one obstruction, not every later leg of the same chain.
