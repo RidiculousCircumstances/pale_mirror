@@ -262,6 +262,15 @@ final class FrontierV3OwnedStockSources {
     CompletableFuture<CompoundTag> restore(ServerLevel level, Declaration declaration, CompoundTag raw) {
         var channel = require(declaration.stock(), declaration.source().container().id());
         if (!channel.declaration.equals(declaration.source())) throw new IllegalArgumentException("source read changed its declared endpoint");
+        // An unloaded observation may already have submitted cancellation or
+        // detachment. Do not reuse its old LOADING generation for this new
+        // chunk read while that owner command still has an unknown outcome.
+        var pending = channel.pending;
+        if (pending != null) return pending.thenComposeAsync(receipt -> {
+            channel.acknowledged(receipt);
+            if (channel.pending == pending) channel.pending = null;
+            return restore(level, declaration, raw);
+        }, FrontierV3StoredTerrainInspection.loadExecutor(level));
         var source = channel.source();
         if (source == null) {
             // Opening the address directory does not mean this independent
