@@ -45,6 +45,22 @@ final class FrontierV3NaturalGenesis {
         Path root=level.getServer().getWorldPath(LevelResource.ROOT).resolve("frontier-natural-genesis");
         Path manifestFile=root.resolve("manifest.bin"),applied=root.resolve("applied.sha256");
         try {
+            if(Files.exists(applied)) {
+                // Completed genesis is historical evidence, not permission to regenerate.
+                // A compatible binary update is admitted by the joint checkpoint boundary;
+                // its new whole-JAR hash must not relabel the original terrain survey.
+                byte[] bytes=readBounded(manifestFile);var manifest=decode(bytes);
+                var bootstrap=manifest.bootstrap();
+                if(!bootstrap.ruleset().equals(rules))throw new IllegalStateException("natural genesis rules changed");
+                var survey=bootstrap.terrain().surveyedTerrain().orElseThrow();
+                survey.requireWorld(FrontierV3PhysicalWorld.WORLD_ID,level.getSeed());
+                String originalContext="pm-natural-genesis-source-v1\n"+FrontierV3PhysicalWorld.WORLD_ID.value()+"\n"+level.getSeed()+"\n"
+                        +rules.contentSha256()+"\n"+survey.generationSha256()+"\n";
+                requirePreparationContext(root,originalContext,true);
+                if(!Files.readString(applied).equals(sha256(bytes)))
+                    throw new IllegalStateException("natural genesis receipt does not match manifest");
+                return manifest.prepared(); // Never reapply initial fabric to an inhabited world.
+            }
             String provenance=FrontierV3GenesisChunkWindow.onServer(level,()->FrontierV3TerrainSearchCommands.generationFingerprint(level));
             String context="pm-natural-genesis-source-v1\n"+FrontierV3PhysicalWorld.WORLD_ID.value()+"\n"+level.getSeed()+"\n"
                     +rules.contentSha256()+"\n"+provenance+"\n";
@@ -105,10 +121,6 @@ final class FrontierV3NaturalGenesis {
                         areas.size(),cells.size(),bytes.length,(System.nanoTime()-started)/1_000_000,survey.data().sha256());
             }
             String digest=sha256(bytes);
-            if(Files.exists(applied)) {
-                if(!Files.readString(applied).equals(digest))throw new IllegalStateException("natural genesis receipt does not match manifest");
-                return manifest.prepared(); // Recovered world: never reapply or repair initial fabric.
-            }
             requireNoPlayers(level);
             apply(level,manifest);
             // Native chunks/attachments must be durable before the completion receipt.
