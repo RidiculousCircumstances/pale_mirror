@@ -265,6 +265,38 @@ class PedestrianWorkerPlanningTest {
         }
     }
 
+    @Test void aTownCrossingReceivesServiceWhileOlderJourneysOccupyItsSameLane() {
+        var workers = new ManualWorkers(); var revision = PedestrianGeometryRevision.initial();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 1024, 16); }
+            public SurfaceAnchor supportAt(int x, int z) {
+                assertTrue(workers.calculating, "route admission cannot survey on its owner thread");
+                return SurfaceAnchor.at(x, 63, z);
+            }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        var start = SurfaceAnchor.at(1, 63, 1); var crossing = SurfaceAnchor.at(101, 63, 1);
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            for (int i = 0; i < 20; i++) planner.query(geometry, start, SurfaceAnchor.at(900 + i, 63, 1));
+            planner.advance(BUDGET * 4);
+            planner.query(geometry, start, crossing);
+            for (int turn = 0; turn < 32 && planner.peek(geometry, start, crossing).orElseThrow().status() == PedestrianRouteResult.Status.PLANNING; turn++) {
+                workers.drain(); planner.advance(BUDGET * 4);
+                assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 8 && workers.queue.size() <= 8);
+            }
+            assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, crossing).orElseThrow().status(),
+                    "a finite town crossing must not wait for the earlier intertown batch to finish");
+            assertTrue(planner.completedCount() < 21, "the check must exercise contention, not an already drained batch");
+            for (int turn = 0; turn < 4096 && planner.pendingCount() + planner.deferredCount() > 0; turn++) {
+                workers.drain(); planner.advance(BUDGET * 4);
+            }
+            assertEquals(21, planner.completedCount(), "older long journeys also retain eventual progress beyond the suspension window");
+        }
+        workers.drain();
+    }
+
     @Test void changedDependencyDiscardsWorkerResultButUnrelatedRevisionRetainsIt() {
         for (boolean changedRoute : List.of(false, true)) {
             var workers = new ManualWorkers(); var revision = PedestrianGeometryRevision.initial();

@@ -239,6 +239,26 @@ class ProductionStationOwnerTest {
         assertEquals(1, stock.resources().totalQuantity(HOME, "minecraft:raw_iron"));
         assertEquals(1, stock.resources().totalQuantity(HOME, "minecraft:coal"));
     }
+    @Test void unpoweredBakerCanClearTheDeliveryContactButPendingAndRunningWorkCannot() {
+        var f = fixture(); var operation = f.station().machine().operation().orElseThrow();
+        var grant = f.station().worker().orElseThrow();
+        var account = ContainerResourceAccounts.id(f.station().station().custody(ActorContainerItemOrder.StationPort.FUEL));
+        var empty = ResourceStockState.fresh(f.stock().owner(), f.stock().resources().destroy(account, Map.of(COAL, 2), Map.of()), f.stock().controllers(), f.stock().sources());
+        assertFalse(f.station().permitsCourtesy(grant, operation), "not-yet-reviewed work has no paused clock");
+        var paused = review(f, f.station(), empty, 0, true);
+        assertTrue(paused.permitsCourtesy(grant, operation), "waiting for a delivery must permit leaving its occupied contact");
+        var igniting = review(f, paused, f.stock(), 20, true);
+        assertFalse(igniting.permitsCourtesy(grant, operation), "an admitted station mutation must finish first");
+        var stock = f.stock().apply(igniting.pending().orElseThrow().cold().orElseThrow());
+        var powered = review(f, igniting, stock, 21, true);
+        var away = review(f, powered, stock, 22, false);
+        long completed = away.machine().operation().orElseThrow().progress().orElseThrow().completedMilliWork();
+        away = review(f, away, stock, 100, false);
+        assertEquals(completed, away.machine().operation().orElseThrow().progress().orElseThrow().completedMilliWork(), "clearing the contact cannot work remotely");
+        var returned = review(f, away, stock, 101, true);
+        assertFalse(returned.permitsCourtesy(grant, operation), "ordinary attendance resumes the retained operation");
+    }
+
     @Test void interruptedBakingSpendsRealFuelCreditsOnlyAttendedWorkAndCreatesOutputOnceAcrossRecovery() {
         var f = fixture(); var state = review(f, f.station(), f.stock(), 0, true);
         var fuel = state.pending().orElseThrow().cold().orElseThrow(); assertInstanceOf(StationStockUse.Fuel.class, fuel.use());

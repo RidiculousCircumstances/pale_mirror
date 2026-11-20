@@ -140,7 +140,9 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             PedestrianRouteResult result = step.result(); int spent = step.spent();
             workUnits += spent; remaining -= spent; allowance.reserve(spent);
             if (spent > 0) progressRevision++;
-            if (result.status() == PedestrianRouteResult.Status.PLANNING) { ready.addLast(request); continue; }
+            if (result.status() == PedestrianRouteResult.Status.PLANNING) {
+                fairness.sliceReturned(request); ready.addLast(request); admitDeferred(); continue;
+            }
             complete(request, search, result);
         }
     }
@@ -164,7 +166,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             if (step == null) continue;
             inFlight.remove(task); settle(task, step.spent()); workUnits += step.spent();
             if (step.spent() > 0) progressRevision++;
-            if (step.result().status() == PedestrianRouteResult.Status.PLANNING) ready.addLast(request);
+            if (step.result().status() == PedestrianRouteResult.Status.PLANNING) { fairness.sliceReturned(request); ready.addLast(request); }
             else complete(request, task, step.result());
         }
         admitDeferred();
@@ -217,8 +219,10 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 if (victim == null) break;
                 // Saved searches own large bounded graphs. Keep at most another
                 // active-window worth; evicting derived work grants no outcome.
-                if (suspended.size() == MAX_PENDING) discardSuspended(suspended.keySet().iterator().next());
                 suspended.put(victim, pending.remove(victim)); ready.remove(victim);
+                // Include the new victim: never throw away an older saved graph
+                // just to retain a newer borrowed probe. Oldest quota stays active.
+                if (suspended.size() > MAX_PENDING) discardSuspended(fairness.newest(suspended.keySet()));
                 deferred.put(victim, waiting("PLANNING_SERVICE_YIELD")); fairness.defer(victim);
             }
             deferred.remove(admitted); fairness.admit(admitted);

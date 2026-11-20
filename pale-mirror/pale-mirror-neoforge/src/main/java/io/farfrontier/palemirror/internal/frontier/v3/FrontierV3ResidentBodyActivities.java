@@ -77,9 +77,14 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
     }
     private static boolean productionCourtesy(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         var person = householdPerson(addresses, grant); var job = person == null ? null : person.production().orElse(null);
-        return job != null && job.admission().successor().equals(grant.execution())
-                && (job.stage() == SettlementActivityState.Stage.CLEARING || job.stage() == SettlementActivityState.Stage.ACTIVE
-                    && (job.phase() == HouseholdProductionJob.Phase.TO_SOURCE || job.phase() == HouseholdProductionJob.Phase.TO_DESTINATION));
+        if (job == null || !job.admission().successor().equals(grant.execution())) return false;
+        if (job.stage() == SettlementActivityState.Stage.CLEARING) return true;
+        if (job.stage() != SettlementActivityState.Stage.ACTIVE) return false;
+        if (job.phase() == HouseholdProductionJob.Phase.TO_SOURCE || job.phase() == HouseholdProductionJob.Phase.TO_DESTINATION) return true;
+        if (job.phase() != HouseholdProductionJob.Phase.WORK) return false;
+        var handle = addresses.stations().get(job.station().id());
+        return handle != null && !handle.failed() && handle.state().filter(state -> state.station().equals(job.station())
+                && state.permitsCourtesy(grant, job.operation())).isPresent();
     }
     private static boolean fieldCourtesy(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         if (!fieldDeparture(addresses, grant)) return false;

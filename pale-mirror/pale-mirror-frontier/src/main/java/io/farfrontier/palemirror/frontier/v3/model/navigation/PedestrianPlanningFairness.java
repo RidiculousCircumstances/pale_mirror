@@ -10,13 +10,14 @@ final class PedestrianPlanningFairness {
     private final Map<PedestrianRouteRequest, Lane> lanes = new HashMap<>();
     private final Map<PedestrianRouteRequest, Long> arrivalOrder = new HashMap<>();
     private final Map<PedestrianRouteRequest, Long> waitingOrder = new HashMap<>();
+    private final Set<PedestrianRouteRequest> served = new HashSet<>();
     private final EnumMap<Lane, NavigableMap<Long, PedestrianRouteRequest>> waiting = new EnumMap<>(Lane.class);
     private long nextOrder;
     private int cursor;
     PedestrianPlanningFairness() { for (var lane : Lane.values()) waiting.put(lane, new TreeMap<>()); }
-    record Address(Lane lane, Long waitingOrder, long arrivalOrder) { }
+    record Address(Lane lane, Long waitingOrder, long arrivalOrder, boolean served) { }
     Address capture(PedestrianRouteRequest request) {
-        return new Address(lane(request), waitingOrder.get(request), Objects.requireNonNull(arrivalOrder.get(request)));
+        return new Address(lane(request), waitingOrder.get(request), Objects.requireNonNull(arrivalOrder.get(request)), served.contains(request));
     }
 
     void requested(PedestrianRouteRequest request, PedestrianPlanningService service) {
@@ -44,13 +45,14 @@ final class PedestrianPlanningFairness {
     }
     void defer(PedestrianRouteRequest request) {
         if (waitingOrder.containsKey(request)) return;
-        // A yielded calculation is still the original arrival. Putting it behind
-        // unstarted demand discards its progress when the bounded suspension
-        // window fills under a stream of short, higher-priority requests.
-        long order = arrivalOrder.computeIfAbsent(request, ignored -> nextOrder = Math.incrementExact(nextOrder));
+        // Original age protects long-search progress. Service order is separate:
+        // a returned borrowed slice goes behind peers still awaiting admission.
+        long order = nextOrder = Math.incrementExact(nextOrder);
+        arrivalOrder.putIfAbsent(request, order);
         waitingOrder.put(request, order); waiting.get(lane(request)).put(order, request);
     }
     void admit(PedestrianRouteRequest request) {
+        served.remove(request);
         var order = waitingOrder.remove(request);
         if (order != null) waiting.get(lane(request)).remove(order);
     }
@@ -69,17 +71,21 @@ final class PedestrianPlanningFairness {
     PedestrianRouteRequest yieldFor(PedestrianRouteRequest demand, Collection<PedestrianRouteRequest> active,
                                      Collection<PedestrianRouteRequest> ready) {
         var wanted = lane(demand);
-        if (count(active, wanted) >= quota(wanted)) return null;
+        boolean reclaimQuota = count(active, wanted) < quota(wanted);
         // Only borrowed slots yield, and only at a slice boundary. Protect each
         // lane's oldest quota even when its other searches are currently flying;
         // otherwise repeated reclamation can suspend every long calculation.
         PedestrianRouteRequest victim = null;
-        for (var request : ready) if (lane(request) != wanted) {
+        for (var request : ready) if (reclaimQuota ? lane(request) != wanted : lane(request) == wanted && served.contains(request)) {
             long order = arrivalOrder.get(request);
             long older = active.stream().filter(value -> lane(value) == lane(request) && arrivalOrder.get(value) < order).count();
             if (older >= quota(lane(request)) && (victim == null || order > arrivalOrder.get(victim))) victim = request;
         }
         return victim;
+    }
+    void sliceReturned(PedestrianRouteRequest request) { served.add(request); }
+    PedestrianRouteRequest newest(Collection<PedestrianRouteRequest> requests) {
+        return requests.stream().max(Comparator.comparingLong(arrivalOrder::get)).orElseThrow();
     }
     PedestrianRouteRequest take(Deque<PedestrianRouteRequest> ready) {
         for (int i = 0; i < ROTATION.size(); i++) {
@@ -94,11 +100,12 @@ final class PedestrianPlanningFairness {
     void restore(PedestrianRouteRequest request, Address address) {
         lanes.put(request, Objects.requireNonNull(address.lane()));
         arrivalOrder.put(request, address.arrivalOrder());
+        if (address.served()) served.add(request);
         if (address.waitingOrder() != null) {
             waitingOrder.put(request, address.waitingOrder());
             waiting.get(address.lane()).put(address.waitingOrder(), request);
         }
     }
     void remove(PedestrianRouteRequest request) { admit(request); lanes.remove(request); arrivalOrder.remove(request); }
-    void clear() { lanes.clear(); arrivalOrder.clear(); waitingOrder.clear(); waiting.values().forEach(Map::clear); nextOrder = 0; cursor = 0; }
+    void clear() { lanes.clear(); arrivalOrder.clear(); waitingOrder.clear(); served.clear(); waiting.values().forEach(Map::clear); nextOrder = 0; cursor = 0; }
 }

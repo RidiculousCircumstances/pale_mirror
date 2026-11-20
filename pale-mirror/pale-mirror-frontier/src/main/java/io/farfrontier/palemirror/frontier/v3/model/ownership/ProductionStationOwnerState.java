@@ -69,4 +69,13 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
         return pending.filter(value -> value.intent().equals(intent) && value.use().equals(use) && value.adopted()).isPresent()
                 && (!(use instanceof StationStockUse.Manufacture) || machine.outputAdmission().filter(ProductionOutputAdmission::acknowledged).isPresent());
     }
+    /** A paused worker may clear the common machine contact for a delivery.
+     * The station owns the clock: household work alone cannot declare it paused. */
+    public boolean permitsCourtesy(ResidentAuthorityState.Grant grant, ProductionOperation expected) {
+        return worker.filter(grant::equals).isPresent() && pending.isEmpty()
+                && machine.pendingFuel().isEmpty() && machine.pendingRecipe().isEmpty()
+                && machine.operation().filter(value -> value.id().equals(expected.id()) && value.samePlan(expected)
+                    && !value.transformed() && !value.complete()
+                    && value.progress().filter(progress -> !progress.running()).isPresent()).isPresent();
+    }
 }
