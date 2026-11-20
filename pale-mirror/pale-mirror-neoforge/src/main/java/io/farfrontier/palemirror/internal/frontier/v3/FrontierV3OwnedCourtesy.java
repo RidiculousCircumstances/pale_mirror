@@ -265,7 +265,7 @@ final class FrontierV3OwnedCourtesy {
     /** Pure selection uses immutable owner inputs on the existing CPU lane. Native feasibility resumes the same candidate. */
     Optional<SurfaceAnchor> destination(ServerLevel level, Mob body, FrontierV3ActorActuation authority,
             FrontierV3PedestrianYieldRequests.Request request, Set<SurfaceAnchor> courtesyClaims,
-            Optional<FrontierV3PedestrianYieldRequests.Request> heldPassage) {
+            List<FrontierV3PedestrianYieldRequests.Request> heldPassages) {
         var capturedRead = authority.source().current().orElse(null);
         if (capturedRead == null || !FrontierV3ActorActuation.current(capturedRead.authority(), authority.id(), body)) {
             cancel(body); return Optional.empty();
@@ -279,11 +279,13 @@ final class FrontierV3OwnedCourtesy {
         var failedDestinations = rejectedChoice == null ? Set.<SurfaceAnchor>of() : rejectedChoice.stations();
         var hardBodies = refusedBodies(body, authority).stream().map(FrontierV3PedestrianYieldRequests.Blocker::observedBounds).toList();
         var passage = FrontierV3PedestrianTraffic.passageFootprint(requester, request.passage());
-        var protectedPassage = heldPassage.map(held -> FrontierV3PedestrianYieldRequests.currentPassage(level, held).orElse(held))
+        var protectedPassage = heldPassages.stream().map(held -> FrontierV3PedestrianYieldRequests.currentPassage(level, held).orElse(held))
                 .map(held -> {
                     var original = held.source().get();
                     return original == null ? null : FrontierV3PedestrianTraffic.passageFootprint(original, held.passage());
-                });
+                }).filter(Objects::nonNull).reduce((first, next) -> new FrontierV3PedestrianTraffic.PassageFootprint(first.departure(),
+                        java.util.stream.Stream.concat(first.nodes().stream(), java.util.stream.Stream.concat(
+                                java.util.stream.Stream.of(next.departure()), next.nodes().stream())).toList()));
         var origin = facts.location().supportingSurface();
         var key = new Key(authority.id(), facts.location(), request.requester(), request.demand(), passage.nodes(),
                 protectedPassage.map(FrontierV3PedestrianTraffic.PassageFootprint::nodes).orElse(List.of()));

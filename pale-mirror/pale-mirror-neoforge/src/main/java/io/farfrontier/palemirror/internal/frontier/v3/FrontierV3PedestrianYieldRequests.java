@@ -85,6 +85,10 @@ final class FrontierV3PedestrianYieldRequests {
     /** The participant's own activity decides whether it can yield under its own exact permission. */
     static Optional<Request> forBody(ServerLevel level, Mob body, ActorBodyId identity,
                                      java.util.function.Predicate<Mob> canYield) {
+        return forBody(level, body, identity, canYield, ignored -> true);
+    }
+    static Optional<Request> forBody(ServerLevel level, Mob body, ActorBodyId identity,
+            java.util.function.Predicate<Mob> canYield, java.util.function.Predicate<Request> usable) {
         prune();
         return REQUESTS.values().stream().filter(request -> request.current(level))
                 .filter(request -> request.ancestors().stream().noneMatch(link -> link.requester().equals(body.getUUID())))
@@ -92,7 +96,11 @@ final class FrontierV3PedestrianYieldRequests {
                         matches(blocker, body.getUUID(), identity, body.getBoundingBox())))
                 .filter(request -> winsReciprocal(request.requester(), body.getUUID(),
                         reciprocal(body, request.requester()) && canYield.test(request.source().get())))
+                .filter(usable)
                 .min(java.util.Comparator.comparing(Request::requester));
+    }
+    static java.util.UUID root(Request request) {
+        return request.ancestors().isEmpty() ? request.requester() : request.ancestors().getFirst().requester();
     }
 
     /** Only one participant yields when requests are reciprocal; no collision-order coin flip. */
