@@ -78,7 +78,7 @@ final class FrontierV3OwnedGroupTrade {
         }
         var publication = owner.view().orElseThrow();
         var input = new GroupTradeReview.Input(transport.state().orElseThrow(), finance, seller, stock, economy, Optional.empty(), publication.refusedMoney(), publication.refusedSale(), refused, level.getGameTime());
-        send(state, input); trace(level, state); return true;
+        send(level, state, input); trace(level, state); return true;
     }
     void prepare(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing) {
         if (prepared != null && (prepared.agreement().expiresAt() <= level.getGameTime() || !current(prepared))) {
@@ -145,7 +145,7 @@ final class FrontierV3OwnedGroupTrade {
             prepared = null; searched = false; planning.reconsider(); return true;
         }
         var job = prepared; var seller = bindings.trades().get(job.agreement().seller().subject()).state().orElseThrow(); var publication = owner.view().orElseThrow();
-        send(state, new GroupTradeReview.Input(dispatch.state().orElseThrow(), bindings.finance().state().orElseThrow(), seller,
+        send(level, state, new GroupTradeReview.Input(dispatch.state().orElseThrow(), bindings.finance().state().orElseThrow(), seller,
                 bindings.resources().get(owner.owner.subject()).state().orElseThrow(), economy, Optional.of(job), publication.refusedMoney(), publication.refusedSale(), false, level.getGameTime()));
         return true;
     }
@@ -165,8 +165,10 @@ final class FrontierV3OwnedGroupTrade {
     }
     void clear() { prepared = null; searched = false; planning.clear(); clearOffers(); }
     private void clearOffers() { bindings.transports().values().forEach(value -> value.offers.remove(owner.owner)); }
-    private void send(TradeOwnerState state, GroupTradeReview.Input input) {
-        reply = AskPattern.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor, answer -> new PersistentTrade.ReviewGroup(state.revision(), input, answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+    private void send(ServerLevel level, TradeOwnerState state, GroupTradeReview.Input input) {
+        reply = FrontierV3RetainedOwnerAsk.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor,
+                answer -> new PersistentTrade.ReviewGroup(state.revision(), input, answer), system, FrontierV3StoredTerrainInspection.loadExecutor(level),
+                owner::failed, error -> io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_GROUP_TRADE_REPLY_WAIT owner={} result=UNKNOWN retaining=true", owner.owner), Duration.ofSeconds(3));
         reply.whenComplete((ignored, failure) -> ready.run());
     }
     private void trace(ServerLevel level, TradeOwnerState state) {

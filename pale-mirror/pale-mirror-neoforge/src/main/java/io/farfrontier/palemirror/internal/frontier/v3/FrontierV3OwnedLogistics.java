@@ -13,7 +13,6 @@ import java.util.concurrent.CompletableFuture;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.npc.Villager;
 import org.apache.pekko.actor.typed.ActorSystem;
-import org.apache.pekko.actor.typed.javadsl.AskPattern;
 
 /** Registered logistics adapter. Worker threads prepare immutable choices;
  * Minecraft performs only the existing bounded physical transfer steps. */
@@ -170,8 +169,9 @@ final class FrontierV3OwnedLogistics {
             }
             var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy, hot, arrival, coldActor, cold, transfer,
                     owner.refusedStock(), offer, receiving, exact.item(), exactAction, exact.rejected(), unavailable, level.getGameTime());
-            reply = AskPattern.<PersistentLogistics.Command, PersistentLogistics.Receipt>ask(owner.actor,
-                    answer -> new PersistentLogistics.Review(state.revision(), input, answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            reply = FrontierV3RetainedOwnerAsk.<PersistentLogistics.Command, PersistentLogistics.Receipt>ask(owner.actor,
+                    answer -> new PersistentLogistics.Review(state.revision(), input, answer), system, FrontierV3StoredTerrainInspection.loadExecutor(level),
+                    owner::failed, error -> io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_LOGISTICS_REPLY_WAIT owner={} result=UNKNOWN retaining=true", owner.owner), Duration.ofSeconds(3));
             reply.whenComplete((ignored, failure) -> ready.run());
         }
         void updateDemands(ServerLevel level, FrontierV3ResidentEnvironment environment) {
