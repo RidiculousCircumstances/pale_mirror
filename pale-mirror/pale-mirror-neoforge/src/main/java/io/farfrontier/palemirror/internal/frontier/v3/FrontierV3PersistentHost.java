@@ -70,7 +70,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private FrontierV3ResidentEnvironment environment;
     private FrontierV3ResidentWorldContent content;
     private boolean nativeRunning;
-    private final List<Runnable> nativeServices;
+    private record NativeService(String name, Runnable action) { }
+    private final List<NativeService> nativeServices;
     private final CompletableFuture<FrontierV3OwnedStockSources> stockSourceAddress = new CompletableFuture<>();
     private final CompletableFuture<FrontierV3OwnedFieldSources> fieldSourceAddress = new CompletableFuture<>();
     private final CompletableFuture<FrontierV3OwnedMiningSources> miningSourceAddress = new CompletableFuture<>();
@@ -117,21 +118,21 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 task -> level.getServer().tell(new net.minecraft.server.TickTask(level.getServer().getTickCount(), task)), this::tickNative);
         ready = nativeReady::signal;
         nativeServices = List.of(
-            () -> { FrontierV3NativeBodyResidence.restore(level);
-                bodies.advance(level, environment, nativeBudget(), 16); },
-            () -> { equipmentIngress.admitSourceHeaders(level, nativeBudget()); exactMenuMove.admitSourceHeaders(level, nativeBudget(), 8); },
-            () -> initialContent.advance(level, nativeBudget(), 8),
-            () -> FrontierV3PlayerNativeInputs.tick(level),
-            () -> { equipmentIngress.advance(level, nativeBudget()); stockObservation.advance(level, nativeBudget(), 4); },
-            () -> stockNative.advance(level, nativeBudget(), 8),
-            () -> exactToss.advance(level, nativeBudget(), 8),
-            () -> exactMenuMove.advance(level, nativeBudget(), 8),
-            () -> exactLoss.advance(level, nativeBudget(), 8),
-            () -> exactPickup.advance(level, nativeBudget(), 8),
-            () -> { FrontierV3ConfirmedNativeEvent.tickIndependent(level); security.tick(level, environment); },
-            () -> economy.tick(level, environment),
-            () -> courtesy.tick(level, environment, nativeBudget()),
-            () -> { if (observatory != null) observatory.tick(level.getGameTime()); });
+            new NativeService("bodies", () -> { FrontierV3NativeBodyResidence.restore(level);
+                bodies.advance(level, environment, nativeBudget(), 16); }),
+            new NativeService("source-headers", () -> { equipmentIngress.admitSourceHeaders(level, nativeBudget()); exactMenuMove.admitSourceHeaders(level, nativeBudget(), 8); }),
+            new NativeService("initial-content", () -> initialContent.advance(level, nativeBudget(), 8)),
+            new NativeService("player-inputs", () -> FrontierV3PlayerNativeInputs.tick(level)),
+            new NativeService("stock-observation", () -> { equipmentIngress.advance(level, nativeBudget()); stockObservation.advance(level, nativeBudget(), 4); }),
+            new NativeService("stock-effects", () -> stockNative.advance(level, nativeBudget(), 8)),
+            new NativeService("toss", () -> exactToss.advance(level, nativeBudget(), 8)),
+            new NativeService("menu-move", () -> exactMenuMove.advance(level, nativeBudget(), 8)),
+            new NativeService("ground-loss", () -> exactLoss.advance(level, nativeBudget(), 8)),
+            new NativeService("pickup", () -> exactPickup.advance(level, nativeBudget(), 8)),
+            new NativeService("security", () -> { FrontierV3ConfirmedNativeEvent.tickIndependent(level); security.tick(level, environment); }),
+            new NativeService("economy", () -> economy.tick(level, environment)),
+            new NativeService("courtesy", () -> courtesy.tick(level, environment, nativeBudget())),
+            new NativeService("observatory", () -> { if (observatory != null) observatory.tick(level.getGameTime()); }));
 
 
         var path = Path.of(System.getProperty(CONFIG_PROPERTY, "config/pale-mirror-persistence.conf")).toAbsolutePath().normalize();
@@ -281,15 +282,24 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         nativeRunning = true;
         try (var turn = FrontierV3HostTiming.beginReadyTurn(metrics)) {
             FrontierV3ResidentNavigation.beginTurn(environment, level.getGameTime());
-            if (securityBindings != null && securityBindings.isDone()) content.projectMining(securityBindings.join(), environment);
-            content.observe(level, residents.values(), environment);
-            playerInformation.advance(level, nativeBudget());
-            FrontierV3ResidentNavigation.resume(environment);
+            // An already prepared safety response must not sit behind world observation.
+            io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(() -> {
+                nativeStage("urgent-ready", () -> economy.resumeUrgent(level, environment)); return null;
+            });
+            nativeStage("mining-projection", () -> {
+                if (securityBindings != null && securityBindings.isDone()) content.projectMining(securityBindings.join(), environment);
+            });
+            nativeStage("world-observation", () -> content.observe(level, residents.values(), environment));
+            nativeStage("player-information", () -> playerInformation.advance(level, nativeBudget()));
+            nativeStage("route-delivery", () -> FrontierV3ResidentNavigation.resume(environment));
             nativePass.begin(level.getGameTime());
             long allowance = (long) (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D);
             io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(() -> {
-                economy.resumeUrgent(level, environment);
-                nativePass.run(nativeServices.size(), () -> nativePass.elapsed() < allowance, index -> nativeServices.get(index).run());
+                // Route delivery can wake another response. This shares the same per-tick budget.
+                nativeStage("urgent-ready", () -> economy.resumeUrgent(level, environment));
+                nativePass.run(nativeServices.size(), () -> nativePass.elapsed() < allowance, index -> {
+                    var service = nativeServices.get(index); nativeStage(service.name(), service.action());
+                });
                 return null;
             });
         } catch (RuntimeException error) {
@@ -297,6 +307,10 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             io.farfrontier.palemirror.PaleMirrorMod.LOGGER.error("Frontier resident native turn failed", error);
             level.getServer().halt(false);
         } finally { nativeRunning = false; }
+    }
+    private void nativeStage(String name, Runnable action) {
+        try (var ignored = metrics.begin(io.farfrontier.palemirror.frontier.v3.kernel.FrontierExecutionMetrics.Stage.PHYSICAL,
+                "resident-native/" + name, "world")) { action.run(); }
     }
     Optional<Throwable> failure() { return Optional.ofNullable(failure); }
     boolean advance() {

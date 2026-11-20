@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 import java.util.*;
+import java.lang.ref.WeakReference;
 import java.util.function.BiConsumer;
 
 /** Exact immutable dependency footprint. Repeated facts share a token and a
@@ -59,6 +60,11 @@ final class PedestrianRegionFacts extends AbstractMap<PedestrianRegion.Tile, Obj
     private final Map<Page, Part> pages;
     private final int size;
     private final long retainedUnits;
+    private record Match(WeakReference<PedestrianGeometryRevision> revision, boolean result) { }
+    // A proof and a geometry revision are immutable. Repeated delivery checks
+    // need one exact comparison for that same revision, not one per host wake.
+    // Weak retention cannot pin an otherwise-discarded world geometry directory.
+    private volatile Match lastMatch;
     private PedestrianRegionFacts(Map<PedestrianRegion.Tile, Object> source) {
         var grouped = new HashMap<Page, Map<PedestrianRegion.Tile, Object>>();
         source.forEach((tile, token) -> grouped.computeIfAbsent(Page.at(Objects.requireNonNull(tile)), ignored -> new HashMap<>())
@@ -75,15 +81,19 @@ final class PedestrianRegionFacts extends AbstractMap<PedestrianRegion.Tile, Obj
             else built.put(page, new Part(Map.of(), masks.entrySet().stream().map(e -> new Group(e.getKey(), e.getValue())).toList()));
         });
         pages = Map.copyOf(built); size = source.size();
-        retainedUnits = pages.values().stream().mapToLong(Part::retainedUnits).sum();
+        retainedUnits = 4L + pages.values().stream().mapToLong(Part::retainedUnits).sum();
     }
     static PedestrianRegionFacts copyOf(Map<PedestrianRegion.Tile, Object> source) {
         return source instanceof PedestrianRegionFacts facts ? facts : new PedestrianRegionFacts(source);
     }
     long retainedUnits() { return retainedUnits; }
     boolean matches(PedestrianGeometryRevision revision) {
-        for (var page : pages.entrySet()) if (!page.getValue().matches(page.getKey(), revision)) return false;
-        return true;
+        var previous = lastMatch;
+        if (previous != null && previous.revision().get() == revision) return previous.result();
+        boolean result = true;
+        for (var page : pages.entrySet()) if (!page.getValue().matches(page.getKey(), revision)) { result = false; break; }
+        lastMatch = new Match(new WeakReference<>(revision), result);
+        return result;
     }
     @Override public Object get(Object key) {
         if (!(key instanceof PedestrianRegion.Tile tile)) return null;

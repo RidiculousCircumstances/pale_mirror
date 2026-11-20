@@ -30,4 +30,23 @@ class PedestrianRegionFactsTest {
         assertTrue(packed.matches(revision.changed(Set.of(new PedestrianGeometryRevision.Region(0, 0)))));
         assertFalse(packed.matches(revision.changed(Set.of(new PedestrianGeometryRevision.Region(-1, -1)))));
     }
+    @Test void repeatedChecksReuseOnlyTheExactImmutableRevisionIncludingRejection() {
+        var comparisons = new java.util.concurrent.atomic.AtomicInteger();
+        class Token {
+            final int value; Token(int value) { this.value = value; }
+            public int hashCode() { return value; }
+            public boolean equals(Object other) { comparisons.incrementAndGet(); return other instanceof Token t && value == t.value; }
+        }
+        var region = new PedestrianGeometryRevision.Region(0, 0);
+        var revision = new PedestrianGeometryRevision("scope", "base", Map.of(region, new Token(1)));
+        var proof = PedestrianRegionFacts.copyOf(Map.of(new PedestrianRegion.Tile(0, 0), new Token(1)));
+        assertTrue(proof.matches(revision)); int checked = comparisons.get();
+        for (int n = 0; n < 100; n++) assertTrue(proof.matches(revision));
+        assertEquals(checked, comparisons.get(), "same immutable capture needs no second proof walk");
+        var changed = revision.changed(Set.of(region));
+        assertFalse(proof.matches(changed)); checked = comparisons.get();
+        assertFalse(proof.matches(changed)); assertEquals(checked, comparisons.get());
+        assertTrue(proof.matches(revision), "a different capture is checked again; failure never poisons the proof");
+        assertTrue(comparisons.get() > checked);
+    }
 }

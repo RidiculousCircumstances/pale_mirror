@@ -25,6 +25,7 @@ final class FrontierV3OwnedFieldWork {
     private record Input(FrontierWorldState geometry, CultivationOwnerState field, SettlementEconomyState economy, List<Person> people, List<Tool> tools, long tick) { }
     private record ObservedCell(SubjectId site, ResourceFieldLayout.Cell cell) { }
     private record Result(Optional<CultivationJob> job) { }
+    private record Choice(Person worker, SubjectId site, Tool source, ShipmentEndpoint endpoint) { }
     private static final class Preparation {
         final Input input;
         List<Person> people;
@@ -34,6 +35,7 @@ final class FrontierV3OwnedFieldWork {
         volatile FrontierWorldState latestGeometry;
         FrontierWorldState geometry;
         boolean rejectedRoute;
+        PedestrianRouteCandidates<Choice> routes;
         volatile ActivityTrace.Scope traceScope;
         String traceGate = "FILTERING";
         Preparation(Input input) { this.input = input; geometry = input.geometry(); latestGeometry = geometry; }
@@ -68,33 +70,18 @@ final class FrontierV3OwnedFieldWork {
                 // the next admission so a busy first crop cannot starve a small field.
                 if (!ordered.isEmpty()) Collections.rotate(ordered, -Math.floorMod(input.field().workSequence(), ordered.size()));
                 fields = List.copyOf(ordered);
+                routes = new PedestrianRouteCandidates<>((long) people.size() * fields.size() * input.tools().size(), 4);
                 return Optional.empty();
             }
-            if (person >= people.size() || fields.isEmpty()) { traceGate = "CANDIDATES_EXHAUSTED"; return Optional.of(new Result(Optional.empty())); }
-            if (field >= fields.size()) { person++; field = 0; tool = 0; knowledge = null; return Optional.empty(); }
-            if (tool >= input.tools().size()) { field++; tool = 0; knowledge = null; return Optional.empty(); }
-            var worker = people.get(person); var id = fields.get(field); var cycle = input.field().fields().cycle(id);
-            var kind = input.field().fields().declarations().get(id).kind(); var source = input.tools().get(tool); var item = source.state();
-            if (!cycle.hasAvailableWork()) { traceGate = "NO_FIELD_WORK"; field++; tool = 0; knowledge = null; return Optional.empty(); }
-            if (!(worker.hot() ? source.hot() : source.cold()) || item.retired() || item.nativePending() || item.reservation().isPresent()
-                    || !(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(source.storage().container().id())
-                    || !FieldEquipment.requirements(kind).serviceable(rules.tools(), item.item())) { traceGate = "TOOL_NOT_ELIGIBLE"; tool++; knowledge = null; return Optional.empty(); }
-            var declared = EquipmentSourceAccess.pickup(source.storage(), item.item(), input.geometry().bootstrap());
-            if (declared.isEmpty()) { tool++; knowledge = null; return Optional.empty(); }
-            var endpoint = declared.orElseThrow();
+            var result = routes.advance(this::candidate, PreparationSliceBudget.bounded(4));
+            if (result.isEmpty()) { traceGate = routes.pendingCount() > 0 ? "ROUTE_PLANNING" : "FILTERING"; return Optional.empty(); }
+            if (result.orElseThrow().isEmpty()) { traceGate = "CANDIDATES_EXHAUSTED"; return Optional.of(new Result(Optional.empty())); }
+            var selected = result.orElseThrow().orElseThrow().value();
+            var worker = selected.worker(); var id = selected.site(); var source = selected.source();
+            var item = source.state(); var endpoint = selected.endpoint();
+            var slot = (InventoryCustody.ContainerSlot) item.item().custody();
             var returnEndpoint = source.returning().container().storage().orElseThrow().endpoint();
             var returnSlot = slot.containerId().equals(returnEndpoint.containerId()) ? slot : new InventoryCustody.ContainerSlot(returnEndpoint.containerId(), 0);
-            if (knowledge == null) {
-                var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home, worker.body().body().location().supportingSurface()));
-                passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint));
-                knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, worker.authority().profile().orElseThrow(), worker.facts(), passages);
-            }
-            try { knowledge.plannedBetween(worker.body().body().location().supportingSurface(), endpoint.station()); }
-            catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                traceGate = "ROUTE_" + unavailable.status();
-                if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) { tool++; knowledge = null; rejectedRoute = true; }
-                return Optional.empty();
-            }
             traceGate = "ROUTE_PREPARED";
             var controller = input.field().owner(); var actor = worker.authority().owner().subject();
             var acquire = new ResidentAuthorityChange.Acquire(worker.authority().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE,
@@ -106,6 +93,32 @@ final class FrontierV3OwnedFieldWork {
             return Optional.of(new Result(Optional.of(new CultivationJob(acquire, id, CultivationJob.Phase.ADMITTING, claim,
                     new CultivationJob.ToolReturn(returnEndpoint, returnSlot), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                     worker.body().body().location().supportingSurface(), Optional.empty(), input.tick()))));
+        }
+        private Optional<PedestrianRouteCandidates.Choice<Choice>> candidate(long index) {
+            // Visit workers before trying every tool of the first worker. The
+            // retained window must contain alternatives, not one person's prefix.
+            person = (int) (index % people.size());
+            long remaining = index / people.size(); tool = (int) (remaining % input.tools().size());
+            field = (int) (remaining / input.tools().size());
+            var worker = people.get(person); var id = fields.get(field); var cycle = input.field().fields().cycle(id);
+            var kind = input.field().fields().declarations().get(id).kind(); var source = input.tools().get(tool); var item = source.state();
+            if (!cycle.hasAvailableWork()) return Optional.empty();
+            if (!(worker.hot() ? source.hot() : source.cold()) || item.retired() || item.nativePending() || item.reservation().isPresent()
+                    || !(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(source.storage().container().id())
+                    || !FieldEquipment.requirements(kind).serviceable(input.geometry().bootstrap().ruleset().tools(), item.item())) return Optional.empty();
+            var declared = EquipmentSourceAccess.pickup(source.storage(), item.item(), input.geometry().bootstrap());
+            if (declared.isEmpty()) return Optional.empty(); var endpoint = declared.orElseThrow();
+            var home = input.field().owner().subject();
+            var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home, worker.body().body().location().supportingSurface()));
+            passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint));
+            knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, worker.authority().profile().orElseThrow(), worker.facts(), passages);
+            try {
+                var request = knowledge.routeRequest(worker.body().body().location().supportingSurface(), endpoint.station(), PedestrianRouteExtent.COMPLETE);
+                return Optional.of(new PedestrianRouteCandidates.Choice<>(new Choice(worker, id, source, endpoint), request));
+            } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                if (unavailable.awaitable()) throw unavailable;
+                rejectedRoute = true; return Optional.empty();
+            }
         }
     }
     private static final class Home {

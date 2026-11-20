@@ -33,6 +33,7 @@ final class FrontierV3OwnedBehaviourPlanning {
         List<SurfaceAnchor> enumerated = new ArrayList<>(); int candidate;
         volatile Map<String, Object> observation = Map.of("stage", "STARTING");
         boolean waiting, refusedOrigin;
+        PedestrianRouteCandidates<SurfaceAnchor> routeChoices;
         String lastRouteStatus = "", lastRouteReason = ""; boolean lastRouteAwaitable; int geometryResets;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         Planning(Input input) {
@@ -85,28 +86,26 @@ final class FrontierV3OwnedBehaviourPlanning {
                                 .limit(16).toList();
                     }
                 }
-                while (candidate < candidates.size() && budget.tryAcquire()) {
-                    var point = candidates.get(candidate);
-                    var place = seats.get(point);
-                    if (place != null && !place.equals(routeSeat)) {
-                        knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, basis.authority().profile().orElseThrow(), basis.facts(),
-                                SeatContacts.passages(geometry, place));
-                        routeSeat = place;
-                    }
-                    if (!permitted(point)) { candidate++; PedestrianRoutePlanning.retireCompletedReadPhase(); continue; }
-                    try {
-                        var route = knowledge.plannedBetween(origin, point); lastRouteStatus = "FOUND"; lastRouteReason = ""; lastRouteAwaitable = false;
-                        if (!permittedRoute(origin, route, safety)) {
-                            candidate++; PedestrianRoutePlanning.retireCompletedReadPhase(); continue;
+                if (routeChoices == null) routeChoices = new PedestrianRouteCandidates<>(candidates.size(), 4);
+                while (true) {
+                    var selected = routeChoices.advance(index -> {
+                        candidate = Math.toIntExact(index); var point = candidates.get(candidate);
+                        var place = seats.get(point);
+                        if (place != null && !place.equals(routeSeat)) {
+                            knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, basis.authority().profile().orElseThrow(), basis.facts(), SeatContacts.passages(geometry, place));
+                            routeSeat = place;
                         }
-                        return selection(point, route, safety, false);
-                    } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                        routeUnavailable(unavailable);
-                        if (unavailable.awaitable()) return Optional.empty();
-                        candidate++; PedestrianRoutePlanning.retireCompletedReadPhase();
-                    }
+                        if (!permitted(point)) return Optional.empty();
+                        return Optional.of(new PedestrianRouteCandidates.Choice<>(point,
+                                knowledge.routeRequest(origin, point, PedestrianRouteExtent.COMPLETE)));
+                    }, budget);
+                    routeChoices.lastResult().ifPresent(value -> { lastRouteStatus = value.status().name(); lastRouteReason = value.reason(); lastRouteAwaitable = value.awaitable(); });
+                    if (selected.isEmpty()) return Optional.empty();
+                    if (selected.orElseThrow().isEmpty()) { candidate = candidates.size(); break; }
+                    var choice = selected.orElseThrow().orElseThrow();
+                    if (permittedRoute(origin, choice.route().route(), safety)) return selection(choice.value(), choice.route().route(), safety, false);
                 }
-                if (safety && candidate >= candidates.size() && !safetyColumns.exhausted()) { PedestrianRoutePlanning.retireCompletedReadPhase(); candidates = null; candidate = 0; }
+                if (safety && candidate >= candidates.size() && !safetyColumns.exhausted()) { PedestrianRoutePlanning.retireCompletedReadPhase(); candidates = null; candidate = 0; routeChoices = null; }
                 if (!safety && exhausted()) return stationaryRest();
                 return Optional.of(new Step(Optional.empty()));
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
@@ -193,7 +192,9 @@ final class FrontierV3OwnedBehaviourPlanning {
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(current.key);
         var urgency = input.purpose() == ResidentBehaviourState.Purpose.SAFETY ? ScheduledExecutionUrgency.COMBAT : ScheduledExecutionUrgency.BACKGROUND;
         environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(current.key.owner(), urgency, () -> {
-            var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(current::advance)));
+            var service = input.purpose() == ResidentBehaviourState.Purpose.SAFETY ? PedestrianPlanningService.IMMEDIATE_REACTION : PedestrianPlanningService.ORDINARY;
+            var result = PedestrianRoutePlanning.withService(service, () -> PedestrianRoutePlanning.prepare(view, reads,
+                    () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(current::advance))));
             return result.observation().result().isPresent() || !result.observation().requests().isEmpty() ? Optional.of(result) : Optional.empty();
         }).ifPresent(future -> { current.future = future; future.whenComplete((ignored, error) -> ready.run()); });
         return Optional.empty();

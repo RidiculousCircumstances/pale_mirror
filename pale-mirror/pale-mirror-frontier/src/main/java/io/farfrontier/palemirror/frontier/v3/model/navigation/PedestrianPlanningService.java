@@ -2,5 +2,5 @@ package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 /** Volatile calculation service requirement, never domain priority or movement permission. */
 public enum PedestrianPlanningService {
-    ORDINARY, PASSAGE_CLEARANCE
+    ORDINARY, PASSAGE_CLEARANCE, IMMEDIATE_REACTION
 }

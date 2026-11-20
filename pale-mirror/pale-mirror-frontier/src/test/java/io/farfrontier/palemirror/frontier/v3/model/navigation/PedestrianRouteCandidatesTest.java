@@ -1,0 +1,61 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation;
+
+import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PedestrianRouteCandidatesTest {
+    private static final SurfaceAnchor START = SurfaceAnchor.at(0, 63, 0);
+    private static final PedestrianRouteGeometry GROUND = new PedestrianRouteGeometry() {
+        public WorldBounds bounds() { return new WorldBounds(-4, -4, 16, 16); }
+        public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, x >= 2 ? 64 : 63, z); }
+        public boolean blocked(SurfaceAnchor point) { return false; }
+    };
+    private static Optional<PedestrianRouteCandidates.Choice<Long>> choice(long index) {
+        return Optional.of(new PedestrianRouteCandidates.Choice<>(index,
+                PedestrianRouteRequest.of(GROUND, START, GROUND.supportAt((int) index + 1, 0))));
+    }
+    private static PedestrianRouteResult pending() {
+        return new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, List.of(), 0, 0, "pending");
+    }
+    private static PedestrianRouteResult found(SurfaceAnchor start, SurfaceAnchor target) {
+        return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, java.util.stream.IntStream.rangeClosed(start.x(), target.x()).mapToObj(x -> GROUND.supportAt(x, 0)).toList(), 1, 1, "ready");
+    }
+    @Test void readyAlternativeBypassesFirstPendingWithoutAcquiringUnusedWork() {
+        var candidates = new PedestrianRouteCandidates<Long>(3, 2);
+        PedestrianRoutePlanner results = (g, a, b) -> b.x() == 1 ? pending() : found(a, b);
+        var prepared = PedestrianRoutePlanning.prepare(results,
+                () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(2)));
+        assertEquals(1L, prepared.observation().result().orElseThrow().orElseThrow().value());
+        assertTrue(prepared.observation().requests().isEmpty(), "probing a blocked alternative does not acquire unused route work");
+    }
+    @Test void exactSliceBoundaryPublishesAllWaitsAndAnyCompletedCandidateResumesSelection() {
+        var candidates = new PedestrianRouteCandidates<Long>(3, 2);
+        var first = PedestrianRoutePlanning.prepare((g, a, b) -> pending(),
+                () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(2)));
+        assertTrue(first.observation().result().isEmpty());
+        assertEquals(2, first.observation().requests().size(), "a CPU yield must not lose discovered dependencies");
+        var resumed = PedestrianRoutePlanning.prepare((g, a, b) -> b.x() == 2 ? found(a, b) : pending(),
+                () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(2)));
+        assertEquals(1L, resumed.observation().result().orElseThrow().orElseThrow().value());
+        assertTrue(resumed.observation().requests().isEmpty());
+    }
+    @Test void terminalUnknownAndSafetyLimitAdvanceAcrossCpuYieldsInsteadOfBecomingPermanentWaits() {
+        var candidates = new PedestrianRouteCandidates<Long>(3, 2);
+        PedestrianRoutePlanner results = (g, a, b) -> switch (b.x()) {
+            case 1 -> new PedestrianRouteResult(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, List.of(), 1, 1, "no recoverable source");
+            case 2 -> new PedestrianRouteResult(PedestrianRouteResult.Status.SAFETY_LIMIT, List.of(), 1, 1, "bounded out");
+            default -> found(a, b);
+        };
+        for (int i = 0; i < 2; i++) {
+            var step = PedestrianRoutePlanning.prepare(results,
+                    () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(1)));
+            assertTrue(step.observation().result().isEmpty()); assertTrue(step.observation().requests().isEmpty());
+        }
+        var ready = PedestrianRoutePlanning.prepare(results,
+                () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(1)));
+        assertEquals(2L, ready.observation().result().orElseThrow().orElseThrow().value());
+    }
+}

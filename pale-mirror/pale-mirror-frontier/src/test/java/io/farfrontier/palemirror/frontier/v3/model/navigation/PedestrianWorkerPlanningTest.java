@@ -176,6 +176,22 @@ class PedestrianWorkerPlanningTest {
         }
     }
 
+    @Test void immediateReactionPromotesAnExistingOrdinaryDemandWithoutBlockingItsOtherConsumers() {
+        var workers = new ManualWorkers(); var geometry = geometry(workers, PedestrianGeometryRevision.initial(), -1);
+        var start = SurfaceAnchor.at(1, 63, 1); var reactive = SurfaceAnchor.at(2, 63, 1);
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            for (int i = 0; i < 8; i++) planner.query(geometry, start, SurfaceAnchor.at(3 + i, 63, 1));
+            planner.query(geometry, start, reactive);
+            planner.query(geometry, start, reactive, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.IMMEDIATE_REACTION);
+            planner.advance(BUDGET); workers.drain(); planner.advance(BUDGET);
+            assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, reactive).orElseThrow().status());
+            for (int i = 0; i < 32 && planner.pendingCount() + planner.deferredCount() > 0; i++) {
+                workers.drain(); planner.advance(BUDGET);
+            }
+            assertEquals(9, planner.completedCount(), "promotion shares the original demand and ordinary work still finishes");
+        }
+    }
+
     @Test void clearanceCanBorrowBackCapacityAndOrdinaryWorkStillCompletes() {
         var workers = new ManualWorkers(); var geometry = geometry(workers, PedestrianGeometryRevision.initial(), -1);
         var start = SurfaceAnchor.at(1, 63, 1); var clearance = SurfaceAnchor.at(1, 63, 2);

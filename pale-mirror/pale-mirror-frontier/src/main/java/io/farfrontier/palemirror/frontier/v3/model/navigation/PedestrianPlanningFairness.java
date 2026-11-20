@@ -20,7 +20,10 @@ final class PedestrianPlanningFairness {
     }
 
     void requested(PedestrianRouteRequest request, PedestrianPlanningService service) {
-        var lane = service == PedestrianPlanningService.PASSAGE_CLEARANCE ? Lane.CLEARANCE
+        // Immediate reactions share the existing responsive quota/rotation;
+        // ordinary and distant work retain their guaranteed service.
+        var lane = service == PedestrianPlanningService.PASSAGE_CLEARANCE || service == PedestrianPlanningService.IMMEDIATE_REACTION
+                ? Lane.CLEARANCE
                 : request.extent().estimateOnly() ? Lane.ESTIMATE
                 : PedestrianLocalSearch.nearby(request.start(), request.target()) ? Lane.LOCAL : Lane.DISTANT;
         var old = lanes.get(request);

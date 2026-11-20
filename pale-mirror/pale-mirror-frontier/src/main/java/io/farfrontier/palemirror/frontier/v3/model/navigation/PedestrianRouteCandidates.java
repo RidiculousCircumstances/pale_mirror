@@ -1,0 +1,74 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation;
+
+import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
+import java.util.*;
+import java.util.function.LongFunction;
+
+/** A bounded lookahead over a caller's stable candidate indices. This calculation
+ * owns no activity, clock or route executor. It declares waits only after trying
+ * the other candidates in its window; any delivered result can resume it. */
+public final class PedestrianRouteCandidates<T> {
+    public record Choice<T>(T value, PedestrianRouteRequest request) {
+        public Choice { Objects.requireNonNull(value); Objects.requireNonNull(request); }
+    }
+    public record Selected<T>(T value, PedestrianRouteResult route) { }
+    private final long size;
+    private final int window;
+    private final List<Long> pending = new ArrayList<>();
+    private final Map<Long, PedestrianRouteRequest> waiting = new LinkedHashMap<>();
+    private long next;
+    private int inspected;
+    private PedestrianRouteResult last;
+    public PedestrianRouteCandidates(long size, int window) {
+        if (size < 0 || window < 1) throw new IllegalArgumentException("invalid route candidate window");
+        this.size = size; this.window = window;
+    }
+    public int pendingCount() { return pending.size(); }
+    public Optional<PedestrianRouteResult> lastResult() { return Optional.ofNullable(last); }
+    private void awaitRound() {
+        PedestrianRoutePlanning.retireCompletedReadPhase();
+        waiting.values().forEach(PedestrianRoutePlanning::await);
+        inspected = 0; waiting.clear();
+    }
+
+    /** Empty outer result means a CPU yield or an explicitly declared route wait;
+     * a present empty result means every candidate was conclusively exhausted. */
+    public Optional<Optional<Selected<T>>> advance(LongFunction<Optional<Choice<T>>> describe, PreparationSliceBudget budget) {
+        while (budget.tryAcquire()) {
+            boolean retry = inspected < pending.size();
+            if (!retry && (next == size || pending.size() == window)) {
+                if (pending.isEmpty()) {
+                    PedestrianRoutePlanning.retireCompletedReadPhase();
+                    return Optional.of(Optional.empty());
+                }
+                // Every remaining candidate in this round is still unresolved.
+                // Completed negative reads belong to discarded candidates only.
+                awaitRound(); return Optional.empty();
+            }
+            long index = retry ? pending.get(inspected) : next++;
+            var choice = describe.apply(index);
+            if (choice.isEmpty()) { if (retry) pending.remove(inspected); waiting.remove(index); continue; }
+            var request = choice.orElseThrow().request();
+            if (!request.extent().equals(PedestrianRouteExtent.COMPLETE))
+                throw new IllegalArgumentException("candidate selection requires a complete bounded route");
+            var result = KnownPedestrianNavigation.queryBetween(request.geometry(), request.start(), request.target()); last = result;
+            if (result.status() == PedestrianRouteResult.Status.FOUND) {
+                if (retry) pending.remove(inspected);
+                waiting.remove(index);
+                return Optional.of(Optional.of(new Selected<>(choice.orElseThrow().value(), result)));
+            }
+            if (result.awaitable()) {
+                if (!retry) pending.add(index);
+                waiting.put(index, request); inspected++;
+            } else {
+                if (retry) pending.remove(inspected);
+                waiting.remove(index);
+                if (pending.isEmpty()) PedestrianRoutePlanning.retireCompletedReadPhase();
+            }
+        }
+        // Publishing an already-discovered dependency is not another search
+        // operation. Do it before yielding, even at the exact slice boundary.
+        if (!pending.isEmpty() && inspected == pending.size() && (next == size || pending.size() == window)) awaitRound();
+        return Optional.empty();
+    }
+}
