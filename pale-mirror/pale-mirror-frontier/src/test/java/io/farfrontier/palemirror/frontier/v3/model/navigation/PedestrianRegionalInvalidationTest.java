@@ -69,8 +69,8 @@ class PedestrianRegionalInvalidationTest {
     @Test void separateTaskScopesShareCompatibleGraphsAndLongCorridorsWithoutBorrowingChangedPassages() {
         var terrain = new Object(); var epoch = new Object();
         var original = new PedestrianGeometryRevision(new Object(), terrain, epoch, java.util.Map.of());
-        var bounds = new WorldBounds(0, 0, 512, 16);
-        var start = SurfaceAnchor.at(1, 63, 1); var end = SurfaceAnchor.at(480, 63, 1);
+        var bounds = new WorldBounds(0, 0, 2048, 16);
+        var start = SurfaceAnchor.at(1, 63, 1); var end = SurfaceAnchor.at(1536, 63, 1);
         try (var planner = new CooperativePedestrianPlanner()) {
             var initial = finish(planner, flat(original, bounds, s -> false), start, end);
             assertEquals(PedestrianRouteResult.Status.FOUND, initial.status());
@@ -80,7 +80,7 @@ class PedestrianRegionalInvalidationTest {
             var shared = geometry(other, bounds, (x, z) -> {
                 reads.incrementAndGet(); return SurfaceAnchor.at(x, 63, z);
             }, s -> false);
-            var neighbourStart = SurfaceAnchor.at(2, 63, 2); var neighbourEnd = SurfaceAnchor.at(481, 63, 2);
+            var neighbourStart = SurfaceAnchor.at(2, 63, 2); var neighbourEnd = SurfaceAnchor.at(1537, 63, 2);
             var joined = finish(planner, shared, neighbourStart, neighbourEnd);
             assertEquals("SHARED_KNOWN_CORRIDOR", joined.reason());
             assertEquals(neighbourStart, joined.route().getFirst());
@@ -148,22 +148,22 @@ class PedestrianRegionalInvalidationTest {
     }
 
     @Test void remoteChangesReuseFoundResultAndComponentsWithoutAnotherSurveyButChangedRouteDoesNot() {
-        var revision = PedestrianGeometryRevision.initial(); var bounds = new WorldBounds(0, 0, 256, 16);
+        var revision = PedestrianGeometryRevision.initial(); var bounds = new WorldBounds(0, 0, 2048, 16);
         // Exercise actual regional construction; a short positive local proof
         // intentionally does not build a region for the next query to reuse.
-        var start = SurfaceAnchor.at(1, 63, 1); var end = SurfaceAnchor.at(80, 63, 1);
+        var start = SurfaceAnchor.at(1, 63, 1); var end = SurfaceAnchor.at(1530, 63, 1);
         var old = flat(revision, bounds, surface -> false);
         try (var planner = new CooperativePedestrianPlanner()) {
             var found = finish(planner, old, start, end); long work = planner.workUnits(); planner.drainChanges();
-            var remote = revision.changed(Set.of(new PedestrianGeometryRevision.Region(12, 0)));
+            var remote = revision.changed(Set.of(new PedestrianGeometryRevision.Region(120, 0)));
             var reads = new AtomicInteger();
-            var current = geometry(remote, bounds, (x, z) -> { reads.incrementAndGet(); return SurfaceAnchor.at(x, 63, z); }, s -> s.x() == 192);
+            var current = geometry(remote, bounds, (x, z) -> { reads.incrementAndGet(); return SurfaceAnchor.at(x, 63, z); }, s -> s.x() == 1920);
             assertEquals(found, planner.peek(current, start, end).orElseThrow());
             assertEquals(found, planner.query(current, start, end));
             assertEquals(work, planner.workUnits()); assertEquals(0, reads.get());
             var changes = planner.drainChanges();
             assertTrue(changes.isEmpty(), "reuse of unchanged consulted facts is not a new result or invalidation");
-            var adjacent = SurfaceAnchor.at(81, 63, 1);
+            var adjacent = SurfaceAnchor.at(1531, 63, 1);
             assertEquals(PedestrianRouteResult.Status.FOUND, finish(planner, current, start, adjacent).status());
             assertEquals(0, reads.get(), "an unchanged region component is shared across different local routes");
             assertTrue(planner.workUnits() - work < PedestrianRegion.BUILD_WORK,

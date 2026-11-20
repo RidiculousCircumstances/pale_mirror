@@ -31,8 +31,8 @@ final class PedestrianRegionCache {
     // Reconstructible terrain/profile value keys must not disappear while an equal
     // current view is in use. Scope and every graph queue remain explicitly bounded.
     private final Map<Object, Bucket<RegionalKey>> scoped = new LinkedHashMap<>(16, 0.75f, true);
-    // One-use surveys enter probation. Only a completed graph hit proves reuse;
-    // cooperative builder polls do not. Each half can borrow unused capacity,
+    // One-use surveys enter probation. Completed hits and exact repeat demand
+    // after eviction prove reuse; cooperative polls of one builder do not. Each half can borrow unused capacity,
     // while the reused half cannot pin all graph slots against new geography.
     private final LinkedHashSet<Entry> probation = new LinkedHashSet<>(), reused = new LinkedHashSet<>(), building = new LinkedHashSet<>();
     private int slots, reusedSlots;
@@ -49,7 +49,7 @@ final class PedestrianRegionCache {
         // Accounted only under the cache lock, independently of a worker's private builder.
         private int accountedSize = PedestrianRegionBuild.MAX_SURFACES;
         private boolean accountedBuilding = true;
-        private boolean countedCompletion;
+        private boolean countedCompletion, reuseObserved;
         Entry(PedestrianRouteGeometry geometry, PedestrianRegion.Tile tile, Bucket<?> bucket, Object key) {
             initialGeometry = geometry; this.tile = tile; this.bucket = bucket; this.key = key;
         }
@@ -169,6 +169,14 @@ final class PedestrianRegionCache {
                 var shared = retained == null ? null : retained.get();
                 if (shared != null) {
                     completedHits++; weakGraphHits++;
+                    if (!bucket.retired) {
+                        recentEvictions.remove(new Evicted(bucket, key));
+                        var restored = bucket.acquire(key, geometry, tile);
+                        restored.initialGeometry = null; restored.region = shared; restored.countedCompletion = true;
+                        bucket.slots += shared.size() - restored.accountedSize; bucket.builders--;
+                        restored.accountedSize = shared.size(); restored.accountedBuilding = false;
+                        slots += restored.accountedSize; probation.add(restored); touch(restored); trim();
+                    }
                     return new Lookup(shared, 1, false);
                 }
             }
@@ -185,12 +193,14 @@ final class PedestrianRegionCache {
                     buildsStarted++;
                     layeredCacheMisses++;
                     if (bucket.tiles.containsKey(tile)) newVersionMisses++;
-                    if (recentEvictions.remove(new Evicted(bucket, key)) != null) recentEvictedRebuilds++;
+                    boolean repeated = recentEvictions.remove(new Evicted(bucket, key)) != null;
+                    if (repeated) recentEvictedRebuilds++;
                     if (bucket.retired) entry = new Entry(geometry, tile, bucket, key);
                     else {
                         entry = bucket.acquire(key, geometry, tile);
                         slots += entry.accountedSize; building.add(entry); trim();
                     }
+                    entry.reuseObserved = repeated;
                 } else touch(entry);
             }
         }
@@ -206,6 +216,7 @@ final class PedestrianRegionCache {
                 slots += size - entry.accountedSize; bucket.slots += size - entry.accountedSize;
                 entry.accountedSize = size; entry.accountedBuilding = false; bucket.builders--;
                 building.remove(entry); probation.add(entry);
+                if (entry.reuseObserved) touch(entry);
             }
             trim();
         }

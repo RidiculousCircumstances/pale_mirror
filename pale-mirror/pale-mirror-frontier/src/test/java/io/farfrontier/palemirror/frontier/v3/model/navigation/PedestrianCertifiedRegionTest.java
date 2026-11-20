@@ -131,6 +131,37 @@ class PedestrianCertifiedRegionTest {
         assertTrue(retention.get("entries") <= 2048); assertTrue(retention.get("reservedSurfaceSlots") <= 2048L * 256);
         cache.clear(); assertEquals(0, cache.retentionDiagnostic().get("reservedSurfaceSlots"));
     }
+    @Test void reuseAfterEvictionSurvivesAnotherOneUseScanWithOrWithoutAWeakGraph() throws Exception {
+        for (boolean collected : List.of(false, true)) {
+            var revision = PedestrianGeometryRevision.initial();
+            PedestrianRouteGeometry geometry = new PedestrianRouteGeometry() {
+                public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+                public WorldBounds bounds() { return new WorldBounds(0, 0, 128_000, 16); }
+                public SurfaceAnchor supportAt(int x, int z) { return x % 16 == 0 && z == 0 ? SurfaceAnchor.at(x, 63, z) : null; }
+                public boolean blocked(SurfaceAnchor surface) { return false; }
+            };
+            var cache = new PedestrianRegionCache(); var tile = new PedestrianRegion.Tile(0, 0);
+            var first = cache.region(geometry, tile, 100_000).region(); assertNotNull(first);
+            for (int x = 1; x <= 2200; x++) assertNotNull(cache.region(geometry, new PedestrianRegion.Tile(x, 0), 100_000).region());
+            if (collected) { first = null; collectWeakRecoveryValues(cache); }
+            var recovered = cache.region(geometry, tile, 100_000).region(); assertNotNull(recovered);
+            if (!collected) assertSame(first, recovered);
+            for (int x = 2201; x <= 4400; x++) assertNotNull(cache.region(geometry, new PedestrianRegion.Tile(x, 0), 100_000).region());
+            collectWeakRecoveryValues(cache);
+            assertSame(recovered, cache.region(geometry, tile, 1).region(),
+                    "repeat demand after eviction must survive a later scan without relying on weak referents; collected=" + collected);
+            var retention = cache.retentionDiagnostic();
+            assertTrue(retention.get("entries") <= 2048 && retention.get("reservedSurfaceSlots") <= 2048L * 256,
+                    "readmission uses the existing capacity rather than adding another retention tier");
+            java.lang.ref.Reference.reachabilityFence(first);
+        }
+    }
+    /** Deterministically model weak-value collection; no GC timing or extra production hook. */
+    private static void collectWeakRecoveryValues(PedestrianRegionCache cache) throws Exception {
+        var field = PedestrianRegionCache.class.getDeclaredField("recentEvictions"); field.setAccessible(true);
+        for (var value : ((Map<?, ?>) field.get(cache)).values()) ((java.lang.ref.Reference<?>) value).clear();
+    }
+
     @Test void retiredGeometryScopesReleaseEveryRetentionQueue() {
         for (boolean versioned : List.of(false, true)) {
             var cache = new PedestrianRegionCache(); var tile = new PedestrianRegion.Tile(0, 0);
