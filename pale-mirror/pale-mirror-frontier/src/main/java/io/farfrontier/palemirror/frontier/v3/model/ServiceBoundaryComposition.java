@@ -190,16 +190,21 @@ public final class ServiceBoundaryComposition {
     }
     /** Exact occupied service geometry for a detached body/contact publication; grants no service turn. */
     public static Set<SubjectId> pointsOccupiedBy(FrontierWorldState geometry, java.util.Collection<SurfaceAnchor> contacts) {
-        var points = new java.util.HashSet<SubjectId>();
         if (contacts.isEmpty()) return Set.of();
-        // Exact occupancy needs only declared boundaries. The turnover broad phase
-        // also expands every waiting/egress column and must not be built here.
-        for (var point : operationalDeclarations(geometry).values())
-            for (var contact : contacts) if (point.boundary().occupied(contact.standingBody())) {
-                points.add(point.pointId()); break;
-            }
+        var points = new java.util.HashSet<SubjectId>();
+        // Ask each producer for exact local occupancy. In particular, storage
+        // must not construct every world's boundary to answer one pedestrian.
+        for (var provider : PROVIDERS) for (var point : provider.occupiedDeclarations(geometry, contacts)) {
+            if (point.kind() != provider.kind() || contacts.stream().noneMatch(point.boundary().occupiedSurfaces()::contains))
+                throw new IllegalArgumentException("foreign or unoccupied service declaration");
+            point.identity().validate(geometry.inventory());
+            var surface = geometry.inventory().surfaces().get(point.pointId());
+            if (surface != null && surface.status() != ContainerSurfaceStatus.RETIRED && !points.add(point.pointId()))
+                throw new IllegalArgumentException("duplicate occupied service declaration");
+        }
         return Set.copyOf(points);
     }
+
     static List<ServiceBoundaryProvider.Declaration> nearbyDeclarations(FrontierWorldState state, TerrainColumn column) {
         return nearbyDeclarationIndex(state).getOrDefault(column, List.of());
     }

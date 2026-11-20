@@ -20,6 +20,12 @@ public interface ServiceBoundaryProvider {
     ServicePointId.Kind kind();
     Object version(FrontierWorldState state);
     List<Declaration> declarations(FrontierWorldState state);
+    /** Exact contact query. Large producers may locate candidates from raw
+     * declarations before constructing boundaries; the answer retains full typed identities. */
+    default List<Declaration> occupiedDeclarations(FrontierWorldState state, Collection<SurfaceAnchor> contacts) {
+        if (contacts.isEmpty()) return List.of();
+        return declarations(state).stream().filter(point -> contacts.stream().anyMatch(point.boundary().occupiedSurfaces()::contains)).toList();
+    }
     /** Compact declared broad phase; independent of stock, actors and terrain verdicts. */
     record SearchFootprint(ServiceAccessBoundary boundary, SurfaceAnchor center,
                            List<SurfaceAnchor> preferred, int population, boolean waiting) {
