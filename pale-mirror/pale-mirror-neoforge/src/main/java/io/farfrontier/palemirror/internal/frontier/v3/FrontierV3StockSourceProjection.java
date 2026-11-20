@@ -43,8 +43,6 @@ final class FrontierV3StockSourceProjection {
     }
     static void apply(FrontierV3InitialSourceContent.Source plan, ResourceStockState stock, ResourceStockSource loading,
             Container inventory, FrontierV3SecurityOwners.Bindings owners) {
-        var load = loading.loading().orElseThrow();
-        boolean first = load.predecessor() == ResourceStockSource.Phase.NEVER_WRITTEN;
         var actual = plainImage(inventory, plan.container().id());
         var desired = current(plan, stock, inventory, owners);
         var after = new HashMap<Integer, FungiblePhysicalObservation.Stack>();
@@ -53,16 +51,9 @@ final class FrontierV3StockSourceProjection {
                     new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(plan.container().id(), slot)),
                             BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.getCount()));
         });
-        var before = new HashMap<Integer, FungiblePhysicalObservation.Stack>();
-        for (var binding : loading.savedImage()) {
-            var address = (PhysicalStackAddress.ContainerSlot) binding.address();
-            before.put(address.slot().slot(), new FungiblePhysicalObservation.Stack(address, binding.itemKind(), binding.quantity()));
-        }
         var desiredExact = currentExact(stock.owner(), plan.container().id(), owners);
         boolean matches = actual.equals(after) && matchesExact(inventory, desiredExact)
-                || (first ? (actual.isEmpty() || initialPlain(plan).equals(actual))
-                    && (matchesExact(inventory, ContainerExactImage.empty(stock.owner(), plan.container().id())) || matchesInitialExact(plan, inventory))
-                    : actual.equals(before) && matchesExact(inventory, loading.savedExactImage()));
+                || matchesPredecessor(plan, loading, inventory);
         if (!matches) throw new IllegalArgumentException("source native predecessor differs from its saved or already projected image");
         for (var entry : desired.entrySet()) {
             var stack = entry.getValue();
@@ -77,6 +68,20 @@ final class FrontierV3StockSourceProjection {
         if (!plainImage(inventory, plan.container().id()).equals(after) || !matchesExact(inventory, desiredExact))
             throw new IllegalArgumentException("source provider changed the projected inventory");
         inventory.setChanged();
+    }
+    /** Read-only predecessor comparison also closes a read that never became
+     * live. It must not project into or mutate the saved inspection image. */
+    static boolean matchesPredecessor(FrontierV3InitialSourceContent.Source plan, ResourceStockSource loading, Container inventory) {
+        var actual = plainImage(inventory, plan.container().id());
+        if (loading.loading().orElseThrow().predecessor() == ResourceStockSource.Phase.NEVER_WRITTEN)
+            return (actual.isEmpty() || initialPlain(plan).equals(actual))
+                    && (matchesExact(inventory, ContainerExactImage.empty(loading.owner(), loading.container())) || matchesInitialExact(plan, inventory));
+        var before = new HashMap<Integer, FungiblePhysicalObservation.Stack>();
+        for (var binding : loading.savedImage()) {
+            var address = (PhysicalStackAddress.ContainerSlot) binding.address();
+            before.put(address.slot().slot(), new FungiblePhysicalObservation.Stack(address, binding.itemKind(), binding.quantity()));
+        }
+        return actual.equals(before) && matchesExact(inventory, loading.savedExactImage());
     }
     static ContainerExactImage currentExact(CanonicalOwnerId source, SubjectId container, FrontierV3SecurityOwners.Bindings owners) {
         var entries = new HashMap<Integer, ContainerExactImage.Entry>();

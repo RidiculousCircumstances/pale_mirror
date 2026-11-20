@@ -135,7 +135,8 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
                                 && (held.claim().direction() == ActorContainerItemOrder.Direction.TAKE
                                     ? ResourceStorageSelection.permitsWithdrawal(source.container(), settlement, Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))
                                     : ResourceStorageSelection.permits(source.container(), settlement, held.claim().item().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))))))
-                && (!(change instanceof ResourceStockSourceChange.Loaded loaded) || loaded.layouts().stream().allMatch(layout -> admits(layout, world)));
+                && (!(change instanceof ResourceStockSourceChange.Loaded loaded) || loaded.layouts().stream().allMatch(layout -> admits(layout, world)))
+                && (!(change instanceof ResourceStockSourceChange.Stored stored) || stored.layouts().stream().allMatch(layout -> admits(layout, world)));
     }
     public boolean admits(StationStockUse use, WorldId world) {
         return use.producer().world().equals(world) && sources.stream().anyMatch(source -> source.container().ownerId().equals(settlement)

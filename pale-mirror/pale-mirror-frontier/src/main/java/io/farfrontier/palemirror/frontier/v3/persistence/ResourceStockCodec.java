@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=22,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=23,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
     /** A group owns two explicitly tagged transfer purposes: unclaimed
      * provisions and reserved merchandise. The stock/claim scope still admits

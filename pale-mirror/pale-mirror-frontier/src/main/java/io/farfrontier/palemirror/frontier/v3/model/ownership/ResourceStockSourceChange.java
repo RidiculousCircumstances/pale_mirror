@@ -5,7 +5,8 @@ import java.util.*;
 
 /** Addressed presentation handoff; no economic title or quantities are created. */
 public sealed interface ResourceStockSourceChange extends ResourceStockChange permits
-        ResourceStockSourceChange.BeginLoad, ResourceStockSourceChange.Loaded, ResourceStockSourceChange.Detached, ResourceStockSourceChange.Conflict, ResourceStockSourceChange.ColdHeld, ResourceStockSourceChange.ColdReleased {
+        ResourceStockSourceChange.BeginLoad, ResourceStockSourceChange.Loaded, ResourceStockSourceChange.Detached, ResourceStockSourceChange.Conflict, ResourceStockSourceChange.ColdHeld, ResourceStockSourceChange.ColdReleased,
+        ResourceStockSourceChange.Stored, ResourceStockSourceChange.LoadCancelled {
     ResourceStockSource expected();
     @Override default CanonicalOwnerId target() { return expected().owner(); }
     record BeginLoad(ResourceStockSource expected, OwnerOperationId operation, ContainerExactImage hotExactImage) implements ResourceStockSourceChange {
@@ -23,6 +24,22 @@ public sealed interface ResourceStockSourceChange extends ResourceStockChange pe
     }
     record Detached(ResourceStockSource expected, OwnerOperationId operation, List<PhysicalStackBinding> witnessed, ContainerExactImage exactWitness) implements ResourceStockSourceChange {
         public Detached { addressed(expected, operation, OwnerOperationId.Kind.RESOURCE_SOURCE_DETACHED); witnessed = List.copyOf(witnessed); exact(expected, exactWitness); }
+    }
+    /** A completed stored projection without any live container admission. */
+    record Stored(ResourceStockSource expected, OwnerOperationId operation, List<ResourceStockLayout> layouts, ContainerExactImage exactWitness) implements ResourceStockSourceChange {
+        public Stored {
+            addressed(expected, operation, OwnerOperationId.Kind.RESOURCE_SOURCE_STORED); exact(expected, exactWitness);
+            layouts = List.copyOf(layouts);
+            new Loaded(expected, new OwnerOperationId(operation.producer(), OwnerOperationId.Kind.RESOURCE_SOURCE_LOADED, operation.sequence()), layouts);
+        }
+    }
+    /** Stable unloaded storage still holds the retained pre-load image. */
+    record LoadCancelled(ResourceStockSource expected, OwnerOperationId operation) implements ResourceStockSourceChange {
+        public LoadCancelled {
+            addressed(expected, operation, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD_CANCELLED);
+            if (expected.loading().isEmpty() || operation.sequence() != expected.generation())
+                throw new IllegalArgumentException("source cancellation lost its retained load");
+        }
     }
     record ColdHeld(ResourceStockSource expected, OwnerOperationId operation, ContainerColdLease.Claim claim) implements ResourceStockSourceChange {
         public ColdHeld {

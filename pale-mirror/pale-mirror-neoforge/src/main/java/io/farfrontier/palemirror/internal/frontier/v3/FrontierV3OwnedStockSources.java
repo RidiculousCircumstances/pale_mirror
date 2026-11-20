@@ -168,7 +168,8 @@ final class FrontierV3OwnedStockSources {
             else conflict(level,channel, source, ResourceStockSourceChange.Problem.MISSING_SOURCE);
             return;
         }
-        if (source.phase() != ResourceStockSource.Phase.HOT || !FrontierV3StoredTerrainInspection.unloaded(level, column)) return;
+        if (source.phase() != ResourceStockSource.Phase.HOT && source.phase() != ResourceStockSource.Phase.LOADING
+                || !FrontierV3StoredTerrainInspection.unloaded(level, column)) return;
         if (channel.reading == null || !source.equals(channel.readSource)) {
             channel.readSource = source; channel.reading = FrontierV3StoredTerrainInspection.inspect(level, column);
             channel.reading.whenComplete((ignored, error) -> ready.run()); return;
@@ -176,6 +177,9 @@ final class FrontierV3OwnedStockSources {
         if (!channel.reading.isDone()) return;
         var saved = channel.reading.join(); channel.reading = null;
         if (!saved.current(level)) return;
+        if (source.phase() == ResourceStockSource.Phase.LOADING) {
+            completeUnexposedLoad(level, channel, plan, source, saved); return;
+        }
         var observed = saved.data().flatMap(raw -> FrontierV3StoredContainerObservation.read(plan.container(), plan.surface().position(), raw, level.registryAccess())).orElse(null);
         if (observed == null) { report(channel, "saved-provider-missing"); return; }
         try {
@@ -198,6 +202,43 @@ final class FrontierV3OwnedStockSources {
                     new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_SOURCE_DETACHED, channel.state().revision() + 1), witnessed, exact));
             channel.reportedProblem = null;
         } catch (IllegalArgumentException rejected) { report(channel, "saved-image:" + rejected.getMessage()); }
+    }
+    private void completeUnexposedLoad(ServerLevel level, Channel channel, FrontierV3InitialSourceContent.Source plan,
+            ResourceStockSource source, FrontierV3StoredTerrainInspection.Snapshot saved) {
+        try {
+            var raw = saved.data();
+            var decoded = raw.flatMap(image -> FrontierV3StoredContainerObservation.decode(plan.container(), plan.surface().position(), image, level.registryAccess())).orElse(null);
+            ResourceStockSourceChange change;
+            if (decoded == null) {
+                if (raw.isPresent() || source.loading().orElseThrow().predecessor() != ResourceStockSource.Phase.NEVER_WRITTEN) {
+                    report(channel, "unexposed-load:missing-saved-provider"); return;
+                }
+                change = new ResourceStockSourceChange.LoadCancelled(source, outcome(source, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD_CANCELLED));
+            } else {
+                var physical = decoded.physical();
+                // A first read may have stamped only its private deserialization
+                // image. Never adopt another owner's declaration on disk.
+                boolean virgin = source.loading().orElseThrow().predecessor() == ResourceStockSource.Phase.NEVER_WRITTEN;
+                if (!physical.declared() && !(virgin && physical.declaration().getString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY).isBlank())) {
+                    report(channel, "unexposed-load:foreign-saved-provider"); return;
+                }
+                if (FrontierV3ObservedEquipment.registrationPending(owners, physical.inventory())
+                        || owners.containerEquipment(source.container()).stream().anyMatch(item -> item.state().orElseThrow().nativePending())) return;
+                if (FrontierV3StockSourceProjection.matchesPredecessor(plan, source, physical.inventory())) {
+                    change = new ResourceStockSourceChange.LoadCancelled(source, outcome(source, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD_CANCELLED));
+                } else {
+                    if (!physical.declared()) { report(channel, "unexposed-load:unowned-current-image"); return; }
+                    var exact = FrontierV3StockSourceProjection.currentExact(source.owner(), source.container(), owners);
+                    if (!FrontierV3StockSourceProjection.matchesExact(physical.inventory(), exact)) {
+                        report(channel, "unexposed-load:exact-image-not-current"); return;
+                    }
+                    change = new ResourceStockSourceChange.Stored(source, outcome(source, OwnerOperationId.Kind.RESOURCE_SOURCE_STORED),
+                            layouts(channel, physical.inventory()), exact);
+                }
+            }
+            if (!saved.current(level) || !source.equals(channel.source())) return;
+            channel.pending = change(level, channel, change); channel.reportedProblem = null;
+        } catch (IllegalArgumentException rejected) { report(channel, "unexposed-load:" + rejected.getMessage()); }
     }
     private List<ResourceStockLayout> layouts(Channel channel, Container inventory) {
         var state = channel.state(); var declaration = channel.declaration; var plain = FrontierV3StockSourceProjection.plainImage(inventory, declaration.container().id());

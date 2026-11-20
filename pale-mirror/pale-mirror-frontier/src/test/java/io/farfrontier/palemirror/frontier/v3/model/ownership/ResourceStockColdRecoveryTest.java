@@ -52,14 +52,15 @@ class ResourceStockColdRecoveryTest {
         return persisted(state, new ResourceStockSourceChange.BeginLoad(state.sources().containers().get(SOURCE),
                 new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, state.revision() + 1), ContainerExactImage.empty(STOCK, SOURCE)));
     }
-    private static ResourceStockState loaded(ResourceStockState state) {
+    private static ResourceStockSourceChange.Loaded loadedChange(ResourceStockState state) {
         var source = state.sources().containers().get(SOURCE); var account = state.resources().accounts().get(ACCOUNT);
         var lease = new PhysicalCustodyLease(new SubjectId("scope:food"), SOURCE, new SubjectId("provider:food"), 1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
         var layouts = account == null ? List.<ResourceStockLayout>of() : List.of(new ResourceStockLayout(account, state.resources().bindingsAtAccount(ACCOUNT),
                 new ResourceStockLayout.Container(STOCK, (ResourceCustody.Container) account.custody(), lease), List.of(new FungiblePhysicalObservation.Stack(
                     new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(SOURCE, 5)), FoodCatalog.BREAD, account.lotQuantities().get(LOT)))));
-        return persisted(state, new ResourceStockSourceChange.Loaded(source, new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_LOADED, source.generation()), layouts));
+        return new ResourceStockSourceChange.Loaded(source, new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_LOADED, source.generation()), layouts);
     }
+    private static ResourceStockState loaded(ResourceStockState state) { return persisted(state, loadedChange(state)); }
     private static ResourceStockState detached(ResourceStockState state) {
         return persisted(state, new ResourceStockSourceChange.Detached(state.sources().containers().get(SOURCE),
                 new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_DETACHED, state.revision() + 1), state.resources().bindingsAtAccount(ACCOUNT), ContainerExactImage.empty(STOCK, SOURCE)));
@@ -87,5 +88,50 @@ class ResourceStockColdRecoveryTest {
         state = loaded(begin(state)); assertTrue(state.sources().hot(SOURCE)); assertFalse(state.resources().accounts().containsKey(ACCOUNT));
         var live = actor().state().body().prepare(new ActorBodyId(ACTOR, 1)).running(new ActorBodyId(ACTOR, 1));
         assertThrows(IllegalArgumentException.class, () -> new ResourceStockColdChange.Actor(new ActorBodyOwnerState(live, Optional.empty()), actor().vacancy()));
+    }
+    @Test void cancelledFirstReadPreservesColdDebitsAndRejectsItsLateExposureReceipt() {
+        var state = initial(); state = persisted(state, take(state, 8, 1, state.sources().containers().get(SOURCE)));
+        var frozen = begin(state); var late = loadedChange(frozen); var source = frozen.sources().containers().get(SOURCE);
+        var cancel = new ResourceStockSourceChange.LoadCancelled(source,
+                new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD_CANCELLED, source.generation()));
+        state = persisted(frozen, cancel); assertSame(state, state.apply(cancel));
+        assertTrue(state.sources().cold(SOURCE)); assertEquals(ResourceStockSource.Phase.NEVER_WRITTEN, state.sources().containers().get(SOURCE).phase());
+        assertEquals(source.generation(), state.sources().containers().get(SOURCE).generation());
+        assertTrue(state.resources().bindingsAtAccount(ACCOUNT).isEmpty()); assertEquals(8, state.resources().accounts().get(ACCOUNT).lotQuantities().get(LOT));
+        var cancelled = state; assertThrows(IllegalArgumentException.class, () -> cancelled.apply(late));
+        state = persisted(state, take(state, 3, 2, state.sources().containers().get(SOURCE)));
+        var returning = begin(state); assertTrue(returning.sources().containers().get(SOURCE).generation() > source.generation());
+        assertThrows(IllegalArgumentException.class, () -> returning.apply(late));
+        state = loaded(returning); assertEquals(5, state.resources().bindingsAtAccount(ACCOUNT).getFirst().quantity());
+        assertEquals(16, state.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+    }
+    @Test void cancelledReadRetainsOlderDiskImageAndReleasesAnUnexposedHotPredecessor() {
+        var hot = loaded(begin(initial())); var saved = detached(hot);
+        var debited = persisted(saved, take(saved, 5, 1, saved.sources().containers().get(SOURCE)));
+        for (var before : List.of(hot, debited)) {
+            var frozen = begin(before); var source = frozen.sources().containers().get(SOURCE);
+            var restored = persisted(frozen, new ResourceStockSourceChange.LoadCancelled(source,
+                    new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD_CANCELLED, source.generation())));
+            assertTrue(restored.sources().cold(SOURCE)); assertEquals(source.savedImage(), restored.sources().containers().get(SOURCE).savedImage());
+            assertTrue(restored.resources().bindingsAtAccount(ACCOUNT).isEmpty());
+            assertEquals(before.resources().accounts(), restored.resources().accounts());
+            assertEquals(before.resources().totalQuantity(HOME, FoodCatalog.BREAD), restored.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+        }
+    }
+    @Test void storedProjectionClosesDirectlyToColdWithCompleteLayoutsAndNoLiveBinding() {
+        var state = initial(); state = persisted(state, take(state, 8, 1, state.sources().containers().get(SOURCE)));
+        var frozen = begin(state); var loaded = loadedChange(frozen); var source = loaded.expected();
+        var operation = new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_STORED, source.generation());
+        var missing = new ResourceStockSourceChange.Stored(source, operation, List.of(), ContainerExactImage.empty(STOCK, SOURCE));
+        assertThrows(IllegalArgumentException.class, () -> frozen.apply(missing));
+        var stored = new ResourceStockSourceChange.Stored(source, operation, loaded.layouts(), ContainerExactImage.empty(STOCK, SOURCE));
+        state = persisted(frozen, stored); assertSame(state, state.apply(stored));
+        assertTrue(state.sources().cold(SOURCE)); assertFalse(state.sources().hot(SOURCE));
+        assertTrue(state.resources().bindingsAtAccount(ACCOUNT).isEmpty());
+        assertEquals(8, state.sources().containers().get(SOURCE).savedImage().getFirst().quantity());
+        state = persisted(state, take(state, 3, 2, state.sources().containers().get(SOURCE)));
+        var returning = begin(state); assertThrows(IllegalArgumentException.class, () -> returning.apply(stored));
+        state = loaded(returning); assertEquals(5, state.resources().bindingsAtAccount(ACCOUNT).getFirst().quantity());
+        assertEquals(16, state.resources().totalQuantity(HOME, FoodCatalog.BREAD));
     }
 }

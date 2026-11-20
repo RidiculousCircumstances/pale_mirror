@@ -21,7 +21,9 @@ public final class FrontierV3StoredTerrainInspection {
     public static void wrote(ServerLevel level) { WRITES.put(level, Math.incrementExact(epoch(level))); }
     static boolean unloaded(ServerLevel level, ChunkPos column) {
         var ownership = (FrontierV3UnloadingTerrainAccessor) level.getChunkSource().chunkMap;
-        return !ownership.frontierV3$getUpdatingChunks().containsKey(column.toLong())
+        // C2ME replaces holder lookup, not the vanilla backing map. Invoke
+        // that lookup so an in-flight read cannot masquerade as unloaded.
+        return ownership.frontierV3$getUpdatingChunk(column.toLong()) == null
                 && !level.getChunkSource().hasChunk(column.x, column.z)
                 && !((FrontierV3UnloadingTerrainAccessor) level.getChunkSource().chunkMap)
                     .frontierV3$getPendingUnloads().containsKey(column.toLong());

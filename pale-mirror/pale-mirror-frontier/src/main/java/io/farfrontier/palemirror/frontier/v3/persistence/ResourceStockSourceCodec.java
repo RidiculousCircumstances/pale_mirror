@@ -45,6 +45,12 @@ final class ResourceStockSourceCodec {
                 for (var binding : value.witnessed()) PhysicalStackBindingCodec.write(out, binding);
                 exact(out, value.exactWitness());
             }
+            case ResourceStockSourceChange.Stored value -> {
+                out.writeByte(7); out.writeByte(value.layouts().size());
+                for (var layout : value.layouts()) ResourceStockCodec.layout(out, layout);
+                exact(out, value.exactWitness());
+            }
+            case ResourceStockSourceChange.LoadCancelled ignored -> out.writeByte(8);
             case ResourceStockSourceChange.ColdHeld value -> { out.writeByte(5); claim(out, value.claim()); }
             case ResourceStockSourceChange.ColdReleased value -> { out.writeByte(6); lease(out, value.lease()); }
             case ResourceStockSourceChange.Conflict value -> {
@@ -74,6 +80,13 @@ final class ResourceStockSourceCodec {
             });
             case 5 -> new ResourceStockSourceChange.ColdHeld(expected, operation, claim(in));
             case 6 -> new ResourceStockSourceChange.ColdReleased(expected, operation, lease(in));
+            case 7 -> {
+                int count = in.readUnsignedByte(); if (count > 27) throw new IOException("stored source account bound");
+                var layouts = new ArrayList<ResourceStockLayout>();
+                for (int i = 0; i < count; i++) layouts.add(ResourceStockCodec.layout(in));
+                yield new ResourceStockSourceChange.Stored(expected, operation, layouts, exact(in));
+            }
+            case 8 -> new ResourceStockSourceChange.LoadCancelled(expected, operation);
             default -> throw new IOException("unknown source handoff");
         };
     }

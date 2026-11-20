@@ -70,6 +70,29 @@ public record ResourceStockSources(Map<SubjectId, ResourceStockSource> container
                 }
                 next = expected.detached(current, detached.exactWitness());
             }
+            case ResourceStockSourceChange.Stored stored -> {
+                // Reuse the complete account/layout checks, then release their
+                // physical bindings atomically; no intermediate HOT is published.
+                var loaded = apply(stock, new ResourceStockSourceChange.Loaded(expected,
+                        new OwnerOperationId(stored.operation().producer(), OwnerOperationId.Kind.RESOURCE_SOURCE_LOADED, expected.generation()), stored.layouts()));
+                resources = loaded.resources();
+                var witnessed = accounts.stream().flatMap(account -> loaded.resources().bindingsAtAccount(account).stream())
+                        .sorted(Comparator.comparing(PhysicalStackBinding::id)).toList();
+                for (var account : accounts) {
+                    var bindings = resources.bindingsAtAccount(account);
+                    resources = resources.releaseBindings(account, bindings.getFirst().authorityEpoch());
+                }
+                next = loaded.sources().containers().get(id).detached(witnessed, stored.exactWitness());
+            }
+            case ResourceStockSourceChange.LoadCancelled ignored -> {
+                // A load from HOT retained bindings until either exposure or
+                // this saved-image confirmation. Cold predecessors have none.
+                for (var account : accounts) {
+                    var bindings = resources.bindingsAtAccount(account);
+                    if (!bindings.isEmpty()) resources = resources.releaseBindings(account, bindings.getFirst().authorityEpoch());
+                }
+                next = expected.cancelled();
+            }
             case ResourceStockSourceChange.Conflict ignored -> next = new ResourceStockSource(expected.owner(), id, expected.generation(),
                     ResourceStockSource.Phase.CONFLICT, expected.savedImage(), expected.savedExactImage(), Optional.empty(), expected.leaseSequence(), Optional.empty());
         }

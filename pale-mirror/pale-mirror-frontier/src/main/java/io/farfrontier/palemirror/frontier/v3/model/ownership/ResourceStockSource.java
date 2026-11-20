@@ -31,7 +31,7 @@ public record ResourceStockSource(CanonicalOwnerId owner, SubjectId container, l
     public ResourceStockSource {
         Objects.requireNonNull(owner); Objects.requireNonNull(container); Objects.requireNonNull(phase); Objects.requireNonNull(loading); Objects.requireNonNull(savedExactImage); Objects.requireNonNull(coldLease);
         savedImage = List.copyOf(savedImage);
-        if (owner.kind() != CanonicalOwnerId.Kind.RESOURCE_CUSTODY || generation < 0 || phase == Phase.NEVER_WRITTEN && generation != 0 || savedImage.size() > 27
+        if (owner.kind() != CanonicalOwnerId.Kind.RESOURCE_CUSTODY || generation < 0 || savedImage.size() > 27
                 || !savedExactImage.source().equals(owner) || !savedExactImage.container().equals(container)
                 || savedImage.stream().anyMatch(binding -> binding.address() instanceof PhysicalStackAddress.ContainerSlot slot && savedExactImage.slots().containsKey(slot.slot().slot()))
                 || leaseSequence < 0 || coldLease.filter(lease -> lease.sequence() != leaseSequence || !lease.claim().source().owner().equals(owner)
@@ -64,6 +64,13 @@ public record ResourceStockSource(CanonicalOwnerId owner, SubjectId container, l
     public ResourceStockSource detached(List<PhysicalStackBinding> witnessed, ContainerExactImage exact) {
         if (phase != Phase.HOT) throw new IllegalArgumentException("only a current HOT source can detach");
         return new ResourceStockSource(owner, container, generation, Phase.DETACHED, witnessed, exact, Optional.empty(), leaseSequence, Optional.empty());
+    }
+    /** The read never became exposed. Retain its generation to reject late load
+     * receipts, and retain the disk predecessor rather than recreating stock. */
+    public ResourceStockSource cancelled() {
+        var predecessor = loading.orElseThrow().predecessor();
+        return new ResourceStockSource(owner, container, generation, predecessor == Phase.HOT ? Phase.DETACHED : predecessor,
+                savedImage, savedExactImage, Optional.empty(), leaseSequence, Optional.empty());
     }
     public ResourceStockSource hold(ContainerColdLease.Claim claim) {
         if (!equals(claim.source()) || !permitsCold()) throw new IllegalArgumentException("source is busy or lease predecessor changed");
