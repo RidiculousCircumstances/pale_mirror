@@ -41,6 +41,24 @@ class PedestrianPreparationWaitIndexTest {
             PedestrianRoutePlanning.query(GROUND,ORIGIN,TARGET);PedestrianRoutePlanning.await(request);return false;
         });
     }
+    @Test void replacingAnAwaitedCandidateCancelsItOnlyAfterItsLastConsumerLeaves() throws Exception {
+        var waits = new PedestrianPreparationWaitIndex(); var a = key(1); var b = key(2);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
+            var first = step(planner); var old = first.observation().requests().getFirst();
+            waits.retain(a, first); waits.retain(b, first); first.acquire();
+            var next = PedestrianRouteRequest.of(GROUND, ORIGIN, TARGET.offset(1, 0, 0));
+            var replacement = new PedestrianRoutePlanning.Prepared<>(new PedestrianRoutePlanning.Observation<>(false, List.of(next)), Map.of());
+            waits.retain(a, replacement).forEach(planner::discardUnobserved); replacement.acquire();
+            assertTrue(planner.hasCalculation(old.geometry(), old.start(), old.target(), old.extent()), "another continuation still needs the first route");
+            waits.retain(b, replacement).forEach(planner::discardUnobserved);
+            assertFalse(planner.hasCalculation(old.geometry(), old.start(), old.target(), old.extent()), "abandoned work cannot consume capacity behind the replacement");
+            assertEquals(0, planner.unobservedCalculationCount(waits.retainedKeys()));
+            for (int n = 0; n < 100 && planner.pendingCount() > 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            waits.changed(planner.drainChanges(), planner::readFact);
+            assertTrue(waits.ready(a)); assertTrue(waits.ready(b));
+            assertEquals(PedestrianRouteResult.Status.FOUND, waits.reads(a).find(next).orElseThrow().result().status());
+        }
+    }
     @Test void completionBeforeRegistrationAndSharedSubscriberRetirementCannotLoseTheRemainingWake() throws Exception {
         var waits=new PedestrianPreparationWaitIndex();var a=key(1);var b=key(2);
         try(var planner=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(planner)) {

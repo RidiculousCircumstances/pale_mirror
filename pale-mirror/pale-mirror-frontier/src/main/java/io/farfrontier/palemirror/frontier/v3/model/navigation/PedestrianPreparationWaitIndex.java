@@ -32,7 +32,9 @@ public final class PedestrianPreparationWaitIndex {
     public PedestrianCalculationMemory reads(Key key) {
         var wait=waits.get(key); return wait==null?PedestrianCalculationMemory.empty():wait.reads();
     }
-    public void retain(Key key, PedestrianRoutePlanning.Prepared<?> step) {
+    /** Returns dependencies abandoned by this replacement that no other pending
+     * consumer needs. The runtime owns cancellation of those calculations. */
+    public List<PedestrianRouteRequest> retain(Key key, PedestrianRoutePlanning.Prepared<?> step) {
         Objects.requireNonNull(key); Objects.requireNonNull(step);
         if(!waits.containsKey(key) && waits.size()>=MAX_WAITERS)throw new IllegalStateException("native preparation wait bound exceeded");
         var reads=step.update().applyTo(reads(key));
@@ -42,6 +44,9 @@ public final class PedestrianPreparationWaitIndex {
         waits.put(key, next); ready.remove(key);
         retainPending(next);
         for (var request : next.requests()) subscribers.computeIfAbsent(PedestrianDemandKey.of(request), ignored -> new LinkedHashSet<>()).add(key);
+        if (previous == null) return List.of();
+        var retained = retainedKeys();
+        return previous.requests().stream().filter(request -> !retained.contains(PedestrianDemandKey.of(request))).toList();
     }
     public void changed(List<PedestrianPlanningChange> changes,
             Function<PedestrianRouteRequest,Optional<PedestrianCalculationMemory.Read>> facts) {

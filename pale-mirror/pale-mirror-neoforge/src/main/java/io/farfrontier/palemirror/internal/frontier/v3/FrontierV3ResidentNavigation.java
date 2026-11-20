@@ -103,10 +103,10 @@ final class FrontierV3ResidentNavigation {
     }
     /** Adopt an advanced CPU cursor's facts without manufacturing an external wait. */
     static synchronized void retainNativeReads(PedestrianPreparationWaitIndex.Key key, PedestrianRoutePlanning.Prepared<?> step) {
-        wakes.remove(key); waits.retain(key, step);
+        wakes.remove(key); waits.retain(key, step).forEach(planner::discardUnobserved);
     }
     static synchronized void awaitNative(PedestrianPreparationWaitIndex.Key key, PedestrianRoutePlanning.Prepared<?> step, Runnable wake) {
-        wakes.put(key, Objects.requireNonNull(wake)); waits.retain(key, step);
+        wakes.put(key, Objects.requireNonNull(wake)); waits.retain(key, step).forEach(planner::discardUnobserved);
         waits.changed(step.acquire(waits.reads(key)), PedestrianRoutePlanning::readFact);
         if (waits.ready(key)) wake.run();
         calculationReady.set(true); ready.run();
@@ -122,6 +122,7 @@ final class FrontierV3ResidentNavigation {
         if (planner == null) return Map.of("ready", false);
         return Map.ofEntries(Map.entry("ready", true), Map.entry("tick", tick), Map.entry("workUnits", planner.workUnits()),
                 Map.entry("pending", planner.pendingCount()), Map.entry("inFlight", planner.inFlightCount()), Map.entry("deferred", planner.deferredCount()),
+                Map.entry("subscribedDemands", waits.retainedKeys().size()), Map.entry("unobservedCalculations", planner.unobservedCalculationCount(waits.retainedKeys())),
                 Map.entry("awaitingPublication", planner.awaitingPublicationCount()), Map.entry("retainedResults", planner.retainedResultCount()),
                 Map.entry("regionCache", planner.regionCacheDiagnostic()),
                 Map.entry("protectedResults", planner.protectedResultCount()), Map.entry("completed", planner.completedCount()),

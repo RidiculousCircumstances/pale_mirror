@@ -460,6 +460,10 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         if (keys.size() > MAX_DEFERRED_DEMANDS) throw new IllegalArgumentException("retained demands exceed metadata bound");
         retainedDemands = java.util.Set.copyOf(keys);
     }
+    /** Passive evidence of calculations without an unfinished continuation. */
+    public synchronized int unobservedCalculationCount(java.util.Set<PedestrianDemandKey> subscribers) {
+        return (int) calculationAddresses.keySet().stream().filter(key -> !subscribers.contains(key)).count();
+    }
     public synchronized int awaitingPublicationCount() { return awaitingPublication.size(); }
     public synchronized int retainedResultCount() { return completed.size(); }
     public synchronized int protectedResultCount() {
