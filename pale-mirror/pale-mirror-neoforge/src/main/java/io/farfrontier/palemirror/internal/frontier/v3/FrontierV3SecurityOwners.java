@@ -569,7 +569,9 @@ final class FrontierV3SecurityOwners {
         private final Set<SubjectId> nativeStockQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
         void nativeStockReady(SubjectId owner){if(nativeStockQueued.add(owner))nativeStockReady.offer(owner);}
         SubjectId pollNativeStockReady(){var owner=nativeStockReady.poll();if(owner!=null)nativeStockQueued.remove(owner);return owner;}
-        private final java.util.concurrent.ConcurrentLinkedQueue<CanonicalOwnerId> economyReady = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        record EconomicReady(CanonicalOwnerId owner, long enqueuedNanos) { }
+        private final java.util.concurrent.ConcurrentLinkedQueue<EconomicReady> economyReady = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private long economicReadyTaken, economicReadyWaitNanos, economicReadyMaxWaitNanos;
         private volatile Set<CanonicalOwnerId> economicAdapters = Set.of();
         void registerEconomicAdapters(Set<CanonicalOwnerId> owners) { economicAdapters = Set.copyOf(owners); }
         void economicClientReady(CanonicalOwnerId owner) { if (economicAdapters.contains(owner)) economyReady(owner); }
@@ -580,10 +582,22 @@ final class FrontierV3SecurityOwners {
         }
         private final Set<CanonicalOwnerId> economyQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
         /** Readiness addresses the already declared owner, never a domain selected from an ID. */
-        void economyReady(CanonicalOwnerId owner) { if (economyQueued.add(owner)) economyReady.offer(owner); }
+        void economyReady(CanonicalOwnerId owner) { if (economyQueued.add(owner)) economyReady.offer(new EconomicReady(owner, System.nanoTime())); }
         int economyReadyCount() { return economyQueued.size(); }
         CanonicalOwnerId pollEconomyReady() {
-            var owner = economyReady.poll(); if (owner != null) economyQueued.remove(owner); return owner;
+            var entry = economyReady.poll(); if (entry == null) return null;
+            economyQueued.remove(entry.owner());
+            long waited = Math.max(0L, System.nanoTime() - entry.enqueuedNanos());
+            economicReadyTaken++; economicReadyWaitNanos += waited; economicReadyMaxWaitNanos = Math.max(economicReadyMaxWaitNanos, waited);
+            return entry.owner();
+        }
+        /** Passive host queue timing; never a canonical due time or admission rule. */
+        Map<String, Object> economicReadyDiagnostic() {
+            var first = economyReady.peek();
+            return Map.of("queued", economyQueued.size(), "taken", economicReadyTaken,
+                    "oldestWaitMillis", first == null ? 0L : Math.max(0L, System.nanoTime() - first.enqueuedNanos()) / 1_000_000L,
+                    "meanWaitMillis", economicReadyTaken == 0 ? 0L : economicReadyWaitNanos / economicReadyTaken / 1_000_000L,
+                    "maxWaitMillis", economicReadyMaxWaitNanos / 1_000_000L);
         }
         void responseReady(SubjectId home) { if (responseQueued.add(home)) responseReady.offer(home); }
         SubjectId pollResponseReady() {

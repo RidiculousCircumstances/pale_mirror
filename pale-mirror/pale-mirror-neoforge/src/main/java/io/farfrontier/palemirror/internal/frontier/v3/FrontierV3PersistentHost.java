@@ -70,7 +70,9 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private FrontierV3ResidentEnvironment environment;
     private FrontierV3ResidentWorldContent content;
     private boolean nativeRunning;
-    private record NativeService(String name, Runnable action) { }
+    private record NativeService(String name, Runnable action, Optional<Runnable> continuation) {
+        NativeService(String name, Runnable action) { this(name, action, Optional.empty()); }
+    }
     private final List<NativeService> nativeServices;
     private final CompletableFuture<FrontierV3OwnedStockSources> stockSourceAddress = new CompletableFuture<>();
     private final CompletableFuture<FrontierV3OwnedFieldSources> fieldSourceAddress = new CompletableFuture<>();
@@ -133,7 +135,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             new NativeService("ground-loss", () -> exactLoss.advance(level, nativeBudget(), 8)),
             new NativeService("pickup", () -> exactPickup.advance(level, nativeBudget(), 8)),
             new NativeService("security", () -> { FrontierV3ConfirmedNativeEvent.tickIndependent(level); security.tick(level, environment); }),
-            new NativeService("economy", () -> economy.tick(level, environment)),
+            new NativeService("economy", () -> economy.tick(level, environment), Optional.of(() -> economy.resumeReady(level, environment))),
             new NativeService("courtesy", () -> courtesy.tick(level, environment, nativeBudget())),
             new NativeService("observatory", () -> { if (observatory != null) observatory.tick(level.getGameTime()); }));
 
@@ -304,6 +306,9 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 nativePass.run(nativeServices.size(), () -> nativePass.elapsed() < allowance, index -> {
                     var service = nativeServices.get(index); nativeStage(service.name(), service.action());
                 });
+                for (var service : nativeServices) service.continuation().ifPresent(continuation ->
+                        nativePass.continueReady(nativeServices.size(), () -> nativePass.elapsed() < allowance,
+                                () -> nativeStage(service.name() + "/ready", continuation)));
                 return null;
             });
         } catch (RuntimeException error) {
@@ -315,6 +320,10 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private void nativeStage(String name, Runnable action) {
         try (var ignored = metrics.begin(io.farfrontier.palemirror.frontier.v3.kernel.FrontierExecutionMetrics.Stage.PHYSICAL,
                 "resident-native/" + name, "world")) { action.run(); }
+    }
+    Map<String, Object> economicReadyDiagnostic() {
+        return securityBindings != null && securityBindings.isDone() && !securityBindings.isCompletedExceptionally()
+                ? securityBindings.join().economicReadyDiagnostic() : Map.of();
     }
     Optional<Throwable> failure() { return Optional.ofNullable(failure); }
     boolean advance() {

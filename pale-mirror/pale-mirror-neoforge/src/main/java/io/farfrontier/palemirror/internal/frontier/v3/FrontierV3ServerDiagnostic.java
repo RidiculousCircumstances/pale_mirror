@@ -37,6 +37,7 @@ final class FrontierV3ServerDiagnostic {
             if (os instanceof com.sun.management.OperatingSystemMXBean process) jvm.addProperty("processCpuNanos", process.getProcessCpuTime());
             result = head + ",\"status\":\"ok\",\"scope\":\"native_host\",\"metrics\":" + JSON.toJson(host.metrics().snapshot())
                     + ",\"planning\":" + JSON.toJson(FrontierV3ResidentNavigation.diagnostic())
+                    + ",\"economicReady\":" + JSON.toJson(host.economicReadyDiagnostic())
                     + ",\"geometryObservation\":" + JSON.toJson(host.geometryObservationDiagnostic()) + ",\"jvm\":" + jvm + "}";
         } else if (view.equals("players")) {
             var players = new com.google.gson.JsonArray(); var online = server.getPlayerList().getPlayers();

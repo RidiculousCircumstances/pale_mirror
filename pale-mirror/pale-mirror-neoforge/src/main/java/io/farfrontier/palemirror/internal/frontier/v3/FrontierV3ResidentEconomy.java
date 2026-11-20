@@ -106,7 +106,13 @@ final class FrontierV3ResidentEconomy {
         if (registered.putIfAbsent(owner, new RegisteredStep(new Binding(owner, plannedRecipes), step)) != null) throw new IllegalArgumentException("duplicate resident economy owner adapter");
     }
     void resumeUrgent(ServerLevel level, FrontierV3ResidentEnvironment environment) { behaviours.resumeUrgent(level, environment); }
-    void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) {
+    void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) { advance(level, environment, true); }
+    void resumeReady(ServerLevel level, FrontierV3ResidentEnvironment environment) {
+        if (continuationQueued.isEmpty() && bindings.economyReadyCount() == 0) return;
+        advance(level, environment, false);
+        if (!continuationQueued.isEmpty() || bindings.economyReadyCount() > 0) ready.run();
+    }
+    private void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, boolean audit) {
         if (!demandOwnersRecovered) {
             if (bindings.finance().state().isEmpty() || bindings.trades().values().stream().anyMatch(value -> value.state().isEmpty())
                     || bindings.transports().values().stream().anyMatch(value -> value.state().isEmpty())
@@ -116,7 +122,8 @@ final class FrontierV3ResidentEconomy {
                     || bindings.homes().values().stream().anyMatch(value -> value.view().isEmpty())) return;
             demandOwnersRecovered = true;
         }
-        int count = steps.size(); if (count == 0) return;
+        if (steps.isEmpty()) return;
+        int count = audit ? steps.size() : 0;
         var budget = new FrontierV3PhysicalTransitionBudget(500_000L, System::nanoTime);
         int visited = 0, readyCount = continuationQueued.size(), ownerCount = bindings.economyReadyCount();
         while ((visited < count || readyCount > 0 || ownerCount > 0) && budget.tryStart()) {

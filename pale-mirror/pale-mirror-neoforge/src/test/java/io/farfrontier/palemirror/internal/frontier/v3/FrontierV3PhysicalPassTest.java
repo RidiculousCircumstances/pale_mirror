@@ -8,6 +8,24 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3PhysicalPassTest {
+    @Test void addressedContinuationsUseHeadroomAcrossWakesWithoutOvertakingTheOrdinaryRoundOrRenewingItsBudget() {
+        var clock = new AtomicLong(); var pass = new FrontierV3PhysicalPass(clock::get);
+        var seen = new ArrayList<Integer>(); pass.begin(40);
+        pass.run(2, () -> seen.isEmpty(), stage -> { seen.add(stage); clock.incrementAndGet(); });
+        pass.continueReady(2, () -> true, () -> fail("ordinary suffix retains its turn"));
+        pass.run(2, () -> true, stage -> { seen.add(stage); clock.incrementAndGet(); });
+        pass.continueReady(2, () -> pass.elapsed() < 5, () -> clock.addAndGet(2));
+        clock.addAndGet(1000); // An idle wait cannot renew or consume the remaining allowance.
+        assertFalse(pass.begin(40));
+        pass.continueReady(2, () -> pass.elapsed() < 5, clock::incrementAndGet);
+        pass.continueReady(2, () -> pass.elapsed() < 5, () -> fail("all ready callbacks share the same budget"));
+        pass.run(2, () -> true, stage -> fail("continuations never replay ordinary effects"));
+        assertEquals(List.of(0, 1), seen); assertEquals(5, pass.elapsed());
+        pass.begin(41);
+        pass.continueReady(2, () -> true, () -> fail("new tick must first service the ordinary round"));
+        pass.run(2, () -> true, seen::add);
+        assertEquals(List.of(0, 1, 0, 1), seen);
+    }
     @Test void durabilityWakeFinishesTheSuffixWithoutReplayingActorsOrChargingIdleTime() {
         var clock = new AtomicLong();
         var pass = new FrontierV3PhysicalPass(clock::get);
