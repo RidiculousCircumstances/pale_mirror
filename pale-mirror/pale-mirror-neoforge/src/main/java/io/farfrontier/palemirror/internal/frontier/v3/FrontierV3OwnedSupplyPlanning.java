@@ -54,6 +54,8 @@ final class FrontierV3OwnedSupplyPlanning {
         volatile FrontierWorldState geometry, latestGeometry;
         int surface, contact;
         List<SurfaceAnchor> potential = List.of(), contacts;
+        PedestrianRouteCandidates<SurfaceAnchor> alternatives;
+        SurfaceAnchor chosenContact;
         final List<SurfaceAnchor> supported = new ArrayList<>();
         FungibleResourceCustodySupport.LotSelection load;
         ResourceStockGenesis.Source source;
@@ -111,7 +113,7 @@ final class FrontierV3OwnedSupplyPlanning {
                     if (count < input.minimumLoad()) { currentAccount = null; continue; }
                     load = FungibleResourceCustodySupport.selectAtAccount(resources, candidate.id(), input.home(), input.itemKind(), count).orElse(null);
                     if (load == null || !FungibleResourceCustodySupport.canUseUnclaimed(resources, load)) { load = null; currentAccount = null; continue; }
-                    potential = StorageInteractionStations.potential(source.surface().position()); surface = 0; contact = 0; contacts = null; supported.clear();
+                    potential = StorageInteractionStations.potential(source.surface().position()); surface = 0; contact = 0; contacts = null; alternatives = null; chosenContact = null; supported.clear();
                 }
                 while (surface < potential.size()) {
                     if (!budget.tryAcquire()) return Optional.empty();
@@ -120,23 +122,34 @@ final class FrontierV3OwnedSupplyPlanning {
                     if (knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point)) supported.add(point);
                     surface++;
                 }
-                if (contacts == null) contacts = supported.stream().sorted(Comparator
-                        .comparingLong((SurfaceAnchor point) -> point.manhattanDistance(input.body().location().supportingSurface()))
-                        .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z)).toList();
-                while (contact < contacts.size()) {
-                    if (!budget.tryAcquire()) return Optional.empty();
-                    var point = contacts.get(contact);
-                    if (input.excludedStations().contains(point)) { contact++; continue; }
-                    long onwardEdges = 0;
+                if (contacts == null) {
+                    contacts = supported.stream().sorted(Comparator
+                            .comparingLong((SurfaceAnchor point) -> point.manhattanDistance(input.body().location().supportingSurface()))
+                            .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z)).toList();
+                    alternatives = new PedestrianRouteCandidates<>(contacts.size(), 8);
+                }
+                while (true) {
+                    if (chosenContact == null) {
+                        var choice = alternatives.advance(index -> {
+                            contact = Math.toIntExact(index); var point = contacts.get(contact);
+                            if (input.excludedStations().contains(point)
+                                    || !knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point))
+                                return Optional.empty();
+                            return Optional.of(new PedestrianRouteCandidates.Choice<>(point,
+                                    knowledge.routeRequest(input.body().location().supportingSurface(), point, PedestrianRouteExtent.COMPLETE)));
+                        }, budget);
+                        if (choice.isEmpty()) return Optional.empty();
+                        if (choice.orElseThrow().isEmpty()) break;
+                        chosenContact = choice.orElseThrow().orElseThrow().value();
+                    }
+                    var point = chosenContact; long onwardEdges = 0;
                     try {
-                        if (!knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point)) { contact++; continue; }
-                        knowledge.plannedBetween(input.body().location().supportingSurface(), point);
+                        // Retain the selected approach while its separate delivery legs prepare.
                         var previous = point;
                         for (var destination : input.onward()) { onwardEdges = Math.addExact(onwardEdges, Math.max(0, knowledge.plannedBetween(previous, destination).size() - 1)); previous = destination; }
-                    }
-                    catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                    } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                         if (unavailable.awaitable()) throw unavailable;
-                        contact++; continue;
+                        chosenContact = null; continue;
                     }
                     var endpoint = source.container().storage().orElseThrow().endpoint().withStation(point);
                     var order = new ActorContainerItemOrder(input.execution().activityOwnerId(), input.execution().actorId(), ActorContainerItemOrder.Direction.TAKE,
@@ -161,6 +174,9 @@ final class FrontierV3OwnedSupplyPlanning {
         var selected = task;
         return selected == null ? Map.of("active", false) : Map.of("active", true, "waiting", selected.waiting,
                 "futurePending", selected.future != null && !selected.future.isDone(),
+                "futureState", selected.future == null ? "ABSENT" : selected.future.isDone() ? "COMPLETED" : "RUNNING",
+                "contact", selected.contact, "contacts", selected.contacts == null ? -1 : selected.contacts.size(),
+                "pendingContacts", selected.alternatives == null ? 0 : selected.alternatives.pendingCount(),
                 "route", FrontierV3ResidentNavigation.diagnostic(selected.key));
     }
     Result advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
