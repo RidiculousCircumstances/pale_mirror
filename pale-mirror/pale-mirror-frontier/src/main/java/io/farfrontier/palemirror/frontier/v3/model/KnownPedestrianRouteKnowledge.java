@@ -372,6 +372,19 @@ public final class KnownPedestrianRouteKnowledge {
             }
         return true;
     }
+    /** Exact captured route footprint, including the producer's collision halo.
+     * Structural/access changes remain conservative; remote native observations
+     * cannot cancel a completed route whose own regions are unchanged. */
+    public static boolean sameGeometryInputs(FrontierWorldState a, FrontierWorldState b,
+            Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> regions) {
+        if (regions.isEmpty() || regions.size() > io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.MAX_REGIONS)
+            throw new IllegalArgumentException("route preparation needs its bounded nonempty collision footprint");
+        if (sameGeometryInputs(a, b)) return true;
+        if (!sameStructuralGeometryInputs(a, b) || a.navigationGeometry().definitions() != b.navigationGeometry().definitions()) return false;
+        var before = io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockMap.copyOf(a.navigationGeometry().cells());
+        var after = io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockMap.copyOf(b.navigationGeometry().cells());
+        return regions.stream().allMatch(region -> before.in(region) == after.in(region));
+    }
     private static boolean sameStructuralGeometryInputs(FrontierWorldState a, FrontierWorldState b) {
         return a.bootstrap()==b.bootstrap()
                 && a.hiveColony().addedOrgans()==b.hiveColony().addedOrgans() && a.physicalDeltas()==b.physicalDeltas()

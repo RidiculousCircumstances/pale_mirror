@@ -116,7 +116,7 @@ final class FrontierV3OwnedGuardRangedPlanning {
     Optional<Result> advance(FrontierV3ResidentEnvironment environment, Input input) {
         if (task != null && !matches(task.input, input)) clear();
         if (task == null) task = new Planning(input);
-        var selected = task; selected.latestGeometry = input.common().geometrySource();
+        var selected = task; if (selected.future == null) selected.latestGeometry = input.common().geometrySource();
         if (selected.waiting && !FrontierV3ResidentNavigation.nativeReady(selected.key)
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(selected.geometry, selected.latestGeometry)) return Optional.empty();
         selected.waiting = false;

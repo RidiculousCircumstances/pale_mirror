@@ -123,7 +123,7 @@ final class FrontierV3OwnedGuardSearch {
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(negative.geometry(), current.geometry()) && tick < retryAfter)
             return result(home, duty, contact, Optional.empty(), false, "NO_REACHABLE_LAST_SEEN_STATION");
         if (task == null) task = new Planning(current);
-        var selected = task; selected.latestGeometry = current.geometry();
+        var selected = task; if (selected.future == null) selected.latestGeometry = current.geometry();
         if (selected.waiting && !FrontierV3ResidentNavigation.nativeReady(selected.key)
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(selected.geometry, selected.latestGeometry)) return result(home, duty, contact, Optional.empty(), false, "WAITING_SEARCH_ROUTE");
         selected.waiting = false;

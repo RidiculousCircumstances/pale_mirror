@@ -56,7 +56,7 @@ final class FrontierV3OwnedCargo {
             if (excludedContacts.contains(point)) { contact++; return Optional.empty(); }
             if (!knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point)) { contact++; return Optional.empty(); }
             try { knowledge.plannedBetween(facts.location().supportingSurface(), point); }
-            catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) contact++; return Optional.empty(); }
+            catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (!unavailable.awaitable()) contact++; return Optional.empty(); }
             var destination = new ResourceCustody.Container(selected.container().id());
             return Optional.of(Optional.of(new ActorContainerItemOrder(job.id(), job.actor(), ActorContainerItemOrder.Direction.PLACE,
                     new ActorContainerItemOrder.Portion.Fungible(cargo.id(), cargo.custody(), ContainerResourceAccounts.id(destination), destination, Optional.empty(), kind, cargo.lotQuantities()),
@@ -74,7 +74,9 @@ final class FrontierV3OwnedCargo {
     private ServerLevel nativeLevel;
     private static final class Choice {
         Plan plan;
-        CompletableFuture<Optional<ActorContainerItemOrder>> preparing;
+        CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Optional<ActorContainerItemOrder>>>> preparing;
+        PedestrianPreparationWaitIndex.Key key;
+        boolean waiting;
         Optional<ActorContainerItemOrder> selected = Optional.empty();
         long nextPlan;
     }
@@ -120,8 +122,9 @@ final class FrontierV3OwnedCargo {
     }
     void advance(ServerLevel level) {
         nativeLevel = level;
-        choices.keySet().retainAll(activeActors.get());
-        if (activeActors.get().isEmpty()) unavailableContacts.clear();
+        var active = activeActors.get();
+        for (var actor : List.copyOf(choices.keySet())) if (!active.contains(actor)) { clear(actor); choices.remove(actor); }
+        if (active.isEmpty()) unavailableContacts.clear();
         if (executor.advance(level) == FrontierV3OwnedResourceExecutor.Step.CONFLICT) throw new IllegalStateException("owned cargo transfer has an ambiguous native result");
     }
     Optional<ActorContainerItemOrder> destination(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, boolean cold) {
@@ -132,39 +135,57 @@ final class FrontierV3OwnedCargo {
         if (choice.plan != null && (choice.plan.cold != cold || !choice.plan.job.id().equals(job.id()) || !choice.plan.cargo.equals(cargo)
                 || choice.plan.geometry.bootstrap() != environment.geometry().bootstrap()
                 || choice.selected.isEmpty() && !choice.plan.facts.equals(person.actuationFacts().orElseThrow()))) {
-            if (choice.preparing != null) choice.preparing.cancel(false); choice.preparing = null; choice.plan = null; choice.selected = Optional.empty();
+            clear(job.actor());
         }
-        if (choice.plan != null) choice.plan.latestGeometry = environment.geometry();
-        if (choice.preparing != null && choice.preparing.isDone()) { choice.selected = choice.preparing.join(); choice.preparing = null; }
+        if (choice.plan != null && choice.preparing == null) choice.plan.latestGeometry = environment.geometry();
+        if (choice.waiting && FrontierV3ResidentNavigation.nativeReady(choice.key)) choice.waiting = false;
+        if (choice.preparing != null && choice.preparing.isDone()) {
+            var step = choice.preparing.join(); choice.preparing = null;
+            if (step.observation().result().isEmpty()) {
+                choice.waiting = true; FrontierV3ResidentNavigation.awaitNative(choice.key, step, ready);
+            } else {
+                choice.selected = step.observation().result().orElseThrow();
+                FrontierV3ResidentNavigation.releaseNative(choice.key); choice.key = null;
+                if (choice.selected.isEmpty()) choice.plan = null;
+                choice.nextPlan = level.getGameTime() + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval());
+            }
+        }
         if (choice.selected.isPresent()) {
             var source = stock.sources().containers().get(choice.selected.orElseThrow().containerEndpoint().containerId());
             if (source != null && (cold ? source.permitsCold() : source.phase() == ResourceStockSource.Phase.HOT)) return choice.selected;
             choice.selected = Optional.empty(); choice.plan = null;
         }
-        if (choice.preparing != null || level.getGameTime() < choice.nextPlan) return Optional.empty();
-        var kind = stock.resources().lots().get(cargo.lotQuantities().keySet().iterator().next()).itemKind();
-        var stores = resource.sources.values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), resource.owner.subject(), kind,
-                Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))
-                        && (cold ? Optional.ofNullable(stock.sources().containers().get(value.container().id())).filter(ResourceStockSource::permitsCold).isPresent() : stock.sources().hot(value.container().id()))
-                    && unavailable.getOrDefault(value.container().id(), 0L) <= level.getGameTime()).sorted(Comparator.comparing(value -> value.container().id())).toList();
-        var slot = cargo.actorPresentation().orElseGet(() -> {
-            if (cargo.custody() instanceof ResourceCustody.Container container) {
-                var asset = stock.mobile().get(container.containerId());
-                if (asset != null && asset.actorId().equals(job.actor())) return new ActorItemSlot.AttachedStorage(container.containerId());
-            }
-            throw new IllegalArgumentException("cargo receiving has no declared actor slot or attached compartment");
-        });
-        unavailableContacts.entrySet().removeIf(entry -> !KnownPedestrianRouteKnowledge.sameGeometryInputs(entry.getValue(), environment.geometry()));
-        choice.plan = new Plan(environment.geometry(), job, cargo, kind, person.actuationFacts().orElseThrow(), person.authorityView().orElseThrow().state().profile(), slot, stores, cold, unavailableContacts.keySet());
+        if (choice.preparing != null || choice.waiting || level.getGameTime() < choice.nextPlan) return Optional.empty();
+        if (choice.plan == null) {
+            var kind = stock.resources().lots().get(cargo.lotQuantities().keySet().iterator().next()).itemKind();
+            var stores = resource.sources.values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), resource.owner.subject(), kind,
+                    Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))
+                            && (cold ? Optional.ofNullable(stock.sources().containers().get(value.container().id())).filter(ResourceStockSource::permitsCold).isPresent() : stock.sources().hot(value.container().id()))
+                        && unavailable.getOrDefault(value.container().id(), 0L) <= level.getGameTime()).sorted(Comparator.comparing(value -> value.container().id())).toList();
+            var slot = cargo.actorPresentation().orElseGet(() -> {
+                if (cargo.custody() instanceof ResourceCustody.Container container) {
+                    var asset = stock.mobile().get(container.containerId());
+                    if (asset != null && asset.actorId().equals(job.actor())) return new ActorItemSlot.AttachedStorage(container.containerId());
+                }
+                throw new IllegalArgumentException("cargo receiving has no declared actor slot or attached compartment");
+            });
+            unavailableContacts.entrySet().removeIf(entry -> !KnownPedestrianRouteKnowledge.sameGeometryInputs(entry.getValue(), environment.geometry()));
+            choice.plan = new Plan(environment.geometry(), job, cargo, kind, person.actuationFacts().orElseThrow(), person.authorityView().orElseThrow().state().profile(), slot, stores, cold, unavailableContacts.keySet());
+            choice.key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()),
+                    new CommandId("executor:cargo-receiving/" + job.id().value().replace(':', '/')));
+        }
         var retained = choice.plan;
-        environment.<Optional<ActorContainerItemOrder>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()), ScheduledExecutionUrgency.ORDINARY,
-                retained::advance).ifPresent(value -> { choice.preparing = value; value.whenComplete((ignored, failure) -> ready.run()); });
-        choice.nextPlan = level.getGameTime() + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval());
+        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(choice.key);
+        environment.prepareOwnerSlices(choice.key.owner(), ScheduledExecutionUrgency.ORDINARY,
+                () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(retained::advance)))
+                .ifPresent(value -> { choice.preparing = value; value.whenComplete((ignored, failure) -> ready.run()); });
         return Optional.empty();
     }
     private void clear(SubjectId actor) {
         var choice = choices.get(actor); if (choice == null) return;
         if (choice.preparing != null) choice.preparing.cancel(false);
+        if (choice.key != null) FrontierV3ResidentNavigation.releaseNative(choice.key);
+        choice.key = null; choice.waiting = false;
         choice.preparing = null; choice.plan = null; choice.selected = Optional.empty();
     }
     /** An impossible approach rejects only that contact, not an otherwise

@@ -155,7 +155,7 @@ final class FrontierV3OwnedMiningWork {
                         && job.stock().filter(use -> use.equals(request)).isPresent()).isPresent(),
                 resources, bindings, residents, system, ready);
         home.cargo.advance(level);
-        if (home.preparation != null) { home.preparation.latestGeometry = environment.geometry(); home.preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject()); }
+        if (home.preparation != null) { if (home.planning == null) home.preparation.latestGeometry = environment.geometry(); home.preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject()); }
         var nativeJobs = state.jobs().values().stream().sorted(Comparator.comparing(MiningJob::actor)).toList();
         if (!nativeJobs.isEmpty()) {
             home.nativeCursor = Math.floorMod(home.nativeCursor, nativeJobs.size()); var job = nativeJobs.get(home.nativeCursor++);

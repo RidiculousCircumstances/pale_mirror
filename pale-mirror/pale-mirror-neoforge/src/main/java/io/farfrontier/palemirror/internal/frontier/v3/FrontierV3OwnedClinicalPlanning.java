@@ -87,7 +87,7 @@ final class FrontierV3OwnedClinicalPlanning {
             task = new Plan(input, patient, carer);
         }
         var plan = task;
-        plan.latestGeometry = input.geometry();
+        if (plan.future == null) plan.latestGeometry = input.geometry();
         if (plan.lots == null) {
             var carried = ActorCarriedResources.accounts(input.stock().state().resources(), plan.carer).stream().filter(account -> account.claimQuantities().isEmpty())
                     .filter(account -> account.lotQuantities().keySet().stream().anyMatch(lot -> {

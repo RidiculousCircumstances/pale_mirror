@@ -75,7 +75,7 @@ final class FrontierV3OwnedGuardPatrol {
         if (negative != null && matches(negative, current)
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(negative.geometry(), current.geometry()) && tick < retryAfter) return idle("NO_REACHABLE_POST");
         if (task == null) task = new Planning(current);
-        var selected = task; selected.latestGeometry = current.geometry();
+        var selected = task; if (selected.future == null) selected.latestGeometry = current.geometry();
         if (selected.waiting && !FrontierV3ResidentNavigation.nativeReady(selected.key)
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(selected.geometry, selected.latestGeometry)) return idle("WAITING_POST_ROUTE");
         selected.waiting = false;

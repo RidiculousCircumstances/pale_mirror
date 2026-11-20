@@ -39,13 +39,23 @@ final class FrontierV3OwnedMealPlanning {
         if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
         if (areas == null) areas = ResidentDiningPlaces.in(geometry, basis.controller().subject());
         var budget = PreparationSliceBudget.bounded(8);
-        while (area < areas.size() && budget.tryAcquire()) {
+        while (area < areas.size()) {
             var destination = areas.get(area);
-            if (knowledge == null) knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(geometry, basis.controller().subject(),
+            if (knowledge == null) {
+                if (!budget.tryAcquire()) return Optional.empty();
+                knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(geometry, basis.controller().subject(),
                     java.util.stream.Stream.concat(sourcePassages(basis, geometry).stream(), ResidentDiningPlaces.passages(geometry, basis.controller().subject(),
                             destination).stream()).distinct().toList()).forProfile(basis.body().location().navigationProfile());
+                // Completed prefix, retained before yielding; do not recharge
+                // area setup before the first station on the next CPU grant.
+                return Optional.empty();
+            }
             try {
-                if (stations == null) stations = ResidentDiningPlaces.authoredStations(geometry, basis.controller().subject(), destination);
+                if (stations == null) {
+                    if (!budget.tryAcquire()) return Optional.empty();
+                    stations = ResidentDiningPlaces.authoredStations(geometry, basis.controller().subject(), destination);
+                    return Optional.empty();
+                }
                 while (station < stations.size() && budget.tryAcquire()) {
                     var point = stations.get(station);
                     if (occupied.contains(point) || excludedDining.contains(point)
@@ -103,7 +113,7 @@ final class FrontierV3OwnedMealPlanning {
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(negative.geometry(), input.geometry()) && tick < retryAfter) return Optional.empty();
         if (task == null) task = new Planning(input, rejectedDining);
         var cursor = task;
-        cursor.latestGeometry = input.geometry();
+        if (cursor.future == null) cursor.latestGeometry = input.geometry();
         cursor.occupied = Set.copyOf(input.occupied());
         var authority = input.authority(); var controller = input.controller(); var actor = authority.owner().subject();
         var life = input.geometry().bootstrap().ruleset().residentLife();

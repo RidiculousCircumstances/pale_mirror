@@ -7,6 +7,33 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LocalGeometryPreparationTest {
+    @Test void completedRouteKeepsOnlyItsDeclaredRegionsButRejectsUnknownHaloAndStructuralChanges() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:route-inputs"), 140L,
+                FrontierRulesets.installed("frontier-v3-ranged-guards-r34")));
+        var origin = state.bootstrap().settlements().getFirst().structures().getFirst().anchor();
+        var first = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region.at(origin);
+        var lastPoint = origin.offset(128, 0, 128);
+        var last = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region.at(lastPoint);
+        var halo = new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(first.x() + 1, first.z());
+        var footprint = java.util.Set.of(first, last, halo);
+        var remotePoint = origin.offset(64, 0, 64);
+        var remote = state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(state.navigationGeometry().observe(
+                state.navigationGeometry().revision(), Map.of(remotePoint, NavigationObservation.known(NavigationCell.SOLID)))));
+        assertTrue(KnownPedestrianRouteKnowledge.sameGeometryInputs(state, remote, footprint),
+                "a gap in a sparse route footprint is not a dependency just because its enclosing rectangle contains it");
+        for (var position : java.util.List.of(lastPoint, new BlockPosition(halo.x() * 16, origin.y(), halo.z() * 16))) {
+            for (var observation : java.util.List.of(NavigationObservation.known(NavigationCell.SOLID),
+                    NavigationObservation.unavailable(NavigationObservation.Kind.WRITE_PENDING))) {
+                var changed = remote.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(remote.navigationGeometry().observe(
+                        remote.navigationGeometry().revision(), Map.of(position, observation))));
+                assertFalse(KnownPedestrianRouteKnowledge.sameGeometryInputs(remote, changed, footprint));
+            }
+        }
+        var structural = remote.recordPhysicalDelta(new PhysicalDelta(remotePoint, PhysicalDeltaKind.UNKNOWN_SCAR,
+                java.util.Optional.empty(), java.util.Optional.empty(), "test:changed-access"));
+        assertFalse(KnownPedestrianRouteKnowledge.sameGeometryInputs(remote, structural, footprint));
+        assertThrows(IllegalArgumentException.class, () -> KnownPedestrianRouteKnowledge.sameGeometryInputs(state, state, java.util.Set.of()));
+    }
     @Test void localBirthPreparationSurvivesRemoteObservationButNotALocalEditOrUnknownCell() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:local-birth-inputs"), 140L,
                 FrontierRulesets.installed("frontier-v3-ranged-guards-r34")));

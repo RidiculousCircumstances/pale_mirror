@@ -79,7 +79,7 @@ final class FrontierV3OwnedMining {
         if (state == null || land == null || land.state().isEmpty()) return;
         sources.advance(level, home); work.advance(level, environment, home); var id = home.owner.subject(); var task = tasks.get(id); long tick = level.getGameTime();
         if (task != null) {
-            task.cursor.latestGeometry = environment.geometry();
+            if (task.planning == null) task.cursor.latestGeometry = environment.geometry();
             task.cursor.traceScope = FrontierV3ActivityTrace.scope(level, id);
             if (task.delivery != null) {
                 if (!task.delivery.isDone()) return;

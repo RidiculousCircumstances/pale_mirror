@@ -172,7 +172,7 @@ final class FrontierV3OwnedSupplyPlanning {
         var selected = task;
         // The worker adopts immutable geometry at its next slice. Native
         // observations rebase route dependencies, not the account/contact cursor.
-        selected.latestGeometry = environment.geometry();
+        if (selected.future == null) selected.latestGeometry = environment.geometry();
         if (selected.waiting && !FrontierV3ResidentNavigation.nativeReady(selected.key)
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(selected.geometry, selected.latestGeometry))
             return new Result(Optional.empty(), "WAITING_STOCK_ROUTE", false);

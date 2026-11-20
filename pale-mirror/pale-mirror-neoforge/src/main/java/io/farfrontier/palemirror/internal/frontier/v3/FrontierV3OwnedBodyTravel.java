@@ -37,8 +37,24 @@ final class FrontierV3OwnedBodyTravel {
         default boolean localPosePending(ResidentAuthorityState authority) { return false; }
         Optional<Goal> goal(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry);
     }
-    private record Route(Goal goal, List<SurfaceAnchor> path) { }
-    private record Blocked(Goal goal, SurfaceAnchor origin, FrontierWorldState geometry) { }
+    private record Route(Goal goal, List<SurfaceAnchor> path, UnitNavigationProfile profile,
+            Set<PedestrianGeometryRevision.Region> regions, Optional<PedestrianRouteResult.Status> failure) {
+        Route(Goal goal, List<SurfaceAnchor> path, UnitNavigationProfile profile) {
+            this(goal, List.copyOf(path), profile, regions(path, profile.footprintRadius() + 3), Optional.empty());
+        }
+        Route(Goal goal, UnitNavigationProfile profile, PedestrianRouteResult.Status failure) {
+            this(goal, List.of(), profile, Set.of(), Optional.of(failure));
+        }
+        private static Set<PedestrianGeometryRevision.Region> regions(List<SurfaceAnchor> path, int halo) {
+            var result = new HashSet<PedestrianGeometryRevision.Region>();
+            for (var point : path)
+                for (int x = (point.x() - halo) >> 4; x <= (point.x() + halo) >> 4; x++)
+                    for (int z = (point.z() - halo) >> 4; z <= (point.z() + halo) >> 4; z++)
+                        result.add(new PedestrianGeometryRevision.Region(x, z));
+            return Set.copyOf(result);
+        }
+    }
+    private record Blocked(Goal goal, SurfaceAnchor origin, FrontierWorldState geometry, PedestrianRouteResult.Status failure) { }
     private final FrontierV3ResidentOwners.ResidentHandle resident;
     private final FrontierV3OwnedBodyConfirmation confirmation;
     private final Source source;
@@ -96,16 +112,15 @@ final class FrontierV3OwnedBodyTravel {
         var selected = goal.orElseThrow();
         if (blocked != null && blocked.goal().grant().equals(selected.grant()) && blocked.goal().order().equals(selected.order())
                 && blocked.origin().equals(body.location().supportingSurface()) && KnownPedestrianRouteKnowledge.sameGeometryInputs(blocked.geometry(), geometry)) {
-            gate = "KNOWN_ROUTE_UNAVAILABLE"; return false;
+            gate = blocked.failure() == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
         }
         blocked = null;
-        if (retained != null && (!retained.grant().equals(selected.grant()) || !retained.order().equals(selected.order()) || retained.urgency() != selected.urgency()
-                || !KnownPedestrianRouteKnowledge.sameGeometryInputs(retained.geometry(), selected.geometry()))) clear();
+        if (retained != null && (!retained.grant().equals(selected.grant()) || !retained.order().equals(selected.order()) || retained.urgency() != selected.urgency())) clear();
         if (key == null) key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, resident.declaration().settlementId()),
                 command("cold-route", state.sequence()));
-        retained = selected;
         if (waiting) {
-            if (!FrontierV3ResidentNavigation.nativeReady(key)) return true;
+            if (!FrontierV3ResidentNavigation.nativeReady(key)
+                    && KnownPedestrianRouteKnowledge.sameGeometryInputs(retained.geometry(), selected.geometry())) return true;
             waiting = false;
         }
         if (preparation != null) {
@@ -115,15 +130,25 @@ final class FrontierV3OwnedBodyTravel {
                 waiting = true; FrontierV3ResidentNavigation.awaitNative(key, step, ready); gate = "WAITING_KNOWN_ROUTE"; return true;
             }
             var route = step.observation().result().orElseThrow();
+            boolean currentGeometry = route.path().isEmpty()
+                    ? KnownPedestrianRouteKnowledge.sameGeometryInputs(route.goal().geometry(), geometry)
+                    : KnownPedestrianRouteKnowledge.sameGeometryInputs(route.goal().geometry(), geometry, route.regions());
+            if (!currentGeometry || !route.profile().equals(body.location().navigationProfile())
+                    || !route.path().isEmpty() && !route.path().getFirst().equals(body.location().supportingSurface())) {
+                clear(); gate = "REVALIDATING_COLD_ROUTE"; return true;
+            }
             if (route.path().isEmpty()) {
-                clear(); blocked = new Blocked(selected, body.location().supportingSurface(), geometry);
-                resident.rejectedRoute(new FrontierV3OwnedRouteRejection(selected.grant(), selected.order(), body.location().supportingSurface(), geometry));
-                gate = "KNOWN_ROUTE_UNAVAILABLE"; return false;
+                clear(); var failure = route.failure().orElseThrow();
+                blocked = new Blocked(selected, body.location().supportingSurface(), geometry, failure);
+                if (failure == PedestrianRouteResult.Status.NO_PATH)
+                    resident.rejectedRoute(new FrontierV3OwnedRouteRejection(selected.grant(), selected.order(), body.location().supportingSurface(), geometry));
+                gate = failure == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
             }
             var journey = new TimedKnownRoute(selected.order(), route.path(), level.getGameTime(), selected.ticksPerEdge(), selected.grant().execution().generation());
             confirmation.change(command("cold-departure", state.sequence()), new ActorBodyOwnerEvent.TravelStarted(new ActorColdTravel(selected.grant(), journey, vacancy.orElseThrow())));
             clear(); gate = "RETAINING_COLD_TRAJECTORY"; return true;
         }
+        retained = selected;
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(key);
         var origin = body.location().supportingSurface();
         environment.<PedestrianRoutePlanning.Prepared<Optional<Route>>>prepareOwnerSlices(key.owner(), selected.urgency(), () -> {
@@ -134,9 +159,9 @@ final class FrontierV3OwnedBodyTravel {
                     // A clipped advisory join is not a COLD arrival. The retained
                     // trajectory must actually end at this member's legal goal.
                     if (!selected.order().arrivedAt(path.getLast())) path = knowledge.plannedPath(origin, selected.order());
-                    return Optional.of(new Route(selected, path)); }
+                    return Optional.of(new Route(selected, path, body.location().navigationProfile())); }
                 catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                    return unavailable.status() == PedestrianRouteResult.Status.NO_PATH ? Optional.of(new Route(selected, List.of())) : Optional.<Route>empty();
+                    return !unavailable.awaitable() ? Optional.of(new Route(selected, body.location().navigationProfile(), unavailable.status())) : Optional.<Route>empty();
                 }
             });
             return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();

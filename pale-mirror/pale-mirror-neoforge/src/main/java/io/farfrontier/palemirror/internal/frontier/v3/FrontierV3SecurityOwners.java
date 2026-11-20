@@ -806,6 +806,7 @@ final class FrontierV3SecurityOwners {
                 land.published(message.projection()); ready.run(); return this;
             }).onMessage(ForestryPublished.class, message -> {
                 var handle = forestries.get(message.projection().state().owner().subject()); handle.published(message.projection());
+                bindings.economyReady(handle.owner);
                 var state = handle.state().orElseThrow();
                 // Sources are retained permanently. Footprint membership changes
                 // only on admission, never on a cut, observation or load reply.

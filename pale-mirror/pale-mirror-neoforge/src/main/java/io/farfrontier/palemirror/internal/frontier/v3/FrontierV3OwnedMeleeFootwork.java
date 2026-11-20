@@ -45,7 +45,7 @@ final class FrontierV3OwnedMeleeFootwork {
         var current = new Input(request, environment.geometry(), home.owner().subject(), MeleeTactics.sector(mechanics, request.order(), request.tick(), environment.geometry().bootstrap().ruleset().melee()), reserved);
         if (task != null && !matches(task.input, current)) clear();
         if (task == null) task = new Task(current);
-        var selected = task; selected.latestGeometry = current.geometry();
+        var selected = task; if (selected.future == null) selected.latestGeometry = current.geometry();
         if (selected.future != null) return selected.future.isDone() ? selected.future.join().stream().findFirst() : Optional.empty();
         environment.<List<SurfaceAnchor>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT, home.owner().subject()),
                 ScheduledExecutionUrgency.COMBAT, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(selected::advance)))
