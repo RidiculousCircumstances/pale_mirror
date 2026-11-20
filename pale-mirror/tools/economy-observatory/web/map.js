@@ -10,12 +10,121 @@ const WorldMap = (() => {
   let root, data, filters, world, view, initial, selected = null, hovered = null, drag = null;
   let showTrade = true, showCaravans = true, showPlayers = true, paintUnits = 1, height = null, resizeObserver;
   let objects = new Map(), towns = new Map(), missions = [], players = [], playerChoice = null, playerAge = null;
+  const terrainCache = new Map();
+  let terrainMode = "biomes", relief = true, terrainTimer, terrainBusy = false, terrainKey = "", terrainFetched = 0, terrainGeneration = "";
+  let terrainStatus = "Прогноз биомов: ожидание", terrainMissing = false;
+  const steps = [32,64,128,256,512,1024];
+  function terrainWindow() {
+    const svg=root.querySelector('.world-map-svg'),box=svg.getBoundingClientRect(),matrix=svg.getScreenCTM(),u=1/matrix.a;
+    const left=(box.left-matrix.e)*u,top=(box.top-matrix.f)*u,right=left+box.width*u,bottom=top+box.height*u;
+    for(const step of steps) {
+      const size=step*16,minX=Math.floor(left/size),minZ=Math.floor(top/size),maxX=Math.floor((right-1e-6)/size),maxZ=Math.floor((bottom-1e-6)/size);
+      if(maxX-minX<6&&maxZ-minZ<6)return {step,minX,minZ,maxX,maxZ};
+    }
+    return null;
+  }
+  function scheduleTerrain() {
+    clearTimeout(terrainTimer);
+    if(terrainMode!=="none")terrainTimer=setTimeout(fetchTerrain,250);
+  }
+  async function fetchTerrain() {
+    if(!root?.isConnected||!root.querySelector('.world-map-svg')||terrainBusy||terrainMode==="none")return;
+    const area=terrainWindow();if(!area)return;
+    const requestedWorld=world,key=JSON.stringify([requestedWorld,area]);
+    if(key===terrainKey&&Date.now()-terrainFetched<(terrainMissing?1000:5000))return;
+    terrainBusy=true;terrainKey=key;terrainFetched=Date.now();
+    try {
+      const response=await fetch('/api/terrain?'+new URLSearchParams({world:requestedWorld,...area}));
+      if(!response.ok)throw Error(await response.text());
+      const value=await response.json();
+      if(world!==requestedWorld||!root?.isConnected)return;
+      if(value.status!=="READY") {terrainStatus=value.reason||"Прогноз недоступен";terrainMissing=false;}
+      else {
+        const generation=value.manifest.generation;
+        if(terrainGeneration!==generation){terrainCache.clear();terrainGeneration=generation;}
+        for(const tile of value.tiles) {
+          const id=`${tile.step}/${tile.x}/${tile.z}`;
+          if(!terrainCache.has(id))terrainCache.set(id,{tile,images:{}});
+          while(terrainCache.size>128)terrainCache.delete(terrainCache.keys().next().value);
+        }
+        terrainMissing=value.missing>0;
+        terrainStatus=`Прогноз · сетка ${area.step} блоков · тайлов ${value.tiles.length}/${value.requested} · в очереди ${value.manifest.pending}`;
+      }
+    } catch(error) {terrainStatus='Карта: '+error.message;terrainMissing=false;}
+    finally {terrainBusy=false;}
+    if(world===requestedWorld&&root?.isConnected)paint();
+    if(terrainMissing){clearTimeout(terrainTimer);terrainTimer=setTimeout(fetchTerrain,1100);}
+  }
+  function altitude(tile,x,z) {
+    const side=tile.side/tile.heightStride+1,fx=x/tile.heightStride,fz=z/tile.heightStride;
+    const ix=Math.max(0,Math.min(side-2,Math.floor(fx))),iz=Math.max(0,Math.min(side-2,Math.floor(fz))),dx=fx-ix,dz=fz-iz,a=tile.heights;
+    return (a[iz*side+ix]*(1-dx)+a[iz*side+ix+1]*dx)*(1-dz)+(a[(iz+1)*side+ix]*(1-dx)+a[(iz+1)*side+ix+1]*dx)*dz;
+  }
+  function biomeColor(biome) {
+    const id=biome.id;
+    if(biome.water)return [57,112,150];
+    if(/snow|frozen|ice|glacial/.test(id))return [207,221,215];
+    if(/desert|dune|badland|mesa/.test(id))return [191,155,98];
+    if(/swamp|marsh|mangrove/.test(id))return [91,115,73];
+    if(/jungle|rainforest/.test(id))return [62,117,67];
+    if(/forest|taiga|wood|grove/.test(id))return [82,119,77];
+    if(/mountain|peak|rock|stony|cliff/.test(id))return [136,142,130];
+    let hash=0;for(const c of id)hash=(hash*31+c.charCodeAt(0))|0;
+    return [117+(hash>>>0)%18,148+(hash>>>5)%18,84+(hash>>>10)%18];
+  }
+  function terrainImage(entry) {
+    const key=terrainMode+'/'+relief;if(entry.images[key])return entry.images[key];
+    const tile=entry.tile,canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+    const context=canvas.getContext('2d'),image=context.createImageData(128,128);
+    for(let y=0;y<128;y++)for(let x=0;x<128;x++) {
+      const fx=(x+.5)/8,fz=(y+.5)/8,h=altitude(tile,fx,fz),biome=tile.palette[tile.biomes[Math.floor(fz)*16+Math.floor(fx)]];
+      let color=biomeColor(biome);
+      if(terrainMode==='height') {
+        const t=Math.max(0,Math.min(1,(h-tile.seaLevel)/210));
+        color=h<tile.seaLevel?[51,99,137]:[91+137*t,139+78*t,81+138*t];
+      }
+      if(relief) {
+        const dx=(altitude(tile,Math.min(16,fx+.5),fz)-altitude(tile,Math.max(0,fx-.5),fz))/tile.step;
+        const dz=(altitude(tile,fx,Math.min(16,fz+.5))-altitude(tile,fx,Math.max(0,fz-.5)))/tile.step;
+        const shade=Math.max(.55,Math.min(1.25,.96+1.8*(dx+dz)));
+        color=color.map(c=>Math.round(c*shade));
+      }
+      const at=(y*128+x)*4;image.data.set([...color,255],at);
+    }
+    context.putImageData(image,0,0);return entry.images[key]=canvas.toDataURL();
+  }
+  function terrainLayer() {
+    root.querySelector('.map-terrain-status').textContent=terrainMode==='none'?'Основа отключена':terrainStatus;
+    if(terrainMode==='none')return '';
+    const area=terrainWindow();if(!area)return '';
+    const out=[];
+    // Previously cached coarse tiles remain beneath incoming detail, avoiding blank flashes.
+    const entries=[...terrainCache.values()].sort((a,b)=>b.tile.step-a.tile.step);
+    for(const entry of entries) {
+      const t=entry.tile,size=t.step*16,x=t.x*size,z=t.z*size;
+      if(x+size<area.minX*area.step*16||x>(area.maxX+1)*area.step*16||z+size<area.minZ*area.step*16||z>(area.maxZ+1)*area.step*16)continue;
+      if(t.step<area.step)continue;
+      out.push(`<image class="map-terrain-tile" x="${x}" y="${z}" width="${size}" height="${size}" href="${terrainImage(entry)}" pointer-events="none"/>`);
+    }
+    scheduleTerrain();return out.join('');
+  }
+  function terrainAt(x,z) {
+    const entries=[...terrainCache.values()].sort((a,b)=>a.tile.step-b.tile.step);
+    for(const {tile:t} of entries) {
+      const fx=x/t.step-t.x*16,fz=z/t.step-t.z*16;
+      if(fx>=0&&fz>=0&&fx<16&&fz<16)return `${t.palette[t.biomes[Math.floor(fz)*16+Math.floor(fx)]].id} · высота ≈${Math.round(altitude(t,fx,fz))} · сетка ${t.step}`;
+    }
+    return 'Прогноз в этой точке ещё не рассчитан';
+  }
+
   const name = (id) => towns.get(id)?.name || id;
   const valid = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.z);
   const summary = (rows) => rows.length ? rows.map(([k,v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("") : "";
   const shell = () => `<section class="map-panel"><div class="map-toolbar">
     <button data-map="zoom-in" aria-label="Приблизить карту">＋</button><button data-map="zoom-out" aria-label="Отдалить карту">−</button>
     <button data-map="fit">Весь мир</button><button data-map="expand" aria-pressed="false">Развернуть карту</button><button data-map="focus">К выбранному</button>
+    <label>Основа <select data-terrain-mode><option value="biomes">Биомы</option><option value="height">Высоты</option><option value="none">Схема</option></select></label>
+    <label class="check"><input type="checkbox" data-terrain-relief checked>Рельеф</label><span class="map-terrain-status muted"></span>
     <label class="check"><input type="checkbox" data-layer="trade" ${showTrade?"checked":""}>Торговые связи</label>
     <label class="check"><input type="checkbox" data-layer="caravans" ${showCaravans?"checked":""}>Караваны</label>
     <label class="check"><input type="checkbox" data-layer="players" ${showPlayers?"checked":""}>Игроки</label>
@@ -36,7 +145,7 @@ const WorldMap = (() => {
       return;
     }
     if (world !== data.world?.world) {
-      world = data.world?.world; view = null; selected = null; playerChoice = null;
+      world = data.world?.world; terrainCache.clear();terrainKey="";terrainGeneration=""; view = null; selected = null; playerChoice = null;
     }
     const b = map.bounds;
     initial = {x:b.minX-b.width*.035,z:b.minZ-b.depth*.035,w:b.width*1.07,h:b.depth*1.07};
@@ -47,7 +156,7 @@ const WorldMap = (() => {
       (!filters.town || [m.town,m.source,m.destination].includes(filters.town)) &&
       (!filters.item || m.items.includes(filters.item))).map(m => ({...m, spatial:spatial.get(m.id)}));
     if (!root.querySelector("svg")) {
-      root.innerHTML = shell(); bind();
+      root.innerHTML = shell(); root.querySelector("[data-terrain-mode]").value=terrainMode;root.querySelector("[data-terrain-relief]").checked=relief; bind();
     }
     const feed = options.players, observed = feed?.latest;
     playerAge = feed?.ageSeconds;
@@ -63,7 +172,7 @@ const WorldMap = (() => {
     root.querySelector(".map-player-status").textContent = !observed || !fresh ? "Позиции игроков недоступны" : !sameWorld ? "Игроки доступны только для текущего мира сервера" :
       `Игроков на карте: ${players.length}${otherDimensions ? ` · в других измерениях: ${otherDimensions}` : ""} · ${Math.round(playerAge)} с назад${observed.truncated ? " · список ограничен" : ""}`;
     root.querySelector(".map-clock").textContent = `Снимок: тик ${num(data.latest.tick)} · ${Math.round(data.ageSeconds)} с назад`;
-    root.querySelector(".map-note").textContent = `Поселения и караваны — последний снимок; связи — приёмки за ${num(data.from)}–${num(data.to)} тиков. Линии связей не являются дорогами. Пунктир выбранного каравана — сохранённый маршрут, до 128 точек. Позиции COLD вычислены общим механизмом движения, HOT — последние подтверждённые. Игроки — отдельные текущие наблюдения сервера; история и перемещения между наблюдениями не восстанавливаются.${map.activeCount > map.shownCount ? ` Ограничение карты: показано ${map.shownCount} из ${map.activeCount} активных караванов.` : ""}${data.ageSeconds > 15 || data.collectorError ? " Данные устарели или сборщик недоступен; перемещения не дорисовываются." : ""}`;
+    root.querySelector(".map-note").textContent = `Основа — прогноз генератора до построек и изменений игроков; высоты и поверхностные биомы приблизительны. Поселения и караваны — последний снимок; связи — приёмки за ${num(data.from)}–${num(data.to)} тиков. Линии связей не являются дорогами. Пунктир выбранного каравана — сохранённый маршрут, до 128 точек. Позиции COLD вычислены общим механизмом движения, HOT — последние подтверждённые. Игроки — отдельные текущие наблюдения сервера; история и перемещения между наблюдениями не восстанавливаются.${map.activeCount > map.shownCount ? ` Ограничение карты: показано ${map.shownCount} из ${map.activeCount} активных караванов.` : ""}${data.ageSeconds > 15 || data.collectorError ? " Данные устарели или сборщик недоступен; перемещения не дорисовываются." : ""}`;
     paint();
   }
   function marker(key, attrs, shape, label) {
@@ -82,6 +191,7 @@ const WorldMap = (() => {
     let out = `<defs><marker id="map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10Z" fill="#62afad"/></marker></defs>`;
     const b = data.latest.map.bounds;
     out += `<rect x="${b.minX}" y="${b.minZ}" width="${b.width}" height="${b.depth}" fill="#10252c" stroke="#34505b" stroke-width="${u}"/>`;
+    out += terrainLayer();
     // SVG meet letterboxing changes the visible world bounds. Grid lines use
     // those bounds; labels live in a separate pixel overlay, fixed to the viewport.
     const target = Math.max((right-left) / 8, u * 90);
@@ -245,12 +355,12 @@ const WorldMap = (() => {
       }
       if(action==="focus") {const p=objects.get(selected)||towns.get(filters.town);if(p){view={...view,x:p.x-view.w/2,z:p.z-view.h/2};paint();}}
     };
-    root.onchange=(event)=>{if(event.target.dataset.layer==="trade")showTrade=event.target.checked;if(event.target.dataset.layer==="caravans")showCaravans=event.target.checked;if(event.target.dataset.layer==="players")showPlayers=event.target.checked;if(event.target.matches("[data-player-choice]"))playerChoice=event.target.value;paint();};
+    root.onchange=(event)=>{if(event.target.matches("[data-terrain-mode]"))terrainMode=event.target.value;if(event.target.matches("[data-terrain-relief]"))relief=event.target.checked;if(event.target.dataset.layer==="trade")showTrade=event.target.checked;if(event.target.dataset.layer==="caravans")showCaravans=event.target.checked;if(event.target.dataset.layer==="players")showPlayers=event.target.checked;if(event.target.matches("[data-player-choice]"))playerChoice=event.target.value;paint();};
     svg.addEventListener("wheel",(event)=>{event.preventDefault();zoom(Math.exp(Math.max(-1,Math.min(1,event.deltaY*.002))),point(event));},{passive:false});
     svg.onpointerdown=(event)=>{if(event.button!==0||event.target.closest("[data-object]"))return;event.preventDefault();svg.focus({preventScroll:true});drag={point:point(event),view:{...view}};svg.setPointerCapture(event.pointerId);hideTooltip();};
     svg.onpointermove=(event)=>{
       if(drag){const p=point(event);view={...view,x:view.x+drag.point.x-p.x,z:view.z+drag.point.y-p.y};paint();return;}
-      const hit=event.target.closest("[data-object]");if(hit)tooltip(hit.dataset.object,event);else hideTooltip();
+      const hit=event.target.closest("[data-object]");if(hit)tooltip(hit.dataset.object,event);else {hideTooltip();const p=point(event);root.querySelector(".map-axis").textContent=`X ${Math.round(p.x)} · Z ${Math.round(p.y)} · ${terrainAt(p.x,p.y)}`;}
     };
     svg.onpointerup=svg.onpointercancel=()=>{drag=null;};svg.onpointerleave=()=>{if(!drag)hideTooltip();};
     svg.onkeydown=(event)=>{

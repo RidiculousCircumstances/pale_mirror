@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 from store import Store
 from performance import Performance
 from players import Players
+from terrain import Terrain
 
 WEB = Path(__file__).with_name('web')
 MAX_BATCH_BYTES = 8*1024*1024
@@ -47,11 +48,12 @@ def collect(source, store, stopping):
 class Server(ThreadingHTTPServer):
     daemon_threads=True
     request_queue_size=16
-    def __init__(self, address, store, performance, players, requests):
+    def __init__(self, address, store, performance, players, requests, terrain=None):
         self.store=store
         self.performance=performance
         self.players=players
         self.requests=requests
+        self.terrain=terrain
         super().__init__(address,Handler)
     def process_request(self, request, client_address):
         if not self.requests.acquire(blocking=False):
@@ -64,14 +66,14 @@ class Server(ThreadingHTTPServer):
         finally: self.requests.release()
 
 @contextmanager
-def bind_servers(addresses, port, store, performance, players):
+def bind_servers(addresses, port, store, performance, players, terrain=None):
     if not addresses or len(set(addresses)) != len(addresses):
         raise ValueError('explicit distinct HTTP bind addresses required')
     requests=threading.BoundedSemaphore(8)
     with ExitStack() as sockets:
         # Bind every requested interface before starting the sole collector.
         # Failure on a later address closes all preceding sockets.
-        yield [sockets.enter_context(Server((address,port),store,performance,players,requests))
+        yield [sockets.enter_context(Server((address,port),store,performance,players,requests,terrain))
                for address in addresses]
 
 class Handler(BaseHTTPRequestHandler):
@@ -84,6 +86,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(json.dumps(self.server.performance.view(),separators=(',',':')).encode(),'application/json')
             elif url.path == '/api/players':
                 self.send(json.dumps(self.server.players.view(),separators=(',',':')).encode(),'application/json')
+            elif url.path == '/api/terrain':
+                params={k:v[-1] for k,v in parse_qs(url.query).items()}
+                data=self.server.terrain.view(params)
+                self.send(json.dumps(data,separators=(',',':')).encode(),'application/json')
             elif url.path in ('/api/view','/api/export.csv'):
                 params={k:v[-1] for k,v in parse_qs(url.query).items()}
                 data=self.server.store.view(params)
@@ -121,7 +127,8 @@ def main():
     args=parser.parse_args(); store=Store(args.database); stop=threading.Event()
     performance=Performance(args.source)
     players=Players(args.source)
-    with bind_servers(args.bind or ['127.0.0.1'],args.port,store,performance,players) as servers:
+    terrain=Terrain(lambda: observation_directory(args.source).parent/'terrain-atlas')
+    with bind_servers(args.bind or ['127.0.0.1'],args.port,store,performance,players,terrain) as servers:
         worker=threading.Thread(target=collect,args=(args.source,store,stop),daemon=True,name='economic-collector');worker.start()
         monitor=threading.Thread(target=performance.collect,args=(stop,),daemon=True,name="performance-collector");monitor.start()
         positions=threading.Thread(target=players.collect,args=(stop,),daemon=True,name="player-position-collector");positions.start()

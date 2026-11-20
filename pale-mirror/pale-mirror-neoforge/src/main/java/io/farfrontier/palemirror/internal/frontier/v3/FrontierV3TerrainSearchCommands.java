@@ -198,7 +198,7 @@ public final class FrontierV3TerrainSearchCommands {
         try { return generationFingerprint(level.getServer(),level.getServer().getResourceManager(),generatorJson,()->{}); }
         catch(java.io.IOException | java.security.NoSuchAlgorithmException error) { throw new IllegalStateException("cannot bind natural generation provenance",error); }
     }
-    private static String generationFingerprint(MinecraftServer server, net.minecraft.server.packs.resources.ResourceManager resources,
+    static String generationFingerprint(MinecraftServer server, net.minecraft.server.packs.resources.ResourceManager resources,
             JsonElement generatorJson,Runnable check) throws java.io.IOException, java.security.NoSuchAlgorithmException {
                 var digest = MessageDigest.getInstance("SHA-256"); long bytes = 0;
                 update(digest,"pm-native-generation-inputs-v3"); update(digest,generatorJson.toString());

@@ -119,11 +119,32 @@ The blue direction marker has hover/click details, a player selector, a layer
 toggle and a centering button. Position refresh preserves the chosen viewport.
 This server-only diagnostic/UI update requires no Minecraft client update.
 
-Terrain map: BlueMap provides a separate browser 3D view and standalone CLI.
-Use a Minecraft-version-compatible pinned release and an external renderer against
-saved terrain, with its own CPU/memory envelope. This is independent of the economy
-projection and must not add HOT tickets or generate unexplored terrain. Mod resources
-can be loaded, but runtime-generated block models need separate verification.
-The current SVG map is a schematic overlay; it does not claim to show terrain.
-See https://bluemap.bluecolored.de/wiki/getting-started/Installation.html and
-https://bluemap.bluecolored.de/wiki/customization/Mods.html .
+Terrain forecast is integrated into the Map tab. Biomes / heights / schematic
+switches retain the settlement and caravan overlays. The relief checkbox adds
+slope shading; moving the pointer over terrain shows biome ID, approximate base
+height and sampling spacing. This is explicitly a generator forecast before
+features, buildings and player changes, not a rendering of observed blocks.
+
+The optional observatory owns one low-priority `PM-TerrainAtlas` worker. It clones
+the actual dimension generator with its seed/registries and reuses the native
+column sampler. It never requests, generates, loads or retains Minecraft chunks.
+Each16×16-cell tile samples25 shared-edge base-height vertices, interpolates
+relief, then samples256 biomes at interpolated surface heights. Small rivers,
+peaks and biome boundaries can be missed at a coarse scale. Detail steps are
+32/64/128/256/512/1024 blocks. The browser chooses a bounded viewport up to36tiles
+and refines at zoom; this is a preview, never placement or navigation authority.
+
+`/api/terrain` admits only generator-preview demand for the selected live world.
+It writes one atomic coalesced viewport request to that world's `terrain-atlas/`;
+no RCON or simulation command is sent. The background worker validates the exact
+world and generation fingerprint, admits at most128 queued tiles, and computes
+one at a time with idle spacing. Cache:512 disk tiles (each protocol-bounded64KiB),
+128 browser entries. Recently served tiles are retained by file LRU. The manifest
+exposes heartbeat, failures, pending/completed/cache counters, height probes and
+actual tile timings. Stale/foreign-world results remain unavailable. Changing
+artifact/world starts a fresh cache; the same-artifact restart reuses deterministic
+tiles. This feature uses standard JDK scheduling, filesystem exchange and Canvas;
+no new simulation owner, chunk ticket, mapping dependency or scheduler is added.
+
+BlueMap remains an optional later view for detailed already-generated terrain;
+it is not installed. See https://bluemap.bluecolored.de/wiki/getting-started/Installation.html .

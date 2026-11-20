@@ -26,6 +26,7 @@ public final class FrontierV3Observatory implements AutoCloseable {
     private final AtomicLong dropped = new AtomicLong();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ScheduledExecutorService writer;
+    private final FrontierV3TerrainAtlas atlas;
     private final List<FrontierV3OwnerEconomyProjection.Home> capturing = new ArrayList<>();
     private volatile long observedTick;
     private long nextTick, sampledTick = -1, sequence = System.currentTimeMillis();
@@ -44,6 +45,7 @@ public final class FrontierV3Observatory implements AutoCloseable {
         name = level.getServer().getWorldData().getLevelName();
         writer = Executors.newSingleThreadScheduledExecutor(task -> { var thread = new Thread(task, "PM-Observatory"); thread.setDaemon(true); return thread; });
         if (ACTIVE.putIfAbsent(world, this) != null) { writer.shutdownNow(); throw new IllegalStateException("analytical observer already owns this runtime"); }
+        atlas = FrontierV3TerrainAtlas.start(world, level);
         writer.scheduleWithFixedDelay(this::drainSafely, 100, 100, TimeUnit.MILLISECONDS);
     }
     void tick(long tick) {
@@ -147,6 +149,7 @@ public final class FrontierV3Observatory implements AutoCloseable {
     @Override public void close() {
         if (!closed.compareAndSet(false, true)) return;
         ACTIVE.remove(world, this);
+        if (atlas != null) atlas.close();
         writer.execute(() -> { stopped = true; drainSafely(); }); writer.shutdown();
         try {
             if (!writer.awaitTermination(5, TimeUnit.SECONDS)) writer.shutdownNow();
