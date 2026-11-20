@@ -106,6 +106,19 @@ class ResidentBehaviourLifecycleTest {
         assertEquals(waiting, review(waiting, person(acquiring, body(), Optional.empty()), Optional.empty(), Optional.empty(), true, 1004),
                 "pending personal admission must not acknowledge the foreign predecessor's handoff");
     }
+    @Test void workArrivingDuringLeisureAdmissionClearsWithoutStartingItsWalk() {
+        var vacant = authority(); var acquire = request(vacant, BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.VACANT);
+        var state = state(job(acquire, Purpose.LEISURE, Phase.ADMITTING));
+        var admitted = complete(vacant, acquire);
+        state = review(state, person(admitted, body(), Optional.empty()), Optional.empty(), Optional.empty(), true, 1001);
+        assertEquals(Phase.CLEARING, state.jobs().get(PERSON).phase(), "an already known work need cannot activate optional movement");
+        state = review(state, person(admitted, body(), Optional.empty()), Optional.empty(), Optional.empty(), true, 1002);
+        var release = state.jobs().get(PERSON).release().orElseThrow();
+        admitted = complete(admitted, release);
+        state = review(state, person(admitted, body(), Optional.empty()), Optional.empty(), Optional.empty(), true, 1003);
+        assertTrue(state.jobs().isEmpty()); assertTrue(admitted.current().isEmpty());
+    }
+
     @Test void pendingHandoffCanExitItsRetainedSeatButCannotEnterANewOneOrAcceptAnOldBodyResult() {
         var authority = authority(); var request = request(authority, BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.VACANT);
         authority = complete(authority, request); var job = job(request, Purpose.LEISURE, Phase.SEATING); var body = live(); var state = state(job);

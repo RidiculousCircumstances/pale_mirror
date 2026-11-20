@@ -72,7 +72,7 @@ final class FrontierV3OwnedResidentBehaviour {
         SubjectId delivering; long deliveringRevision; ServerLevel nativeLevel;
         Home(FrontierV3SecurityOwners.BehaviourHandle owner) {
             this.owner = owner;
-            owner.onContinuationReady(this::urgentReady);
+            owner.onContinuationReady(this::continuationReady);
             residents.values().stream().filter(value -> value.declaration().settlementId().equals(owner.owner.subject())).forEach(resident ->
                     resident.onBodyChange(owner.owner, () -> {
                         if (owner.state().filter(value -> value.jobs().containsKey(resident.declaration().id())).isPresent()) wake(resident.declaration().id());
@@ -89,7 +89,8 @@ final class FrontierV3OwnedResidentBehaviour {
                 return !urgent(urgentLevel.getGameTime());
             });
         }
-        void wake(SubjectId actor) { owner.readyActors.add(actor); urgentReady(); ready.run(); }
+        void continuationReady() { bindings.economyReady(owner.owner); urgentReady(); ready.run(); }
+        void wake(SubjectId actor) { owner.readyActors.add(actor); continuationReady(); }
         void schedule(SubjectId actor, long tick) { due.schedule(actor, tick); }
         void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
             nativeLevel = level;
@@ -190,7 +191,7 @@ final class FrontierV3OwnedResidentBehaviour {
             delivering = actor; deliveringRevision = state.revision();
             delivery = AskPattern.<PersistentResidentBehaviour.Command, PersistentResidentBehaviour.Receipt>ask(owner.actor,
                     reply -> new PersistentResidentBehaviour.Review(state.revision(), input, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-            delivery.whenComplete((ignored, failure) -> { urgentReady(); ready.run(); });
+            delivery.whenComplete((ignored, failure) -> continuationReady());
             schedule(actor, tick + (danger ? bootstrap.ruleset().evasion().reviewTicks() : rules.admissionInterval()));
         }
         Optional<FrontierV3OwnedBehaviourPlanning.Selection> plan(FrontierV3ResidentEnvironment environment, ResidentBehaviourState state, ResidentAuthorityState authority,

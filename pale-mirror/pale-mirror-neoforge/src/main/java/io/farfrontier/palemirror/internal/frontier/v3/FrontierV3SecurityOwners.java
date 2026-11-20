@@ -884,7 +884,21 @@ final class FrontierV3SecurityOwners {
             }).onMessage(ActivityPublished.class, message -> {
                 var handle = activities.get(message.projection().state().owner().subject()); handle.published(message.projection()); ready.run(); return this;
             }).onMessage(EconomyPublished.class, message -> {
-                var owner = message.projection().state().owner(); economies.get(owner.subject()).published(message.projection()); bindings.responseReady(owner.subject());
+                var state = message.projection().state(); var owner = state.owner();
+                var prior = economies.get(owner.subject()).state();
+                economies.get(owner.subject()).published(message.projection()); bindings.responseReady(owner.subject());
+                var personal = behaviours.get(owner.subject());
+                if (personal != null && prior.map(value -> !value.permissions().equals(state.permissions())).orElse(true)) {
+                    // A work offer changes the reason for optional activity, not its
+                    // authority. Its own owner still performs seat/body cleanup.
+                    var formerWorkers = new HashSet<SubjectId>();
+                    prior.ifPresent(value -> value.permissions().priorities().values().forEach(people -> formerWorkers.addAll(people.keySet())));
+                    personal.state().ifPresent(value -> value.jobs().values().stream()
+                            .filter(job -> job.purpose() == ResidentBehaviourState.Purpose.LEISURE && !formerWorkers.contains(job.actor())
+                                && state.permissions().priorities().values().stream().anyMatch(people -> people.containsKey(job.actor())))
+                            .forEach(job -> personal.readyActors.add(job.actor())));
+                    if (!personal.readyActors.isEmpty()) bindings.economyReady(personal.owner);
+                }
                 homes.get(owner.subject()).actor().tell(new PersistentSettlementSecurity.EconomyChanged(message.projection()));
                 var household = activities.get(owner.subject()); if (household != null) household.actor.tell(new PersistentSettlementActivity.EconomyChanged(message.projection().state()));
                 ready.run(); return this;
