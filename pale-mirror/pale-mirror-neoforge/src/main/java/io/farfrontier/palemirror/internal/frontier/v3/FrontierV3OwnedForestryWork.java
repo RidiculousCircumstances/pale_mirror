@@ -21,7 +21,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedForestryWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold) { }
-    private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SettlementEconomyState economy, List<Person> people, List<Tool> tools, long tick) { }
+    private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, FungibleResourceLedger stock, List<ContainerRecord> stores, long tick) { }
     private record Result(Optional<ForestryJob> job) { }
     private static final class Preparation {
         final Input input;
@@ -40,7 +40,8 @@ final class FrontierV3OwnedForestryWork {
                 people = input.people().stream().filter(value -> (value.hot() || value.cold().isPresent()) && value.authority().alive()
                         && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, value.authority().owner().subject())
                         && value.authority().current().isEmpty() && value.authority().pending().isEmpty() && value.authority().continuations().isEmpty()
-                        && !input.forest().jobs().containsKey(value.authority().owner().subject())).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
+                        && !input.forest().jobs().containsKey(value.authority().owner().subject())
+                        && OrdinaryWorkReadiness.read(rules, input.household(), value.authority().profile().orElseThrow(), input.stock(), input.stores(), input.tick()).permitted()).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
                 var occupied = input.forest().jobs().values().stream().flatMap(value -> value.work().stream()).map(work -> work.felling().tree().id()).collect(java.util.stream.Collectors.toSet());
                 trees = input.forest().sources().values().stream().filter(value -> value.tree().remaining() > 0 && value.tree().remaining() <= rules.forestry().cargoItems()
                         && !occupied.contains(value.tree().declaration().id())).sorted(Comparator.comparing(value -> value.tree().declaration().id())).toList();
@@ -196,6 +197,8 @@ final class FrontierV3OwnedForestryWork {
             if (home.preparation == null) {
                 home.admissionRetired = false;
                 var people = new ArrayList<Person>();
+                var householdState = bindings.activities().get(owner.owner.subject()).state().orElse(null);
+                var storageContainers = resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
                 for (var declaration : FrontierWorldStateSupport.settlement(bootstrap, owner.owner.subject()).residents()) {
                     var person = residents.get(declaration.id()); if (person == null || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
                     var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), declaration.id()));
@@ -211,7 +214,7 @@ final class FrontierV3OwnedForestryWork {
                     if (storage != null && returning.isPresent()) tools.add(new Tool(value, storage, returning.orElseThrow(), resources.state().orElseThrow().sources().hot(slot.containerId()),
                             Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId())).filter(ResourceStockSource::permitsCold).isPresent()));
                 });
-                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), level.getGameTime()));
+                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, resources.state().orElseThrow().resources(), storageContainers, level.getGameTime()));
             }
             var preparation = home.preparation;
             var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(home.key);
@@ -306,11 +309,9 @@ final class FrontierV3OwnedForestryWork {
         if (job != null && job.phase() == ForestryJob.Phase.WORK && job.work().orElseThrow().progress().complete() && coldActor.isPresent() && grant != null)
             effect = OwnedForestryWork.cold(bootstrap.ruleset(), state, job, grant, item, resources.state().orElseThrow(), coldActor.orElseThrow());
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
-        var activity = household == null ? null : household.people().get(actor);
-        boolean ordinary = activity != null && SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime()) == SettlementDailySchedule.Window.WORK
-                && (!activity.nutrition().accrueThrough(level.getGameTime(), bootstrap.ruleset().residentLife(), authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(level.getGameTime()))
-                    .wantsFood(bootstrap.ruleset().residentLife()) || ResidentMealOpportunity.foodStockAbsent(resources.state().orElseThrow().resources(), owner.owner.subject(), actor,
-                        bootstrap.ruleset().residentLife().foods(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList()));
+        var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
+                resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
+        boolean ordinary = readiness.permitted();
         var deposit = job != null && job.phase() == ForestryJob.Phase.DRAIN ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount()),
                 coldActor.isPresent()) : Optional.<ActorContainerItemOrder>empty();
         var transfer = job != null && job.phase() == ForestryJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()

@@ -22,7 +22,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedMiningWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold) { }
-    private record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SettlementEconomyState economy, List<Person> people, List<Tool> tools, Optional<FrontierV3OwnedManufacturing.Input> manufacturing, long tick) { }
+    private record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, FungibleResourceLedger stock, List<ContainerRecord> stores, Optional<FrontierV3OwnedManufacturing.Input> manufacturing, long tick) { }
     private record Result(Optional<MiningJob> job) { }
     private static final class Preparation {
         final Input input;
@@ -59,7 +59,8 @@ final class FrontierV3OwnedMiningWork {
                 people = input.people().stream().filter(value -> (value.hot() || value.cold().isPresent()) && value.authority().alive()
                         && input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, value.authority().owner().subject())
                         && value.authority().current().isEmpty() && value.authority().pending().isEmpty() && value.authority().continuations().isEmpty()
-                        && !input.mines().jobs().containsKey(value.authority().owner().subject())).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
+                        && !input.mines().jobs().containsKey(value.authority().owner().subject())
+                        && OrdinaryWorkReadiness.read(rules, input.household(), value.authority().profile().orElseThrow(), input.stock(), input.stores(), input.tick()).permitted()).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
                 if (!people.isEmpty() && input.manufacturing().isPresent()) missing = input.manufacturing().orElseThrow().calculate().rawShortfalls();
                 faces = OwnedMiningWork.candidates(input.mines(), missing);
                 return Optional.empty();
@@ -211,6 +212,8 @@ final class FrontierV3OwnedMiningWork {
             if (home.preparation == null) {
                 home.admissionRetired = false;
                 var people = new ArrayList<Person>();
+                var householdState = bindings.activities().get(owner.owner.subject()).state().orElse(null);
+                var storageContainers = resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
                 for (var declaration : FrontierWorldStateSupport.settlement(bootstrap, owner.owner.subject()).residents()) {
                     var person = residents.get(declaration.id()); if (person == null || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
                     var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), declaration.id()));
@@ -235,7 +238,7 @@ final class FrontierV3OwnedMiningWork {
                     manufacturing = Optional.of(FrontierV3OwnedManufacturing.capture(bootstrap, bindings, owner.owner.subject(), resources.state().orElseThrow(), stores,
                             household.state().orElseThrow(), stations, living, level.getGameTime()));
                 }
-                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), manufacturing, level.getGameTime()));
+                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, resources.state().orElseThrow().resources(), storageContainers, manufacturing, level.getGameTime()));
             }
             var preparation = home.preparation;
             preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
@@ -330,11 +333,9 @@ final class FrontierV3OwnedMiningWork {
         if (job != null && job.phase() == MiningJob.Phase.WORK && job.work().orElseThrow().progress().complete() && coldActor.isPresent() && grant != null)
             effect = OwnedMiningWork.cold(bootstrap.ruleset(), state, job, grant, item, resources.state().orElseThrow(), coldActor.orElseThrow());
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
-        var activity = household == null ? null : household.people().get(actor);
-        boolean ordinary = activity != null && SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime()) == SettlementDailySchedule.Window.WORK
-                && (!activity.nutrition().accrueThrough(level.getGameTime(), bootstrap.ruleset().residentLife(), authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(level.getGameTime()))
-                    .wantsFood(bootstrap.ruleset().residentLife()) || ResidentMealOpportunity.foodStockAbsent(resources.state().orElseThrow().resources(), owner.owner.subject(), actor,
-                        bootstrap.ruleset().residentLife().foods(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList()));
+        var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
+                resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
+        boolean ordinary = readiness.permitted();
         var deposit = job != null && job.phase() == MiningJob.Phase.DRAIN ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount()),
                 coldActor.isPresent()) : Optional.<ActorContainerItemOrder>empty();
         var transfer = job != null && job.phase() == MiningJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
