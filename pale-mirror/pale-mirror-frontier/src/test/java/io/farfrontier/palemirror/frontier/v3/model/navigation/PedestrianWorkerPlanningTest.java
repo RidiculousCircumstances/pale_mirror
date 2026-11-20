@@ -141,7 +141,7 @@ class PedestrianWorkerPlanningTest {
         }
     }
 
-    @Test void hostNeverSurveysAndOutOfOrderWorkersPublishInSubmissionOrder() {
+    @Test void hostNeverSurveysAndFinishedRoutesDoNotWaitForUnfinishedPeers() {
         var workers = new ManualWorkers();
         var geometry = geometry(workers, PedestrianGeometryRevision.initial(), -1);
         var a = SurfaceAnchor.at(1, 63, 1); var b = SurfaceAnchor.at(2, 63, 1); var goal = SurfaceAnchor.at(8, 63, 1);
@@ -149,13 +149,35 @@ class PedestrianWorkerPlanningTest {
             planner.query(geometry, a, goal); planner.query(geometry, b, goal);
             planner.advance(BUDGET); assertEquals(2, workers.queue.size());
             workers.run(1); planner.advance(BUDGET);
-            assertTrue(planner.drainChanges().isEmpty(), "second worker cannot publish ahead of its submitted predecessor");
-            assertEquals(PedestrianRouteResult.Status.PLANNING, planner.peek(geometry, b, goal).orElseThrow().status());
+            assertEquals(List.of(PedestrianRouteRequest.of(geometry, b, goal)),
+                    planner.drainChanges().stream().map(PedestrianPlanningChange::request).toList(),
+                    "an unrelated unfinished route in the same lane cannot withhold a ready result");
+            assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, b, goal).orElseThrow().status());
+            assertEquals(PedestrianRouteResult.Status.PLANNING, planner.peek(geometry, a, goal).orElseThrow().status());
             workers.run(0); planner.advance(BUDGET);
             var changes = planner.drainChanges();
-            assertEquals(List.of(PedestrianRouteRequest.of(geometry, a, goal), PedestrianRouteRequest.of(geometry, b, goal)),
+            assertEquals(List.of(PedestrianRouteRequest.of(geometry, a, goal)),
                     changes.stream().map(PedestrianPlanningChange::request).toList());
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.query(geometry, a, goal).status());
+            assertEquals(0, planner.inFlightCount());
+        }
+    }
+
+    @Test void anExpiredCooperativeWorkerGrantRetainsTheSearchForItsNextSlice() {
+        var workers = new ManualWorkers(); var geometry = geometry(workers, PedestrianGeometryRevision.initial(), -1);
+        var start = SurfaceAnchor.at(1, 63, 1); var goal = SurfaceAnchor.at(48, 63, 1);
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            planner.query(geometry, start, goal); planner.advance(BUDGET);
+            try (var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bind(() -> false)) {
+                workers.run(0);
+            }
+            planner.advance(BUDGET);
+            assertEquals(0, planner.completedCount(), "expiry cannot fabricate a no-path or discard the unfinished search");
+            assertTrue(planner.pendingCount() > 0);
+            for (int n = 0; n < 128 && planner.completedCount() == 0; n++) {
+                workers.drain(); planner.advance(BUDGET);
+            }
+            assertEquals(PedestrianRouteResult.Status.FOUND, planner.query(geometry, start, goal).status());
             assertEquals(0, planner.inFlightCount());
         }
     }

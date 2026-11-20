@@ -26,7 +26,17 @@ final class FrontierV3ResidentNavigation {
         int parallelism = config.get();
         workers = new ThreadPoolExecutor(parallelism, parallelism, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(8),
                 Thread.ofPlatform().daemon(true).name("pm-v3-navigation-", 0).factory(), new ThreadPoolExecutor.AbortPolicy());
-        planner = new CooperativePedestrianPlanner(FrontierV3DelayTrace.executor(workers, "NAVIGATION_SLICE", environment.geometry().bootstrap().worldId().value()));
+        var traced = FrontierV3DelayTrace.executor(workers, "NAVIGATION_SLICE", environment.geometry().bootstrap().worldId().value());
+        // Queue residence does not consume the CPU grant. Bind the existing
+        // cooperative budget only when this exact immutable slice starts.
+        java.util.concurrent.Executor sliced = action -> traced.execute(() -> {
+            long began = FrontierV3CpuTime.read();
+            try (var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bind(() ->
+                    FrontierV3CpuTime.read() - began < io.farfrontier.palemirror.frontier.v3.kernel.CpuServiceScheduler.Service.ORDINARY.sliceNanos())) {
+                action.run();
+            }
+        });
+        planner = new CooperativePedestrianPlanner(sliced);
         binding = PedestrianRoutePlanning.bind(planner); owner = environment; ready = Objects.requireNonNull(signal);
         planner.onReady(() -> { calculationReady.set(true); signal.run(); });
     }

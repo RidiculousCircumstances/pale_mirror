@@ -71,7 +71,9 @@ final class PedestrianSearchTask {
     void cancel() { cancelled = true; }
     private void reset() { search = factory.apply(request); searchGeometry = request.geometry(); }
     private static Step calculate(HierarchicalPedestrianSearch search, int budget, BooleanSupplier mayContinue) {
-        long before = search.workUnits(); var result = search.advance(budget, mayContinue);
+        long before = search.workUnits();
+        var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(Integer.MAX_VALUE);
+        var result = search.advance(budget, () -> mayContinue.getAsBoolean() && grant.tryAcquire());
         search.preparePublication();
         int spent = Math.toIntExact(result.workUnits() - before);
         if (spent < 0 || spent > budget) throw new IllegalStateException("pedestrian search exceeded its slice: " + spent + "/" + budget);

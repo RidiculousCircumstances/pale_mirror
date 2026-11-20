@@ -145,10 +145,10 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         }
     }
     private void advanceWorkers(PedestrianPlanningAllowance allowance, java.util.function.BooleanSupplier mayContinue) {
-        // Independent lanes do not fence each other. Within each lane retain
-        // submission order; publication is server-owned, never a worker callback.
+        // Each request has its own dependency proof. A completed slice cannot
+        // wait for an unrelated earlier request, including one in the same lane.
+        // Publication remains bounded and server-owned, never a worker callback.
         int publications = MAX_PENDING;
-        var blocked = java.util.EnumSet.noneOf(PedestrianPlanningFairness.Lane.class);
         for (var task : java.util.List.copyOf(inFlight)) {
             if (publications-- == 0 || !mayContinue.getAsBoolean()) break;
             var request = task.request();
@@ -160,10 +160,8 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 if (retired != null) { inFlight.remove(task); settle(task, retired.spent()); workUnits += retired.spent(); }
                 continue;
             }
-            var lane = fairness.lane(request);
-            if (blocked.contains(lane)) continue;
             var step = task.poll();
-            if (step == null) { blocked.add(lane); continue; }
+            if (step == null) continue;
             inFlight.remove(task); settle(task, step.spent()); workUnits += step.spent();
             if (step.spent() > 0) progressRevision++;
             if (step.result().status() == PedestrianRouteResult.Status.PLANNING) ready.addLast(request);
