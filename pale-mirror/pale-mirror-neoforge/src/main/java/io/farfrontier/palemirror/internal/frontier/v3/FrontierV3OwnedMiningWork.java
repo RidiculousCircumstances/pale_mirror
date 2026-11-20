@@ -115,7 +115,7 @@ final class FrontierV3OwnedMiningWork {
     private static final class Home {
         final PedestrianPreparationWaitIndex.Key key;
         Preparation preparation;
-        boolean waiting;
+        boolean waiting, admissionRetired;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> planning;
         CompletableFuture<PersistentExtraction.Receipt> delivery;
         java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentExtraction.Receipt>, PersistentExtraction.Command> retry;
@@ -180,11 +180,18 @@ final class FrontierV3OwnedMiningWork {
             home.coldWork.forEach(owner::completeColdPreparation); home.coldWork.clear(); return;
         }
         retireColdTools(home, state); retireColdStock(home, state, resources, level.getGameTime());
+        boolean admissionOpen = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime())
+                == SettlementDailySchedule.Window.WORK;
+        if (!admissionOpen && home.preparation != null) home.admissionRetired = true;
         var offer = Optional.<MiningJob>empty();
         if (home.waiting && FrontierV3ResidentNavigation.nativeReady(home.key)) home.waiting = false;
         if (home.planning != null && home.planning.isDone()) {
             var step = home.planning.join(); home.planning = null;
-            if (step.observation().result().isEmpty()) {
+            if (!admissionOpen || home.admissionRetired) {
+                home.preparation = null; home.waiting = false;
+                FrontierV3ResidentNavigation.releaseNative(home.key);
+                home.nextPlan = level.getGameTime();
+            } else if (step.observation().result().isEmpty()) {
                 if (step.observation().requests().isEmpty()) FrontierV3ResidentNavigation.retainNativeReads(home.key, step);
                 else { home.waiting = true; FrontierV3ResidentNavigation.awaitNative(home.key, step, ready); }
             } else {
@@ -193,8 +200,16 @@ final class FrontierV3OwnedMiningWork {
                 home.nextPlan = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
             }
         }
-        if (offer.isEmpty() && home.planning == null && !home.waiting && level.getGameTime() >= home.nextPlan) {
+        // Retire only speculative admission. Existing jobs must still deposit,
+        // return tools and release ownership outside the work window.
+        if (!admissionOpen && home.planning == null) {
+            home.preparation = null; home.waiting = false;
+            FrontierV3ResidentNavigation.releaseNative(home.key);
+            home.nextPlan = level.getGameTime();
+        }
+        if (admissionOpen && offer.isEmpty() && home.planning == null && !home.waiting && level.getGameTime() >= home.nextPlan) {
             if (home.preparation == null) {
+                home.admissionRetired = false;
                 var people = new ArrayList<Person>();
                 for (var declaration : FrontierWorldStateSupport.settlement(bootstrap, owner.owner.subject()).residents()) {
                     var person = residents.get(declaration.id()); if (person == null || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
