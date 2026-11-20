@@ -497,12 +497,18 @@ public final class PaleMirrorEvents {
     @SubscribeEvent
     public static void onChunkLoaded(ChunkEvent.Load event) {
         if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level) {
+            io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.sourceChunkChanged(level, event.getChunk().getPos());
             if (PaleMirrorRuntime.availableForSelectedLaunch())
                 PaleMirrorRuntime.forServer(level.getServer()).railChunkLoaded(level, event.getChunk().getPos());
             if (SourceGrayboxRuntime.availableForSelectedLaunch() && SourceGrayboxRuntime.isGrayboxLevel(level)) {
                 SourceGrayboxRuntime.forServer(level.getServer()).observeChunkLoaded(level);
             }
         }
+    }
+    @SubscribeEvent
+    public static void onChunkUnloaded(ChunkEvent.Unload event) {
+        if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level)
+            io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.sourceChunkChanged(level, event.getChunk().getPos());
     }
 
     private static boolean denyExcludedItem(Player player, ItemStack stack, String operation) {

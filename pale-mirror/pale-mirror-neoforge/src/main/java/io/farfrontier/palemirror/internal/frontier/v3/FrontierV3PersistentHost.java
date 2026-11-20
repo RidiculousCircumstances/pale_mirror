@@ -80,6 +80,9 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     CompletableFuture<FrontierV3OwnedForestrySources> forestrySources() { return forestrySourceAddress; }
     CompletableFuture<FrontierV3OwnedFieldSources> fieldSources() { return fieldSourceAddress; }
     CompletableFuture<FrontierV3OwnedStockSources> stockSources() { return stockSourceAddress; }
+    void sourceChunkChanged(net.minecraft.world.level.ChunkPos column) {
+        if (initialContent.changed(column)) ready.run();
+    }
     private static FrontierV3PhysicalTransitionBudget nativeBudget() {
         return new FrontierV3PhysicalTransitionBudget(1_000_000L, System::nanoTime);
     }

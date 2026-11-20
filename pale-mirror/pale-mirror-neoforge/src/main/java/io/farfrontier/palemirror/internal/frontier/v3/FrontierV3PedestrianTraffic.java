@@ -236,8 +236,13 @@ final class FrontierV3PedestrianTraffic {
         actor.getNavigation().getNodeEvaluator().setCanOpenDoors(passages);
         actor.getNavigation().getNodeEvaluator().setCanPassDoors(true);
         var clearance = new FrontierV3PathClearance.Query(level, actor, passages);
+        var hardBodies = FrontierV3PedestrianCourtesy.ancestorBounds(level, actor);
+        if (!hardBodies.isEmpty() && occupied(actor, prepared, hardBodies)) {
+            FrontierV3NativePathPreparations.forget(actor, FrontierV3NativePathPreparations.Purpose.MOVEMENT);
+            return query(level, actor, target, scope, profile, traversal, true, FrontierV3NativePathPreparations.Purpose.MOVEMENT, hardBodies);
+        }
         var result = resolveTraffic(level, actor, target, scope, profile, traversal, true,
-                FrontierV3NativePathPreparations.Purpose.MOVEMENT, prepared, clearance);
+                FrontierV3NativePathPreparations.Purpose.MOVEMENT, prepared, clearance, hardBodies);
         FrontierV3NativePathPreparations.completed(actor, target, FrontierV3NativePathPreparations.Purpose.MOVEMENT);
         return result;
     }
@@ -263,13 +268,19 @@ final class FrontierV3PedestrianTraffic {
                 : FrontierV3PhysicalPathPolicy.reject(level, unconstrained, scope).isPresent() || occupied(actor, unconstrained, hardBodies) || !permitsProfile(unconstrained, profile)
                 || !clearance.path(unconstrained) || penalized(unconstrained, traversal)
                 ? search(level, actor, target, scope, hardBodies, profile, traversal, clearance) : unconstrained;
+        if (ordinary != null && !hardBodies.isEmpty() && occupied(actor, ordinary, hardBodies)) {
+            // An old unfinished obstacle sample is advice, never permission to
+            // cross a newly declined child or waiting ancestor.
+            FrontierV3NativePathPreparations.forget(actor, purpose);
+            throw new FrontierV3ClearanceProbe.Pending("native-hard-obstacles-changed");
+        }
         if (ordinary == null) return new Query(null, List.of(), List.of(), false, unconstrained, false);
-        return resolveTraffic(level, actor, target, scope, profile, traversal, cooperative, purpose, ordinary, clearance);
+        return resolveTraffic(level, actor, target, scope, profile, traversal, cooperative, purpose, ordinary, clearance, hardBodies);
     }
     private static Query resolveTraffic(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope,
             java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile,
             PedestrianTraversalPolicy traversal, boolean cooperative, FrontierV3NativePathPreparations.Purpose purpose,
-            Path ordinary, FrontierV3PathClearance.Query clearance) {
+            Path ordinary, FrontierV3PathClearance.Query clearance, List<AABB> hardBodies) {
         if (FrontierV3PhysicalPathPolicy.reject(level, ordinary, scope).isPresent()
                 || !clearance.path(ordinary))
             return new Query(ordinary, List.of(), List.of(), false,
@@ -300,6 +311,7 @@ final class FrontierV3PedestrianTraffic {
         List<AABB> bodies = level.getEntitiesOfClass(LivingEntity.class, query,
                 other -> other != actor && other.isAlive() && !other.isSpectator() && !following(actor, other, ordinary))
                 .stream().limit(MAX_BODIES + 1L).map(LivingEntity::getBoundingBox).toList();
+        bodies = java.util.stream.Stream.concat(bodies.stream(), hardBodies.stream()).distinct().toList();
         if (bodies.size() > MAX_BODIES) return new Query(null, List.of(), List.of(), true);
         // The native graph excludes occupied nodes. No detour can reach an
         // occupied endpoint; report the current traffic refusal immediately so

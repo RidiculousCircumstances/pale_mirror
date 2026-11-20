@@ -82,7 +82,8 @@ final class FrontierV3OwnedCourtesy {
     private record Conditions(ActorActuationId authority, ActorLocation location, FrontierWorldState geometry,
             PhysicalInputs inputs, Set<UUID> ignoredClaims) { }
     private record Refusal(Key key, Conditions conditions, FrontierV3PedestrianYieldRequests.Request request) { }
-    private record Rejections(Conditions conditions, Set<SurfaceAnchor> stations) { }
+    private record Rejections(Conditions conditions, Set<SurfaceAnchor> stations,
+            Map<FrontierV3PedestrianYieldRequests.Blocker, Conditions> obstacles) { }
     private record Spatial(ServiceDestinationClaims.Owned claims, Set<SubjectId> demanded) { }
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
     private final FrontierV3ResidentBodies bodies;
@@ -94,6 +95,7 @@ final class FrontierV3OwnedCourtesy {
     private final Map<Mob, Search> searches = new WeakHashMap<>();
     private final Map<Mob, Refusal> refusals = new WeakHashMap<>();
     private final Map<Mob, Rejections> rejectedDestinations = new WeakHashMap<>();
+    private final Map<Mob, Rejections> checkedRejections = new HashMap<>();
     private FrontierV3ResidentEnvironment environment;
     private Spatial spatial;
     private ServerLevel level;
@@ -103,7 +105,7 @@ final class FrontierV3OwnedCourtesy {
         this.bindings = bindings; this.residents = residents; this.bodies = bodies; this.activities = activities; this.ready = ready;
     }
     void tick(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) {
-        this.level = level; this.environment = environment; spatial = null;
+        this.level = level; this.environment = environment; spatial = null; checkedRejections.clear();
         FrontierV3PedestrianCourtesy.tick(level, this, budget);
     }
     void presenceDemand(Collection<Mob> admitted, List<FrontierV3PedestrianYieldRequests.Blocker> candidates) {
@@ -174,30 +176,46 @@ final class FrontierV3OwnedCourtesy {
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(previous.geometry(), geometry(), area(previous.location()))
                 && previous.inputs().equals(physicalInputs(facts, previous.ignoredClaims()));
     }
-    private Set<SurfaceAnchor> rejections(Mob body, FrontierV3ActorActuation authority) {
+    private Rejections rejection(Mob body, FrontierV3ActorActuation authority) {
+        if (checkedRejections.containsKey(body)) return checkedRejections.get(body);
         var previous = rejectedDestinations.get(body);
-        if (previous == null) return Set.of();
-        if (previous.conditions().authority().equals(authority.id()) && current(body, previous.conditions())) return previous.stations();
-        rejectedDestinations.remove(body); return Set.of();
+        if (previous != null && previous.conditions().authority().equals(authority.id()) && current(body, previous.conditions())
+                && previous.obstacles().entrySet().stream().allMatch(entry -> level.getEntity(entry.getKey().entity()) instanceof Mob child
+                        && current(child, entry.getValue()))) {
+            checkedRejections.put(body, previous); return previous;
+        }
+        rejectedDestinations.remove(body); checkedRejections.put(body, null); return null;
+    }
+    List<FrontierV3PedestrianYieldRequests.Blocker> refusedBodies(Mob body, FrontierV3ActorActuation authority) {
+        var current = rejection(body, authority);
+        return current == null ? List.of() : current.obstacles().keySet().stream().sorted(Comparator.comparing(FrontierV3PedestrianYieldRequests.Blocker::entity)).toList();
     }
     /** Propagate an exhausted child search to its exact still-blocked parent leg. */
     boolean reconsiderBlocked(Mob body, FrontierV3ActorActuation authority, SurfaceAnchor station) {
-        var rejected = rejections(body, authority);
+        var retained = rejection(body, authority);
+        var rejected = retained == null ? Set.<SurfaceAnchor>of() : retained.stations();
         if (rejected.contains(station)) return true;
         var outgoing = FrontierV3PedestrianYieldRequests.outgoing(level, body).orElse(null);
         if (outgoing == null) return false;
-        boolean refused = outgoing.blockers().stream().anyMatch(blocker -> {
+        var obstacles = new HashMap<FrontierV3PedestrianYieldRequests.Blocker, Conditions>();
+        if (retained != null) obstacles.putAll(retained.obstacles());
+        boolean refused = false;
+        for (var blocker : outgoing.blockers()) {
             var entity = level.getEntity(blocker.entity());
-            if (!(entity instanceof Mob child) || !FrontierV3PedestrianYieldRequests.matches(blocker, child.getUUID(), blocker.body(), child.getBoundingBox())) return false;
+            if (!(entity instanceof Mob child) || !FrontierV3PedestrianYieldRequests.matches(blocker, child.getUUID(), blocker.body(), child.getBoundingBox())) continue;
             var failure = refusals.get(child);
-            return failure != null && failure.conditions().authority().body().equals(blocker.body())
+            if (failure != null && failure.conditions().authority().body().equals(blocker.body())
                     && failure.request().requester().equals(body.getUUID()) && failure.request().demand().equals(outgoing.demand())
-                    && failure.request().current(level) && current(child, failure.conditions());
-        });
+                    && failure.request().current(level) && current(child, failure.conditions())) {
+                var witnessed = new FrontierV3PedestrianYieldRequests.Blocker(blocker.body(), blocker.entity(), child.getBoundingBox());
+                obstacles.put(witnessed, failure.conditions()); refused = true;
+            }
+        }
         if (!refused) return false;
         var next = new HashSet<>(rejected); next.add(station);
         if (next.size() > FrontierV3ClearanceProbe.MAX_RETAINED_REJECTIONS) next = new HashSet<>(Set.of(station));
-        rejectedDestinations.put(body, new Rejections(conditions(body, authority, Set.of(body.getUUID())), Set.copyOf(next)));
+        rejectedDestinations.put(body, new Rejections(conditions(body, authority, Set.of(body.getUUID())), Set.copyOf(next), Map.copyOf(obstacles)));
+        checkedRejections.remove(body);
         cancel(body); FrontierV3NativePathPreparations.forget(body, FrontierV3NativePathPreparations.Purpose.COURTESY_PROBE);
         io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_RECONSIDER actor={} target={} reason=CHILD_NO_CLEARANCE",
                 authority.id().body().actorId().value(), station);
@@ -257,7 +275,9 @@ final class FrontierV3OwnedCourtesy {
         if (observed == null || !observed.supportingSurface().equals(facts.location().supportingSurface())) return Optional.empty();
         var requester = request.source().get();
         if (requester == null || !request.current(level)) return Optional.empty();
-        var failedDestinations = rejections(body, authority);
+        var rejectedChoice = rejection(body, authority);
+        var failedDestinations = rejectedChoice == null ? Set.<SurfaceAnchor>of() : rejectedChoice.stations();
+        var hardBodies = refusedBodies(body, authority).stream().map(FrontierV3PedestrianYieldRequests.Blocker::observedBounds).toList();
         var passage = FrontierV3PedestrianTraffic.passageFootprint(requester, request.passage());
         var protectedPassage = heldPassage.map(held -> FrontierV3PedestrianYieldRequests.currentPassage(level, held).orElse(held))
                 .map(held -> {
@@ -325,7 +345,7 @@ final class FrontierV3OwnedCourtesy {
         if (!clearsPassages(parkedBody, passage, protectedPassage) || courtesyClaims.contains(station) || spatial().claims().excludedFor(facts.actorId()).contains(station)
                 || !FrontierV3SemanticMovement.targetIsNavigable(level, body, station)
                 || !search.probes.test(station, () -> FrontierV3GoalNavigation.canReachForCourtesy(level, body,
-                        FrontierV3GoalNavigation.Goal.station(station, scope), authority, request))) {
+                        FrontierV3GoalNavigation.Goal.station(station, scope), authority, request, hardBodies))) {
             search.probes.reject(station); search.selected = null;
             throw new FrontierV3ClearanceProbe.Pending("owned-clearance-next-candidate");
         }

@@ -14,11 +14,14 @@ import java.util.WeakHashMap;
 final class FrontierV3PedestrianCourtesy {
     private record Target(FrontierV3ActorActuation authority, SurfaceAnchor station,
                           FrontierV3CourtesyPassage.Claim passage, java.util.OptionalLong parkedAt,
-                          FrontierV3CourtesyPassage.Hold hold, FrontierV3PedestrianYieldRequests.Request clearance) {
-        Target parked(long atTick) { return new Target(authority, station, passage, java.util.OptionalLong.of(atTick), hold, clearance); }
-        Target holding(FrontierV3CourtesyPassage.Hold next) { return new Target(authority, station, passage, parkedAt, next, clearance); }
+                          FrontierV3CourtesyPassage.Hold hold, FrontierV3PedestrianYieldRequests.Request clearance,
+                          List<FrontierV3PedestrianYieldRequests.Blocker> obstacles) {
+        Target { obstacles = List.copyOf(obstacles); }
+        Target parked(long atTick) { return new Target(authority, station, passage, java.util.OptionalLong.of(atTick), hold, clearance, obstacles); }
+        Target holding(FrontierV3CourtesyPassage.Hold next) { return new Target(authority, station, passage, parkedAt, next, clearance, obstacles); }
+        Target constrained(List<FrontierV3PedestrianYieldRequests.Blocker> next) { return new Target(authority, station, passage, parkedAt, hold, clearance, next); }
         Target relocated(SurfaceAnchor destination, FrontierV3PedestrianYieldRequests.Request next) {
-            return new Target(authority, destination, passage, java.util.OptionalLong.empty(), hold, next);
+            return new Target(authority, destination, passage, java.util.OptionalLong.empty(), hold, next, obstacles);
         }
     }
     private static final Map<Mob, Target> TARGETS = new WeakHashMap<>();
@@ -74,9 +77,19 @@ final class FrontierV3PedestrianCourtesy {
     /** The same immutable obstacle input is required by the probe and actual native movement.
      * A child cannot ask its waiting ancestors to yield to it. */
     static List<net.minecraft.world.phys.AABB> ancestorBounds(ServerLevel level, Mob body) {
-        return requestFor(body).filter(request -> request.link().current(level) && request.lineageCurrent(level))
+        var ancestors = requestFor(body).filter(request -> request.link().current(level) && request.lineageCurrent(level))
                 .map(request -> request.continuation().stream().map(link -> link.source().get())
                         .filter(java.util.Objects::nonNull).map(Mob::getBoundingBox).toList()).orElse(List.of());
+        var target = TARGETS.get(body);
+        if (target == null || !permitted(body, target)) return ancestors;
+        var refused = target.obstacles().stream().filter(blocker -> {
+            var entity = level.getEntity(blocker.entity());
+            return entity instanceof Mob child && child.isAlive() && !child.isRemoved()
+                    && child.getBoundingBox().equals(blocker.observedBounds())
+                    && FrontierV3ActorCarrierComposition.declaredBy(child).filter(declaration ->
+                        declaration.actorId().equals(blocker.body().actorId()) && declaration.epoch() == blocker.body().physicalEpoch()).isPresent();
+        }).map(FrontierV3PedestrianYieldRequests.Blocker::observedBounds);
+        return java.util.stream.Stream.concat(ancestors.stream(), refused).distinct().toList();
     }
 
     static java.util.Set<SurfaceAnchor> claimedStations(ServerLevel level) {
@@ -103,6 +116,14 @@ final class FrontierV3PedestrianCourtesy {
         if (target != null && !target.authority().id().equals(actuation.id())) {
             cancel(body); target = null;
         }
+        if (target != null) {
+            var obstacles = source.refusedBodies(body, actuation);
+            if (!obstacles.equals(target.obstacles())) {
+                FrontierV3GoalNavigation.stopCourtesy(body, target.authority());
+                FrontierV3NativePathPreparations.forget(body, FrontierV3NativePathPreparations.Purpose.COURTESY_PROBE);
+                target = target.constrained(obstacles); TARGETS.put(body, target);
+            }
+        }
         var request = FrontierV3PedestrianYieldRequests.forBody(level, body, actuation.id().body(), source::canYield);
         boolean relocate = false;
         if (target != null) {
@@ -127,6 +148,7 @@ final class FrontierV3PedestrianCourtesy {
                 // A child proved that this leg cannot clear. Retire only that leg,
                 // retaining the original passage/hold while choosing another place.
                 FrontierV3GoalNavigation.stopCourtesy(body, target.authority());
+                target = target.constrained(source.refusedBodies(body, actuation)); TARGETS.put(body, target);
                 request = FrontierV3PedestrianYieldRequests.currentPassage(level, target.clearance());
                 relocate = true;
             }
@@ -173,7 +195,7 @@ final class FrontierV3PedestrianCourtesy {
                     blocker, body.getUUID(), actuation.id().body(), body.getBoundingBox())).findFirst().orElseThrow();
             if (target == null) target = new Target(actuation, destination.orElseThrow(),
                     new FrontierV3CourtesyPassage.Claim(accepted, obstruction), java.util.OptionalLong.empty(),
-                    FrontierV3CourtesyPassage.Hold.empty(), accepted);
+                    FrontierV3CourtesyPassage.Hold.empty(), accepted, source.refusedBodies(body, actuation));
             else {
                 // Preserve the original obstruction and hold while helping the next requester.
                 FrontierV3GoalNavigation.stopCourtesy(body, target.authority());

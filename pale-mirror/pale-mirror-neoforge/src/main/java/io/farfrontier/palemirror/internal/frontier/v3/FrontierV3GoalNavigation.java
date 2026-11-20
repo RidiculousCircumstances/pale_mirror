@@ -352,11 +352,12 @@ final class FrontierV3GoalNavigation {
     }
     /** Planning a yield may wait for another eligible pedestrian, never cross an ancestor or a solid. */
     static boolean canReachForCourtesy(ServerLevel level, Mob actor, Goal goal, FrontierV3ActorActuation actuation,
-            FrontierV3PedestrianYieldRequests.Request request) {
+            FrontierV3PedestrianYieldRequests.Request request, List<net.minecraft.world.phys.AABB> refusedBodies) {
         if (!actuation.current(actor) || !request.current(level)
                 || goal.capability() != TraversalCapability.PEDESTRIAN
                 || !actuation.navigation().orElseThrow().permitsCourtesy()) return false;
-        var ancestors = request.continuation().stream().map(link -> link.source().get().getBoundingBox()).toList();
+        var ancestors = java.util.stream.Stream.concat(request.continuation().stream().map(link -> link.source().get().getBoundingBox()),
+                refusedBodies.stream()).distinct().toList();
         var profile = actuation.navigationProfile().orElseThrow();
         for (var station : goal.legalStations()) {
             var feet = new net.minecraft.core.BlockPos(station.x(), station.y() + 1, station.z());

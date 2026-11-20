@@ -72,14 +72,15 @@ final class FrontierV3OwnedStockSources {
     }
     private CompletableFuture<PersistentResourceStock.Receipt> change(ServerLevel level,Channel channel, ResourceStockChange request) {
         var future = request(level,channel,reply -> new PersistentResourceStock.Change(request,reply));
-        future.whenComplete((ignored, error) -> ready.run()); return future;
+        future.whenComplete((ignored, error) -> ready(channel)); return future;
     }
     private CompletableFuture<PersistentResourceStock.Receipt> begin(ServerLevel level,Channel channel, ResourceStockSource source) {
         var publisher = new CanonicalOwnerId(source.owner().world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, source.owner().subject());
         var exact=FrontierV3StockSourceProjection.currentExact(source.owner(),source.container(),owners);
         var future = request(level,channel,reply -> new PersistentResourceStock.BeginSourceLoad(source,publisher,exact,reply));
-        future.whenComplete((ignored, error) -> ready.run()); return future;
+        future.whenComplete((ignored, error) -> ready(channel)); return future;
     }
+    private void ready(Channel channel) { initial.ready(channel.declaration.container().id()); ready.run(); }
     private CompletableFuture<PersistentResourceStock.Receipt> request(ServerLevel level,Channel channel,
             Function<ActorRef<PersistentResourceStock.Receipt>,PersistentResourceStock.Command> command) {
         return FrontierV3RetainedOwnerAsk.ask(channel.stock.actor,command,system,FrontierV3StoredTerrainInspection.loadExecutor(level),
@@ -137,15 +138,19 @@ final class FrontierV3OwnedStockSources {
             else conflict(level,channel, source, ResourceStockSourceChange.Problem.MISSING_SOURCE);
             return;
         }
-        if (source.phase() != ResourceStockSource.Phase.HOT && source.phase() != ResourceStockSource.Phase.LOADING
-                || !FrontierV3StoredTerrainInspection.unloaded(level, column)) return;
+        if (source.phase() != ResourceStockSource.Phase.HOT && source.phase() != ResourceStockSource.Phase.LOADING) return;
+        if (!FrontierV3StoredTerrainInspection.unloaded(level, column)) {
+            // A native unload event precedes the end of its save. Retain this
+            // address for a later bounded native turn, without self-waking a busy loop.
+            initial.ready(plan.container().id()); return;
+        }
         if (channel.reading == null || !source.equals(channel.readSource)) {
             channel.readSource = source; channel.reading = FrontierV3StoredTerrainInspection.inspect(level, column);
-            channel.reading.whenComplete((ignored, error) -> ready.run()); return;
+            channel.reading.whenComplete((ignored, error) -> ready(channel)); return;
         }
         if (!channel.reading.isDone()) return;
         var saved = channel.reading.join(); channel.reading = null;
-        if (!saved.current(level)) return;
+        if (!saved.current(level)) { report(channel, "saved-read-invalidated-before-continuation"); return; }
         if (source.phase() == ResourceStockSource.Phase.LOADING) {
             completeUnexposedLoad(level, channel, plan, source, saved); return;
         }

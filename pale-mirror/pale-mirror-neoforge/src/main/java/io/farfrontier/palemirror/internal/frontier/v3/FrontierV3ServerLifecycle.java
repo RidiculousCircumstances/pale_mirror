@@ -57,6 +57,11 @@ public final class FrontierV3ServerLifecycle {
         return host != null && host.phase() == FrontierV3PersistentHost.Phase.REGISTERED && host.playerInformation() != null
                 && FrontierV3PhysicalWorld.isPhysical(player.serverLevel()) && host.playerInformation().building(player.serverLevel(), player, position);
     }
+    public static void sourceChunkChanged(ServerLevel level, net.minecraft.world.level.ChunkPos column) {
+        if (!enabled() || !FrontierV3PhysicalWorld.isPhysical(level)) return;
+        var host = FrontierV3PersistentHosts.get(level.getServer());
+        if (host != null && host.phase() == FrontierV3PersistentHost.Phase.REGISTERED) host.sourceChunkChanged(column);
+    }
 
     public static boolean holdExactItemDrop(net.minecraft.world.item.ItemStack stack) {
         return FrontierV3ServerPhysicalInteractions.holdExactItemDrop(stack);

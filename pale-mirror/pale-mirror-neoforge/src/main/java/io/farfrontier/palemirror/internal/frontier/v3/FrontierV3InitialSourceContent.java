@@ -24,7 +24,11 @@ final class FrontierV3InitialSourceContent {
     }
     private final List<Source> sources;
     private final Map<SubjectId, Source> byId;
+    private final Map<Long, List<SubjectId>> byColumn;
+    private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> continuations = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final Set<SubjectId> continuationQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private int cursor;
+    private boolean serveContinuation = true;
     private FrontierV3OwnedStockSources presenter;
     void bind(FrontierV3OwnedStockSources presenter) {
         if (this.presenter != null) throw new IllegalStateException("initial source presenter bound twice");
@@ -32,6 +36,15 @@ final class FrontierV3InitialSourceContent {
     }
     List<Source> declarations() { return sources; }
     Source require(SubjectId id) { return Objects.requireNonNull(byId.get(id), "undeclared initial source"); }
+    /** Readiness carries only this declared source address, never an image or authority. */
+    void ready(SubjectId id) {
+        require(id);
+        if (continuationQueued.add(id)) continuations.offer(id);
+    }
+    boolean changed(net.minecraft.world.level.ChunkPos column) {
+        var local = byColumn.getOrDefault(column.toLong(), List.of());
+        local.forEach(this::ready); return !local.isEmpty();
+    }
     FrontierV3InitialSourceContent(ServerLevel level, WorldId world, List<ExactEquipmentGenesis> equipment, List<ResourceStockGenesis> stock) {
         var declarations = new TreeMap<SubjectId, ResourceStockGenesis.Source>();
         for (var resource : stock) for (var source : resource.sources()) declare(declarations, source);
@@ -69,6 +82,9 @@ final class FrontierV3InitialSourceContent {
             plans.add(new Source(record, source.surface(), Collections.unmodifiableMap(slots), FrontierV3OperationFingerprint.of(tag), Optional.ofNullable(owners.get(record.id()))));
         }
         sources = List.copyOf(plans); var index = new LinkedHashMap<SubjectId, Source>(); sources.forEach(source -> index.put(source.container().id(), source)); byId = Map.copyOf(index);
+        byColumn = sources.stream().collect(java.util.stream.Collectors.groupingBy(source -> {
+            var position = source.surface().position(); return net.minecraft.world.level.ChunkPos.asLong(position.x() >> 4, position.z() >> 4);
+        }, java.util.stream.Collectors.mapping(source -> source.container().id(), java.util.stream.Collectors.toUnmodifiableList())));
     }
     private static void declare(Map<SubjectId, ResourceStockGenesis.Source> sources, ResourceStockGenesis.Source source) {
         var previous = sources.putIfAbsent(source.container().id(), source);
@@ -92,7 +108,14 @@ final class FrontierV3InitialSourceContent {
         if (sources.isEmpty()) return;
         var ledger = FrontierV3InitialSourceLedger.get(level);
         for (int count = 0; count < Math.min(limit, sources.size()) && budget.tryStart(); count++) {
-            cursor = Math.floorMod(cursor, sources.size()); var source = sources.get(cursor++); var id = source.container().id();
+            // Completed I/O/owner replies resume their own source. Alternate with
+            // ordinary discovery so a steady ready stream cannot starve unloads.
+            var selected = serveContinuation ? continuations.poll() : null;
+            serveContinuation = !serveContinuation;
+            Source source;
+            if (selected != null) { continuationQueued.remove(selected); source = require(selected); }
+            else { cursor = Math.floorMod(cursor, sources.size()); source = sources.get(cursor++); }
+            var id = source.container().id();
             if (source.stockOwner().isPresent()) {
                 if (presenter != null) presenter.advance(level, source);
                 continue;
