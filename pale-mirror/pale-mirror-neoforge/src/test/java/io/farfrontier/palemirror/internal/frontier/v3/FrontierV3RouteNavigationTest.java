@@ -62,6 +62,28 @@ class FrontierV3RouteNavigationTest {
         assertEquals(goal,advanced.goal());assertEquals(12,advanced.startIndex());
         assertFalse(last.stations().contains(target),"prefix exhaustion cannot submit the distant terminal goal to a local provider");
     }
+    @Test void endpointSteeringKeepsItsAcceptedPathAfterVanillaStopWithoutRenewingTheStallClock() {
+        var target = SurfaceAnchor.at(1, 68, 0);
+        var accepted = new net.minecraft.world.level.pathfinder.Path(List.of(
+                new net.minecraft.world.level.pathfinder.Node(0, 70, 0), new net.minecraft.world.level.pathfinder.Node(1, 69, 0)),
+                new net.minecraft.core.BlockPos(1, 69, 0), true);
+        accepted.setNextNodeIndex(accepted.getNodeCount());
+        var position = new net.minecraft.world.phys.Vec3(1.1, 70, .5);
+        var scope = new FrontierV3NavigationScope.ObservedWorld(new WorldBounds(-16, -16, 32, 32));
+        // This checks the local progress state, without manufacturing a native
+        // actuation permission or claiming that a real body has arrived.
+        var control = new FrontierV3MinecraftGoalNavigation.Control(List.of(target), target, scope,
+                LocalNavigationEnvelope.along(List.of(target), List.of(target)), Optional.empty(), null, 100, 90,
+                position, accepted, 0, FrontierV3MinecraftGoalNavigation.FollowingWait.empty(), false, true);
+        var settling = control.beginSettling(position).observed(null, null, position, 101);
+        assertSame(accepted, settling.progressPath(), "navigation.stop cannot erase the endpoint needed by ordinary steering");
+        assertEquals(90, settling.lastProgressAt(), "starting or refreshing alignment is not physical progress");
+        var advanced = settling.observed(null, null, new net.minecraft.world.phys.Vec3(1.4, 69, .5), 102);
+        assertEquals(102, advanced.lastProgressAt(), "real centering can advance after the path distance has reached zero");
+        assertEquals(102, advanced.observed(null, null, new net.minecraft.world.phys.Vec3(1.4, 69, .5), 300).lastProgressAt());
+        assertSame(accepted, advanced.progressPath());
+    }
+
     @Test void movementWaitCannotFollowAReplacementBodyOrActivityGeneration() {
         var actor = new SubjectId("resident:wait-key"); var world = new WorldId("test:movement-wait");
         var execution = new ActorExecutionId(actor, ActorActivityKind.PRODUCTION, new SubjectId("work:one"), 1);

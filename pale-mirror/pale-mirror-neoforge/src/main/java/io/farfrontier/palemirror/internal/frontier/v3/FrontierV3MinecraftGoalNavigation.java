@@ -159,7 +159,7 @@ final class FrontierV3MinecraftGoalNavigation {
                 // under an observed collision/support sweep. Exact arrival remains
                 // a separate physical observation; retain the same permission/control.
                 actor.getNavigation().stop();
-                ACTIVE.put(actor, current.refreshed(level.getGameTime(), permission));
+                ACTIVE.put(actor, current.beginSettling(actor.position()).refreshed(level.getGameTime(), permission));
                 return new Result(Status.IN_PROGRESS, "minecraft-final-station-settling");
             }
             if (activePath != null && !actor.getNavigation().isDone()) {
@@ -286,10 +286,10 @@ final class FrontierV3MinecraftGoalNavigation {
                 ? current : null;
         ACTIVE.put(actor, retained == null
                 ? new Control(legalStations, target, scope, FrontierV3PhysicalPathPolicy.corridor(path, target), order, permission,
-                    level.getGameTime(), level.getGameTime(), actor.position(), path, remainingDistance(path, actor.position()), FollowingWait.empty(), brakeOnArrival)
+                    level.getGameTime(), level.getGameTime(), actor.position(), path, remainingDistance(path, actor.position()), FollowingWait.empty(), false, brakeOnArrival)
                 : new Control(legalStations, target, scope, FrontierV3PhysicalPathPolicy.corridor(path, target), order, permission,
                     level.getGameTime(), retained.lastProgressAt(),
-                        actor.position(), path, remainingDistance(path, actor.position()), retained.followingWait(), brakeOnArrival));
+                        actor.position(), path, remainingDistance(path, actor.position()), retained.followingWait(), false, brakeOnArrival));
         return new Result(Status.IN_PROGRESS, "minecraft-path-started");
     }
 
@@ -688,35 +688,43 @@ final class FrontierV3MinecraftGoalNavigation {
         return true;
     }
 
-    private record Control(List<SurfaceAnchor> legalStations, SurfaceAnchor target, FrontierV3NavigationScope scope,
+    record Control(List<SurfaceAnchor> legalStations, SurfaceAnchor target, FrontierV3NavigationScope scope,
                            LocalNavigationEnvelope corridor,
                            Optional<MovementOrder> order, FrontierV3GoalNavigation.ProviderPermission permission, long refreshedAt,
-                           long lastProgressAt, Vec3 lastProgressPosition, Path progressPath, double bestRemaining, FollowingWait followingWait, boolean brakeOnArrival) {
-        private Control observed(Mob actor, Path path, Vec3 position, long tick) {
-            double remaining = path == null ? goalDistance(position, target) : FrontierV3PhysicalPathInspection.remainingDistance(actor, path, position);
-            // A legal building detour can initially move AWAY from the final goal.
-            // Progress is actual planar displacement along the accepted path, not
-            // decreasing straight-line goal distance or mere path recomputation.
-            if (progressPath != path)
+                           long lastProgressAt, Vec3 lastProgressPosition, Path progressPath, double bestRemaining, FollowingWait followingWait, boolean settling, boolean brakeOnArrival) {
+        Control observed(Mob actor, Path path, Vec3 position, long tick) {
+            // Our endpoint bridge stops vanilla navigation, but that cannot retire
+            // the accepted terminal witness while the same body is still settling.
+            Path observedPath = settling && path == null ? progressPath : path;
+            double remaining = settling && (path == null || path == progressPath) ? goalDistance(position, target)
+                    : path == null ? goalDistance(position, target) : FrontierV3PhysicalPathInspection.remainingDistance(actor, path, position);
+            // A legal detour can move away from the goal. Replacing a path is not
+            // physical progress; endpoint centering has its own remaining distance.
+            if (progressPath != observedPath)
                 return new Control(legalStations, target, scope, corridor, order, permission, refreshedAt,
-                        lastProgressAt, position, path, remaining, followingWait, brakeOnArrival);
+                        lastProgressAt, position, observedPath, remaining, followingWait, false, brakeOnArrival);
             double displacement = Math.hypot(position.x - lastProgressPosition.x, position.z - lastProgressPosition.z);
             if (bestRemaining - remaining >= 0.25D && displacement >= 0.25D)
-                return new Control(legalStations, target, scope, corridor, order, permission, refreshedAt, tick, position, path, remaining,
-                        followingWait.since() < 0 ? FollowingWait.empty() : new FollowingWait(tick, 0), brakeOnArrival);
+                return new Control(legalStations, target, scope, corridor, order, permission, refreshedAt, tick, position, observedPath, remaining,
+                        followingWait.since() < 0 ? FollowingWait.empty() : new FollowingWait(tick, 0), settling, brakeOnArrival);
             return this;
+        }
+        Control beginSettling(Vec3 position) {
+            if (settling) return this;
+            return new Control(legalStations, target, scope, corridor, order, permission, refreshedAt, lastProgressAt,
+                    position, progressPath, goalDistance(position, target), followingWait, true, brakeOnArrival);
         }
         private Control refreshed(long tick, FrontierV3GoalNavigation.ProviderPermission currentPermission) {
             return new Control(legalStations, target, scope, corridor, order, currentPermission, tick, lastProgressAt,
-                    lastProgressPosition, progressPath, bestRemaining, followingWait, brakeOnArrival);
+                    lastProgressPosition, progressPath, bestRemaining, followingWait, settling, brakeOnArrival);
         }
         private Control withCorridor(LocalNavigationEnvelope value) {
             return new Control(legalStations, target, scope, value, order, permission, refreshedAt, lastProgressAt,
-                    lastProgressPosition, progressPath, bestRemaining, followingWait, brakeOnArrival);
+                    lastProgressPosition, progressPath, bestRemaining, followingWait, settling, brakeOnArrival);
         }
         private Control following(boolean waiting, long tick) {
             return new Control(legalStations, target, scope, corridor, order, permission, refreshedAt, lastProgressAt,
-                    lastProgressPosition, progressPath, bestRemaining, followingWait.at(waiting, tick), brakeOnArrival);
+                    lastProgressPosition, progressPath, bestRemaining, followingWait.at(waiting, tick), settling, brakeOnArrival);
         }
     }
     private static boolean waitForCrossing(Mob actor, Path path, long tick) {
