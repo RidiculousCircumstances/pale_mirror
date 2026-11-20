@@ -85,6 +85,24 @@ public final class FrontierV3JourneyContinuationGameTests {
         });
     }
 
+    @GameTest(batch = "pm-frontier-v3-scene-native-continuations", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 30)
+    public static void expiredCourtesyCheckpointRefusesMovementWithoutStoppingTheWorld(GameTestHelper helper) {
+        var level = helper.getLevel(); var floor = helper.absolutePos(new BlockPos(3, 30, 5));
+        level.setBlock(floor, Blocks.STONE.defaultBlockState(), 3);
+        for (int y = 1; y <= 3; y++) level.setBlock(floor.above(y), Blocks.AIR.defaultBlockState(), 3);
+        var worker = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new Vec3(3.5, 31, 5.5));
+        var origin = SurfaceAnchor.at(floor.getX(), floor.getY(), floor.getZ());
+        var current = new AtomicBoolean(true); var fixture = fixture(worker, origin, origin, current, "expired-courtesy");
+        current.set(false); // The independently published activity changed after its body was captured.
+        var result = FrontierV3GoalNavigation.pursueCourtesy(level, worker,
+                FrontierV3GoalNavigation.Goal.station(origin, new FrontierV3NavigationScope.ObservedWorld(new WorldBounds(
+                        floor.getX() - 4, floor.getZ() - 4, 9, 9))), fixture.actuation());
+        helper.assertTrue(result.status() == FrontierV3GoalNavigation.Status.AMBIGUOUS && !FrontierV3GoalNavigation.controls(worker),
+                "an expired optional clearance must neither throw nor start native steering");
+        worker.discard(); helper.succeed();
+    }
+
     private record Fixture(MovementOrder order, FrontierV3ActorActuation actuation) { }
     private static Fixture fixture(Mob worker, SurfaceAnchor start, SurfaceAnchor target, AtomicBoolean current, String name) {
         var world = new WorldId("test:native-journey"); var actor = new SubjectId("resident:" + name);

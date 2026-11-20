@@ -185,7 +185,11 @@ final class FrontierV3OwnedCourtesy {
     Optional<SurfaceAnchor> destination(ServerLevel level, Mob body, FrontierV3ActorActuation authority,
             FrontierV3PedestrianYieldRequests.Request request, Set<SurfaceAnchor> courtesyClaims,
             Optional<FrontierV3PedestrianYieldRequests.Request> heldPassage) {
-        var facts = authority.source().current().orElseThrow().authority(); facts.require(authority.id());
+        var capturedRead = authority.source().current().orElse(null);
+        if (capturedRead == null || !FrontierV3ActorActuation.current(capturedRead.authority(), authority.id(), body)) {
+            cancel(body); return Optional.empty();
+        }
+        var facts = capturedRead.authority();
         var observed = FrontierV3BodyObservation.capture(body).supportedBody().orElse(null);
         if (observed == null || !observed.supportingSurface().equals(facts.location().supportingSurface())) return Optional.empty();
         var requester = request.source().get();

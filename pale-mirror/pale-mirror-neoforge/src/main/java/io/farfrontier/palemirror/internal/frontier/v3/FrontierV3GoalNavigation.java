@@ -257,7 +257,7 @@ final class FrontierV3GoalNavigation {
 
     static Result pursueCourtesy(ServerLevel level, Mob actor, Goal goal, FrontierV3ActorActuation actuation) {
         if (!FrontierV3PedestrianCourtesy.active(actor))
-            throw new IllegalArgumentException("courtesy motion requires its admitted owner checkpoint");
+            return new Result(Status.AMBIGUOUS, "stale-courtesy-owner-checkpoint", Optional.empty(), Optional.empty());
         return pursueCaptured(level, actor, goal, actuation, Optional.empty(), 0, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), true);
     }
 
