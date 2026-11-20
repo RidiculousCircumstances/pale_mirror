@@ -114,6 +114,7 @@ final class FrontierV3OwnedMiningWork {
     }
 
     private static final class Home {
+        final Runnable ready;
         final PedestrianPreparationWaitIndex.Key key;
         Preparation preparation;
         boolean waiting, admissionRetired;
@@ -130,7 +131,8 @@ final class FrontierV3OwnedMiningWork {
 
         int cursor, nativeCursor;
         long nextPlan;
-        Home(CanonicalOwnerId owner) {
+        Home(CanonicalOwnerId owner, Runnable ready) {
+            this.ready = ready;
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()),
                     new CommandId("executor:mineral-worker-admission"));
         }
@@ -148,13 +150,13 @@ final class FrontierV3OwnedMiningWork {
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.ExtractionHandle owner) {
         var state = owner.state().orElse(null); var economy = bindings.economies().get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
         if (state == null || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;
-        var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> new Home(owner.owner));
+        var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> new Home(owner.owner, bindings.economicContinuation(owner.owner, ready)));
         if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(owner.owner,
                 () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
                 request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actuation().body().actorId())))
                     .filter(job -> job.phase() == MiningJob.Phase.DEPOSIT && job.admission().successor().equals(request.actuation().execution())
                         && job.stock().filter(use -> use.equals(request)).isPresent()).isPresent(),
-                resources, bindings, residents, system, ready);
+                resources, bindings, residents, system, home.ready);
         home.cargo.advance(level);
         if (home.preparation != null) { if (home.planning == null) home.preparation.latestGeometry = environment.geometry(); home.preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject()); }
         var nativeJobs = state.jobs().values().stream().sorted(Comparator.comparing(MiningJob::actor)).toList();
@@ -162,11 +164,11 @@ final class FrontierV3OwnedMiningWork {
             home.nativeCursor = Math.floorMod(home.nativeCursor, nativeJobs.size()); var job = nativeJobs.get(home.nativeCursor++);
             var item = bindings.equipment().get(job.toolClaim().target().subject()); if (item == null) return;
             home.equipment.computeIfAbsent(item.owner.subject(), ignored -> new FrontierV3OwnedEquipmentExecutor(item.owner, item.actor, system,
-                    FrontierV3OwnedEquipmentSources.source(bindings, item, actor -> Optional.ofNullable(residents.get(actor)).flatMap(FrontierV3ResidentOwners.ResidentHandle::actuationFacts)), ready, Duration.ofSeconds(3))).advance(level);
+                    FrontierV3OwnedEquipmentSources.source(bindings, item, actor -> Optional.ofNullable(residents.get(actor)).flatMap(FrontierV3ResidentOwners.ResidentHandle::actuationFacts)), home.ready, Duration.ofSeconds(3))).advance(level);
             var resident = residents.get(job.actor());
             if (resident != null && resident.authorityView().flatMap(value -> value.state().current()).filter(value -> value.controller().equals(owner.owner) && value.execution().activityOwnerId().equals(job.id())).isPresent())
                 home.navigation.computeIfAbsent(job.actor(), ignored -> new FrontierV3OwnedActivityNavigation(resident, state.owner(),
-                    new FrontierV3ResidentBodyActivities(() -> bindings), ready)).advance(level, environment);
+                    new FrontierV3ResidentBodyActivities(() -> bindings), home.ready)).advance(level, environment);
         }
         if (home.delivery != null) {
             if (!home.delivery.isDone()) return;
@@ -178,7 +180,8 @@ final class FrontierV3OwnedMiningWork {
                 home.cancelledTicket.ifPresent(ticket -> FrontierV3OwnedMiningEffect.acknowledge(level, ticket)); home.cancelledTicket = Optional.empty(); home.cancelledIntent = null;
             }
             home.delivery = null; home.retry = null; retireColdTools(home, result.state()); retireColdStock(home, result.state(), resources, level.getGameTime());
-            home.coldWork.forEach(owner::completeColdPreparation); home.coldWork.clear(); return;
+            home.coldWork.forEach(owner::completeColdPreparation); home.coldWork.clear();
+            if (result.accepted()) home.ready.run(); return;
         }
         retireColdTools(home, state); retireColdStock(home, state, resources, level.getGameTime());
         boolean admissionOpen = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime())
@@ -194,7 +197,7 @@ final class FrontierV3OwnedMiningWork {
                 home.nextPlan = level.getGameTime();
             } else if (step.observation().result().isEmpty()) {
                 if (step.observation().requests().isEmpty()) FrontierV3ResidentNavigation.retainNativeReads(home.key, step);
-                else { home.waiting = true; FrontierV3ResidentNavigation.awaitNative(home.key, step, ready); }
+                else { home.waiting = true; FrontierV3ResidentNavigation.awaitNative(home.key, step, home.ready); }
             } else {
                 offer = step.observation().result().orElseThrow().job().filter(job -> economy.state().orElseThrow().permissions().permits(ResidentWorkKind.EXTRACTION, job.actor()));
                 home.preparation = null; FrontierV3ResidentNavigation.releaseNative(home.key);
@@ -245,7 +248,7 @@ final class FrontierV3OwnedMiningWork {
             var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(home.key);
             environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.ORDINARY,
                     () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(preparation::advance)))
-                    .ifPresent(future -> { home.planning = future; future.whenComplete((ignored, failure) -> ready.run()); });
+                    .ifPresent(future -> { home.planning = future; future.whenComplete((ignored, failure) -> home.ready.run()); });
         }
         if (state.jobs().isEmpty() && offer.isEmpty()) return;
         var actor = offer.map(MiningJob::actor).orElseGet(() -> {
@@ -253,7 +256,7 @@ final class FrontierV3OwnedMiningWork {
         });
         var job = state.jobs().get(actor); var offered = offer.orElse(null); var retained = job == null ? offered : job;
         var person = residents.get(actor); if (person == null || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
-        var navigator = home.navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, state.owner(), new FrontierV3ResidentBodyActivities(() -> bindings), ready));
+        var navigator = home.navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, state.owner(), new FrontierV3ResidentBodyActivities(() -> bindings), home.ready));
         var authority = person.authorityView().orElseThrow().state(); var body = person.bodyView().orElseThrow().state(); var facts = person.actuationFacts().orElseThrow();
         var tool = bindings.equipment().get(retained.toolClaim().target().subject()); if (tool == null || tool.state().isEmpty()) return;
         var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)); var hot = Optional.<ActorActuationId>empty();
@@ -317,14 +320,14 @@ final class FrontierV3OwnedMiningWork {
                 long cancelledAt = level.getGameTime();
                 send(home, owner, reply -> new PersistentExtraction.WorkCancelled(job, cancelledAt, reply));
             }
-            if (home.delivery != null) home.delivery.whenComplete((ignored, failure) -> ready.run());
+            if (home.delivery != null) home.delivery.whenComplete((ignored, failure) -> home.ready.run());
             return;
         }
         if (job != null && job.phase() == MiningJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().hot().isPresent()) {
             job.work().orElseThrow().completed().orElseThrow().effect().nativeResult().ifPresent(value -> FrontierV3OwnedMiningEffect.acknowledge(level, value.ticket()));
             long acknowledgedAt = level.getGameTime();
             send(home, owner, reply -> new PersistentExtraction.NativeAcknowledged(job, acknowledgedAt, reply));
-            home.delivery.whenComplete((ignored, failure) -> ready.run()); return;
+            home.delivery.whenComplete((ignored, failure) -> home.ready.run()); return;
         }
         var effect = Optional.<MiningJob.Execution>empty();
         if (job != null && job.phase() == MiningJob.Phase.WORK && job.work().orElseThrow().progress().complete()
@@ -417,7 +420,7 @@ final class FrontierV3OwnedMiningWork {
             java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentExtraction.Receipt>, PersistentExtraction.Command> request) {
         home.retry = request;
         home.delivery = AskPattern.<PersistentExtraction.Command, PersistentExtraction.Receipt>ask(owner.actor, request::apply, Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-        home.delivery.whenComplete((ignored, failure) -> ready.run());
+        home.delivery.whenComplete((ignored, failure) -> home.ready.run());
     }
 
 }

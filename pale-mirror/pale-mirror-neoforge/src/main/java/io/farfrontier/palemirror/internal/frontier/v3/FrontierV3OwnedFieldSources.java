@@ -42,7 +42,7 @@ final class FrontierV3OwnedFieldSources {
     private CompletableFuture<PersistentCultivation.Receipt> ask(FrontierV3SecurityOwners.CultivationHandle owner,
             java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentCultivation.Receipt>, PersistentCultivation.Command> request) {
         var future = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(owner.actor, request::apply, TIMEOUT, system.scheduler()).toCompletableFuture();
-        future.whenComplete((ignored, error) -> ready.run()); return future;
+        future.whenComplete((ignored, error) -> bindings.signalEconomicReady(owner.owner, ready)); return future;
     }
     void advance(ServerLevel level, FrontierV3SecurityOwners.CultivationHandle owner) {
         var state = owner.state().orElse(null); if (state == null || state.fields().cycles().isEmpty()) return;
@@ -58,17 +58,17 @@ final class FrontierV3OwnedFieldSources {
                 || cycle.layout().occupiedChunks().stream().anyMatch(column -> !FrontierV3StoredTerrainInspection.unloaded(level, new ChunkPos(column.x(), column.z())))) {
             captures.remove(site); return;
         }
-        if (capture == null || capture.expected.revision() != state.revision()) { captures.put(site, new Capture(state, site)); return; }
+        if (capture == null || capture.expected.revision() != state.revision()) { captures.put(site, new Capture(state, site)); bindings.signalEconomicReady(owner.owner, ready); return; }
         if (capture.column < capture.columns.size()) {
             var column = capture.columns.get(capture.column);
             if (capture.reading == null) {
                 capture.reading = FrontierV3StoredTerrainInspection.inspect(level, new ChunkPos(column.x(), column.z()));
-                capture.reading.whenComplete((ignored, error) -> ready.run()); return;
+                capture.reading.whenComplete((ignored, error) -> bindings.signalEconomicReady(owner.owner, ready)); return;
             }
             if (!capture.reading.isDone()) return;
             var snapshot = capture.reading.join(); capture.reading = null;
             if (!snapshot.current(level) || !snapshot.hasData()) { captures.remove(site); return; }
-            capture.snapshots.put(column, snapshot); capture.images.put(column, new FrontierV3StoredFieldImage(snapshot.data().orElseThrow(), column)); capture.column++; return;
+            capture.snapshots.put(column, snapshot); capture.images.put(column, new FrontierV3StoredFieldImage(snapshot.data().orElseThrow(), column)); capture.column++; bindings.signalEconomicReady(owner.owner, ready); return;
         }
         // Bounded observations; decoding one section is shared across its cells.
         int end = Math.min(cycle.layout().cells().size(), capture.cell + 16);
@@ -79,7 +79,7 @@ final class FrontierV3OwnedFieldSources {
                     .orElseGet(() -> new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.OBSTRUCTED, ResourceFieldCycle.Crop.OBSTRUCTED, 0, before.accounted(), before.yielded(), before.workAccessBlocked()));
             capture.cells.put(cell.id(), observed);
         }
-        if (capture.cell < cycle.layout().cells().size()) return;
+        if (capture.cell < cycle.layout().cells().size()) { bindings.signalEconomicReady(owner.owner, ready); return; }
         if (capture.snapshots.values().stream().anyMatch(snapshot -> !snapshot.current(level))) { captures.remove(site); return; }
         var change = new CultivationOwnerState.SurfaceCaptured(state.revision(), site, capture.cells);
         capture.delivery = ask(owner, reply -> new PersistentCultivation.ObserveSurface(change, reply));

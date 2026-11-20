@@ -30,6 +30,7 @@ final class FrontierV3OwnedLogistics {
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
     private final class Home {
+        final Runnable ready;
         final FrontierV3SecurityOwners.LogisticsHandle owner;
         final FrontierV3SecurityOwners.ResourceHandle stock;
         final FrontierV3OwnedCargo cargo;
@@ -47,7 +48,7 @@ final class FrontierV3OwnedLogistics {
         LogisticsOwnerState traced;
         ServerLevel nativeLevel;
         Home(FrontierV3SecurityOwners.LogisticsHandle owner) {
-            this.owner = owner; stock = bindings.resources().get(owner.owner.subject());
+            this.owner = owner; ready = bindings.economicContinuation(owner.owner, FrontierV3OwnedLogistics.this.ready); stock = bindings.resources().get(owner.owner.subject());
             people = bootstrap.settlements().stream().filter(value -> value.id().equals(owner.owner.subject())).findFirst().orElseThrow().residents().stream().map(Resident::id).sorted().toList();
             cargo = new FrontierV3OwnedCargo(owner.owner, () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()), this::admitted, stock, bindings, residents, system, ready);
             equipment = new FrontierV3OwnedEquipmentTransactions(bindings, system, ready, actor -> Optional.ofNullable(residents.get(actor)).flatMap(FrontierV3ResidentOwners.ResidentHandle::actuationFacts));
@@ -79,7 +80,8 @@ final class FrontierV3OwnedLogistics {
             updateDemands(level, environment);
             if (reply != null) {
                 if (!reply.isDone()) return;
-                var receipt = reply.join(); owner.published(new PersistentLogistics.Projection(receipt.state().revision(), receipt.state(), owner.refusedStock(), owner.refusedEquipment())); reply = null; return;
+                var receipt = reply.join(); owner.published(new PersistentLogistics.Projection(receipt.state().revision(), receipt.state(), owner.refusedStock(), owner.refusedEquipment())); reply = null;
+                if (receipt.accepted()) ready.run(); return;
             }
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null); if (economy == null) return;
             var eligible = economy.permissions().workers(ResidentWorkKind.LOGISTICS);

@@ -96,6 +96,7 @@ final class FrontierV3ResidentEconomy {
             register(registered, bindings.economies().get(bootstrap.settlements().get(i).id()).owner, (level, environment, budget) -> staffing.advance(level, environment, index)); }
         steps = registered.values().stream().map(RegisteredStep::step).toList();
         stepsByOwner = registered.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().step()));
+        bindings.registerEconomicAdapters(stepsByOwner.keySet());
         bindingsView = registered.values().stream().map(RegisteredStep::binding).toList();
     }
     private static void register(Map<CanonicalOwnerId, RegisteredStep> registered, CanonicalOwnerId owner, ReadyStep step) {

@@ -570,6 +570,14 @@ final class FrontierV3SecurityOwners {
         void nativeStockReady(SubjectId owner){if(nativeStockQueued.add(owner))nativeStockReady.offer(owner);}
         SubjectId pollNativeStockReady(){var owner=nativeStockReady.poll();if(owner!=null)nativeStockQueued.remove(owner);return owner;}
         private final java.util.concurrent.ConcurrentLinkedQueue<CanonicalOwnerId> economyReady = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private volatile Set<CanonicalOwnerId> economicAdapters = Set.of();
+        void registerEconomicAdapters(Set<CanonicalOwnerId> owners) { economicAdapters = Set.copyOf(owners); }
+        void economicClientReady(CanonicalOwnerId owner) { if (economicAdapters.contains(owner)) economyReady(owner); }
+        void signalEconomicReady(CanonicalOwnerId owner, Runnable signal) { economyReady(owner); signal.run(); }
+        Runnable economicContinuation(CanonicalOwnerId owner, Runnable signal) {
+            Objects.requireNonNull(owner); Objects.requireNonNull(signal);
+            return () -> signalEconomicReady(owner, signal);
+        }
         private final Set<CanonicalOwnerId> economyQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
         /** Readiness addresses the already declared owner, never a domain selected from an ID. */
         void economyReady(CanonicalOwnerId owner) { if (economyQueued.add(owner)) economyReady.offer(owner); }
@@ -842,22 +850,22 @@ final class FrontierV3SecurityOwners {
                     indexedMiningSources.put(handle.owner.subject(), state.sources());
                 }
                 if (opened && extractions.values().stream().allMatch(value -> value.state().isPresent())) bindings.minesRecovered.complete(null);
-                ready.run(); return this;
+                bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(FinancePublished.class, message -> {
                 finance.published(message.projection()); ready.run(); return this;
             }).onMessage(TradePublished.class, message -> {
                 var home = message.projection().state().owner().subject(); trades.get(home).published(message.projection());
-                ready.run(); return this;
+                bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(TransportPublished.class, message -> {
-                transports.get(message.projection().state().owner().subject()).published(message.projection()); ready.run(); return this;
+                transports.get(message.projection().state().owner().subject()).published(message.projection()); bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(LogisticsPublished.class, message -> {
-                logistics.get(message.projection().state().owner().subject()).published(message.projection()); ready.run(); return this;
+                logistics.get(message.projection().state().owner().subject()).published(message.projection()); bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(BehaviourPublished.class, message -> {
                 var publication = message.projection(); behaviours.get(publication.state().owner().subject()).published(publication); ready.run(); return this;
             }).onMessage(ClinicalPublished.class, message -> {
                 var handle = clinicals.get(message.projection().state().owner().subject()); handle.published(message.projection());
                 message.projection().state().recovery().keySet().forEach(bindings::nativeBodyReady);
-                ready.run(); return this;
+                bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(CultivationPublished.class, message -> {
                 var handle = cultivations.get(message.projection().state().owner().subject()); handle.published(message.projection());
                 bindings.economyReady(handle.owner);
@@ -880,9 +888,9 @@ final class FrontierV3SecurityOwners {
             }).onMessage(StationPublished.class, message -> {
                 var state = message.projection().state(); stations.get(state.owner().subject()).published(message.projection());
                 var home = activities.get(state.home()); if (home != null) home.actor.tell(new PersistentSettlementActivity.StationChanged(state));
-                bindings.nativeStockReady(state.home()); ready.run(); return this;
+                bindings.nativeStockReady(state.home()); bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(ActivityPublished.class, message -> {
-                var handle = activities.get(message.projection().state().owner().subject()); handle.published(message.projection()); ready.run(); return this;
+                var handle = activities.get(message.projection().state().owner().subject()); handle.published(message.projection()); bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(EconomyPublished.class, message -> {
                 var state = message.projection().state(); var owner = state.owner();
                 var prior = economies.get(owner.subject()).state();
@@ -901,7 +909,7 @@ final class FrontierV3SecurityOwners {
                 }
                 homes.get(owner.subject()).actor().tell(new PersistentSettlementSecurity.EconomyChanged(message.projection()));
                 var household = activities.get(owner.subject()); if (household != null) household.actor.tell(new PersistentSettlementActivity.EconomyChanged(message.projection().state()));
-                ready.run(); return this;
+                bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(ResidentPublished.class, message -> {
                 var publication = message.projection(); var person = residents.get(publication.state().owner().subject());
                 if (person == null || !person.authorityId().equals(publication.state().owner())) throw new IllegalArgumentException("security directory received a foreign resident publication");
@@ -919,7 +927,10 @@ final class FrontierV3SecurityOwners {
                     var forest = forestries.get(person.declaration().settlementId()); if (forest != null) forest.actor.tell(new PersistentForestry.AuthorityChanged(publication));
                 }
                 if(publication.state().death().isPresent())bindings.nativeBodyReady(publication.state().owner().subject());
-                bindings.responseReady(person.declaration().settlementId()); return this;
+                publication.state().current().map(ResidentAuthorityState.Grant::controller).ifPresent(bindings::economicClientReady);
+                publication.state().pending().map(value -> value.change().operation().producer()).ifPresent(bindings::economicClientReady);
+                publication.state().lastCompleted().map(value -> value.operation().producer()).ifPresent(bindings::economicClientReady);
+                bindings.responseReady(person.declaration().settlementId()); ready.run(); return this;
             }).onMessage(EquipmentPublished.class, message -> {
                 var publication=equipmentPublication(message.publication());var item=items.get(publication.state().owner().subject());
                 var priorMenuMove=item.state().map(ExactEquipmentState::containerMove);
@@ -964,13 +975,16 @@ final class FrontierV3SecurityOwners {
                 var home=homes.get(publication.state().owner().subject());
                 if(home!=null)home.actor().tell(new PersistentSettlementSecurity.StockChanged(publication.state(),publication.changedClients()));
                 var household = activities.get(publication.state().owner().subject());
-                if (household != null) household.actor.tell(new PersistentSettlementActivity.StockChanged(publication.state()));
-                for (var station : homeStations.getOrDefault(handle.owner.subject(), List.of())) station.actor.tell(new PersistentProductionStation.StockChanged(publication.state()));
-                var cultivation = cultivations.get(handle.owner.subject()); if (cultivation != null) cultivation.actor.tell(new PersistentCultivation.StockChanged(publication.state()));
-                var mine = extractions.get(handle.owner.subject()); if (mine != null) mine.actor.tell(new PersistentExtraction.StockChanged(publication.state()));
-                var courier = logistics.get(handle.owner.subject()); if (courier != null) courier.actor.tell(new PersistentLogistics.StockChanged(publication.state()));
-                var clinical = clinicals.get(handle.owner.subject()); if (clinical != null) clinical.actor.tell(new PersistentClinical.StockChanged(publication.state()));
-                var forest = forestries.get(handle.owner.subject()); if (forest != null) forest.actor.tell(new PersistentForestry.StockChanged(publication.state()));
+                if (household != null) { household.actor.tell(new PersistentSettlementActivity.StockChanged(publication.state())); bindings.economicClientReady(household.owner); }
+                for (var station : homeStations.getOrDefault(handle.owner.subject(), List.of())) {
+                    station.actor.tell(new PersistentProductionStation.StockChanged(publication.state())); bindings.economicClientReady(station.owner);
+                }
+                var cultivation = cultivations.get(handle.owner.subject()); if (cultivation != null) { cultivation.actor.tell(new PersistentCultivation.StockChanged(publication.state())); bindings.economicClientReady(cultivation.owner); }
+                var mine = extractions.get(handle.owner.subject()); if (mine != null) { mine.actor.tell(new PersistentExtraction.StockChanged(publication.state())); bindings.economicClientReady(mine.owner); }
+                var courier = logistics.get(handle.owner.subject()); if (courier != null) { courier.actor.tell(new PersistentLogistics.StockChanged(publication.state())); bindings.economicClientReady(courier.owner); }
+                var clinical = clinicals.get(handle.owner.subject()); if (clinical != null) { clinical.actor.tell(new PersistentClinical.StockChanged(publication.state())); bindings.economicClientReady(clinical.owner); }
+                var forest = forestries.get(handle.owner.subject()); if (forest != null) { forest.actor.tell(new PersistentForestry.StockChanged(publication.state())); bindings.economicClientReady(forest.owner); }
+                publication.changedClients().forEach(bindings::economicClientReady);
                 bindings.responseReady(publication.state().owner().subject());ready.run();return this;
             }).onMessage(CombatPublished.class, message -> {
                 var state = message.projection().state(); fights.get(state.owner().subject()).published(message.projection());

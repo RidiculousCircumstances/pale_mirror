@@ -31,23 +31,28 @@ final class FrontierV3OwnedTransport {
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index, FrontierV3PhysicalTransitionBudget budget) { homes.get(index).advance(level, environment, budget); }
     private final class Home {
+        final Runnable ready;
         final FrontierV3SecurityOwners.TransportHandle owner;
         final Map<CanonicalOwnerId, FrontierV3OwnedCargo> cargo = new HashMap<>();
         final Map<CanonicalOwnerId, ResourceStockColdChange> pins = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
-        final FrontierV3OwnedTransportPlanning planning = new FrontierV3OwnedTransportPlanning(ready);
+        final FrontierV3OwnedTransportPlanning planning;
         CompletableFuture<PersistentTransport.Receipt> reply;
         TransportOwnerState traced;
-        final FrontierV3OwnedSupplyPlanning supplies = new FrontierV3OwnedSupplyPlanning(ready);
-        final FrontierV3OwnedTransportSupplies replenishment = new FrontierV3OwnedTransportSupplies(ready);
-        final FrontierV3TransportPurchases purchases = new FrontierV3TransportPurchases(bindings, actors, system, ready);
+        final FrontierV3OwnedSupplyPlanning supplies;
+        final FrontierV3OwnedTransportSupplies replenishment;
+        final FrontierV3TransportPurchases purchases;
         final Map<SurfaceAnchor, Long> unavailableSupplies = new HashMap<>();
         final Map<SubjectId, ShipmentEndpoint> rejectedReceivers = new HashMap<>();
         SubjectId recoveryJob;
         int navigationCursor;
         List<SurfaceAnchor> indexing = List.of();
         CompletableFuture<io.farfrontier.palemirror.frontier.v3.model.navigation.RouteSpatialIndex> routeIndex;
-        Home(FrontierV3SecurityOwners.TransportHandle owner) { this.owner = owner; }
+        Home(FrontierV3SecurityOwners.TransportHandle owner) {
+            this.owner = owner; ready = bindings.economicContinuation(owner.owner, FrontierV3OwnedTransport.this.ready);
+            planning = new FrontierV3OwnedTransportPlanning(ready); supplies = new FrontierV3OwnedSupplyPlanning(ready);
+            replenishment = new FrontierV3OwnedTransportSupplies(ready); purchases = new FrontierV3TransportPurchases(bindings, actors, system, ready);
+        }
         FrontierV3OwnedCargo cargo(CanonicalOwnerId resource) {
             var stock = bindings.resources().get(resource.subject());
             return cargo.computeIfAbsent(resource, ignored -> new FrontierV3OwnedCargo(owner.owner,
@@ -71,7 +76,10 @@ final class FrontierV3OwnedTransport {
                 boolean done = stock.state().orElseThrow().accepted(request) || publication.refused().equals(Optional.of(request)) || reply == null && state.resource().filter(request::equals).isEmpty();
                 if (done) stock.completeCold(request); return done;
             });
-            if (reply != null && reply.isDone()) { var receipt = reply.join(); reply = null; owner.published(new PersistentTransport.Projection(receipt.state().revision(), receipt.state(), publication.refused())); return; }
+            if (reply != null && reply.isDone()) {
+                var receipt = reply.join(); reply = null; owner.published(new PersistentTransport.Projection(receipt.state().revision(), receipt.state(), publication.refused()));
+                if (receipt.accepted()) ready.run(); return;
+            }
             var job = state.job().orElse(null); if (job == null) { owner.input = null; planning.clear(); supplies.clear(); replenishment.clear(); return; }
             if (!job.id().equals(recoveryJob)) { recoveryJob = job.id(); unavailableSupplies.clear(); rejectedReceivers.clear(); supplies.clear(); replenishment.clear(); }
             var stocks = new HashMap<CanonicalOwnerId, ResourceStockState>();

@@ -197,7 +197,7 @@ final class FrontierV3ResidentStaffing {
             if (plan.future == null) {
                 environment.prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.id()),
                         ScheduledExecutionUrgency.ORDINARY, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(plan.preparation::advance))).ifPresent(future -> {
-                            plan.future = future; future.whenComplete((ignored, failure) -> ready.run());
+                            plan.future = future; future.whenComplete((ignored, failure) -> bindings.signalEconomicReady(economy.owner, ready));
                         });
                 return;
             }
@@ -240,7 +240,7 @@ final class FrontierV3ResidentStaffing {
     private void send(SubjectId home, FrontierV3SecurityOwners.EconomyHandle economy, SettlementEconomyEvent.Staffed decision) {
         var response = org.apache.pekko.pattern.Patterns.retry(() -> AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,
                 reply -> new PersistentSettlementEconomy.Staff(decision, reply), Duration.ofSeconds(3), system.scheduler()), 2, Duration.ofMillis(50), system).toCompletableFuture();
-        deliveries.put(home, new Delivery(decision, response)); response.whenComplete((ignored, failure) -> ready.run());
+        deliveries.put(home, new Delivery(decision, response)); response.whenComplete((ignored, failure) -> bindings.signalEconomicReady(economy.owner, ready));
     }
 
 }

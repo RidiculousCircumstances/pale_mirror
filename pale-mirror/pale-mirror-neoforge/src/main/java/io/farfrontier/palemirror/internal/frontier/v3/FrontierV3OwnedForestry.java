@@ -93,7 +93,7 @@ final class FrontierV3OwnedForestry {
             if (task.planning == null) {
                 environment.<Optional<ForestryOwnerState.Pending>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, id), ScheduledExecutionUrgency.ORDINARY,
                         () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(task.cursor::advance)))
-                        .ifPresent(future -> { task.planning = future; future.whenComplete((ignored, error) -> ready.run()); });
+                        .ifPresent(future -> { task.planning = future; future.whenComplete((ignored, error) -> bindings.signalEconomicReady(home.owner, ready)); });
                 return;
             }
             if (!task.planning.isDone()) return;
@@ -103,7 +103,7 @@ final class FrontierV3OwnedForestry {
             if (selected.isEmpty()) { tasks.remove(id); return; }
             task.delivery = AskPattern.<PersistentForestry.Command, PersistentForestry.Receipt>ask(home.actor,
                     reply -> new PersistentForestry.Offer(state.revision(), selected.orElseThrow(), nextReview.get(id), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-            task.delivery.whenComplete((ignored, error) -> ready.run()); return;
+            task.delivery.whenComplete((ignored, error) -> bindings.signalEconomicReady(home.owner, ready)); return;
         }
         if (state.pending().isPresent() || tick < Math.max(state.nextReviewTick(), nextReview.getOrDefault(id, 0L))) return;
         var stock = bindings.resources().get(id); var household = bindings.activities().get(id);

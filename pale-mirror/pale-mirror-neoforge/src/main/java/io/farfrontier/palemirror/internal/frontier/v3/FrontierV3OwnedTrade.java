@@ -31,13 +31,14 @@ final class FrontierV3OwnedTrade {
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
     private final class Home {
+        final Runnable ready;
         final FrontierV3SecurityOwners.TradeHandle owner;
         final FrontierV3SecurityOwners.ResourceHandle destination;
         final List<SubjectId> people;
         final Map<SubjectId, FrontierV3OwnedCargo> cargo = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange.Transfer> pins = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
-        final FrontierV3OwnedTradePlanning planning = new FrontierV3OwnedTradePlanning(ready);
+        final FrontierV3OwnedTradePlanning planning;
         final FrontierV3OwnedGroupTrade group;
         CompletableFuture<PersistentTrade.Receipt> reply;
         CompletableFuture<TradeQuotePlanning.Quote> quotation;
@@ -49,7 +50,8 @@ final class FrontierV3OwnedTrade {
         ServerLevel nativeLevel;
         TradeOwnerState traced;
         Home(FrontierV3SecurityOwners.TradeHandle owner) {
-            this.owner = owner; destination = bindings.resources().get(owner.owner.subject());
+            this.owner = owner; ready = bindings.economicContinuation(owner.owner, FrontierV3OwnedTrade.this.ready); destination = bindings.resources().get(owner.owner.subject());
+            planning = new FrontierV3OwnedTradePlanning(ready);
             group = new FrontierV3OwnedGroupTrade(owner, bindings, actors, system, ready);
             people = owner.state().map(value -> value.residents().stream().sorted().toList()).orElseGet(() -> bootstrap.settlements().stream().filter(value -> value.id().equals(owner.owner.subject()))
                     .findFirst().orElseThrow().residents().stream().map(Resident::id).sorted().toList());
@@ -89,7 +91,8 @@ final class FrontierV3OwnedTrade {
             if (reply != null) {
                 if (!reply.isDone()) return; var receipt = reply.join(); reply = null; replyWaitReported.set(false);
                 if (quoteReply) { nextQuote = level.getGameTime() + (receipt.accepted() ? Math.max(1, bootstrap.ruleset().cadence().strategicReviewInterval()) : 0); quoteReply = false; }
-                owner.published(new PersistentTrade.Projection(receipt.state().revision(), receipt.state(), publication.refusedResource(), publication.refusedMoney(), publication.refusedSale())); return;
+                owner.published(new PersistentTrade.Projection(receipt.state().revision(), receipt.state(), publication.refusedResource(), publication.refusedMoney(), publication.refusedSale()));
+                if (receipt.accepted()) ready.run(); return;
             }
             if (group.advance(level, state)) { owner.opportunity = false; return; }
             if (job == null && quote(level, environment, state, finance)) return;

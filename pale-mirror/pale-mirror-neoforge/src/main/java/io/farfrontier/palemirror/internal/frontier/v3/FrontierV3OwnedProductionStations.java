@@ -34,13 +34,16 @@ final class FrontierV3OwnedProductionStations {
     int size() { return entries.size(); }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { entries.get(index).advance(level, environment); }
     private final class Entry {
+        final Runnable ready;
         final FrontierV3SecurityOwners.StationHandle handle;
         CompletableFuture<PersistentProductionStation.Receipt> reply;
         CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> creation;
         CompletableFuture<Optional<StationSupplyOrder>> supply;
         long nextSupply;
         long stockRevision = -1, authorityRevision = -1, bodyRevision = -1, reviewed = -1;
-        Entry(FrontierV3SecurityOwners.StationHandle handle) { this.handle = handle; }
+        Entry(FrontierV3SecurityOwners.StationHandle handle) {
+            this.handle = handle; ready = bindings.economicContinuation(handle.owner, FrontierV3OwnedProductionStations.this.ready);
+        }
         void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
             if (handle.failed() || handle.stock.failed()) throw new IllegalStateException("production station participant stopped");
             if (reply != null) {
@@ -51,6 +54,9 @@ final class FrontierV3OwnedProductionStations {
             }
             var state = handle.state().orElse(null); var stock = handle.stock.state().orElse(null);
             if (state == null || stock == null) return;
+            // A pending material effect needs a stock publication, not repeated
+            // unchanged review asks triggered by their own ready callbacks.
+            if (reviewed >= 0 && state.pending().isPresent() && stockRevision == stock.revision()) return;
             if (state.machine().operation().isEmpty()) {
                 if (state.supply().isPresent()) return;
                 if (supply != null) {

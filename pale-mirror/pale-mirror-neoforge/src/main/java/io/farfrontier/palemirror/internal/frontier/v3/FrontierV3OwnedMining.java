@@ -94,14 +94,14 @@ final class FrontierV3OwnedMining {
                 var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(task.key);
                 environment.<PedestrianRoutePlanning.Prepared<Optional<Optional<ExtractionOwnerState.Pending>>>>prepareOwnerSlices(task.key.owner(), ScheduledExecutionUrgency.ORDINARY,
                         () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(task.cursor::advance)))
-                        .ifPresent(future -> { task.planning = future; future.whenComplete((ignored, error) -> ready.run()); });
+                        .ifPresent(future -> { task.planning = future; future.whenComplete((ignored, error) -> bindings.signalEconomicReady(home.owner, ready)); });
                 return;
             }
             if (!task.planning.isDone()) return;
             var step = task.planning.join(); task.planning = null;
             if (step.observation().result().isEmpty()) {
                 if (step.observation().requests().isEmpty()) FrontierV3ResidentNavigation.retainNativeReads(task.key, step);
-                else { task.waiting = true; FrontierV3ResidentNavigation.awaitNative(task.key, step, ready); }
+                else { task.waiting = true; FrontierV3ResidentNavigation.awaitNative(task.key, step, bindings.economicContinuation(home.owner, ready)); }
                 return;
             }
             var selected = step.observation().result().orElseThrow();
@@ -117,7 +117,7 @@ final class FrontierV3OwnedMining {
             if (selected.isEmpty()) { tasks.remove(id); return; }
             task.delivery = AskPattern.<PersistentExtraction.Command, PersistentExtraction.Receipt>ask(home.actor,
                     reply -> new PersistentExtraction.Offer(task.cursor.input.mines().sourceDeclarations(), selected.orElseThrow(), nextReview.get(id), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-            task.delivery.whenComplete((ignored, error) -> ready.run()); return;
+            task.delivery.whenComplete((ignored, error) -> bindings.signalEconomicReady(home.owner, ready)); return;
         }
         if (state.pending().isPresent() || tick < Math.max(state.nextReviewTick(), nextReview.getOrDefault(id, 0L))) return;
         var stock = bindings.resources().get(id); var household = bindings.activities().get(id);

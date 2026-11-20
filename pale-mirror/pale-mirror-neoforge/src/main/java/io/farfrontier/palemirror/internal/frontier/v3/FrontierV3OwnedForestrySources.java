@@ -42,7 +42,7 @@ final class FrontierV3OwnedForestrySources {
     private CompletableFuture<PersistentForestry.Receipt> ask(FrontierV3SecurityOwners.ForestryHandle owner,
             java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentForestry.Receipt>, PersistentForestry.Command> request) {
         var future = AskPattern.<PersistentForestry.Command, PersistentForestry.Receipt>ask(owner.actor, request::apply, Duration.ofSeconds(5), system.scheduler()).toCompletableFuture();
-        future.whenComplete((ignored, error) -> ready.run()); return future;
+        future.whenComplete((ignored, error) -> bindings.signalEconomicReady(owner.owner, ready)); return future;
     }
     void advance(ServerLevel level, FrontierV3SecurityOwners.ForestryHandle owner) {
         var state = owner.state().orElse(null); if (state == null || state.sources().isEmpty()) return;
@@ -58,14 +58,14 @@ final class FrontierV3OwnedForestrySources {
             if (source.tree().declaration().footprint().stream().anyMatch(column -> bindings.forestColumns().getOrDefault(column, List.of()).stream()
                     .noneMatch(declaration -> declaration.owner() == owner && declaration.tree().equals(source.tree().reference())))) return;
             if (source.tree().remaining() == 0 || source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isPresent()) return;
-            captures.put(id, new Capture(source)); return;
+            captures.put(id, new Capture(source)); bindings.signalEconomicReady(owner.owner, ready); return;
         }
         if (!capture.expected.equals(state.sources().get(capture.expected.tree().declaration().id())) || capture.columns.stream().anyMatch(column ->
                 !FrontierV3StoredTerrainInspection.unloaded(level, new ChunkPos(column.x(), column.z())))) { captures.remove(id); return; }
         if (capture.column < capture.columns.size()) {
             var column = capture.columns.get(capture.column);
             if (capture.reading == null) {
-                capture.reading = FrontierV3StoredTerrainInspection.inspect(level, new ChunkPos(column.x(), column.z())); capture.reading.whenComplete((ignored, error) -> ready.run()); return;
+                capture.reading = FrontierV3StoredTerrainInspection.inspect(level, new ChunkPos(column.x(), column.z())); capture.reading.whenComplete((ignored, error) -> bindings.signalEconomicReady(owner.owner, ready)); return;
             }
             if (!capture.reading.isDone()) return;
             var snapshot = capture.reading.join(); capture.reading = null;
@@ -77,13 +77,13 @@ final class FrontierV3OwnedForestrySources {
                 var position = tree.logs().position(tree.origin(), log);
                 if (fabric.contains(new net.minecraft.core.BlockPos(position.x(), position.y(), position.z()))) capture.foreign.add(log);
             }
-            capture.snapshots.put(column, snapshot); capture.images.put(column, image); capture.column++; return;
+            capture.snapshots.put(column, snapshot); capture.images.put(column, image); capture.column++; bindings.signalEconomicReady(owner.owner, ready); return;
         }
         var tree = capture.expected.tree().declaration(); int end = Math.min(tree.logs().size(), capture.log + 16);
         while (capture.log < end) {
             int log = capture.log++; var region = ForestRegion.containing(tree.logs().position(tree.origin(), log)); capture.logs.put(log, capture.images.get(region).read(tree, log));
         }
-        if (capture.log < tree.logs().size()) return;
+        if (capture.log < tree.logs().size()) { bindings.signalEconomicReady(owner.owner, ready); return; }
         if (capture.snapshots.values().stream().anyMatch(snapshot -> !snapshot.current(level))) { captures.remove(id); return; }
         var observation = new ForestryOwnerState.SourceCaptured(capture.expected, capture.logs, capture.foreign);
         capture.delivery = ask(owner, reply -> new PersistentForestry.Capture(observation, reply));

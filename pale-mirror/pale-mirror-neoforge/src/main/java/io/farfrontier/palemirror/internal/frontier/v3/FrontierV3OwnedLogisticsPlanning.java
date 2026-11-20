@@ -15,7 +15,8 @@ final class FrontierV3OwnedLogisticsPlanning {
     record Input(FrontierWorldState geometry, LogisticsOwnerState owner, ResidentAuthorityState authority, ActorActuationFacts body,
             ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources, List<ExactEquipmentState> equipment, List<CargoDeliveryNeed> needs) { }
     private record Step(Optional<LogisticsJob> job) { }
-    private record Observation(int need, int source, int contact, int receiver, int receiverContact, String gate) { }
+    private record Observation(int need, int source, int contact, int receiver, int receiverContact, String gate,
+            long geometryRefreshes, Optional<PedestrianRouteCandidates.Progress> sourceProgress, Optional<PedestrianRouteCandidates.Progress> receiverProgress) { }
     private final class Planning {
         final Input input; final SubjectId claim, cargoAccount; final ResidentAuthorityChange.Acquire admission;
         final PedestrianPreparationWaitIndex.Key key;
@@ -31,7 +32,8 @@ final class FrontierV3OwnedLogisticsPlanning {
         FungibleResourceCustodySupport.LotSelection portion;
         ActorItemSlot.Pocket pocket;
         boolean waiting;
-        volatile Observation observation = new Observation(0, 0, 0, 0, 0, "SELECTING_NEED");
+        long geometryRefreshes;
+        volatile Observation observation = new Observation(0, 0, 0, 0, 0, "SELECTING_NEED", 0, Optional.empty(), Optional.empty());
         Planning(Input input) {
             this.input = input; geometry = input.geometry(); latest = geometry;
             long sequence = input.authority().acceptedSequences().getOrDefault(input.owner().owner(), 0L) + 1;
@@ -87,13 +89,18 @@ final class FrontierV3OwnedLogisticsPlanning {
                 var result = advanceOne(budget);
                 if (result.isPresent()) PedestrianRoutePlanning.retireCompletedReadPhase();
                 observation = new Observation(need, sourceIndex, sourceContact, receiverIndex, receiverContact,
-                        result.isEmpty() ? "WAITING_ROUTE" : need >= needs.size() ? "NO_DELIVERY" : pickup == null ? "SELECTING_SOURCE" : "SELECTING_RECEIVER");
+                        result.isEmpty() ? "WAITING_ROUTE" : need >= needs.size() ? "NO_DELIVERY" : pickup == null ? "SELECTING_SOURCE" : "SELECTING_RECEIVER",
+                        geometryRefreshes, Optional.ofNullable(sourceApproaches).map(PedestrianRouteCandidates::progress), Optional.ofNullable(receiverApproaches).map(PedestrianRouteCandidates::progress));
                 if (result.isEmpty() || result.orElseThrow().job().isPresent() || need >= needs.size()) return result;
             }
             return Optional.of(new Step(Optional.empty()));
         }
         Optional<Step> advanceOne(PreparationSliceBudget budget) {
-            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; sourceApproaches = null; receiverApproaches = null; }
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
+                geometry = latest; knowledge = null; geometryRefreshes++;
+                if (sourceApproaches != null) sourceApproaches.refreshDescriptions();
+                if (receiverApproaches != null) receiverApproaches.refreshDescriptions();
+            }
             if (need >= needs.size()) return Optional.of(new Step(Optional.empty())); var selected = needs.get(need);
             if (sources == null) { initialize(selected); return Optional.of(new Step(Optional.empty())); }
             if (selected.payload() instanceof CargoDeliveryNeed.Material && pocket == null) { next(); return Optional.of(new Step(Optional.empty())); }
@@ -204,8 +211,12 @@ final class FrontierV3OwnedLogisticsPlanning {
     }
     Map<String, Object> observation() {
         var current = task; if (current == null) return Map.of("gate", "NO_RETAINED_SELECTION"); var view = current.observation;
-        return Map.of("gate", view.gate(), "need", view.need(), "source", view.source(), "contact", view.contact(), "receiver", view.receiver(),
-                "receiverContact", view.receiverContact(), "waiting", current.waiting, "preparationPending", current.future != null && !current.future.isDone());
+        var facts = new LinkedHashMap<String, Object>();
+        facts.put("gate", view.gate()); facts.put("need", view.need()); facts.put("source", view.source()); facts.put("contact", view.contact());
+        facts.put("receiver", view.receiver()); facts.put("receiverContact", view.receiverContact()); facts.put("waiting", current.waiting);
+        facts.put("preparationPending", current.future != null && !current.future.isDone()); facts.put("geometryRefreshes", view.geometryRefreshes());
+        view.sourceProgress().ifPresent(value -> facts.put("sourceProgress", value)); view.receiverProgress().ifPresent(value -> facts.put("receiverProgress", value));
+        return Map.copyOf(facts);
     }
     void clear() { var old = task; task = null; if (old != null) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }
 }

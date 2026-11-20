@@ -27,6 +27,7 @@ final class FrontierV3OwnedClinical {
     private final List<Home> homes;
     private final FrontierV3ResidentBodyActivities motions;
     private final class Home {
+        final Runnable ready;
         final FrontierV3SecurityOwners.ClinicalHandle owner;
         final FrontierV3SecurityOwners.ResourceHandle stock;
         final FrontierV3OwnedResourceExecutor executor;
@@ -41,7 +42,7 @@ final class FrontierV3OwnedClinical {
         long nextReview;
         ServerLevel level;
         Home(FrontierV3SecurityOwners.ClinicalHandle owner) {
-            this.owner = owner; stock = bindings.resources().get(owner.owner.subject()); planning = new FrontierV3OwnedClinicalPlanning(ready);
+            this.owner = owner; ready = bindings.economicContinuation(owner.owner, FrontierV3OwnedClinical.this.ready); stock = bindings.resources().get(owner.owner.subject()); planning = new FrontierV3OwnedClinicalPlanning(ready);
             executor = new FrontierV3OwnedResourceExecutor(stock.owner, owner.owner, stock.actor, system, new FrontierV3OwnedResourceExecutor.Source() {
                 public Optional<FrontierV3OwnedResourceExecutor.Access> current() {
                     return stock.read().map(read -> {
@@ -149,7 +150,8 @@ final class FrontierV3OwnedClinical {
                 if (delivery.isCompletedExceptionally()) { send(request); return; }
                 var receipt = delivery.join(); owner.published(new PersistentClinical.Projection(receipt.state().revision(), receipt.state()));
                 if (pinned != null && !receipt.accepted() && receipt.state().session().flatMap(Session::stock).filter(value -> value.request().equals(pinned)).isEmpty()) { stock.completeCold(pinned); pinned = null; }
-                delivery = null; request = null; nextReview = receipt.accepted() ? 0 : level.getGameTime() + (state.session().isPresent() ? 5 : 20); return;
+                delivery = null; request = null; nextReview = receipt.accepted() ? 0 : level.getGameTime() + (state.session().isPresent() ? 5 : 20);
+                if (receipt.accepted()) ready.run(); return;
             }
             if (level.getGameTime() < nextReview) return;
             var captured = input(state, Optional.empty(), Optional.empty()); if (captured.isEmpty()) return;

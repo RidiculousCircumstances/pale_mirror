@@ -67,7 +67,7 @@ final class FrontierV3OwnedCultivation {
                     > Math.floorDiv(current.plantTick(), bootstrap.ruleset().cadence().resourceGrowthStageInterval())) {
             var future = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(home.actor,
                     reply -> new PersistentCultivation.Grow(level.getGameTime(), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-            growth.put(home.owner.subject(), future); future.whenComplete((ignored, error) -> ready.run());
+            growth.put(home.owner.subject(), future); future.whenComplete((ignored, error) -> bindings.signalEconomicReady(home.owner, ready));
         }
         sources.advance(level, home);
         work.advance(level, environment, home);
@@ -102,7 +102,7 @@ final class FrontierV3OwnedCultivation {
                 task.checked = null; task.validation = new Validation(geometry, rights, layouts); var captured = task.validation; var cursor = task;
                 environment.<Boolean>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner.subject()), ScheduledExecutionUrgency.ORDINARY,
                         () -> Optional.of(cursor.preparation.current(FieldDevelopmentLand.Input.owned(captured.geometry(), current.fields(), captured.rights(), captured.layouts()))))
-                        .ifPresent(future -> { cursor.checked = future; future.whenComplete((ignored, failure) -> ready.run()); });
+                        .ifPresent(future -> { cursor.checked = future; future.whenComplete((ignored, failure) -> bindings.signalEconomicReady(home.owner, ready)); });
                 return;
             }
             if (!task.checked.join()) { tasks.remove(id); reviews.remove(id); return; }
@@ -110,7 +110,7 @@ final class FrontierV3OwnedCultivation {
             task.delivery = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(home.actor,
                     reply -> result.request().isPresent() ? new PersistentCultivation.Offer(current.landRevision(), base, result.fields(), result.request().orElseThrow(), next, reply)
                             : new PersistentCultivation.Select(current.landRevision(), base, result.fields(), next, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-            task.delivery.whenComplete((ignored, failure) -> ready.run()); return;
+            task.delivery.whenComplete((ignored, failure) -> bindings.signalEconomicReady(home.owner, ready)); return;
         }
         if (current.pending().isPresent() || level.getGameTime() < current.nextReviewTick()) return;
         var resource = bindings.resources().get(id); var activity = bindings.activities().get(id);
@@ -150,7 +150,7 @@ final class FrontierV3OwnedCultivation {
     private void prepare(FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.CultivationHandle home, Task task) {
         environment.<CultivationLandPlanning.Result>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner.subject()),
                 ScheduledExecutionUrgency.ORDINARY, () -> { if (task.preparation == null) task.preparation = task.factory.get(); return task.preparation.advance(128); }).ifPresent(future -> {
-                    task.future = future; future.whenComplete((ignored, failure) -> ready.run());
+                    task.future = future; future.whenComplete((ignored, failure) -> bindings.signalEconomicReady(home.owner, ready));
                 });
     }
 }

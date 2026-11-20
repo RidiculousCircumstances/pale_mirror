@@ -58,4 +58,23 @@ class PedestrianRouteCandidatesTest {
                 () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(1)));
         assertEquals(2L, ready.observation().result().orElseThrow().orElseThrow().value());
     }
+    @Test void changingGeometryRechecksPendingChoicesWithoutReplayingTheRejectedPrefix() {
+        var candidates = new PedestrianRouteCandidates<Long>(3, 2);
+        var noPath = new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 1, 1, "known blocked");
+        PedestrianRoutePlanner prior = (g, a, b) -> b.x() == 1 ? noPath : pending();
+        for (int i = 0; i < 2; i++) PedestrianRoutePlanning.prepare(prior,
+                () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(1)));
+        // A changed view makes the pending contact unavailable. The remaining
+        // stable candidate is reachable, even if another refresh arrives each slice.
+        PedestrianRoutePlanner fresh = (g, a, b) -> b.x() < 3 ? noPath : found(a, b);
+        candidates.refreshDescriptions();
+        var rejected = PedestrianRoutePlanning.prepare(fresh,
+                () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(1)));
+        assertTrue(rejected.observation().result().isEmpty());
+        candidates.refreshDescriptions();
+        var selected = PedestrianRoutePlanning.prepare(fresh,
+                () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(1)));
+        assertEquals(2L, selected.observation().result().orElseThrow().orElseThrow().value());
+        assertTrue(selected.observation().requests().isEmpty(), "a discarded old-view wait cannot retain the selection");
+    }
 }
