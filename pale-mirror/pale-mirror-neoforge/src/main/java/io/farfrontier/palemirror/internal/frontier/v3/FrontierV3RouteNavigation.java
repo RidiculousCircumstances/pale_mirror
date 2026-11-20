@@ -12,6 +12,9 @@ import java.util.*;
 final class FrontierV3RouteNavigation {
     static final int MAX_LEG_SUPPORTS = 12;
     private static final Map<Mob, Leg> LEGS = new WeakHashMap<>();
+    private record Journey(FrontierV3GoalNavigation.Goal goal,
+                           FrontierV3GoalNavigation.ProviderPermission permission, long refreshedAt) { }
+    private static final Map<Mob, Journey> JOURNEYS = new WeakHashMap<>();
     private static final Map<Mob, Retry> RETRIES = new WeakHashMap<>();
     private record RouteWait(FrontierV3GoalNavigation.Goal goal,
             io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex.Key key,
@@ -24,6 +27,36 @@ final class FrontierV3RouteNavigation {
     private FrontierV3RouteNavigation() { }
 
     static FrontierV3MinecraftGoalNavigation.Result pursue(ServerLevel level, Mob actor,
+            FrontierV3GoalNavigation.Goal goal, FrontierV3GoalNavigation.ProviderPermission permission) {
+        var result = pursueRetained(level, actor, goal, permission);
+        retain(actor, new Journey(goal, permission, level.getGameTime()), result);
+        return result;
+    }
+
+    /** Continue the exact admitted journey, including traffic retries and local-leg
+     * handoff. A sparse economic review is not the clock of physical movement. */
+    static void advanceAtEntityBoundary(ServerLevel level, Mob actor) {
+        var journey = JOURNEYS.get(actor);
+        if (journey == null) return;
+        if (!journey.permission().current(actor)
+                || journey.permission().requiresPeriodicRefresh()
+                    && level.getGameTime() - journey.refreshedAt() > FrontierV3MinecraftGoalNavigation.retryIntervalTicks()) {
+            stop(actor); FrontierV3MinecraftGoalNavigation.stop(actor); return;
+        }
+        var result = pursueRetained(level, actor, journey.goal(), journey.permission());
+        // A physical continuation never renews a periodically refreshed authority.
+        retain(actor, journey, result);
+    }
+
+    private static void retain(Mob actor, Journey journey, FrontierV3MinecraftGoalNavigation.Result result) {
+        boolean continuing = result.status() == FrontierV3MinecraftGoalNavigation.Status.IN_PROGRESS
+                || result.status() == FrontierV3MinecraftGoalNavigation.Status.WAITING
+                || result.blockReason().equals(Optional.of(FrontierV3GoalNavigation.BlockReason.TRAFFIC_BLOCKED));
+        if (continuing && journey.permission().current(actor)) JOURNEYS.put(actor, journey);
+        else JOURNEYS.remove(actor);
+    }
+
+    private static FrontierV3MinecraftGoalNavigation.Result pursueRetained(ServerLevel level, Mob actor,
             FrontierV3GoalNavigation.Goal goal, FrontierV3GoalNavigation.ProviderPermission permission) {
         var result = pursueSelected(level, actor, goal, permission);
         if (result.status() == FrontierV3MinecraftGoalNavigation.Status.ARRIVED
@@ -257,5 +290,5 @@ final class FrontierV3RouteNavigation {
         var pending = ROUTE_WAITS.remove(actor);
         if (pending != null) FrontierV3ResidentNavigation.releaseNative(pending.key());
     }
-    static void stop(Mob actor) { releaseRouteWait(actor); LEGS.remove(actor); RETRIES.remove(actor); }
+    static void stop(Mob actor) { releaseRouteWait(actor); LEGS.remove(actor); RETRIES.remove(actor); JOURNEYS.remove(actor); }
 }

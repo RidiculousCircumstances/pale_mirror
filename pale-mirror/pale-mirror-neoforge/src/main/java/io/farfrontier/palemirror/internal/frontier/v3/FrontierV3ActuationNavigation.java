@@ -15,6 +15,8 @@ interface FrontierV3ActuationNavigation {
     PedestrianTraversalPolicy traversal();
     Optional<TravelPace> pace();
     boolean permitsCourtesy();
+    /** Addressed readiness only; the owner rereads its actual current inputs. */
+    default void movementChanged() { }
     void requireWaiting(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, ActorActuationId captured);
     KnownPedestrianRouteKnowledge waitingKnowledge(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, SurfaceAnchor origin);
     Optional<KnownPedestrianRouteKnowledge> movementKnowledge(MovementOrder order);

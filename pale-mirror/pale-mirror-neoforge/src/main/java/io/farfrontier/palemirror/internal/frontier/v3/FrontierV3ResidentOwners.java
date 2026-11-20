@@ -40,6 +40,7 @@ final class FrontierV3ResidentOwners {
             return routeRejection != null && bodyView != null && routeRejection.matches(grant, order, bodyView.state().body().location().supportingSurface(), geometry);
         }
         private final Map<CanonicalOwnerId, Runnable> bodyListeners = new java.util.concurrent.ConcurrentHashMap<>();
+        private final Map<CanonicalOwnerId, Runnable> authorityListeners = new java.util.concurrent.ConcurrentHashMap<>();
         private final java.util.concurrent.CompletableFuture<Void> recovered = new java.util.concurrent.CompletableFuture<>();
         private ResidentHandle(OwnedActorDeclaration declaration, CanonicalOwnerId authorityId, CanonicalOwnerId bodyId,
                 ActorRef<PersistentResidentAuthority.Command> authority, ActorRef<PersistentBodyOwner.Command> body) {
@@ -60,6 +61,13 @@ final class FrontierV3ResidentOwners {
             if (bodyListeners.size() >= ResidentAuthorityState.MAX_CONTROLLERS || bodyListeners.putIfAbsent(controller, Objects.requireNonNull(callback)) != null)
                 throw new IllegalStateException("duplicate or excessive body readiness listener");
         }
+        void onAuthorityChange(CanonicalOwnerId controller, Runnable callback) {
+            if (!controller.world().equals(authorityId.world()) || !controller.subject().equals(declaration.settlementId()))
+                throw new IllegalArgumentException("authority readiness listener belongs to another home");
+            if (authorityListeners.size() >= ResidentAuthorityState.MAX_CONTROLLERS
+                    || authorityListeners.putIfAbsent(controller, Objects.requireNonNull(callback)) != null)
+                throw new IllegalStateException("duplicate or excessive authority readiness listener");
+        }
         Optional<ActorActuationFacts> actuationFacts() {
             var physical = bodyView; var activity = authorityView;
             if (failed || physical == null || activity == null) return Optional.empty();
@@ -78,6 +86,7 @@ final class FrontierV3ResidentOwners {
             }
             authorityView = next;
             if (bodyView != null) recovered.complete(null);
+            if (prior == null || prior.sequence() < next.sequence()) authorityListeners.values().forEach(Runnable::run);
         }
         private void accept(PersistentBodyOwner.Projection next) {
             if (!next.state().body().owner().equals(bodyId)) throw new IllegalArgumentException("foreign resident body publication");

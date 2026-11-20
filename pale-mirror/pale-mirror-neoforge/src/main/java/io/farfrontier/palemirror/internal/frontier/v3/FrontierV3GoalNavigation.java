@@ -337,6 +337,7 @@ final class FrontierV3GoalNavigation {
             FrontierV3NativePathPreparations.advance(level); // Read-only work has no steering authority to validate here.
         }
         if (!validateRetainedActuation(actor)) return false;
+        if (actor.level() instanceof ServerLevel level) FrontierV3RouteNavigation.advanceAtEntityBoundary(level, actor);
         return FrontierV3MinecraftGoalNavigation.advanceAtEntityBoundary(actor);
     }
     /** Read-only feasibility probe for owner-selected alternatives; never starts movement or awards work. */

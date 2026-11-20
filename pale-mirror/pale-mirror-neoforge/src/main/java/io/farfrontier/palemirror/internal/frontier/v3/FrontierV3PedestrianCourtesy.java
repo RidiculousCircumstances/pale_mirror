@@ -75,7 +75,10 @@ final class FrontierV3PedestrianCourtesy {
     private static void cancel(Mob body) {
         FrontierV3NativePathPreparations.forget(body,FrontierV3NativePathPreparations.Purpose.COURTESY_PROBE);
         var target = TARGETS.remove(body);
-        if (target != null) FrontierV3GoalNavigation.stopCourtesy(body, target.authority());
+        if (target != null) {
+            FrontierV3GoalNavigation.stopCourtesy(body, target.authority());
+            if (target.authority().current(body)) target.authority().navigation().ifPresent(FrontierV3ActuationNavigation::movementChanged);
+        }
     }
 
     private static boolean pursueClearance(ServerLevel level, FrontierV3OwnedCourtesy source, Mob body, FrontierV3ActorActuation actuation) {

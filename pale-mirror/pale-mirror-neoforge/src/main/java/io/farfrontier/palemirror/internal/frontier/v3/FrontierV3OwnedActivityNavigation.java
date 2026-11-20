@@ -136,6 +136,7 @@ final class FrontierV3OwnedActivityNavigation {
                     .orElseGet(() -> new TravelPace(1.0 / goal.ticksPerEdge()))));
         }
         public boolean permitsCourtesy() { return true; }
+        public void movementChanged() { ready.run(); }
         public void requireWaiting(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, ActorActuationId captured) { throw new IllegalArgumentException("activity has no addressed service courtesy claim"); }
         public KnownPedestrianRouteKnowledge waitingKnowledge(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, SurfaceAnchor origin) { throw new IllegalArgumentException("activity has no addressed service courtesy claim"); }
         public Optional<KnownPedestrianRouteKnowledge> movementKnowledge(MovementOrder order) { return Optional.empty(); }
