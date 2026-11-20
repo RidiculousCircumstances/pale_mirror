@@ -112,5 +112,19 @@ class FrontierV3CourtesyPassageTest {
                 List.of(station), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION))));
     }
 
+    @Test void siblingSidestepMustClearBothPassagesWithoutReservingTheirEmptyCorner() {
+        var first = FrontierV3PedestrianTraffic.passageFootprint(bodyAt(.5, 64, .5), new Vec3(.5, 64, .5), .6F,
+                List.of(new BlockPosition(2, 63, 0), new BlockPosition(4, 63, 0)));
+        var next = FrontierV3PedestrianTraffic.passageFootprint(bodyAt(2.5, 64, 2.5), new Vec3(2.5, 64, 2.5), .6F,
+                List.of(new BlockPosition(2, 63, 1), new BlockPosition(2, 63, 0)));
+        assertFalse(FrontierV3OwnedCourtesy.clearsPassages(bodyAt(4.5, 64, .5), next, Optional.of(first)),
+                "a new sidestep cannot reblock the still-held original passage");
+        assertFalse(FrontierV3OwnedCourtesy.clearsPassages(bodyAt(2.5, 64, 1.5), next, Optional.of(first)),
+                "the parked sibling must also clear the immediate child leg");
+        assertTrue(FrontierV3OwnedCourtesy.clearsPassages(bodyAt(4.5, 64, 2.5), next, Optional.of(first)),
+                "separate passage footprints leave a usable empty corner");
+        assertTrue(FrontierV3OwnedCourtesy.clearsPassages(bodyAt(2.5, 66, 1.5), next, Optional.of(first)));
+    }
+
     private static AABB bodyAt(double x, double y, double z) { return new AABB(x - 0.3, y, z - 0.3, x + 0.3, y + 1.8, z + 0.3); }
 }

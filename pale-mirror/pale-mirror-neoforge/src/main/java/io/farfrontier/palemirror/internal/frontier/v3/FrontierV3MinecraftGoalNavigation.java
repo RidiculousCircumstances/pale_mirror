@@ -487,7 +487,14 @@ final class FrontierV3MinecraftGoalNavigation {
 
     static Observation observation(Mob actor) {
         var courtesy = FrontierV3PedestrianCourtesy.observation(actor);
-        if (courtesy.isPresent()) return courtesy.orElseThrow();
+        if (courtesy.isEmpty()) return providerObservation(actor);
+        var visible = courtesy.orElseThrow();
+        var provider = providerObservation(actor);
+        return new Observation(visible.status(), visible.reason() + ";provider=" + provider.status() + ";" + provider.reason(),
+                visible.targets(), provider.blockers());
+    }
+
+    private static Observation providerObservation(Mob actor) {
         var pendingRoute = FrontierV3RouteNavigation.waitingObservation(actor);
         if (pendingRoute.isPresent()) return pendingRoute.orElseThrow();
         var preparation = PREPARATIONS.get(actor);

@@ -14,7 +14,7 @@ import net.minecraft.world.entity.Mob;
 /** Independent owner adapter for the common native courtesy protocol. No task, inventory or position writer. */
 final class FrontierV3OwnedCourtesy {
     private record Key(ActorActuationId authority, ActorLocation location, UUID requester, FrontierV3MinecraftGoalNavigation.Demand demand,
-                       List<net.minecraft.world.phys.AABB> passage) { }
+                       List<net.minecraft.world.phys.AABB> passage, List<net.minecraft.world.phys.AABB> heldPassage) { }
     private record Selection(ServiceClearanceRoutes clearance, Optional<SurfaceAnchor> destination) { }
     /** Existing local geometry and opportunity cursors; one owner worker advances a bounded portion. */
     private static final class SelectionTask {
@@ -183,14 +183,22 @@ final class FrontierV3OwnedCourtesy {
     }
     /** Pure selection uses immutable owner inputs on the existing CPU lane. Native feasibility resumes the same candidate. */
     Optional<SurfaceAnchor> destination(ServerLevel level, Mob body, FrontierV3ActorActuation authority,
-            FrontierV3PedestrianYieldRequests.Request request, Set<SurfaceAnchor> courtesyClaims) {
+            FrontierV3PedestrianYieldRequests.Request request, Set<SurfaceAnchor> courtesyClaims,
+            Optional<FrontierV3PedestrianYieldRequests.Request> heldPassage) {
         var facts = authority.source().current().orElseThrow().authority(); facts.require(authority.id());
         var observed = FrontierV3BodyObservation.capture(body).supportedBody().orElse(null);
         if (observed == null || !observed.supportingSurface().equals(facts.location().supportingSurface())) return Optional.empty();
         var requester = request.source().get();
         if (requester == null || !request.current(level)) return Optional.empty();
         var passage = FrontierV3PedestrianTraffic.passageFootprint(requester, request.passage());
-        var origin = facts.location().supportingSurface(); var key = new Key(authority.id(), facts.location(), request.requester(), request.demand(), passage.nodes());
+        var protectedPassage = heldPassage.map(held -> FrontierV3PedestrianYieldRequests.currentPassage(level, held).orElse(held))
+                .map(held -> {
+                    var original = held.source().get();
+                    return original == null ? null : FrontierV3PedestrianTraffic.passageFootprint(original, held.passage());
+                });
+        var origin = facts.location().supportingSurface();
+        var key = new Key(authority.id(), facts.location(), request.requester(), request.demand(), passage.nodes(),
+                protectedPassage.map(FrontierV3PedestrianTraffic.PassageFootprint::nodes).orElse(List.of()));
         var geometry = geometry(); var search = searches.get(body);
         int radius = FrontierV3PhysicalPathPolicy.MAX_PATH_NODES + facts.location().navigationProfile().footprintRadius() + 2;
         var area = new WorldBounds(origin.x() - radius, origin.z() - radius, radius * 2 + 1, radius * 2 + 1);
@@ -211,7 +219,7 @@ final class FrontierV3OwnedCourtesy {
             var selection = new SelectionTask(() -> retainedClearance != null ? retainedClearance : ServiceClearanceRoutes.fromOwned(geometry, facts,
                     PedestrianLocalDeparture.forOwnedResident(geometry, profile, facts, List.of()), snapshot.demanded()), origin, snapshot.claims().excludedFor(facts.actorId()),
                     station -> !exclusions.contains(station) && !rejected.contains(station)
-                            && !passage.intersects(localBody.move(FrontierV3SemanticMovement.point(station))));
+                            && clearsPassages(localBody.move(FrontierV3SemanticMovement.point(station)), passage, protectedPassage));
             environment.<Selection>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, profile.settlementId()), ScheduledExecutionUrgency.ORDINARY,
                     selection::advance).ifPresent(future -> { var current = searches.get(body); current.preparing = future; future.whenComplete((ignored, failure) -> ready.run()); });
         }
@@ -231,7 +239,7 @@ final class FrontierV3OwnedCourtesy {
         var station = candidate.orElseThrow(); search.probes.nextTurn(level.getGameTime());
         var scope = new FrontierV3NavigationScope.ObservedWorld(geometry.bootstrap().bounds());
         var parkedBody = body.getBoundingBox().move(FrontierV3SemanticMovement.point(level, station, body.getBbWidth()).subtract(body.position()));
-        if (passage.intersects(parkedBody) || courtesyClaims.contains(station) || spatial().claims().excludedFor(facts.actorId()).contains(station)
+        if (!clearsPassages(parkedBody, passage, protectedPassage) || courtesyClaims.contains(station) || spatial().claims().excludedFor(facts.actorId()).contains(station)
                 || !FrontierV3SemanticMovement.targetIsNavigable(level, body, station)
                 || !search.probes.test(station, () -> FrontierV3GoalNavigation.canReachForCourtesy(level, body,
                         FrontierV3GoalNavigation.Goal.station(station, scope), authority, request))) {
@@ -239,6 +247,11 @@ final class FrontierV3OwnedCourtesy {
             throw new FrontierV3ClearanceProbe.Pending("owned-clearance-next-candidate");
         }
         searches.remove(body); return candidate;
+    }
+    /** A repeat sidestep must clear both the immediate leg and the still-held original passage. */
+    static boolean clearsPassages(net.minecraft.world.phys.AABB body, FrontierV3PedestrianTraffic.PassageFootprint immediate,
+            Optional<FrontierV3PedestrianTraffic.PassageFootprint> held) {
+        return !immediate.intersects(body) && held.stream().noneMatch(passage -> passage.intersects(body));
     }
     boolean selectionReady(Mob body) { var search = searches.get(body); return search != null && search.preparing != null && search.preparing.isDone(); }
     void cancel(Mob body) { var search = searches.remove(body); if (search != null) search.cancel(); }
