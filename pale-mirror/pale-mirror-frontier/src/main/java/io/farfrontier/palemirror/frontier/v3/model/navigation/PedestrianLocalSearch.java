@@ -34,6 +34,10 @@ final class PedestrianLocalSearch {
         distances.put(start, 0); queue.add(new Candidate(start, 0, distance(start, target)));
     }
     static boolean nearby(SurfaceAnchor start, SurfaceAnchor target) { return distance(start, target) <= 64; }
+    /** Attempt the bounded cell search whenever a route could fit its node cap.
+     * Distance is not CPU urgency; the fairness lanes keep their separate policy.
+     * Exhausting this optimistic search still falls through to the regional graph. */
+    static boolean canAttempt(SurfaceAnchor start, SurfaceAnchor target) { return distance(start, target) < MAX_NODES; }
     void rebase(PedestrianRouteGeometry geometry) { this.geometry = geometry; }
     int advance(int budget, BooleanSupplier mayContinue) {
         int work = 0;

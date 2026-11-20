@@ -5,6 +5,25 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianLocalSearchTest {
+    @Test void settlementLengthJourneyUsesBoundedExactSearchWithoutSkippingSlopeOrClosedPassage() {
+        java.util.function.Function<Boolean, PedestrianRouteGeometry> terrain = open -> new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 192, 5); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63 + x / 20, z); }
+            public boolean blocked(SurfaceAnchor point) { return point.x() == 80 && (!open || point.z() != 3); }
+        };
+        var start = SurfaceAnchor.at(1, 63, 1); var target = SurfaceAnchor.at(160, 71, 1);
+        var ground = terrain.apply(true);
+        var search = new HierarchicalPedestrianSearch(ground, start, target);
+        var result = search.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+        assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+        assertEquals(0, result.regions(), "a feasible bounded cell path need not build layered regions for a 160-block trip");
+        assertEquals(start, result.route().getFirst()); assertEquals(target, result.route().getLast());
+        assertTrue(result.route().contains(SurfaceAnchor.at(80, 67, 3)));
+        KnownPedestrianNavigation.requireRoute(ground, result.route());
+        var closed = new HierarchicalPedestrianSearch(terrain.apply(false), start, target)
+                .advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+        assertEquals(PedestrianRouteResult.Status.NO_PATH, closed.status(), "longer optimism cannot walk through the sealed wall");
+    }
     private static PedestrianRouteGeometry pocket(boolean observed, PedestrianGeometryRevision revision) {
         return new PedestrianRouteGeometry() {
             public WorldBounds bounds() { return new WorldBounds(0, 0, 1024, 1024); }

@@ -8,6 +8,25 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPreparationWaitIndexTest {
+    @Test void repeatedRetentionInspectionDoesNotRevisitAnAcknowledgedImmutableGeometry() {
+        var checks = new java.util.concurrent.atomic.AtomicInteger(); var version = new Object();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { checks.incrementAndGet(); return version; }
+            public WorldBounds bounds() { return GROUND.bounds(); }
+            public SurfaceAnchor supportAt(int x, int z) { return GROUND.supportAt(x, z); }
+            public boolean blocked(SurfaceAnchor point) { return false; }
+        };
+        var request = PedestrianRouteRequest.of(geometry, ORIGIN, TARGET);
+        var read = PedestrianCalculationMemory.Read.conservative(request,
+                new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 1, 1, "closed"));
+        var waits = new PedestrianPreparationWaitIndex();
+        waits.retain(key(1), new PedestrianRoutePlanning.Prepared<>(new PedestrianRoutePlanning.Observation<>(false,
+                List.of(request), PedestrianCalculationMemory.empty().including(read)), Map.of()));
+        int before = checks.get();
+        for (int turn = 0; turn < 100; turn++) assertTrue(waits.retainedKeys().isEmpty());
+        assertEquals(before, checks.get(), "passive delivery retention cannot rescan fixed route evidence every host turn");
+        waits.remove(key(1)); assertTrue(waits.retainedKeys().isEmpty());
+    }
     private static final SurfaceAnchor ORIGIN=SurfaceAnchor.at(0,63,0), TARGET=SurfaceAnchor.at(3,64,0);
     private static final PedestrianRouteGeometry GROUND=new PedestrianRouteGeometry() {
         public WorldBounds bounds(){return new WorldBounds(-16,-16,48,48);}

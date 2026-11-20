@@ -10,10 +10,24 @@ public final class PedestrianPreparationWaitIndex {
     public record Key(ScheduledExecutionOwner owner, CommandId command) {
         public Key { Objects.requireNonNull(owner); Objects.requireNonNull(command); }
     }
-    private record Wait(List<PedestrianRouteRequest> requests, PedestrianCalculationMemory reads) { }
+    private record Wait(List<PedestrianRouteRequest> requests, PedestrianCalculationMemory reads,
+                        Set<PedestrianDemandKey> pending) {
+        Wait(List<PedestrianRouteRequest> requests, PedestrianCalculationMemory reads) {
+            this(requests, reads, pending(requests, reads));
+        }
+        private static Set<PedestrianDemandKey> pending(List<PedestrianRouteRequest> requests, PedestrianCalculationMemory reads) {
+            var result = new HashSet<PedestrianDemandKey>();
+            for (var request : requests) if (reads.find(request).isEmpty()) result.add(PedestrianDemandKey.of(request));
+            return Set.copyOf(result);
+        }
+    }
     private final Map<Key, Wait> waits = new LinkedHashMap<>();
     private final Set<Key> ready = new LinkedHashSet<>();
     private final Map<PedestrianDemandKey, Set<Key>> subscribers = new HashMap<>();
+    // Derived delivery retention changes only when a wait or its reads change.
+    // Do not revalidate every wait's immutable geometry on every native turn.
+    private final Map<PedestrianDemandKey, Integer> pendingSubscribers = new HashMap<>();
+    private Set<PedestrianDemandKey> retainedSnapshot = Set.of();
     private static final int MAX_WAITERS = io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_ACTORS * 4;
     public PedestrianCalculationMemory reads(Key key) {
         var wait=waits.get(key); return wait==null?PedestrianCalculationMemory.empty():wait.reads();
@@ -26,6 +40,7 @@ public final class PedestrianPreparationWaitIndex {
         if (previous != null) unsubscribe(key, previous);
         var next = new Wait(List.copyOf(step.observation().requests()), reads);
         waits.put(key, next); ready.remove(key);
+        retainPending(next);
         for (var request : next.requests()) subscribers.computeIfAbsent(PedestrianDemandKey.of(request), ignored -> new LinkedHashSet<>()).add(key);
     }
     public void changed(List<PedestrianPlanningChange> changes,
@@ -40,21 +55,35 @@ public final class PedestrianPreparationWaitIndex {
                     try { reads = reads.including(fact.orElseThrow()); }
                     catch (IllegalStateException invalid) { throw new IllegalStateException("pedestrian delivery failed for " + key, invalid); }
                 }
-                waits.put(key, new Wait(wait.requests(), reads)); ready.add(key);
+                releasePending(wait);
+                var next = new Wait(wait.requests(), reads);
+                waits.put(key, next); retainPending(next); ready.add(key);
             }
         }
     }
     private void unsubscribe(Key key, Wait wait) {
+        releasePending(wait);
         for (var request : wait.requests()) {
             var demand = PedestrianDemandKey.of(request); var keys = subscribers.get(demand);
             if (keys != null) { keys.remove(key); if (keys.isEmpty()) subscribers.remove(demand); }
         }
     }
     public Set<PedestrianDemandKey> retainedKeys() {
-        var keys=new HashSet<PedestrianDemandKey>();
-        for(var wait:waits.values())for(var request:wait.requests())
-            if(wait.reads().find(request).isEmpty())keys.add(PedestrianDemandKey.of(request));
-        return Set.copyOf(keys);
+        if (retainedSnapshot == null) retainedSnapshot = Set.copyOf(pendingSubscribers.keySet());
+        return retainedSnapshot;
+    }
+    private void retainPending(Wait wait) {
+        for (var demand : wait.pending()) {
+            if (pendingSubscribers.putIfAbsent(demand, 1) == null) retainedSnapshot = null;
+            else pendingSubscribers.compute(demand, (ignored, count) -> count + 1);
+        }
+    }
+    private void releasePending(Wait wait) {
+        for (var demand : wait.pending()) {
+            int count = Objects.requireNonNull(pendingSubscribers.get(demand));
+            if (count == 1) { pendingSubscribers.remove(demand); retainedSnapshot = null; }
+            else pendingSubscribers.put(demand, count - 1);
+        }
     }
     public boolean ready(Key key) { return ready.contains(key); }
     /** Passive inspection of the exact retained dependencies; never acquires work. */
@@ -65,5 +94,5 @@ public final class PedestrianPreparationWaitIndex {
     public List<PedestrianRouteRequest> remove(Key key) {
         ready.remove(key); var wait = waits.remove(key); if (wait != null) unsubscribe(key, wait); return wait == null ? List.of() : wait.requests();
     }
-    public void clear() { waits.clear(); ready.clear(); subscribers.clear(); }
+    public void clear() { waits.clear(); ready.clear(); subscribers.clear(); pendingSubscribers.clear(); retainedSnapshot = Set.of(); }
 }

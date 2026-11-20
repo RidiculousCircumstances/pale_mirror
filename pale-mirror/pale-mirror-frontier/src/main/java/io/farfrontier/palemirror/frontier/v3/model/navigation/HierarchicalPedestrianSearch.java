@@ -101,7 +101,7 @@ public final class HierarchicalPedestrianSearch {
         this.extent = Objects.requireNonNull(extent);
         this.itineraries = itineraries;
         if (!extent.estimateOnly() && geometry.bounds().contains(start.support()) && geometry.bounds().contains(target.support())
-                && PedestrianLocalSearch.nearby(start, target)) {
+                && PedestrianLocalSearch.canAttempt(start, target)) {
             java.util.function.Consumer<SurfaceAnchor> observe = surface -> {
                     var tile = PedestrianRegion.Tile.at(surface);
                     dependencies.put(tile, this.geometry.regionalRevision().map(revision -> revision.at(tile.x(), tile.z()))

@@ -33,8 +33,9 @@ class HierarchicalPedestrianNavigationTest {
         }
     }
     @Test void regionalEstimateSkipsCellRefinementAndCannotSatisfyAMovementRequest() {
-        var ground = geometry(new WorldBounds(0, 0, 256, 32), (x, z) -> SurfaceAnchor.at(x, 63, z), s -> false);
-        var start = SurfaceAnchor.at(1, 63, 1); var target = SurfaceAnchor.at(250, 63, 20);
+        // Exercise actual regional refinement, beyond the bounded exact-search horizon.
+        var ground = geometry(new WorldBounds(0, 0, 1536, 32), (x, z) -> SurfaceAnchor.at(x, 63, z), s -> false);
+        var start = SurfaceAnchor.at(1, 63, 1); var target = SurfaceAnchor.at(1530, 63, 20);
         PedestrianRouteResult estimate;
         try (var planner = new CooperativePedestrianPlanner()) {
             estimate = finishQuery(planner, ground, start, target, PedestrianRouteExtent.ESTIMATE);
