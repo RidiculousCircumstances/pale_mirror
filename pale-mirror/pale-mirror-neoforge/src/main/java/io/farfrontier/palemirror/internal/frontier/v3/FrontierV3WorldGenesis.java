@@ -23,7 +23,14 @@ public final class FrontierV3WorldGenesis {
                 if(LOADED.containsKey(level))throw new IllegalStateException("natural level prepared twice");
                 var result=new java.util.concurrent.CompletableFuture<Prepared>();
                 var coordinator=Thread.ofVirtual().name("PM-NativePreparation").unstarted(()-> {
-                    try {result.complete(FrontierV3NaturalGenesis.prepare(level,rules));}catch(Throwable error){result.completeExceptionally(error);}
+                    try {
+                        // Build the immutable serializer registry on the existing
+                        // preparation lane, before native bodies/player admission.
+                        // First physical confirmation must not transform every
+                        // process codec class during an ordinary server tick.
+                        FrontierV3OperationConfirmation.payloadCodecs();
+                        result.complete(FrontierV3NaturalGenesis.prepare(level,rules));
+                    }catch(Throwable error){result.completeExceptionally(error);}
                 });
                 LOADED.put(level,new Preparation(result,coordinator));coordinator.start();
             },(level,rules)->Objects.requireNonNull(LOADED.remove(level),"natural preparation was not started").result().join(),(level,bootstrap)-> {

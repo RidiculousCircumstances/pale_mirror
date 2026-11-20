@@ -157,6 +157,12 @@ final class FrontierV3OwnedSupplyPlanning {
     private Input negative;
     private long retryAfter;
     FrontierV3OwnedSupplyPlanning(Runnable ready) { this.ready = ready; }
+    Map<String, Object> diagnostic() {
+        var selected = task;
+        return selected == null ? Map.of("active", false) : Map.of("active", true, "waiting", selected.waiting,
+                "futurePending", selected.future != null && !selected.future.isDone(),
+                "route", FrontierV3ResidentNavigation.diagnostic(selected.key));
+    }
     Result advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         if (task != null && !sameIntent(task.input, input)) clear();
         if (negative != null && sameIntent(negative, input) && negative.read().supply().equals(input.read().supply())

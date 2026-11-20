@@ -115,6 +115,10 @@ final class FrontierV3ResidentNavigation {
                 Map.entry("awaitingPublication", planner.awaitingPublicationCount()), Map.entry("retainedResults", planner.retainedResultCount()),
                 Map.entry("protectedResults", planner.protectedResultCount()), Map.entry("completed", planner.completedCount()),
                 Map.entry("outcomes", planner.completedOutcomes()), Map.entry("active", planner.activeDiagnostics()),
+                Map.entry("unknownGeometry", planner.knowledgeDiagnostics(8).stream().map(value -> Map.of(
+                        "start", value.start(), "target", value.target(), "reason", value.result().reason(),
+                        "missingCount", value.result().missingGeometry().size(),
+                        "missingSample", value.result().missingGeometry().stream().limit(8).toList())).toList()),
                 Map.entry("waiting", planner.waitingDiagnostics(16)), Map.entry("searchInvalidations", planner.scopeSearchInvalidations()),
                 Map.entry("resultInvalidations", planner.scopeResultInvalidations()), Map.entry("recentInvalidations", planner.scopeInvalidations()));
     }

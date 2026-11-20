@@ -271,6 +271,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         nativeReady.signal();
     }
     FrontierV3ResidentEnvironment environment() { return environment; }
+    Map<String, Object> geometryObservationDiagnostic() { return content.diagnostic(); }
     void signalNativeReady() { nativeReady.signal(); }
     void blockChanged(net.minecraft.core.BlockPos position) {
         if (content != null && environment != null) { content.changed(environment, position); nativeReady.signal(); }

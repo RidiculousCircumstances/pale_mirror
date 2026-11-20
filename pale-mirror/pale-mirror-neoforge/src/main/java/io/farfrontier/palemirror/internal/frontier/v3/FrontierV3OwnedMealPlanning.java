@@ -12,6 +12,7 @@ import java.util.concurrent.CompletableFuture;
 
 /** Meal policy composes the common stock-source cursor and a bounded dining-route cursor. */
 final class FrontierV3OwnedMealPlanning {
+    private static final com.google.gson.Gson JSON = new com.google.gson.Gson();
     record Input(FrontierWorldState geometry, CanonicalOwnerId controller, ResidentAuthorityState authority, ActorActuationFacts body,
             PersistentResourceStock.Indexed stock, Map<SubjectId,ResourceStockGenesis.Source> sources, ResidentNutrition nutrition, Set<SurfaceAnchor> occupied) { }
     private final FrontierV3OwnedSupplyPlanning supply;
@@ -83,7 +84,8 @@ final class FrontierV3OwnedMealPlanning {
     private String gate = "NOT_VISITED";
     String diagnostic() {
         return ",\"mealPlanningGate\":\"" + gate + "\",\"mealPlanningArea\":" + (task == null ? -1 : task.area)
-                + ",\"mealPlanningStation\":" + (task == null ? -1 : task.station);
+                + ",\"mealPlanningStation\":" + (task == null ? -1 : task.station)
+                + ",\"mealPlanningRouteWait\":" + JSON.toJson(supply.diagnostic());
     }
     // Rejections range only over this resident's finite declared source/dining contacts.
     // A new geometry/profile discards the evidence; workers receive immutable copies.

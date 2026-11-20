@@ -27,6 +27,8 @@ final class FrontierV3ResidentWorldContent {
     private int actorCursor;
     private final Map<SubjectId, Map<SubjectId, ExtractionOwnerState.Source>> miningSources = new HashMap<>();
     private long observedAt = Long.MIN_VALUE;
+    private long unloadedDemands, unloadedDirty;
+    private int lastCaptured;
     private record Seen(BodyPosition position, java.lang.ref.WeakReference<LevelChunk> chunk) { }
     private static final int MAX_PENDING = 8192;
 
@@ -86,7 +88,13 @@ final class FrontierV3ResidentWorldContent {
         if (observedAt == level.getGameTime()) return;
         observedAt = level.getGameTime();
         if (!demandCursor.hasNext()) demandCursor = FrontierV3ResidentNavigation.knowledgeDemands(environment).iterator();
-        for (int i = 0; i < 125 && demandCursor.hasNext() && dirty.size() < MAX_PENDING; i++) enqueue(demandCursor.next());
+        for (int i = 0; i < 125 && demandCursor.hasNext() && dirty.size() < MAX_PENDING; i++) {
+            var point = demandCursor.next();
+            // The planner retains the missing fact. An unavailable native column
+            // must not occupy the observation window and starve a loaded body.
+            if (level.getChunkSource().getChunkNow(point.x() >> 4, point.z() >> 4) != null) enqueue(point);
+            else unloadedDemands++;
+        }
         var roster = List.copyOf(residents);
         for (int i = 0; i < Math.min(8, roster.size()); i++) {
             actorCursor = Math.floorMod(actorCursor, roster.size()); var resident = roster.get(actorCursor++);
@@ -108,12 +116,21 @@ final class FrontierV3ResidentWorldContent {
             seen.put(resident.declaration().id(), new Seen(position, new java.lang.ref.WeakReference<>(chunk)));
         }
         var batch = dirty.stream().limit(125).toList();
-        for (var p : batch) { dirty.remove(p); dirty.add(p); }
+        for (var p : batch) {
+            dirty.remove(p);
+            if (level.getChunkSource().getChunkNow(p.x() >> 4, p.z() >> 4) != null) dirty.add(p);
+            else unloadedDirty++; // Later load/body observation or retained demand re-enqueues it.
+        }
         var observations = FrontierV3NavigationObservation.captureAvailable(batch,
                 p -> level.getChunkSource().getChunkNow(p.x() >> 4, p.z() >> 4) != null,
                 p -> presentationReady(level, new ChunkPos(p.x() >> 4, p.z() >> 4)), p -> FrontierV3NavigationShapes.capture(level, p));
+        lastCaptured = observations.size();
         if (observations.isEmpty()) return;
         publish(environment, observations); dirty.removeAll(observations.keySet());
+    }
+    Map<String, Object> diagnostic() {
+        return Map.of("pendingCells", dirty.size(), "unloadedDemandsSkipped", unloadedDemands,
+                "unloadedDirtyReleased", unloadedDirty, "lastCaptured", lastCaptured);
     }
     private void enqueue(BlockPosition position) { if (bootstrap.bounds().contains(position) && dirty.size() < MAX_PENDING) dirty.add(position); }
     void changed(FrontierV3ResidentEnvironment environment, BlockPos position) {
