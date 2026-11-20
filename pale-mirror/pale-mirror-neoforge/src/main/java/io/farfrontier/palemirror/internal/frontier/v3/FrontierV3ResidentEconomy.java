@@ -37,6 +37,8 @@ final class FrontierV3ResidentEconomy {
     private final List<Binding> bindingsView;
     List<Binding> bindings() { return bindingsView; }
     private final List<ReadyStep> steps;
+    private final Map<CanonicalOwnerId, ReadyStep> stepsByOwner;
+    private boolean ownerContinuationTurn;
     private final FrontierV3OwnedProductionStations stations;
     private final FrontierV3OwnedCultivation cultivation;
     private final FrontierV3OwnedClinical clinical;
@@ -92,6 +94,7 @@ final class FrontierV3ResidentEconomy {
         for (int i = 0; i < bootstrap.settlements().size(); i++) { int index = i;
             register(registered, bindings.economies().get(bootstrap.settlements().get(i).id()).owner, (level, environment, budget) -> staffing.advance(level, environment, index)); }
         steps = registered.values().stream().map(RegisteredStep::step).toList();
+        stepsByOwner = registered.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().step()));
         bindingsView = registered.values().stream().map(RegisteredStep::binding).toList();
     }
     private static void register(Map<CanonicalOwnerId, RegisteredStep> registered, CanonicalOwnerId owner, ReadyStep step) {
@@ -113,11 +116,21 @@ final class FrontierV3ResidentEconomy {
         }
         int count = steps.size(); if (count == 0) return;
         var budget = new FrontierV3PhysicalTransitionBudget(500_000L, System::nanoTime);
-        int visited = 0, readyCount = continuationQueued.size();
-        while ((visited < count || readyCount > 0) && budget.tryStart()) {
+        int visited = 0, readyCount = continuationQueued.size(), ownerCount = bindings.economyReadyCount();
+        while ((visited < count || readyCount > 0 || ownerCount > 0) && budget.tryStart()) {
             // Alternate addressed continuations and the ordinary owner audit.
             // Completion floods cannot starve discovery, nor can idle owners hide readiness.
-            if (readyCount > 0 && (continuationTurn || visited >= count)) {
+            if ((readyCount > 0 || ownerCount > 0) && (continuationTurn || visited >= count)) {
+                if (ownerCount > 0 && (ownerContinuationTurn || readyCount == 0)) {
+                    ownerCount--; var owner = bindings.pollEconomyReady();
+                    if (owner != null) {
+                        var step = stepsByOwner.get(owner);
+                        if (step == null) throw new IllegalStateException("economic readiness names an unregistered owner: " + owner);
+                        step.advance(level, environment, budget);
+                    }
+                    ownerContinuationTurn = false; continuationTurn = false; continue;
+                }
+                ownerContinuationTurn = true;
                 readyCount--; var actor = continuations.poll();
                 if (actor != null) {
                     continuationQueued.remove(actor);

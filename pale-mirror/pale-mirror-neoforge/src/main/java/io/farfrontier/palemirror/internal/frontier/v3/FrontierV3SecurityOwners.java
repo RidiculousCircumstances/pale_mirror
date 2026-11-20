@@ -569,6 +569,14 @@ final class FrontierV3SecurityOwners {
         private final Set<SubjectId> nativeStockQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
         void nativeStockReady(SubjectId owner){if(nativeStockQueued.add(owner))nativeStockReady.offer(owner);}
         SubjectId pollNativeStockReady(){var owner=nativeStockReady.poll();if(owner!=null)nativeStockQueued.remove(owner);return owner;}
+        private final java.util.concurrent.ConcurrentLinkedQueue<CanonicalOwnerId> economyReady = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private final Set<CanonicalOwnerId> economyQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        /** Readiness addresses the already declared owner, never a domain selected from an ID. */
+        void economyReady(CanonicalOwnerId owner) { if (economyQueued.add(owner)) economyReady.offer(owner); }
+        int economyReadyCount() { return economyQueued.size(); }
+        CanonicalOwnerId pollEconomyReady() {
+            var owner = economyReady.poll(); if (owner != null) economyQueued.remove(owner); return owner;
+        }
         void responseReady(SubjectId home) { if (responseQueued.add(home)) responseReady.offer(home); }
         SubjectId pollResponseReady() {
             var home = responseReady.poll(); if (home != null) responseQueued.remove(home); return home;
@@ -851,6 +859,7 @@ final class FrontierV3SecurityOwners {
                 ready.run(); return this;
             }).onMessage(CultivationPublished.class, message -> {
                 var handle = cultivations.get(message.projection().state().owner().subject()); handle.published(message.projection());
+                bindings.economyReady(handle.owner);
                 var state = handle.state().orElseThrow();
                 var layouts = state.fields().cycles().entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().layout()));
                 var previous = homeManagedFields.getOrDefault(handle.owner.subject(), Map.of());
