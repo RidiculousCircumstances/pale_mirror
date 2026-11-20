@@ -1,0 +1,67 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.util.*;
+import static io.farfrontier.palemirror.internal.frontier.v3.FrontierV3EconomyProjection.row;
+
+/** Confirmed semantic consequences only. Inventory deltas are never production or sales. */
+final class FrontierV3ObservatoryEvents {
+    record Stock(ResourceStockChange change, ResourceStockState before, long revision, long tick) { }
+    record Sale(TradeAgreement agreement, int quantity, long revision, long tick) { }
+    private FrontierV3ObservatoryEvents() { }
+    static boolean relevant(ResourceStockChange change) {
+        return change instanceof ResourceExtractionAccrued || change instanceof StationStockCold || change instanceof ResourceStockColdChange.Consume
+                || change instanceof ResourceStockChange.Closed closed && closed.observed().request() instanceof ResourceStockChange.Consume
+                || change instanceof ResourceStockNativeChange.Closed closed && closed.observed().request().effect() instanceof StationStockNative;
+    }
+    static List<Map<String, Object>> stock(Stock event) {
+        var change = event.change(); var rows = new ArrayList<Map<String, Object>>(); var town = change.target().subject();
+        String id = change.target() + "/" + change.operation();
+        if (change instanceof ResourceExtractionAccrued extraction) flow(rows, id, event, town, extraction.part().itemKind(), "EXTRACTION", extraction.part().quantity());
+        else if (change instanceof ResourceStockColdChange.Consume consume) inputs(rows, id, event, town, consume.lots(), consumption(consume.access()));
+        else if (change instanceof ResourceStockChange.Closed closed && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED
+                && closed.observed().request() instanceof ResourceStockChange.Consume consume) inputs(rows, id, event, town, consume.lots(), consumption(consume.access()));
+        else {
+            var use = change instanceof StationStockCold cold ? cold.use()
+                    : change instanceof ResourceStockNativeChange.Closed closed && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED
+                        && closed.observed().request().effect() instanceof StationStockNative nativeUse ? nativeUse.use() : null;
+            if (use != null) {
+                inputs(rows, id, event, town, use.lots(), use instanceof StationStockUse.Fuel ? "FUEL" : "PRODUCTION_INPUT");
+                if (use instanceof StationStockUse.Recipe recipe) flow(rows, id, event, town, recipe.output().itemKind(), "PRODUCTION_OUTPUT", recipe.output().quantity());
+                else if (use instanceof StationStockUse.Manufacture manufacture) flow(rows, id, event, town, manufacture.output().itemKind(), "PRODUCTION_OUTPUT", 1);
+                // Repair consumes materials; it never manufactures a replacement tool.
+            }
+        }
+        return List.copyOf(rows);
+    }
+    private static void inputs(List<Map<String, Object>> rows, String id, Stock event, SubjectId town, Map<SubjectId, Integer> lots, String category) {
+        var totals = new TreeMap<String, Integer>();
+        lots.forEach((lot, quantity) -> {
+            var source = event.before().resources().lots().get(lot);
+            if (source == null) throw new IllegalArgumentException("confirmed analytics input has no retained preimage lot");
+            totals.merge(source.itemKind(), quantity, Math::addExact);
+        });
+        totals.forEach((kind, quantity) -> flow(rows, id, event, town, kind, category, quantity));
+    }
+    private static String consumption(ResourceStockChange.Borrow access) {
+        return switch (access.activity().execution().activityKind()) {
+            case MEAL -> "MEAL";
+            case CLINICAL_CARE, MEDICAL_TREATMENT -> "MEDICINE";
+            case GUARD -> "AMMUNITION";
+            default -> "CONSUMPTION";
+        };
+    }
+    private static void flow(List<Map<String, Object>> rows, String id, Stock event, SubjectId town, String item, String category, int quantity) {
+        rows.add(row("id", id + "/" + category + "/" + item, "kind", "flow", "tick", event.tick(), "revision", event.revision(),
+                "town", town, "item", item, "category", category, "quantity", quantity));
+    }
+    static Map<String, Object> sale(Sale event) {
+        var deal = event.agreement();
+        return row("id", "paid:" + deal.id(), "kind", "sale", "tick", event.tick(), "revision", event.revision(),
+                "seller", deal.seller().subject(), "buyer", deal.buyer().subject(), "item", deal.item(), "quantity", event.quantity(),
+                "goodsUnitRaw", deal.unitPrice().raw(), "deliveryUnitRaw", 0L);
+        // transportCost is an estimate used by trade policy, not an independently paid delivery invoice.
+    }
+}

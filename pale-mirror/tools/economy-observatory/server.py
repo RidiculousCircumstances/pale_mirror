@@ -87,6 +87,10 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path in ('/api/view','/api/export.csv'):
                 params={k:v[-1] for k,v in parse_qs(url.query).items()}
                 data=self.server.store.view(params)
+                performance=self.server.performance.view()
+                diagnostic=performance.get('latest') or {}
+                data['runtime']={'name':performance.get('world'),'worldInstance':diagnostic.get('worldInstance'),
+                                 'ageSeconds':performance.get('ageSeconds'),'error':performance.get('error')}
                 if url.path.endswith('.csv'):
                     table=params.get('table','matrix')
                     if table not in ('matrix','sales','flows','daily'): raise ValueError('unsupported table')

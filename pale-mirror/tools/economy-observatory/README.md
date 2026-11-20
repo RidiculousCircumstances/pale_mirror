@@ -4,20 +4,25 @@ Read-only browser dashboard backed by an independent Python3/SQLite collector.
 The optional JVM `-Dpale_mirror.frontier_v3.economy_analytics=true` attaches a
 post-publication observer. It never changes canonical state or its commit rules.
 
-Data: immutable cuts; accepted market receipt IDs and separate goods/delivery
-prices; confirmed harvest/extraction, station conversion/fuel and meal resource
-consumption. Inventory changes alone are never classified as production. Input
-and output are reported separately. Repair changes condition, not item count.
-Money is six-decimal fixed point, stored as integer raw units. Trade orders for
-different counterparties are alternatives, not additive independent demand.
+Current producer: `FrontierV3Observatory` in the independent-owner host.
+One settlement's immutable owner publications are captured per admitted native tick,
+roughly once per five simulation seconds. Each cut carries its own capture tick
+and owner revisions. `revision` in SQLite snapshots is an **observation sequence**,
+not a global world revision or transaction. Missing owner data stays unavailable.
 
-One bounded queue(16 immutable transitions), frequent nonblocking drains and a
-coalesced snapshot yield compact batches once per wall second. No tick-thread
-JSON, scans, network, SQLite or disk waits. One background writer performs the
-projection. Spool limit128 files/64MiB; batch8MiB. Slow/disconnected collection
-causes explicitly counted historical gaps instead of simulation backpressure.
-There is no promise of lossless analytics after a process/power failure. Restart
-coverage is marked, not reconstructed from logs. Canonical WAL remains untouched.
+Confirmed flows come only from accepted post-persist resource consequences:
+extraction, station inputs/outputs/fuel, meals, medicine and ammunition. Repair
+consumes inputs without creating a new item. Inventory deltas are never production.
+Paid trade is recorded after actual payment and seller completion; partial group
+orders use acquired quantity. Road provisions purchases have their own paid receipt
+boundary. Policy transport estimates are not reported as paid delivery invoices.
+
+A bounded queue of128 semantic consequences and one coalesced cut feed one
+background writer. Projections, JSON and files are off the Minecraft thread;
+individual-home capture shares the existing native work budget and is timed.
+The spool is bounded to128 files/64MiB, with8MiB batches. Slow collection produces
+explicit coverage gaps rather than simulation backpressure. Each observer session
+marks its coverage start; it never replays persistence or invents old observations.
 
 Collector imports atomic spool files, commits SQLite, then removes the file.
 Receipt deduplication makes a crash between commit/delete safe. Snapshot revision
@@ -25,7 +30,7 @@ and tick remain paired. World UUID persists in that world's analytical directory
 new worlds get independent histories. If source is the server runtime, collector
 follows its current `level-name` automatically. It never opens canonical saves.
 
-Retention: detailed events30 simulation days, daily trade365 days,4096 snapshots,
+Retention: detailed events30 simulation days, daily trade365 days,4096 snapshots (also128MiB total snapshot bodies),
 100000 detailed sales/flows per world,8 worlds, database hard page cap1GiB.
 Discarded row history narrows visible coverage. Expired batch replay is rejected
 before dedup IDs expire, so retained daily aggregates cannot double. Page reuse
@@ -52,10 +57,9 @@ the global eight-request limit across all listeners. All sockets must bind
 before collection starts; failure rolls back previously bound sockets. A single
 `--bind` retains the existing behavior; omitting it selects loopback.
 
-Checks: `python3 -m unittest discover -s tools/economy-observatory` from source
-root; NeoForge `FrontierV3EconomyProjectionTest`; kernel
-`DeferredTransactionPublicationTest` verifies only confirmed publication,
-idempotent completion and observer failure isolation.
+Checks: `python3 -m unittest discover -s tools/economy-observatory`; NeoForge
+`FrontierV3OwnerObservatoryTest` exercises current custody/confirmed-flow projection.
+Actual producer/collector/recovery and the browser are checked on the deployed build.
 
 UI follow-up: selecting filters applies immediately. Trade has intersecting seller
 and buyer filters, including CSV and daily aggregates. Every table supports column
@@ -70,10 +74,10 @@ No browser-triggered game requests, additional Java ticking or new telemetry own
 This optional read-only poll uses existing bounded diagnostic producers. RCON being
 disabled/unreachable produces explicit unavailable/stale metrics, independently of
 economic collection. The collector retains up to 360 performance samples in memory;
-restart clears this short history. A server counter reset/world change also clears
+restart clears this short history. A process-instance, server counter or world change clears
 it. Missing samples never become zero-valued queue or latency measurements.
-Displayed tick duration is the existing host-through-PM portion, not full Minecraft
-MSPT. Observed tick frequency uses counter deltas/wall intervals and is unavailable
+Displayed tick duration is the complete measured Minecraft tick, excluding idle
+waiting. Observed tick frequency uses complete-tick counter deltas/wall intervals and is unavailable
 on the first sample or across a failed poll, not inferred from processing duration.
 
 The Map tab draws an interactive X/Z schematic with pan, zoom, hover details and
@@ -85,8 +89,8 @@ shows its members and current retained journey. Incoming, returning and preparin
 stages remain distinct; a retained route or cargo declaration is not delivery.
 
 Map projection uses the existing off-thread immutable-cut export. HOT positions
-are last confirmed canonical observations; COLD uses the shared as-of movement
-projection including known barriers. No chunk load, native entity lookup, route
+are last confirmed canonical observations; COLD uses its current retained timed
+route at the cut tick. Human and pack members share the actual body-owner directory. No chunk load, native entity lookup, route
 request, new game polling or browser-driven simulation query. Route export samples
 at most128 points including endpoints per group, and at most256 active missions;
 truncation is explicit. Simplified lines are never executable paths. The UI
@@ -106,11 +110,20 @@ players` diagnostic every2seconds over the same bounded loopback RCON transport.
 `/api/players` serves that cache; browser requests never issue game commands.
 The native adapter observes only the online player list on the server thread
 (up to32players), exact X/Y/Z, dimension and yaw. It loads no chunks, computes no
-routes and records no player history or canonical state. World identity is read
-from the analytical observer's already-published cache, never from disk on ticks.
+routes and records no player history or canonical state. World identity comes from the current persistent host namespace; player lookup
+loads no canonical files on ticks.
 The map accepts only the selected analytical world UUID and its map dimension;
 players in other dimensions are counted separately. Missing/stale/failed samples
 remove markers rather than extrapolating or retaining disconnected-player ghosts.
 The blue direction marker has hover/click details, a player selector, a layer
 toggle and a centering button. Position refresh preserves the chosen viewport.
 This server-only diagnostic/UI update requires no Minecraft client update.
+
+Terrain map: BlueMap provides a separate browser 3D view and standalone CLI.
+Use a Minecraft-version-compatible pinned release and an external renderer against
+saved terrain, with its own CPU/memory envelope. This is independent of the economy
+projection and must not add HOT tickets or generate unexplored terrain. Mod resources
+can be loaded, but runtime-generated block models need separate verification.
+The current SVG map is a schematic overlay; it does not claim to show terrain.
+See https://bluemap.bluecolored.de/wiki/getting-started/Installation.html and
+https://bluemap.bluecolored.de/wiki/customization/Mods.html .

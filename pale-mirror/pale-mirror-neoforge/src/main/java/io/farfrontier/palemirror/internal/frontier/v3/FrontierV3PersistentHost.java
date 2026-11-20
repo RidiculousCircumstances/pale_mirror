@@ -59,6 +59,9 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private FrontierV3OwnedExactGroundLoss exactLoss;
     private FrontierV3OwnedExactMenuMove exactMenuMove;
     private final FrontierV3InitialSourceContent initialContent;
+    private FrontierV3Observatory observatory;
+    private final UUID processInstance = UUID.randomUUID();
+    UUID processInstance() { return processInstance; }
     private final CompletableFuture<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> ownerAddresses = new CompletableFuture<>();
     private volatile Runnable ready = () -> { };
     private final FrontierV3ReadyTurn nativeReady;
@@ -127,7 +130,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             () -> exactPickup.advance(level, nativeBudget(), 8),
             () -> { FrontierV3ConfirmedNativeEvent.tickIndependent(level); security.tick(level, environment); },
             () -> economy.tick(level, environment),
-            () -> courtesy.tick(level, environment, nativeBudget()));
+            () -> courtesy.tick(level, environment, nativeBudget()),
+            () -> { if (observatory != null) observatory.tick(level.getGameTime()); });
 
 
         var path = Path.of(System.getProperty(CONFIG_PROPERTY, "config/pale-mirror-persistence.conf")).toAbsolutePath().normalize();
@@ -387,7 +391,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     securityBindings.join().minesRecovered().whenComplete((ignored, error) -> {
                         if (error == null) miningSourceAddress.complete(miningSources); else miningSourceAddress.completeExceptionally(error);
                     });
-                    phase = Phase.REGISTERED; return true;
+                    phase = Phase.REGISTERED;
+                    observatory = FrontierV3Observatory.start(this, level); return true;
                 }
                 case REGISTERED -> { return true; }
                 case FAILED, STOPPED -> { return false; }
@@ -469,6 +474,6 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             Thread.currentThread().interrupt(); throw new IllegalStateException("persistent owner stop interrupted", interrupted);
         } catch (ExecutionException | TimeoutException failed) {
             throw new IllegalStateException("persistent owners did not finish stopping", failed);
-        }
+        } finally { if (observatory != null) observatory.close(); }
     }
 }

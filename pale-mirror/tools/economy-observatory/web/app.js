@@ -15,9 +15,9 @@ const $ = (id) => document.getElementById(id),
 const n = (x) =>
     Number(x || 0).toLocaleString("ru-RU", { maximumFractionDigits: 2 }),
   money = (x) =>
-    (Number(x || 0) / 1e6).toLocaleString("ru-RU", {
+    (x == null ? "—" : (Number(x) / 1e6).toLocaleString("ru-RU", {
       maximumFractionDigits: 6,
-    }),
+    })),
   short = (x) => String(x ?? "").replace(/^minecraft:/, "");
 let performanceData = null, playersData = null;
 let data = null,
@@ -217,7 +217,7 @@ function render() {
   $("summary").innerHTML = [
     ["Жителей", towns.reduce((a, t) => a + t.residents, 0)],
     ["Голодны", towns.reduce((a, t) => a + t.hungry, 0)],
-    ["Деньги", money(towns.reduce((a, t) => a + t.balanceRaw, 0))],
+    ["Деньги", money(towns.some(t=>t.balanceRaw==null) ? null : towns.reduce((a, t) => a + t.balanceRaw, 0))],
     ["Оплаченных приёмок", data.matrix.reduce((a, t) => a + t.receipts, 0)],
   ]
     .map(
@@ -239,6 +239,8 @@ function render() {
       ["Поселение", (r) => r.name],
       ["Жителей", (r) => r.residents],
       ["Голодны", (r) => r.hungry],
+      ["HOT жителей", (r) => r.hotResidents ?? "—"],
+      ["Контейнеры", (r) => Object.entries(r.sourcePhases || {}).map(([k,v])=>k+": "+v).join(" · ")],
       ["Баланс", (r) => money(r.balanceRaw), (r) => r.balanceRaw],
       ["Зарезервировано", (r) => money(r.reservedRaw), (r) => r.reservedRaw],
       ["Бюджеты", (r) => money(r.budgetsRaw), (r) => r.budgetsRaw],
@@ -261,7 +263,7 @@ function render() {
       ]);
   if (tab === "market")
     html =
-      '<p class="muted">Общий стакан: одна заявка представляет общий доступный объём. Контрагенты фиксируются при заключении договора.</p>' +
+      '<p class="muted">Публикации торговых владельцев поселений. Заявки показывают намерения; продажа учитывается после подтверждения оплаты.</p>' +
       table("Открытые заявки", filtered(s.orders), [
         ["Поселение", (r) => name(r.town)],
         ["Рынок", () => "Общий"],
@@ -434,135 +436,38 @@ $("content").addEventListener("change", (event) => {
     $("auto").checked = event.target.checked;
 });
 function performanceView() {
-  const value = performanceData;
-  const controls = `<div class="performance-controls"><button data-refresh-performance>Обновить показатели</button><label class="check"><input type="checkbox" data-performance-auto ${$("auto").checked ? "checked" : ""}>Автообновление</label></div>`;
-  if (!value?.latest)
-    return (
-      controls +
-      `<p class="empty">Метрики пока недоступны: ${esc(value?.error || "ожидание первого снимка")}</p>`
-    );
-  const d = value.latest,
-    last = value.history.at(-1),
-    ms = (x) => (x == null ? "—" : n(x / 1e6));
-  const field = (x) => (x == null ? "—" : x);
-  const values = (object, keys) =>
-    keys.map(([label, key]) => ({ label, value: field(object?.[key]) }));
-  return (
-    controls +
-    `<p class="${value.error || value.ageSeconds > 25 ? "warn" : "muted"}">Весь сервер · ${esc(value.world)} · данные ${n(value.ageSeconds)} с назад · интервал ${value.intervalSeconds} с${value.error ? " · " + esc(value.error) : ""}. Фильтры экономики здесь не применяются.</p>
-    <p class="muted">Время тика — измеренная часть до обработчика Pale Mirror, не полный MSPT Minecraft. Тики/с вычислены по разнице счётчика между снимками, не по времени обработки. История — до часа с запуска сборщика; при перезапуске сервера начинается заново.</p>` +
-    table(
-      "Сервер сейчас",
-      [
-        {
-          label: "Наблюдаемые тики/с",
-          value: last?.tps == null ? "—" : n(last.tps),
-        },
-        {
-          label: "Среднее время тика, мс (64 последних)",
-          value: last?.meanMs == null ? "—" : n(last.meanMs),
-        },
-        {
-          label: "Пиковое время тика, мс (64 последних)",
-          value: last?.maxMs == null ? "—" : n(last.maxMs),
-        },
-        {
-          label: "Обычные тики в ожидании",
-          value: field(d.pendingOrdinaryTicks),
-        },
-        {
-          label: "Перемотка: осталось тиков",
-          value: field(d.fastForwardRemaining),
-        },
-        { label: "Ошибка перемотки", value: d.fastForwardFailure || "Нет" },
-        { label: "Снимок симуляции, тик", value: field(d.instant) },
-      ],
-      [
-        ["Показатель", (r) => r.label],
-        ["Значение", (r) => r.value],
-      ],
-    ) +
-    table(
-      "Очередь событий",
-      values(d.scheduleQueue, [
-        ["Готовы", "ready"],
-        ["Ожидают условия", "held"],
-        ["Будущие", "future"],
-        ["Проверяются", "checking"],
-        ["Всего", "total"],
-        ["Отставание готовых, тики", "oldestReadyLagTicks"],
-      ]),
-      [
-        ["Показатель", (r) => r.label],
-        ["Значение", (r) => r.value],
-      ],
-    ) +
-    table(
-      "Маршрутизация",
-      values(d.pedestrianPlanning, [
-        ["В очереди", "waiting"],
-        ["Активные поиски", "activeSearches"],
-        ["Работающие потоки", "runningWorkers"],
-        ["Размер пула", "workerPoolSize"],
-        ["Ожидающие порции расчёта", "queuedWorkerSlices"],
-        ["Завершённые маршруты", "completedSearches"],
-        ["Максимальное ожидание, шаги планировщика", "oldestWaitPlanningTurns"],
-      ]),
-      [
-        ["Показатель", (r) => r.label],
-        ["Значение", (r) => r.value],
-      ],
-    ) +
-    table(
-      "Запись канонического журнала",
-      [
-        ...values(d.canonicalWal, [
-          ["Записей в буфере", "bufferedRecords"],
-          ["Байт в буфере", "bufferedBytes"],
-        ]),
-        {
-          label: "Ожидается подтверждение диска",
-          value:
-            d.canonicalWal?.awaitingDurability == null
-              ? "—"
-              : d.canonicalWal.awaitingDurability
-                ? "Да"
-                : "Нет",
-        },
-        {
-          label: "Текущее ожидание, мс",
-          value: ms(d.canonicalWal?.pendingNanos),
-        },
-        {
-          label: "Последняя запись, мс",
-          value: ms(d.canonicalWal?.lastFlushNanos),
-        },
-        {
-          label: "Максимальная запись с запуска, мс",
-          value: ms(d.canonicalWal?.maxFlushNanos),
-        },
-      ],
-      [
-        ["Показатель", (r) => r.label],
-        ["Значение", (r) => r.value],
-      ],
-    ) +
-    chart(
-      "Время серверного тика, мс",
-      [
-        { label: "Среднее", value: (p) => p.meanMs ?? 0 },
-        { label: "Максимум", value: (p) => p.maxMs ?? 0 },
-      ],
-      value.history
-        .filter((p) => p.meanMs != null)
-        .map((p) => ({ ...p, simulationTick: p.tick, tick: p.at })),
-      (time) => new Date(time * 1000).toLocaleTimeString("ru-RU"),
-      "время",
-      "мс",
-    ) +
-    '<p class="muted">Паузы сбора не доказывают отсутствие пиков.</p>'
-  );
+  const value = performanceData, last = value?.history?.at(-1), d = value?.latest;
+  if (!d) return `<p class="empty">Метрики недоступны: ${esc(value?.error || "ожидание снимка")}</p>`;
+  const fmt = x => x == null ? "—" : n(x), ms = x => x == null ? "—" : n(x/1e6);
+  const bytes = x => x == null ? "—" : n(x/2**30) + " ГиБ";
+  const metrics = d.metrics || {}, stages = metrics.stages || [], queues = metrics.queues || [], planning = d.planning || {}, jvm = d.jvm || {};
+  const rows = [
+    {label:"Наблюдаемые тики/с", value:fmt(last?.tps)},
+    {label:"Полный тик Minecraft, среднее последних 64, мс",value:fmt(last?.meanMs)},
+    {label:"Полный тик Minecraft, максимум последних 64, мс",value:fmt(last?.maxMs)},
+    {label:"CPU JVM, занятых ядер",value:fmt(last?.cpuCores)},
+    {label:"Java heap: используется",value:bytes(jvm.heapUsedBytes)},
+    {label:"Java heap: выделено",value:bytes(jvm.heapCommittedBytes)},
+    {label:"Java heap: предел",value:bytes(jvm.heapMaxBytes)},
+    {label:"Тик мира",value:fmt(d.worldTick)},
+    {label:"Работа JVM, минут",value:fmt(jvm.uptimeMillis == null ? null : jvm.uptimeMillis/60000)},
+    {label:"Потерянные детализации метрик",value:fmt(metrics.droppedAttributions)}
+  ];
+  return `<p class="${value.error || value.ageSeconds > 25 ? "warn" : "muted"}">${esc(value.world)} · данные ${n(value.ageSeconds)} с назад${value.error ? " · "+esc(value.error) : ""}</p>
+    <p class="muted">Полный тик измеряется от входа до выхода из Minecraft, без ожидания следующего тика. CPU — среднее между наблюдениями. Перезапуск очищает короткую историю; пропуски остаются неизвестными.</p>` +
+    table("Сервер и JVM",rows,[["Показатель",r=>r.label],["Значение",r=>r.value]]) +
+    table("Измеренные стадии",stages,[["Стадия",r=>r.stage],["Работа",r=>r.kind],["Владелец",r=>r.owner],["Измерений",r=>n(r.samples)],
+      ["Среднее последних, мс",r=>r.recentSamples ? ms(r.recentTotalNanos/r.recentSamples):"—"],["Максимум последних, мс",r=>ms(r.recentMaxNanos)],
+      ["p95 с запуска ≤ мс",r=>ms(r.p95UpperNanos)],["p99 с запуска ≤ мс",r=>ms(r.p99UpperNanos)]]) +
+    table("Очереди владельцев",queues,[["Очередь",r=>r.kind],["Владелец",r=>r.owner],["Ожидают",r=>fmt(r.currentDepth)],
+      ["Отставание, тики",r=>fmt(r.currentLagTicks)],["Наблюдение, тик",r=>fmt(r.observedAtTicks)]]) +
+    table("Подготовка маршрутов",Object.entries(planning).filter(([k,v])=>typeof v==="number"||typeof v==="boolean").map(([label,value])=>({label,value})),
+      [["Показатель",r=>r.label],["Значение",r=>String(r.value)]]) +
+    chart("Полный тик Minecraft, мс",[{label:"Среднее",value:p=>p.meanMs},{label:"Максимум",value:p=>p.maxMs}],
+      value.history.filter(p=>p.meanMs!=null).map(p=>({...p,simulationTick:p.tick,tick:p.at})),time=>new Date(time*1000).toLocaleTimeString("ru-RU"),"время","мс") +
+    '<p class="muted">Отсутствие измеренной очереди не означает нулевое ожидание. Между выборками возможны незафиксированные пики.</p>';
 }
+
 async function refresh() {
   if (busy) {
     refreshPending = true;
@@ -632,7 +537,7 @@ async function refresh() {
       $("health").className =
         data.ageSeconds > 15 || data.collectorError ? "warn" : "";
       $("coverage").textContent =
-        `Период ${data.from}–${data.to} · ревизия ${data.latest.revision} · разрывов: ${data.gaps.length}${data.collectorError ? " · Сборщик: " + data.collectorError : ""}`;
+        `Период ${data.from}–${data.to} · наблюдение ${data.latest.revision} · разрывов: ${data.gaps.length}${data.runtime?.worldInstance && data.world?.world !== data.runtime.worldInstance ? " · АРХИВ: работающий сервер использует другой мир" : ""}${data.collectorError ? " · Сборщик: " + data.collectorError : ""}`;
     }
     render();
   } catch (e) {

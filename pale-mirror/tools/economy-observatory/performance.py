@@ -9,15 +9,18 @@ INTERVAL = 10
 
 
 def point(diagnostic, observed):
-    timing = diagnostic.get('hostTick') or {}
+    metrics = diagnostic.get('metrics') or {}
+    timing = next((s for s in metrics.get('stages', []) if s.get('stage') == 'HOST_TICK'
+                   and s.get('kind') == 'minecraft-complete-tick'), {})
     count = timing.get('recentSamples', 0)
-    queue = diagnostic.get('scheduleQueue') or {}
-    routes = diagnostic.get('pedestrianPlanning') or {}
-    return dict(at=observed, tick=diagnostic.get('instant'), samples=timing.get('samples'),
+    pressure = metrics.get('pressure') or {}
+    planning = diagnostic.get('planning') or {}
+    return dict(at=observed, tick=diagnostic.get('worldTick'), samples=timing.get('samples'),
                 meanMs=timing.get('recentTotalNanos', 0)/count/1e6 if count else None,
                 maxMs=timing.get('recentMaxNanos', 0)/1e6 if count else None,
-                ready=queue.get('ready'), routesWaiting=routes.get('waiting'),
-                fastForward=diagnostic.get('fastForwardRemaining'), tps=None)
+                ready=pressure.get('ready'), routesWaiting=planning.get('pending'),
+                fastForward=None, tps=None, cpuCores=None,
+                processCpuNanos=(diagnostic.get('jvm') or {}).get('processCpuNanos'))
 
 
 class Performance:
@@ -36,17 +39,24 @@ class Performance:
             started = time.monotonic()
             try:
                 world, diagnostic = query(self.source, COMMAND, "performance")
+                if diagnostic.get('schema') != 2 or diagnostic.get('scope') != 'native_host':
+                    raise ValueError('unsupported current-owner performance schema')
                 now = time.time()
                 current = point(diagnostic, now)
                 monotonic = time.monotonic()
                 with self.lock:
-                    if world != self.world or (self.previous and current['samples'] is not None
+                    identity = diagnostic.get('processInstance')
+                    if world != self.world or identity != getattr(self, 'process', None) or (self.previous and current['samples'] is not None
                             and self.previous[1] is not None and current['samples'] < self.previous[1]):
                         self.history.clear()
                         self.previous = None
                     if self.previous and current['samples'] is not None and self.previous[1] is not None:
                         current['tps'] = (current['samples']-self.previous[1])/(monotonic-self.previous[0])
-                    self.previous = (monotonic, current['samples'])
+                    if self.previous and current['processCpuNanos'] is not None and self.previous[2] is not None:
+                        cpu = current['processCpuNanos'] - self.previous[2]
+                        current['cpuCores'] = cpu / 1e9 / (monotonic - self.previous[0]) if cpu >= 0 else None
+                    self.process = identity
+                    self.previous = (monotonic, current['samples'], current['processCpuNanos'])
                     self.world, self.latest, self.observed, self.error = world, diagnostic, now, None
                     self.history.append(current)
             except Exception as exc:

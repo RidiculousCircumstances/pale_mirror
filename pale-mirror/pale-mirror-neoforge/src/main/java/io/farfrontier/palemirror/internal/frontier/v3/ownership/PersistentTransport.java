@@ -30,6 +30,7 @@ public final class PersistentTransport extends EventSourcedBehavior<PersistentTr
     private final ActorContext<Command> context;
     private final TransportOwnerState initial;
     private final UUID lifetime = UUID.randomUUID();
+    private final UUID incarnation;
     private final ActorRef<Projection> publications;
     private final Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> members;
     private final Map<CanonicalOwnerId, ActorRef<PersistentResourceStock.Command>> resources;
@@ -44,13 +45,17 @@ public final class PersistentTransport extends EventSourcedBehavior<PersistentTr
             Map<CanonicalOwnerId, ActorRef<PersistentResourceStock.Command>> resources, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.TRANSPORT), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
         this.context = context; this.initial = initial; this.members = Map.copyOf(members); this.resources = Map.copyOf(resources); this.publications = publications;
+        this.incarnation = incarnation;
         var expected = new HashSet<>(initial.residents()); expected.addAll(initial.assets().keySet());
         if (!members.keySet().equals(expected)) throw new IllegalArgumentException("transport authority peers differ from declared human/asset roster");
     }
     @Override public TransportOwnerState emptyState() { return initial; }
     private Effect<TransportOwnerState.Changed, TransportOwnerState> persist(TransportOwnerState before, TransportOwnerState next, ActorRef<Receipt> reply) {
         var change = new TransportOwnerState.Changed(before.revision(), next); change.apply(before);
-        return Effect().persist(change).thenRun(this::publishAndResume).thenReply(reply, value -> new Receipt(true, value));
+        return Effect().persist(change).thenRun(value -> {
+            publishAndResume(value);
+            io.farfrontier.palemirror.internal.frontier.v3.FrontierV3Observatory.transport(incarnation, before, value);
+        }).thenReply(reply, value -> new Receipt(true, value));
     }
     @Override public CommandHandler<Command, TransportOwnerState.Changed, TransportOwnerState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState()

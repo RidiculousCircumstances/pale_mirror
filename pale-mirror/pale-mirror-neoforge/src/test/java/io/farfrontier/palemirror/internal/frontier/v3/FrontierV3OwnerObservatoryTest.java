@@ -1,0 +1,65 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class FrontierV3OwnerObservatoryTest {
+    private static final WorldId WORLD = new WorldId("test:owner-observatory");
+    private static final SubjectId HOME = new SubjectId("settlement:owner"), ACTOR = new SubjectId("resident:owner"), CONTAINER = new SubjectId("container:owner");
+    private static final SubjectId LOT = new SubjectId("lot:bread"), ACCOUNT = new SubjectId("custody:actor"), STORE = new SubjectId("custody:store");
+    private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind, SubjectId id) { return new CanonicalOwnerId(WORLD, kind, id); }
+    private static final CanonicalOwnerId STOCK = owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME), HOUSE = owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME);
+    private static ResourceStockChange.Borrow loan() {
+        var activity = new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("meal:owner"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION);
+        var request = new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, ACTOR),
+                new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(), activity, ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        return new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(HOUSE, OwnerOperationId.Kind.RESOURCE_BORROW, 1), HOUSE, new ResidentAuthorityState.Grant(request, request.successor()));
+    }
+    private static ResourceStockState stock() {
+        var lots = Map.of(LOT, new ResourceLot(LOT, HOME, "minecraft:bread", 12, "finite", List.of()));
+        var actor = new CustodyAccount(ACCOUNT, new ResourceCustody.Actor(ACTOR), Map.of(LOT, 2), Map.of(), Optional.of(new ActorItemSlot.Pocket(0)));
+        var store = new CustodyAccount(STORE, new ResourceCustody.Container(CONTAINER), Map.of(LOT, 10), Map.of());
+        return ResourceStockState.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), Map.of(ACCOUNT, actor, STORE, store), Map.of()),
+                Map.of(HOUSE, Set.of(ActorActivityKind.MEAL)), ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(STOCK, CONTAINER))));
+    }
+    @Test void snapshotPartitionsActualCustodyAndKeepsMissingOwnersUnknown() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-resources-r41"); var stock = stock();
+        var graph = new FrontierV3EconomyGraphSnapshot(UUID.randomUUID(), WORLD, HOME, 25, rules, List.of(),
+                List.of(new FrontierV3EconomyGraphSnapshot.Publication(STOCK, 0, "PUBLISHED")), Optional.of(stock), List.of(), Optional.empty(), List.of(),
+                Optional.empty(), List.of(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), List.of());
+        var home = new FrontierV3OwnerEconomyProjection.Home(HOME, "Owner", 0, 64, 0, graph, Optional.empty(), Map.of(), 0);
+        var result = FrontierV3OwnerEconomyProjection.snapshot(List.of(home), new WorldBounds(0, 0, 16, 16), 123, 25, "REGISTERED");
+        var rows = (List<?>) result.get("stocks"); var bread = (Map<?, ?>) rows.getFirst();
+        assertEquals(12L, bread.get("total")); assertEquals(10L, bread.get("stored")); assertEquals(2L, bread.get("carried"));
+        assertEquals("OBSERVATION_SEQUENCE", result.get("revisionKind"));
+        assertNull(((Map<?, ?>) ((List<?>) result.get("settlements")).getFirst()).get("balanceRaw"));
+        assertEquals(List.of(), result.get("jobs"));
+    }
+    @Test void consumptionCountsOnlyTheConfirmedPortionAndCannotInferProductionFromAResourceLoan() {
+        var before = stock().apply(loan()); var at = new SurfaceAnchor(new BlockPosition(0, 64, 0));
+        var physical = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
+        var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var actor = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(physical, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var consume = new ResourceStockColdChange.Consume(STOCK, new OwnerOperationId(HOUSE, OwnerOperationId.Kind.RESOURCE_CONSUME, 1), loan(), actor,
+                before.resources().accounts().get(ACCOUNT), Map.of(LOT, 2));
+        var next = before.apply(consume); assertEquals(10, next.resources().totalQuantity(HOME, "minecraft:bread"));
+        var rows = FrontierV3ObservatoryEvents.stock(new FrontierV3ObservatoryEvents.Stock(consume, before, next.revision(), 25));
+        assertEquals(1, rows.size()); assertEquals("MEAL", rows.getFirst().get("category")); assertEquals(2, rows.getFirst().get("quantity"));
+        assertFalse(FrontierV3ObservatoryEvents.relevant(loan()));
+        assertEquals(List.of(), FrontierV3ObservatoryEvents.stock(new FrontierV3ObservatoryEvents.Stock(loan(), stock(), before.revision(), 25)));
+    }
+    @Test void partialPaidDeliveryUsesAcquiredQuantityAndDoesNotTurnEstimatedTransportCostIntoPaidMoney() {
+        var seller = new SubjectId("settlement:seller");
+        var deal = new TradeAgreement(new SubjectId("deal:partial"), owner(CanonicalOwnerId.Kind.TRADE, HOME), new GoodsTradeParty(HOME, EconomicOwnerKind.SETTLEMENT_TREASURY),
+                owner(CanonicalOwnerId.Kind.TRADE, seller), new GoodsTradeParty(seller, EconomicOwnerKind.SETTLEMENT_TREASURY), "minecraft:bread", 10,
+                FixedScalar.whole(2), FixedScalar.whole(100), 1, 0, 100);
+        var row = FrontierV3ObservatoryEvents.sale(new FrontierV3ObservatoryEvents.Sale(deal, 3, 17, 25));
+        assertEquals(3, row.get("quantity")); assertEquals(FixedScalar.whole(2).raw(), row.get("goodsUnitRaw")); assertEquals(0L, row.get("deliveryUnitRaw"));
+    }
+}

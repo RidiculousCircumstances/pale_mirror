@@ -100,6 +100,11 @@ class Store:
                 db.execute('DELETE FROM samples WHERE world=? AND revision NOT IN (SELECT revision FROM samples WHERE world=? ORDER BY revision DESC LIMIT 4096)',(identity,identity))
                 db.execute('DELETE FROM trade_days WHERE world=? AND day<?',(identity,tick//24000-365))
                 db.execute('DELETE FROM gaps WHERE world=? AND tick<?',(identity,tick-24000*365))
+            # Large per-owner cuts must not fill the hard SQLite cap before the
+            # count-based retention is reached. Keep the newest analytical bytes.
+            db.execute('DELETE FROM samples WHERE rowid IN (SELECT rowid FROM '
+                       '(SELECT rowid,SUM(length(body)) OVER (ORDER BY rowid DESC) retained FROM samples) WHERE retained>?)',
+                       (128*1024*1024,))
             # Bound inactive disposable worlds as well as one running world's history.
             obsolete = db.execute('SELECT world FROM worlds ORDER BY received DESC LIMIT -1 OFFSET 8').fetchall()
             for row in obsolete:

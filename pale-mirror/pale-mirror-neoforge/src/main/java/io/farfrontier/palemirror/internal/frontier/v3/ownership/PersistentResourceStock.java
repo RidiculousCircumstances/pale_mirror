@@ -148,7 +148,10 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
         if(!rules.admits(state,command.request()))return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
         try {state.apply(command.request());}
         catch(IllegalArgumentException unavailable){return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));}
-        return Effect().persist(command.request()).thenRun(next->{ActivityTraceOwners.stock(traceScope,command.request(),next.revision());publish(next,clients(command.request()));}).thenReply(command.reply(),next->new Receipt(Status.CURRENT,next));
+        return Effect().persist(command.request()).thenRun(next->{
+            ActivityTraceOwners.stock(traceScope,command.request(),next.revision()); publish(next,clients(command.request()));
+            io.farfrontier.palemirror.internal.frontier.v3.FrontierV3Observatory.stock(traceScope.incarnation(), command.request(), state, next);
+        }).thenReply(command.reply(),next->new Receipt(Status.CURRENT,next));
     }
     private boolean stationScope(ResourceStockChange change, ResourceStockState state) {
         var use = change instanceof StationStockCold cold ? cold.use()

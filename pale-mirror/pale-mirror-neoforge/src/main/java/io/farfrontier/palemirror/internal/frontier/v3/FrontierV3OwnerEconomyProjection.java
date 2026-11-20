@@ -1,0 +1,92 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.util.*;
+import static io.farfrontier.palemirror.internal.frontier.v3.FrontierV3EconomyProjection.row;
+
+/** Off-thread analytical view of independent immutable publications. No global domain revision. */
+final class FrontierV3OwnerEconomyProjection {
+    record Home(SubjectId id, String name, int x, int y, int z, FrontierV3EconomyGraphSnapshot data,
+            Optional<TransportJob> transport, Map<SubjectId, BodyPosition> positions, int hotResidents) {
+        Home { positions = Map.copyOf(positions); }
+    }
+    private record Key(SubjectId home, String item) { }
+    private FrontierV3OwnerEconomyProjection() { }
+    static Map<String, Object> snapshot(List<Home> homes, WorldBounds bounds, long sequence, long tick, String status) {
+        var towns = new ArrayList<Map<String, Object>>(); var stocks = new HashMap<Key, long[]>();
+        var orders = new ArrayList<Map<String, Object>>(); var jobs = new ArrayList<Map<String, Object>>();
+        var missions = new ArrayList<Map<String, Object>>(); var spatial = new ArrayList<Map<String, Object>>();
+        var publications = new ArrayList<Map<String, Object>>();
+        for (var home : homes) {
+            var cut = home.data(); var money = cut.deliveries().money().map(value -> FinancialAccountReport.read(value.ledger(), home.id())).orElse(null);
+            var phases = new TreeMap<String, Integer>();
+            cut.stock().ifPresent(value -> value.sources().containers().values().forEach(source -> phases.merge(source.phase().name(), 1, Integer::sum)));
+            towns.add(row("id", home.id(), "name", home.name(), "x", home.x(), "y", home.y(), "z", home.z(), "residents", cut.living().size(),
+                    "hungry", cut.household().map(value -> value.people().values().stream().filter(p -> p.nutrition().status() != ResidentNutritionStatus.NOURISHED).count()).orElse(0L),
+                    "hotResidents", home.hotResidents(), "sourcePhases", phases, "asOfTick", cut.tick(),
+                    "guards", cut.security().map(value -> value.appointments().size()).orElse(0),
+                    "balanceRaw", money == null ? null : money.balance().raw(), "reservedRaw", money == null ? null : money.reservedPayments().raw(),
+                    "budgetsRaw", money == null ? null : money.unusedBudgets().raw(), "availableRaw", money == null ? null : money.availableToCommit().raw(),
+                    "receivedRaw", money == null ? null : money.turnover().received().raw(), "paidRaw", money == null ? null : money.turnover().paid().raw()));
+            for (var publication : cut.publications()) publications.add(row("owner", publication.owner().toString(), "revision", publication.revision(), "status", publication.status(), "asOfTick", cut.tick()));
+            cut.stock().ifPresent(value -> stocks(value, cut.stores(), stocks));
+            for (var equipment : cut.equipment()) if (!equipment.retired()) {
+                var item = equipment.item(); var values = stocks.computeIfAbsent(new Key(item.economicOwnerId(), item.itemKind()), ignored -> new long[6]); values[0] += item.count();
+                boolean mobile = item.custody() instanceof InventoryCustody.ContainerSlot slot && cut.stock().filter(s -> s.mobile().containsKey(slot.containerId())).isPresent();
+                values[mobile || item.custody() instanceof InventoryCustody.Actor ? 2 : item.custody() instanceof InventoryCustody.ContainerSlot ? 1 : 3] += item.count();
+            }
+            cut.deliveries().trade().ifPresent(trade -> {
+                if (trade.quoteExpires() > tick) for (var intent : trade.intents()) orders.add(row("id", trade.owner() + "/" + intent.side() + "/" + intent.itemKind(),
+                        "town", home.id(), "scope", "KNOWN_MARKET", "side", intent.side().name(), "item", intent.itemKind(), "quantity", intent.quantity(),
+                        "priceRaw", intent.limit().raw(), "expires", trade.quoteExpires()));
+            });
+            for (var station : cut.stations()) station.machine().operation().ifPresent(operation -> jobs.add(row("id", operation.id().toString(), "town", home.id(),
+                    "kind", "PRODUCTION", "item", cut.rules().production().require(operation.recipeId()).product().itemKind(),
+                    "phase", operation.complete() ? "COMPLETE" : "WORK", "actor", station.worker().map(g -> g.execution().actorId().value()).orElse(""))));
+            cut.fields().ifPresent(value -> value.jobs().forEach((actor, job) -> jobs.add(job(home.id(), actor, "CULTIVATION", job.phase().name()))));
+            cut.forest().ifPresent(value -> value.jobs().forEach((actor, job) -> jobs.add(job(home.id(), actor, "FORESTRY", job.phase().name()))));
+            cut.mining().ifPresent(value -> value.jobs().forEach((actor, job) -> jobs.add(job(home.id(), actor, "EXTRACTION", job.phase().name()))));
+            home.transport().filter(value -> value.phase() != TransportJob.Phase.COMPLETE && value.phase() != TransportJob.Phase.LOST).ifPresent(value -> {
+                var members = new ArrayList<Map<String, Object>>();
+                for (var member : value.group().members()) {
+                    var position = home.positions().get(member.actorId());
+                    if (position != null) members.add(row("actor", member.actorId(), "role", member.role().name(), "x", position.x(), "y", position.y(), "z", position.z()));
+                }
+                var route = value.group().journey().map(j -> FrontierV3EconomyMapProjection.route(j.route())).orElse(List.of());
+                var cargo = value.cargo().stream().map(p -> row("item", p.claim().itemKind(), "quantity", p.claim().quantity(), "status", value.phase().name())).toList();
+                missions.add(row("id", value.id(), "town", home.id(), "source", value.cargo().stream().map(p -> p.source().subject().value()).findFirst().orElse(""),
+                        "destination", value.cargo().stream().map(p -> p.destination().subject().value()).findFirst().orElse(""), "stage", value.phase().name(), "members", value.group().members().size(),
+                        "positionsMissing", value.group().members().size() - members.size(),
+                        "shipments", value.cargo().size(), "items", value.cargo().stream().map(p -> p.claim().itemKind()).distinct().toList(), "asset", value.asset().map(a -> a.actorId().value()).orElse("")));
+                spatial.add(row("id", value.id(), "members", members, "route", route, "routeSampled", value.group().journey().map(j -> j.route().size() > 128).orElse(false), "cargo", cargo));
+            });
+        }
+        var stockRows = stocks.entrySet().stream().sorted(Comparator.comparing((Map.Entry<Key, long[]> e) -> e.getKey().home()).thenComparing(e -> e.getKey().item()))
+                .map(e -> row("town", e.getKey().home(), "item", e.getKey().item(), "total", e.getValue()[0], "stored", e.getValue()[1], "carried", e.getValue()[2],
+                        "other", e.getValue()[3], "claimed", e.getValue()[4], "unclaimedWarehouse", e.getValue()[5])).toList();
+        return row("id", "snapshot:" + sequence, "kind", "snapshot", "tick", tick, "revision", sequence, "revisionKind", "OBSERVATION_SEQUENCE", "status", status,
+                "settlements", towns, "stocks", stockRows, "orders", orders, "contracts", List.of(), "missions", missions, "jobs", jobs, "publications", publications,
+                "map", row("schema", 1, "bounds", row("minX", bounds.minX(), "minZ", bounds.minZ(), "width", bounds.width(), "depth", bounds.depth()),
+                    "missions", spatial, "activeCount", spatial.size(), "shownCount", spatial.size()),
+                "coverage", "Independent owner publications; each owner revision and settlement capture tick are retained. Flow history starts with this observer session.");
+    }
+    private static Map<String, Object> job(SubjectId home, SubjectId actor, String kind, String phase) {
+        return row("id", kind + "/" + actor, "town", home, "kind", kind, "item", "", "phase", phase, "actor", actor);
+    }
+    private static void stocks(ResourceStockState stock, List<ContainerRecord> stores, Map<Key, long[]> totals) {
+        var ledger = stock.resources(); var measured = new HashSet<String>();
+        var warehouse = stores.stream().filter(c -> ResourceStorageSelection.permitsWithdrawal(c, stock.owner().subject(), Set.of(ResourceStorageRole.WAREHOUSE)))
+                .map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet());
+        for (var account : ledger.accounts().values()) for (var entry : account.lotQuantities().entrySet()) {
+            var lot = ledger.lots().get(entry.getKey()); var key = new Key(lot.economicOwnerId(), lot.itemKind());
+            var values = totals.computeIfAbsent(key, ignored -> new long[6]); values[0] += entry.getValue();
+            boolean mobile = account.custody() instanceof ResourceCustody.Container container && stock.mobile().containsKey(container.containerId());
+            values[mobile || account.custody() instanceof ResourceCustody.Actor || account.custody() instanceof ResourceCustody.Cargo ? 2 : account.custody() instanceof ResourceCustody.Container ? 1 : 3] += entry.getValue();
+            if (account.custody() instanceof ResourceCustody.Container container && warehouse.contains(container.containerId())
+                    && measured.add(account.id() + "/" + key)) values[5] += ledger.unclaimedQuantity(account.id(), key.home(), key.item());
+        }
+        for (var claim : ledger.claims().values()) totals.computeIfAbsent(new Key(claim.economicOwnerId(), claim.itemKind()), ignored -> new long[6])[4] += claim.quantity();
+    }
+}

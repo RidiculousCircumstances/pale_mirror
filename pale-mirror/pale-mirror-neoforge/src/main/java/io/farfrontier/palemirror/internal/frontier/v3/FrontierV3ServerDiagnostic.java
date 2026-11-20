@@ -9,7 +9,7 @@ import java.util.Objects;
 /** Read-only owner publications. There is no synthetic world revision or global owner checkpoint. */
 final class FrontierV3ServerDiagnostic {
     static final String PREFIX = "PMV3_DIAG ";
-    static final int MAX_BYTES = 8192;
+    static final int MAX_BYTES = 65536;
     private static final com.google.gson.Gson JSON = new com.google.gson.GsonBuilder()
             .registerTypeHierarchyAdapter(java.util.Optional.class, (com.google.gson.JsonSerializer<java.util.Optional<?>>)
                 (value, type, context) -> value.map(context::serialize).orElse(com.google.gson.JsonNull.INSTANCE)).create();
@@ -21,14 +21,30 @@ final class FrontierV3ServerDiagnostic {
         if (!FrontierV3ServerLifecycle.ownsPhysicalWorld(server) || host == null)
             return FrontierV3ServerDiagnostic.unavailableRuntime(view, id);
         var level = FrontierV3PhysicalWorld.require(server);
-        String head = base(level, view, id, host.worldId());
+        String head = base(level, view, id, host.worldId()) + ",\"worldInstance\":\"" + host.incarnation()
+                + "\",\"processInstance\":\"" + host.processInstance() + "\"";
         String result;
         if (!FrontierV3DiagnosticView.accepts(view, id)) result = head + ",\"status\":\"invalid_view\"}";
         else if (view.equals("summary") || view.equals("status")) {
             result = head + ",\"status\":\"" + host.phase() + "\",\"ownership\":\"PEKKO_PERSISTENT\",\"residents\":"
                     + host.residents().size() + ",\"detail\":\"" + FrontierV3ServerDiagnostic.quote(host.residentStatus()) + "\"}";
         } else if (view.equals("performance")) {
-            result = head + ",\"status\":\"ok\",\"scope\":\"native_host\",\"metrics\":" + JSON.toJson(host.metrics().snapshot()) + "}";
+            var heap = java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
+            var os = java.lang.management.ManagementFactory.getOperatingSystemMXBean();
+            var jvm = new com.google.gson.JsonObject(); jvm.addProperty("heapUsedBytes", heap.getUsed()); jvm.addProperty("heapCommittedBytes", heap.getCommitted());
+            jvm.addProperty("heapMaxBytes", heap.getMax()); jvm.addProperty("availableProcessors", os.getAvailableProcessors());
+            jvm.addProperty("uptimeMillis", java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime());
+            if (os instanceof com.sun.management.OperatingSystemMXBean process) jvm.addProperty("processCpuNanos", process.getProcessCpuTime());
+            result = head + ",\"status\":\"ok\",\"scope\":\"native_host\",\"metrics\":" + JSON.toJson(host.metrics().snapshot())
+                    + ",\"planning\":" + JSON.toJson(FrontierV3ResidentNavigation.diagnostic()) + ",\"jvm\":" + jvm + "}";
+        } else if (view.equals("players")) {
+            var players = new com.google.gson.JsonArray(); var online = server.getPlayerList().getPlayers();
+            for (var player : online.stream().limit(32).toList()) {
+                var row = new com.google.gson.JsonObject(); row.addProperty("id", player.getUUID().toString()); row.addProperty("name", player.getGameProfile().getName());
+                row.addProperty("dimension", player.level().dimension().location().toString()); row.addProperty("x", player.getX()); row.addProperty("y", player.getY());
+                row.addProperty("z", player.getZ()); row.addProperty("yaw", player.getYRot()); players.add(row);
+            }
+            result = head + ",\"status\":\"ok\",\"mapDimension\":\"" + level.dimension().location() + "\",\"players\":" + players + ",\"truncated\":" + (online.size() > 32) + "}";
         } else if (view.equals("planning")) {
             result = head + ",\"status\":\"ok\",\"scope\":\"resident_navigation\",\"planning\":" + JSON.toJson(FrontierV3ResidentNavigation.diagnostic()) + "}";
         } else if (view.equals("trade")) {

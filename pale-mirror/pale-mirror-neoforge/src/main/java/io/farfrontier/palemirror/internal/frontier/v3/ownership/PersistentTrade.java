@@ -32,6 +32,7 @@ public final class PersistentTrade extends EventSourcedBehavior<PersistentTrade.
     public record Projection(long sequence, TradeOwnerState state, Optional<ResourceStockChange> refusedResource, Optional<FinanceChange> refusedMoney, Optional<TradeSaleChange> refusedSale) { }
     private final ActorContext<Command> context;
     private final UUID lifetime = UUID.randomUUID();
+    private final UUID incarnation;
     private final TradeOwnerState initial;
     private final ActorRef<Projection> publications;
     private final Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents;
@@ -53,12 +54,16 @@ public final class PersistentTrade extends EventSourcedBehavior<PersistentTrade.
             ActorRef<PersistentFinance.Command> finance, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.TRADE), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
         this.context = context; this.initial = initial; this.residents = Map.copyOf(residents); this.resources = Map.copyOf(resources); this.finance = finance; this.publications = publications;
+        this.incarnation = incarnation;
         if (!residents.keySet().equals(initial.residents())) throw new IllegalArgumentException("trade peers differ from declared roster");
     }
     @Override public TradeOwnerState emptyState() { return initial; }
     private Effect<TradeOwnerState.Changed, TradeOwnerState> persist(TradeOwnerState before, TradeOwnerState next, ActorRef<Receipt> reply) {
         var change = new TradeOwnerState.Changed(before.revision(), next); change.apply(before);
-        return Effect().persist(change).thenRun(this::publishAndResume).thenReply(reply, value -> new Receipt(true, value));
+        return Effect().persist(change).thenRun(value -> {
+            publishAndResume(value);
+            io.farfrontier.palemirror.internal.frontier.v3.FrontierV3Observatory.trade(incarnation, before, value);
+        }).thenReply(reply, value -> new Receipt(true, value));
     }
     @Override public CommandHandler<Command, TradeOwnerState.Changed, TradeOwnerState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState()
