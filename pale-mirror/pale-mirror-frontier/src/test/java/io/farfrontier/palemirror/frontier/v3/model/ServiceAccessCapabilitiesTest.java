@@ -8,6 +8,23 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ServiceAccessCapabilitiesTest {
+    @Test void occupiedContactsPreserveExactHeightAndAllOverlappingDeclarations() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(
+                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:exact-service-contacts"), 91L));
+        var declarations = ServiceBoundaryComposition.operationalDeclarations(state).values();
+        var contacts = new java.util.HashSet<SurfaceAnchor>();
+        declarations.stream().limit(4).forEach(point -> {
+            var surface = point.boundary().occupiedSurfaces().iterator().next();
+            contacts.add(surface); contacts.add(surface.offset(0, 40, 0));
+        });
+        var expected = declarations.stream().filter(point -> contacts.stream().anyMatch(contact -> point.boundary().occupied(contact.standingBody())))
+                .map(ServiceBoundaryProvider.Declaration::pointId).collect(java.util.stream.Collectors.toSet());
+        assertFalse(expected.isEmpty());
+        assertEquals(expected, ServiceBoundaryComposition.pointsOccupiedBy(state, contacts));
+        assertTrue(ServiceBoundaryComposition.pointsOccupiedBy(state, List.of()).isEmpty());
+        var upperOnly = contacts.stream().map(point -> point.offset(0, 80, 0)).toList();
+        assertTrue(ServiceBoundaryComposition.pointsOccupiedBy(state, upperOnly).isEmpty(), "horizontal overlap cannot invent another floor's occupancy");
+    }
     @Test void destinationClaimsRetainTheirReadImageWhileChangedBodiesInvalidateTheCurrentView() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(
                 new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:service-claim-image"), 91L));

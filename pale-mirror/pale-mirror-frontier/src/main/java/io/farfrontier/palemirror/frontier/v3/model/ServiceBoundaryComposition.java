@@ -190,9 +190,14 @@ public final class ServiceBoundaryComposition {
     }
     /** Exact occupied service geometry for a detached body/contact publication; grants no service turn. */
     public static Set<SubjectId> pointsOccupiedBy(FrontierWorldState geometry, java.util.Collection<SurfaceAnchor> contacts) {
-        var index = nearbyDeclarationIndex(geometry); var points = new java.util.HashSet<SubjectId>();
-        for (var contact : contacts) for (var point : index.getOrDefault(new TerrainColumn(contact.x(), contact.z()), List.of()))
-            if (point.boundary().occupied(contact.standingBody())) points.add(point.pointId());
+        var points = new java.util.HashSet<SubjectId>();
+        if (contacts.isEmpty()) return Set.of();
+        // Exact occupancy needs only declared boundaries. The turnover broad phase
+        // also expands every waiting/egress column and must not be built here.
+        for (var point : operationalDeclarations(geometry).values())
+            for (var contact : contacts) if (point.boundary().occupied(contact.standingBody())) {
+                points.add(point.pointId()); break;
+            }
         return Set.copyOf(points);
     }
     static List<ServiceBoundaryProvider.Declaration> nearbyDeclarations(FrontierWorldState state, TerrainColumn column) {
