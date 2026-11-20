@@ -39,6 +39,11 @@ final class FrontierV3OwnedCultivation {
     private final List<FrontierV3SecurityOwners.CultivationHandle> homes;
     private final Map<SubjectId, Task> tasks = new HashMap<>();
     private final Map<SubjectId, Integer> cropCursors = new HashMap<>();
+    private record LandObservation(long atTick, CultivationLandPlanning.Observation advice) { }
+    private final Map<SubjectId, EnumMap<ResourceSiteKind, LandObservation>> observations = new HashMap<>();
+    Map<ResourceSiteKind, LandObservation> observations(SubjectId home) {
+        var values = observations.get(home); return values == null ? Map.of() : Map.copyOf(values);
+    }
     private final Map<SubjectId, Review> reviews = new HashMap<>();
     private final Map<SubjectId, CompletableFuture<PersistentCultivation.Receipt>> growth = new HashMap<>();
     FrontierV3OwnedCultivation(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
@@ -82,6 +87,8 @@ final class FrontierV3OwnedCultivation {
                 if (task.future != null) {
                     if (!task.future.isDone()) return;
                     task.result = task.future.join(); task.future = null;
+                    observations.computeIfAbsent(id, ignored -> new EnumMap<>(ResourceSiteKind.class))
+                            .put(task.result.observation().crop(), new LandObservation(level.getGameTime(), task.result.observation()));
                 } else { prepare(environment, home, task); return; }
             }
             if (task.result.request().isEmpty() && CultivationOwnerState.sameLand(task.result.fields(), current.fields())) { tasks.remove(id); return; }

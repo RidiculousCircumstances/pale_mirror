@@ -8,7 +8,11 @@ import java.util.*;
 
 /** Resumable land choice using current owner facts and existing area/work arithmetic. No inventory or crop mutation. */
 public final class CultivationLandPlanning {
-    public record Result(ResourceSiteState fields, Optional<LandUseOwnerState.Admit> request) { }
+    /** Last computed advice only; neither an admission nor a second land authority. */
+    public record Observation(ResourceSiteKind crop, long missingOutput, int workers, int stores, int newCellLimit,
+            int originStarts, int surveyedCells, int candidateCells, long minimumHarvestTicks, long horizonTicks,
+            int sowCells, CultivationAreaPlanner.Reason selection, String outcome) { }
+    public record Result(ResourceSiteState fields, Optional<LandUseOwnerState.Admit> request, Observation observation) { }
     private final FieldDevelopmentLand.Input input;
     private final CultivationOwnerState owner;
     private final long missing;
@@ -17,6 +21,7 @@ public final class CultivationLandPlanning {
     private final FieldWorkForecast forecast;
     private final FieldDevelopmentLand.Preparation survey;
     private Result completed;
+    private final int workerCount, storeCount, newCellLimit;
     private FieldDevelopmentLand.Survey proof;
     public CultivationLandPlanning(FieldDevelopmentLand.Input input, CultivationOwnerState owner, ResourceSiteKind crop, long missing,
             List<ResidentProfile> workers, SettlementDailySchedule schedule, List<BlockPosition> storagePositions) {
@@ -30,6 +35,7 @@ public final class CultivationLandPlanning {
         var rules = input.bootstrap().ruleset().fields().cultivation().orElseThrow();
         int area = owner.fields().cycles().values().stream().mapToInt(field -> field.layout().cells().size()).sum();
         int limit = workers.isEmpty() || missing == 0 ? 0 : Math.min(rules.maximumNewCells(), Math.max(0, rules.maximumCells() - area));
+        workerCount = workers.size(); storeCount = storagePositions.size(); newCellLimit = limit;
         survey = FieldDevelopmentLand.prepare(input, owner.owner().subject(), crop, fields, limit);
     }
     public boolean geometryInputsUnchanged(FrontierWorldState before, FrontierWorldState after) {
@@ -73,17 +79,25 @@ public final class CultivationLandPlanning {
         for (var field : fields) next = next.planSowing(field.id(), field.layout().cells().stream().filter(cell -> decision.sow().contains(cell.crop()))
                 .map(ResourceFieldLayout.Cell::id).collect(java.util.stream.Collectors.toSet()));
         var added = selected.cells().stream().filter(cell -> decision.sow().contains(cell.crop())).toList();
-        if (added.isEmpty()) { completed = new Result(next, Optional.empty()); return Optional.of(completed); }
+        if (added.isEmpty()) { completed = new Result(next, Optional.empty(), observation(selected, candidates, decision, horizon, "NO_NEW_CELLS_SELECTED")); return Optional.of(completed); }
         proof = selected.select(added);
         var admitted = FieldLandAdmission.admit(input, next, owner.owner().subject(), crop, fields, selected.select(added), rules);
-        if (admitted.deferred()) { completed = new Result(next, Optional.empty()); return Optional.of(completed); }
+        if (admitted.deferred()) { completed = new Result(next, Optional.empty(), observation(selected, candidates, decision, horizon, "ADMISSION_DEFERRED")); return Optional.of(completed); }
         var operations = new HashMap<SiteUseState.Operation, Set<SubjectId>>();
         for (var field : admitted.sites().declarations().values()) {
             var operation = new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, field.id());
             var areas = admitted.rights().operations().getOrDefault(operation, Set.of()).stream().map(SiteUseState.Grant::area).collect(java.util.stream.Collectors.toSet());
             if (!areas.isEmpty()) operations.put(operation, areas);
         }
-        completed = new Result(admitted.sites(), Optional.of(new LandUseOwnerState.Admit(owner.owner().subject(), operations)));
+        completed = new Result(admitted.sites(), Optional.of(new LandUseOwnerState.Admit(owner.owner().subject(), operations)),
+                observation(selected, candidates, decision, horizon, "ADMISSION_PREPARED"));
         return Optional.of(completed);
     }
+    private Observation observation(FieldDevelopmentLand.Survey survey, List<CultivationAreaPlanner.Cell> candidates,
+            CultivationAreaPlanner.Decision decision, long horizon, String outcome) {
+        return new Observation(crop, missing, workerCount, storeCount, newCellLimit, survey.originStartCount(),
+                survey.cells().size(), candidates.size(), candidates.stream().mapToLong(CultivationAreaPlanner.Cell::harvestAfterTicks).min().orElse(-1),
+                horizon, decision.sow().size(), decision.reason(), outcome);
+    }
+
 }

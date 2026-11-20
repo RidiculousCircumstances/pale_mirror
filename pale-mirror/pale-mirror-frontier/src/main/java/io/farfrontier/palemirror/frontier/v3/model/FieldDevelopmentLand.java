@@ -73,6 +73,7 @@ public final class FieldDevelopmentLand {
         }
         public ResourceSiteKind crop() { return crop; }
         public List<FieldDevelopmentCell> cells() { return cells; }
+        public int originStartCount() { return origin.map(value -> value.starts().size()).orElse(0); }
         public SubjectId facilityId() { return origin.orElseThrow(()->new IllegalArgumentException("land survey lacks a facility origin")).facilityId(); }
         public Survey select(List<FieldDevelopmentCell> selected) {
             if (!new HashSet<>(cells).containsAll(selected) || new HashSet<>(selected).size() != selected.size())

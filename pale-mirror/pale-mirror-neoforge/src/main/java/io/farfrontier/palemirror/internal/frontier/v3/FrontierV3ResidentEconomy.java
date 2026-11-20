@@ -17,6 +17,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 
 /** Composition of independent household, station, cultivation and staffing adapters. Only bounded ready work is visited. */
 final class FrontierV3ResidentEconomy {
+    private static final com.google.gson.Gson DIAGNOSTIC_JSON = new com.google.gson.Gson();
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
@@ -198,6 +199,7 @@ final class FrontierV3ResidentEconomy {
         var first = state.fields().cycles().entrySet().stream().sorted(Map.Entry.comparingByKey()).flatMap(entry -> entry.getValue().layout().cells().stream()).findFirst();
         var firstSource = state.fields().cycles().keySet().stream().sorted().findFirst().map(state.surfaces()::get);
         return ",\"fieldPlantTick\":" + state.plantTick() + ",\"fieldCount\":" + state.fields().declarations().size() + ",\"fieldCells\":" + cells.size() + ",\"fieldJobs\":" + state.jobs().size()
+                + ",\"fieldLandPlanning\":" + DIAGNOSTIC_JSON.toJson(cultivation.observations(home))
                 + ",\"fieldColdSources\":" + state.surfaces().values().stream().filter(CultivationSurface::cold).count()
                 + ",\"fieldSavedCells\":" + state.surfaces().values().stream().mapToInt(surface -> surface.saved().size()).sum()
                 + ",\"fieldPendingColumns\":" + state.surfaces().values().stream().mapToInt(surface -> surface.pending().size()).sum()
