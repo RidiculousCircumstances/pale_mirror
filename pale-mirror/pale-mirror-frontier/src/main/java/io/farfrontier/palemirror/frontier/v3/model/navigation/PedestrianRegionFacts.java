@@ -47,8 +47,11 @@ final class PedestrianRegionFacts extends AbstractMap<PedestrianRegion.Tile, Obj
         }
         long retainedUnits() { return 4L + (sparse.isEmpty() ? 6L * groups.size() : 2L * sparse.size()); }
         boolean matches(Page page, PedestrianGeometryRevision revision) {
-            if (!sparse.isEmpty()) return sparse.entrySet().stream().allMatch(entry ->
-                    Objects.equals(entry.getValue(), revision.at(entry.getKey().x(), entry.getKey().z())));
+            if (!sparse.isEmpty()) {
+                for (var entry : sparse.entrySet())
+                    if (!Objects.equals(entry.getValue(), revision.at(entry.getKey().x(), entry.getKey().z()))) return false;
+                return true;
+            }
             for (var group : groups) if (!group.matches(page, revision)) return false;
             return true;
         }

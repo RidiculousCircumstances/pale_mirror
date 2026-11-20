@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometry
 import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockSet;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalSurfaceMap;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.ImmutableRegionMap;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalFactVersion;
 import java.util.*;
 
 /** Bounded derived lineage of explicit geometry views; no world/task mutation or route selection. */
@@ -57,7 +58,7 @@ final class KnownPedestrianGeometryScopes {
             var localLevels = overlay.in(region);
             if (hard.in(region).isEmpty() && localLevels.isEmpty() && accessRestrictions.in(region).isEmpty()) {
                 updates.put(region, Optional.ofNullable(ground.revisions().get(region)));
-            } else updates.put(region, Optional.of(new RegionFacts(ground.at(region.x(), region.z()), hard.token(region), overlay.token(region), accessRestrictions.token(region))));
+            } else updates.put(region, Optional.of(RegionalFactVersion.of(new RegionFacts(ground.at(region.x(), region.z()), hard.token(region), overlay.token(region), accessRestrictions.token(region)))));
         }
         // Query identity retains its declared passages. Graphs may be shared across
         // queries only where the complete local facts (including denied passages)

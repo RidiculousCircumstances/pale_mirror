@@ -65,7 +65,7 @@ final class KnownPedestrianGroundVersions {
         for (var region : sources) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
             target.add(new Region(region.x() + dx, region.z() + dz));
     }
-    private static Facts facts(Inputs input, Region region) {
+    private static RegionalFactVersion facts(Inputs input, Region region) {
         var cells = new HashMap<BlockPosition, Optional<NavigationCell>>();
         var natural = new ArrayList<Optional<Object>>(9);
         int minX = region.x() * 16 - 3, minZ = region.z() * 16 - 3;
@@ -82,7 +82,7 @@ final class KnownPedestrianGroundVersions {
         if (input.obstacles().in(region).isEmpty() && input.supports().in(region).isEmpty()
                 && input.withdrawn().in(region).isEmpty() && input.unknown().in(region).isEmpty()
                 && input.scars().in(region).isEmpty() && cells.isEmpty() && natural.stream().allMatch(Optional::isEmpty)) return null;
-        return new Facts(input.obstacles().token(region), input.supports().token(region), input.withdrawn().token(region),
-                input.unknown().token(region), input.scars().token(region), RegionalBlockMap.copyOf(cells), List.copyOf(natural));
+        return RegionalFactVersion.of(new Facts(input.obstacles().token(region), input.supports().token(region), input.withdrawn().token(region),
+                input.unknown().token(region), input.scars().token(region), RegionalBlockMap.copyOf(cells), List.copyOf(natural)));
     }
 }
