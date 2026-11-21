@@ -12,6 +12,21 @@ class ExpeditionProvisioningTest {
     private static final FoodCatalog.Food FOOD = LIFE.foods().require(FoodCatalog.BREAD);
     private static final ExpeditionRules RULES = ExpeditionRules.initial();
 
+    @Test void starvationWithoutProvisionsCannotBecomeFeasibleByChoosingAnotherRouteOrAnAnimal() {
+        var empty = new ExpeditionProvisioning.Member(CARRIER, 0, 1000, 0, 0);
+        for (long edges : new long[] {0, 1, 1000}) {
+            assertEquals(ExpeditionProvisioning.Refusal.FOOD_STOCK,
+                    ExpeditionProvisioning.plan(List.of(empty), edges, edges, 0, 0, false, FOOD, LIFE, RULES).refusal());
+            assertEquals(ExpeditionProvisioning.Refusal.FOOD_STOCK,
+                    ExpeditionProvisioning.planWithAsset(List.of(empty), edges, edges, 0, 0, 15, FOOD, LIFE, RULES).refusal());
+        }
+        int required = ExpeditionProvisioning.plan(List.of(empty), 0, 0, 0, 1000, false, FOOD, LIFE, RULES).foodItems();
+        var carrying = new ExpeditionProvisioning.Member(CARRIER, 0, 1000, 1, 0, required, 0);
+        assertTrue(ExpeditionProvisioning.plan(List.of(carrying), 0, 0, 0, 0, false, FOOD, LIFE, RULES).feasible(),
+                "an empty warehouse cannot reject provisions already carried by the actual crew");
+        assertTrue(ExpeditionProvisioning.plan(List.of(empty), 0, 0, 0, required, false, FOOD, LIFE, RULES).feasible(),
+                "arrival of real food must reopen the minimum preparation");
+    }
     @Test void firstMealUsesActualEmptyStomachAndRemainingJourneyStillHasEnoughFood() {
         var life = FrontierRulesets.marketQuarryGraybox().residentLife();
         var food = life.foods().require(FoodCatalog.BREAD);

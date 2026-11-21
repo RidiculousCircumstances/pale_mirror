@@ -49,6 +49,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         SelectedPath selectedPath;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         boolean waiting, complete;
+        String lastRefusal = "NONE";
         Task(Input input) {
             this.input = input; latestInput = input; geometry = input.geometry(); latest = geometry;
             tradeId = new SubjectId("trade:group-" + input.buyer().owner().subject().value().replace(':', '-') + "-" + (input.buyer().sequence() + 1));
@@ -93,6 +94,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (candidate >= candidates.size()) return Optional.of(new Step(refreshSelected(), true));
             var choice = candidates.get(candidate); var home = choice.home(); var merchandise = choice.seller().stock().resources();
             if (sources == null) {
+                // Even zero distance and no cargo require the crew's actual
+                // first meal and free capacity. Longer routes cannot repair this
+                // negative; do not request remote geometry for an unfunded crew.
+                var minimum = forecast(choice, provisioning(choice), 0, 0);
+                if (!minimum.feasible()) { lastRefusal = "MINIMUM_PROVISIONING_" + minimum.refusal(); next(); return empty(); }
                 sources = choice.seller().sources().values().stream().filter(value -> ResourceStorageSelection.permitsWithdrawal(value.container(), choice.seller().trade().owner().subject(),
                         Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
                         .filter(value -> FungibleResourceCustodySupport.accountsAt(merchandise, value.container().storage().orElseThrow().endpoint().custody()).stream()
@@ -191,7 +197,9 @@ final class FrontierV3OwnedGroupTradePlanning {
             long returning = Math.max(0, knowledge.plannedBetween(endpoint.station(), homePoint).size() - 1);
             return prepare(choice, homePoint, endpoint, outbound, returning);
         }
-        Optional<GroupTradeJob> prepare(Candidate choice, SurfaceAnchor homePoint, ShipmentEndpoint endpoint, long outbound, long returning) {
+        private record ProvisioningFacts(Map<SubjectId, List<ActorItemSlot.Pocket>> free,
+                List<ExpeditionProvisioning.Member> roster, int foodAvailable) { }
+        private ProvisioningFacts provisioning(Candidate choice) {
             var rules = geometry.bootstrap().ruleset(); var policy = rules.expedition(); var life = rules.residentLife();
             var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
             var ledger = choice.home().stock().resources(); var free = new LinkedHashMap<SubjectId, List<ActorItemSlot.Pocket>>();
@@ -204,8 +212,20 @@ final class FrontierV3OwnedGroupTradePlanning {
                         policy.personalStackSlots() - pockets.size(), 0, existing, 0));
             }
             int foodAvailable = OwnedStockAvailability.stored(choice.home().stock(), choice.home().sources().values().stream().map(ResourceStockGenesis.Source::container).toList()).getOrDefault(food.itemKind(), 0);
-            var forecast = choice.asset().isPresent() ? ExpeditionProvisioning.planWithAsset(roster, outbound, returning, 0, foodAvailable, choice.asset().orElseThrow().stackSlots(), food, life, policy)
-                    : ExpeditionProvisioning.plan(roster, outbound, returning, 0, foodAvailable, false, food, life, policy);
+            return new ProvisioningFacts(free, List.copyOf(roster), foodAvailable);
+        }
+        private ExpeditionProvisioning.Plan forecast(Candidate choice, ProvisioningFacts facts, long outbound, long returning) {
+            var rules = geometry.bootstrap().ruleset(); var life = rules.residentLife(); var policy = rules.expedition();
+            var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
+            return choice.asset().isPresent() ? ExpeditionProvisioning.planWithAsset(facts.roster(), outbound, returning, 0, facts.foodAvailable(), choice.asset().orElseThrow().stackSlots(), food, life, policy)
+                    : ExpeditionProvisioning.plan(facts.roster(), outbound, returning, 0, facts.foodAvailable(), false, food, life, policy);
+        }
+        Optional<GroupTradeJob> prepare(Candidate choice, SurfaceAnchor homePoint, ShipmentEndpoint endpoint, long outbound, long returning) {
+            var rules = geometry.bootstrap().ruleset(); var policy = rules.expedition(); var life = rules.residentLife();
+            var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
+            var facts = provisioning(choice); var free = facts.free(); var roster = facts.roster(); int foodAvailable = facts.foodAvailable();
+            var ledger = choice.home().stock().resources();
+            var forecast = forecast(choice, facts, outbound, returning);
             if (!forecast.feasible()) return Optional.empty();
             var foodSlots = new HashMap<SubjectId, ActorItemSlot>();
             for (var supply : forecast.members().values()) if (supply.loadFoodItems() > 0) {
@@ -358,7 +378,8 @@ final class FrontierV3OwnedGroupTradePlanning {
     void reconsider() { if (task != null) task.complete = false; }
     Map<String, Object> observation() { var current = task; return Map.of("active", current != null, "candidate", current == null ? 0 : current.candidate,
             "candidates", current == null ? 0 : current.candidates.size(), "waiting", current != null && current.waiting, "prepared", current != null && current.best != null,
-            "finalizing", current != null && current.selectedPath != null && current.candidate >= current.candidates.size(), "complete", current != null && current.complete); }
+            "finalizing", current != null && current.selectedPath != null && current.candidate >= current.candidates.size(), "complete", current != null && current.complete,
+            "lastRefusal", current == null ? "NONE" : current.lastRefusal); }
     void clear() { if (task != null) { if (task.future != null) task.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(task.key); task = null; } }
     static List<ActorItemSlot.Pocket> freePockets(FungibleResourceLedger resources, SubjectId actor) {
         var used = ActorCarriedResources.accounts(resources, actor).stream().flatMap(account -> account.actorPresentation().stream()).collect(java.util.stream.Collectors.toSet());
