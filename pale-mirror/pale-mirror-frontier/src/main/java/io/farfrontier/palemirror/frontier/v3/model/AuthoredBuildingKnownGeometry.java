@@ -27,25 +27,28 @@ final class AuthoredBuildingKnownGeometry implements KnownSpatialGeometry.Provid
     }
 
     private record Image(
-            Map<Region, Set<SubjectId>> owners,
+            ImmutableRegionMap<Set<SubjectId>> owners,
             Map<SubjectId, Coverage> coverage,
-            Map<Region, List<SettlementStructure>> tokens,
+            ImmutableRegionMap<List<SettlementStructure>> tokens,
             TerrainSurfacePlan terrain, Set<BlockPosition> paving,
             BoundedValueMemo<BlockPosition, Optional<NavigationCell>> declarations,
             BoundedValueMemo<TerrainColumn, List<BlockPosition>> columns) {
         Image(Map<Region, Set<SubjectId>> owners, Map<SubjectId, Coverage> coverage,
                 Map<Region, List<SettlementStructure>> tokens, TerrainSurfacePlan terrain, Set<BlockPosition> paving) {
-            this(owners,coverage,tokens,terrain,paving,BoundedValueMemo.readMostly(16_384),BoundedValueMemo.readMostly(4_096));
+            this(ImmutableRegionMap.copyOf(owners),coverage,ImmutableRegionMap.copyOf(tokens),terrain,paving,
+                    BoundedValueMemo.readMostly(16_384),BoundedValueMemo.readMostly(4_096));
         }
         Optional<NavigationCell> declaration(BlockPosition position) {
             // This image contains pristine immutable authored facts only. The
             // outer snapshot still gives current observations/damage precedence.
-            return declarations.get(position, () -> compileDeclaration(position));
+            var localOwners = owners.get(position.x() >> 4, position.z() >> 4);
+            if (localOwners == null) return Optional.empty();
+            return declarations.get(position, () -> compileDeclaration(position, localOwners));
         }
-        private Optional<NavigationCell> compileDeclaration(BlockPosition position) {
+        private Optional<NavigationCell> compileDeclaration(BlockPosition position, Set<SubjectId> localOwners) {
             NavigationCell found = null;
             boolean declaredAir = false;
-            for (var owner : owners.getOrDefault(Region.at(position), Set.of())) {
+            for (var owner : localOwners) {
                 var part = coverage.get(owner);
                 var block = part.plan().blocks().get(position);
                 if (block == null) block = part.site().preparation().get(position);
@@ -76,15 +79,13 @@ final class AuthoredBuildingKnownGeometry implements KnownSpatialGeometry.Provid
         }
 
         List<BlockPosition> column(TerrainColumn column) {
-            return columns.get(column, () -> compileColumn(column));
+            var localOwners = owners.get(column.x() >> 4, column.z() >> 4);
+            if (localOwners == null) return List.of();
+            return columns.get(column, () -> compileColumn(column, localOwners));
         }
-        private List<BlockPosition> compileColumn(TerrainColumn column) {
+        private List<BlockPosition> compileColumn(TerrainColumn column, Set<SubjectId> localOwners) {
             var result = new ArrayList<BlockPosition>();
-            for (var owner :
-                    owners.getOrDefault(
-                            new Region(
-                                    Math.floorDiv(column.x(), 16), Math.floorDiv(column.z(), 16)),
-                            Set.of()))
+            for (var owner : localOwners)
                 {
                     var part = coverage.get(owner);
                     result.addAll(part.plan().columns().getOrDefault(column, List.of()));
@@ -170,7 +171,7 @@ final class AuthoredBuildingKnownGeometry implements KnownSpatialGeometry.Provid
         owners.replaceAll((region, ids) -> Set.copyOf(ids));
         tokens.replaceAll((region, parts) -> List.copyOf(parts));
         return new Image(
-                Map.copyOf(owners), Map.copyOf(coverage), Map.copyOf(tokens), bootstrap.terrain(), bootstrap.settlements().stream().flatMap(home -> home.layout().paving().stream()).collect(java.util.stream.Collectors.toUnmodifiableSet()));
+                owners, Map.copyOf(coverage), tokens, bootstrap.terrain(), bootstrap.settlements().stream().flatMap(home -> home.layout().paving().stream()).collect(java.util.stream.Collectors.toUnmodifiableSet()));
     }
 
     private record Snapshot(
