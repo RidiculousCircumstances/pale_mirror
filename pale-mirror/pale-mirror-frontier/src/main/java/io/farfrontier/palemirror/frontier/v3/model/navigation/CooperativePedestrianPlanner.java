@@ -141,7 +141,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             workUnits += spent; remaining -= spent; allowance.reserve(spent);
             if (spent > 0) progressRevision++;
             if (result.status() == PedestrianRouteResult.Status.PLANNING) {
-                fairness.sliceReturned(request); ready.addLast(request); admitDeferred(); continue;
+                fairness.sliceReturned(request, spent); ready.addLast(request); admitDeferred(); continue;
             }
             complete(request, search, result);
         }
@@ -166,7 +166,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             if (step == null) continue;
             inFlight.remove(task); settle(task, step.spent()); workUnits += step.spent();
             if (step.spent() > 0) progressRevision++;
-            if (step.result().status() == PedestrianRouteResult.Status.PLANNING) { fairness.sliceReturned(request); ready.addLast(request); }
+            if (step.result().status() == PedestrianRouteResult.Status.PLANNING) { fairness.sliceReturned(request, step.spent()); ready.addLast(request); }
             else complete(request, task, step.result());
         }
         admitDeferred();

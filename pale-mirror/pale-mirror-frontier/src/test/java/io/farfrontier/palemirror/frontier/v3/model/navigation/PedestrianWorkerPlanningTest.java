@@ -12,14 +12,57 @@ class PedestrianWorkerPlanningTest {
     private static final class ManualWorkers implements Executor {
         final List<Runnable> queue = new ArrayList<>();
         boolean calculating;
+        int grantChecks = Integer.MAX_VALUE;
         public void execute(Runnable action) { queue.add(action); }
         void run(int index) {
             var action = queue.remove(index); calculating = true;
-            try { action.run(); } finally { calculating = false; }
+            try {
+                if (grantChecks == Integer.MAX_VALUE) action.run();
+                else {
+                    int[] checks = {grantChecks};
+                    try (var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bind(() -> --checks[0] > 0)) { action.run(); }
+                }
+            } finally { calculating = false; }
         }
         void drain() { while (!queue.isEmpty()) run(0); }
     }
 
+    @Test void aLaterShortRouteAccumulatesCpuYieldedSlicesWhileOlderLongRoutesRemainPending() {
+        var workers = new ManualWorkers(); workers.grantChecks = 256;
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 8192, 4); }
+            public SurfaceAnchor supportAt(int x, int z) { assertTrue(workers.calculating); return SurfaceAnchor.at(x, 63 + x / 8 % 2, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        var start = SurfaceAnchor.at(1, 63, 1); var shortGoal = SurfaceAnchor.at(81, 63, 1);
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            for (int n = 0; n < 20; n++) planner.query(geometry, start, SurfaceAnchor.at(6000 + n * 8, 63 + (6000 + n * 8) / 8 % 2, 1),
+                    PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
+            planner.advance(BUDGET * 4); workers.drain();
+            planner.query(geometry, start, shortGoal, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
+            long priorWork = 0; boolean restarted = false;
+            for (int turn = 0; turn < 256 && planner.peek(geometry, start, shortGoal).orElseThrow().status() == PedestrianRouteResult.Status.PLANNING; turn++) {
+                planner.advance(BUDGET * 4); workers.drain();
+                var observed = planner.activeDiagnostics().stream().filter(value -> value.target().equals(shortGoal)).findFirst();
+                if (observed.isPresent()) {
+                    long current = observed.orElseThrow().searchWorkUnits();
+                    if (priorWork > current) restarted = true;
+                    priorWork = Math.max(priorWork, current);
+                }
+                assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 8 && workers.queue.size() <= 8);
+            }
+            assertFalse(restarted, "a CPU-yielded prefix of the same immutable short demand cannot be discarded before receiving its algorithm work quantum");
+            assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, shortGoal).orElseThrow().status(),
+                    "a short multi-slice route must not wait for the older long batch to finish");
+            assertTrue(planner.activeDiagnostics().stream().anyMatch(value -> value.target().x() >= 6000 && value.searchWorkUnits() > 256),
+                    "the older long routes also keep real progress");
+            assertTrue(planner.completedCount() < 21);
+        }
+        workers.drain();
+    }
     @Test void completionSignalsOwnerAndReturnsUnusedWorkOnlyToItsOriginalOpenTurn() {
         var workers = new ManualWorkers(); var notices = new java.util.concurrent.atomic.AtomicInteger();
         var geometry = geometry(workers, PedestrianGeometryRevision.initial(), -1);
