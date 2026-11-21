@@ -215,9 +215,15 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         int visits = MAX_PENDING;
         while (!deferred.isEmpty() && visits-- > 0) {
             var admitted = fairness.nextAdmission(pending.keySet());
+            PedestrianRouteRequest victim = null;
             if (pending.size() == MAX_PENDING) {
-                var victim = fairness.yieldFor(admitted, pending.keySet(), ready);
+                victim = fairness.yieldFor(admitted, pending.keySet(), ready);
                 if (victim == null) break;
+            }
+            // A resumed graph releases its saved slot before the outgoing
+            // graph needs it. A swap cannot require eviction of either prefix.
+            var retained = suspended.remove(admitted);
+            if (victim != null) {
                 // Saved searches own large bounded graphs. Keep at most another
                 // active-window worth; evicting derived work grants no outcome.
                 suspended.put(victim, pending.remove(victim)); ready.remove(victim);
@@ -231,7 +237,6 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 deferred.put(victim, waiting("PLANNING_SERVICE_YIELD")); fairness.defer(victim);
             }
             deferred.remove(admitted); fairness.admit(admitted);
-            var retained = suspended.remove(admitted);
             pending.put(admitted, retained == null ? task(admitted) : retained);
             ready.addLast(admitted);
             progressRevision++;
