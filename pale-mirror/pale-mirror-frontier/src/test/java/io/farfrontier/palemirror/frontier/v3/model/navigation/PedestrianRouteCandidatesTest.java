@@ -23,6 +23,31 @@ class PedestrianRouteCandidatesTest {
     private static PedestrianRouteResult found(SurfaceAnchor start, SurfaceAnchor target) {
         return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, java.util.stream.IntStream.rangeClosed(start.x(), target.x()).mapToObj(x -> GROUND.supportAt(x, 0)).toList(), 1, 1, "ready");
     }
+    @Test void aConclusiveScopeRefusalWhileDescribingAContactDoesNotFailOrHideTheNextChoice() {
+        var candidates = new PedestrianRouteCandidates<Long>(2, 2);
+        var selected = PedestrianRoutePlanning.prepare(PedestrianRouteCandidatesTest::foundRoute,
+                () -> candidates.advance(index -> {
+                    if (index == 0) throw new KnownPedestrianNavigation.RouteUnavailable("retained departure violates known hard scope");
+                    return choice(index);
+                }, PreparationSliceBudget.bounded(2)));
+        assertEquals(1L, selected.observation().result().orElseThrow().orElseThrow().value());
+        assertTrue(selected.observation().requests().isEmpty(), "a conclusive contact rejection has no route wait to retain");
+        var exhausted = new PedestrianRouteCandidates<Long>(1, 1);
+        var noPath = exhausted.advance(index -> { throw new KnownPedestrianNavigation.RouteUnavailable("known blocked departure"); }, PreparationSliceBudget.bounded(2));
+        assertTrue(noPath.orElseThrow().isEmpty());
+        assertEquals("known blocked departure", exhausted.lastResult().orElseThrow().reason());
+    }
+    @Test void pendingDescriptionKeepsItsIndexAndUnexpectedFailuresRemainVisible() {
+        var candidates = new PedestrianRouteCandidates<Long>(1, 1);
+        assertThrows(KnownPedestrianNavigation.RouteUnavailable.class,
+                () -> candidates.advance(index -> { throw new KnownPedestrianNavigation.RouteUnavailable(PedestrianRouteResult.Status.PLANNING, "waiting for current facts"); }, PreparationSliceBudget.bounded(1)));
+        var resumed = PedestrianRoutePlanning.prepare(PedestrianRouteCandidatesTest::foundRoute,
+                () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(1)));
+        assertEquals(0L, resumed.observation().result().orElseThrow().orElseThrow().value(), "pending description cannot silently consume the last candidate");
+        assertThrows(IllegalStateException.class, () -> new PedestrianRouteCandidates<Long>(1, 1)
+                .advance(index -> { throw new IllegalStateException("broken calculation"); }, PreparationSliceBudget.bounded(1)));
+    }
+    private static PedestrianRouteResult foundRoute(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target) { return found(start, target); }
     @Test void readyAlternativeBypassesFirstPendingWithoutAcquiringUnusedWork() {
         var candidates = new PedestrianRouteCandidates<Long>(3, 2);
         PedestrianRoutePlanner results = (g, a, b) -> b.x() == 1 ? pending() : found(a, b);

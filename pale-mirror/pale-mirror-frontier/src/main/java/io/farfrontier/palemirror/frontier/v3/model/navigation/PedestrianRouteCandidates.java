@@ -51,7 +51,21 @@ public final class PedestrianRouteCandidates<T> {
                 awaitRound(); return Optional.empty();
             }
             long index = retry ? pending.get(inspected) : next++;
-            var choice = describe.apply(index);
+            Optional<Choice<T>> choice;
+            try { choice = describe.apply(index); }
+            catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) {
+                    // Describing a not-yet-known choice must not consume its
+                    // stable index. Its owner retains the ordinary wait/error.
+                    if (!retry) next--;
+                    throw unavailable;
+                }
+                // Scope rejection can precede construction of a route request.
+                // It has the same meaning as a conclusive negative query result,
+                // never an exceptional failure of the resident/world owner.
+                last = new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 0, 0, unavailable.getMessage());
+                choice = Optional.empty();
+            }
             if (choice.isEmpty()) { if (retry) pending.remove(inspected); waiting.remove(index); continue; }
             var request = choice.orElseThrow().request();
             if (!request.extent().equals(PedestrianRouteExtent.COMPLETE))
