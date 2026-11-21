@@ -14,7 +14,8 @@ final class KnownSpatialGeometry {
         GRAYBOX_TERRAIN,
         SURVEYED_TERRAIN,
         FOREST,
-        AUTHORED_BUILDINGS
+        AUTHORED_BUILDINGS,
+        INSTALLED_MACHINES
     }
 
     interface Provider {
@@ -42,7 +43,8 @@ final class KnownSpatialGeometry {
                     new GrayboxTerrainKnownGeometry(),
                     new SurveyedTerrainKnownGeometry(),
                     new ForestryKnownGeometry(),
-                    new AuthoredBuildingKnownGeometry());
+                    new AuthoredBuildingKnownGeometry(),
+                    new InstalledMachineKnownGeometry());
     private static final ImmutableResultView<String, Composite> VIEWS =
             new ImmutableResultView<>(4);
     private static final ImmutableResultView<String, Set<NavigationBlockState>> PALETTES =

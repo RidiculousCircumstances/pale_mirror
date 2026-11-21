@@ -24,6 +24,40 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class KnownPedestrianRouteKnowledgeTest {
+    @Test void installedMachinesCannotBeUsedAsMaterialContactsEvenWithWorkshopPassagePermission() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:machine-collision"), 139L,
+                FrontierRulesets.installed("frontier-v3-ranged-guards-r34")));
+        var home = state.bootstrap().settlements().get(1);
+        var workshop = home.structures().stream().filter(value -> value.kind() == StructureKind.TEXTILE_WORKSHOP).findFirst().orElseThrow();
+        var passage = new KnownPedestrianRouteKnowledge.SettlementPassage(home.id(),
+                new KnownPedestrianRouteKnowledge.Passage(workshop, KnownPedestrianRouteKnowledge.Passage.Reach.STATIONS));
+        var knowledge = KnownPedestrianRouteKnowledge.forJourney(state, List.of(passage)).forProfile(UnitNavigationProfile.VILLAGER);
+        var machines = ProductionFacilityLayout.stations(workshop);
+        assertTrue(machines.size() > 1, "sibling machines share the workshop");
+        for (var machine : machines) {
+            org.junit.jupiter.api.Assertions.assertFalse(knowledge.clearStation(machine.socketSurface()),
+                    "a courier cannot stand inside any installed machine, including a sibling port: " + machine.id());
+        }
+        assertTrue(machines.stream().anyMatch(machine -> knowledge.clearStation(machine.workerStation())),
+                "machine occupancy must not close every operator contact");
+        var station = machines.getFirst();
+        var position = state.inventory().surfaces().get(station.containerId()).position();
+        var nativeAir = state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(state.navigationGeometry().observe(0,
+                Map.of(position, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.known(
+                        io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.AIR)))));
+        assertTrue(KnownPedestrianRouteKnowledge.forJourney(nativeAir, List.of(passage)).forProfile(UnitNavigationProfile.VILLAGER)
+                .clearStation(station.socketSurface()), "actual removal overrides pristine equipment geometry");
+        var pending = state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(state.navigationGeometry().observe(0,
+                Map.of(position, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.unavailable(
+                        io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.Kind.WRITE_PENDING)))));
+        org.junit.jupiter.api.Assertions.assertFalse(KnownPedestrianRouteKnowledge.forJourney(pending, List.of(passage)).forProfile(UnitNavigationProfile.VILLAGER)
+                .clearStation(station.socketSurface()), "a write fence cannot fall back to authored empty space");
+        var retired = state.withInventory(state.inventory().withSurfaceStatus(station.containerId(), ContainerSurfaceStatus.PREPARED)
+                .withSurfaceStatus(station.containerId(), ContainerSurfaceStatus.ACTIVE).withSurfaceStatus(station.containerId(), ContainerSurfaceStatus.RETIRED));
+        var reopened = KnownPedestrianRouteKnowledge.forJourney(retired, List.of(passage)).forProfile(UnitNavigationProfile.VILLAGER);
+        assertTrue(reopened.clearStation(station.socketSurface()), "retired machine does not keep a phantom physical footprint");
+        org.junit.jupiter.api.Assertions.assertFalse(knowledge.clearStation(station.socketSurface()), "the previous published view remains immutable");
+    }
     @Test void selectedStorageContactRetainsItsDeclaredExitAcrossRecoveryAndRetirement() throws Exception {
         var initial = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:selected-storage-exit"), 139L,
                 FrontierRulesets.installed("frontier-v3-ranged-guards-r34")));

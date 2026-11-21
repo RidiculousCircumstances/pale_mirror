@@ -28,9 +28,11 @@ final class KnownStorageGeometry {
                 .filter(surface -> surface.status() != ContainerSurfaceStatus.RETIRED)
                 .forEach(surface -> {
                     contacts.add(surface.position());
-                    // Authored containers already belong to structural occupancy;
-                    // dynamically declared storage contributes its extra footprint.
-                    if (currentRecords.get(surface.containerId()).purpose() == ContainerPurpose.RESOURCE_STORAGE)
+                    // Authored containers belong to structural occupancy. Separate
+                    // storage and installed machines also occupy their physical cell;
+                    // permission to visit a port cannot clear a sibling machine.
+                    var purpose = currentRecords.get(surface.containerId()).purpose();
+                    if (purpose == ContainerPurpose.RESOURCE_STORAGE || purpose == ContainerPurpose.PRODUCTION_STATION)
                         projected.add(surface.position());
                 });
         if (working.bootstrap != state.bootstrap() || !working.obstacles.equals(projected)) working.obstacles = Set.copyOf(projected);
