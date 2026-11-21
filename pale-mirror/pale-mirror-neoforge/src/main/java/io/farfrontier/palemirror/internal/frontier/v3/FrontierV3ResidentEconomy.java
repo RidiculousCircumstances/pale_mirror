@@ -470,10 +470,9 @@ final class FrontierV3ResidentEconomy {
                 }
             }
             var step = Optional.<ActorItemTransferStep>empty(); boolean unavailable = false;
-            if (offer.isEmpty() && activity.meal().isEmpty() && (ResidentMealOpportunity.foodStockAbsent(stock.state().orElseThrow().resources(), home.owner.subject(), actor,
-                    bootstrap.ruleset().residentLife().foods(), stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList())
-                    || !activity.nutrition().accrueThrough(level.getGameTime(), bootstrap.ruleset().residentLife(),
-                    authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(level.getGameTime())).wantsFood(bootstrap.ruleset().residentLife()))) {
+            // Only an executable/admitted meal outranks ordinary work. A stock
+            // count or an unfinished food search is not an eating activity.
+            if (offer.isEmpty() && activity.meal().isEmpty()) {
                 var economy = bindings.economies().get(home.owner.subject()).state().orElse(null);
                 if (economy != null && economy.permissions().permits(ResidentWorkKind.PRODUCTION, actor) && authority.alive() && authority.current().isEmpty()
                         && authority.pending().isEmpty() && authority.continuations().isEmpty()) {

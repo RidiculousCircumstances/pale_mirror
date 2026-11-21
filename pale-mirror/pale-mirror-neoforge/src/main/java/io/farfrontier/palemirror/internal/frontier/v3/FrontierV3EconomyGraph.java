@@ -116,7 +116,28 @@ final class FrontierV3EconomyGraph {
         }
         for (var station : stations) {
             String stationId = "station:" + station.station().id().value();
-            node(stationId, "STATION", station.station().id().value(), registered(station.owner()) ? "CONNECTED" : "NOT_CONNECTED", "OBSERVED", List.of(), row("revision", station.revision(), "capability", station.station().capability().name()));
+            var stationFacts = row("revision", station.revision(), "capability", station.station().capability().name(),
+                    "hasSupply", station.supply().isPresent(), "worker", station.worker().map(value -> value.execution().actorId().value()).orElse(""),
+                    "hasOperation", station.machine().operation().isPresent(), "pendingEffect", station.pending().isPresent(),
+                    "nextReviewTick", station.nextReviewTick(), "burnRemaining", station.machine().burnRemaining(snapshot.tick()));
+            station.supply().ifPresent(value -> stationFacts.put("supply", row("recipe", value.recipe().value(), "sequence", value.sequence(),
+                    "batches", value.batches(), "materials", value.materials(), "output", value.output().value(),
+                    "maintenanceTarget", value.maintenance().map(item -> item.id().value()).orElse(""))));
+            station.machine().operation().ifPresent(value -> stationFacts.put("operation", row("id", value.id().toString(),
+                    "recipe", value.recipeId().value(), "output", value.outputId().value(), "outputQuantity", value.outputQuantity(),
+                    "transformed", value.transformed(), "complete", value.complete())));
+            snapshot.stock().ifPresent(stock -> {
+                var ports = new TreeMap<String, Map<String, Integer>>();
+                for (var port : List.of(ActorContainerItemOrder.StationPort.INPUT, ActorContainerItemOrder.StationPort.FUEL, ActorContainerItemOrder.StationPort.OUTPUT)) {
+                    if (port == ActorContainerItemOrder.StationPort.FUEL && station.station().fuelSlot().isEmpty()) continue;
+                    var account = stock.resources().accounts().get(ContainerResourceAccounts.id(station.station().custody(port)));
+                    var contents = new TreeMap<String, Integer>();
+                    if (account != null) account.lotQuantities().forEach((lot, quantity) -> contents.merge(stock.resources().lots().get(lot).itemKind(), quantity, Math::addExact));
+                    ports.put(port.name(), Map.copyOf(contents));
+                }
+                stationFacts.put("ports", ports);
+            });
+            node(stationId, "STATION", station.station().id().value(), registered(station.owner()) ? "CONNECTED" : "NOT_CONNECTED", "OBSERVED", List.of(), stationFacts);
             edge(stationId, id, "COMPATIBLE_STATION_ALTERNATIVE", 0, "capability");
         }
         edge(id, item(recipe.product().itemKind()), "PRODUCES", recipe.product().quantity(), "items_per_batch");
