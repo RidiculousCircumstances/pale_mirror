@@ -9,6 +9,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3SupplyWaitIdentityTest {
+    @Test void anUnavailableOriginClosesItsProposalWithoutFailingTheSharedNativeTurn() {
+        var refused = java.util.concurrent.CompletableFuture.supplyAsync(() -> FrontierV3OwnedSupplyPlanning.prepareSelection(() -> {
+            throw new KnownPedestrianNavigation.RouteUnavailable("retained departure violates known hard scope");
+        }));
+        var result = refused.join().orElseThrow();
+        assertTrue(result.complete()); assertTrue(result.selected().isEmpty());
+        assertTrue(result.gate().contains("retained departure"), "retain the diagnostic cause without authorizing a transfer");
+        assertTrue(FrontierV3OwnedSupplyPlanning.prepareSelection(() -> {
+            throw new KnownPedestrianNavigation.RouteUnavailable(PedestrianRouteResult.Status.PLANNING, "still preparing");
+        }).isEmpty(), "pending work must not become a conclusive refusal");
+        assertThrows(IllegalStateException.class, () -> FrontierV3OwnedSupplyPlanning.prepareSelection(() -> {
+            throw new IllegalStateException("unexpected calculation failure");
+        }), "unexpected errors must remain visible");
+    }
     @Test void abandoningHungryResidentsMealSearchCannotDeleteTheirProductionWait() {
         var world = new WorldId("test:independent-supply-waits"); var home = new SubjectId("settlement:one"); var actor = new SubjectId("resident:one");
         var meal = new ActorExecutionId(actor, ActorActivityKind.MEAL, new SubjectId("claim:meal"), 7);

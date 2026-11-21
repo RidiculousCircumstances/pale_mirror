@@ -135,7 +135,9 @@ final class FrontierV3OwnedGuardRangedPlanning {
             var step = PedestrianRoutePlanning.prepare(view, reads, () -> {
                 try { return FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(selected::advance)); }
                 catch (KnownPedestrianNavigation.RouteUnavailable waiting) {
-                    if (waiting.status() == PedestrianRouteResult.Status.NO_PATH) throw waiting;
+                    if (waiting.status() == PedestrianRouteResult.Status.NO_PATH)
+                        return Optional.of(new Result(selected.input, selected.knowledge, Optional.empty(), Optional.empty(), Optional.empty(),
+                                "RANGED_NO_FIRING_STATION:" + waiting.getMessage(), FrontierV3OwnedGuardPlanning.Purpose.COMBAT));
                     return Optional.<Result>empty();
                 }
             });

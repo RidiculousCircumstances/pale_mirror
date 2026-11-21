@@ -211,15 +211,19 @@ final class FrontierV3OwnedSupplyPlanning {
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(selected.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads, () -> {
-                try { return FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(selected::advance)); }
-                catch (KnownPedestrianNavigation.RouteUnavailable waiting) {
-                    if (waiting.status() == PedestrianRouteResult.Status.NO_PATH) throw waiting;
-                    return Optional.<Result>empty();
-                }
+                return prepareSelection(selected::advance);
             });
             return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();
         }).ifPresent(future -> { selected.future = future; future.whenComplete((ignored, error) -> ready.run()); });
         return new Result(Optional.empty(), "PREPARING_STOCK_SOURCE", false);
+    }
+    /** Expected route refusals are proposal outcomes, never failed owner futures. */
+    static Optional<Result> prepareSelection(java.util.function.Supplier<Optional<Result>> selection) {
+        try { return FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(selection)); }
+        catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+            return unavailable.status() == PedestrianRouteResult.Status.NO_PATH
+                    ? Optional.of(new Result(Optional.empty(), "NO_KNOWN_STOCK_ROUTE:" + unavailable.getMessage(), true)) : Optional.empty();
+        }
     }
     private static boolean currentSelection(Input current, Input captured, Selection selection) {
         var id = selection.order().containerEndpoint().containerId(); var source = current.sources().get(id);
