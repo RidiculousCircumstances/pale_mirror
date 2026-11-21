@@ -123,9 +123,17 @@ final class FrontierV3EconomyGraph {
             station.supply().ifPresent(value -> stationFacts.put("supply", row("recipe", value.recipe().value(), "sequence", value.sequence(),
                     "batches", value.batches(), "materials", value.materials(), "output", value.output().value(),
                     "maintenanceTarget", value.maintenance().map(item -> item.id().value()).orElse(""))));
-            station.machine().operation().ifPresent(value -> stationFacts.put("operation", row("id", value.id().toString(),
-                    "recipe", value.recipeId().value(), "output", value.outputId().value(), "outputQuantity", value.outputQuantity(),
-                    "transformed", value.transformed(), "complete", value.complete())));
+            station.machine().operation().ifPresent(value -> {
+                var operationFacts = row("id", value.id().toString(), "recipe", value.recipeId().value(),
+                        "output", value.outputId().value(), "outputQuantity", value.outputQuantity(),
+                        "transformed", value.transformed(), "complete", value.complete());
+                value.progress().ifPresent(clock -> operationFacts.put("clock", row("requiredMilliWork", clock.requiredMilliWork(),
+                        "completedMilliWork", clock.completedMilliWork(), "completedAtSnapshot", clock.completedAt(Math.max(snapshot.tick(), clock.evaluatedAtTick())),
+                        "evaluatedAtTick", clock.evaluatedAtTick(), "ratePermille", clock.ratePermille(), "activeUntilTick", clock.activeUntilTick())));
+                value.attendance().ifPresent(attendance -> operationFacts.put("attendance", row("speedPermille", attendance.speedPermille(),
+                        "permittedUntilTick", attendance.permittedUntilTick())));
+                stationFacts.put("operation", operationFacts);
+            });
             snapshot.stock().ifPresent(stock -> {
                 var ports = new TreeMap<String, Map<String, Integer>>();
                 for (var port : List.of(ActorContainerItemOrder.StationPort.INPUT, ActorContainerItemOrder.StationPort.FUEL, ActorContainerItemOrder.StationPort.OUTPUT)) {

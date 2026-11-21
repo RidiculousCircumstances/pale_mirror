@@ -35,7 +35,7 @@ final class FrontierV3OwnedTradePlanning {
         ShipmentEndpoint pickup;
         long outward;
         boolean waiting;
-        String lastRefusal = "NONE";
+        String lastRefusal = "NONE", routeReason = "NONE";
         Map<String, Object> valuation = Map.of();
         volatile Map<String, Object> observed = Map.of("gate", "CREATED");
         Planning(Input input) {
@@ -62,7 +62,12 @@ final class FrontierV3OwnedTradePlanning {
                 if (result.isPresent()) PedestrianRoutePlanning.retireCompletedReadPhase();
                 var progress = new HashMap<String, Object>(Map.of("gate", result.isEmpty() ? "WAITING_ROUTE" : candidate >= candidates.size() ? "EXHAUSTED" : pickup == null ? "SELECTING_SOURCE" : "SELECTING_RECEIVER",
                         "candidates", candidates.size(), "candidate", candidate, "source", sourceIndex, "sourceContact", sourceContact, "receiver", destinationIndex, "receiverContact", destinationContact, "lastRefusal", lastRefusal));
-                progress.putAll(valuation); observed = Map.copyOf(progress);
+                progress.put("lastValuation", valuation); progress.put("routeReason", routeReason);
+                if (candidate < candidates.size()) {
+                    var choice = candidates.get(candidate);
+                    progress.put("seller", choice.seller().trade().owner().subject().value()); progress.put("item", choice.ask().itemKind());
+                }
+                observed = Map.copyOf(progress);
                 if (result.isEmpty() || result.orElseThrow().job().isPresent() || candidate >= candidates.size()) return result;
             }
             return Optional.of(new Step(Optional.empty()));
@@ -118,7 +123,8 @@ final class FrontierV3OwnedTradePlanning {
                     lastRefusal = "MINIMUM_RETURN_PRICE_LIMIT"; sourceContact++; return empty();
                 }
                 try { outward = Math.max(0, knowledge.plannedBetween(input.body().location().supportingSurface(), point).size() - 1); }
-                catch (KnownPedestrianNavigation.RouteUnavailable pending) { if (pending.awaitable()) return Optional.empty(); sourceContact++; return empty(); }
+                catch (KnownPedestrianNavigation.RouteUnavailable pending) { routeReason = pending.status() + ":" + Objects.toString(pending.getMessage(), ""); if (pending.awaitable()) return Optional.empty(); sourceContact++; return empty(); }
+                routeReason = "FOUND";
                 pickup = source.container().storage().orElseThrow().endpoint().withStation(point); return empty();
             }
             if (destinationIndex >= destinations.size()) {
@@ -131,7 +137,8 @@ final class FrontierV3OwnedTradePlanning {
             if (!supported(point)) { destinationContact++; return empty(); }
             long homeward, returning;
             try { homeward = Math.max(0, knowledge.plannedBetween(pickup.station(), point).size() - 1); returning = Math.max(0, knowledge.plannedBetween(point, input.body().location().supportingSurface()).size() - 1); }
-            catch (KnownPedestrianNavigation.RouteUnavailable pending) { if (pending.awaitable()) return Optional.empty(); destinationContact++; return empty(); }
+            catch (KnownPedestrianNavigation.RouteUnavailable pending) { routeReason = pending.status() + ":" + Objects.toString(pending.getMessage(), ""); if (pending.awaitable()) return Optional.empty(); destinationContact++; return empty(); }
+            routeReason = "FOUND";
             var sourcing = rules.goodsTrade().supplyPlanning().sourcing().orElseThrow();
             double pace = ResidentWalkingPace.read(rules, input.authority().profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick();
             long deliveryTicks = Math.max(1, (long) Math.ceil((outward + homeward) / pace));

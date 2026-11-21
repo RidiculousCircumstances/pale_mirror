@@ -49,7 +49,8 @@ final class FrontierV3OwnedGroupTradePlanning {
         SelectedPath selectedPath;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         boolean waiting, complete;
-        String lastRefusal = "NONE";
+        String lastRefusal = "NONE", gate = "CREATED", routeReason = "NONE";
+        Map<String, Object> valuation = Map.of();
         Task(Input input) {
             this.input = input; latestInput = input; geometry = input.geometry(); latest = geometry;
             tradeId = new SubjectId("trade:group-" + input.buyer().owner().subject().value().replace(':', '-') + "-" + (input.buyer().sequence() + 1));
@@ -84,6 +85,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         Optional<Step> one() {
             try { return onePrepared(); }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) {
+                routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), "");
                 if (wait.awaitable()) return Optional.empty();
                 if (candidate >= candidates.size()) return Optional.of(new Step(Optional.empty(), true));
                 next(); return empty();
@@ -93,6 +95,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
             if (candidate >= candidates.size()) return Optional.of(new Step(refreshSelected(), true));
             var choice = candidates.get(candidate); var home = choice.home(); var merchandise = choice.seller().stock().resources();
+            gate = "FILTERING";
             if (sources == null) {
                 // Even zero distance and no cargo require the crew's actual
                 // first meal and free capacity. Longer routes cannot repair this
@@ -119,6 +122,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 choice.asset().ifPresent(value -> profiles.add(home.assets().get(value.actorId()).body().location().navigationProfile()));
                 knowledge = KnownPedestrianRouteKnowledge.forJourney(geometry, passages).forProfile(UnitNavigationProfile.enclosing(profiles));
             }
+            gate = "RENDEZVOUS";
             var homePoint = choice.asset().map(TransportAsset::homeStation).orElseGet(() -> GroupRendezvous.select(knowledge,
                     choice.crew().getFirst().body().location().supportingSurface(), Set.of(choice.crew().getFirst().body().location().supportingSurface()), choice.crew().size()));
             if (pickup == null) {
@@ -131,8 +135,10 @@ final class FrontierV3OwnedGroupTradePlanning {
                 available = account == null ? 0 : merchandise.unclaimedQuantity(account.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind());
                 var point = sourcePoints.get(sourcePoint);
                 if (available == 0 || !supported(point)) { sourcePoint++; return empty(); }
+                gate = "OUTWARD_ROUTE";
                 try { outward = Math.max(0, knowledge.plannedBetween(homePoint, point).size() - 1); }
-                catch (KnownPedestrianNavigation.RouteUnavailable wait) { if (wait.awaitable()) return Optional.empty(); sourcePoint++; return empty(); }
+                catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); sourcePoint++; return empty(); }
+                routeReason = "FOUND";
                 sourceAccount = account.id(); pickup = store.container().storage().orElseThrow().endpoint().withStation(point); return empty();
             }
             if (receiving >= receivers.size()) { sourcePoint++; pickup = null; receiving = 0; receivingPoint = 0; receivingPoints = null; return empty(); }
@@ -141,9 +147,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (receivingPoint >= receivingPoints.size()) { receiving++; receivingPoint = 0; receivingPoints = null; return empty(); }
             var endpoint = receiver.container().storage().orElseThrow().endpoint().withStation(receivingPoints.get(receivingPoint));
             if (!supported(endpoint.station())) { receivingPoint++; return empty(); }
+            gate = "DELIVERY_RETURN_ROUTE";
             long delivery, returning;
             try { delivery = Math.max(0, knowledge.plannedBetween(pickup.station(), endpoint.station()).size() - 1); returning = Math.max(0, knowledge.plannedBetween(endpoint.station(), homePoint).size() - 1); }
-            catch (KnownPedestrianNavigation.RouteUnavailable wait) { if (wait.awaitable()) return Optional.empty(); receivingPoint++; return empty(); }
+            catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); receivingPoint++; return empty(); }
+            routeReason = "FOUND";
             var selected = prepare(choice, homePoint, endpoint, outward + delivery, returning);
             if (selected.isPresent() && (best == null || cost(selected.orElseThrow()) < cost(best))) {
                 best = selected.orElseThrow(); selectedPath = new SelectedPath(choice, pickup, endpoint, homePoint);
@@ -225,8 +233,9 @@ final class FrontierV3OwnedGroupTradePlanning {
             var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
             var facts = provisioning(choice); var free = facts.free(); var roster = facts.roster(); int foodAvailable = facts.foodAvailable();
             var ledger = choice.home().stock().resources();
+            gate = "PROVISIONING";
             var forecast = forecast(choice, facts, outbound, returning);
-            if (!forecast.feasible()) return Optional.empty();
+            if (!forecast.feasible()) { lastRefusal = "PROVISIONING_" + forecast.refusal(); return Optional.empty(); }
             var foodSlots = new HashMap<SubjectId, ActorItemSlot>();
             for (var supply : forecast.members().values()) if (supply.loadFoodItems() > 0) {
                 var slots = free.get(supply.actorId()); if (slots.isEmpty()) return Optional.empty(); foodSlots.put(supply.actorId(), slots.removeFirst());
@@ -246,13 +255,21 @@ final class FrontierV3OwnedGroupTradePlanning {
             long labour = Math.multiplyExact(expense.workerTicks(), rules.goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick());
             boolean collection = choice.home().transport().owner().subject().equals(input.buyer().owner().subject());
             var unitPrice = collection ? choice.ask().limit() : choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(quantity)));
-            if (unitPrice.compareTo(choice.bid().limit()) > 0) return Optional.empty();
+            valuation = Map.of("quantity", quantity, "workers", roster.size(), "journeyTicks", forecast.durationTicks(),
+                    "askRaw", choice.ask().limit().raw(), "bidRaw", choice.bid().limit().raw(), "unitPriceRaw", unitPrice.raw(),
+                    "resourceExpenseRaw", expense.resourceExpense().raw(), "labourRaw", labour,
+                    "seller", choice.seller().trade().owner().subject().value(), "item", choice.ask().itemKind());
+            if (unitPrice.compareTo(choice.bid().limit()) > 0) { lastRefusal = "DELIVERED_PRICE_LIMIT"; return Optional.empty(); }
+            gate = "MAKE_OR_BUY";
             long tripCost = collection ? Math.addExact(expense.resourceExpense().raw(), labour) : labour;
             var sourcing = rules.goodsTrade().supplyPlanning().sourcing().orElseThrow();
             var offered = new SourcingMarket.Offer(tradeId.value(), choice.ask().itemKind(), quantity, unitPrice.raw(), unitPrice.raw(), forecast.durationTicks(), tripCost);
-            var demand = input.manufacturing().calculate(new SourcingMarket(input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw(),
-                    sourcing.switchingSavingsPermille(), Map.of(), List.of(offered))).supply().preferredPurchaseQuantities().getOrDefault(choice.ask().itemKind(), 0L);
-            quantity = Math.toIntExact(Math.min(quantity, demand)); if (quantity < 1) return Optional.empty();
+            var calculated = input.manufacturing().calculate(new SourcingMarket(input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw(),
+                    sourcing.switchingSavingsPermille(), Map.of(), List.of(offered))).supply();
+            var demand = calculated.preferredPurchaseQuantities().getOrDefault(choice.ask().itemKind(), 0L);
+            var valued = new HashMap<String, Object>(valuation); valued.put("preferredPurchase", demand);
+            valued.put("deadlineTicks", calculated.require(choice.ask().itemKind()).deadlineTicks()); valuation = Map.copyOf(valued);
+            quantity = Math.toIntExact(Math.min(quantity, demand)); if (quantity < 1) { lastRefusal = "MAKE_OR_BUY_NO_FUNDED_PURCHASE"; return Optional.empty(); }
             if (!collection) {
                 unitPrice = choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(quantity)));
                 if (unitPrice.compareTo(choice.bid().limit()) > 0 || unitPrice.multiply(quantity).compareTo(input.finance().ledger().availableToReserve(input.buyer().owner().subject())) > 0) return Optional.empty();
@@ -376,10 +393,27 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     boolean complete() { return task == null || task.complete; }
     void reconsider() { if (task != null) task.complete = false; }
-    Map<String, Object> observation() { var current = task; return Map.of("active", current != null, "candidate", current == null ? 0 : current.candidate,
-            "candidates", current == null ? 0 : current.candidates.size(), "waiting", current != null && current.waiting, "prepared", current != null && current.best != null,
-            "finalizing", current != null && current.selectedPath != null && current.candidate >= current.candidates.size(), "complete", current != null && current.complete,
-            "lastRefusal", current == null ? "NONE" : current.lastRefusal); }
+    Map<String, Object> observation() {
+        var current = task; int index = current == null ? 0 : current.candidate;
+        var result = new HashMap<String, Object>(Map.of("active", current != null, "candidate", index,
+                "candidates", current == null ? 0 : current.candidates.size(), "waiting", current != null && current.waiting,
+                "prepared", current != null && current.best != null, "finalizing", current != null && current.selectedPath != null && index >= current.candidates.size(),
+                "complete", current != null && current.complete, "lastRefusal", current == null ? "NONE" : current.lastRefusal));
+        if (current != null) {
+            result.put("gate", current.gate); result.put("routeReason", current.routeReason);
+            result.put("preparationPending", current.future != null && !current.future.isDone());
+            result.put("source", current.source); result.put("sourceContact", current.sourcePoint);
+            result.put("receiver", current.receiving); result.put("receiverContact", current.receivingPoint);
+            result.put("lastValuation", current.valuation);
+            if (index < current.candidates.size()) {
+                var choice = current.candidates.get(index);
+                result.put("seller", choice.seller().trade().owner().subject().value()); result.put("item", choice.ask().itemKind());
+                result.put("dispatcher", choice.home().transport().owner().subject().value()); result.put("crew", choice.crew().size());
+                result.put("pack", choice.asset().isPresent());
+            }
+        }
+        return Map.copyOf(result);
+    }
     void clear() { if (task != null) { if (task.future != null) task.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(task.key); task = null; } }
     static List<ActorItemSlot.Pocket> freePockets(FungibleResourceLedger resources, SubjectId actor) {
         var used = ActorCarriedResources.accounts(resources, actor).stream().flatMap(account -> account.actorPresentation().stream()).collect(java.util.stream.Collectors.toSet());
