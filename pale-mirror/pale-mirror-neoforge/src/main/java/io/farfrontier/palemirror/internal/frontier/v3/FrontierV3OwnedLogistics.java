@@ -198,11 +198,21 @@ final class FrontierV3OwnedLogistics {
                     unavailable = true;
                 }
             }
+            var publicClearance = Optional.<SurfaceAnchor>empty();
+            if (job != null && job.phase() == LogisticsJob.Phase.CLEARING) {
+                var at = body.body().location().supportingSurface();
+                if (ServiceClearanceRoutes.publicParkingPosition(environment.geometry(), body.body().location().navigationProfile(), at)) {
+                    publicClearance = Optional.of(at);
+                    if (hot.isPresent() && entity instanceof Villager resident && FrontierV3SemanticMovement.arrived(level, resident, at))
+                        arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), at));
+                }
+            }
             var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy, hot, arrival, coldActor, cold, transfer,
-                    owner.refusedStock(), offer, receiving, exact.item(), exactAction, exact.rejected(), unavailable, level.getGameTime());
+                    owner.refusedStock(), offer, receiving, exact.item(), exactAction, exact.rejected(), publicClearance, unavailable, level.getGameTime());
             var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (job != null && ActivityTrace.enabled(traceScope)) {
                 var diagnostic = new TreeMap<String, Object>();
+                diagnostic.put("publicClearance", publicClearance.map(Object::toString).orElse(""));
                 diagnostic.put("actuation", hot.isPresent()); diagnostic.put("physicalArrival", arrival.isPresent());
                 diagnostic.put("arrivalMatches", arrival.filter(value -> value.matches(body, authority, job.target())).isPresent());
                 diagnostic.put("bodyAtTarget", body.body().location().supportingSurface().equals(job.target()));

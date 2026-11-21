@@ -14,7 +14,8 @@ import net.minecraft.server.level.ServerLevel;
  * never selects a job, awards arrival or moves a native entity. */
 final class FrontierV3OwnedBodyTravel {
     record Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
-        FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint, Optional<TravelPace> pace) {
+        FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint, Optional<TravelPace> pace,
+        java.util.function.Predicate<SurfaceAnchor> checkpoint) {
         Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
                 FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge) {
             this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, List.of(), Optional.empty());
@@ -23,8 +24,15 @@ final class FrontierV3OwnedBodyTravel {
                 FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint) {
             this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, Optional.empty());
         }
+        Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
+                FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint, Optional<TravelPace> pace) {
+            this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, point -> false);
+        }
+        Goal withCheckpoint(java.util.function.Predicate<SurfaceAnchor> policy) {
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, policy);
+        }
         Goal {
-            routeHint = List.copyOf(routeHint); Objects.requireNonNull(pace);
+            routeHint = List.copyOf(routeHint); Objects.requireNonNull(pace); Objects.requireNonNull(checkpoint);
             Objects.requireNonNull(grant); Objects.requireNonNull(order); Objects.requireNonNull(urgency); Objects.requireNonNull(locomotion); Objects.requireNonNull(geometry); Objects.requireNonNull(knowledge);
             if (!order.actorId().equals(grant.execution().actorId()) || !order.ownerId().equals(grant.execution().activityOwnerId()) || ticksPerEdge < 1)
                 throw new IllegalArgumentException("body goal lacks its exact admitted activity and pace");
@@ -87,7 +95,8 @@ final class FrontierV3OwnedBodyTravel {
                     && value.order().equals(travel.journey().order())).isPresent();
             var position = travel.journey().route().get(index);
             boolean hot = FrontierV3SceneDemand.observe(level, body.location().withBody(position.standingBody())).active();
-            if (!current || hot || barrier >= 0 || travel.journey().arrivedBy(now)) {
+            boolean checkpoint = current && goal.orElseThrow().checkpoint().test(position);
+            if (!current || hot || barrier >= 0 || checkpoint || travel.journey().arrivedBy(now)) {
                 confirmation.change(command("cold-checkpoint", state.sequence()), new ActorBodyOwnerEvent.TravelCheckpointed(travel, now, index));
                 gate = "CHECKPOINTING_COLD_POSITION"; return true;
             }
@@ -110,6 +119,11 @@ final class FrontierV3OwnedBodyTravel {
             clear(); blocked = null; gate = vacancy.isEmpty() ? "NO_COLD_CUSTODY" : "IDLE"; return false;
         }
         var selected = goal.orElseThrow();
+        if (selected.checkpoint().test(body.location().supportingSurface())) {
+            // The activity must observe this adopted public position before
+            // releasing ownership. Do not start the obsolete remainder again.
+            clear(); blocked = null; gate = "WAITING_ACTIVITY_CLEARANCE"; return true;
+        }
         if (blocked != null && blocked.goal().grant().equals(selected.grant()) && blocked.goal().order().equals(selected.order())
                 && blocked.origin().equals(body.location().supportingSurface()) && KnownPedestrianRouteKnowledge.sameGeometryInputs(blocked.geometry(), geometry)) {
             gate = blocked.failure() == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;

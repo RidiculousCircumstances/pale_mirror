@@ -10,6 +10,24 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OwnedDepartureKnowledgeTest {
+    @Test void onlySupportedPublicParkingCanFinishClearanceAndAnInteriorSidestepCannot() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:public-clearance"), 139L,
+                FrontierRulesets.installed("frontier-v3-furnished-restaurant-r38")));
+        var home = state.bootstrap().settlements().getFirst();
+        var building = home.structures().stream().filter(value -> value.kind() == StructureKind.KITCHEN).findFirst().orElseThrow();
+        var interior = new SurfaceAnchor(building.placement().world(new BlockPosition(13, 1, 11)));
+        assertFalse(ServiceClearanceRoutes.publicParkingPosition(state, UnitNavigationProfile.VILLAGER, interior),
+                "a declared interior corridor may be transit but cannot acknowledge public parking clearance");
+        var bounds = state.bootstrap().bounds();
+        var open = SurfaceAnchor.at(bounds.minX() + 8, state.bootstrap().terrain().baselineSupportY(), bounds.minZ() + 8);
+        assertTrue(ServiceClearanceRoutes.publicParkingPosition(state, UnitNavigationProfile.VILLAGER, open));
+        assertFalse(ServiceClearanceRoutes.publicParkingPosition(state, UnitNavigationProfile.VILLAGER,
+                new SurfaceAnchor(open.support().offset(0, 1, 0))), "unknown floating support cannot complete an exit");
+        var damaged = state.recordPhysicalDelta(new PhysicalDelta(open.support(), PhysicalDeltaKind.UNKNOWN_SCAR,
+                Optional.empty(), Optional.empty(), "test:public-support-lost"));
+        assertFalse(ServiceClearanceRoutes.publicParkingPosition(damaged, UnitNavigationProfile.VILLAGER, open),
+                "authored/public membership cannot hide a lost support");
+    }
     @Test void currentOwnedContactLeavesAnOffCentrePoseWithoutOpeningCentredArrivalOrAStaleIncarnation() {
         var world = new WorldId("frontier:owned-departure");
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(world, 140L,

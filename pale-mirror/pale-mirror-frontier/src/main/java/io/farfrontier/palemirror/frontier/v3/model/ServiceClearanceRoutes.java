@@ -105,11 +105,23 @@ public final class ServiceClearanceRoutes {
     public KnownPedestrianRouteKnowledge knowledge() { return departure; }
     public int evaluatedPointCount() { return evaluated.size(); }
     /** Exact indexed candidates only. Distant service geometry cannot affect this contact. */
-    public boolean temporary(SurfaceAnchor surface) {
+    public boolean temporary(SurfaceAnchor surface) { return temporary(state, nearby, evaluated, surface); }
+    private static boolean temporary(FrontierWorldState state, java.util.Map<TerrainColumn, List<ServiceBoundaryProvider.Declaration>> nearby,
+            java.util.Map<SubjectId, ServiceAccessPoint> evaluated, SurfaceAnchor surface) {
         return nearby.getOrDefault(new TerrainColumn(surface.x(), surface.z()), List.of()).stream()
                 .anyMatch(declaration -> declaration.idleClearanceAt(surface)
                         || ServiceAreaDestinations.temporary(evaluated.computeIfAbsent(declaration.pointId(),
                             ignored -> ServiceBoundaryComposition.geometry(state, declaration.identity())), surface));
+    }
+    /** A completed local activity may relinquish its body here. This is only
+     * public parking classification; current HOT/COLD arrival is a separate fact.
+     * Uses the existing indexed boundaries, without constructing a new exit search. */
+    public static boolean publicParkingPosition(FrontierWorldState geometry,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile, SurfaceAnchor surface) {
+        return !FacilityPedestrianContacts.of(geometry.bootstrap()).noParking().contains(surface.support())
+                && !SeatAccessClearance.furnitureContact(geometry, surface)
+                && !temporary(geometry, ServiceBoundaryComposition.nearbyDeclarationIndex(geometry), new java.util.HashMap<>(), surface)
+                && KnownPedestrianRouteKnowledge.forFrontier(geometry).forProfile(profile).traversable(List.of(surface));
     }
     public boolean publicDestination(SurfaceAnchor surface) {
         return publicContacts.computeIfAbsent(surface, contact ->

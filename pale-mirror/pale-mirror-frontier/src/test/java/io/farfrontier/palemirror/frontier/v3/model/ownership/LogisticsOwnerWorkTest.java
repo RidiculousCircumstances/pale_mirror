@@ -4,6 +4,8 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute;
 import io.farfrontier.palemirror.frontier.v3.persistence.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -12,6 +14,61 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Actual shared COLD custody reducers plus counterexamples at admission and
  * receiving boundaries. These tests make no claim about native game effects. */
 class LogisticsOwnerWorkTest {
+    @Test void aColdPrefixMustBeCheckpointedByTheBodyOwnerBeforePublicClearanceReleasesTheCourier() {
+        var courier = job(ACTOR, LogisticsJob.Phase.CLEARING, new SubjectId("delivery:cold-clearance"));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);
+        var at = input(ACTOR, authority(ACTOR, true), stock(), TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        var route = List.of(TO, SurfaceAnchor.at(2, 72, 0), SurfaceAnchor.at(1, 71, 0), FROM);
+        var order = new MovementOrder(courier.id(), ACTOR, courier.phase().tag(), 1,
+                List.of(FROM), TraversalCapability.PEDESTRIAN,
+                MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var travel = new ActorColdTravel(courier.grant(), new TimedKnownRoute(order, route, 1, 10,
+                courier.grant().execution().generation()), at.coldActor().orElseThrow().vacancy());
+        var started = at.body().apply(new ActorBodyOwnerEvent(at.body().body().owner(), new UUID(0, 1), at.body().sequence(), new ActorBodyOwnerEvent.TravelStarted(travel)), BOOT.bounds());
+        var moving = new LogisticsReview.Input(at.authority(), started, at.resources(), at.economy(), Optional.empty(), Optional.empty(), Optional.empty(),
+                at.coldAction(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(route.get(1)), false, 11);
+        assertEquals(state, review(state, moving), "a due route index alone is not an observed body position");
+        var checkpointed = started.apply(new ActorBodyOwnerEvent(started.body().owner(), new UUID(0, 2), started.sequence(), new ActorBodyOwnerEvent.TravelCheckpointed(travel, 11, 1)), BOOT.bounds());
+        var stopped = new LogisticsReview.Input(at.authority(), checkpointed, at.resources(), at.economy(), Optional.empty(), Optional.empty(),
+                Optional.of(new ResourceStockColdChange.Actor(checkpointed, travel.vacancy())), at.coldAction(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(),
+                at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(route.get(1)), false, 11);
+        assertFalse(order.arrivedAt(checkpointed.body().location().supportingSurface()), "the old home leg has not been awarded arrival");
+        assertTrue(review(state, stopped).jobs().get(ACTOR).release().isPresent());
+    }
+    @Test void confirmedPublicExitReleasesLocalCourierBeforeTheHistoricalReturnButAnUnobservedPointCannot() {
+        var courier = job(ACTOR, LogisticsJob.Phase.CLEARING, new SubjectId("delivery:clearance"));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);
+        var exit = SurfaceAnchor.at(1, 70, 0);
+        var at = input(ACTOR, authority(ACTOR, true), stock(), exit, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        assertEquals(state, review(state, at), "an ordinary intermediate position without clearance classification does not complete the job");
+        assertEquals(state, review(state, withClearance(at, Optional.of(TO))), "a candidate public point is not an observed arrival");
+        var released = review(state, withClearance(at, Optional.of(exit))).jobs().get(ACTOR);
+        assertTrue(released.release().isPresent());
+        assertEquals(courier.returnTo(), released.returnTo(), "keep the admitted path context; no relocation to the old origin is fabricated");
+        assertEquals(courier.grant().execution(), released.release().orElseThrow().execution());
+    }
+    @Test void hotPublicExitNeedsTheCurrentBodyWitnessAndCannotSkipAnOutstandingStockLoan() {
+        var courier = job(ACTOR, LogisticsJob.Phase.CLEARING, new SubjectId("delivery:hot-clearance"));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);
+        var at = input(ACTOR, authority(ACTOR, true), stock(), TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        var id = new ActorBodyId(ACTOR, 1); var body = new ActorBodyOwnerState(at.body().body().prepare(id).running(id), Optional.empty());
+        var actuation = new ActorActuationId(id, courier.grant().execution());
+        var witness = new ActorStationArrival(new ActorHotObservation(actuation, body.sequence()), TO);
+        var current = new LogisticsReview.Input(at.authority(), body, at.resources(), at.economy(), Optional.of(actuation), Optional.of(witness), Optional.empty(),
+                at.coldAction(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(TO), at.unavailable(), at.tick());
+        assertTrue(review(state, current).jobs().get(ACTOR).release().isPresent());
+        var stale = new ActorStationArrival(new ActorHotObservation(actuation, body.sequence() + 1), TO);
+        var wrong = new LogisticsReview.Input(at.authority(), body, at.resources(), at.economy(), Optional.of(actuation), Optional.of(stale), Optional.empty(),
+                at.coldAction(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(TO), at.unavailable(), at.tick());
+        assertEquals(state, review(state, wrong));
+        var access = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_BORROW, 1), LOGISTICS, courier.grant());
+        var outstanding = state.changed(courier, Optional.of(access));
+        assertTrue(review(outstanding, current).jobs().get(ACTOR).release().isEmpty(), "cargo authority must settle before body handoff");
+    }
+    private static LogisticsReview.Input withClearance(LogisticsReview.Input input, Optional<SurfaceAnchor> clearance) {
+        return new LogisticsReview.Input(input.authority(), input.body(), input.resources(), input.economy(), input.actuation(), input.arrival(), input.coldActor(),
+                input.coldAction(), input.transfer(), input.rejectedStock(), input.offer(), input.rerouting(), input.equipment(), input.equipmentAction(), input.equipmentRejected(), clearance, input.unavailable(), input.tick());
+    }
     @Test void fixedMachineDeliveryMayChangeContactButCannotBecomeAWarehouseDeposit() {
         var original = job(ACTOR, LogisticsJob.Phase.TO_DESTINATION, new SubjectId("delivery:machine-contact"));
         var trip = ((LogisticsJob.Materials) original.cargo()).trip(); var old = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
@@ -93,7 +150,7 @@ class LogisticsOwnerWorkTest {
         var vacancy = new ActorColdTravel.Vacancy(bodyOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
         return new LogisticsReview.Input(authority, body, stock, SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(ResidentWorkKind.LOGISTICS, Set.of(ACTOR, OTHER)))),
                 Optional.empty(), Optional.empty(), Optional.of(new ResourceStockColdChange.Actor(body, vacancy)), cold, Optional.empty(), refused, offer, receiving,
-                Optional.empty(), Optional.empty(), Optional.empty(), unavailable, 1);
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), unavailable, 1);
     }
     private static LogisticsOwnerState review(LogisticsOwnerState state, LogisticsReview.Input input) {
         return LogisticsReview.review(state, input).map(change -> LogisticsOwnerCodec.event(LogisticsOwnerCodec.event(change)).apply(state)).orElse(state);

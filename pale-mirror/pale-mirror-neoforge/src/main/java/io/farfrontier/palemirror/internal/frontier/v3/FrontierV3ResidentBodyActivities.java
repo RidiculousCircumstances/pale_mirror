@@ -322,7 +322,8 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             }
             return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
                     ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(job.actor()))), authority), passages);
-        }));
+        }).withCheckpoint(point -> job.phase() == LogisticsJob.Phase.CLEARING
+                && ServiceClearanceRoutes.publicParkingPosition(geometry, body.location().navigationProfile(), point)));
     }
     private static boolean clinicalBirth(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         var handle = addresses.clinicals().get(grant.controller().subject());

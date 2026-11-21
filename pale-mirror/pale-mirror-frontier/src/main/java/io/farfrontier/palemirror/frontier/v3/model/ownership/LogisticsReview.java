@@ -14,7 +14,7 @@ public final class LogisticsReview {
             Optional<ResourceStockColdChange.Transfer> coldAction, Optional<ActorItemTransferStep> transfer,
             Optional<ResourceStockChange> rejectedStock, Optional<LogisticsJob> offer, Optional<LogisticsJob.Cargo> rerouting,
             Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
-            boolean unavailable, long tick) { }
+            Optional<SurfaceAnchor> publicClearance, boolean unavailable, long tick) { }
     public static Optional<LogisticsOwnerState.Changed> review(LogisticsOwnerState state, Input input) {
         var actor = input.authority().owner().subject(); var job = state.jobs().get(actor); var stock = input.resources();
         if (!state.residents().contains(actor) || !state.owner().world().equals(input.authority().owner().world())
@@ -135,7 +135,10 @@ public final class LogisticsReview {
                         ? change(state, state.changed(job.advance(LogisticsJob.Phase.TO_DESTINATION), state.stock())) : Optional.empty();
         }
         if (job.phase() == LogisticsJob.Phase.CLEARING) {
-            if (!arrived(input, job.returnTo())) return Optional.empty();
+            // A local delivery owns only clearing shared access. A confirmed
+            // public exit need not finish the optional journey to its old origin.
+            boolean cleared = input.publicClearance().filter(point -> arrived(input, point)).isPresent();
+            if (!cleared && !arrived(input, job.returnTo())) return Optional.empty();
             var request = new ResidentAuthorityChange.Release(input.authority().owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE,
                     input.authority().acceptedSequences().getOrDefault(state.owner(), 0L) + 1), grant.execution().generation(), grant.execution());
             return change(state, state.changed(job.releasing(request), state.stock()));
