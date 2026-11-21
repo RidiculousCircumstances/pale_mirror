@@ -31,7 +31,7 @@ final class FrontierV3OwnedMiningEffect {
         catch (IllegalArgumentException noCurrentContact) { return Optional.empty(); }
         var prepared = OwnedMiningWork.plan(rules, job, grant, tool, stock, stock.resources(), extraction, Optional.empty(), Optional.of(hot), 0);
         return prepared.filter(value -> FrontierV3ToolUse.before(body.getMainHandItem(), value.tool())
-                && plain(FrontierV3ActorResourceSlots.get(body, value.slot()), value.part().itemKind(), value.part().quantity() - extraction.output().getFirst().quantity()));
+                && cargoMatches(body, value, false));
     }
     static Outcome apply(ServerLevel level, FrontierRuleset rules, ExtractionOwnerState state, MiningJob job,
             FrontierV3ResidentOwners.ResidentHandle person, ExactEquipmentState tool, ResourceStockState stock, FrontierV3OwnedActivityNavigation navigation) {
@@ -61,17 +61,17 @@ final class FrontierV3OwnedMiningEffect {
             if (live == null || !FrontierV3ActorActuation.current(live, hot, body) || !FrontierV3SemanticMovement.arrived(level, body, work.station())
                     || tool.nativePending() || !tool.lastItem().equals(execution.tool().before()) || !tool.reservation().equals(Optional.of(job.toolClaim()))
                     || !FrontierV3ToolUse.before(body.getMainHandItem(), execution.tool()) || !execution.access().equals(stock.access().get(state.owner()))
-                    || !plain(FrontierV3ActorResourceSlots.get(body, execution.slot()), execution.part().itemKind(), execution.part().quantity() - extraction.output().getFirst().quantity())) return false;
+                    || !cargoMatches(body, execution, false)) return false;
             try { return port.prepare(work.extraction().operationId(), work.extraction().execution(), work.extraction().target(), work.extraction().definition()).equals(extraction); }
             catch (IllegalArgumentException changed) { return false; }
         }, FrontierV3ManagedBlockWrites.effect(level, List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(target, after)), () -> {
             // The actual block and loot must still match this retained source.
             if (port.apply(extraction) != BlockExtractionPort.Result.APPLIED) return false;
             if (!FrontierV3ToolUse.apply(body.getMainHandItem(), execution.tool())) throw new IllegalStateException("mining tool changed after its admitted block mutation");
-            FrontierV3ActorResourceSlots.set(body, execution.slot(), FrontierV3FungibleItemStacks.stack(execution.part().itemKind(), execution.part().quantity()));
+            execution.cargo().ifPresent(cargo -> FrontierV3ActorResourceSlots.set(body, cargo.slot(), FrontierV3FungibleItemStacks.stack(cargo.part().itemKind(), cargo.part().quantity())));
             return true;
         }), () -> level.getBlockState(target).equals(after) && FrontierV3ToolUse.after(body.getMainHandItem(), execution.tool())
-                && plain(FrontierV3ActorResourceSlots.get(body, execution.slot()), execution.part().itemKind(), execution.part().quantity()));
+                && cargoMatches(body, execution, true));
         if (result.pending()) return new Outcome(Optional.empty(), false, Optional.empty());
         retained = journal.require(result.ticket());
         if (result.complete()) return completed(job, tool, stock, retained);
@@ -90,6 +90,10 @@ final class FrontierV3OwnedMiningEffect {
     }
     static void acknowledge(ServerLevel level, UUID ticket) {
         var journal = FrontierV3OperationLedger.get(level); if (journal.find(ticket).isPresent()) { journal.closeOwner(ticket); journal.forgetCheckpoint(ticket); }
+    }
+    private static boolean cargoMatches(Villager body, MiningJob.Execution execution, boolean applied) {
+        return execution.cargo().map(cargo -> plain(FrontierV3ActorResourceSlots.get(body, cargo.slot()), cargo.part().itemKind(),
+                cargo.part().quantity() - (applied ? 0 : execution.extraction().output().getFirst().quantity()))).orElse(true);
     }
     private static boolean plain(ItemStack stack, String kind, int count) {
         return count == 0 ? stack.isEmpty() : stack.getCount() == count && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(kind)

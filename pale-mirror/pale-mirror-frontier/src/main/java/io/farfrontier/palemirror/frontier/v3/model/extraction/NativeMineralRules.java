@@ -16,7 +16,7 @@ public record NativeMineralRules(List<BlockExtraction.Definition> materials, int
     public NativeMineralRules {
         materials = List.copyOf(materials); starterTools = List.copyOf(starterTools);
         if (materials.isEmpty() || materials.size() > 32
-                || materials.stream().anyMatch(material->material.coldOutput().size()!=1)
+                || materials.stream().anyMatch(material->material.outputPolicy() == BlockExtraction.OutputPolicy.GATHER && material.coldOutput().size()!=1)
                 || materials.stream().map(BlockExtraction.Definition::id).distinct().count() != materials.size()
                 || materials.stream().map(BlockExtraction.Definition::before).distinct().count() != materials.size()
                 || prospectRadius < 16 || prospectRadius > 512
@@ -33,7 +33,7 @@ public record NativeMineralRules(List<BlockExtraction.Definition> materials, int
         return materials.stream().sorted(Comparator.comparing(BlockExtraction.Definition::id)).map(definition ->
                 definition.id() + ":" + ExtractionRules.blockText(definition.before()) + ":"
                         + ExtractionRules.blockText(definition.after()) + ":" + definition.toolRequirement()
-                        + ":" + definition.lootTable() + ":" + definition.coldOutput())
+                        + ":" + definition.lootTable() + ":" + definition.outputPolicy() + ":" + definition.coldOutput())
                 .collect(Collectors.joining(";")) + "|radius=" + prospectRadius + "|sites=" + maximumSitesPerSettlement
                 + "|prospects=" + maximumProspectsPerMaterial + "|depth=" + maximumInitialDepth
                 + "|cells=" + maximumCellsPerSite + "|admission=" + cellsPerAdmission + "|equipment="

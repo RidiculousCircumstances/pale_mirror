@@ -10,13 +10,6 @@ import java.util.*;
  * prerequisite dirt/stone. There is no unrelated stock of spare picks. */
 public final class OwnedMiningEquipmentDemand {
     private OwnedMiningEquipmentDemand() { }
-    private record Service(String ability, Set<String> providers, int unsupportedGrade) {
-        static Service forTool(ToolCatalog catalog, ToolRequirement tool) {
-            var providers = catalog.definitions().values().stream().filter(value -> value.supports(tool))
-                    .map(ToolDefinition::itemKind).collect(java.util.stream.Collectors.toUnmodifiableSet());
-            return new Service(tool.ability(), providers, providers.isEmpty() ? tool.minimumGrade() : -1);
-        }
-    }
     private static final class Work {
         ToolRequirement tool;
         long wear, effort;
@@ -31,14 +24,16 @@ public final class OwnedMiningEquipmentDemand {
         int workers = Math.toIntExact(Math.min(living.stream().filter(value -> value.capability(HumanCapability.EXTRACTION) > 0).count(),
                 rules.labour().entries().get(ResidentWorkKind.EXTRACTION).targetWorkers()));
         if (workers == 0) return List.of();
-        var services = new HashMap<ToolRequirement, Service>(); var work = new HashMap<Service, Work>();
+        // A pick services sequential weaker cuts in the same work family. The
+        // catalogue gaining a wooden pick must not split that one physical use
+        // into independently reserved stone/iron-cut pools.
+        var work = new HashMap<String, Work>();
         for (var source : mines.sources().values()) {
             if (!OwnedMiningWork.needed(source.deposit(), missing)) continue;
             for (var cell : source.deposit().site().layout().cells()) {
                 if (source.deposit().cells().get(cell.id()).disposition() != ExtractionDeposit.Disposition.PRESENT) continue;
                 var tool = cell.definition().toolRequirement();
-                var service = services.computeIfAbsent(tool, value -> Service.forTool(rules.tools(), value));
-                work.computeIfAbsent(service, ignored -> new Work(tool)).add(tool,
+                work.computeIfAbsent(tool.ability(), ignored -> new Work(tool)).add(tool,
                         rules.workCatalog().require(cell.definition().before().kind(), WorkOperation.EXTRACT).workUnits(), source.deposit().site().id());
             }
         }

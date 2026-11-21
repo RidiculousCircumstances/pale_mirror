@@ -1,0 +1,79 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.persistence.ExtractionOwnerCodec;
+import io.farfrontier.palemirror.frontier.v3.worldgen.WorldTerrainSurvey;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class MiningClearingTest {
+    @Test void clearingOpensItsDependentMineralWithoutInventingStockAndStillConsumesToolWear() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r42");
+        var world = new WorldId("test:clearing"); var home = new SubjectId("settlement:clear"); var actor = new SubjectId("resident:clearer");
+        var mine = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXTRACTION, home);
+        var at = SurfaceAnchor.at(0, 64, 0);
+        var acquire = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),
+                new OwnerOperationId(mine, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.EXTRACTION, new SubjectId("mining-work:clear"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var grant = new ResidentAuthorityState.Grant(acquire, acquire.successor());
+        var endpoint = new ShipmentEndpoint.Depot(home, new SubjectId("building:depot"), new SubjectId("container:depot"), at);
+        var item = new ExactItemStack(new SubjectId("item:clearer-shovel"), home, "minecraft:iron_shovel", 1,
+                new InventoryCustody.ContainerSlot(endpoint.containerId(), 0), new ItemCondition(250, 0));
+        var fresh = ExactEquipmentState.fresh(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()), item, Map.of(mine, Set.of(ActorActivityKind.EXTRACTION)));
+        var claim = new ExactEquipmentChange.Reserve(fresh.owner(), new OwnerOperationId(mine, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), 0, item, acquire, endpoint);
+        var reserved = fresh.apply(claim);
+        // Arrange the already-held loan; pickup/navigation are separate boundaries.
+        var tool = new ExactEquipmentState(reserved.owner(), item.withCustody(new InventoryCustody.Actor(actor)), 2,
+                reserved.permittedUses(), reserved.acceptedSequences(), reserved.reservation(), reserved.lastAccepted(), reserved.transfer(), reserved.lastSettled(),
+                reserved.meleeUse(), reserved.death(), reserved.rangedUse(), reserved.groundPickup(), reserved.playerToss(), reserved.groundLoss(),
+                reserved.containerMove(), reserved.actorDrop(), reserved.coldUse(), reserved.lastWork());
+        var stock = ResourceStockState.fresh(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home), FungibleResourceLedger.empty(),
+                Map.of(mine, Set.of(ActorActivityKind.EXTRACTION)), ResourceStockSources.fresh(List.of()));
+        var access = new ResourceStockChange.Borrow(stock.owner(), new OwnerOperationId(mine, OwnerOperationId.Kind.RESOURCE_BORROW, 1), mine, grant);
+        var borrowed = stock.apply(access);
+        var clearing = rules.extraction().nativeSources().orElseThrow().materials().stream().filter(value -> value.before().kind().equals("minecraft:short_grass")).findFirst().orElseThrow();
+        var stone = rules.extraction().source(); var sourceId = new SubjectId("mine:clear"); var areaId = new SubjectId("area:clear");
+        var layout = ExtractionLayout.surveyed(List.of(new ExtractionLayout.Cell(1, new BlockPosition(1, 65, 0), at, clearing, Set.of()),
+                new ExtractionLayout.Cell(2, new BlockPosition(1, 64, 0), at, stone, Set.of(1L))), List.of(at), at, Map.of(at.support(), stone.before()));
+        var site = new ExtractionSite(sourceId, home, layout, Set.of(), new ExtractionOrigin.Surveyed(WorldTerrainSurvey.Producer.NATIVE_GENERATOR, world, "a".repeat(64),
+                new NativeMineralTarget(areaId, stone.id(), new BlockPosition(1, 64, 0), FacilityFacing.WEST, at)));
+        var deposit = ExtractionDeposit.initial(site, Set.of(1L, 2L));
+        var area = new SiteUseState.Area(areaId, SiteUseState.Kind.EXTRACTION, new BlockVolume(new BlockPosition(-16, 60, -16), new BlockPosition(16, 80, 16)), Set.of(home));
+        var saved = new HashMap<BlockPosition, BlockExtraction.Block>();
+        for (var position : MiningSurface.footprint(deposit)) saved.put(position, new BlockExtraction.Block("minecraft:air", Map.of()));
+        saved.put(at.support(), stone.before()); layout.cells().forEach(cell -> saved.put(cell.source(), cell.definition().before()));
+        var source = new ExtractionOwnerState.Source(deposit, new SiteUseState.Operation(SiteUseState.Kind.EXTRACTION, sourceId), Map.of(areaId, area),
+                Set.of(new SiteUseState.Grant(areaId, SiteUseState.Kind.EXTRACTION, home, 1)), Optional.of(new MiningSurface(sourceId, 1, saved, Set.of(), Set.of(), true)));
+        var work = MiningJob.prepare(source, layout.require(1), acquire.successor(), acquire.activity().owner(), rules, 0);
+        work = work.labour(new WorkProgress(work.progress().requiredMilliWork(), work.progress().requiredMilliWork(), 10, 0, 10));
+        var job = new MiningJob(acquire, MiningJob.Phase.WORK, claim, endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0), Optional.empty(),
+                Optional.of(work), Optional.of(access), Optional.empty(), at, Optional.empty(), 1, 10);
+        var state = new ExtractionOwnerState(mine, 1, Map.of(sourceId, source), Optional.empty(), 0, 1, Map.of(actor, job));
+        var physical = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
+        var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var cold = new OwnedWorkEffect.ColdResult(body, new ActorColdTravel.Vacancy(physical, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        assertTrue(OwnedMiningWork.cold(rules, state, job, grant, tool, stock, cold).isEmpty(), "an unaccepted stock loan cannot authorize an effect");
+        var prepared = OwnedMiningWork.cold(rules, state, job, grant, tool, borrowed, cold).orElseThrow();
+        var completion = OwnedMiningWork.completion(job, prepared, tool, borrowed, Optional.empty());
+        assertTrue(prepared.cargo().isEmpty()); assertTrue(completion.output().isEmpty());
+        var used = tool.apply(completion.tool());
+        assertEquals(item.condition().damage() + clearing.toolRequirement().wear(), used.item().condition().damage());
+        assertEquals(stock.resources(), borrowed.resources(), "clearing must not add a lot, pocket, or phantom commodity");
+        var effect = job.transition(MiningJob.Phase.EFFECT, Optional.empty(), Optional.of(work.prepare(prepared).finish(completion)), job.stock(), Optional.empty(), Optional.empty(), 10);
+        state = new ExtractionOwnerState.JobChanged(actor, Optional.of(job), Optional.of(effect)).apply(state);
+        state = ExtractionOwnerCodec.snapshot(ExtractionOwnerCodec.snapshot(state));
+        var restored = state.jobs().get(actor);
+        var after = new ExtractionOwnerState.ChildApplied(restored, 11).apply(state);
+        assertEquals(MiningJob.Phase.ACKNOWLEDGE, after.jobs().get(actor).phase());
+        assertEquals(List.of(2L), after.sources().get(sourceId).deposit().available(Set.of()).stream().map(ExtractionLayout.Cell::id).toList());
+        assertThrows(IllegalArgumentException.class, () -> new ExtractionOwnerState.ChildApplied(restored, 12).apply(after), "the same clearing cannot be charged twice");
+    }
+}

@@ -61,7 +61,8 @@ final class FrontierV3OwnedManufacturing {
                     .forEach(cell -> remaining.merge(cell.definition(), 1, Math::addExact)));
             var result = new ArrayList<SupplyPlanner.Process>();
             for (var entry : remaining.entrySet().stream().sorted(Comparator.comparing(value -> value.getKey().id())).toList()) {
-                var material = entry.getKey(); var output = material.coldOutput().getFirst();
+                var material = entry.getKey(); if (material.outputPolicy() == BlockExtraction.OutputPolicy.CLEARING) continue;
+                var output = material.coldOutput().getFirst();
                 // Excavation also exposes access spoil, which is not necessarily
                 // an economic commodity and cannot become a supply-planner node.
                 if (!rules.goodsTrade().supplyPlanning().commodities().containsKey(output.itemKind())) continue;

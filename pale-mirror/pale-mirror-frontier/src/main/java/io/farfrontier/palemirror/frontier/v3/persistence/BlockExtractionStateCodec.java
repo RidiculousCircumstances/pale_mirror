@@ -17,7 +17,7 @@ final class BlockExtractionStateCodec {
         String operation = in.readUTF(); var execution = ActorExecutionStateCodec.readId(in);
         var position = FrontierWorldStateCodec.readPosition(in); var definition = ExtractionSiteStateCodec.readDefinition(in);
         int count = in.readUnsignedByte();
-        if (count < 1 || count > BlockExtraction.MAX_OUTPUTS) throw new IllegalArgumentException("invalid retained extraction output count");
+        if (count > BlockExtraction.MAX_OUTPUTS) throw new IllegalArgumentException("invalid retained extraction output count");
         var outputs = new ArrayList<BlockExtraction.Output>();
         for (int i = 0; i < count; i++) outputs.add(new BlockExtraction.Output(in.readUTF(), in.readUnsignedByte()));
         return new BlockExtraction(operation, execution, position, definition, outputs);

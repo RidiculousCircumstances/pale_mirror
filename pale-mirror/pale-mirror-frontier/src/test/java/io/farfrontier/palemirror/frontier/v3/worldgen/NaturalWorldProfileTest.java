@@ -145,6 +145,6 @@ class NaturalWorldProfileTest {
         assertEquals(40,natural.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).size());
         assertEquals(ForestryRules.Source.NATIVE_TREES,natural.forestry().withReserve(512,256).source());
         assertThrows(IllegalArgumentException.class,()->FrontierBootstrapper.create(new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:natural-test"),140,natural));
-        assertEquals("20eea46608d38b0b6a5a52711f55e3257c8d264671716b7d56da7a2cbb2fa878",base.contentSha256());
+        assertEquals("3ca9786a01b415f44e10d505d1b34d1964268ba7ecbfb9203e3f62a4ae91b325",base.contentSha256());
     }
 }

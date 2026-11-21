@@ -32,7 +32,7 @@ public final class OwnedMiningWork {
         work.requireCurrent(source);
         var ledger = ActorCarriedResources.releaseSavedBindings(stock.resources(), job.cargoAccount(), actor.actor(), actor.vacancy());
         var prepared = plan(rules, job, grant, tool, stock, ledger, work.extraction(), Optional.of(actor), Optional.empty(), source.surface().orElseThrow().generation());
-        prepared.ifPresent(value -> ledger.accrueColdActorExtractionPart(value.extraction().output().getFirst(), value.part(), value.account(), job.actor(), Optional.of(value.slot())));
+        prepared.flatMap(MiningJob.Execution::cargo).ifPresent(value -> ledger.accrueColdActorExtractionPart(work.extraction().output().getFirst(), value.part(), value.account(), job.actor(), Optional.of(value.slot())));
         return prepared;
     }
     /** Actual HOT loot is supplied by the native batch port. Its pocket/tool
@@ -44,7 +44,9 @@ public final class OwnedMiningWork {
         if (work.execution().isPresent() || !work.progress().complete() || access == null || !stock.accepted(access) || !access.activity().equals(grant)
                 || !grant.request().equals(job.admission()) || tool.retired() || tool.nativePending() || !tool.reservation().equals(Optional.of(job.toolClaim()))
                 || !tool.item().custody().equals(new InventoryCustody.Actor(job.actor())) || !rules.tools().serviceable(tool.item(), work.extraction().definition().toolRequirement())
-                || !extraction.equals(work.extraction()) || extraction.output().size() != 1) return Optional.empty();
+                || !extraction.equals(work.extraction()) || extraction.output().size() > 1) return Optional.empty();
+        if (extraction.output().isEmpty()) return Optional.of(new MiningJob.Execution(UUID.randomUUID(), grant, hot, cold, sourceGeneration,
+                ToolUse.prepare(tool.item(), rules.tools(), extraction.definition().toolRequirement()), access, Optional.empty(), extraction));
         var output = extraction.output().getFirst(); var cargo = ledger.accounts().get(job.cargoAccount()); ActorItemSlot.Pocket slot; ResourceLot part;
         if (cargo == null) {
             var free = ActorConsumables.freePocket(ledger, job.actor()); if (free.isEmpty()) return Optional.empty(); slot = free.orElseThrow();
@@ -56,20 +58,23 @@ public final class OwnedMiningWork {
             part = prior.withQuantity(prior.quantity() + output.quantity());
         }
         return Optional.of(new MiningJob.Execution(UUID.randomUUID(), grant, hot, cold, sourceGeneration, ToolUse.prepare(tool.item(), rules.tools(), work.extraction().definition().toolRequirement()),
-                access, part, job.cargoAccount(), slot, extraction));
+                access, Optional.of(new MiningJob.Cargo(part, job.cargoAccount(), slot)), extraction));
     }
     public static MiningJob.Completion completion(MiningJob job, MiningJob.Execution prepared, ExactEquipmentState tool, ResourceStockState stock,
             Optional<OwnedWorkEffect.NativeResult> nativeResult) {
         var effect = new OwnedWorkEffect(prepared.intent(), prepared.worker(), nativeResult, prepared.cold());
         var used = new ExactEquipmentChange.WorkUsed(tool.owner(), new OwnerOperationId(effect.activity().controller(), OwnerOperationId.Kind.EQUIPMENT_WORK_USED,
                 tool.acceptedSequences().getOrDefault(effect.activity().controller(), 0L) + 1), job.toolClaim().operation(), prepared.tool(), effect);
-        var observed = nativeResult.map(result -> new FungiblePhysicalObservation.Stack(
-                new PhysicalStackAddress.ActorPocket(job.actor(), io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(stock.owner().world(), job.actor()), prepared.slot().index()),
-                prepared.part().itemKind(), prepared.part().quantity()));
-        var output = new ResourceExtractionAccrued(stock.owner(), new OwnerOperationId(effect.activity().controller(), OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED,
-                stock.operationSequences().getOrDefault(new ResourceStockState.Requester(effect.activity().controller(), OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED), 0L) + 1), prepared.access(), effect,
-                prepared.extraction().output().getFirst(), prepared.part(), prepared.account(), prepared.slot(), observed);
-        if (nativeResult.isEmpty() && (!used.current(tool) || !output.current(stock))) throw new IllegalArgumentException("COLD mining lost its current resource consequences");
+        var output = prepared.cargo().map(cargo -> {
+            var observed = nativeResult.map(result -> new FungiblePhysicalObservation.Stack(
+                    new PhysicalStackAddress.ActorPocket(job.actor(), io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(stock.owner().world(), job.actor()), cargo.slot().index()),
+                    cargo.part().itemKind(), cargo.part().quantity()));
+            return new ResourceExtractionAccrued(stock.owner(), new OwnerOperationId(effect.activity().controller(), OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED,
+                    stock.operationSequences().getOrDefault(new ResourceStockState.Requester(effect.activity().controller(), OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED), 0L) + 1), prepared.access(), effect,
+                    prepared.extraction().output().getFirst(), cargo.part(), cargo.account(), cargo.slot(), observed);
+        });
+        if (nativeResult.isEmpty() && (!used.current(tool) || output.filter(value -> !value.current(stock)).isPresent()))
+            throw new IllegalArgumentException("COLD mining lost its current resource consequences");
         return new MiningJob.Completion(effect, used, output);
     }
 }

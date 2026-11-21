@@ -182,7 +182,7 @@ public final class MiningWorkReview {
             var prepared = input.effect().orElse(null);
             if (prepared == null || !prepared.worker().equals(grant) || !prepared.tool().before().equals(tool.item()) || !prepared.extraction().equals(work.extraction())
                         || prepared.tool().wear() != work.extraction().definition().toolRequirement().wear()
-                    || !prepared.access().equals(job.stock().orElseThrow()) || !prepared.account().equals(job.cargoAccount())
+                    || !prepared.access().equals(job.stock().orElseThrow()) || prepared.cargo().filter(cargo -> !cargo.account().equals(job.cargoAccount())).isPresent()
                     || !(prepared.hot().filter(hot -> input.arrival().filter(value -> value.observation().actuation().equals(hot)).isPresent()).isPresent()
                         || prepared.cold().isPresent() && prepared.cold().equals(input.coldActor()))) return Optional.empty();
             var ready = work.prepare(prepared);

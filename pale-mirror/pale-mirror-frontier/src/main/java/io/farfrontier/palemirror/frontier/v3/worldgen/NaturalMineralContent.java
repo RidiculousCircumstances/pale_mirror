@@ -32,6 +32,9 @@ final class NaturalMineralContent {
                     new BlockExtraction.Block("minecraft:" + kind, Map.of()), new BlockExtraction.Block("minecraft:air", Map.of()),
                     dig, "minecraft:blocks/" + kind, List.of(new BlockExtraction.Output("minecraft:" + output, 1))));
         }
+        for (var kind : List.of("short_grass", "fern")) definitions.add(new BlockExtraction.Definition(
+                "pale_mirror:clear_" + kind, new BlockExtraction.Block("minecraft:" + kind, Map.of()),
+                new BlockExtraction.Block("minecraft:air", Map.of()), dig, "minecraft:empty", List.of(), BlockExtraction.OutputPolicy.CLEARING));
         return new NativeMineralRules(definitions, radius, 8, ExtractionLayout.MAX_CELLS,
                 32, 256, 12, List.of(
                         new NativeMineralRules.StarterTool("minecraft:stone_pickaxe", base.extraction().minersPerSite()),

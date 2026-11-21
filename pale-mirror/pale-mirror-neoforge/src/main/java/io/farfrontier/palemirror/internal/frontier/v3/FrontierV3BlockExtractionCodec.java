@@ -12,7 +12,7 @@ import java.util.TreeMap;
 final class FrontierV3BlockExtractionCodec {
     private FrontierV3BlockExtractionCodec() { }
     static CompoundTag write(BlockExtraction value) {
-        var tag = new CompoundTag(); tag.putInt("format", 2);
+        var tag = new CompoundTag(); tag.putInt("format", 3);
         tag.putString("operation", value.operationId());
         tag.putString("actor", value.execution().actorId().value());
         tag.putString("owner", value.execution().activityOwnerId().value());
@@ -22,16 +22,16 @@ final class FrontierV3BlockExtractionCodec {
         tag.putString("definition", value.definition().id());
         tag.putString("ability", value.definition().toolRequirement().ability());
         tag.putInt("grade", value.definition().toolRequirement().minimumGrade());
-        tag.putInt("wear", value.definition().toolRequirement().wear()); tag.putString("loot", value.definition().lootTable());
+        tag.putInt("wear", value.definition().toolRequirement().wear()); tag.putString("loot", value.definition().lootTable()); tag.putInt("outputPolicy", value.definition().outputPolicy().wireTag());
         tag.put("before", block(value.definition().before())); tag.put("after", block(value.definition().after()));
         tag.put("coldOutput", outputs(value.definition().coldOutput())); tag.put("output", outputs(value.output()));
         return tag;
     }
     static BlockExtraction read(CompoundTag tag) {
         require(tag, "format", Tag.TAG_INT);
-        if (tag.getInt("format") != 2) throw new IllegalStateException("unsupported extraction preparation format");
+        if (tag.getInt("format") != 3) throw new IllegalStateException("unsupported extraction preparation format");
         for (String key : new String[]{"operation", "actor", "owner", "definition", "ability", "loot"}) require(tag, key, Tag.TAG_STRING);
-        require(tag, "grade", Tag.TAG_INT); require(tag, "wear", Tag.TAG_INT);
+        require(tag, "outputPolicy", Tag.TAG_INT); require(tag, "grade", Tag.TAG_INT); require(tag, "wear", Tag.TAG_INT);
         require(tag, "activity", Tag.TAG_INT); require(tag, "generation", Tag.TAG_LONG);
         for (String key : new String[]{"x", "y", "z"}) require(tag, key, Tag.TAG_INT);
         for (String key : new String[]{"before", "after"}) require(tag, key, Tag.TAG_COMPOUND);
@@ -39,7 +39,7 @@ final class FrontierV3BlockExtractionCodec {
         try {
             var definition = new BlockExtraction.Definition(tag.getString("definition"), readBlock(tag.getCompound("before")),
                     readBlock(tag.getCompound("after")), new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement(
-                            tag.getString("ability"), tag.getInt("grade"), tag.getInt("wear")), tag.getString("loot"), readOutputs(tag, "coldOutput"));
+                            tag.getString("ability"), tag.getInt("grade"), tag.getInt("wear")), tag.getString("loot"), readOutputs(tag, "coldOutput"), BlockExtraction.OutputPolicy.require(tag.getInt("outputPolicy")));
             var execution = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(
                     new io.farfrontier.palemirror.frontier.v3.api.SubjectId(tag.getString("actor")),
                     io.farfrontier.palemirror.frontier.v3.model.FrontierWireTags.require(
@@ -68,8 +68,8 @@ final class FrontierV3BlockExtractionCodec {
     }
     private static java.util.List<BlockExtraction.Output> readOutputs(CompoundTag tag, String key) {
         Tag raw = tag.get(key);
-        if (!(raw instanceof ListTag list) || list.getElementType() != Tag.TAG_COMPOUND
-                || list.isEmpty() || list.size() > BlockExtraction.MAX_OUTPUTS)
+        if (!(raw instanceof ListTag list) || !list.isEmpty() && list.getElementType() != Tag.TAG_COMPOUND
+                || list.size() > BlockExtraction.MAX_OUTPUTS)
             throw new IllegalStateException("invalid extraction outputs");
         var values = new ArrayList<BlockExtraction.Output>();
         for (int i = 0; i < list.size(); i++) {

@@ -144,17 +144,17 @@ final class ExtractionSiteStateCodec {
     static void writeDefinition(DataOutputStream out, BlockExtraction.Definition definition) throws IOException {
         out.writeUTF(definition.id()); writeBlock(out, definition.before()); writeBlock(out, definition.after());
         out.writeUTF(definition.toolRequirement().ability()); out.writeInt(definition.toolRequirement().minimumGrade());
-        out.writeInt(definition.toolRequirement().wear()); out.writeUTF(definition.lootTable()); out.writeByte(definition.coldOutput().size());
+        out.writeInt(definition.toolRequirement().wear()); out.writeUTF(definition.lootTable()); out.writeByte(definition.outputPolicy().wireTag()); out.writeByte(definition.coldOutput().size());
         for (var output : definition.coldOutput()) { out.writeUTF(output.itemKind()); out.writeByte(output.quantity()); }
     }
     static BlockExtraction.Definition readDefinition(DataInputStream in) throws IOException {
         String id = in.readUTF(); var before = readBlock(in); var after = readBlock(in);
         var tool = new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement(in.readUTF(), in.readInt(), in.readInt());
-        String loot = in.readUTF(); int outputs = in.readUnsignedByte();
-        if (outputs < 1 || outputs > BlockExtraction.MAX_OUTPUTS) throw new IllegalArgumentException("invalid extraction output count");
+        String loot = in.readUTF(); var policy = BlockExtraction.OutputPolicy.require(in.readUnsignedByte()); int outputs = in.readUnsignedByte();
+        if (outputs > BlockExtraction.MAX_OUTPUTS) throw new IllegalArgumentException("invalid extraction output count");
         var values = new ArrayList<BlockExtraction.Output>();
         for (int i = 0; i < outputs; i++) values.add(new BlockExtraction.Output(in.readUTF(), in.readUnsignedByte()));
-        return new BlockExtraction.Definition(id, before, after, tool, loot, values);
+        return new BlockExtraction.Definition(id, before, after, tool, loot, values, policy);
     }
     static void writeBlock(DataOutputStream out, BlockExtraction.Block block) throws IOException {
         out.writeUTF(block.kind()); out.writeByte(block.properties().size());

@@ -271,11 +271,11 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
     }
     private MiningJob acknowledged(ExtractionOwnerState state, MiningJob job, long tick) {
         var prior = job.work().orElseThrow(); var source = state.sources().get(prior.site()); var tool = equipment.get(job.toolClaim().target().subject());
-        if (source != null && tool != null && !tool.retired() && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))) {
+        if (prior.execution().orElseThrow().cargo().isPresent() && source != null && tool != null && !tool.retired() && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))) {
             var previous = prior.execution().orElseThrow();
             for (var cell : source.deposit().available(Set.of())) {
                 var output = cell.definition().coldOutput();
-                if (output.size() != 1 || !output.getFirst().itemKind().equals(previous.part().itemKind()) || previous.part().quantity() + output.getFirst().quantity() > 64
+                if (output.size() != 1 || !output.getFirst().itemKind().equals(previous.cargo().orElseThrow().part().itemKind()) || previous.cargo().orElseThrow().part().quantity() + output.getFirst().quantity() > 64
                         || !rules.tools().serviceable(tool.item(), cell.definition().toolRequirement())) continue;
                 var work = MiningJob.prepare(source, cell, job.admission().successor(), job.id(), rules, tick);
                 return job.transition(MiningJob.Phase.TO_FACE, Optional.empty(), Optional.of(work), job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), tick);
@@ -316,7 +316,7 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
                 if (readyToAdopt(job)) context.getSelf().tell(WorkRetry.INSTANCE);
             }
             var stockDelivery = job.phase() == MiningJob.Phase.EFFECT && work != null
-                    ? Optional.<ResourceStockChange>of(work.output()) : job.stock();
+                    ? work.output().map(value -> (ResourceStockChange) value) : job.stock();
             stockDelivery.ifPresent(request -> {
                 retained.add(request);
                 if (!sending.contains(request) && !sent.contains(request)) {
@@ -365,7 +365,7 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
     private boolean readyToAdopt(MiningJob job) {
         if (job.phase() != MiningJob.Phase.EFFECT) return false;
         var completed = job.work().flatMap(MiningJob.Work::completed).orElse(null);
-        if (completed == null || stock == null || !stock.accepted(completed.output())) return false;
+        if (completed == null || completed.output().filter(value -> stock == null || !stock.accepted(value)).isPresent()) return false;
         return Optional.ofNullable(equipment.get(completed.tool().target().subject())).flatMap(ExactEquipmentState::lastWork).equals(Optional.of(completed.tool()));
     }
     @Override public EventHandler<ExtractionOwnerState, ExtractionOwnerState.Change> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state)); }

@@ -11,6 +11,18 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3BlockExtractionCodecTest {
+    @Test void emptyNbtOutputIsAnExplicitClearingAndCannotBecomeAnEmptyGather() {
+        var definition = new BlockExtraction.Definition("pale_mirror:clear_grass",
+                new BlockExtraction.Block("minecraft:short_grass", Map.of()), new BlockExtraction.Block("minecraft:air", Map.of()),
+                new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement("pale_mirror:dig", 0, 1),
+                "minecraft:empty", List.of(), BlockExtraction.OutputPolicy.CLEARING);
+        var execution = new ActorExecutionId(new SubjectId("resident:clearer"), ActorActivityKind.EXTRACTION, new SubjectId("task:clear"), 1);
+        var prepared = BlockExtraction.prepareKnown("clear:one", execution, new BlockPosition(1, 65, 0), definition, definition.before());
+        var tag = FrontierV3BlockExtractionCodec.write(prepared);
+        assertEquals(prepared, FrontierV3BlockExtractionCodec.read(tag));
+        tag.putInt("outputPolicy", BlockExtraction.OutputPolicy.GATHER.wireTag());
+        assertThrows(IllegalStateException.class, () -> FrontierV3BlockExtractionCodec.read(tag));
+    }
     @Test void retainedGenericPreparationPreservesExecutionSourceAndOutputAndRejectsIncompleteOrAlteredEvidence() {
         var definition = new BlockExtraction.Definition("pale_mirror:test_rock_v1",
                 new BlockExtraction.Block("minecraft:stone", Map.of()),

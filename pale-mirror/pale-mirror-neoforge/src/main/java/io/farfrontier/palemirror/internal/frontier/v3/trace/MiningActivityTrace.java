@@ -36,8 +36,12 @@ public final class MiningActivityTrace {
     public static void applied(ActivityTrace.Scope scope, MiningJob job, long revision) {
         if (!ActivityTrace.enabled(scope)) return;
         var work = job.work().orElseThrow(); var completion = work.completed().orElseThrow();
-        ActivityTrace.record(scope, job.admission().successor(), "mining-effect", ActivityTrace.Kind.EVENT, "EXTRACTED", "OWNER_APPLIED", completion.effect().intent().toString(), job.changedAt(), revision,
-                completion.effect().nativeResult().isPresent() ? "HOT" : "COLD", Map.of("source", work.site().value(), "cell", work.cell(), "generation", work.sourceRevision(),
-                        "item", completion.output().output().itemKind(), "quantity", completion.output().output().quantity(), "position", work.extraction().target().toString()));
+        var facts = new LinkedHashMap<String, Object>();
+        facts.put("source", work.site().value()); facts.put("cell", work.cell()); facts.put("generation", work.sourceRevision());
+        facts.put("position", work.extraction().target().toString());
+        completion.output().ifPresent(output -> { facts.put("item", output.output().itemKind()); facts.put("quantity", output.output().quantity()); });
+        ActivityTrace.record(scope, job.admission().successor(), "mining-effect", ActivityTrace.Kind.EVENT,
+                completion.output().isPresent() ? "EXTRACTED" : "CLEARED", "OWNER_APPLIED", completion.effect().intent().toString(), job.changedAt(), revision,
+                completion.effect().nativeResult().isPresent() ? "HOT" : "COLD", facts);
     }
 }

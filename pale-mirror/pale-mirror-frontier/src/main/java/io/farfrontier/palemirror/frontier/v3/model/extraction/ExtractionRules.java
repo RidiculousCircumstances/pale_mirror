@@ -194,7 +194,7 @@ public record ExtractionRules(boolean enabled, int producerStride, int width, in
                 + "|" + minersPerSite + "|" + haulBatch + "|" + reviewTicks
                 + "|" + exteriorClearance + "|" + pitDepth + "|" + projectionWritesPerTurn + "|" + source.id()
                 + "|" + blockText(source.before()) + "|" + blockText(source.after())
-                + "|" + source.toolRequirement() + "|" + source.lootTable() + "|"
+                + "|" + source.toolRequirement() + "|" + source.lootTable() + "|" + source.outputPolicy() + "|"
                 + source.coldOutput().stream().map(value -> value.itemKind() + ":" + value.quantity())
                     .collect(java.util.stream.Collectors.joining(";"))
                 + (developmentBatchCells == 0 ? "" : "|development=" + developmentBatchCells)

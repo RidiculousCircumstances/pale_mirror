@@ -51,6 +51,17 @@ class NativeResourceParityTest {
         assertEquals(before,NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(state,state.siteUses(),neighbor),home,selected,refusal::set)
                 .orElseThrow(()->new AssertionError("known neighbor was hidden from collision: "+refusal.get())));
         var cut=before.layout().cells().getFirst().source();
+        KnownBlockGeometry<NavigationBlockState> grassCut=point->ground.at(point).map(sample->point.equals(cut)
+                ? new KnownBlockGeometry.Sample<>(new NavigationBlockState("minecraft:short_grass",Map.of()),sample.revision(),sample.permission()) : sample);
+        var clearingPlan=NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(state,state.siteUses(),grassCut),home,selected).orElseThrow();
+        var clearing=clearingPlan.layout().cells().stream().filter(cell->cell.source().equals(cut)).findFirst().orElseThrow();
+        assertEquals(BlockExtraction.OutputPolicy.CLEARING,clearing.definition().outputPolicy());
+        assertTrue(clearing.definition().coldOutput().isEmpty());
+        assertTrue(clearingPlan.layout().cells().stream().anyMatch(cell->cell.prerequisites().contains(clearing.id())),
+                "the zero-yield cut remains an actual prerequisite of the opening");
+        KnownBlockGeometry<NavigationBlockState> protectedGrass=point->grassCut.at(point).map(sample->point.equals(cut)
+                ? new KnownBlockGeometry.Sample<>(sample.block(),sample.revision(),KnownBlockGeometry.Sample.Permission.PROTECTED) : sample);
+        assertTrue(NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(state,state.siteUses(),protectedGrass),home,selected).isEmpty());
         KnownBlockGeometry<NavigationBlockState> protectedCut=point->ground.at(point).map(sample->point.equals(cut)
                 ? new KnownBlockGeometry.Sample<>(sample.block(),sample.revision(),KnownBlockGeometry.Sample.Permission.PROTECTED) : sample);
         assertTrue(NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(state,state.siteUses(),protectedCut),home,selected).isEmpty(),

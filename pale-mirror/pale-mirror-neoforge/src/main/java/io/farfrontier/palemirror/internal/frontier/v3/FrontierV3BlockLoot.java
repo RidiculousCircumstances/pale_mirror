@@ -25,6 +25,9 @@ final class FrontierV3BlockLoot {
             throw new IllegalArgumentException("loot requires the exact loaded source");
         if (source.hasBlockEntity() || FrontierV3MinecraftBlockExtraction.block(definition.after()).hasBlockEntity())
             throw new IllegalArgumentException("block entity extraction requires retained entity-state effects");
+        if (definition.outputPolicy() == BlockExtraction.OutputPolicy.CLEARING)
+            return new BlockExtraction(operationId, execution, new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(
+                    position.getX(), position.getY(), position.getZ()), definition, List.of());
         if (source.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(source))
             throw new IllegalArgumentException("extraction tool cannot obtain this block's drops");
         var table = level.getServer().reloadableRegistries().getLootTable(ResourceKey.create(

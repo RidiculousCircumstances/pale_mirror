@@ -59,7 +59,7 @@ final class FrontierV3MinecraftBlockExtraction implements BlockExtractionPort {
         requireStateless(level.getBlockState(position), successor);
         var tool = worker.getMainHandItem();
         if (!suitable(tool, prepared.definition())
-                || (level.getBlockState(position).requiresCorrectToolForDrops()
+                || (prepared.definition().outputPolicy() == BlockExtraction.OutputPolicy.GATHER && level.getBlockState(position).requiresCorrectToolForDrops()
                     && !tool.isCorrectToolForDrops(level.getBlockState(position)))) return Result.TOOL_CHANGED;
         if (!level.setBlock(position, successor, 3)) return Result.UNAVAILABLE;
         return describe(level.getBlockState(position)).equals(prepared.definition().after())

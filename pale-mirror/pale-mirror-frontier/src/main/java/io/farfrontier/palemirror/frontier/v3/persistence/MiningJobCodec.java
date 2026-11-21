@@ -49,7 +49,8 @@ public final class MiningJobCodec {
         out.writeBoolean(value.execution().isPresent()); if (value.execution().isPresent()) execution(out, value.execution().orElseThrow());
         out.writeBoolean(value.completed().isPresent()); if (value.completed().isPresent()) {
             var completed = value.completed().orElseThrow(); OwnedWorkEffectCodec.write(out, completed.effect());
-            ExactEquipmentCodec.change(out, completed.tool()); ResourceExtractionCodec.write(out, completed.output());
+            ExactEquipmentCodec.change(out, completed.tool()); out.writeBoolean(completed.output().isPresent());
+            if (completed.output().isPresent()) ResourceExtractionCodec.write(out, completed.output().orElseThrow());
         }
     }
     private static MiningJob.Work work(DataInputStream in) throws IOException {
@@ -60,7 +61,7 @@ public final class MiningJobCodec {
         if (in.readBoolean()) {
             var effect = OwnedWorkEffectCodec.read(in);
             if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.WorkUsed tool)) throw new IOException("mining completion lost its exact tool consequence");
-            completed = Optional.of(new MiningJob.Completion(effect, tool, ResourceExtractionCodec.read(in)));
+            completed = Optional.of(new MiningJob.Completion(effect, tool, in.readBoolean() ? Optional.of(ResourceExtractionCodec.read(in)) : Optional.empty()));
         }
         return new MiningJob.Work(site, cell, revision, station, extraction, progress, execution, completed);
     }
@@ -68,7 +69,8 @@ public final class MiningJobCodec {
         CombatWire.uuid(out, value.intent()); ResidentAuthorityCodec.grant(out, value.worker()); out.writeBoolean(value.hot().isPresent());
         if (value.hot().isPresent()) CombatWire.actuation(out, value.hot().orElseThrow()); else OwnedWorkEffectCodec.cold(out, value.cold().orElseThrow());
         out.writeLong(value.sourceGeneration()); ExactItemStateCodec.write(out, value.tool().before()); out.writeInt(value.tool().wear());
-        ResourceStockCodec.borrow(out, value.access()); ResourceLotCodec.write(out, value.part()); CombatWire.id(out, value.account()); out.writeInt(value.slot().index());
+        ResourceStockCodec.borrow(out, value.access()); out.writeBoolean(value.cargo().isPresent());
+        if (value.cargo().isPresent()) { var cargo = value.cargo().orElseThrow(); ResourceLotCodec.write(out, cargo.part()); CombatWire.id(out, cargo.account()); out.writeInt(cargo.slot().index()); }
         BlockExtractionStateCodec.write(out, value.extraction());
     }
     private static MiningJob.Execution execution(DataInputStream in) throws IOException {
@@ -76,7 +78,8 @@ public final class MiningJobCodec {
         var hot = nativeEffect ? Optional.of(CombatWire.actuation(in)) : Optional.<ActorActuationId>empty();
         var cold = nativeEffect ? Optional.<OwnedWorkEffect.ColdResult>empty() : Optional.of(OwnedWorkEffectCodec.cold(in));
         long source = in.readLong(); var tool = new ToolUse(ExactItemStateCodec.read(in), in.readInt());
-        return new MiningJob.Execution(intent, grant, hot, cold, source, tool, ResourceStockCodec.borrow(in), ResourceLotCodec.read(in),
-                CombatWire.id(in), new ActorItemSlot.Pocket(in.readInt()), BlockExtractionStateCodec.read(in));
+        var access = ResourceStockCodec.borrow(in);
+        var cargo = in.readBoolean() ? Optional.of(new MiningJob.Cargo(ResourceLotCodec.read(in), CombatWire.id(in), new ActorItemSlot.Pocket(in.readInt()))) : Optional.<MiningJob.Cargo>empty();
+        return new MiningJob.Execution(intent, grant, hot, cold, source, tool, access, cargo, BlockExtractionStateCodec.read(in));
     }
 }

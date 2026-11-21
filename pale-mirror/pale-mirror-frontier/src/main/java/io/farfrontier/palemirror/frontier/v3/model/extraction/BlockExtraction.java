@@ -33,13 +33,31 @@ public record BlockExtraction(String operationId,
         }
     }
 
+    public enum OutputPolicy {
+        GATHER(1), CLEARING(2);
+        private final int tag;
+        OutputPolicy(int tag) { this.tag = tag; }
+        public int wireTag() { return tag; }
+        public static OutputPolicy require(int tag) {
+            return switch (tag) { case 1 -> GATHER; case 2 -> CLEARING;
+                default -> throw new IllegalArgumentException("unknown block output policy"); };
+        }
+    }
+
     /** Family-issued policy. Loot owns output; this declaration bounds its COLD equivalent. */
     public record Definition(String id, Block before, Block after, io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement toolRequirement,
-                             String lootTable, List<Output> coldOutput) {
+                             String lootTable, List<Output> coldOutput, OutputPolicy outputPolicy) {
+        public Definition(String id, Block before, Block after, io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement toolRequirement,
+                String lootTable, List<Output> coldOutput) {
+            this(id, before, after, toolRequirement, lootTable, coldOutput, OutputPolicy.GATHER);
+        }
         public Definition {
             requireKey(id); Objects.requireNonNull(toolRequirement); requireKey(lootTable);
             Objects.requireNonNull(before); Objects.requireNonNull(after);
-            coldOutput = outputs(coldOutput);
+            Objects.requireNonNull(outputPolicy); coldOutput = outputs(coldOutput);
+            if (coldOutput.isEmpty() != (outputPolicy == OutputPolicy.CLEARING)
+                    || outputPolicy == OutputPolicy.CLEARING && !lootTable.equals("minecraft:empty"))
+                throw new IllegalArgumentException("block output policy disagrees with its declared resources");
             if (before.equals(after)) throw new IllegalArgumentException("extraction cannot leave its source unchanged");
         }
     }
@@ -69,7 +87,7 @@ public record BlockExtraction(String operationId,
 
     private static List<Output> outputs(List<Output> values) {
         values = List.copyOf(values);
-        if (values.isEmpty() || values.size() > MAX_OUTPUTS
+        if (values.size() > MAX_OUTPUTS
                 || values.stream().map(Output::itemKind).distinct().count() != values.size())
             throw new IllegalArgumentException("extraction needs bounded, uniquely declared output kinds");
         return values.stream().sorted(java.util.Comparator.comparing(Output::itemKind)).toList();

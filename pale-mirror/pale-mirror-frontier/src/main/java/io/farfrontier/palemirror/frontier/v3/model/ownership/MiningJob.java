@@ -30,12 +30,14 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
             };
         }
     }
+    public record Cargo(ResourceLot part, SubjectId account, ActorItemSlot.Pocket slot) {
+        public Cargo { Objects.requireNonNull(part); Objects.requireNonNull(account); Objects.requireNonNull(slot); }
+    }
     public record Execution(UUID intent, ResidentAuthorityState.Grant worker, Optional<ActorActuationId> hot, Optional<OwnedWorkEffect.ColdResult> cold,
-            long sourceGeneration, ToolUse tool, ResourceStockChange.Borrow access, ResourceLot part, SubjectId account, ActorItemSlot.Pocket slot,
-            BlockExtraction extraction) {
+            long sourceGeneration, ToolUse tool, ResourceStockChange.Borrow access, Optional<Cargo> cargo, BlockExtraction extraction) {
         public Execution {
             Objects.requireNonNull(intent); Objects.requireNonNull(worker); Objects.requireNonNull(hot); Objects.requireNonNull(cold); Objects.requireNonNull(tool);
-            Objects.requireNonNull(access); Objects.requireNonNull(part); Objects.requireNonNull(account); Objects.requireNonNull(slot); Objects.requireNonNull(extraction);
+            Objects.requireNonNull(access); Objects.requireNonNull(cargo); Objects.requireNonNull(extraction);
             if (hot.isPresent() == cold.isPresent() || sourceGeneration < 0 || cold.isPresent() && sourceGeneration < 1
                     || worker.controller().kind() != CanonicalOwnerId.Kind.EXTRACTION || worker.execution().activityKind() != ActorActivityKind.EXTRACTION
                     || !access.activity().equals(worker) || !access.client().equals(worker.controller()) || !extraction.execution().equals(worker.execution())
@@ -43,15 +45,17 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
                     || hot.filter(value -> !value.execution().equals(worker.execution())).isPresent()
                     || cold.filter(value -> !value.actor().body().owner().subject().equals(worker.execution().actorId())
                         || !value.actor().body().owner().world().equals(worker.controller().world())).isPresent()
-                    || extraction.output().size() != 1 || !part.economicOwnerId().equals(worker.controller().subject())
-                    || !part.itemKind().equals(extraction.output().getFirst().itemKind()) || part.quantity() > 64 || !part.lineage().isEmpty())
+                    || cargo.isPresent() != !extraction.output().isEmpty() || extraction.output().size() > 1
+                    || cargo.filter(value -> !value.part().economicOwnerId().equals(worker.controller().subject())
+                        || !value.part().itemKind().equals(extraction.output().getFirst().itemKind()) || value.part().quantity() > 64 || !value.part().lineage().isEmpty()).isPresent())
                 throw new IllegalArgumentException("mining child lost its exact source, worker, tool or cargo plan");
         }
     }
-    public record Completion(OwnedWorkEffect effect, ExactEquipmentChange.WorkUsed tool, ResourceExtractionAccrued output) {
+    public record Completion(OwnedWorkEffect effect, ExactEquipmentChange.WorkUsed tool, Optional<ResourceExtractionAccrued> output) {
         public Completion {
             Objects.requireNonNull(effect); Objects.requireNonNull(tool); Objects.requireNonNull(output);
-            if (!tool.effect().equals(effect) || !output.effect().equals(effect)) throw new IllegalArgumentException("mining child mixed different resource effects");
+            if (!tool.effect().equals(effect) || output.filter(value -> !value.effect().equals(effect)).isPresent())
+                throw new IllegalArgumentException("mining child mixed different resource effects");
         }
     }
     public record Work(SubjectId site, long cell, long sourceRevision, SurfaceAnchor station, BlockExtraction extraction,
@@ -68,9 +72,10 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
                 var prepared = execution.orElseThrow();
                 if (!value.effect().intent().equals(prepared.intent()) || !value.effect().activity().equals(prepared.worker())
                         || !value.effect().nativeResult().map(OwnedWorkEffect.NativeResult::actuation).equals(prepared.hot()) || !value.effect().coldResult().equals(prepared.cold())
-                        || !value.tool().use().equals(prepared.tool()) || !value.output().access().equals(prepared.access())
-                        || !value.output().part().equals(prepared.part()) || !value.output().account().equals(prepared.account()) || !value.output().slot().equals(prepared.slot())
-                        || !value.output().output().equals(extraction.output().getFirst()))
+                        || !value.tool().use().equals(prepared.tool()) || value.output().isPresent() != prepared.cargo().isPresent()
+                        || value.output().filter(output -> !output.access().equals(prepared.access())
+                            || !output.part().equals(prepared.cargo().orElseThrow().part()) || !output.account().equals(prepared.cargo().orElseThrow().account())
+                            || !output.slot().equals(prepared.cargo().orElseThrow().slot()) || !output.output().equals(extraction.output().getFirst())).isPresent())
                     throw new IllegalArgumentException("mining completion replaced its retained resource plan");
             });
         }
