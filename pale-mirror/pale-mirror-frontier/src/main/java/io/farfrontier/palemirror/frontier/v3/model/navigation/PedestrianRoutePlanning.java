@@ -40,6 +40,13 @@ public final class PedestrianRoutePlanning {
     }
     public static PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                                               PedestrianRouteExtent extent) {
+        // Re-evaluate against this immutable view before consulting any retained
+        // calculation. A later observed bridge must not inherit a cached denial.
+        if (geometry.knownRegionCoverage().filter(value -> !value.mayConnect(start, target)).isPresent()
+                && geometry.knowsSupport(start) && geometry.clearanceKnown(start)
+                && geometry.knowsSupport(target) && geometry.clearanceKnown(target))
+            return new PedestrianRouteResult(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY,
+                    java.util.List.of(), 0L, 0, "DISCONNECTED_KNOWN_REGION_COVERAGE");
         var context = CONTEXT.get();
         var probe = context.inspection;
         if (probe != null) {
@@ -63,6 +70,11 @@ public final class PedestrianRoutePlanning {
             acquisition.add(PedestrianRouteRequest.of(geometry, start, target, extent));
         return result;
     }
+
+    /** True only inside an explicit pure preparation read binding. A lazy
+     * geometry projection may compute here; ordinary owner reads must not wait
+     * for its first computation or take a worker's memoization lock. */
+    public static boolean preparing() { return CONTEXT.get().readBinding != null; }
 
     /** Current completed evidence only, for acknowledged delivery to an exact waiting caller. */
     public static java.util.Optional<PedestrianCalculationMemory.Read> readFact(PedestrianRouteRequest request) {

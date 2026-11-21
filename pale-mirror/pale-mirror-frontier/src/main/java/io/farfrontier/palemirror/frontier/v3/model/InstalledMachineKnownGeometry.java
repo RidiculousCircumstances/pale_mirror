@@ -39,6 +39,7 @@ final class InstalledMachineKnownGeometry implements KnownSpatialGeometry.Provid
         return new Image(RegionalBlockMap.copyOf(cells), Map.copyOf(columns));
     }
     private static final class Snapshot implements KnownSpatialGeometry.Snapshot {
+        @Override public Set<Region> potentialSupportRegions() { return image.cells().regions(); }
         private final FrontierBootstrap bootstrap;
         private final NavigationGeometryState observations;
         private final Set<BlockPosition> deltas;

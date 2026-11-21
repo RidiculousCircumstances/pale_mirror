@@ -14,6 +14,7 @@ final class GrayboxTerrainKnownGeometry implements KnownSpatialGeometry.Provider
     }
     @Override public KnownSpatialGeometry.Snapshot snapshot(FrontierWorldState state) { var plan = plan(state); return SNAPSHOTS.get(List.of(plan), "terrain", () -> new Snapshot(plan)); }
     private record Snapshot(GrayboxTerrainPlan plan) implements KnownSpatialGeometry.Snapshot {
+        @Override public Set<Region> potentialSupportRegions() { return plan.regions(); }
         @Override public BoundedPedestrianApproach.SurveyedSurface overlay(BoundedPedestrianApproach.SurveyedSurface base) {
             if (plan.empty()) return base;
             return KnownBlockSurfaceOverlay.apply(base, position -> plan.collisionAt(position)

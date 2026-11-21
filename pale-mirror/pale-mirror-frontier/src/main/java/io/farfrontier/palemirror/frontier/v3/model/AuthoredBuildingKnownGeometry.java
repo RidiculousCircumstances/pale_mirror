@@ -179,6 +179,7 @@ final class AuthoredBuildingKnownGeometry implements KnownSpatialGeometry.Provid
             NavigationGeometryState observations,
             RegionalBlockSet deltas)
             implements KnownSpatialGeometry.Snapshot {
+        @Override public Set<Region> potentialSupportRegions() { return image.owners().keySet(); }
         @Override
         public Set<Region> regions() {
             return image.owners().keySet();

@@ -34,6 +34,9 @@ final class ForestryKnownGeometry implements KnownSpatialGeometry.Provider {
         private final GrayboxForestPlan plan;
         private final ImmutableRegionMap.RegionKeys dynamicCoverage;
         private final BoundedValueMemo<Region, Optional<Object>> tokens = new BoundedValueMemo<>(128);
+        @Override public Set<Region> potentialSupportRegions() {
+            var result = new HashSet<>(plan.potentialSupportRegions()); result.addAll(dynamicCoverage); return Set.copyOf(result);
+        }
         @Override public Set<Region> regions() {
             return dynamicCoverage;
         }

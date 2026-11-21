@@ -42,6 +42,7 @@ final class OutwardServiceGeometry implements PedestrianRouteGeometry {
     // omitting revision entirely would lose async results on each rebuilt view.
     @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return revision; }
     // A uniform-plane certificate would bypass the directed edge checks. Absent.
+    @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianKnownRegionCoverage> knownRegionCoverage() { return source.knownRegionCoverage(); }
     @Override public WorldBounds bounds() { return source.bounds(); }
     @Override public SurfaceAnchor supportAt(int x,int z) { return source.supportAt(x,z); }
     @Override public List<SurfaceAnchor> surfacesAt(int x,int z) { return source.surfacesAt(x,z); }

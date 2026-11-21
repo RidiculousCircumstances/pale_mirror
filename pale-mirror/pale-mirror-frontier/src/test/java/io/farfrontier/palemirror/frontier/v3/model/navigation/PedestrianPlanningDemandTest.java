@@ -7,6 +7,52 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlanningDemandTest {
+    @Test void disconnectedSurveyDoesNotQueueDetailedSearchAndNewBridgeReopensTheSameGeometryEpoch() {
+        var epoch = new Object(); var start = SurfaceAnchor.at(1, 63, 1); var target = SurfaceAnchor.at(40, 63, 1);
+        var islands = coverageGround(epoch, Set.of(new PedestrianGeometryRevision.Region(0, 0),
+                new PedestrianGeometryRevision.Region(2, 0)), false, false);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
+            var denied = PedestrianRoutePlanning.query(islands, start, target);
+            assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, denied.status());
+            assertFalse(denied.awaitable());
+            assertEquals(0, planner.pendingCount(), "an unobserved inter-region gap needs no detailed graph");
+            assertEquals(0, planner.completedCount(), "a coarse gap is not a retained route denial");
+        } catch (Exception failure) { throw new AssertionError(failure); }
+        var bridge = coverageGround(epoch, Set.of(new PedestrianGeometryRevision.Region(0, 0),
+                new PedestrianGeometryRevision.Region(1, 0), new PedestrianGeometryRevision.Region(2, 0)), false, false);
+        assertEquals(PedestrianRouteResult.Status.FOUND, PedestrianRoutePlanning.query(bridge, start, target).status(),
+                "new knowledge can open the search without changing its old endpoint tokens");
+        assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, PedestrianRoutePlanning.query(islands, start, target).status(),
+                "the previous immutable knowledge still has its gap");
+    }
+    @Test void coarseConnectivityCannotAuthorizeAWallOrSuppressMissingEndpointObservation() {
+        var all = Set.of(new PedestrianGeometryRevision.Region(0, 0), new PedestrianGeometryRevision.Region(1, 0),
+                new PedestrianGeometryRevision.Region(2, 0));
+        var start = SurfaceAnchor.at(1, 63, 1); var target = SurfaceAnchor.at(40, 63, 1);
+        assertEquals(PedestrianRouteResult.Status.NO_PATH,
+                PedestrianRoutePlanning.query(coverageGround(new Object(), all, true, false), start, target).status());
+        var islands = Set.of(new PedestrianGeometryRevision.Region(0, 0), new PedestrianGeometryRevision.Region(2, 0));
+        var unknown = PedestrianRoutePlanning.query(coverageGround(new Object(), islands, false, true), start, target);
+        assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, unknown.status());
+        assertTrue(unknown.awaitable(), "the existing endpoint geometry request must survive the broad check");
+        assertFalse(unknown.missingGeometry().isEmpty());
+        var diagonal = new PedestrianKnownRegionCoverage(Set.of(new PedestrianGeometryRevision.Region(-1, -1),
+                new PedestrianGeometryRevision.Region(0, 0)));
+        assertFalse(diagonal.mayConnect(SurfaceAnchor.at(-1, 63, -1), SurfaceAnchor.at(0, 63, 0)),
+                "corner contact cannot certify a cardinal walking connection");
+    }
+    private static PedestrianRouteGeometry coverageGround(Object epoch, Set<PedestrianGeometryRevision.Region> regions,
+            boolean wall, boolean unknownEndpoint) {
+        var coverage = new PedestrianKnownRegionCoverage(regions);
+        return new PedestrianRouteGeometry() {
+            public Object version() { return epoch; }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 48, 4); }
+            public Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return Optional.of(coverage); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor p) { return wall && p.x() == 24; }
+            public boolean clearanceKnown(SurfaceAnchor p) { return !unknownEndpoint || p.x() != 40; }
+        };
+    }
     @Test void waitingPeerCanBorrowServedCapacityFromAnotherLaneWithoutTakingItsMinimum() {
         var geometry = ground(PedestrianGeometryRevision.initial()); var start = SurfaceAnchor.at(1, 63, 1);
         for (boolean localWaiting : List.of(true, false)) {

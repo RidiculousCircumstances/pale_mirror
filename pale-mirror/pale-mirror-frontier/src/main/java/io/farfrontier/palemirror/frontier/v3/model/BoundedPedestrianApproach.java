@@ -23,6 +23,7 @@ public final class BoundedPedestrianApproach {
     @FunctionalInterface
     public interface SurveyedSurface {
         SurfaceAnchor at(int x, int z);
+        default java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianKnownRegionCoverage> knownRegionCoverage() { return java.util.Optional.empty(); }
         /** Optional exact known plane with no other levels, obstacles, liquids or
          * unknown blocks above it throughout the rectangle. Empty grants nothing. */
         default java.util.OptionalInt uniformSupport(WorldBounds area) { return java.util.OptionalInt.empty(); }
@@ -52,6 +53,7 @@ public final class BoundedPedestrianApproach {
         var excluded = io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockSet.copyOf(contacts);
         if (excluded.isEmpty()) return source;
         return new SurveyedSurface() {
+            @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianKnownRegionCoverage> knownRegionCoverage() { return source.knownRegionCoverage(); }
             @Override public java.util.OptionalInt uniformSupport(WorldBounds area) {
                 return io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationRegionCoverage.intersects(excluded.regions(), area)
                         ? java.util.OptionalInt.empty() : source.uniformSupport(area);

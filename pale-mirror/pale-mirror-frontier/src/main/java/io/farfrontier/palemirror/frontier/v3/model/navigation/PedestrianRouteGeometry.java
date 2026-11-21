@@ -10,6 +10,7 @@ public interface PedestrianRouteGeometry {
     /** Explicit compatible scope and per-region revisions; absent providers invalidate conservatively. */
     default java.util.Optional<PedestrianGeometryRevision> regionalRevision() { return java.util.Optional.empty(); }
     WorldBounds bounds();
+    default java.util.Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return java.util.Optional.empty(); }
     /** Optional exact homogeneous region: one dry clear plane and all horizontal
      * edges legal at unit cost for this geometry's declared body. No certificate is inferred. */
     default java.util.OptionalInt uniformSupport(WorldBounds area) { return java.util.OptionalInt.empty(); }

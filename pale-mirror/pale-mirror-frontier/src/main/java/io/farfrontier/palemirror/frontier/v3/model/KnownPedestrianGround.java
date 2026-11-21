@@ -1,6 +1,12 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockMap;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalSurfaceMap;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianKnownRegionCoverage;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -21,6 +27,9 @@ public final class KnownPedestrianGround {
                             io.farfrontier.palemirror.frontier.v3.model.navigation
                                     .PedestrianGeometryRevision.Region>>
             SURVEYS = new ImmutableResultView<>(4);
+    private static final int MAX_COVERAGE_REGIONS = 65_536;
+    private static final BoundedValueMemo<java.util.Set<Region>, PedestrianKnownRegionCoverage>
+            COVERAGE = new BoundedValueMemo<>(4);
     private static final ImmutableInputView<BoundedPedestrianApproach.SurveyedSurface>
             FRONTIER_VIEWS = new ImmutableInputView<>();
     private static final ImmutableInputView<BoundedPedestrianApproach.SurveyedSurface>
@@ -83,19 +92,57 @@ public final class KnownPedestrianGround {
                         state.physicalDeltas(),
                         spatial),
                 () ->
-                        spatial.overlay(
-                                restricted(
-                                        state,
-                                        RetainedNavigationGeometry.overlay(
-                                                layered(
-                                                        state.bootstrap(),
-                                                        roads(
+                        withCoverage(state, sites, spatial,
+                                spatial.overlay(
+                                        restricted(
+                                                state,
+                                                RetainedNavigationGeometry.overlay(
+                                                        layered(
                                                                 state.bootstrap(),
-                                                                state.routeTopology()),
-                                                        frontierLocal(state.bootstrap()),
-                                                        sites),
-                                                state.navigationGeometry(),
-                                                sites.retainedBlocks()))));
+                                                                roads(state.bootstrap(), state.routeTopology()),
+                                                                frontierLocal(state.bootstrap()), sites),
+                                                        state.navigationGeometry(), sites.retainedBlocks())))));
+    }
+
+    /** All added-support providers contribute an upper bound. This deliberately
+     * ignores obstacles, permissions and heights, so it can only reject a gap
+     * in retained knowledge. Labels are built lazily by the query worker, shared
+     * by all passage/body views of this captured frontier datum. */
+    private static BoundedPedestrianApproach.SurveyedSurface withCoverage(
+            FrontierWorldState state, KnownSiteGeometry.View sites, KnownSpatialGeometry.Composite spatial,
+            BoundedPedestrianApproach.SurveyedSurface ground) {
+        if (state.bootstrap().terrain().surveyedTerrain().isEmpty()) return ground;
+        var terrain = state.bootstrap().terrain().surveyedTerrain().orElseThrow();
+        var parts = java.util.List.of(roads(state.bootstrap(), state.routeTopology()).regions(),
+                frontierLocal(state.bootstrap()).regions(),
+                RegionalSurfaceMap.copyOf(sites.supports()).regions(),
+                RegionalBlockMap.copyOf(sites.retainedBlocks()).regions(),
+                RegionalBlockMap.copyOf(state.navigationGeometry().cells()).regions());
+        var coverage = com.google.common.base.Suppliers.memoize(() -> {
+            var regions = new java.util.HashSet<>(terrain.tiles().keySet());
+            parts.forEach(regions::addAll); regions.addAll(spatial.potentialSupportRegions());
+            var envelope = java.util.Collections.unmodifiableSet(regions);
+            return regions.size() > MAX_COVERAGE_REGIONS
+                    ? java.util.Optional.<PedestrianKnownRegionCoverage>empty()
+                    : java.util.Optional.of(COVERAGE.get(envelope, () -> new PedestrianKnownRegionCoverage(envelope)));
+        });
+        return new BoundedPedestrianApproach.SurveyedSurface() {
+            private volatile java.util.Optional<PedestrianKnownRegionCoverage> ready;
+            @Override public java.util.Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() {
+                var published = ready;
+                if (published != null) return published;
+                if (!PedestrianRoutePlanning.preparing()) return java.util.Optional.empty();
+                published = coverage.get(); ready = published; return published;
+            }
+            @Override public java.util.OptionalInt uniformSupport(WorldBounds area) { return ground.uniformSupport(area); }
+            @Override public SurfaceAnchor at(int x, int z) { return ground.at(x, z); }
+            @Override public java.util.List<SurfaceAnchor> surfacesAt(int x, int z) { return ground.surfacesAt(x, z); }
+            @Override public boolean excluded(SurfaceAnchor surface) { return ground.excluded(surface); }
+            @Override public boolean blockKnown(BlockPosition position) { return ground.blockKnown(position); }
+            @Override public boolean clearanceKnown(SurfaceAnchor surface) { return ground.clearanceKnown(surface); }
+            @Override public java.util.Optional<NavigationCell> collisionAt(BlockPosition position) { return ground.collisionAt(position); }
+            @Override public boolean detailedCollisionAt(int x, int z) { return ground.detailedCollisionAt(x, z); }
+        };
     }
 
     /**

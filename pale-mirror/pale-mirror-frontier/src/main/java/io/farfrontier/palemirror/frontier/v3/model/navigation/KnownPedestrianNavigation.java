@@ -79,6 +79,7 @@ public final class KnownPedestrianNavigation {
             @Override public boolean detailedAt(int x, int z) { return surveyed.detailedCollisionAt(x, z); }
         };
         return new PedestrianRouteGeometry() {
+            @Override public java.util.Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return surveyed.knownRegionCoverage(); }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView> collisions() { return java.util.Optional.of(collisions); }
             @Override public Object version() { return version; }
             @Override public java.util.Optional<PedestrianGeometryRevision> regionalRevision() { return regionalRevision; }

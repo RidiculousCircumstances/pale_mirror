@@ -34,6 +34,13 @@ class SurveyedTerrainGeometryTest {
         var before=KnownPedestrianRouteKnowledge.forFrontier(state);
         assertSame(snapshot,provider.snapshot(state),"unchanged native survey facts must not invalidate the common geometry composer");
         assertSame(before,KnownPedestrianRouteKnowledge.forFrontier(state),"a repeated movement query must retain its captured walking view");
+        assertTrue(before.geometry().knownRegionCoverage().isEmpty(), "owner inspection cannot build or wait for coverage labels");
+        var coverage = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.prepare(
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.readView(),
+                () -> before.geometry().knownRegionCoverage()).observation().result().orElseThrow();
+        assertSame(coverage, before.geometry().knownRegionCoverage().orElseThrow(), "only a completed immutable projection is published to owner reads");
+        assertSame(coverage, before.forProfile(io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER)
+                .geometry().knownRegionCoverage().orElseThrow(), "body views share the conservative envelope");
         var point=new BlockPosition(0,63,0);
         var changed=new NavigationGeometryObserved(state.navigationGeometry().revision(),
                 Map.of(point,NavigationObservation.known(NavigationCell.AIR))).apply(state,NavigationGeometryObserved.OWNER);

@@ -68,6 +68,7 @@ public final class GrayboxForestPlan {
         return PLANS.get(new BootstrapKey(Objects.requireNonNull(bootstrap)), () -> new GrayboxForestPlan(bootstrap));
     }
     /** At most this chunk and the two-block canopy margin, not all trees in the world. */
+    public Set<Region> potentialSupportRegions() { return coverage; }
     public boolean mayTouch(ForestRegion region) { return coverage.containsRegion(region.x(), region.z()); }
     /** Same exact coarse coverage, using the shared bounded page membership query. */
     public boolean mayTouch(WorldBounds area) { return coverage.intersects(area); }

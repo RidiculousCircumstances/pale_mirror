@@ -44,6 +44,8 @@ public final class ChunkSurfaceIndex {
         return new ChunkSurfaceIndex(chunks);
     }
 
+    java.util.Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> regions() { return coverage; }
+
     public boolean intersects(WorldBounds area) {
         return coverage.intersects(area);
     }

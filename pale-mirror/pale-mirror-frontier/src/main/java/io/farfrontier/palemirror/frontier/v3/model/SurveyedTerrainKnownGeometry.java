@@ -26,6 +26,7 @@ final class SurveyedTerrainKnownGeometry implements KnownSpatialGeometry.Provide
         return snapshot(state.bootstrap());
     }
     private record Snapshot(Optional<WorldTerrainSurvey> terrain,Set<BlockPosition> cleared) implements KnownSpatialGeometry.Snapshot {
+        @Override public Set<Region> potentialSupportRegions() { return terrain.map(value -> value.tiles().keySet()).orElse(Set.of()); }
         @Override public BoundedPedestrianApproach.SurveyedSurface overlay(BoundedPedestrianApproach.SurveyedSurface base) {
             if(terrain.isEmpty())return base;
             var facts=terrain.orElseThrow();

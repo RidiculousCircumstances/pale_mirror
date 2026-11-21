@@ -54,6 +54,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
     }
     @Override public Object version() { return version; }
     @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return revision; }
+    @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianKnownRegionCoverage> knownRegionCoverage() { return terrain.knownRegionCoverage(); }
     @Override public WorldBounds bounds() { return terrain.bounds(); }
     @Override public java.util.OptionalInt uniformSupport(WorldBounds area) {
         // Region building, boundary connectivity and optional long open-plane

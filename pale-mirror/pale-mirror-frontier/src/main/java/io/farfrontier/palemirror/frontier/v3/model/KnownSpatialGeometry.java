@@ -35,6 +35,9 @@ final class KnownSpatialGeometry {
         /** Dynamic facts only; pristine procedural terrain belongs to the bootstrap epoch. */
         Set<Region> regions();
 
+        /** Superset of every region whose support columns this provider may add. */
+        Set<Region> potentialSupportRegions();
+
         Optional<Object> token(Region region);
     }
 
@@ -68,6 +71,12 @@ final class KnownSpatialGeometry {
                 BoundedPedestrianApproach.SurveyedSurface base) {
             for (var part : parts) base = part.overlay(base);
             return base;
+        }
+
+        Set<Region> potentialSupportRegions() {
+            var result = new HashSet<Region>();
+            parts.forEach(part -> result.addAll(part.potentialSupportRegions()));
+            return Set.copyOf(result);
         }
 
         Set<Region> regions() {

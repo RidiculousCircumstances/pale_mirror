@@ -572,6 +572,7 @@ public final class KnownPedestrianRouteKnowledge {
         var revision = KnownPedestrianGeometryScopes.revision(new RefinedScope(scopeKey, start), hard, refinedOverlay,
                 raisedContact ? accessRestrictions.overlay(Set.of(start.support()), Set.of()) : accessRestrictions, capturedGround);
         var refined = new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry() {
+            @Override public Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianKnownRegionCoverage> knownRegionCoverage() { return terrainGeometry.knownRegionCoverage(); }
             @Override public WorldBounds bounds() { return terrainGeometry.bounds(); }
             @Override public Object version() { return revision; }
             @Override public Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision> regionalRevision() {
