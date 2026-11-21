@@ -60,6 +60,9 @@ final class FrontierV3OwnedLogisticsPlanning {
             String kind = need.payload() instanceof CargoDeliveryNeed.Material material ? material.kind() : input.equipment().stream()
                     .filter(item -> item.owner().equals(((CargoDeliveryNeed.Equipment) need.payload()).item())).map(ExactEquipmentState::item).map(ExactItemStack::itemKind).findFirst().orElse(null);
             if (kind == null) return List.of();
+            // Receiving follows pickup, not the courier's earlier departure.
+            var origin = !source && need.route() instanceof CargoDeliveryNeed.Collect collect ? collect.pickup().station().support()
+                    : input.body().location().supportingSurface().support();
             return input.sources().values().stream().filter(value -> source ? ResourceStorageSelection.permitsWithdrawal(value.container(), input.owner().owner().subject(), roles)
                         : ResourceStorageSelection.permits(value.container(), input.owner().owner().subject(), kind, roles))
                     // Empty/claimed stores cannot supply this immutable offer. Exclude them
@@ -71,8 +74,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                     .filter(value -> !source || input.owner().jobs().values().stream().noneMatch(job -> job.cargo() instanceof LogisticsJob.Materials material
                         && material.trip().take().portion().itemKind().equals(kind) && material.trip().take().containerEndpoint().containerId().equals(value.container().id())
                         && (job.phase() == LogisticsJob.Phase.ADMITTING || job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TAKE)))
-                    .sorted(Comparator.comparingLong((ResourceStockGenesis.Source value) -> Math.abs((long) value.surface().position().x() - input.body().location().supportingSurface().x()) + Math.abs((long)
-                            value.surface().position().z() - input.body().location().supportingSurface().z()))
+                    .sorted(Comparator.comparingLong((ResourceStockGenesis.Source value) -> value.surface().position().manhattanDistance(origin))
                         .thenComparing(value -> value.container().id())).map(value -> value.container().storage().orElseThrow().endpoint()).toList();
         }
         private List<SurfaceAnchor> contacts(ShipmentEndpoint endpoint) {

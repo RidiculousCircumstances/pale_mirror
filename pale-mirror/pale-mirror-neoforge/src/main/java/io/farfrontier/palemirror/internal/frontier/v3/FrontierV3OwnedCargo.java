@@ -169,10 +169,12 @@ final class FrontierV3OwnedCargo {
         if (choice.preparing != null || choice.waiting || level.getGameTime() < choice.nextPlan) return Optional.empty();
         if (choice.plan == null) {
             var kind = stock.resources().lots().get(cargo.lotQuantities().keySet().iterator().next()).itemKind();
+            var origin = person.actuationFacts().orElseThrow().location().supportingSurface().support();
             var stores = resource.sources.values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), resource.owner.subject(), kind,
                     Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))
                             && (cold ? Optional.ofNullable(stock.sources().containers().get(value.container().id())).filter(ResourceStockSource::permitsCold).isPresent() : stock.sources().hot(value.container().id()))
-                        && unavailable.getOrDefault(value.container().id(), 0L) <= level.getGameTime()).sorted(Comparator.comparing(value -> value.container().id())).toList();
+                        && unavailable.getOrDefault(value.container().id(), 0L) <= level.getGameTime()).sorted(Comparator.comparingLong((ResourceStockGenesis.Source value) -> value.surface().position().manhattanDistance(origin))
+                                .thenComparing(value -> value.container().id())).toList();
             var slot = cargo.actorPresentation().orElseGet(() -> {
                 if (cargo.custody() instanceof ResourceCustody.Container container) {
                     var asset = stock.mobile().get(container.containerId());
