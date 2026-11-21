@@ -64,7 +64,7 @@ final class FrontierV3TerrainAtlas implements AutoCloseable {
                 generation = FrontierV3TerrainSearchCommands.generationFingerprint(server,resources,encoded,()-> {
                     if (closed.get()) throw new CancellationException();
                 });
-                Files.createDirectories(directory); publish("READY"); schedule(0);
+                prepareCache(directory, world, generation); publish("READY"); schedule(0);
             } catch (Exception error) { failed(error); }
         });
     }
@@ -76,16 +76,15 @@ final class FrontierV3TerrainAtlas implements AutoCloseable {
             if (Files.isRegularFile(request) && Files.size(request) <= 16_384) {
                 String text = Files.readString(request);
                 if (!text.equals(lastRequest)) {
-                    var value = JsonParser.parseString(text).getAsJsonObject();
-                    if (!world.toString().equals(value.get("world").getAsString()) || !generation.equals(value.get("generation").getAsString()))
-                        throw new IllegalArgumentException("foreign atlas request");
-                    var tiles = value.getAsJsonArray("tiles"); if (tiles.size() > 36) throw new IllegalArgumentException("atlas viewport exceeds36tiles");
-                    for (var element : tiles) {
-                        var key = element.getAsJsonObject(); var tile = new Tile(key.get("step").getAsInt(),key.get("x").getAsInt(),key.get("z").getAsInt());
+                    // Invalid or obsolete input cannot turn into a 100 ms retry
+                    // loop. A new atomic request is a new opportunity to recover.
+                    lastRequest = text;
+                    var tiles = requestedTiles(text, world, generation);
+                    for (var tile : tiles) {
                         if (Files.exists(directory.resolve(tile.file()))) hits++;
                         else if (pending.size() < 128) pending.add(tile);
                     }
-                    lastRequest = text;
+                    failure = null;
                 }
             }
             if (!pending.isEmpty()) {
@@ -95,10 +94,40 @@ final class FrontierV3TerrainAtlas implements AutoCloseable {
                 }
                 lastMillis = (System.nanoTime()-began)/1_000_000; totalMillis += lastMillis;
                 failure = null; publish("READY");
-            } else if (System.currentTimeMillis()-lastPublication > 10_000) publish("READY");
+            } else if (System.currentTimeMillis()-lastPublication > 10_000) publish(failure == null ? "READY" : "ERROR");
         } catch (Exception error) { failed(error); }
         // At most one worker and about half a core while busy. No Minecraft turn waits here.
         schedule(Math.max(100,Math.min(2000,(System.nanoTime()-began)/1_000_000)));
+    }
+    /** Derived tiles and a coalesced request belong to one exact generator image. */
+    static void prepareCache(Path directory, UUID world, String generation) throws java.io.IOException {
+        Files.createDirectories(directory);
+        Path manifest = directory.resolve("manifest.json");
+        if (Files.isRegularFile(manifest) && Files.size(manifest) <= 65_536) {
+            try {
+                var old = JsonParser.parseString(Files.readString(manifest)).getAsJsonObject();
+                if (world.toString().equals(old.get("world").getAsString()) && generation.equals(old.get("generation").getAsString())) return;
+            } catch (RuntimeException invalidMetadata) { /* Incomplete derived cache is regenerated. */ }
+        }
+        try (var files = Files.list(directory)) {
+            for (Path file : files.filter(path -> path.getFileName().toString().matches("[0-9]+_-?[0-9]+_-?[0-9]+\\.json")
+                    || path.getFileName().toString().equals("request.json")).toList())
+                if (Files.isRegularFile(file)) Files.delete(file);
+        }
+    }
+    /** Validate the whole bounded viewport before admitting any tile. Foreign
+     * requests may race publication after restart and are simply obsolete. */
+    static List<Tile> requestedTiles(String text, UUID world, String generation) {
+        var value = JsonParser.parseString(text).getAsJsonObject();
+        if (!world.toString().equals(value.get("world").getAsString()) || !generation.equals(value.get("generation").getAsString())) return List.of();
+        var tiles = value.getAsJsonArray("tiles");
+        if (tiles.size() > 36) throw new IllegalArgumentException("atlas viewport exceeds36tiles");
+        var result = new ArrayList<Tile>();
+        for (var element : tiles) {
+            var key = element.getAsJsonObject();
+            result.add(new Tile(key.get("step").getAsInt(), key.get("x").getAsInt(), key.get("z").getAsInt()));
+        }
+        return List.copyOf(result);
     }
     private Map<String,Object> sample(Tile tile) {
         int originX = tile.x()*tile.step()*SIDE, originZ = tile.z()*tile.step()*SIDE;
