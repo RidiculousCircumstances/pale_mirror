@@ -11,6 +11,31 @@ import java.util.*;
 public final class ResourceStockTransferScope {
     private static final Set<ResourceStorageRole> STORES = Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER);
     private ResourceStockTransferScope() { }
+    /** A detached machine port has canonical compartment stock, never native
+     * slots. Only a positively current COLD source may use that evidence;
+     * loading/conflicted sources wait and HOT keeps the physical layout check. */
+    public static void requireSourceEvidence(ResourceStockState stock, ActorResourceItemOrder instruction) {
+        if (!(instruction instanceof ActorContainerItemOrder order)
+                || order.direction() != ActorContainerItemOrder.Direction.TAKE
+                || !(order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation endpoint)) {
+            instruction.requireSourceEvidence(stock.resources()); return;
+        }
+        var account = stock.resources().requireActorOrderSource(order);
+        if (!account.custody().equals(endpoint.spec().custody(endpoint.port())))
+            throw new IllegalArgumentException("machine pickup changed its declared canonical compartment");
+        var source = stock.sources().containers().get(endpoint.containerId());
+        if (source == null || !source.owner().equals(stock.owner()))
+            throw new IllegalArgumentException("machine pickup lacks its current source owner");
+        if (source.permitsCold()) {
+            if (!stock.resources().bindingsAtAccount(account.id()).isEmpty())
+                throw new IllegalArgumentException("COLD machine pickup still has native bindings");
+            return;
+        }
+        if (source.phase() != ResourceStockSource.Phase.HOT)
+            throw new IllegalArgumentException("machine pickup source is not available");
+        instruction.requireSourceEvidence(stock.resources());
+    }
+
     public static void require(ResourceStockChange.Borrow access, ActorResourceItemOrder instruction) {
         // This is the closed admission composition. The common transfer below
         // validates personal custody/ports and never looks up any domain's jobs.

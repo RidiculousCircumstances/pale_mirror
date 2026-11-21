@@ -69,6 +69,36 @@ class LogisticsOwnerWorkTest {
         return new LogisticsReview.Input(input.authority(), input.body(), input.resources(), input.economy(), input.actuation(), input.arrival(), input.coldActor(),
                 input.coldAction(), input.transfer(), input.rejectedStock(), input.offer(), input.rerouting(), input.equipment(), input.equipmentAction(), input.equipmentRejected(), clearance, input.unavailable(), input.tick());
     }
+    @Test void coldStationOutputCanBeCollectedWithoutNativeSlotsButHotAndLoadingCannot() {
+        var original = job(ACTOR, LogisticsJob.Phase.ADMITTING, new SubjectId("delivery:cold-machine-output"));
+        var trip = ((LogisticsJob.Materials) original.cargo()).trip();
+        var machine = ProductionFacilityLayout.stations(BOOT.settlements().getFirst().structures().stream()
+                .filter(value -> ProductionFacilityLayout.supports(value.kind())).findFirst().orElseThrow()).getFirst();
+        var source = machine.custody(ActorContainerItemOrder.StationPort.OUTPUT);
+        var old = (ActorContainerItemOrder.Portion.Fungible) trip.take().portion();
+        var take = new ActorContainerItemOrder(original.id(), ACTOR, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(source), source, old.destinationAccountId(), old.destinationCustody(),
+                        Optional.empty(), old.itemKind(), old.lotQuantities()),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(machine, ActorContainerItemOrder.StationPort.OUTPUT),
+                machine.workerStation(), trip.take().actorSlot(), 2, 1);
+        var offer = original.cargo(new LogisticsJob.Materials(new CargoTrip(take, trip.place())), original.phase());
+        var resources = FungibleResourceLedger.empty().issue(new ResourceLot(LOT, HOME, old.itemKind(), 2, "cold-production-output", List.of()),
+                new CustodyAccount(ContainerResourceAccounts.id(source), source, Map.of(LOT, 2), Map.of()));
+        var cold = ResourceStockSource.fresh(STOCK, machine.containerId());
+        var loading = cold.begin(new OwnerOperationId(owner(CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME),
+                OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, 1), List.of(), ContainerExactImage.empty(STOCK, machine.containerId()));
+        var empty = LogisticsOwnerState.fresh(LOGISTICS, Set.of(ACTOR, OTHER));
+        var hot = loading.loaded(loading.loading().orElseThrow());
+        var detached = hot.detached(List.of(), ContainerExactImage.empty(STOCK, machine.containerId()));
+        for (var presentation : List.of(cold, detached, loading, hot)) {
+            var materials = ResourceStockState.fresh(STOCK, resources, stock().controllers(), ResourceStockSources.fresh(List.of(presentation)));
+            var result = review(empty, input(ACTOR, authority(ACTOR, false), materials, FROM, Optional.of(offer), Optional.empty(), Optional.empty(), Optional.empty(), false));
+            assertEquals(presentation.permitsCold(), result.jobs().containsKey(ACTOR),
+                    "unwritten/detached output uses exact canonical custody; loading/HOT cannot substitute it for native slots");
+            assertEquals(resources, materials.resources(), "selection cannot bind slots or move output");
+        }
+    }
+
     @Test void fixedMachineDeliveryMayChangeContactButCannotBecomeAWarehouseDeposit() {
         var original = job(ACTOR, LogisticsJob.Phase.TO_DESTINATION, new SubjectId("delivery:machine-contact"));
         var trip = ((LogisticsJob.Materials) original.cargo()).trip(); var old = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();

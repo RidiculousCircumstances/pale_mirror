@@ -393,6 +393,11 @@ public final class FungibleResourceLedger {
         return transferToNewAccountChecked(from, destination);
     }
 
+    /** Read-only canonical portion validation, shared by admission and actual transfer. */
+    public CustodyAccount requireActorOrderSource(ActorResourceItemOrder order) {
+        return FungibleActorOrderTransfer.accounts(this, order).source();
+    }
+
     /**
      * One COLD work-owned container/actor handoff. The caller must have proved arrival at the
      * order's station; this ledger proves exact account/claim/custody conservation, never motion.
