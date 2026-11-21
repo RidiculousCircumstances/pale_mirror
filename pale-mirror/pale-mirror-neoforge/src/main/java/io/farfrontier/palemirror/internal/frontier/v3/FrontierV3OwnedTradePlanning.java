@@ -34,11 +34,12 @@ final class FrontierV3OwnedTradePlanning {
         FungibleResourceCustodySupport.LotSelection portion;
         ShipmentEndpoint pickup;
         long outward;
-        boolean waiting;
+        boolean waiting, complete;
+        long retryAt;
         String lastRefusal = "NONE", routeReason = "NONE";
         Map<String, Object> valuation = Map.of();
         volatile Map<String, Object> observed = Map.of("gate", "CREATED");
-        Planning(Input input) {
+        Planning(Input input, Candidate choice, int ordinal) {
             this.input = input; geometry = input.geometry(); latest = geometry;
             long sequence = input.buyer().sequence() + 1;
             id = new SubjectId("trade:" + input.buyer().owner().subject().value().replace(':', '-') + "-" + sequence);
@@ -47,13 +48,9 @@ final class FrontierV3OwnedTradePlanning {
             admission = new ResidentAuthorityChange.Acquire(input.authority().owner(), new OwnerOperationId(input.buyer().owner(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, next), input.authority().generation(),
                     Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.TRADE_TRANSPORT, id, ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.TRADE_TRANSPORT).interruption()),
                     ResidentAuthorityChange.Admission.VACANT, Optional.empty());
-            var values = new ArrayList<Candidate>();
-            for (var seller : input.sellers()) if (seller.trade().quoteExpires() > input.tick() && input.buyer().participant().knows(seller.trade().participant().party(), seller.trade().owner().subject()))
-                for (var ask : seller.trade().intents()) if (ask.side() == GoodsTradeOrder.Side.SELL)
-                    for (var bid : input.buyer().intents()) if (bid.side() == GoodsTradeOrder.Side.BUY && bid.itemKind().equals(ask.itemKind()) && bid.limit().compareTo(ask.limit()) >= 0)
-                        values.add(new Candidate(seller, ask, bid));
-            candidates = values.stream().sorted(Comparator.comparing((Candidate value) -> value.ask().limit()).thenComparing(value -> value.seller().trade().owner().subject()).thenComparing(value -> value.ask().itemKind())).toList();
-            key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.buyer().owner().subject()), new CommandId("executor:trade-plan/" + id.value().replace(':', '/')));
+            candidates = List.of(choice);
+            key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.buyer().owner().subject()),
+                    new CommandId("executor:trade-plan/" + id.value().replace(':', '/') + "/candidate-" + ordinal));
         }
         Optional<Step> advance() {
             var budget = PreparationSliceBudget.bounded(128);
@@ -202,36 +199,96 @@ final class FrontierV3OwnedTradePlanning {
         private void next() { candidate++; sourceIndex = 0; sourceContact = 0; destinationIndex = 0; destinationContact = 0; sourcePoints = null; destinationPoints = null; sources = null; destinations = null; portion = null; pickup = null;
                 knowledge = null; }
     }
-    private final Runnable ready; private Planning task; private long retryAfter;
+    private static List<Candidate> choices(Input input) {
+        var values = new ArrayList<Candidate>();
+        for (var seller : input.sellers()) if (seller.trade().quoteExpires() > input.tick() && input.buyer().participant().knows(seller.trade().participant().party(), seller.trade().owner().subject()))
+            for (var ask : seller.trade().intents()) if (ask.side() == GoodsTradeOrder.Side.SELL)
+                for (var bid : input.buyer().intents()) if (bid.side() == GoodsTradeOrder.Side.BUY && bid.itemKind().equals(ask.itemKind()) && bid.limit().compareTo(ask.limit()) >= 0)
+                    values.add(new Candidate(seller, ask, bid));
+        return values.stream().sorted(Comparator.comparing((Candidate value) -> value.ask().limit())
+                .thenComparing(value -> value.seller().trade().owner().subject()).thenComparing(value -> value.ask().itemKind())).toList();
+    }
+    private final Runnable ready;
+    private List<Planning> tasks = List.of();
+    private Planning task;
+    private Input basis;
+    private int nextTask;
+    private long retryAfter;
     private Map<String, Object> lastObservation = Map.of("gate", "NOT_STARTED");
     FrontierV3OwnedTradePlanning(Runnable ready) { this.ready = ready; }
     Optional<TradeJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
-        if (task != null && (task.input.authority().generation() != input.authority().generation()
-                || !task.input.authority().profile().equals(input.authority().profile()) || !task.input.authority().pending().equals(input.authority().pending()) ||
-                        !task.input.body().location().supportingSurface().equals(input.body().location().supportingSurface()) || task.input.geometry().bootstrap() != input.geometry().bootstrap()
-                || task.input.buyer().sequence() != input.buyer().sequence() || task.input.buyer().quoteExpires() <= tick)) clear();
-        if (task == null) { if (tick < retryAfter) return Optional.empty(); task = new Planning(input); }
-        var cursor = task; if (cursor.future == null) cursor.latest = input.geometry();
-        if (cursor.waiting && !FrontierV3ResidentNavigation.nativeReady(cursor.key) && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, cursor.latest)) return Optional.empty(); cursor.waiting = false;
-        if (cursor.future != null) {
-            if (!cursor.future.isDone()) return Optional.empty(); var result = cursor.future.join(); cursor.future = null;
-            if (result.observation().result().isPresent()) {
-                var selected = result.observation().result().orElseThrow().job();
-                if (selected.isPresent()) { clear(); return selected.filter(value -> value.agreement().expiresAt() > tick); }
-                FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
-                if (cursor.candidate >= cursor.candidates.size()) { clear(); retryAfter = tick + Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()); } return Optional.empty();
-            }
-            cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); return Optional.empty();
+        if (!tasks.isEmpty()) {
+            var prior = basis;
+            if (prior.authority().generation() != input.authority().generation()
+                    || !prior.authority().profile().equals(input.authority().profile()) || !prior.authority().pending().equals(input.authority().pending())
+                    || !prior.body().location().supportingSurface().equals(input.body().location().supportingSurface()) || prior.geometry().bootstrap() != input.geometry().bootstrap()
+                    || prior.buyer().sequence() != input.buyer().sequence() || prior.buyer().quoteExpires() <= tick) clear();
         }
-        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
-        environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
-            var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance)));
-            return result.observation().result().isPresent() || !result.observation().requests().isEmpty() ? Optional.of(result) : Optional.empty();
-        }).ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, failure) -> ready.run()); }); return Optional.empty();
+        if (tasks.isEmpty()) {
+            if (tick < retryAfter) return Optional.empty();
+            var choices = choices(input); var preparing = new ArrayList<Planning>();
+            for (int index = 0; index < choices.size(); index++) preparing.add(new Planning(input, choices.get(index), index));
+            tasks = List.copyOf(preparing); basis = input; nextTask = 0;
+            if (tasks.isEmpty()) { retryAfter = tick + retryInterval(input); return Optional.empty(); }
+        }
+        for (int inspected = 0; inspected < Math.min(8, tasks.size()); inspected++) {
+            var chosen = tasks.get(nextTask); nextTask = (nextTask + 1) % tasks.size();
+            if (chosen.complete) {
+                if (tick < chosen.retryAt) continue;
+                var previous = chosen.candidates.getFirst();
+                var fresh = choices(input).stream().filter(choice -> choice.seller().trade().owner().equals(previous.seller().trade().owner())
+                        && choice.ask().itemKind().equals(previous.ask().itemKind())).findFirst();
+                if (fresh.isEmpty()) { chosen.retryAt = tick + retryInterval(input); continue; }
+                var replacement = new Planning(input, fresh.orElseThrow(), nextTask == 0 ? tasks.size() - 1 : nextTask - 1);
+                var updated = new ArrayList<>(tasks); updated.set(tasks.indexOf(chosen), replacement); tasks = List.copyOf(updated);
+                chosen = replacement;
+            }
+            var cursor = chosen;
+            task = cursor; if (cursor.future == null) cursor.latest = input.geometry();
+            if (cursor.waiting && !FrontierV3ResidentNavigation.nativeReady(cursor.key)
+                    && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, cursor.latest)) continue;
+            cursor.waiting = false;
+            if (cursor.future != null) {
+                if (!cursor.future.isDone()) continue;
+                var result = cursor.future.join(); cursor.future = null;
+                if (result.observation().result().isPresent()) {
+                    var offered = result.observation().result().orElseThrow().job();
+                    var selected = offered.filter(value -> value.agreement().expiresAt() > tick);
+                    if (selected.isPresent()) { clear(); return selected; }
+                    if (offered.isPresent() || cursor.candidate >= cursor.candidates.size()) {
+                        cursor.complete = true; cursor.retryAt = tick + retryInterval(input); FrontierV3ResidentNavigation.releaseNative(cursor.key); continue;
+                    }
+                    FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
+                } else {
+                    cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); continue;
+                }
+            }
+            var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
+            var admitted = environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
+                var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance)));
+                return result.observation().result().isPresent() || !result.observation().requests().isEmpty() ? Optional.of(result) : Optional.empty();
+            });
+            if (admitted.isPresent()) {
+                cursor.future = admitted.orElseThrow(); cursor.future.whenComplete((ignored, failure) -> ready.run()); return Optional.empty();
+            }
+        }
+        if (tasks.stream().allMatch(cursor -> cursor.complete)) { clear(); retryAfter = tick + retryInterval(input); }
+        return Optional.empty();
     }
+    private static long retryInterval(Input input) { return Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()); }
     Map<String, Object> observation() {
         var current = task; var result = new HashMap<String, Object>(current == null ? lastObservation : current.observed);
+        result.put("candidates", tasks.size()); result.put("candidate", current == null ? 0 : tasks.indexOf(current));
+        result.put("waitingCandidates", tasks.stream().filter(cursor -> cursor.waiting).count());
+        result.put("completedCandidates", tasks.stream().filter(cursor -> cursor.complete).count());
         result.put("retained", current != null); result.put("waiting", current != null && current.waiting); result.put("preparationPending", current != null && current.future != null && !current.future.isDone()); return Map.copyOf(result);
     }
-    void clear() { var old = task; if (old != null) lastObservation = old.observed; task = null; if (old != null) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }
+    void clear() {
+        if (task != null) lastObservation = task.observed;
+        for (var cursor : tasks) {
+            if (cursor.future != null) cursor.future.cancel(false);
+            FrontierV3ResidentNavigation.releaseNative(cursor.key);
+        }
+        tasks = List.of(); task = null; basis = null; nextTask = 0;
+    }
 }
