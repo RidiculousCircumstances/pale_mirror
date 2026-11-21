@@ -28,7 +28,7 @@ class PedestrianPlanningDemandTest {
             assertNotNull(victim, "unused service classes cannot lend their capacity permanently to one busy class");
             assertNotEquals(fairness.lane(waiting), fairness.lane(victim));
             active.remove(victim); active.add(waiting);
-            assertTrue(active.stream().filter(request -> fairness.lane(request) == PedestrianPlanningFairness.Lane.LOCAL).count() >= 3);
+            assertTrue(active.stream().filter(request -> fairness.lane(request) == PedestrianPlanningFairness.Lane.OPERATION).count() >= 2);
             assertTrue(active.stream().filter(request -> fairness.lane(request) == PedestrianPlanningFairness.Lane.DISTANT).count() >= 2);
             assertEquals(8, active.size());
         }

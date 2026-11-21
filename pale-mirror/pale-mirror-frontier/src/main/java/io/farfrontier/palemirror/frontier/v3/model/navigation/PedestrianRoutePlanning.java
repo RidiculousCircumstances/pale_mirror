@@ -169,7 +169,7 @@ public final class PedestrianRoutePlanning {
         finally { context.service = previous; }
     }
 
-    /** Physical progress shares the existing local service even across a town.
+    /** Physical progress uses operational service even across a town.
      * A surrounding clearance or immediate reaction keeps its stronger service. */
     public static <T> T forMovementExecution(java.util.function.Supplier<T> calculation) {
         var service = CONTEXT.get().service;
@@ -177,8 +177,9 @@ public final class PedestrianRoutePlanning {
                 ? withService(PedestrianPlanningService.MOVEMENT_EXECUTION, calculation) : calculation.get();
     }
 
-    /** A declared settlement-local activity prepares its contacts in the local
-     * service quota. This is advice only, and preserves stronger surrounding service. */
+    /** A concrete settlement activity prepares its contacts in operational
+     * service. Proximity alone grants no such requirement. This remains advice
+     * only and preserves stronger surrounding service. */
     public static <T> T forLocalActivityPreparation(java.util.function.Supplier<T> calculation) {
         var service = CONTEXT.get().service;
         return service == null || service == PedestrianPlanningService.ORDINARY
