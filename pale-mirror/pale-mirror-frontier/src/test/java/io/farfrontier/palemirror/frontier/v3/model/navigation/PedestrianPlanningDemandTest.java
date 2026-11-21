@@ -7,6 +7,32 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlanningDemandTest {
+    @Test void waitingPeerCanBorrowServedCapacityFromAnotherLaneWithoutTakingItsMinimum() {
+        var geometry = ground(PedestrianGeometryRevision.initial()); var start = SurfaceAnchor.at(1, 63, 1);
+        for (boolean localWaiting : List.of(true, false)) {
+            var fairness = new PedestrianPlanningFairness(); var active = new ArrayList<PedestrianRouteRequest>();
+            int locals = localWaiting ? 3 : 6;
+            for (int n = 0; n < 8; n++) {
+                boolean local = n < locals;
+                var request = PedestrianRouteRequest.of(geometry, start, SurfaceAnchor.at((local ? 20 : 80) + n, 63, 1));
+                fairness.requested(request, local ? PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION : PedestrianPlanningService.ORDINARY);
+                fairness.defer(request); fairness.admit(request); active.add(request);
+            }
+            var waiting = PedestrianRouteRequest.of(geometry, start, SurfaceAnchor.at(localWaiting ? 50 : 110, 63, 1));
+            fairness.requested(waiting, localWaiting ? PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION : PedestrianPlanningService.ORDINARY);
+            fairness.defer(waiting);
+            assertEquals(waiting, fairness.nextAdmission(active));
+            assertNull(fairness.yieldFor(waiting, active, active), "a borrowed peer has not delivered its work quantum yet");
+            active.forEach(request -> fairness.sliceReturned(request, HierarchicalPedestrianSearch.MIN_SLICE_WORK));
+            var victim = fairness.yieldFor(waiting, active, active);
+            assertNotNull(victim, "unused service classes cannot lend their capacity permanently to one busy class");
+            assertNotEquals(fairness.lane(waiting), fairness.lane(victim));
+            active.remove(victim); active.add(waiting);
+            assertTrue(active.stream().filter(request -> fairness.lane(request) == PedestrianPlanningFairness.Lane.LOCAL).count() >= 3);
+            assertTrue(active.stream().filter(request -> fairness.lane(request) == PedestrianPlanningFairness.Lane.DISTANT).count() >= 2);
+            assertEquals(8, active.size());
+        }
+    }
     @Test void rootReplayedMovementDoesNotAccumulateHistoricalPositionsButKeepsTheRevisitedPrefix() {
         var geometry = new PedestrianRouteGeometry() {
             public WorldBounds bounds() { return new WorldBounds(0, 0, 8192, 4); }

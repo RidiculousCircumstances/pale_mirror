@@ -78,7 +78,10 @@ final class PedestrianPlanningFairness {
         // lane's oldest quota even when its other searches are currently flying;
         // otherwise repeated reclamation can suspend every long calculation.
         PedestrianRouteRequest victim = null;
-        for (var request : ready) if (reclaimQuota ? lane(request) != wanted : lane(request) == wanted && served.contains(request)) {
+        // A borrowed slot belongs to all waiting peers after its quantum, not
+        // permanently to the lane that first found spare capacity. Its lane's
+        // oldest guaranteed quota remains protected below.
+        for (var request : ready) if (reclaimQuota ? lane(request) != wanted : served.contains(request)) {
             long order = arrivalOrder.get(request);
             long older = active.stream().filter(value -> lane(value) == lane(request) && arrivalOrder.get(value) < order).count();
             if (older >= quota(lane(request)) && (victim == null || order > arrivalOrder.get(victim))) victim = request;
