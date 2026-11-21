@@ -188,12 +188,27 @@ public final class HierarchicalPedestrianSearch {
         return true;
     }
     synchronized boolean compatible(PedestrianRouteGeometry current) {
+        return incompatibility(current).isEmpty();
+    }
+    /** Bounded passive explanation of the exact rejected dependency. No route
+     * calculation, rebase or authority is created by this diagnostic. */
+    synchronized Map<String, Object> incompatibility(PedestrianRouteGeometry current) {
+        if (!geometry.bounds().equals(current.bounds())) return Map.of("condition", "BOUNDS");
         var oldRevision = geometry.regionalRevision(); var nextRevision = current.regionalRevision();
-        return geometry.bounds().equals(current.bounds()) && oldRevision.isPresent() && nextRevision.isPresent()
-                && oldRevision.orElseThrow().scope().equals(nextRevision.orElseThrow().scope())
-                && oldRevision.orElseThrow().geometryScope().equals(nextRevision.orElseThrow().geometryScope())
-                && dependencies.entrySet().stream().allMatch(entry -> Objects.equals(entry.getValue(),
-                        nextRevision.orElseThrow().at(entry.getKey().x(), entry.getKey().z())));
+        if (oldRevision.isEmpty() || nextRevision.isEmpty()) return Map.of("condition", "REGIONAL_REVISION_UNAVAILABLE");
+        var before = oldRevision.orElseThrow(); var next = nextRevision.orElseThrow();
+        if (!before.scope().equals(next.scope())) return Map.of("condition", "QUERY_SCOPE");
+        if (!before.geometryScope().equals(next.geometryScope())) return Map.of("condition", "GEOMETRY_SCOPE");
+        // A completed positive proof has already discarded explored
+        // alternatives. Worker delivery uses the same footprint as the result
+        // cache. Unfinished and negative work keep all consulted dependencies.
+        for (var entry : resultDependencies().entrySet()) {
+            var tile = entry.getKey(); var actual = next.at(tile.x(), tile.z());
+            if (!Objects.equals(entry.getValue(), actual)) return Map.of("condition", "REGIONAL_FACT",
+                    "regionX", tile.x(), "regionZ", tile.z(), "priorTokenHash", entry.getValue().hashCode(),
+                    "queriedTokenHash", actual.hashCode());
+        }
+        return Map.of();
     }
 
     public synchronized PedestrianRouteResult advance(int budget) {

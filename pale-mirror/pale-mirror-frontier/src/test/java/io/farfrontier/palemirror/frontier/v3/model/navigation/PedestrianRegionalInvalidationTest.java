@@ -11,6 +11,31 @@ import java.util.function.Predicate;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianRegionalInvalidationTest {
+    @Test void finishedWorkerKeepsItsExactPositiveProofWhenOnlyDiscardedAlternativesChange() {
+        var revision = PedestrianGeometryRevision.initial();
+        var bounds = new WorldBounds(0, 0, 256, 256);
+        var start = SurfaceAnchor.at(1, 63, 1); var target = SurfaceAnchor.at(240, 63, 240);
+        var search = new HierarchicalPedestrianSearch(flat(revision, bounds, s -> false), start, target,
+                new PedestrianRegionCache(), null, PedestrianRouteExtent.ESTIMATE, new PedestrianItineraryCache());
+        PedestrianRouteResult result = null;
+        for (int i = 0; i < 4096; i++) {
+            result = search.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+        }
+        assertEquals(PedestrianRouteResult.Status.ESTIMATED, result.status());
+        search.preparePublication();
+        var proof = search.dependencies();
+        assertTrue(proof.revisions().size() < result.regions());
+        for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
+            var outside = new PedestrianGeometryRevision.Region(x, z);
+            if (proof.revisions().containsKey(new PedestrianRegion.Tile(x, z))) continue;
+            var changed = flat(revision.changed(Set.of(outside)), bounds, s -> false);
+            assertTrue(search.compatible(changed), "a finished worker must keep its positive route proof after an off-itinerary edit at " + outside);
+        }
+        var onRoute = flat(revision.changed(Set.of(PedestrianGeometryRevision.Region.at(target.support()))), bounds, s -> false);
+        assertFalse(search.compatible(onRoute), "the retained itinerary must still reject changed endpoint geometry");
+        assertFalse(search.rebase(onRoute));
+    }
     @Test void growingWorldDirectoryDoesNotConsumeOneRoutesProofBudget() {
         var facts = new java.util.HashMap<PedestrianGeometryRevision.Region, Object>();
         for (int x=0; x<=PedestrianGeometryRevision.MAX_REGIONS; x++)

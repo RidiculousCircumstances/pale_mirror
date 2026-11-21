@@ -44,7 +44,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     private long turns;
     private long completedCount, scopeSearchInvalidations, scopeResultInvalidations;
     public record ScopeInvalidation(SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteExtent extent,
-            long workUnits, String stage, int priorVersionHash, int queriedVersionHash) { }
+            long workUnits, String stage, int priorVersionHash, int queriedVersionHash, Map<String, Object> dependencyChange) { }
     private final ArrayDeque<ScopeInvalidation> scopeInvalidations = new ArrayDeque<>();
     private final Map<PedestrianRouteResult.Status, Long> completedOutcomes = new java.util.EnumMap<>(PedestrianRouteResult.Status.class);
     private java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> knowledgeDemandCache;
@@ -368,7 +368,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 scopeSearchInvalidations++;
                 if (scopeInvalidations.size() == 8) scopeInvalidations.removeFirst();
                 scopeInvalidations.addLast(new ScopeInvalidation(request.start(), request.target(), request.extent(), search.workUnits(),
-                        search.stage(), request.geometry().version().hashCode(), geometry.version().hashCode()));
+                        search.stage(), request.geometry().version().hashCode(), geometry.version().hashCode(), search.dependencyChange()));
                 invalidated(request); fairness.remove(replacement); search.cancel(); ready.remove(request);
             }
             progressRevision++;
@@ -554,7 +554,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         return admittedAt.values().stream().mapToLong(since -> turns - since).max().orElse(0L);
     }
     public record WaitingDiagnostic(SurfaceAnchor start, SurfaceAnchor target, boolean deferred,
-                                    long waitTurns, long searchWorkUnits, PedestrianRouteExtent extent, String stage, long restarts) { }
+                                    long waitTurns, long searchWorkUnits, PedestrianRouteExtent extent, String stage, long restarts, Map<String, Object> dependencyChange) { }
     public record KnowledgeDiagnostic(SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteResult result) { }
     public synchronized java.util.List<KnowledgeDiagnostic> knowledgeDiagnostics(int maximum) {
         if (maximum < 0 || maximum > MAX_RESULTS) throw new IllegalArgumentException("unbounded knowledge diagnostics");
@@ -578,7 +578,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         if (search == null) search = suspended.get(request);
         return new WaitingDiagnostic(request.start(), request.target(), deferred,
                 turns - admittedAt.get(request), search == null ? 0L : search.workUnits(), request.extent(),
-                search == null ? "CAPACITY_WAIT" : deferred ? "SUSPENDED:" + search.stage() : search.stage(), search == null ? 0 : search.restarts());
+                search == null ? "CAPACITY_WAIT" : deferred ? "SUSPENDED:" + search.stage() : search.stage(), search == null ? 0 : search.restarts(), search == null ? Map.of() : search.dependencyChange());
     }
     public synchronized long scopeSearchInvalidations() { return scopeSearchInvalidations; }
     public synchronized long scopeResultInvalidations() { return scopeResultInvalidations; }

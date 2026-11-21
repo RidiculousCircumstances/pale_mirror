@@ -15,6 +15,7 @@ final class PedestrianSearchTask {
     private CompletableFuture<Step> flight;
     private long work;
     private long restarts;
+    private java.util.Map<String, Object> lastDependencyChange = java.util.Map.of();
     private String stage = "QUEUED";
     private volatile boolean cancelled;
 
@@ -24,6 +25,7 @@ final class PedestrianSearchTask {
     PedestrianRouteRequest request() { return request; }
     long workUnits() { return work; }
     long restarts() { return restarts; }
+    java.util.Map<String, Object> dependencyChange() { return lastDependencyChange; }
     String stage() { return stage; }
     PedestrianRegionDependencies dependencies() { return search.dependencies(); }
     boolean compatible(PedestrianRouteGeometry geometry) {
@@ -31,7 +33,9 @@ final class PedestrianSearchTask {
     }
     boolean rebase(PedestrianRouteRequest next) {
         if (flight != null) { request = next; return true; } // Never wait for a worker's search lock.
-        if (!search.rebase(next.geometry())) return false;
+        if (!search.rebase(next.geometry())) {
+            lastDependencyChange = search.incompatibility(next.geometry()); return false;
+        }
         request = next; searchGeometry = next.geometry(); return true;
     }
     Step advance(int budget, BooleanSupplier mayContinue) {
@@ -59,6 +63,7 @@ final class PedestrianSearchTask {
         if (cancelled) return step;
         if (searchGeometry != request.geometry()) {
             if (!search.rebase(request.geometry())) {
+                lastDependencyChange = search.incompatibility(request.geometry());
                 restarts++; stage = "CHANGED_WORKER_DEPENDENCY"; reset();
                 return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,
                         java.util.List.of(), 0, 0, "CHANGED_WORKER_DEPENDENCY"), step.spent());
