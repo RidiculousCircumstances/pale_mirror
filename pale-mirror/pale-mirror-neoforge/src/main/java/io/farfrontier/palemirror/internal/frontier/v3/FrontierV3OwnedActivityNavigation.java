@@ -99,6 +99,14 @@ final class FrontierV3OwnedActivityNavigation {
         if (preparedGoal == null || !preparedGoal.order().equals(current.order()) || !preparedGoal.grant().equals(current.grant())) {
             clear(); preparedGoal = current;
         }
+        var at = facts.location().supportingSurface();
+        if (current.checkpoint().filter(policy -> policy.test(at)).isPresent()
+                && FrontierV3SemanticMovement.arrived(level, actor, at)) {
+            // Keep the witnessed public contact stable while the activity owner
+            // adopts it. Resuming the old route could invalidate that handoff.
+            FrontierV3GoalNavigation.stop(actor, actuation);
+            gate = "WAITING_ACTIVITY_CLEARANCE"; return;
+        }
         boolean overtaken = false; long preparedRevision = -1;
         // A changed observation outside this journey cannot discard completed work.
         // Adopt first; at most one newer snapshot is prepared while native collision

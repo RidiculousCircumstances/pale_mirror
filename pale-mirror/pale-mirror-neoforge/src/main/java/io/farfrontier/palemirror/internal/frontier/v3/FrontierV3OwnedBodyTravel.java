@@ -15,7 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 final class FrontierV3OwnedBodyTravel {
     record Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
         FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint, Optional<TravelPace> pace,
-        java.util.function.Predicate<SurfaceAnchor> checkpoint) {
+        Optional<java.util.function.Predicate<SurfaceAnchor>> checkpoint) {
         Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
                 FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge) {
             this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, List.of(), Optional.empty());
@@ -26,10 +26,10 @@ final class FrontierV3OwnedBodyTravel {
         }
         Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
                 FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint, Optional<TravelPace> pace) {
-            this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, point -> false);
+            this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.empty());
         }
         Goal withCheckpoint(java.util.function.Predicate<SurfaceAnchor> policy) {
-            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, policy);
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.of(policy));
         }
         Goal {
             routeHint = List.copyOf(routeHint); Objects.requireNonNull(pace); Objects.requireNonNull(checkpoint);
@@ -93,9 +93,19 @@ final class FrontierV3OwnedBodyTravel {
             var goal = source.goal(authority, body, geometry);
             boolean current = authority.permitsActuation(travel.grant().execution()) && goal.filter(value -> value.grant().equals(travel.grant())
                     && value.order().equals(travel.journey().order())).isPresent();
+            // A coarse COLD visit may already project beyond a short public exit.
+            // Check the reached prefix, rather than skipping that valid handoff.
+            boolean checkpoint = false;
+            if (current && goal.orElseThrow().checkpoint().isPresent()) {
+                var policy = goal.orElseThrow().checkpoint().orElseThrow();
+                for (int reached = 0; reached <= index; reached++) {
+                    if (policy.test(travel.journey().route().get(reached))) {
+                        index = reached; checkpoint = true; break;
+                    }
+                }
+            }
             var position = travel.journey().route().get(index);
             boolean hot = FrontierV3SceneDemand.observe(level, body.location().withBody(position.standingBody())).active();
-            boolean checkpoint = current && goal.orElseThrow().checkpoint().test(position);
             if (!current || hot || barrier >= 0 || checkpoint || travel.journey().arrivedBy(now)) {
                 confirmation.change(command("cold-checkpoint", state.sequence()), new ActorBodyOwnerEvent.TravelCheckpointed(travel, now, index));
                 gate = "CHECKPOINTING_COLD_POSITION"; return true;
@@ -119,7 +129,7 @@ final class FrontierV3OwnedBodyTravel {
             clear(); blocked = null; gate = vacancy.isEmpty() ? "NO_COLD_CUSTODY" : "IDLE"; return false;
         }
         var selected = goal.orElseThrow();
-        if (selected.checkpoint().test(body.location().supportingSurface())) {
+        if (selected.checkpoint().filter(policy -> policy.test(body.location().supportingSurface())).isPresent()) {
             // The activity must observe this adopted public position before
             // releasing ownership. Do not start the obsolete remainder again.
             clear(); blocked = null; gate = "WAITING_ACTIVITY_CLEARANCE"; return true;
