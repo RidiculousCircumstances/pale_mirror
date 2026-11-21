@@ -460,6 +460,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             result.put("source", current.source); result.put("sourceContact", current.sourcePoint);
             result.put("receiver", current.receiving); result.put("receiverContact", current.receivingPoint);
             result.put("lastValuation", current.valuation);
+            result.put("routeWait", FrontierV3ResidentNavigation.diagnostic(current.key));
             var choice = current.candidates.getFirst();
             result.put("seller", choice.seller().trade().owner().subject().value()); result.put("item", choice.ask().itemKind());
             result.put("dispatcher", choice.home().transport().owner().subject().value()); result.put("crew", choice.crew().size());

@@ -278,6 +278,7 @@ final class FrontierV3OwnedTradePlanning {
     private static long retryInterval(Input input) { return Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()); }
     Map<String, Object> observation() {
         var current = task; var result = new HashMap<String, Object>(current == null ? lastObservation : current.observed);
+        if (current != null) result.put("routeWait", FrontierV3ResidentNavigation.diagnostic(current.key));
         result.put("candidates", tasks.size()); result.put("candidate", current == null ? 0 : tasks.indexOf(current));
         result.put("waitingCandidates", tasks.stream().filter(cursor -> cursor.waiting).count());
         result.put("completedCandidates", tasks.stream().filter(cursor -> cursor.complete).count());
