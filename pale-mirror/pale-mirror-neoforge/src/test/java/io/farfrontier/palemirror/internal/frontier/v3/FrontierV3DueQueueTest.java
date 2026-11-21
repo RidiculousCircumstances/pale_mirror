@@ -4,9 +4,9 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-class FrontierV3ResidentDueQueueTest {
+class FrontierV3DueQueueTest {
     @Test void repeatedReadyNotificationsCannotStarveAnOlderResidentBehindFreshWork() {
-        var queue = new FrontierV3ResidentDueQueue(); var waiting = new SubjectId("resident:z"); var busy = new SubjectId("resident:a");
+        var queue = new FrontierV3DueQueue<SubjectId>(java.util.Comparator.naturalOrder()); var waiting = new SubjectId("resident:z"); var busy = new SubjectId("resident:a");
         queue.schedule(waiting, 0); queue.schedule(busy, 1);
         // A completed route announces readiness on successive native turns.
         for (long tick = 2; tick < 20; tick++) queue.schedule(waiting, tick);
@@ -15,7 +15,7 @@ class FrontierV3ResidentDueQueueTest {
         assertTrue(queue.poll(20).isEmpty(), "duplicate notifications do not leave duplicate work");
     }
     @Test void earlyWakeAndUrgentSelectionPreserveOtherDeadlinesAndFutureReadiness() {
-        var queue = new FrontierV3ResidentDueQueue(); var ordinary = new SubjectId("resident:a"); var urgent = new SubjectId("resident:z");
+        var queue = new FrontierV3DueQueue<SubjectId>(java.util.Comparator.naturalOrder()); var ordinary = new SubjectId("resident:a"); var urgent = new SubjectId("resident:z");
         queue.schedule(ordinary, 100); queue.schedule(ordinary, 5); queue.schedule(urgent, 8);
         assertTrue(queue.poll(4, urgent::equals).isEmpty());
         assertEquals(ordinary, queue.poll(5, urgent::equals).orElseThrow(), "urgency cannot make a future operation ready");

@@ -154,7 +154,7 @@ final class FrontierV3OwnedSupplyPlanning {
                     try {
                         // Retain the selected approach while its separate delivery legs prepare.
                         var previous = point;
-                        for (var destination : input.onward()) { onwardEdges = Math.addExact(onwardEdges, Math.max(0, knowledge.plannedBetween(previous, destination).size() - 1)); previous = destination; }
+                        for (var destination : input.onward()) { onwardEdges = Math.addExact(onwardEdges, knowledge.plannedItinerary(previous, destination).edges()); previous = destination; }
                     } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                         if (unavailable.awaitable()) throw unavailable;
                         chosenContact = null; continue;

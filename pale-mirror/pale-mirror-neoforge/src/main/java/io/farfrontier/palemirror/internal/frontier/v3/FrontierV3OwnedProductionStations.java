@@ -19,6 +19,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
  * sleep between their own clock boundaries and changed peer publications. */
 final class FrontierV3OwnedProductionStations {
     private final List<Entry> entries;
+    private final java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline;
     private final Map<SubjectId,FrontierV3ResidentOwners.ResidentHandle> residents;
     private final FrontierBootstrap bootstrap;
     private final ActorSystem<?> system;
@@ -27,12 +28,18 @@ final class FrontierV3OwnedProductionStations {
     private final java.util.function.Function<ProducedEquipmentOrigin, CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> manufacture;
     FrontierV3OwnedProductionStations(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId,FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
-            java.util.function.Function<ProducedEquipmentOrigin, CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> manufacture) {
-        this.bootstrap = bootstrap; this.residents = residents; this.system = system; this.ready = ready; this.bindings = bindings; this.manufacture = manufacture;
+            java.util.function.Function<ProducedEquipmentOrigin, CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> manufacture,
+            java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline) {
+        this.bootstrap = bootstrap; this.residents = residents; this.system = system; this.ready = ready; this.bindings = bindings; this.manufacture = manufacture; this.deadline = Objects.requireNonNull(deadline);
         entries = bindings.stations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Entry::new).toList();
     }
     int size() { return entries.size(); }
-    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { entries.get(index).advance(level, environment); }
+    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
+        var entry = entries.get(index); entry.advance(level, environment);
+        entry.handle.state().filter(state -> state.machine().operation().isPresent()
+                && state.nextReviewTick() > level.getGameTime() && state.nextReviewTick() < Long.MAX_VALUE)
+                .ifPresent(state -> deadline.accept(entry.handle.owner, state.nextReviewTick()));
+    }
     private final class Entry {
         final Runnable ready;
         final FrontierV3SecurityOwners.StationHandle handle;

@@ -40,6 +40,8 @@ final class FrontierV3ResidentEconomy {
     private final List<ReadyStep> steps;
     private final Map<CanonicalOwnerId, ReadyStep> stepsByOwner;
     private boolean ownerContinuationTurn;
+    private final FrontierV3DueQueue<CanonicalOwnerId> ownerDeadlines = new FrontierV3DueQueue<>(Comparator
+            .comparing((CanonicalOwnerId owner) -> owner.world().value()).thenComparing(owner -> owner.kind().name()).thenComparing(CanonicalOwnerId::subject));
     private final FrontierV3OwnedProductionStations stations;
     private final FrontierV3OwnedCultivation cultivation;
     private final FrontierV3OwnedClinical clinical;
@@ -58,7 +60,7 @@ final class FrontierV3ResidentEconomy {
             java.util.function.Function<ProducedEquipmentOrigin, CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> manufacture) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         staffing = new FrontierV3ResidentStaffing(bootstrap, bindings, residents, system, ready);
-        stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture);
+        stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture, ownerDeadlines::schedule);
         trade = new FrontierV3OwnedTrade(bootstrap, bindings, residents, actors, system, ready);
         transport = new FrontierV3OwnedTransport(bootstrap, bindings, actors, system, ready);
         logistics = new FrontierV3OwnedLogistics(bootstrap, bindings, residents, system, ready);
@@ -108,9 +110,9 @@ final class FrontierV3ResidentEconomy {
     void resumeUrgent(ServerLevel level, FrontierV3ResidentEnvironment environment) { behaviours.resumeUrgent(level, environment); }
     void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) { advance(level, environment, true); }
     void resumeReady(ServerLevel level, FrontierV3ResidentEnvironment environment) {
-        if (continuationQueued.isEmpty() && bindings.economyReadyCount() == 0) return;
+        if (continuationQueued.isEmpty() && bindings.economyReadyCount() == 0 && !ownerDeadlines.ready(level.getGameTime())) return;
         advance(level, environment, false);
-        if (!continuationQueued.isEmpty() || bindings.economyReadyCount() > 0) ready.run();
+        if (!continuationQueued.isEmpty() || bindings.economyReadyCount() > 0 || ownerDeadlines.ready(level.getGameTime())) ready.run();
     }
     private void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, boolean audit) {
         if (!demandOwnersRecovered) {
@@ -125,6 +127,10 @@ final class FrontierV3ResidentEconomy {
         if (steps.isEmpty()) return;
         int count = audit ? steps.size() : 0;
         var budget = new FrontierV3PhysicalTransitionBudget(500_000L, System::nanoTime);
+        // Future readiness is derived from current owner clocks. Completion callbacks
+        // may arrive before a deadline; the short ready pass must also service game time.
+        while (ownerDeadlines.ready(level.getGameTime()) && budget.tryStart())
+            bindings.economyReady(ownerDeadlines.poll(level.getGameTime()).orElseThrow());
         int visited = 0, readyCount = continuationQueued.size(), ownerCount = bindings.economyReadyCount();
         while ((visited < count || readyCount > 0 || ownerCount > 0) && budget.tryStart()) {
             // Alternate addressed continuations and the ordinary owner audit.
@@ -244,7 +250,7 @@ final class FrontierV3ResidentEconomy {
         final FrontierV3SecurityOwners.ActivityHandle home;
         final FrontierV3SecurityOwners.ResourceHandle stock;
         final FrontierV3OwnedResourceExecutor resources;
-        final FrontierV3ResidentDueQueue due = new FrontierV3ResidentDueQueue();
+        final FrontierV3DueQueue<SubjectId> due = new FrontierV3DueQueue<>(Comparator.naturalOrder());
         final Map<SubjectId, FrontierV3OwnedMealPlanning> plans = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final Set<SubjectId> revisitAfterReview = java.util.concurrent.ConcurrentHashMap.newKeySet();

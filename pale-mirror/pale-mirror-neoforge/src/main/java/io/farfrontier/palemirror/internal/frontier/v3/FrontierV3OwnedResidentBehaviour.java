@@ -64,7 +64,7 @@ final class FrontierV3OwnedResidentBehaviour {
     }
     private final class Home {
         final FrontierV3SecurityOwners.BehaviourHandle owner;
-        final FrontierV3ResidentDueQueue due = new FrontierV3ResidentDueQueue();
+        final FrontierV3DueQueue<SubjectId> due = new FrontierV3DueQueue<>(Comparator.naturalOrder());
         final Map<SubjectId, FrontierV3OwnedBehaviourPlanning> planning = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final Map<SubjectId, SeatAttempt> seatAttempts = new HashMap<>();

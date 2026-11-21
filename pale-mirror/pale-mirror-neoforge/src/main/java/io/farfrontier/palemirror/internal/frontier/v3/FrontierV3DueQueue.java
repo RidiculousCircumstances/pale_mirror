@@ -1,0 +1,34 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import java.util.*;
+import java.util.function.Predicate;
+
+/** Main-thread game-time deadlines shared by owner and activity adapters. Not a CPU scheduler.
+ * At most one entry per key; only taking it starts a new waiting interval. */
+final class FrontierV3DueQueue<K> {
+    private record Entry<K>(K key, long tick) { }
+    private final NavigableSet<Entry<K>> due;
+    private final Map<K, Entry<K>> scheduled = new HashMap<>();
+    FrontierV3DueQueue(Comparator<? super K> order) {
+        due = new TreeSet<>(Comparator.comparingLong((Entry<K> entry) -> entry.tick()).thenComparing(Entry::key, Objects.requireNonNull(order)));
+    }
+    void schedule(K key, long tick) {
+        if (tick < 0) throw new IllegalArgumentException("negative adapter due time");
+        var previous = scheduled.get(key);
+        if (previous != null && previous.tick() <= tick) return;
+        var next = new Entry<>(key, tick); scheduled.put(key, next);
+        if (previous != null) due.remove(previous);
+        due.add(next);
+    }
+    OptionalLong deadline(K key) {
+        var entry = scheduled.get(key); return entry == null ? OptionalLong.empty() : OptionalLong.of(entry.tick());
+    }
+    boolean ready(long tick) { return !due.isEmpty() && due.first().tick() <= tick; }
+    Optional<K> poll(long tick) { return ready(tick) ? Optional.of(take(due.first())) : Optional.empty(); }
+    Optional<K> poll(long tick, Predicate<K> preferred) {
+        if (!ready(tick)) return Optional.empty();
+        var selected = due.stream().takeWhile(entry -> entry.tick() <= tick).filter(entry -> preferred.test(entry.key())).findFirst().orElse(due.first());
+        return Optional.of(take(selected));
+    }
+    private K take(Entry<K> entry) { due.remove(entry); scheduled.remove(entry.key()); return entry.key(); }
+}
