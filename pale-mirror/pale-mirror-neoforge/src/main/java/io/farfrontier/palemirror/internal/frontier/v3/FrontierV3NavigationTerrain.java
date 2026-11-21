@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianDemandKey;
 import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 import net.minecraft.server.level.*;
 import net.minecraft.world.level.ChunkPos;
@@ -35,10 +36,15 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
         long copiedAt;
         Snapshot snapshot;
         CompletableFuture<SurveyedTerrain> compressed;
-        Pending(CompletableFuture<Void> loaded) { this.loaded = loaded; }
+        final Set<PedestrianDemandKey> consumers = new HashSet<>();
+        final List<BlockPosition> points;
+        Pending(CompletableFuture<Void> loaded, Set<PedestrianDemandKey> consumers, List<BlockPosition> points) {
+            this.loaded = loaded; this.consumers.addAll(consumers); this.points = List.copyOf(points);
+        }
     }
 
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, Set<BlockPosition> demands,
+            Set<PedestrianDemandKey> liveConsumers, Function<Region, Set<PedestrianDemandKey>> consumers,
             Predicate<Region> needsSurvey, Predicate<ChunkPos> presented,
             Consumer<SurveyedTerrain> publish, Consumer<BlockPosition> observe) {
         if (this.level != null && this.level != level) throw new IllegalStateException("foreign navigation terrain lifetime");
@@ -53,19 +59,23 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
         boolean copied = false;
         for (var entry : List.copyOf(pending.entrySet())) {
             var region = entry.getKey(); var work = entry.getValue(); var column = new ChunkPos(region.x(), region.z());
-            if (!requested.containsKey(region)) { abandoned++; release(region); continue; }
+            work.consumers.retainAll(liveConsumers);
+            if (requested.containsKey(region)) work.consumers.addAll(consumers.apply(region));
+            // A changed coverage result is recomputed before it republishes its
+            // missing samples. The actual addressed consumer still owns that wait.
+            if (work.consumers.isEmpty()) { abandoned++; release(region); continue; }
             try {
                 if (System.nanoTime() >= work.deadline) throw new IllegalStateException("native terrain prerequisite timed out");
                 if (!work.loaded.isDone()) continue;
                 work.loaded.join();
                 if (!presented.test(column)) continue;
                 if (!needsSurvey.test(region)) {
-                    requested.get(region).forEach(observe); release(region); continue;
+                    work.points.forEach(observe); release(region); continue;
                 }
                 if (work.compressed != null && work.compressed.isDone()) {
                     var result = work.compressed.join(); work.compressed = null;
                     if (work.copiedAt == work.writes) {
-                        publish.accept(result); requested.get(region).forEach(observe); completed++; release(region); continue;
+                        publish.accept(result); work.points.forEach(observe); completed++; release(region); continue;
                     }
                     work.snapshot = null; // Only a changed sampled column restarts, not unrelated world writes.
                 }
@@ -94,8 +104,9 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
             if (!bounds.contains(new BlockPosition(region.x() * 16, 0, region.z() * 16))
                     || !bounds.contains(new BlockPosition(region.x() * 16 + 15, 0, region.z() * 16 + 15))) continue;
             var column = new ChunkPos(region.x(), region.z());
+            var interested = consumers.apply(region); if (interested.isEmpty()) continue;
             level.getChunkSource().addRegionTicket(TICKET, column, 0, ticket);
-            try { pending.put(region, new Pending(new NeoForgeWorld(level).getChunkAtAsync(region.x(), region.z()))); }
+            try { pending.put(region, new Pending(new NeoForgeWorld(level).getChunkAtAsync(region.x(), region.z()), interested, requested.get(region))); }
             catch (RuntimeException failure) { failed(region, failure); }
         }
     }

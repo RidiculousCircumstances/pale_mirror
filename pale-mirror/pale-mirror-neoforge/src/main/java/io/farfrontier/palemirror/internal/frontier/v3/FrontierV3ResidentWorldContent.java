@@ -90,6 +90,8 @@ final class FrontierV3ResidentWorldContent {
         observedAt = level.getGameTime();
         var demands = FrontierV3ResidentNavigation.knowledgeDemands(environment);
         terrain.advance(level, environment, demands,
+                FrontierV3ResidentNavigation.liveKnowledgeConsumers(environment),
+                region -> FrontierV3ResidentNavigation.knowledgeConsumers(environment, region),
                 this::needsTerrainSurvey,
                 column -> presentationReady(level, column), survey -> {
                     // Admission checked this exact complete column against the

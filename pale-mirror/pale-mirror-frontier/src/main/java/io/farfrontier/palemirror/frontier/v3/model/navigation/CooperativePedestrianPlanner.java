@@ -282,6 +282,18 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         }
         return subscribedKnowledge;
     }
+    /** Capture the consumers of an admitted native column. A later geometry
+     * invalidation may temporarily remove its result while the same wait lives. */
+    public synchronized java.util.Set<PedestrianDemandKey> knowledgeConsumers(PedestrianGeometryRevision.Region region,
+            java.util.Set<PedestrianDemandKey> subscribers) {
+        var result = new java.util.HashSet<PedestrianDemandKey>();
+        for (var entry : completed.entrySet()) {
+            var key = PedestrianDemandKey.of(entry.getKey());
+            if (subscribers.contains(key) && entry.getValue().result().missingGeometry().stream()
+                    .anyMatch(p -> p.x() >> 4 == region.x() && p.z() >> 4 == region.z())) result.add(key);
+        }
+        return java.util.Set.copyOf(result);
+    }
     /** An actual geometry publication addresses dependent waits; a timer is not new knowledge. */
     public synchronized void geometryObserved(java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> positions) {
         for (var entry : java.util.List.copyOf(completed.entrySet())) {

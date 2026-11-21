@@ -144,6 +144,11 @@ final class FrontierV3ResidentNavigation {
                 Map.entry("resultInvalidations", planner.scopeResultInvalidations()), Map.entry("recentInvalidations", planner.scopeInvalidations()));
     }
     static synchronized Set<BlockPosition> knowledgeDemands(FrontierV3ResidentEnvironment environment) { require(environment); return planner.knowledgeDemands(waits.retainedKeys()); }
+    static synchronized Set<PedestrianDemandKey> knowledgeConsumers(FrontierV3ResidentEnvironment environment,
+            PedestrianGeometryRevision.Region region) { require(environment); return planner.knowledgeConsumers(region, waits.retainedKeys()); }
+    static synchronized Set<PedestrianDemandKey> liveKnowledgeConsumers(FrontierV3ResidentEnvironment environment) {
+        require(environment); return waits.retainedKeys();
+    }
     static synchronized void coverageObserved(FrontierV3ResidentEnvironment environment) {
         require(environment); planner.coverageObserved(); calculationReady.set(true); ready.run();
     }
