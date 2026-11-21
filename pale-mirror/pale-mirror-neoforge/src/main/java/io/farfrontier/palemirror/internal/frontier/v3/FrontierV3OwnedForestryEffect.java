@@ -24,7 +24,7 @@ final class FrontierV3OwnedForestryEffect {
         var work = job.work().orElseThrow(); var source = state.sources().get(work.felling().tree().id());
         if (source == null || source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isPresent()
                 || work.execution().isPresent() || !work.progress().complete()) return Optional.empty();
-        work.felling().requireProgress(source.tree(), work.applied(), rules.forestry());
+        if (!work.felling().matchesProgress(source.tree(), work.applied(), rules.forestry())) return Optional.empty();
         var port = new FrontierV3MinecraftBatchExtraction(level, body, new FrontierV3ActorActuation(hot, navigation::read), rules.tools());
         io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction extraction;
         try { extraction = port.prepareChild(work.felling().batch(), work.applied()); }

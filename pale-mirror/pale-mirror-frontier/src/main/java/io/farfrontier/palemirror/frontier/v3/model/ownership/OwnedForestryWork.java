@@ -16,7 +16,7 @@ public final class OwnedForestryWork {
         if (source == null || source.surface().filter(value -> value.permitsCold(source.tree())).isEmpty()
                 || !actor.actor().body().location().supportingSurface().equals(work.felling().batch().workStation())
                 || !actor.actor().body().owner().subject().equals(job.actor())) return Optional.empty();
-        work.felling().requireProgress(source.tree(), work.applied(), rules.forestry());
+        if (!work.felling().matchesProgress(source.tree(), work.applied(), rules.forestry())) return Optional.empty();
         var ledger = ActorCarriedResources.releaseSavedBindings(stock.resources(), job.cargoAccount(), actor.actor(), actor.vacancy());
         var prepared = plan(rules, job, grant, tool, stock, ledger, work.felling().batch().effects().get(work.applied()), Optional.of(actor), Optional.empty(), source.surface().orElseThrow().generation());
         prepared.ifPresent(value -> ledger.accrueColdActorExtractionPart(value.extraction().output().getFirst(), value.part(), value.account(), job.actor(), Optional.of(value.slot())));

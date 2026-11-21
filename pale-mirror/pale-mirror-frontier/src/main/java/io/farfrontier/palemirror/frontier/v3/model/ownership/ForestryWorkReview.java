@@ -158,7 +158,7 @@ public final class ForestryWorkReview {
         var work = job.work().orElseThrow(); var source = state.sources().get(work.felling().tree().id());
         if (!input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor()) || source == null
                 || tool.retired() || !rules.tools().serviceable(tool.item(), rules.forestry().tool())) return drain(input, job);
-        try { work.felling().requireProgress(source.tree(), work.applied(), rules.forestry()); } catch (IllegalArgumentException changed) { return drain(input, job); }
+        if (!work.felling().matchesProgress(source.tree(), work.applied(), rules.forestry())) return drain(input, job);
         boolean attending = arrived(input, work.felling().batch().workStation())
                 && (input.arrival().isPresent() && source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isEmpty()
                     || input.coldActor().isPresent() && source.surface().filter(value -> value.permitsCold(source.tree())).isPresent());

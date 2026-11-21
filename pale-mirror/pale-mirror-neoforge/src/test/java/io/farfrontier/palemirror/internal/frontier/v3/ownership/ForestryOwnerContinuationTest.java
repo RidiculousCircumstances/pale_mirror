@@ -84,6 +84,22 @@ class ForestryOwnerContinuationTest {
             assertTrue(items.admits(f.tool(), f.completion().tool())); assertTrue(stock.admits(f.stock(), f.completion().output()));
         }
     }
+    @Test void changedSavedTreeCannotCrashColdPreparationOrCreateAnotherEffect() {
+        var f=fixture();var prior=f.job().work().orElseThrow();
+        var work=new ForestryJob.Work(prior.felling(),prior.applied(),prior.progress(),Optional.empty(),Optional.empty());
+        var job=f.job().transition(ForestryJob.Phase.WORK,Optional.empty(),Optional.of(work),f.job().stock(),Optional.empty(),Optional.empty(),2);
+        var state=new ForestryOwnerState(f.state().owner(),f.state().revision()+1,f.state().sources(),Optional.empty(),0,1,Map.of(job.actor(),job));
+        var source=state.sources().values().iterator().next();
+        var image=new HashMap<>(surfaceImage(source));image.put(0,ForestrySurface.AIR);
+        state=new ForestryOwnerState.SourceCaptured(source,image,Set.of()).apply(state);
+        var changed=state.sources().get(source.tree().declaration().id());
+        assertTrue(changed.surface().orElseThrow().permitsCold(changed.tree()));
+        assertFalse(work.felling().matchesProgress(changed.tree(),work.applied(),RULES.forestry()));
+        var cold=prior.execution().orElseThrow().cold().orElseThrow();
+        assertTrue(OwnedForestryWork.cold(RULES,state,job,prior.execution().orElseThrow().worker(),f.tool(),f.stock(),cold).isEmpty(),
+                "a changed source must reach the ordinary drain review without preparing or crediting a second cut");
+        assertEquals(0,f.stock().resources().totalQuantity(state.owner().subject(),"minecraft:oak_log"));
+    }
     private static Map<Integer, BlockExtraction.Block> surfaceImage(ForestryOwnerState.Source source) { return source.surface().orElseThrow().saved(); }
     private record Session(ActorSystem<String> system, ActorRef<PersistentForestry.Command> actor,
             LinkedBlockingQueue<PersistentForestry.Projection> publications, BlockingQueue<Boolean> outputs) implements AutoCloseable {

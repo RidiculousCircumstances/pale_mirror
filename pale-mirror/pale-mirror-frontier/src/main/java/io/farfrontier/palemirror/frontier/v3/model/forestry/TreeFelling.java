@@ -36,6 +36,10 @@ public record TreeFelling(TreeReference tree, long sourceRevision, BlockExtracti
     }
     /** A consequence suffix is valid only after this exact already-settled prefix.
      * External edits advance the source revision and invalidate that proof. */
+    public boolean matchesProgress(ForestTree source, int applied, ForestryRules rules) {
+        try { requireProgress(source, applied, rules); return true; }
+        catch (IllegalArgumentException changed) { return false; }
+    }
     public void requireProgress(ForestTree source, int applied, ForestryRules rules) {
         if (!tree.matches(source.declaration()) || applied < 0 || applied >= batch.effects().size()
                 || source.revision() != Math.addExact(sourceRevision, applied))
