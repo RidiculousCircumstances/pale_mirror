@@ -228,7 +228,7 @@ final class FrontierV3OwnedTransport {
                         var actor = actors.get(permit.actor());
                         if (actor.authorityView().orElseThrow().state().permitsActuation(job.grant(permit.actor()).execution())) {
                             var replacement = cargo(destination.owner).destination(level, environment,
-                                    new FrontierV3OwnedCargo.Job(job.admissions().get(permit.actor()), permit.cargoAccount()), !actuations.containsKey(permit.actor()));
+                                    new FrontierV3OwnedCargo.Job(job.admissions().get(permit.actor()), permit.cargoAccount(), List.of(job.home(), job.source(), job.destination())), !actuations.containsKey(permit.actor()));
                             receiving = replacement.map(order -> destination.sources.get(order.containerEndpoint().containerId()).container().storage().orElseThrow().endpoint().withStation(order.station()));
                             if (receiving.equals(Optional.of(permit.receiving()))) rejectedReceivers.remove(permit.delivery());
                         }

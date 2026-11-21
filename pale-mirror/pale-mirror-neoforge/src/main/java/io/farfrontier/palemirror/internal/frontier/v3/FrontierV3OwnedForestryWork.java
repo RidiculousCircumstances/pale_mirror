@@ -312,7 +312,7 @@ final class FrontierV3OwnedForestryWork {
         var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
                 resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
         boolean ordinary = readiness.permitted();
-        var deposit = job != null && job.phase() == ForestryJob.Phase.DRAIN ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount()),
+        var deposit = job != null && job.phase() == ForestryJob.Phase.DRAIN ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount(), List.of(job.returnTo())),
                 coldActor.isPresent()) : Optional.<ActorContainerItemOrder>empty();
         var transfer = job != null && job.phase() == ForestryJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value)).isPresent()

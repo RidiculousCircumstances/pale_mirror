@@ -142,7 +142,7 @@ final class FrontierV3OwnedTrade {
             var transfer = Optional.<ActorItemTransferStep>empty(); var cold = Optional.<ResourceStockColdChange.Transfer>empty(); boolean unavailable = false;
             var receiving = Optional.<ActorContainerItemOrder>empty(); var receivingEndpoint = Optional.<ShipmentEndpoint>empty();
             if (job.phase() == TradeJob.Phase.TO_DESTINATION && rejectedReceiver && state.resource().isEmpty()) {
-                var replacement = cargo(destination).destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargo().cargoAccount()), hot.isEmpty());
+                var replacement = cargo(destination).destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargo().cargoAccount(), List.of(job.returnTo())), hot.isEmpty());
                 if (replacement.isPresent()) {
                     var order = replacement.orElseThrow(); var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
                     receiving = Optional.of(new ActorContainerItemOrder(order.ownerId(), order.actorId(), order.direction(), new ActorContainerItemOrder.Portion.Fungible(portion.sourceAccountId(), portion.sourceCustody(),

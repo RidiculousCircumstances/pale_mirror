@@ -349,7 +349,7 @@ final class FrontierV3OwnedFieldWork {
                 ordinary ? "PERMITTED" : "NOT_PERMITTED", "ACTUAL_REVIEW_INPUT", actor.value(), level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : coldActor.isPresent() ? "COLD" : "UNOBSERVED",
                 Map.of("window", readiness.householdKnown() ? readiness.window().name() : "NO_HOUSEHOLD", "hungry", readiness.checked() ? Boolean.toString(readiness.hungry()) : "NOT_CHECKED",
                         "foodStockAbsent", readiness.checked() && readiness.hungry() ? Boolean.toString(readiness.foodStockAbsent()) : "NOT_CHECKED", "stockRevision", resources.state().orElseThrow().revision()));
-        var deposit = job != null && job.phase() == CultivationJob.Phase.SELECT_CELL ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount()),
+        var deposit = job != null && job.phase() == CultivationJob.Phase.SELECT_CELL ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount(), List.of(job.returnTo())),
                 coldActor.isPresent()) : Optional.<ActorContainerItemOrder>empty();
         var transfer = job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent()

@@ -17,8 +17,8 @@ import org.apache.pekko.actor.typed.ActorSystem;
 /** A work owner supplies its exact cargo visit and admission predicate. Receiving
  * selection and the shared resource executor do not interpret that domain's jobs. */
 final class FrontierV3OwnedCargo {
-    record Job(ResidentAuthorityChange.Acquire admission, SubjectId cargoAccount) {
-        Job { Objects.requireNonNull(admission); Objects.requireNonNull(cargoAccount); }
+    record Job(ResidentAuthorityChange.Acquire admission, SubjectId cargoAccount, List<SurfaceAnchor> retainedStations) {
+        Job { Objects.requireNonNull(admission); Objects.requireNonNull(cargoAccount); retainedStations = List.copyOf(retainedStations); }
         SubjectId id() { return admission.successor().activityOwnerId(); }
         SubjectId actor() { return admission.successor().actorId(); }
     }
@@ -52,6 +52,11 @@ final class FrontierV3OwnedCargo {
             }
             if (knowledge == null) {
                 var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, job.admission().operation().producer().subject(), facts.location().supportingSurface()));
+                // The activity supplies its retained semantic scope. An actual
+                // intermediate stair contact need not itself be an authored
+                // station/floor marker from which membership can be rediscovered.
+                job.retainedStations().forEach(station -> passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry,
+                        job.admission().operation().producer().subject(), station)));
                 stores.forEach(value -> {
                     value.container().storage().ifPresent(storage -> passages.addAll(ShipmentEndpointComposition.passages(geometry, storage.endpoint())));
                     value.container().productionStation().ifPresent(station -> passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry,
@@ -172,7 +177,7 @@ final class FrontierV3OwnedCargo {
         var cargo = stock.resources().accounts().get(accountId);
         if (cargo == null || cargo.lotQuantities().isEmpty()) return Optional.empty();
         var person = residents.get(job.actor()); if (person == null || person.actuationFacts().isEmpty() || person.authorityView().isEmpty()) return Optional.empty();
-        if (choice.plan != null && (choice.plan.cold != cold || !choice.plan.job.id().equals(job.id()) || !choice.plan.cargo.equals(cargo) || !choice.plan.fixedTemplate.equals(fixedTemplate)
+        if (choice.plan != null && (choice.plan.cold != cold || !choice.plan.job.equals(job) || !choice.plan.cargo.equals(cargo) || !choice.plan.fixedTemplate.equals(fixedTemplate)
                 || choice.plan.geometry.bootstrap() != environment.geometry().bootstrap()
                 || choice.selected.isEmpty() && !choice.plan.facts.equals(person.actuationFacts().orElseThrow()))) {
             clear(job.actor());
