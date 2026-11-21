@@ -43,6 +43,12 @@ final class FrontierV3OwnedSupplyPlanning {
         return new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home),
                 new CommandId("executor:carried-supply/" + UUID.nameUUIDFromBytes(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
     }
+    static boolean withdrawable(ContainerRecord container, SubjectId home, ResourceCustody custody) {
+        // Production, unscoped and personal containers are valid stock entries,
+        // but do not have an ordinary warehouse endpoint to dereference.
+        return ResourceStorageSelection.permitsWithdrawal(container, home, Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))
+                && container.storage().orElseThrow().endpoint().custody().equals(custody);
+    }
     private static final class Planning {
         final Input input;
         final PedestrianPreparationWaitIndex.Key key;
@@ -96,9 +102,8 @@ final class FrontierV3OwnedSupplyPlanning {
                 // Do not build a journey for empty, claimed or unavailable stores.
                 if (declared != null && !input.read().supply().busy().contains(candidate.id())
                         && declared.surface().status() == ContainerSurfaceStatus.ACTIVE
-                        && declared.container().storage().orElseThrow().endpoint().custody().equals(candidate.custody())
-                        && resources.unclaimedQuantity(candidate.id(), input.home(), input.itemKind()) >= input.minimumLoad()
-                        && ResourceStorageSelection.permitsWithdrawal(declared.container(), input.home(), Set.of(ResourceStorageRole.WAREHOUSE,ResourceStorageRole.LOCAL_BUFFER))) accounts.add(candidate);
+                        && withdrawable(declared.container(), input.home(), candidate.custody())
+                        && resources.unclaimedQuantity(candidate.id(), input.home(), input.itemKind()) >= input.minimumLoad()) accounts.add(candidate);
             }
             initializing = null;
             while (currentAccount != null || !accounts.isEmpty()) {
@@ -108,8 +113,7 @@ final class FrontierV3OwnedSupplyPlanning {
                     source = input.sources().get(custody.containerId());
                     if (input.read().supply().busy().contains(candidate.id())
                             || source.surface().status() != ContainerSurfaceStatus.ACTIVE
-                            || !source.container().storage().orElseThrow().endpoint().custody().equals(custody)
-                            || !ResourceStorageSelection.permitsWithdrawal(source.container(), input.home(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))) {
+                            || !withdrawable(source.container(), input.home(), custody)) {
                         currentAccount = null; continue;
                     }
                     int count = Math.min(input.loadSize(), resources.unclaimedQuantity(candidate.id(), input.home(), input.itemKind()));

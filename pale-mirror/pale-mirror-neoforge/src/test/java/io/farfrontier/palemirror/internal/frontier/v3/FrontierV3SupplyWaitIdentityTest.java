@@ -9,6 +9,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3SupplyWaitIdentityTest {
+    @Test void stockEntriesWithoutWarehouseCapabilityCannotBecomeSupplySources() {
+        var home = new SubjectId("settlement:supply-capability"); var container = new SubjectId("container:supply-capability");
+        var custody = new ResourceCustody.Container(container);
+        assertFalse(FrontierV3OwnedSupplyPlanning.withdrawable(new ContainerRecord(container, home, 9), home, custody),
+                "an ordinary stock entry without storage policy must be rejected before reading its endpoint");
+        var endpoint = new ShipmentEndpoint.Storage(home, container, new SurfaceAnchor(new BlockPosition(2, 74, 0)), Optional.empty(), new SurfaceAnchor(new BlockPosition(2, 74, 0)));
+        var warehouse = ContainerRecord.storage(container, home, 27, StorageBlockKind.BARREL,
+                new ResourceStoragePolicy(endpoint, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        assertTrue(FrontierV3OwnedSupplyPlanning.withdrawable(warehouse, home, custody));
+        assertFalse(FrontierV3OwnedSupplyPlanning.withdrawable(warehouse, new SubjectId("settlement:foreign"), custody));
+        assertFalse(FrontierV3OwnedSupplyPlanning.withdrawable(warehouse, home, new ResourceCustody.Container(new SubjectId("container:other"))));
+    }
     @Test void anUnavailableOriginClosesItsProposalWithoutFailingTheSharedNativeTurn() {
         var refused = java.util.concurrent.CompletableFuture.supplyAsync(() -> FrontierV3OwnedSupplyPlanning.prepareSelection(() -> {
             throw new KnownPedestrianNavigation.RouteUnavailable("retained departure violates known hard scope");
