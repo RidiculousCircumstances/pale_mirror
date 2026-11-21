@@ -78,7 +78,7 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
                     }
                     var snapshot = work.snapshot;
                     var owner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.TERRAIN,
-                            new SubjectId("terrain:" + region.x() + "-" + region.z()));
+                            new SubjectId("terrain:column/" + region.x() + "/" + region.z()));
                     work.compressed = environment.prepareOwnerSlices(owner, ScheduledExecutionUrgency.BACKGROUND, snapshot::advance).orElse(null);
                 }
             } catch (RuntimeException failure) {

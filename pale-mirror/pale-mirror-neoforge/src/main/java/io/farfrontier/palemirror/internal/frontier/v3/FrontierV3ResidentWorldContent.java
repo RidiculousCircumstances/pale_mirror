@@ -90,8 +90,7 @@ final class FrontierV3ResidentWorldContent {
         observedAt = level.getGameTime();
         var demands = FrontierV3ResidentNavigation.knowledgeDemands(environment);
         terrain.advance(level, environment, demands,
-                region -> !geometry.navigationGeometry().surveys().containsKey(region)
-                        && bootstrap.terrain().surveyedTerrain().map(value -> !value.tiles().containsKey(region)).orElse(false),
+                this::needsTerrainSurvey,
                 column -> presentationReady(level, column), survey -> {
                     // Admission checked this exact complete column against the
                     // immutable bounds. Do not rescan every prior atlas/cell here.
@@ -106,6 +105,10 @@ final class FrontierV3ResidentWorldContent {
         if (!demandCursor.hasNext()) demandCursor = FrontierV3ResidentNavigation.knowledgeDemands(environment).iterator();
         for (int i = 0; i < 125 && demandCursor.hasNext() && dirty.size() < MAX_PENDING; i++) {
             var point = demandCursor.next();
+            // A coarse sample addresses a whole missing column. Observing its
+            // single representative cell first would invalidate the dependency
+            // and cancel the full-column snapshot before it can publish.
+            if (needsTerrainSurvey(new Region(point.x() >> 4, point.z() >> 4))) continue;
             // The planner retains the missing fact. An unavailable native column
             // must not occupy the observation window and starve a loaded body.
             if (level.getChunkSource().getChunkNow(point.x() >> 4, point.z() >> 4) != null) enqueue(point);
@@ -150,6 +153,10 @@ final class FrontierV3ResidentWorldContent {
                 "surveyedColumns", geometry.navigationGeometry().surveys().size());
     }
     private void enqueue(BlockPosition position) { if (bootstrap.bounds().contains(position) && dirty.size() < MAX_PENDING) dirty.add(position); }
+    private boolean needsTerrainSurvey(Region region) {
+        return !geometry.navigationGeometry().surveys().containsKey(region)
+                && bootstrap.terrain().surveyedTerrain().map(value -> !value.tiles().containsKey(region)).orElse(false);
+    }
     void changed(FrontierV3ResidentEnvironment environment, BlockPos position) {
         terrain.changed(position.getX(), position.getZ());
         var unknown = new LinkedHashMap<BlockPosition, NavigationObservation>();
