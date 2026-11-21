@@ -28,11 +28,20 @@ public final class CultivationActivityTrace {
         String reason = !input.ordinaryWork() ? "ORDINARY_WORK_NOT_PERMITTED" : !input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor()) ? "NO_STAFFING_PERMISSION"
                 : input.tool().nativePending() ? "TOOL_PENDING" : input.stock().pending().containsKey(state.owner()) ? "STOCK_PENDING"
                 : input.authority().pending().isPresent() ? "AUTHORITY_PENDING" : "REVIEWED";
+        var facts = new TreeMap<String, Object>();
+        facts.put("ordinaryWork", input.ordinaryWork()); facts.put("staffing", input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor()));
+        facts.put("authorityPermits", execution != null && input.authority().permitsActuation(execution)); facts.put("arrival", input.arrival().isPresent());
+        facts.put("stockRevision", input.stock().revision()); facts.put("toolRevision", input.tool().revision()); facts.put("transferUnavailable", input.transferUnavailable());
+        facts.put("bodyTravelling", input.body().travel().isPresent()); facts.put("coldBody", input.coldActor().isPresent());
+        if (job != null && job.work().isPresent()) {
+            var work = job.work().orElseThrow(); var surface = state.surfaces().get(job.site());
+            facts.put("atWorkstation", input.body().body().location().supportingSurface().equals(work.cell().workstation()));
+            facts.put("coldSource", surface != null && surface.cold());
+            facts.put("savedCell", surface != null && surface.saved().containsKey(work.target().cellId()));
+            facts.put("sourceLoadingColumns", surface == null ? -1 : surface.loading().size());
+        }
         ActivityTrace.record(scope, execution, "field-decision", ActivityTrace.Kind.DECISION, result, "INPUT:" + reason, input.actor().value(), input.tick(), state.revision(),
-                input.coldActor().isPresent() ? "COLD" : input.arrival().isPresent() ? "HOT" : "UNOBSERVED",
-                Map.of("ordinaryWork", input.ordinaryWork(), "staffing", input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor()),
-                        "authorityPermits", execution != null && input.authority().permitsActuation(execution), "arrival", input.arrival().isPresent(), "stockRevision", input.stock().revision(),
-                        "toolRevision", input.tool().revision(), "transferUnavailable", input.transferUnavailable()));
+                input.coldActor().isPresent() ? "COLD" : input.arrival().isPresent() ? "HOT" : "UNOBSERVED", facts);
     }
     public static void applied(ActivityTrace.Scope scope, CultivationJob job, long revision) {
         if (!ActivityTrace.enabled(scope)) return;

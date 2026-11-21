@@ -18,7 +18,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedFieldSources {
     record Declaration(FrontierV3SecurityOwners.CultivationHandle owner, SubjectId site) { }
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
-    private static final class Capture {
+    static final class Capture {
         final CultivationOwnerState expected;
         final SubjectId site;
         final List<ResourceFieldLayout.ChunkColumn> columns;
@@ -31,6 +31,16 @@ final class FrontierV3OwnedFieldSources {
         Capture(CultivationOwnerState expected, SubjectId site) {
             this.expected = expected; this.site = site;
             columns = expected.fields().cycle(site).layout().occupiedChunks().stream().sorted(Comparator.comparingInt(ResourceFieldLayout.ChunkColumn::x).thenComparingInt(ResourceFieldLayout.ChunkColumn::z)).toList();
+        }
+        boolean current(CultivationOwnerState state) {
+            // Job phase changes and another field's biology do not change the
+            // native predecessor being read. Restart only for this field's
+            // declaration, cycle or source image. Native write stamps and
+            // unload checks still validate every captured column before use.
+            return expected.owner().equals(state.owner())
+                    && Objects.equals(expected.fields().declarations().get(site), state.fields().declarations().get(site))
+                    && expected.fields().cycle(site).equals(state.fields().cycles().get(site))
+                    && Objects.equals(expected.surfaces().get(site), state.surfaces().get(site));
         }
     }
     private final FrontierV3SecurityOwners.Bindings bindings;
@@ -58,7 +68,7 @@ final class FrontierV3OwnedFieldSources {
                 || cycle.layout().occupiedChunks().stream().anyMatch(column -> !FrontierV3StoredTerrainInspection.unloaded(level, new ChunkPos(column.x(), column.z())))) {
             captures.remove(site); return;
         }
-        if (capture == null || capture.expected.revision() != state.revision()) { captures.put(site, new Capture(state, site)); bindings.signalEconomicReady(owner.owner, ready); return; }
+        if (capture == null || !capture.current(state)) { captures.put(site, new Capture(state, site)); bindings.signalEconomicReady(owner.owner, ready); return; }
         if (capture.column < capture.columns.size()) {
             var column = capture.columns.get(capture.column);
             if (capture.reading == null) {
