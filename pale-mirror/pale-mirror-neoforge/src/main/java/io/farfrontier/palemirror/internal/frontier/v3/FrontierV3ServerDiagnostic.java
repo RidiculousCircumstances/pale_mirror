@@ -59,7 +59,8 @@ final class FrontierV3ServerDiagnostic {
         } else if (view.equals("settlement_layout") && host.playerInformation() != null) {
             var value = com.google.gson.JsonParser.parseString(head + "}").getAsJsonObject();
             host.playerInformation().layout(id).forEach((key, row) -> value.add(key, JSON.toJsonTree(row))); result = JSON.toJson(value);
-        } else if (view.equals("container")) result = container(level, host, head, id);
+        } else if (view.equals("item")) result = item(host, head, id);
+        else if (view.equals("container")) result = container(level, host, head, id);
         else if (view.equals("player_inventory")) result = FrontierV3NativePlayerInventoryDiagnostic.render(server, id);
         else if (view.equals("actor") && host.bodies() != null) {
             try {
@@ -70,6 +71,25 @@ final class FrontierV3ServerDiagnostic {
         if (result.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > FrontierV3ServerDiagnostic.MAX_BYTES)
             result = head + ",\"status\":\"response_too_large\"}";
         return FrontierV3ServerDiagnostic.PREFIX + result;
+    }
+    /** Current exact equipment publication only; inspecting never reconciles or acquires the item. */
+    private static String item(FrontierV3PersistentHost host, String head, String id) {
+        var owners = host.equipmentBindings();
+        if (owners == null) return head + ",\"status\":\"pending\"}";
+        final SubjectId subject;
+        try { subject = new SubjectId(id); } catch (IllegalArgumentException invalid) { return head + ",\"status\":\"invalid_id\"}"; }
+        var handle = owners.equipment().get(subject);
+        if (handle == null) return head + ",\"status\":\"unknown_item\"}";
+        var state = handle.state().orElse(null);
+        if (state == null || handle.failed()) return head + ",\"status\":\"" + (handle.failed() ? "failed" : "pending") + "\"}";
+        var value = com.google.gson.JsonParser.parseString(head + "}").getAsJsonObject();
+        value.addProperty("status", "ok"); value.addProperty("revision", state.revision());
+        value.addProperty("retired", state.retired()); value.addProperty("nativePending", state.nativePending());
+        var item = state.lastItem();
+        value.addProperty("itemKind", item.itemKind()); value.addProperty("economicOwner", item.economicOwnerId().value());
+        value.add("condition", JSON.toJsonTree(item.condition())); value.add("custody", JSON.toJsonTree(item.custody()));
+        value.add("reservation", JSON.toJsonTree(state.reservation()));
+        return JSON.toJson(value);
     }
     static String base(ServerLevel level, String kind, String id, WorldId world) {
         return "{\"schema\":2,\"kind\":\"" + FrontierV3ServerDiagnostic.quote(kind) + "\",\"id\":\""
