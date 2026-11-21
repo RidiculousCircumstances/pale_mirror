@@ -171,10 +171,31 @@ class LogisticsOwnerWorkTest {
                 new ResourceLot(LOT, HOME, old.itemKind(), 1, "remaining-after-consumption", List.of())), Map.of(), Map.of(account.id(), account), Map.of()),
                 Map.of(LOGISTICS, Set.of(ActorActivityKind.COURIER)), stock().sources());
         var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);
+        assertEquals(state, review(state, input(ACTOR, authority(ACTOR, true), remaining, TO,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false)),
+                "arrival before remainder selection must not admit the obsolete deposit");
+        var atPlace = state.changed(job.advance(LogisticsJob.Phase.PLACE), Optional.empty());
+        assertEquals(LogisticsJob.Phase.TO_DESTINATION, review(atPlace, input(ACTOR, authority(ACTOR, true), remaining, TO,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false)).jobs().get(ACTOR).phase(),
+                "resumption at PLACE must return to receiving selection without borrowing stock");
+        var access = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_BORROW, 1), LOGISTICS, job.grant());
+        var borrowed = remaining.apply(access);
+        var withAccess = atPlace.changed(atPlace.jobs().get(ACTOR), Optional.of(access));
+        var closing = review(withAccess, input(ACTOR, authority(ACTOR, true), borrowed, TO,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertEquals(LogisticsJob.Phase.TO_DESTINATION, closing.jobs().get(ACTOR).phase());
+        assertInstanceOf(ResourceStockChange.Release.class, closing.stock().orElseThrow(),
+                "a preexisting loan must close before receiving selection can proceed");
         var revised = review(state, input(ACTOR, authority(ACTOR, true), remaining, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(cargo), false));
         var accepted = ((LogisticsJob.Materials) revised.jobs().get(ACTOR).cargo()).trip();
         assertEquals(trip.take(), accepted.take(), "the original pickup remains historical; it is never replayed");
         assertEquals(Map.of(LOT, 1), ((ActorContainerItemOrder.Portion.Fungible) accepted.place().portion()).lotQuantities());
+        var arrived = review(revised, input(ACTOR, authority(ACTOR, true), remaining, TO,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertEquals(LogisticsJob.Phase.PLACE, arrived.jobs().get(ACTOR).phase());
+        var ready = review(arrived, input(ACTOR, authority(ACTOR, true), remaining, TO,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertInstanceOf(ResourceStockChange.Borrow.class, ready.stock().orElseThrow(), "the adopted remainder can progress normally");
         assertEquals(revised, review(revised, input(ACTOR, authority(ACTOR, true), remaining, FROM,
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new LogisticsJob.Materials(trip)), false)), "an obsolete larger portion cannot be restored");
         var empty = ResourceStockState.fresh(STOCK, FungibleResourceLedger.empty(), remaining.controllers(), remaining.sources());

@@ -22,14 +22,16 @@ final class FrontierV3OwnedCourtesy {
         private final SurfaceAnchor origin;
         private final Set<SurfaceAnchor> excluded;
         private final java.util.function.Predicate<SurfaceAnchor> available;
+        private final java.util.function.Consumer<SurfaceAnchor> considered;
         private ServiceClearanceRoutes clearance;
         private Map<SurfaceAnchor, List<SurfaceAnchor>> local;
         private List<SurfaceAnchor> candidates;
         private int candidate;
         private PedestrianOpportunitySearch farther;
         SelectionTask(java.util.function.Supplier<ServiceClearanceRoutes> geometry, SurfaceAnchor origin,
-                Set<SurfaceAnchor> excluded, java.util.function.Predicate<SurfaceAnchor> available) {
-            this.geometry = geometry; this.origin = origin; this.excluded = excluded; this.available = available;
+                Set<SurfaceAnchor> excluded, java.util.function.Predicate<SurfaceAnchor> available,
+                java.util.function.Consumer<SurfaceAnchor> considered) {
+            this.geometry = geometry; this.origin = origin; this.excluded = excluded; this.available = available; this.considered = considered;
         }
         Optional<Selection> advance() {
             if (clearance == null) { clearance = geometry.get(); return Optional.empty(); }
@@ -53,6 +55,7 @@ final class FrontierV3OwnedCourtesy {
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { return Optional.of(new Selection(clearance, Optional.empty())); }
         }
         private boolean suitable(SurfaceAnchor station) {
+            considered.accept(station);
             return !station.equals(origin) && !excluded.contains(station) && available.test(station)
                     && clearance.knowledge().clearStation(station) && clearance.transientDestination(station);
         }
@@ -63,6 +66,10 @@ final class FrontierV3OwnedCourtesy {
         final FrontierV3ClearanceProbe probes;
         final NegativeInputs inputs;
         final Conditions conditions;
+        // Written only by this search's one preparation, read after its future
+        // completes. Failure freezes the set before publishing negative evidence.
+        final Set<SurfaceAnchor> considered = new HashSet<>();
+        final Set<SurfaceAnchor> unavailableTargets = new HashSet<>();
         CompletableFuture<Selection> preparing;
         Selection selected;
         ServiceClearanceRoutes clearance;
@@ -71,16 +78,32 @@ final class FrontierV3OwnedCourtesy {
         }
         void cancel() { if (preparing != null) preparing.cancel(false); }
     }
-    private record NativeOccupant(UUID entity, net.minecraft.world.phys.AABB bounds) { }
+    record NativeOccupant(UUID entity, net.minecraft.world.phys.AABB bounds) { }
     private record PassageInput(UUID requester, FrontierV3MinecraftGoalNavigation.Demand demand, List<BlockPosition> passage) { }
     private record NegativeInputs(Map<SurfaceAnchor, Set<SubjectId>> claims, Set<SubjectId> demanded, Set<SurfaceAnchor> courtesy,
             List<NativeOccupant> nativeBodies, List<PassageInput> passages) { }
     private record Suppressed(ActorBodyId body, ActorLocation location, FrontierWorldState geometry, NegativeInputs inputs) { }
     /** Physical search conditions omit the request/claim retired by our own re-selection. */
-    private record PhysicalInputs(Map<SurfaceAnchor, Set<SubjectId>> claims, Set<SubjectId> demanded,
-            Set<SurfaceAnchor> courtesy, List<NativeOccupant> bodies) { }
+    record PhysicalInputs(Set<SurfaceAnchor> claims, Set<SubjectId> demanded,
+            Set<SurfaceAnchor> courtesy, List<NativeOccupant> bodies) {
+        PhysicalInputs atContacts(Set<SurfaceAnchor> contacts) {
+            return new PhysicalInputs(intersection(claims, contacts), demanded, intersection(courtesy, contacts), bodies);
+        }
+        private static Set<SurfaceAnchor> intersection(Set<SurfaceAnchor> source, Set<SurfaceAnchor> contacts) {
+            return source.stream().filter(contacts::contains).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        }
+    }
     private record Conditions(ActorActuationId authority, ActorLocation location, FrontierWorldState geometry,
-            PhysicalInputs inputs, Set<UUID> ignoredClaims) { }
+            PhysicalInputs inputs, Set<UUID> ignoredClaims, Set<UUID> hardBodies, Optional<Set<SurfaceAnchor>> contacts,
+            Set<SurfaceAnchor> unavailableTargets) {
+        Conditions atContacts(Set<SurfaceAnchor> considered) {
+            var frozen = Set.copyOf(considered);
+            return new Conditions(authority, location, geometry, inputs.atContacts(frozen), ignoredClaims, hardBodies, Optional.of(frozen), unavailableTargets);
+        }
+        Conditions withUnavailableTargets(Set<SurfaceAnchor> targets) {
+            return new Conditions(authority, location, geometry, inputs, ignoredClaims, hardBodies, contacts, Set.copyOf(targets));
+        }
+    }
     private record Refusal(Key key, Conditions conditions, FrontierV3PedestrianYieldRequests.Request request) { }
     private record Rejections(Conditions conditions, Set<SurfaceAnchor> stations,
             Map<FrontierV3PedestrianYieldRequests.Blocker, Conditions> obstacles) { }
@@ -157,24 +180,51 @@ final class FrontierV3OwnedCourtesy {
         int radius = FrontierV3PhysicalPathPolicy.MAX_PATH_NODES + location.navigationProfile().footprintRadius() + 2;
         return new WorldBounds(origin.x() - radius, origin.z() - radius, radius * 2 + 1, radius * 2 + 1);
     }
-    private PhysicalInputs physicalInputs(ActorActuationFacts facts, Set<UUID> ignoredClaims) {
+    private PhysicalInputs physicalInputs(ActorActuationFacts facts, Set<UUID> ignoredClaims, Set<UUID> hardBodies) {
         var area = area(facts.location());
-        var input = negativeInputs(facts.actorId(), new ActorBodyId(facts.actorId(), facts.body().orElseThrow().authorityEpoch()), facts.location().supportingSurface(), area);
+        var local = spatial().claims().in(area);
+        var demanded = new HashSet<>(ServiceBoundaryComposition.pointsOccupiedBy(geometry(), local.keySet())); demanded.retainAll(spatial().demanded());
         var claims = FrontierV3PedestrianCourtesy.claimedStations(level, ignoredClaims).stream()
                 .filter(station -> area.contains(station.support())).collect(java.util.stream.Collectors.toUnmodifiableSet());
-        return new PhysicalInputs(input.claims(), input.demanded(), claims, input.nativeBodies());
+        // Native feasibility consumes only ancestors and retained refused bodies.
+        // Other pedestrians can be asked to yield during motion; their precise
+        // sub-cell movement did not participate in this negative search.
+        var observedBodies = new HashSet<>(hardBodies);
+        // The querying body's precise origin/dimensions are native search inputs
+        // too, even while a push leaves its canonical supporting cell unchanged.
+        observedBodies.add(ActorBodyId.entityId(geometry().bootstrap().worldId(), facts.actorId()));
+        var nativeBodies = observedBodies.stream().map(level::getEntity).filter(Objects::nonNull)
+                .filter(entity -> entity.isAlive() && !entity.isRemoved())
+                .map(entity -> new NativeOccupant(entity.getUUID(), entity.getBoundingBox()))
+                .sorted(Comparator.comparing(NativeOccupant::entity)).toList();
+        var occupied = local.entrySet().stream().filter(entry -> entry.getValue().stream().anyMatch(actor -> !actor.equals(facts.actorId())))
+                .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        return new PhysicalInputs(occupied, Set.copyOf(demanded), claims, nativeBodies);
     }
     private Conditions conditions(Mob body, FrontierV3ActorActuation authority, Set<UUID> ignoredClaims) {
+        return conditions(body, authority, ignoredClaims, Set.of());
+    }
+    private Conditions conditions(Mob body, FrontierV3ActorActuation authority, Set<UUID> ignoredClaims, Set<UUID> hardBodies) {
         var facts = authority.source().current().orElseThrow().authority();
-        return new Conditions(authority.id(), facts.location(), geometry(), physicalInputs(facts, ignoredClaims), ignoredClaims);
+        return new Conditions(authority.id(), facts.location(), geometry(), physicalInputs(facts, ignoredClaims, hardBodies), ignoredClaims, hardBodies, Optional.empty(), Set.of());
     }
     private boolean current(Mob body, Conditions previous) {
+        return conditionDifference(body, previous).isEmpty();
+    }
+    private String conditionDifference(Mob body, Conditions previous) {
         var resident = residents.get(previous.authority().body().actorId());
         var facts = resident == null ? null : resident.actuationFacts().orElse(null);
-        return facts != null && FrontierV3ActorActuation.current(facts, previous.authority(), body)
-                && facts.location().equals(previous.location())
-                && KnownPedestrianRouteKnowledge.sameGeometryInputs(previous.geometry(), geometry(), area(previous.location()))
-                && previous.inputs().equals(physicalInputs(facts, previous.ignoredClaims()));
+        if (facts == null || !FrontierV3ActorActuation.current(facts, previous.authority(), body)) return "AUTHORITY";
+        if (!facts.location().equals(previous.location())) return "LOCATION";
+        if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(previous.geometry(), geometry(), area(previous.location()))) return "GEOMETRY";
+        var inputs = physicalInputs(facts, previous.ignoredClaims(), previous.hardBodies());
+        if (previous.contacts().isPresent()) inputs = inputs.atContacts(previous.contacts().orElseThrow());
+        if (!previous.inputs().claims().equals(inputs.claims())) return "CLAIMS";
+        if (!previous.inputs().demanded().equals(inputs.demanded())) return "SERVICE_DEMAND";
+        if (!previous.inputs().courtesy().equals(inputs.courtesy())) return "COURTESY_CLAIMS";
+        if (!previous.inputs().bodies().equals(inputs.bodies())) return "HARD_BODIES";
+        if (previous.unavailableTargets().stream().anyMatch(station -> FrontierV3SemanticMovement.targetIsNavigable(level, body, station))) return "TARGET_CLEARANCE";
+        return "";
     }
     private Rejections rejection(Mob body, FrontierV3ActorActuation authority) {
         if (checkedRejections.containsKey(body)) return checkedRejections.get(body);
@@ -214,7 +264,7 @@ final class FrontierV3OwnedCourtesy {
         if (!refused) return false;
         var next = new HashSet<>(rejected); next.add(station);
         if (next.size() > FrontierV3ClearanceProbe.MAX_RETAINED_REJECTIONS) next = new HashSet<>(Set.of(station));
-        rejectedDestinations.put(body, new Rejections(conditions(body, authority, Set.of(body.getUUID())), Set.copyOf(next), Map.copyOf(obstacles)));
+        rejectedDestinations.put(body, new Rejections(conditions(body, authority, Set.of(body.getUUID())).atContacts(next), Set.copyOf(next), Map.copyOf(obstacles)));
         checkedRejections.remove(body);
         cancel(body); FrontierV3NativePathPreparations.forget(body, FrontierV3NativePathPreparations.Purpose.COURTESY_PROBE);
         io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_RECONSIDER actor={} target={} reason=CHILD_NO_CLEARANCE",
@@ -293,8 +343,11 @@ final class FrontierV3OwnedCourtesy {
         var ignoredClaims = new HashSet<UUID>(); ignoredClaims.add(body.getUUID());
         var obligations = new ArrayList<>(heldPassages); obligations.add(request);
         FrontierV3PedestrianCourtesy.parents(level, obligations).forEach(link -> ignoredClaims.add(link.requester()));
+        var hardBodyIds = new HashSet<>(ignoredClaims); hardBodyIds.remove(body.getUUID());
+        refusedBodies(body, authority).forEach(blocker -> hardBodyIds.add(blocker.entity()));
         var refused = refusals.get(body);
         if (refused != null && refused.key().equals(key) && refused.conditions().ignoredClaims().equals(ignoredClaims)
+                && refused.conditions().hardBodies().equals(hardBodyIds)
                 && current(body, refused.conditions())) {
             refusals.put(body, new Refusal(key, refused.conditions(), request));
             return Optional.empty();
@@ -303,13 +356,13 @@ final class FrontierV3OwnedCourtesy {
         var geometry = geometry(); var search = searches.get(body);
         int radius = FrontierV3PhysicalPathPolicy.MAX_PATH_NODES + facts.location().navigationProfile().footprintRadius() + 2;
         var area = new WorldBounds(origin.x() - radius, origin.z() - radius, radius * 2 + 1, radius * 2 + 1);
-        if (search != null && !search.key.equals(key)) {
+        if (search != null && (!search.key.equals(key) || !search.conditions.hardBodies().equals(hardBodyIds))) {
             search.cancel(); searches.remove(body); FrontierV3NativePathPreparations.forget(body, FrontierV3NativePathPreparations.Purpose.COURTESY_PROBE); search = null;
         }
         if (search == null) {
             // Geometry construction belongs to the worker too; the native probe is initialized when it completes.
             search = new Search(key, geometry, null, negativeInputs(facts.actorId(), authority.id().body(), origin, area),
-                    conditions(body, authority, Set.copyOf(ignoredClaims))); searches.put(body, search);
+                    conditions(body, authority, Set.copyOf(ignoredClaims), Set.copyOf(hardBodyIds))); searches.put(body, search);
         }
         if (search.preparing != null && search.preparing.isDone()) { search.selected = search.preparing.join(); search.clearance = search.selected.clearance(); search.preparing = null; }
         if (search.selected == null && search.preparing == null) {
@@ -318,25 +371,30 @@ final class FrontierV3OwnedCourtesy {
             var rejected = search.probes == null ? Set.<SurfaceAnchor>of() : search.probes.rejections();
             var localBody = body.getBoundingBox().move(body.position().scale(-1));
             var retainedClearance = search.clearance;
+            var considered = search.considered;
             var selection = new SelectionTask(() -> retainedClearance != null ? retainedClearance : ServiceClearanceRoutes.fromOwned(geometry, facts,
                     PedestrianLocalDeparture.forOwnedResident(geometry, profile, facts, List.of()), snapshot.demanded()), origin, snapshot.claims().excludedFor(facts.actorId()),
                     station -> !exclusions.contains(station) && !rejected.contains(station) && !failedDestinations.contains(station)
-                            && clearsPassages(localBody.move(FrontierV3SemanticMovement.point(station)), passage, protectedPassage));
+                            && clearsPassages(localBody.move(FrontierV3SemanticMovement.point(station)), passage, protectedPassage), considered::add);
             environment.<Selection>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, profile.settlementId()), ScheduledExecutionUrgency.ORDINARY,
                     selection::advance).ifPresent(future -> { var current = searches.get(body); current.preparing = future; future.whenComplete((ignored, failure) -> ready.run()); });
         }
         if (search.selected == null) throw new FrontierV3ClearanceProbe.Pending("owned-clearance-selection");
         if (search.probes == null) {
             var adopted = new Search(key, search.geometry, new FrontierV3ClearanceProbe(authority.id(), origin, search.selected.clearance().knowledge().geometry()), search.inputs, search.conditions);
+            adopted.considered.addAll(search.considered);
+            adopted.unavailableTargets.addAll(search.unavailableTargets);
             adopted.selected = search.selected; adopted.clearance = search.clearance; search = adopted; searches.put(body, search);
         }
         var candidate = search.selected.destination();
         if (candidate.isEmpty()) {
-            if (!current(body, search.conditions)) {
+            var conditions = search.conditions.atContacts(search.considered).withUnavailableTargets(search.unavailableTargets);
+            var changed = conditionDifference(body, conditions);
+            if (!changed.isEmpty()) {
                 cancel(body);
-                throw new FrontierV3ClearanceProbe.Pending("owned-clearance-conditions-changed");
+                throw new FrontierV3ClearanceProbe.Pending("owned-clearance-conditions-changed:" + changed);
             }
-            refusals.put(body, new Refusal(key, search.conditions, request));
+            refusals.put(body, new Refusal(key, conditions, request));
             // An exhausted optional sidestep cannot monopolize an otherwise idle worker.
             // Keep local negative evidence, not a presence grant, until its actual inputs change.
             if (authority.id().execution().activityKind() == ActorActivityKind.PRESENCE)
@@ -346,9 +404,12 @@ final class FrontierV3OwnedCourtesy {
         var station = candidate.orElseThrow(); search.probes.nextTurn(level.getGameTime());
         var scope = new FrontierV3NavigationScope.ObservedWorld(geometry.bootstrap().bounds());
         var parkedBody = body.getBoundingBox().move(FrontierV3SemanticMovement.point(level, station, body.getBbWidth()).subtract(body.position()));
-        if (!clearsPassages(parkedBody, passage, protectedPassage) || courtesyClaims.contains(station) || spatial().claims().excludedFor(facts.actorId()).contains(station)
-                || !FrontierV3SemanticMovement.targetIsNavigable(level, body, station)
-                || !search.probes.test(station, () -> FrontierV3GoalNavigation.canReachForCourtesy(level, body,
+        boolean claimed = !clearsPassages(parkedBody, passage, protectedPassage) || courtesyClaims.contains(station) || spatial().claims().excludedFor(facts.actorId()).contains(station);
+        // A player or a sub-cell neighbour can occupy an otherwise free endpoint.
+        // Retain that exact negative predicate, not town-wide body coordinates.
+        boolean navigable = claimed || FrontierV3SemanticMovement.targetIsNavigable(level, body, station);
+        if (!navigable) search.unavailableTargets.add(station);
+        if (claimed || !navigable || !search.probes.test(station, () -> FrontierV3GoalNavigation.canReachForCourtesy(level, body,
                         FrontierV3GoalNavigation.Goal.station(station, scope), authority, request, hardBodies))) {
             search.probes.reject(station); search.selected = null;
             throw new FrontierV3ClearanceProbe.Pending("owned-clearance-next-candidate");

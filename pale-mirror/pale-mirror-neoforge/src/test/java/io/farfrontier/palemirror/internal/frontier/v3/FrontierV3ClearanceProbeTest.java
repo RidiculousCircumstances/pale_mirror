@@ -8,6 +8,24 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ClearanceProbeTest {
+    @Test void exhaustedClearanceDependsOnExaminedContactsAndHardBodiesRatherThanEveryNearbyClaim() {
+        var exit = SurfaceAnchor.at(1, 63, 0); var unrelated = exit.offset(8, 0, 8);
+        var contacts = java.util.Set.of(exit);
+        var ancestor = new FrontierV3OwnedCourtesy.NativeOccupant(new java.util.UUID(0, 1), new net.minecraft.world.phys.AABB(0, 64, 0, 1, 66, 1));
+        var previous = new FrontierV3OwnedCourtesy.PhysicalInputs(java.util.Set.of(exit, unrelated), java.util.Set.of(),
+                java.util.Set.of(unrelated), java.util.List.of(ancestor));
+        var unrelatedMove = new FrontierV3OwnedCourtesy.PhysicalInputs(java.util.Set.of(exit, unrelated.offset(1, 0, 0)), java.util.Set.of(),
+                java.util.Set.of(), java.util.List.of(ancestor));
+        assertEquals(previous.atContacts(contacts), unrelatedMove.atContacts(contacts),
+                "an unused nearby claim must not destroy an exhausted child's result");
+        var freed = new FrontierV3OwnedCourtesy.PhysicalInputs(java.util.Set.of(), java.util.Set.of(), java.util.Set.of(), java.util.List.of(ancestor));
+        assertNotEquals(previous.atContacts(contacts), freed.atContacts(contacts), "freeing a rejected contact must reopen the search");
+        var moved = new FrontierV3OwnedCourtesy.NativeOccupant(ancestor.entity(), ancestor.bounds().move(1, 0, 0));
+        assertNotEquals(previous.atContacts(contacts), new FrontierV3OwnedCourtesy.PhysicalInputs(previous.claims(), previous.demanded(),
+                previous.courtesy(), java.util.List.of(moved)).atContacts(contacts), "a native blocking ancestor remains a dependency");
+        assertNotEquals(previous.atContacts(contacts), new FrontierV3OwnedCourtesy.PhysicalInputs(previous.claims(), java.util.Set.of(new SubjectId("point:exit")),
+                previous.courtesy(), previous.bodies()).atContacts(contacts), "service permissions are still checked across the search");
+    }
     @Test void unfinishedNativeReadDoesNotBecomeARejectedDestination() {
         var actor=new SubjectId("resident:native-read");
         var authority=new ActorActuationId(new ActorBodyId(actor,1),new ActorExecutionId(actor,ActorActivityKind.PRESENCE,actor,1));

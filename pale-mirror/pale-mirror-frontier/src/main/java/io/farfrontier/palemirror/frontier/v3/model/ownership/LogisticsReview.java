@@ -49,6 +49,9 @@ public final class LogisticsReview {
             }
             if (use instanceof ResourceStockChange.Borrow access && stock.accepted(access)) {
                 if (!input.authority().permitsActuation(access.activity().execution()) || !arrived(input, job.target())) return change(state, state.changed(job, release(state, stock, use)));
+                if (job.phase() == LogisticsJob.Phase.PLACE && job.cargo() instanceof LogisticsJob.Materials material
+                        && !carriedMatches(stock, material.trip().place()))
+                    return change(state, state.changed(job.advance(LogisticsJob.Phase.TO_DESTINATION), release(state, stock, use)));
                 if (input.unavailable()) {
                     var next = job.phase() == LogisticsJob.Phase.TAKE ? job.advance(LogisticsJob.Phase.CLEARING) : job.advance(LogisticsJob.Phase.TO_DESTINATION);
                     return change(state, state.changed(next, release(state, stock, use)));
@@ -118,13 +121,19 @@ public final class LogisticsReview {
         }
         if (grant == null) return Optional.empty();
         if (job.phase() == LogisticsJob.Phase.ADMITTING) return change(state, state.changed(job.advance(LogisticsJob.Phase.TO_SOURCE), state.stock()));
+        if (!grant.execution().equals(job.admission().successor())) return change(state, state.changed(job.resumed(grant), state.stock()));
         if (job.cargo() instanceof LogisticsJob.Materials material && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)) {
             var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
             var carried = stock.resources().accounts().get(portion.sourceAccountId());
             if (carried == null || carried.lotQuantities().isEmpty())
                 return change(state, state.changed(job.advance(LogisticsJob.Phase.CLEARING), state.stock()));
+            // Arrival is not permission to use a manifest invalidated by a
+            // suspended meal. Keep the receiving continuation until its actual
+            // remaining portion has been selected and adopted by this owner.
+            if (!carriedMatches(stock, material.trip().place()))
+                return job.phase() == LogisticsJob.Phase.PLACE
+                        ? change(state, state.changed(job.advance(LogisticsJob.Phase.TO_DESTINATION), state.stock())) : Optional.empty();
         }
-        if (!grant.execution().equals(job.admission().successor())) return change(state, state.changed(job.resumed(grant), state.stock()));
         if (job.phase() == LogisticsJob.Phase.CLEARING) {
             if (!arrived(input, job.returnTo())) return Optional.empty();
             var request = new ResidentAuthorityChange.Release(input.authority().owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE,
