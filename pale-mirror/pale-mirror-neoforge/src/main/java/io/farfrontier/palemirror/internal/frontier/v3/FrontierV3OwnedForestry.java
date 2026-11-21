@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.*;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentForestry;
 import java.time.Duration;
 import java.util.*;
@@ -18,7 +19,8 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
  * current land rights alone grant a tree, not discovery or an artificial order. */
 final class FrontierV3OwnedForestry {
     private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SiteUseState rights, SettlementActivityState household, ResourceStockState stock,
-            List<ResidentProfile> living, List<ProductionStationOwnerState> stations, List<ContainerRecord> containers, long tick, FrontierV3OwnedManufacturing.Input manufacturing) { }
+            List<ResidentProfile> living, List<ProductionStationOwnerState> stations, List<ContainerRecord> containers, long tick,
+            Set<TreeId> routeBlocked, FrontierV3OwnedManufacturing.Input manufacturing) { }
     private static final class Preparation {
         final Input input;
         List<GrayboxForestPlan.Header> candidates;
@@ -28,6 +30,7 @@ final class FrontierV3OwnedForestry {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.forest().owner().subject();
             if (candidates == null) {
                 if (input.forest().sources().values().stream().anyMatch(source -> source.tree().remaining() > 0
+                        && !input.routeBlocked().contains(source.tree().declaration().id())
                         && input.forest().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.felling().tree().equals(source.tree().reference()))))
                     return Optional.of(Optional.empty());
                 long fuel = HouseholdFuelDemand.missingBurnTicks(rules, input.living(), input.household(), input.stock(), input.stations(), input.containers(), input.tick());
@@ -98,7 +101,8 @@ final class FrontierV3OwnedForestry {
             }
             if (!task.planning.isDone()) return;
             var selected = task.planning.join();
-            if (state.revision() != task.cursor.input.forest().revision() || state.pending().isPresent()) { tasks.remove(id); nextReview.remove(id); return; }
+            if (state.revision() != task.cursor.input.forest().revision() || state.pending().isPresent()
+                    || !task.cursor.input.routeBlocked().isEmpty() && !KnownPedestrianRouteKnowledge.sameGeometryInputs(task.cursor.input.geometry(), environment.geometry())) { tasks.remove(id); nextReview.remove(id); return; }
             nextReview.put(id, tick + bootstrap.ruleset().forestry().reviewTicks());
             if (selected.isEmpty()) { tasks.remove(id); return; }
             task.delivery = AskPattern.<PersistentForestry.Command, PersistentForestry.Receipt>ask(home.actor,
@@ -115,7 +119,12 @@ final class FrontierV3OwnedForestry {
         }
         var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(stock.owner)).flatMap(value -> value.state().stream()).toList();
         var containers = stock.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
-        tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), household.state().orElseThrow(), stock.state().orElseThrow(), living, stations, containers, tick,
+        var routeBlocked = work.routeBlockedSources(environment.geometry(), state);
+        if (ActivityTrace.enabled(FrontierV3ActivityTrace.scope(level, id)))
+            ActivityTrace.record(FrontierV3ActivityTrace.scope(level, id), null, "forestry-discovery", ActivityTrace.Kind.DECISION,
+                    routeBlocked.isEmpty() ? "ORDINARY" : "EXPLORING_ALTERNATIVE", "", "source-discovery", tick, state.revision(), "",
+                    Map.of("routeBlockedSources", routeBlocked));
+        tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), household.state().orElseThrow(), stock.state().orElseThrow(), living, stations, containers, tick, routeBlocked,
                 FrontierV3OwnedManufacturing.capture(bootstrap, bindings, id, stock.state().orElseThrow(), containers, household.state().orElseThrow(), stations, living, tick))));
     }
 }
