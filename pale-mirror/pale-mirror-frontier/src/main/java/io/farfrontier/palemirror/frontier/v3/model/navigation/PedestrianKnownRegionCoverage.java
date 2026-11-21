@@ -49,4 +49,24 @@ public final class PedestrianKnownRegionCoverage {
         // departure/field overlay. Absence cannot reject that provider's facts.
         return a == null || b == null || a.equals(b);
     }
+
+    /** Bounded survey requests, not a proposed walking route. The native reader
+     * captures the whole column; this interpolated Y is only an addressed wake. */
+    public Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingToward(SurfaceAnchor start, SurfaceAnchor target) {
+        var missing = new LinkedHashSet<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>();
+        int x = start.x() >> 4, z = start.z() >> 4, tx = target.x() >> 4, tz = target.z() >> 4;
+        long dx = Math.abs((long) tx - x), dz = Math.abs((long) tz - z), length = dx + dz;
+        // World bounds already cap requests. Avoid an unbounded synthetic caller.
+        if (length > 65_536) return Set.of();
+        long movedX = 0, movedZ = 0;
+        while ((x != tx || z != tz) && missing.size() < 8) {
+            if (x != tx && (z == tz || movedX * dz <= movedZ * dx)) { x += Integer.compare(tx, x); movedX++; }
+            else { z += Integer.compare(tz, z); movedZ++; }
+            if (components.get(x, z) == null) {
+                int y = start.y() + (int) (((long) target.y() - start.y()) * (movedX + movedZ) / length);
+                missing.add(new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(x * 16 + 8, y, z * 16 + 8));
+            }
+        }
+        return Set.copyOf(missing);
+    }
 }

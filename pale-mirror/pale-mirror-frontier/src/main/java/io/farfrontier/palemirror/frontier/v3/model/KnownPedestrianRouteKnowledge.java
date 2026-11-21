@@ -368,7 +368,8 @@ public final class KnownPedestrianRouteKnowledge {
         for (int x = area.minX() >> 4; x <= (area.maxXExclusive() - 1) >> 4; x++)
             for (int z = area.minZ() >> 4; z <= (area.maxZExclusive() - 1) >> 4; z++) {
                 var region = new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(x, z);
-                if (before.in(region) != after.in(region)) return false;
+                if (before.in(region) != after.in(region)
+                        || a.navigationGeometry().surveys().get(region) != b.navigationGeometry().surveys().get(region)) return false;
             }
         return true;
     }
@@ -383,7 +384,8 @@ public final class KnownPedestrianRouteKnowledge {
         if (!sameStructuralGeometryInputs(a, b) || a.navigationGeometry().definitions() != b.navigationGeometry().definitions()) return false;
         var before = io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockMap.copyOf(a.navigationGeometry().cells());
         var after = io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockMap.copyOf(b.navigationGeometry().cells());
-        return regions.stream().allMatch(region -> before.in(region) == after.in(region));
+        return regions.stream().allMatch(region -> before.in(region) == after.in(region)
+                && a.navigationGeometry().surveys().get(region) == b.navigationGeometry().surveys().get(region));
     }
     private static boolean sameStructuralGeometryInputs(FrontierWorldState a, FrontierWorldState b) {
         return a.bootstrap()==b.bootstrap()

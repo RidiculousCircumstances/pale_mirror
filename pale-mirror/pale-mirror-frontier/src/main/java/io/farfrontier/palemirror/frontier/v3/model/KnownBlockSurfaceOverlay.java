@@ -24,6 +24,12 @@ public final class KnownBlockSurfaceOverlay {
     public static BoundedPedestrianApproach.SurveyedSurface apply(BoundedPedestrianApproach.SurveyedSurface base,
             Function<BlockPosition, Optional<Cell>> facts, Function<TerrainColumn, List<BlockPosition>> columns,
             java.util.function.Predicate<WorldBounds> touches, java.util.function.Predicate<BlockPosition> known) {
+        return apply(base, facts, columns, touches, known, base::clearanceKnown);
+    }
+    public static BoundedPedestrianApproach.SurveyedSurface apply(BoundedPedestrianApproach.SurveyedSurface base,
+            Function<BlockPosition, Optional<Cell>> facts, Function<TerrainColumn, List<BlockPosition>> columns,
+            java.util.function.Predicate<WorldBounds> touches, java.util.function.Predicate<BlockPosition> known,
+            java.util.function.Predicate<SurfaceAnchor> clearance) {
         return new BoundedPedestrianApproach.SurveyedSurface() {
             @Override public OptionalInt uniformSupport(WorldBounds area) {
                 return touches.test(area) ? OptionalInt.empty() : base.uniformSupport(area);
@@ -54,7 +60,7 @@ public final class KnownBlockSurfaceOverlay {
             @Override public boolean blockKnown(BlockPosition position) { return known.test(position); }
             @Override public boolean clearanceKnown(SurfaceAnchor surface) {
                 for (int y = 0; y <= 2; y++) if (!blockKnown(surface.support().offset(0, y, 0))) return false;
-                return base.clearanceKnown(surface);
+                return clearance.test(surface);
             }
             @Override public Optional<NavigationCell> collisionAt(BlockPosition position) { return current(position); }
             @Override public boolean detailedCollisionAt(int x, int z) {

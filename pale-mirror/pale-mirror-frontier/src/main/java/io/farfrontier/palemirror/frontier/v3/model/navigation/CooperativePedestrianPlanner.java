@@ -48,6 +48,8 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     private final ArrayDeque<ScopeInvalidation> scopeInvalidations = new ArrayDeque<>();
     private final Map<PedestrianRouteResult.Status, Long> completedOutcomes = new java.util.EnumMap<>(PedestrianRouteResult.Status.class);
     private java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> knowledgeDemandCache;
+    private java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> subscribedKnowledge, subscribedBasis;
+    private java.util.Set<PedestrianDemandKey> knowledgeSubscribers = java.util.Set.of();
     private final Map<PedestrianRouteRequest, Long> admittedAt = new LinkedHashMap<>();
     private final Map<PedestrianDemandKey, java.util.Set<PedestrianRouteRequest>> calculationAddresses = new java.util.HashMap<>();
     private final Map<Object, PedestrianRouteGeometry> synchronizedScopes = new LinkedHashMap<>();
@@ -268,6 +270,18 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         for (var value : completed.values()) positions.addAll(value.result().missingGeometry());
         knowledgeDemandCache = java.util.Set.copyOf(positions); return knowledgeDemandCache;
     }
+    /** Native loading is requested only by live unfinished consumers, not by
+     * abandoned speculative results left in the small reusable result cache. */
+    public synchronized java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> knowledgeDemands(java.util.Set<PedestrianDemandKey> subscribers) {
+        var basis = knowledgeDemands();
+        if (subscribedBasis != basis || !knowledgeSubscribers.equals(subscribers)) {
+            var positions = new java.util.LinkedHashSet<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>();
+            for (var entry : completed.entrySet()) if (subscribers.contains(PedestrianDemandKey.of(entry.getKey())))
+                positions.addAll(entry.getValue().result().missingGeometry());
+            subscribedKnowledge = java.util.Set.copyOf(positions); subscribedBasis = basis; knowledgeSubscribers = java.util.Set.copyOf(subscribers);
+        }
+        return subscribedKnowledge;
+    }
     /** An actual geometry publication addresses dependent waits; a timer is not new knowledge. */
     public synchronized void geometryObserved(java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> positions) {
         for (var entry : java.util.List.copyOf(completed.entrySet())) {
@@ -277,6 +291,14 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 removeCompleted(entry.getKey()); invalidated(entry.getKey());
             }
         }
+    }
+    /** A new coverage link can connect around the previously requested samples.
+     * Wake only coarse knowledge waits, never every detailed search/body. */
+    public synchronized void coverageObserved() {
+        for (var entry : java.util.List.copyOf(completed.entrySet()))
+            if (entry.getValue().result().reason().equals("DISCONNECTED_KNOWN_REGION_COVERAGE")) {
+                removeCompleted(entry.getKey()); invalidated(entry.getKey());
+            }
     }
     @Override public synchronized boolean hasCalculation(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                                                          PedestrianRouteExtent extent) {

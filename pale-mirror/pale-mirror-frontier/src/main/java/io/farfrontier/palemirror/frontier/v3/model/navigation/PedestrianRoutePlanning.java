@@ -40,13 +40,9 @@ public final class PedestrianRoutePlanning {
     }
     public static PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                                               PedestrianRouteExtent extent) {
-        // Re-evaluate against this immutable view before consulting any retained
-        // calculation. A later observed bridge must not inherit a cached denial.
-        if (geometry.knownRegionCoverage().filter(value -> !value.mayConnect(start, target)).isPresent()
-                && geometry.knowsSupport(start) && geometry.clearanceKnown(start)
-                && geometry.knowsSupport(target) && geometry.clearanceKnown(target))
-            return new PedestrianRouteResult(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY,
-                    java.util.List.of(), 0L, 0, "DISCONNECTED_KNOWN_REGION_COVERAGE");
+        // Publish lazy immutable coverage on the preparation worker. The actual
+        // gap remains an ordinary acquired search dependency, never an early refusal.
+        geometry.knownRegionCoverage();
         var context = CONTEXT.get();
         var probe = context.inspection;
         if (probe != null) {

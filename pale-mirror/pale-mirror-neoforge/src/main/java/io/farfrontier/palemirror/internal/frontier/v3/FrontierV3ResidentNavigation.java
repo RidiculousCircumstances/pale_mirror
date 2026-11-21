@@ -143,7 +143,10 @@ final class FrontierV3ResidentNavigation {
                 Map.entry("waiting", planner.waitingDiagnostics(16)), Map.entry("searchInvalidations", planner.scopeSearchInvalidations()),
                 Map.entry("resultInvalidations", planner.scopeResultInvalidations()), Map.entry("recentInvalidations", planner.scopeInvalidations()));
     }
-    static synchronized Set<BlockPosition> knowledgeDemands(FrontierV3ResidentEnvironment environment) { require(environment); return planner.knowledgeDemands(); }
+    static synchronized Set<BlockPosition> knowledgeDemands(FrontierV3ResidentEnvironment environment) { require(environment); return planner.knowledgeDemands(waits.retainedKeys()); }
+    static synchronized void coverageObserved(FrontierV3ResidentEnvironment environment) {
+        require(environment); planner.coverageObserved(); calculationReady.set(true); ready.run();
+    }
     static synchronized void geometryObserved(FrontierV3ResidentEnvironment environment, Set<BlockPosition> positions) {
         require(environment); planner.geometryObserved(positions); calculationReady.set(true); ready.run();
     }

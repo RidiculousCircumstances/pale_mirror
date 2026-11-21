@@ -31,6 +31,7 @@ final class FrontierV3ResidentWorldContent {
     private int lastCaptured;
     private record Seen(BodyPosition position, java.lang.ref.WeakReference<LevelChunk> chunk) { }
     private static final int MAX_PENDING = 8192;
+    private final FrontierV3NavigationTerrain terrain = new FrontierV3NavigationTerrain();
 
     FrontierV3ResidentWorldContent(FrontierV3WorldGenesis.Prepared genesis) {
         bootstrap = genesis.bootstrap();
@@ -87,6 +88,21 @@ final class FrontierV3ResidentWorldContent {
         // Ready callbacks reuse this native tick's observation allowance.
         if (observedAt == level.getGameTime()) return;
         observedAt = level.getGameTime();
+        var demands = FrontierV3ResidentNavigation.knowledgeDemands(environment);
+        terrain.advance(level, environment, demands,
+                region -> !geometry.navigationGeometry().surveys().containsKey(region)
+                        && bootstrap.terrain().surveyedTerrain().map(value -> !value.tiles().containsKey(region)).orElse(false),
+                column -> presentationReady(level, column), survey -> {
+                    // Admission checked this exact complete column against the
+                    // immutable bounds. Do not rescan every prior atlas/cell here.
+                    var next = geometry.navigationGeometry().surveyed(survey);
+                    geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(next));
+                    FrontierV3ResidentNavigation.coverageObserved(environment);
+                    var region = survey.tiles().keySet().iterator().next();
+                    var changed = demands.stream().filter(p -> p.x() >> 4 == region.x() && p.z() >> 4 == region.z())
+                            .collect(java.util.stream.Collectors.toSet());
+                    FrontierV3ResidentNavigation.geometryObserved(environment, changed);
+                }, this::enqueue);
         if (!demandCursor.hasNext()) demandCursor = FrontierV3ResidentNavigation.knowledgeDemands(environment).iterator();
         for (int i = 0; i < 125 && demandCursor.hasNext() && dirty.size() < MAX_PENDING; i++) {
             var point = demandCursor.next();
@@ -130,10 +146,12 @@ final class FrontierV3ResidentWorldContent {
     }
     Map<String, Object> diagnostic() {
         return Map.of("pendingCells", dirty.size(), "unloadedDemandsSkipped", unloadedDemands,
-                "unloadedDirtyReleased", unloadedDirty, "lastCaptured", lastCaptured);
+                "unloadedDirtyReleased", unloadedDirty, "lastCaptured", lastCaptured, "terrain", terrain.diagnostic(),
+                "surveyedColumns", geometry.navigationGeometry().surveys().size());
     }
     private void enqueue(BlockPosition position) { if (bootstrap.bounds().contains(position) && dirty.size() < MAX_PENDING) dirty.add(position); }
     void changed(FrontierV3ResidentEnvironment environment, BlockPos position) {
+        terrain.changed(position.getX(), position.getZ());
         var unknown = new LinkedHashMap<BlockPosition, NavigationObservation>();
         for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
             var p = new BlockPosition(position.getX() + x, position.getY() + y, position.getZ() + z);
@@ -141,6 +159,7 @@ final class FrontierV3ResidentWorldContent {
         }
         if (!unknown.isEmpty()) publish(environment, unknown);
     }
+    void close() { terrain.close(); }
     private void publish(FrontierV3ResidentEnvironment environment, Map<BlockPosition, NavigationObservation> observations) {
         var before = geometry.navigationGeometry(); var after = before.observe(before.revision(), observations);
         if (after != before) {

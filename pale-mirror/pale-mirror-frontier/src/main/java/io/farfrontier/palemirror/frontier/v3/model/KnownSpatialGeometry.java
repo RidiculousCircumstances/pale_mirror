@@ -13,6 +13,7 @@ final class KnownSpatialGeometry {
     enum Key {
         GRAYBOX_TERRAIN,
         SURVEYED_TERRAIN,
+        OBSERVED_TERRAIN,
         FOREST,
         AUTHORED_BUILDINGS,
         INSTALLED_MACHINES
@@ -45,6 +46,7 @@ final class KnownSpatialGeometry {
             List.of(
                     new GrayboxTerrainKnownGeometry(),
                     new SurveyedTerrainKnownGeometry(),
+                    new ObservedTerrainKnownGeometry(),
                     new ForestryKnownGeometry(),
                     new AuthoredBuildingKnownGeometry(),
                     new InstalledMachineKnownGeometry());

@@ -71,6 +71,7 @@ public final class HierarchicalPedestrianSearch {
     private PedestrianCalculationMemory.Read preparedRead;
     private PedestrianRegionDependencies preparedDependencies;
     private boolean destinationChecked;
+    private boolean coverageChecked;
     private int endpointsChecked;
     private int destinationNode, destinationEdge, destinationDirection = -1, destinationPortal;
     private List<PedestrianItineraryCache.Portal> destinationLinks;
@@ -120,7 +121,9 @@ public final class HierarchicalPedestrianSearch {
         if (preparedDependencies != null) return preparedDependencies;
         return new PedestrianRegionDependencies(geometry.bounds(), geometry.regionalRevision()
                 .map(PedestrianGeometryRevision::scope).orElse(geometry), geometry.regionalRevision()
-                .map(PedestrianGeometryRevision::geometryScope).orElse(geometry), resultDependencies());
+                .map(PedestrianGeometryRevision::geometryScope).orElse(geometry), resultDependencies(),
+                terminal != null && terminal.reason().equals("DISCONNECTED_KNOWN_REGION_COVERAGE")
+                        ? geometry.knownRegionCoverage() : java.util.Optional.empty());
     }
 
     /** A positive receipt proves this route, not optimality over every explored
@@ -201,6 +204,21 @@ public final class HierarchicalPedestrianSearch {
         this.mayContinue = Objects.requireNonNull(mayContinue);
         if (budget < MIN_SLICE_WORK) throw new IllegalArgumentException("navigation slice cannot fit one bounded regional expansion");
         if (terminal != null) return terminal;
+        if (!coverageChecked) {
+            coverageChecked = true;
+            var coverage = geometry.knownRegionCoverage();
+            if (coverage.filter(value -> !value.mayConnect(start, target)).isPresent()
+                    && geometry.knowsSupport(start) && geometry.clearanceKnown(start)
+                    && geometry.knowsSupport(target) && geometry.clearanceKnown(target)) {
+                missingGeometry = coverage.orElseThrow().missingToward(start, target);
+                work++;
+                for (var point : missingGeometry) {
+                    var tile = PedestrianRegion.Tile.at(new SurfaceAnchor(point));
+                    dependencies.put(tile, geometry.regionalRevision().map(value -> value.at(tile.x(), tile.z())).orElse(geometry.version()));
+                }
+                return finish(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, "DISCONNECTED_KNOWN_REGION_COVERAGE");
+            }
+        }
         long limit = work + budget;
         turnLimit = limit;
         if (localSearch != null || reverseLocalSearch != null || sharedLocal != null) {

@@ -12,12 +12,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SurveyedTerrainGeometryTest {
     private static FrontierWorldState world() {
+        return world(false);
+    }
+    private static FrontierWorldState world(boolean omitCorner) {
         int[] starts=new int[257];short[] ends=new short[512],cells=new short[512],ground=new short[256];
         for(int i=0;i<256;i++) { starts[i]=i*2;ends[i*2]=64;ends[i*2+1]=320;cells[i*2+1]=1;ground[i]=63; }
         starts[256]=512;
         var tile=new SurveyedTerrain.Tile(-64,320,starts,ends,cells,ground);
         var rules=FrontierRulesets.production();var bounds=rules.worldLayout().bounds();var tiles=new HashMap<Region,SurveyedTerrain.Tile>();
-        for(int x=bounds.minX()>>4;x<bounds.maxXExclusive()>>4;x++)for(int z=bounds.minZ()>>4;z<bounds.maxZExclusive()>>4;z++)tiles.put(new Region(x,z),tile);
+        for(int x=bounds.minX()>>4;x<bounds.maxXExclusive()>>4;x++)for(int z=bounds.minZ()>>4;z<bounds.maxZExclusive()>>4;z++)
+            if (!omitCorner || x != bounds.minX() >> 4 || z != bounds.minZ() >> 4) tiles.put(new Region(x,z),tile);
         var palette=List.of(new NavigationCell(NavigationShape.FULL,true,Optional.of(new NavigationBlockState("minecraft:stone",Map.of()))),
                 new NavigationCell(NavigationShape.EMPTY,true,Optional.of(new NavigationBlockState("minecraft:air",Map.of()))));
         var source=new SurveyedTerrain(-64,320,palette,tiles);
@@ -27,6 +31,31 @@ class SurveyedTerrainGeometryTest {
         assertThrows(IllegalArgumentException.class,()->FrontierBootstrapper.create(new WorldId("frontier:foreign-survey"),140L,rules,TerrainSurfacePlan.surveyed(owned)));
         assertThrows(IllegalArgumentException.class,()->WorldTerrainSurvey.Producer.requireWireTag(0));
         return FrontierWorldState.initial(FrontierBootstrapper.create(worldId,140L,rules,TerrainSurfacePlan.surveyed(owned)));
+    }
+    @Test void runtimeSurveyExtendsUnknownCoverageButCannotResurrectAnObservedRemovalOrWriteFence() {
+        var state = world(true); var bounds = state.bootstrap().bounds();
+        var region = new Region(bounds.minX() >> 4, bounds.minZ() >> 4);
+        var point = new BlockPosition(bounds.minX()+8, 63, bounds.minZ()+8);
+        var original = state.bootstrap().terrain().surveyedTerrain().orElseThrow();
+        var tile = original.tiles().values().iterator().next();
+        var sample = new SurveyedTerrain(-64,320,original.data().palette(),Map.of(region,tile));
+        assertFalse(KnownPedestrianGround.forFrontier(state).blockKnown(point));
+        var surveyed = state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(state.navigationGeometry().surveyed(sample)));
+        var ground = KnownPedestrianGround.forFrontier(surveyed);
+        assertTrue(ground.blockKnown(point));
+        assertTrue(ground.surfacesAt(point.x(), point.z()).contains(new SurfaceAnchor(point)));
+        assertTrue(ground.clearanceKnown(new SurfaceAnchor(point)), "new clearance cannot delegate to the old unknown baseline");
+        var far = new WorldBounds(0,0,16,16);
+        assertTrue(KnownPedestrianRouteKnowledge.sameGeometryInputs(state, surveyed, far), "a remote tile must not cancel local preparation");
+        var removed = surveyed.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(
+                surveyed.navigationGeometry().observe(surveyed.navigationGeometry().revision(), Map.of(point, NavigationObservation.known(NavigationCell.AIR)))));
+        assertTrue(KnownPedestrianGround.forFrontier(removed).collisionAt(point).orElseThrow().shape().boxes().isEmpty());
+        assertFalse(KnownPedestrianGround.forFrontier(removed).surfacesAt(point.x(),point.z()).contains(new SurfaceAnchor(point)));
+        var fenced = removed.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(
+                removed.navigationGeometry().observe(removed.navigationGeometry().revision(), Map.of(point, NavigationObservation.unavailable(NavigationObservation.Kind.WRITE_PENDING)))));
+        assertFalse(KnownPedestrianGround.forFrontier(fenced).blockKnown(point));
+        assertTrue(KnownPedestrianGround.forFrontier(fenced).collisionAt(point).isEmpty());
+        assertFalse(KnownPedestrianGround.forFrontier(fenced).clearanceKnown(new SurfaceAnchor(point)));
     }
     @Test void repeatedSurveyReadsRetainWalkingViewsButNewObservationsStillReplaceTheirGeometry() {
         var state=world();var provider=new SurveyedTerrainKnownGeometry();

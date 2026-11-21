@@ -2,13 +2,18 @@ package io.farfrontier.palemirror.frontier.v3.model.geometry;
 
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 
 /** Retained observation overlay, never a second world writer. Unknown entries fence stale bootstrap facts. */
 public record NavigationGeometryState(long revision, Map<BlockPosition, NavigationObservation> cells,
-        Map<NavigationBlockState, NavigationObservation> definitions) {
+        Map<NavigationBlockState, NavigationObservation> definitions,
+        Surveys surveys) {
     public static final int MAX_CHANGE = 512;
     public static final int MAX_DEFINITIONS = 4_096;
     public NavigationGeometryState(long revision, Map<BlockPosition, NavigationObservation> cells) { this(revision, cells, Map.of()); }
+    public NavigationGeometryState(long revision, Map<BlockPosition, NavigationObservation> cells,
+            Map<NavigationBlockState, NavigationObservation> definitions) { this(revision, cells, definitions, Surveys.EMPTY); }
     public NavigationGeometryState {
         // Like KnownBlockExclusions, these are spatially bounded retained facts,
         // including fences against stale baseline geometry, not an evictable cache.
@@ -16,6 +21,7 @@ public record NavigationGeometryState(long revision, Map<BlockPosition, Navigati
         if (revision < 0 || definitions.size() > MAX_DEFINITIONS) throw new IllegalArgumentException("invalid navigation knowledge");
         cells = RegionalBlockMap.copyOf(cells);
         definitions = Map.copyOf(definitions);
+        Objects.requireNonNull(surveys);
         definitions.forEach((block, observation) -> {
             if (!observation.dependencies().isEmpty()) throw new IllegalArgumentException("a global block definition cannot depend on a position");
             var cell = observation.cell();
@@ -25,6 +31,11 @@ public record NavigationGeometryState(long revision, Map<BlockPosition, Navigati
     }
     public static NavigationGeometryState empty() { return new NavigationGeometryState(0, Map.of()); }
     public void requireWithin(io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds) {
+        for (var region : surveys.keySet()) {
+            if (!bounds.contains(new BlockPosition(region.x() * 16, 0, region.z() * 16))
+                    || !bounds.contains(new BlockPosition(region.x() * 16 + 15, 0, region.z() * 16 + 15)))
+                throw new IllegalArgumentException("terrain sample crosses world bounds");
+        }
         var indexed = RegionalBlockMap.copyOf(cells);
         for (var region : indexed.regions()) {
             int x = region.x() << 4, z = region.z() << 4;
@@ -45,6 +56,37 @@ public record NavigationGeometryState(long revision, Map<BlockPosition, Navigati
         var next = RegionalBlockMap.copyOf(cells).with(observations);
         var catalog = new HashMap<>(definitions); catalog.putAll(declarations);
         if (next == cells && catalog.equals(definitions)) return this;
-        return new NavigationGeometryState(Math.addExact(revision, 1), next, catalog.equals(definitions) ? definitions : catalog);
+        return new NavigationGeometryState(Math.addExact(revision, 1), next, catalog.equals(definitions) ? definitions : catalog, surveys);
     }
+    /** Derived compact native baseline. Explicit cell observations keep priority;
+     * this cache can be reconstructed from Minecraft after a server restart. */
+    public NavigationGeometryState surveyed(SurveyedTerrain survey) {
+        if (survey.tiles().size() != 1) throw new IllegalArgumentException("one native column per publication");
+        var region = survey.tiles().keySet().iterator().next();
+        var next = surveys.with(region, survey);
+        return next == surveys ? this : new NavigationGeometryState(Math.addExact(revision, 1), cells, definitions, next);
+    }
+    /** Validated once per added tile, never a rescan of the atlas for every
+     * nearby cell observation. Spatial sharing and indexing stay in the existing map. */
+    public static final class Surveys extends AbstractMap<Region, SurveyedTerrain> {
+        private static final Surveys EMPTY = new Surveys(ImmutableRegionMap.copyOf(Map.of()));
+        private final ImmutableRegionMap<SurveyedTerrain> index;
+        private Surveys(ImmutableRegionMap<SurveyedTerrain> index) { this.index = index; }
+        public ImmutableRegionMap<SurveyedTerrain> index() { return index; }
+        private Surveys with(Region region, SurveyedTerrain survey) {
+            if (survey.tiles().size() != 1 || !survey.tiles().containsKey(region))
+                throw new IllegalArgumentException("runtime terrain sample must describe its exact column");
+            if (size() >= SurveyedTerrain.MAX_TILES && !containsKey(region))
+                throw new IllegalArgumentException("runtime terrain knowledge capacity exceeded");
+            var next = index.with(Map.of(region, Optional.of(survey)));
+            return next == index ? this : new Surveys(next);
+        }
+        @Override public SurveyedTerrain get(Object region) { return index.get(region); }
+        @Override public boolean containsKey(Object region) { return index.containsKey(region); }
+        @Override public int size() { return index.size(); }
+        @Override public Set<Region> keySet() { return index.keySet(); }
+        @Override public Set<Entry<Region, SurveyedTerrain>> entrySet() { return index.entrySet(); }
+        @Override public int hashCode() { return index.hashCode(); }
+    }
+
 }

@@ -7,16 +7,34 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlanningDemandTest {
-    @Test void disconnectedSurveyDoesNotQueueDetailedSearchAndNewBridgeReopensTheSameGeometryEpoch() {
+    @Test void disconnectedSurveyRetainsAnAddressedKnowledgeWaitWithoutBuildingADetailedGraph() {
         var epoch = new Object(); var start = SurfaceAnchor.at(1, 63, 1); var target = SurfaceAnchor.at(40, 63, 1);
         var islands = coverageGround(epoch, Set.of(new PedestrianGeometryRevision.Region(0, 0),
                 new PedestrianGeometryRevision.Region(2, 0)), false, false);
         try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
+            assertEquals(PedestrianRouteResult.Status.PLANNING, PedestrianRoutePlanning.query(islands, start, target).status());
+            planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
             var denied = PedestrianRoutePlanning.query(islands, start, target);
             assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, denied.status());
-            assertFalse(denied.awaitable());
+            assertTrue(denied.awaitable());
             assertEquals(0, planner.pendingCount(), "an unobserved inter-region gap needs no detailed graph");
-            assertEquals(0, planner.completedCount(), "a coarse gap is not a retained route denial");
+            assertEquals(0, denied.regions());
+            assertEquals(1, planner.completedCount());
+            assertEquals(Set.of(new BlockPosition(24, 63, 8)), planner.knowledgeDemands());
+            var demand = PedestrianDemandKey.of(PedestrianRouteRequest.of(islands, start, target));
+            assertEquals(planner.knowledgeDemands(), planner.knowledgeDemands(Set.of(demand)));
+            assertTrue(planner.knowledgeDemands(Set.of()).isEmpty(), "an abandoned result must not generate native chunks");
+            planner.drainChanges();
+            planner.geometryObserved(Set.of(new BlockPosition(1, 63, 1)));
+            assertTrue(planner.drainChanges().isEmpty(), "unrelated observations cannot complete this dependency");
+            planner.geometryObserved(planner.knowledgeDemands());
+            assertTrue(planner.drainChanges().stream().anyMatch(change -> change.kind() == PedestrianPlanningChange.Kind.INVALIDATED));
+            assertTrue(planner.knowledgeDemands().isEmpty());
+            PedestrianRoutePlanning.query(islands, start, target);
+            planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK); planner.drainChanges();
+            planner.coverageObserved();
+            assertTrue(planner.drainChanges().stream().anyMatch(change -> change.kind() == PedestrianPlanningChange.Kind.INVALIDATED),
+                    "a bridge around the old samples must also wake this exact coarse dependency");
         } catch (Exception failure) { throw new AssertionError(failure); }
         var bridge = coverageGround(epoch, Set.of(new PedestrianGeometryRevision.Region(0, 0),
                 new PedestrianGeometryRevision.Region(1, 0), new PedestrianGeometryRevision.Region(2, 0)), false, false);
@@ -52,11 +70,24 @@ class PedestrianPlanningDemandTest {
         assertTrue(envelope.mayConnect(List.of(isolated), List.of(receiver, SurfaceAnchor.at(100, 63, 1))),
                 "a provider without coverage for an endpoint must get the ordinary exact search");
     }
+    @Test void anAlternativeCoverageBridgeInvalidatesTheOldGapEvenWhenItsSampleTokensDidNotChange() {
+        var epoch = PedestrianGeometryRevision.initial(); var start = SurfaceAnchor.at(1,63,1); var target = SurfaceAnchor.at(40,63,1);
+        var islands = coverageGround(epoch, Set.of(new PedestrianGeometryRevision.Region(0,0), new PedestrianGeometryRevision.Region(2,0)), false, false);
+        var search = new HierarchicalPedestrianSearch(islands,start,target);
+        assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, search.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK).status());
+        assertTrue(search.dependencies().matches(islands));
+        var alternate = coverageGround(epoch, Set.of(new PedestrianGeometryRevision.Region(0,0), new PedestrianGeometryRevision.Region(2,0),
+                new PedestrianGeometryRevision.Region(0,1), new PedestrianGeometryRevision.Region(1,1), new PedestrianGeometryRevision.Region(2,1)), false, false);
+        assertFalse(search.dependencies().matches(alternate), "the envelope was read in addition to the sampled missing-region tokens");
+    }
     private static PedestrianRouteGeometry coverageGround(Object epoch, Set<PedestrianGeometryRevision.Region> regions,
             boolean wall, boolean unknownEndpoint) {
         var coverage = new PedestrianKnownRegionCoverage(regions);
         return new PedestrianRouteGeometry() {
             public Object version() { return epoch; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() {
+                return epoch instanceof PedestrianGeometryRevision revision ? Optional.of(revision) : Optional.empty();
+            }
             public WorldBounds bounds() { return new WorldBounds(0, 0, 48, 4); }
             public Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return Optional.of(coverage); }
             public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }

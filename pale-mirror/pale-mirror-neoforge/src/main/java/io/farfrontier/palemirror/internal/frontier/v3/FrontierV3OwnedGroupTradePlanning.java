@@ -48,7 +48,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         GroupTradeJob best;
         SelectedPath selectedPath;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
-        boolean waiting, complete, coverageChecked;
+        boolean waiting, complete;
         String lastRefusal = "NONE", gate = "CREATED", routeReason = "NONE";
         Map<String, Object> valuation = Map.of();
         Task(Input input) {
@@ -122,18 +122,6 @@ final class FrontierV3OwnedGroupTradePlanning {
                 choice.asset().ifPresent(value -> profiles.add(home.assets().get(value.actorId()).body().location().navigationProfile()));
                 knowledge = KnownPedestrianRouteKnowledge.forJourney(geometry, passages).forProfile(UnitNavigationProfile.enclosing(profiles));
             }
-            if (!coverageChecked) {
-                gate = "CONTACT_REGION_COVERAGE";
-                var envelope = knowledge.geometry().knownRegionCoverage();
-                if (envelope.isPresent()) {
-                    var pickups = sources.stream().flatMap(value -> StorageInteractionStations.potential(value.surface().position()).stream()).toList();
-                    var deliveries = receivers.stream().flatMap(value -> StorageInteractionStations.potential(value.surface().position()).stream()).toList();
-                    if (!envelope.orElseThrow().mayConnect(pickups, deliveries)) {
-                        lastRefusal = "DISCONNECTED_CONTACT_REGION_COVERAGE"; next(); return empty();
-                    }
-                }
-                coverageChecked = true;
-            }
             gate = "RENDEZVOUS";
             var homePoint = choice.asset().map(TransportAsset::homeStation).orElseGet(() -> GroupRendezvous.select(knowledge,
                     choice.crew().getFirst().body().location().supportingSurface(), Set.of(choice.crew().getFirst().body().location().supportingSurface()), choice.crew().size()));
@@ -157,14 +145,6 @@ final class FrontierV3OwnedGroupTradePlanning {
             var receiver = receivers.get(receiving);
             if (receivingPoints == null) {
                 receivingPoints = StorageInteractionStations.potential(receiver.surface().position());
-                // A mixed envelope may include one unknown or remotely owned
-                // receiver. It must not force enumeration of every contact of
-                // the other, conclusively disconnected receiving containers.
-                if (knowledge.geometry().knownRegionCoverage().filter(envelope ->
-                        !envelope.mayConnect(List.of(pickup.station()), receivingPoints)).isPresent()) {
-                    lastRefusal = "DISCONNECTED_RECEIVER_REGION_COVERAGE";
-                    receiving++; receivingPoint = 0; receivingPoints = null; return empty();
-                }
             }
             if (receivingPoint >= receivingPoints.size()) { receiving++; receivingPoint = 0; receivingPoints = null; return empty(); }
             var endpoint = receiver.container().storage().orElseThrow().endpoint().withStation(receivingPoints.get(receivingPoint));
@@ -381,7 +361,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             return List.of();
         }
         boolean supported(SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
-        void next() { candidate++; coverageChecked = false; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; knowledge = null; }
+        void next() { candidate++; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; knowledge = null; }
         Optional<Step> empty() { return Optional.of(new Step(Optional.empty(), false)); }
     }
     private final Runnable ready;
