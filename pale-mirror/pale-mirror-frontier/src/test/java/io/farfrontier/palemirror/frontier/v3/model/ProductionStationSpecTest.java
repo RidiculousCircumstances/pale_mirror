@@ -16,6 +16,28 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ProductionStationSpecTest {
+    @Test void materialContactCanClearTheOperatorWithoutChangingTheMachineOrItsPort() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("test:machine-service-contact"), 91L));
+        var machine = state.inventory().containers().values().stream().flatMap(value -> value.productionStation().stream()).findFirst().orElseThrow();
+        var visitor = new UnitNavigationProfile(2_400_000, 1_950_000, 1, 1, java.util.Set.of(TraversalCapability.PEDESTRIAN));
+        var contacts = ProductionInteractionStations.potential(machine, visitor);
+        assertFalse(contacts.isEmpty());
+        var worker = machine.workerStation();
+        for (var point : contacts) {
+            assertTrue(ProductionInteractionStations.permits(machine, point));
+            assertTrue(Math.abs((long) point.x() - worker.x()) >= 2 || Math.abs((long) point.z() - worker.z()) >= 2,
+                    "a wide visitor at an adjacent cell still overlaps the resident operator");
+        }
+        var actor = new SubjectId("resident:visitor");
+        var order = new ActorContainerItemOrder(new SubjectId("work:machine-service"), actor, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(new SubjectId("custody:visitor"), new ResourceCustody.Actor(actor), new SubjectId("custody:machine-input"),
+                        machine.custody(ActorContainerItemOrder.StationPort.INPUT), Optional.empty(), "minecraft:wheat", Map.of(new SubjectId("lot:visitor-wheat"), 1)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(machine, ActorContainerItemOrder.StationPort.INPUT), contacts.getFirst(), new ActorItemSlot.Pocket(0), 1, 1);
+        order.requireCurrentStation(state.inventory());
+        assertThrows(IllegalArgumentException.class, () -> order.withStation(worker.offset(20, 0, 0)));
+        assertThrows(IllegalArgumentException.class, () -> new ActorContainerItemOrder(order.ownerId(), actor, order.direction(), order.portion(),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(machine, ActorContainerItemOrder.StationPort.OUTPUT), order.station(), order.actorSlot(), 1, 1));
+    }
     @Test
     void everyGrayboxBakeryDeclaresOnePersistedOwnedMachineSocketSeparateFromWorker() {
         FrontierWorldState state = FrontierWorldState.initial(

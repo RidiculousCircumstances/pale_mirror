@@ -83,7 +83,7 @@ public final class ResourceStockTransferScope {
                     && (order.direction() == ActorContainerItemOrder.Direction.TAKE ? ResourceStorageSelection.permitsWithdrawal(record, owner, STORES)
                         : ResourceStorageSelection.permits(record, owner, order.portion().itemKind(), STORES));
             case ActorContainerItemOrder.ContainerEndpoint.FungibleStation station -> record.productionStation().equals(Optional.of(station.spec()))
-                    && station.spec().custody(station.port()).equals(custody) && station.spec().workerStation().equals(order.station());
+                    && station.spec().custody(station.port()).equals(custody) && ProductionInteractionStations.permits(station.spec(), order.station());
             default -> false;
         };
     }

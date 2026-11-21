@@ -133,7 +133,8 @@ public record ActorContainerItemOrder(SubjectId ownerId, SubjectId actorId, Dire
         // Input/fuel ports contain resources too. An authorized order may take
         // uncommitted material back; live recipe claims remain protected by the
         // common custody/claim owner. Only the machine may create output there.
-        if (stationSpec != null && (!stationSpec.workerStation().equals(station)
+        if (stationSpec != null && (!(containerEndpoint instanceof ContainerEndpoint.FungibleStation
+                    ? ProductionInteractionStations.permits(stationSpec, station) : stationSpec.workerStation().equals(station))
                 || direction == Direction.PLACE && stationPort(containerEndpoint) == StationPort.OUTPUT))
             throw new IllegalArgumentException("actor order uses the wrong declared station surface or port");
         if (portion instanceof Portion.Exact exact) {
@@ -219,6 +220,10 @@ public record ActorContainerItemOrder(SubjectId ownerId, SubjectId actorId, Dire
     @Override public ActorContainerItemOrder withPortion(Portion.Fungible replacement) {
         if (!(portion instanceof Portion.Fungible)) throw new IllegalArgumentException("exact equipment cannot become a resource portion");
         return new ActorContainerItemOrder(ownerId, actorId, direction, replacement, containerEndpoint, station, actorSlot, goalOrdinal, goalRevision);
+    }
+    public ActorContainerItemOrder withStation(SurfaceAnchor selected) {
+        return station.equals(selected) ? this : new ActorContainerItemOrder(ownerId, actorId, direction, portion,
+                containerEndpoint, selected, actorSlot, goalOrdinal, Math.incrementExact(goalRevision));
     }
     @Override public void requireSourceEvidence(FungibleResourceLedger ledger) {
         if (direction == Direction.TAKE && containerEndpoint instanceof ContainerEndpoint.FungibleStation)

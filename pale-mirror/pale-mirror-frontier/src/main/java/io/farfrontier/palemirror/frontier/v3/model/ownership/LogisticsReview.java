@@ -12,7 +12,7 @@ public final class LogisticsReview {
     public record Input(ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources, SettlementEconomyState economy,
             Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor,
             Optional<ResourceStockColdChange.Transfer> coldAction, Optional<ActorItemTransferStep> transfer,
-            Optional<ResourceStockChange> rejectedStock, Optional<LogisticsJob> offer, Optional<LogisticsJob.Cargo> receiving,
+            Optional<ResourceStockChange> rejectedStock, Optional<LogisticsJob> offer, Optional<LogisticsJob.Cargo> rerouting,
             Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
             boolean unavailable, long tick) { }
     public static Optional<LogisticsOwnerState.Changed> review(LogisticsOwnerState state, Input input) {
@@ -78,9 +78,30 @@ public final class LogisticsReview {
         var retained = job;
         var grant = input.authority().current().filter(value -> value.controller().equals(state.owner()) && value.execution().activityOwnerId().equals(retained.id())
                 && input.authority().permitsActuation(value.execution())).orElse(null);
-        if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && input.receiving().isPresent() && !job.cargo().equals(input.receiving().orElseThrow())) {
-            var next = input.receiving().orElseThrow();
-            boolean same = job.cargo() instanceof LogisticsJob.Materials material && next instanceof LogisticsJob.Materials replacement && material.trip().take().equals(replacement.trip().take()) && carriedMatches(stock, replacement.trip().place())
+        if (job.phase() == LogisticsJob.Phase.TO_SOURCE && grant != null && job.cargo() instanceof LogisticsJob.Materials material) {
+            var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion();
+            if (portion.claimId().isEmpty() && !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(),
+                    new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities())))
+                return change(state, state.changed(job.advance(LogisticsJob.Phase.CLEARING), state.stock()));
+        }
+        if (job.phase() == LogisticsJob.Phase.TO_SOURCE && grant != null && input.rerouting().isPresent()
+                && job.cargo() instanceof LogisticsJob.Materials material && input.rerouting().orElseThrow() instanceof LogisticsJob.Materials replacement
+                && !material.equals(replacement)) {
+            var take = replacement.trip().take();
+            if (!material.trip().place().equals(replacement.trip().place()) || !material.trip().take().withStation(take.station()).equals(take)) return Optional.empty();
+            var portion = (ActorContainerItemOrder.Portion.Fungible) take.portion();
+            if (portion.claimId().isEmpty() && !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(),
+                    new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities()))) return Optional.empty();
+            try { take.requireSourceEvidence(stock.resources()); } catch (IllegalArgumentException changed) { return Optional.empty(); }
+            return change(state, state.changed(job.cargo(replacement, job.phase()), state.stock()));
+        }
+        if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && grant != null && input.rerouting().isPresent() && !job.cargo().equals(input.rerouting().orElseThrow())) {
+            var next = input.rerouting().orElseThrow();
+            boolean same = job.cargo() instanceof LogisticsJob.Materials material && next instanceof LogisticsJob.Materials replacement && material.trip().take().equals(replacement.trip().take())
+                        && (material.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation
+                            ? material.trip().place().containerEndpoint().equals(replacement.trip().place().containerEndpoint())
+                            : replacement.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleContainer)
+                        && carriedMatches(stock, replacement.trip().place())
                     || job.cargo() instanceof LogisticsJob.Equipment exact && next instanceof LogisticsJob.Equipment replacementExact && exact.item().equals(replacementExact.item())
                         && exact.pickup().equals(replacementExact.pickup()) && exact.reservation().equals(replacementExact.reservation()) && exact.pending().equals(replacementExact.pending());
             if (!same) return Optional.empty();

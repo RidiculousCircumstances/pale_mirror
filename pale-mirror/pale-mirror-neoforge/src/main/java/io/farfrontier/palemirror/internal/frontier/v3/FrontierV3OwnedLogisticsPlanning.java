@@ -29,6 +29,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         List<SurfaceAnchor> sourceContacts, receiverContacts;
         PedestrianRouteCandidates<SurfaceAnchor> sourceApproaches, receiverApproaches;
         ShipmentEndpoint pickup;
+        SurfaceAnchor pickupContact;
         FungibleResourceCustodySupport.LotSelection portion;
         ActorItemSlot.Pocket pocket;
         boolean waiting;
@@ -78,7 +79,10 @@ final class FrontierV3OwnedLogisticsPlanning {
                         .thenComparing(value -> value.container().id())).map(value -> value.container().storage().orElseThrow().endpoint()).toList();
         }
         private List<SurfaceAnchor> contacts(ShipmentEndpoint endpoint) {
-            if (endpoint instanceof ShipmentEndpoint.ProductionPort) return List.of(endpoint.station());
+            if (endpoint instanceof ShipmentEndpoint.ProductionPort station)
+                return needs.get(need).payload() instanceof CargoDeliveryNeed.Material
+                        ? ProductionInteractionStations.potential(station.spec(), input.body().location().navigationProfile())
+                        : List.of(endpoint.station());
             var source = input.sources().get(endpoint.containerId());
             return source == null ? List.of() : StorageInteractionStations.potential(source.surface().position());
         }
@@ -137,7 +141,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                 }, budget);
                 if (chosen.isEmpty()) return Optional.empty();
                 if (chosen.orElseThrow().isEmpty()) { nextSource(); return Optional.of(new Step(Optional.empty())); }
-                pickup = source.withStation(chosen.orElseThrow().orElseThrow().value()); sourceApproaches = null;
+                pickup = source; pickupContact = chosen.orElseThrow().orElseThrow().value(); sourceApproaches = null;
                 return Optional.of(new Step(Optional.empty()));
             }
             if (receiverIndex >= receivers.size()) { next(); return Optional.of(new Step(Optional.empty())); }
@@ -146,24 +150,24 @@ final class FrontierV3OwnedLogisticsPlanning {
             var chosen = receiverApproaches.advance(index -> {
                 receiverContact = Math.toIntExact(index); var point = receiverContacts.get(receiverContact);
                 return supported(point) ? Optional.of(new PedestrianRouteCandidates.Choice<>(point,
-                        knowledge.routeRequest(pickup.station(), point, PedestrianRouteExtent.COMPLETE))) : Optional.empty();
+                        knowledge.routeRequest(pickupContact, point, PedestrianRouteExtent.COMPLETE))) : Optional.empty();
             }, budget);
             if (chosen.isEmpty()) return Optional.empty();
             if (chosen.orElseThrow().isEmpty()) {
                 receiverIndex++; receiverContact = 0; receiverContacts = null; receiverApproaches = null;
                 return Optional.of(new Step(Optional.empty()));
             }
-            var receiving = destination.withStation(chosen.orElseThrow().orElseThrow().value()); LogisticsJob.Cargo cargo;
+            var receiving = destination; var receivingContact = chosen.orElseThrow().orElseThrow().value(); LogisticsJob.Cargo cargo;
             if (selected.payload() instanceof CargoDeliveryNeed.Material material) {
                 var carried = new ResourceCustody.Actor(admission.target().subject());
                 var take = new ActorContainerItemOrder(claim, admission.target().subject(), ActorContainerItemOrder.Direction.TAKE,
                         new ActorContainerItemOrder.Portion.Fungible(portion.accountId(), pickup.custody(), cargoAccount, carried, Optional.empty(), material.kind(), portion.lotQuantities()),
-                        pickup.pickupPort(), pickup.station(), pocket, 2, 1);
+                        pickup.pickupPort(), pickupContact, pocket, 2, 1);
                 var place = new ActorContainerItemOrder(claim, admission.target().subject(), ActorContainerItemOrder.Direction.PLACE,
                         new ActorContainerItemOrder.Portion.Fungible(cargoAccount, carried, ContainerResourceAccounts.id(container(receiving)), receiving.custody(), Optional.empty(), material.kind(), portion.lotQuantities()),
-                        receiving.receivingPort(), receiving.station(), pocket, 4, 1);
+                        receiving.receivingPort(), receivingContact, pocket, 4, 1);
                 cargo = new LogisticsJob.Materials(new CargoTrip(take, place));
-            } else cargo = new LogisticsJob.Equipment(((CargoDeliveryNeed.Equipment) selected.payload()).item(), pickup, receiving, Optional.empty(), Optional.empty());
+            } else cargo = new LogisticsJob.Equipment(((CargoDeliveryNeed.Equipment) selected.payload()).item(), pickup.withStation(pickupContact), receiving.withStation(receivingContact), Optional.empty(), Optional.empty());
             return Optional.of(new Step(Optional.of(new LogisticsJob(admission, selected.requester(), selected.id(), cargo, LogisticsJob.Phase.ADMITTING, input.body().location().supportingSurface(), Optional.empty(), 1))));
         }
         private void nextSource() {

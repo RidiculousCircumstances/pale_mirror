@@ -122,8 +122,15 @@ final class FrontierV3OwnedLogistics {
                 // Legitimate consumption survives restart; it must not depend
                 // on a transient HOT rejection to refresh the receiving order.
                 boolean changedPortion = carried != null && !carried.lotQuantities().equals(declared.lotQuantities());
-                if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && (rejectedReceivers.contains(actor) || changedPortion)) {
-                    var endpoint = cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), declared.sourceAccountId()), hot.isEmpty());
+                if (job.phase() == LogisticsJob.Phase.TO_SOURCE && sharedWorkContact(material.trip().take())) {
+                    var endpoint = cargo.stationContact(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), declared.sourceAccountId()), material.trip().take(), hot.isEmpty());
+                    if (endpoint.isPresent()) receiving = Optional.of(new LogisticsJob.Materials(new CargoTrip(endpoint.orElseThrow(), material.trip().place())));
+                }
+                if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && (rejectedReceivers.contains(actor) || changedPortion || sharedWorkContact(material.trip().place()))) {
+                    var contactJob = new FrontierV3OwnedCargo.Job(job.admission(), declared.sourceAccountId());
+                    var endpoint = material.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation
+                            ? cargo.stationContact(level, environment, contactJob, material.trip().place(), hot.isEmpty())
+                            : cargo.destination(level, environment, contactJob, hot.isEmpty());
                     if (endpoint.isPresent()) {
                         var replacement = new LogisticsJob.Materials(new CargoTrip(material.trip().take(), endpoint.orElseThrow()));
                         receiving = Optional.of(replacement);
@@ -245,6 +252,10 @@ final class FrontierV3OwnedLogistics {
                             LogisticsJob.Materials ? "MATERIAL" : "EQUIPMENT", "target", job.target().toString(), "stockPending", state.stock().isPresent()));
             traced = state;
         }
+    }
+    private static boolean sharedWorkContact(ActorContainerItemOrder order) {
+        return order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation station
+                && station.spec().workerStation().equals(order.station());
     }
     private Optional<ActorActuationId> actuation(ServerLevel level, FrontierV3ResidentOwners.ResidentHandle person, ActorActuationFacts facts) {
         var binding = facts.body().orElse(null); var execution = facts.execution().orElse(null);

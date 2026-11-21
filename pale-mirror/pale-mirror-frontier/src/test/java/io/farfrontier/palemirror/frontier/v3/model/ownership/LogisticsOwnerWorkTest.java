@@ -12,6 +12,47 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Actual shared COLD custody reducers plus counterexamples at admission and
  * receiving boundaries. These tests make no claim about native game effects. */
 class LogisticsOwnerWorkTest {
+    @Test void fixedMachineDeliveryMayChangeContactButCannotBecomeAWarehouseDeposit() {
+        var original = job(ACTOR, LogisticsJob.Phase.TO_DESTINATION, new SubjectId("delivery:machine-contact"));
+        var trip = ((LogisticsJob.Materials) original.cargo()).trip(); var old = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
+        var machine = ProductionFacilityLayout.stations(BOOT.settlements().getFirst().structures().stream()
+                .filter(value -> ProductionFacilityLayout.supports(value.kind())).findFirst().orElseThrow()).getFirst();
+        var destination = machine.custody(ActorContainerItemOrder.StationPort.INPUT);
+        var place = new ActorContainerItemOrder(original.id(), ACTOR, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(old.sourceAccountId(), old.sourceCustody(), ContainerResourceAccounts.id(destination), destination,
+                        Optional.empty(), old.itemKind(), old.lotQuantities()), new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(machine, ActorContainerItemOrder.StationPort.INPUT),
+                machine.workerStation(), trip.place().actorSlot(), 4, 1);
+        var job = original.cargo(new LogisticsJob.Materials(new CargoTrip(trip.take(), place)), original.phase());
+        var account = new CustodyAccount(old.sourceAccountId(), old.sourceCustody(), Map.of(LOT, 2), Map.of(), Optional.of(place.actorSlot()));
+        var held = ResourceStockState.fresh(STOCK, new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, HOME, old.itemKind(), 2, "picked-up", List.of())),
+                Map.of(), Map.of(account.id(), account), Map.of()), stock().controllers(), stock().sources());
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);
+        assertEquals(state, review(state, input(ACTOR, authority(ACTOR, true), held, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(original.cargo()), false)));
+        var point = ProductionInteractionStations.potential(machine, UnitNavigationProfile.VILLAGER).getFirst();
+        var rerouted = new LogisticsJob.Materials(new CargoTrip(trip.take(), place.withStation(point)));
+        var next = review(state, input(ACTOR, authority(ACTOR, true), held, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(rerouted), false));
+        assertEquals(rerouted, next.jobs().get(ACTOR).cargo());
+        assertEquals(next, LogisticsOwnerCodec.snapshot(LogisticsOwnerCodec.snapshot(next)));
+    }
+    @Test void contactReplacementBeforePickupCannotChangeTheManifestAndIsNotAPickupReceipt() {
+        var job = job(ACTOR, LogisticsJob.Phase.TO_SOURCE, new SubjectId("delivery:contact-change"));
+        var trip = ((LogisticsJob.Materials) job.cargo()).trip();
+        var next = new LogisticsJob.Materials(new CargoTrip(trip.take().withStation(FROM.offset(1, 0, 0)), trip.place()));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);
+        var revised = review(state, input(ACTOR, authority(ACTOR, true), stock(), FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(next), false));
+        assertEquals(next, revised.jobs().get(ACTOR).cargo());
+        assertEquals(LogisticsJob.Phase.TO_SOURCE, revised.jobs().get(ACTOR).phase());
+        assertEquals(revised, LogisticsOwnerCodec.snapshot(LogisticsOwnerCodec.snapshot(revised)));
+        var old = (ActorContainerItemOrder.Portion.Fungible) next.trip().take().portion();
+        var enlarged = next.trip().take().withPortion(new ActorContainerItemOrder.Portion.Fungible(old.sourceAccountId(), old.sourceCustody(), old.destinationAccountId(),
+                old.destinationCustody(), old.claimId(), old.itemKind(), Map.of(LOT, 3)));
+        assertEquals(state, review(state, input(ACTOR, authority(ACTOR, true), stock(), FROM, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new LogisticsJob.Materials(new CargoTrip(enlarged, trip.place()))), false)));
+        var empty = ResourceStockState.fresh(STOCK, FungibleResourceLedger.empty(), stock().controllers(), stock().sources());
+        var retired = review(state, input(ACTOR, authority(ACTOR, true), empty, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(next), false));
+        assertEquals(LogisticsJob.Phase.CLEARING, retired.jobs().get(ACTOR).phase(), "missing pickup stock cannot wait forever for a replacement contact");
+        assertTrue(empty.resources().accounts().isEmpty());
+    }
     private static final FrontierBootstrap BOOT = FrontierBootstrapper.create(new WorldId("test:logistics"), 140);
     private static final SubjectId HOME = BOOT.settlements().getFirst().id();
     private static final List<ResidentProfile> PEOPLE = BOOT.settlements().getFirst().residents().stream().limit(2).map(value -> HumanPopulation.initialProfile(BOOT, value, 0)).toList();
