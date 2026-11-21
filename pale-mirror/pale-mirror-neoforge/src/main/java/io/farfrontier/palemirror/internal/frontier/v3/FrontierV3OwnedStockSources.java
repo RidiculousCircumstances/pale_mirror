@@ -150,7 +150,7 @@ final class FrontierV3OwnedStockSources {
         }
         if (!channel.reading.isDone()) return;
         var saved = channel.reading.join(); channel.reading = null;
-        if (!saved.current(level)) { report(channel, "saved-read-invalidated-before-continuation"); return; }
+        if (!saved.current(level)) { report(channel, "saved-read-invalidated-before-continuation"); ready(channel); return; }
         if (source.phase() == ResourceStockSource.Phase.LOADING) {
             completeUnexposedLoad(level, channel, plan, source, saved); return;
         }
