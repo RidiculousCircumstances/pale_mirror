@@ -370,6 +370,30 @@ class ProductionStationOwnerTest {
         }
     }
 
+    @Test void aSuppliedBatchCanStartWithOneFuelUnitWithoutFillingItsSingleSlotForTheWholeOperation() {
+        var f = fixture(); var spec = f.station().station();
+        var registration = ((ProductionOutputAuthority.Independent) f.station().machine().outputAuthority()).world();
+        var station = ProductionStationOwnerState.fresh(registration, HOME, spec);
+        var recipe = RULES.production().recipes().stream().filter(value -> value.product().itemKind().equals(FoodCatalog.BREAD)).findFirst().orElseThrow();
+        var order = new StationSupplyOrder(station.owner(), 1, recipe.id(), 21, Map.of("minecraft:wheat", 63), Optional.empty(), new SubjectId("lot:large-bread-batch"));
+        station = station.prepared(order).apply(station);
+        var input = new CustodyAccount(ContainerResourceAccounts.id(spec.custody(ActorContainerItemOrder.StationPort.INPUT)),
+                spec.custody(ActorContainerItemOrder.StationPort.INPUT), Map.of(WHEAT, 63), Map.of());
+        var fuel = new CustodyAccount(ContainerResourceAccounts.id(spec.custody(ActorContainerItemOrder.StationPort.FUEL)),
+                spec.custody(ActorContainerItemOrder.StationPort.FUEL), Map.of(COAL, 1), Map.of());
+        var lots = Map.of(WHEAT, new ResourceLot(WHEAT, HOME, "minecraft:wheat", 63, "supplied-batch", List.of()),
+                COAL, new ResourceLot(COAL, HOME, "minecraft:oak_log", 1, "finite-first-fuel", List.of()));
+        var resources = new FungibleResourceLedger(lots, Map.of(), Map.of(input.id(), input, fuel.id(), fuel), Map.of());
+        var stock = ResourceStockState.fresh(f.stock().owner(), resources, f.stock().controllers(), f.stock().sources());
+        long batchBurn = Math.multiplyExact(order.batches(), ProductionFuelPolicy.remainingBurnTicks(RULES.workCatalog(), recipe, station.machine(), 1000, 0));
+        assertTrue(batchBurn > RULES.production().fuels().stream().filter(value -> value.itemKind().equals("minecraft:oak_log")).findFirst().orElseThrow().burnTicks());
+        assertTrue(StationSupplyPlanning.ready(RULES, station, stock, List.of(), 1000, 0),
+                "a real ignitable first fuel unit must let the worker start and free the slot for subsequent delivery");
+        var unfuelled = ResourceStockState.fresh(stock.owner(), resources.destroy(fuel.id(), Map.of(COAL, 1), Map.of()), stock.controllers(), stock.sources());
+        assertFalse(StationSupplyPlanning.ready(RULES, station, unfuelled, List.of(), 1000, 0), "no fuel cannot authorize a powered operation");
+        var missingInput = ResourceStockState.fresh(stock.owner(), resources.destroy(input.id(), Map.of(WHEAT, 1), Map.of()), stock.controllers(), stock.sources());
+        assertFalse(StationSupplyPlanning.ready(RULES, station, missingInput, List.of(), 1000, 0), "the complete retained material order is still required");
+    }
     @Test void woodFuelBudgetAccountsForSpeedPaidWorkPortFuelAndForeignOrReservedStock() {
         var f = fixture(); var spec = f.station().station(); var work = RULES.workCatalog().replaceDefinition(new WorkCatalog.Definition(FoodCatalog.BREAD, WorkOperation.PRODUCE, HumanCapability.INDUSTRY, 640));
         var recipe = RULES.production().require(f.station().machine().operation().orElseThrow().recipeId());

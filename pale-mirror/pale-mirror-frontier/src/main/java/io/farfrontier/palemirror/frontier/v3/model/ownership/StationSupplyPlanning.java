@@ -28,7 +28,10 @@ public final class StationSupplyPlanning {
         var account = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL));
         if (stock.resources().accounts().containsKey(account)) for (var fuel : rules.production().fuels())
             heat = Math.addExact(heat, Math.multiplyExact(stock.resources().unclaimedQuantity(account, station.home(), fuel.itemKind()), fuel.burnTicks()));
-        return heat >= Math.multiplyExact(order.batches(), ProductionFuelPolicy.remainingBurnTicks(rules.workCatalog(), recipe, station.machine(), speed, tick));
+        // Starting consumes one real fuel unit; subsequent deliveries replenish
+        // the same operation as it advances. Requiring the entire batch in this
+        // single slot deadlocks a first fuel kind against a different next one.
+        return heat > 0;
     }
     public static Optional<StationSupplyOrder> prepare(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             List<ContainerRecord> stores, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers, OwnedProductionDemand.Result demand, long tick) {
