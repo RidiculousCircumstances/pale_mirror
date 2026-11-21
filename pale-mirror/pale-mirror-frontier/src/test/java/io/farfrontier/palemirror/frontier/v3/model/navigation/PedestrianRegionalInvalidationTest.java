@@ -11,6 +11,27 @@ import java.util.function.Predicate;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianRegionalInvalidationTest {
+    @Test void growingWorldDirectoryDoesNotConsumeOneRoutesProofBudget() {
+        var facts = new java.util.HashMap<PedestrianGeometryRevision.Region, Object>();
+        for (int x=0; x<=PedestrianGeometryRevision.MAX_REGIONS; x++)
+            facts.put(new PedestrianGeometryRevision.Region(x,0), new Object());
+        var world = PedestrianGeometryRevision.initial().withRevisions(facts);
+        var local = Set.of(new PedestrianGeometryRevision.Region(0,0), new PedestrianGeometryRevision.Region(1,0));
+        var proof = world.restrictedTo(local);
+        assertEquals(2, proof.revisions().size());
+        assertTrue(world.matches(proof,local));
+        var remote = new PedestrianGeometryRevision.Region(PedestrianGeometryRevision.MAX_REGIONS,0);
+        var changed = world.changed(Set.of(remote));
+        assertTrue(changed.matches(proof,local), "remote directory growth cannot invalidate unchanged local evidence");
+        assertNotEquals(world.at(remote.x(),remote.z()), changed.at(remote.x(),remote.z()));
+        assertThrows(IllegalArgumentException.class, () -> world.restrictedTo(facts.keySet()),
+                "a single consumer still cannot retain an unbounded world proof");
+        assertEquals(facts.size(), world.profiled(UnitNavigationProfile.VILLAGER).revisions().size());
+        var wide = world.profiled(UnitNavigationProfile.DONKEY);
+        assertNotEquals(world.baseline(), wide.at(-1,0), "a wide body's neighbouring collision halo is still part of its exact evidence");
+        assertTrue(wide.revisions().size() > facts.size());
+        assertEquals(2, wide.restrictedTo(local).revisions().size());
+    }
     @Test void directReplayReusesReconstructedExactKnowledgeButNotChangedPermissionsOrBounds() {
         var revision = PedestrianGeometryRevision.initial(); var bounds = new WorldBounds(0, 0, 32, 16);
         var start = SurfaceAnchor.at(1, 63, 1); var end = SurfaceAnchor.at(10, 63, 1);

@@ -28,6 +28,7 @@ public final class PedestrianGeometryRevision {
     private record ProfileScope(Object terrain, UnitNavigationProfile profile) { }
     private static final int MAX_PROFILE_VIEWS = 8;
     private final Map<UnitNavigationProfile, PedestrianGeometryRevision> profileViews = new java.util.LinkedHashMap<>(8, .75f, true);
+    /** One retained calculation proof, not the shared world's knowledge directory. */
     public static final int MAX_REGIONS = 16_384;
     public record Region(int x, int z) {
         public static Region at(BlockPosition position) {
@@ -42,7 +43,9 @@ public final class PedestrianGeometryRevision {
         this.profileSeeds = profileSeeds; this.expansion = null;
         this.scope = Objects.requireNonNull(scope); this.geometryScope = Objects.requireNonNull(geometryScope);
         this.baseline = Objects.requireNonNull(baseline);
-        if (revisions.size() > MAX_REGIONS) throw new IllegalArgumentException("regional knowledge exceeds its safety bound");
+        // The spatial directory grows with observed world regions and collision
+        // halos. Bounding it by one route's receipt budget can stop the entire
+        // server while every individual calculation remains within its bounds.
         // Reuse immutable spatial pages and their exact hashes between captured
         // views; only changed pages rebuild facts on the preparation lane.
         this.revisions = ImmutableRegionMap.copyOf(revisions);
@@ -110,7 +113,6 @@ public final class PedestrianGeometryRevision {
             var updates = new java.util.HashMap<Region, java.util.Optional<Object>>();
             for (var target : affected) updates.put(target, java.util.Optional.ofNullable(expandedToken(terrain, target.x(), target.z())));
             var complete = (seed == null ? ImmutableRegionMap.<Object>copyOf(Map.of()) : seed.envelope()).with(updates);
-            if (complete.size() > MAX_REGIONS) throw new IllegalArgumentException("regional knowledge exceeds its safety bound");
             revisions = complete; expandedReads = null; return complete;
         }
     }
@@ -164,6 +166,7 @@ public final class PedestrianGeometryRevision {
     /** A completed local reader retains only the facts it consulted, not every
      * remote region and its historical block sets. No parent snapshot is kept. */
     public PedestrianGeometryRevision restrictedTo(Set<Region> dependencies) {
+        if (dependencies.size() > MAX_REGIONS) throw new IllegalArgumentException("regional proof exceeds its safety bound");
         var local = new java.util.HashMap<Region, Object>();
         for (var region : dependencies) {
             var value = token(region.x(), region.z()); if (value != null) local.put(region, value);
