@@ -215,6 +215,12 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         int visits = MAX_PENDING;
         while (!deferred.isEmpty() && visits-- > 0) {
             var admitted = fairness.nextAdmission(pending.keySet());
+            // The saved graph window is admission capacity, not an expendable
+            // cache. Rotate retained work before allocating another ordinary
+            // probe. A deficient service may still reclaim its guaranteed share.
+            if (pending.size() == MAX_PENDING && suspended.size() == MAX_PENDING && !suspended.containsKey(admitted)
+                    && !fairness.needsQuota(admitted, pending.keySet()))
+                admitted = fairness.nextResumption(suspended.keySet());
             PedestrianRouteRequest victim = null;
             if (pending.size() == MAX_PENDING) {
                 victim = fairness.yieldFor(admitted, pending.keySet(), ready);

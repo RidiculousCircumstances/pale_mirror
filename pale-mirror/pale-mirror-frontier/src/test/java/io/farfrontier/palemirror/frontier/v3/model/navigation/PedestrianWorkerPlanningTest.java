@@ -63,38 +63,41 @@ class PedestrianWorkerPlanningTest {
         }
         workers.drain();
     }
-    @Test void resumingAnExistingSearchDoesNotEvictAnotherContinuationWhenAllDemandsFit() {
-        var workers = new ManualWorkers();
-        var revision = PedestrianGeometryRevision.initial();
-        var geometry = new PedestrianRouteGeometry() {
-            public Object version() { return revision; }
-            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
-            public WorldBounds bounds() { return new WorldBounds(0, 0, 8192, 4); }
-            public SurfaceAnchor supportAt(int x, int z) {
-                assertTrue(workers.calculating);
-                return SurfaceAnchor.at(x, 63 + x / 8 % 2, z);
+    @Test void retainedSearchWorkSurvivesSameServicePressureBeyondGraphCapacity() {
+        for (int requests : List.of(16, 32)) {
+            var workers = new ManualWorkers();
+            var revision = PedestrianGeometryRevision.initial();
+            var geometry = new PedestrianRouteGeometry() {
+                public Object version() { return revision; }
+                public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+                public WorldBounds bounds() { return new WorldBounds(0, 0, 8192, 4); }
+                public SurfaceAnchor supportAt(int x, int z) {
+                    assertTrue(workers.calculating);
+                    return SurfaceAnchor.at(x, 63 + x / 8 % 2, z);
+                }
+                public boolean blocked(SurfaceAnchor surface) { return false; }
+            };
+            var start = SurfaceAnchor.at(1, 63, 1);
+            try (var planner = new CooperativePedestrianPlanner(workers)) {
+                // Both a fitting batch and an overflow batch must preserve already
+                // prepared work: new same-service queries can wait before allocation.
+                for (int n = 0; n < requests; n++) planner.query(geometry, start,
+                        SurfaceAnchor.at(6000 + n * 8, 63 + (6000 + n * 8) / 8 % 2, 1),
+                        PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
+                boolean saved = false;
+                for (int turn = 0; turn < 64; turn++) {
+                    planner.advance(BUDGET * 4); workers.drain();
+                    saved |= planner.suspendedCount() > 0;
+                    assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 8 && workers.queue.size() <= 8);
+                }
+                assertTrue(saved, "the check must exercise saved continuation rotation");
+                assertTrue(planner.workUnits() > BUDGET * 8L, "searches must actually execute, not just remain queued");
+                assertEquals(0L, planner.searchRetentionDiagnostic().get("evictions"),
+                        "ordinary overflow must wait before allocating a graph, not discard prepared search work");
             }
-            public boolean blocked(SurfaceAnchor surface) { return false; }
-        };
-        var start = SurfaceAnchor.at(1, 63, 1);
-        try (var planner = new CooperativePedestrianPlanner(workers)) {
-            // Exactly the active + saved capacity. No new demand, geometry
-            // change or cancellation can justify losing any prepared search.
-            for (int n = 0; n < 16; n++) planner.query(geometry, start,
-                    SurfaceAnchor.at(6000 + n * 8, 63 + (6000 + n * 8) / 8 % 2, 1),
-                    PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
-            boolean saved = false;
-            for (int turn = 0; turn < 64; turn++) {
-                planner.advance(BUDGET * 4); workers.drain();
-                saved |= planner.suspendedCount() > 0;
-                assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 8 && workers.queue.size() <= 8);
-            }
-            assertTrue(saved, "the check must exercise saved continuation rotation");
-            assertTrue(planner.workUnits() > BUDGET * 8L, "searches must actually execute, not just remain queued");
-            assertEquals(0L, planner.searchRetentionDiagnostic().get("evictions"),
-                    "resuming a saved graph frees its slot before the outgoing graph needs that slot");
+            workers.drain();
+
         }
-        workers.drain();
     }
 
     @Test void completionSignalsOwnerAndReturnsUnusedWorkOnlyToItsOriginalOpenTurn() {

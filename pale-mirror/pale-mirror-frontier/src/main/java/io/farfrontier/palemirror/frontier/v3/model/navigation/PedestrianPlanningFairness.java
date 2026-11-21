@@ -71,6 +71,13 @@ final class PedestrianPlanningFairness {
         }
         return oldest == null ? null : oldest.getValue();
     }
+    boolean needsQuota(PedestrianRouteRequest demand, Collection<PedestrianRouteRequest> active) {
+        return count(active, lane(demand)) < quota(lane(demand));
+    }
+    PedestrianRouteRequest nextResumption(Collection<PedestrianRouteRequest> saved) {
+        return saved.stream().min(Comparator.comparingLong(waitingOrder::get)).orElse(null);
+    }
+
     PedestrianRouteRequest yieldFor(PedestrianRouteRequest demand, Collection<PedestrianRouteRequest> active,
                                      Collection<PedestrianRouteRequest> ready) {
         var wanted = lane(demand);
