@@ -32,15 +32,32 @@ final class PedestrianSearchTask {
         return geometry == request.geometry() || flight == null && search.compatible(geometry);
     }
     boolean rebase(PedestrianRouteRequest next) {
-        if (flight != null) { request = next; return true; } // Never wait for a worker's search lock.
-        if (!search.rebase(next.geometry())) {
+        if (!request.sameDemand(next)) {
+            lastDependencyChange = java.util.Map.of("condition", "DEMAND_IDENTITY"); return false;
+        }
+        // Pure unfinished work retains its consulted immutable facts. Dropping
+        // its cursor after every publication can prevent a stable route from ever
+        // finishing. Retain the latest same-demand view for terminal validation;
+        // compatible additions may still guide unvisited terrain. Also
+        // never wait for an in-flight worker's search lock on this path.
+        if (flight != null) { request = next; return true; }
+        if (!search.finished()) {
+            request = next;
+            // Unchanged consulted facts may adopt new, previously unvisited
+            // terrain. An incompatible update stays queued, not a reset.
+            if (search.rebase(next.geometry())) searchGeometry = next.geometry();
+            return true;
+        }
+        // Includes completed results held by result-buffer backpressure: they
+        // must not inherit a new request without the full terminal proof.
+        if (!search.dependencies().matches(next.geometry()) || !search.rebase(next.geometry())) {
             lastDependencyChange = search.incompatibility(next.geometry()); return false;
         }
         request = next; searchGeometry = next.geometry(); return true;
     }
     Step advance(int budget, BooleanSupplier mayContinue) {
         search.prepareReuse();
-        Step step = calculate(search, budget, mayContinue); work += step.spent(); stage = step.result().reason(); search.publishReuse(); return step;
+        return adopt(calculate(search, budget, mayContinue));
     }
     void submit(Executor executor, int budget, Runnable ready) {
         if (flight != null || cancelled) throw new IllegalStateException("pedestrian slice already running or retired");
@@ -58,11 +75,20 @@ final class PedestrianSearchTask {
     /** Nonblocking. New geometry is checked before publication, not in the worker. */
     Step poll() {
         if (flight == null || !flight.isDone()) return null;
-        Step step = flight.join(); flight = null; work += step.spent();
-        stage = step.result().reason();
+        Step step = flight.join(); flight = null;
+        return adopt(step);
+    }
+    /** Same publication boundary for synchronous and asynchronous calculations. */
+    private Step adopt(Step step) {
+        work += step.spent(); stage = step.result().reason();
         if (cancelled) return step;
-        if (searchGeometry != request.geometry()) {
-            if (!search.rebase(request.geometry())) {
+        if (searchGeometry != request.geometry() && step.result().status() == PedestrianRouteResult.Status.PLANNING) {
+            if (search.rebase(request.geometry())) searchGeometry = request.geometry();
+        } else if (searchGeometry != request.geometry()) {
+            // Positive paths/itineraries keep their exact footprint. Negative
+            // and unknown results keep all consulted facts and coverage: an
+            // old absence must never become a current negative answer.
+            if (!search.dependencies().matches(request.geometry()) || !search.rebase(request.geometry())) {
                 lastDependencyChange = search.incompatibility(request.geometry());
                 restarts++; stage = "CHANGED_WORKER_DEPENDENCY"; reset();
                 return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,

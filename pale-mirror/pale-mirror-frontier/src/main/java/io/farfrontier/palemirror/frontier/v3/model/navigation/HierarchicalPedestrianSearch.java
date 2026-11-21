@@ -117,6 +117,7 @@ public final class HierarchicalPedestrianSearch {
     }
 
     public synchronized long workUnits() { return work; }
+    synchronized boolean finished() { return terminal != null; }
     synchronized PedestrianRegionDependencies dependencies() {
         if (preparedDependencies != null) return preparedDependencies;
         return new PedestrianRegionDependencies(geometry.bounds(), geometry.regionalRevision()
@@ -199,6 +200,9 @@ public final class HierarchicalPedestrianSearch {
         var before = oldRevision.orElseThrow(); var next = nextRevision.orElseThrow();
         if (!before.scope().equals(next.scope())) return Map.of("condition", "QUERY_SCOPE");
         if (!before.geometryScope().equals(next.geometryScope())) return Map.of("condition", "GEOMETRY_SCOPE");
+        if (terminal != null && dependencies().coverage().isPresent()
+                && !dependencies().coverage().equals(current.knownRegionCoverage()))
+            return Map.of("condition", "KNOWLEDGE_COVERAGE");
         // A completed positive proof has already discarded explored
         // alternatives. Worker delivery uses the same footprint as the result
         // cache. Unfinished and negative work keep all consulted dependencies.
