@@ -122,7 +122,7 @@ final class FrontierV3OwnedTradePlanning {
                 if (choice.ask().limit().plus(minimumCost.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(maximumQuantity))).compareTo(choice.bid().limit()) > 0) {
                     lastRefusal = "MINIMUM_RETURN_PRICE_LIMIT"; sourceContact++; return empty();
                 }
-                try { outward = Math.max(0, knowledge.plannedBetween(input.body().location().supportingSurface(), point).size() - 1); }
+                try { outward = knowledge.plannedItinerary(input.body().location().supportingSurface(), point).edges(); }
                 catch (KnownPedestrianNavigation.RouteUnavailable pending) { routeReason = pending.status() + ":" + Objects.toString(pending.getMessage(), ""); if (pending.awaitable()) return Optional.empty(); sourceContact++; return empty(); }
                 routeReason = "FOUND";
                 pickup = source.container().storage().orElseThrow().endpoint().withStation(point); return empty();
@@ -136,7 +136,7 @@ final class FrontierV3OwnedTradePlanning {
             var point = destinationPoints.get(destinationContact);
             if (!supported(point)) { destinationContact++; return empty(); }
             long homeward, returning;
-            try { homeward = Math.max(0, knowledge.plannedBetween(pickup.station(), point).size() - 1); returning = Math.max(0, knowledge.plannedBetween(point, input.body().location().supportingSurface()).size() - 1); }
+            try { homeward = knowledge.plannedItinerary(pickup.station(), point).edges(); returning = knowledge.plannedItinerary(point, input.body().location().supportingSurface()).edges(); }
             catch (KnownPedestrianNavigation.RouteUnavailable pending) { routeReason = pending.status() + ":" + Objects.toString(pending.getMessage(), ""); if (pending.awaitable()) return Optional.empty(); destinationContact++; return empty(); }
             routeReason = "FOUND";
             var sourcing = rules.goodsTrade().supplyPlanning().sourcing().orElseThrow();

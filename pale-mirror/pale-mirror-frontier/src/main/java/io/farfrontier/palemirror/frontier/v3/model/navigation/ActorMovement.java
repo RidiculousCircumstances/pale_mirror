@@ -42,7 +42,9 @@ public record ActorMovement(MovementOrder order, long issuedAtTick,
                 java.util.List.of(station), goal.capability(), MovementOrder.ArrivalPolicy.EXACT_STATION);
     }
 
-    private static boolean sameGoalIdentity(MovementOrder segment, MovementOrder goal) {
+    /** A bounded execution checkpoint keeps the caller's versioned goal identity.
+     * Its local endpoint never replaces the activity's final destination. */
+    public static boolean sameGoalIdentity(MovementOrder segment, MovementOrder goal) {
         return segment.ownerId().equals(goal.ownerId()) && segment.actorId().equals(goal.actorId())
                 && segment.goalOrdinal() == goal.goalOrdinal()
                 && segment.goalRevision() == goal.goalRevision()

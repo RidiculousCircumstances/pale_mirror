@@ -56,6 +56,37 @@ class ActorColdTravelTest {
         assertEquals(ROUTE.get(1), prepared.body().location().supportingSurface());
         assertThrows(IllegalArgumentException.class, () -> prepared.apply(event(prepared, new ActorBodyOwnerEvent.TravelStarted(travel)), BOUNDS));
     }
+    @Test void longGoalSurvivesRecoveryAtAnIntermediateBodyCheckpointWithoutAwardingFinalArrival() {
+        var initial = fresh();
+        var authority = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var destination = SurfaceAnchor.at(5000, 73, 0);
+        var goal = new MovementOrder(DUTY, ACTOR, 1, 7, List.of(destination), TraversalCapability.PEDESTRIAN,
+                MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var first = java.util.stream.IntStream.range(0, TimedKnownRoute.MAX_SURFACES)
+                .mapToObj(x -> SurfaceAnchor.at(x, 73, 0)).toList();
+        var segment = ActorMovement.segmentOrder(goal, first.getLast());
+        assertTrue(ActorMovement.sameGoalIdentity(segment, goal));
+        assertFalse(ActorMovement.sameGoalIdentity(segment, new MovementOrder(DUTY, ACTOR, 1, 8,
+                List.of(destination), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION)),
+                "a revised activity goal cannot inherit an old body trajectory");
+        var leg = new ActorColdTravel(authority.grant(), new TimedKnownRoute(segment, first, 100, 4,
+                authority.grant().execution().generation()), authority.vacancy());
+        var bounds = new WorldBounds(-10, -10, 6000, 30);
+        var moving = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(leg)), bounds);
+        var recovered = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(moving));
+        var stopped = recovered.apply(event(recovered, new ActorBodyOwnerEvent.TravelCheckpointed(
+                leg, leg.journey().arrivalTick(), first.size() - 1)), bounds);
+        assertFalse(goal.arrivedAt(stopped.body().location().supportingSurface()));
+        assertTrue(stopped.travel().isEmpty(), "only the completed prefix has been consumed");
+        var rest = java.util.stream.IntStream.rangeClosed(first.getLast().x(), destination.x())
+                .mapToObj(x -> SurfaceAnchor.at(x, 73, 0)).toList();
+        var last = new ActorColdTravel(authority.grant(), new TimedKnownRoute(ActorMovement.segmentOrder(goal, destination),
+                rest, leg.journey().arrivalTick(), 4, authority.grant().execution().generation()), authority.vacancy());
+        var continued = stopped.apply(event(stopped, new ActorBodyOwnerEvent.TravelStarted(last)), bounds);
+        var arrived = continued.apply(event(continued, new ActorBodyOwnerEvent.TravelCheckpointed(
+                last, last.journey().arrivalTick(), rest.size() - 1)), bounds);
+        assertTrue(goal.arrivedAt(arrived.body().location().supportingSurface()));
+    }
     @Test void onlyExactRetiredBodyMayResumeColdAndLateIncarnationCannotMoveIt() {
         var state = fresh(); var id = new ActorBodyId(ACTOR, 1);
         state = state.apply(event(state, new ActorBodyOwnerEvent.Prepared(id)), BOUNDS);

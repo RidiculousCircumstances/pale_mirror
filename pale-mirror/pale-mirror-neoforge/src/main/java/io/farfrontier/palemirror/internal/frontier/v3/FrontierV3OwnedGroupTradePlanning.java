@@ -148,7 +148,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 var point = sourcePoints.get(sourcePoint);
                 if (available == 0 || !supported(point)) { sourcePoint++; return empty(); }
                 gate = "OUTWARD_ROUTE";
-                try { outward = Math.max(0, knowledge.plannedBetween(homePoint, point).size() - 1); }
+                try { outward = knowledge.plannedItinerary(homePoint, point).edges(); }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); sourcePoint++; return empty(); }
                 routeReason = "FOUND";
                 sourceAccount = account.id(); pickup = store.container().storage().orElseThrow().endpoint().withStation(point); return empty();
@@ -171,7 +171,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (!supported(endpoint.station())) { receivingPoint++; return empty(); }
             gate = "DELIVERY_RETURN_ROUTE";
             long delivery, returning;
-            try { delivery = Math.max(0, knowledge.plannedBetween(pickup.station(), endpoint.station()).size() - 1); returning = Math.max(0, knowledge.plannedBetween(endpoint.station(), homePoint).size() - 1); }
+            try { delivery = knowledge.plannedItinerary(pickup.station(), endpoint.station()).edges(); returning = knowledge.plannedItinerary(endpoint.station(), homePoint).edges(); }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); receivingPoint++; return empty(); }
             routeReason = "FOUND";
             var selected = prepare(choice, homePoint, endpoint, outward + delivery, returning);
@@ -222,9 +222,9 @@ final class FrontierV3OwnedGroupTradePlanning {
                     .max(Comparator.comparingInt(value -> merchandise.unclaimedQuantity(value.id(), seller.trade().owner().subject(), ask.itemKind()))).orElse(null);
             available = account == null ? 0 : merchandise.unclaimedQuantity(account.id(), seller.trade().owner().subject(), ask.itemKind());
             if (available == 0) return Optional.empty(); sourceAccount = account.id();
-            long outbound = Math.max(0, knowledge.plannedBetween(homePoint, pickup.station()).size() - 1)
-                    + Math.max(0, knowledge.plannedBetween(pickup.station(), endpoint.station()).size() - 1);
-            long returning = Math.max(0, knowledge.plannedBetween(endpoint.station(), homePoint).size() - 1);
+            long outbound = knowledge.plannedItinerary(homePoint, pickup.station()).edges()
+                    + knowledge.plannedItinerary(pickup.station(), endpoint.station()).edges();
+            long returning = knowledge.plannedItinerary(endpoint.station(), homePoint).edges();
             return prepare(choice, homePoint, endpoint, outbound, returning);
         }
         private record ProvisioningFacts(Map<SubjectId, List<ActorItemSlot.Pocket>> free,

@@ -92,7 +92,7 @@ final class FrontierV3OwnedBodyTravel {
             if (barrier >= 0) index = Math.min(index, Math.max(0, barrier - 1));
             var goal = source.goal(authority, body, geometry);
             boolean current = authority.permitsActuation(travel.grant().execution()) && goal.filter(value -> value.grant().equals(travel.grant())
-                    && value.order().equals(travel.journey().order())).isPresent();
+                    && ActorMovement.sameGoalIdentity(travel.journey().order(), value.order())).isPresent();
             // A coarse COLD visit may already project beyond a short public exit.
             // Check the reached prefix, rather than skipping that valid handoff.
             boolean checkpoint = false;
@@ -168,7 +168,7 @@ final class FrontierV3OwnedBodyTravel {
                     resident.rejectedRoute(new FrontierV3OwnedRouteRejection(selected.grant(), selected.order(), body.location().supportingSurface(), geometry));
                 gate = failure == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
             }
-            var journey = new TimedKnownRoute(selected.order(), route.path(), level.getGameTime(), selected.ticksPerEdge(), selected.grant().execution().generation());
+            var journey = new TimedKnownRoute(ActorMovement.segmentOrder(selected.order(), route.path().getLast()), route.path(), level.getGameTime(), selected.ticksPerEdge(), selected.grant().execution().generation());
             confirmation.change(command("cold-departure", state.sequence()), new ActorBodyOwnerEvent.TravelStarted(new ActorColdTravel(selected.grant(), journey, vacancy.orElseThrow())));
             clear(); gate = "RETAINING_COLD_TRAJECTORY"; return true;
         }
@@ -178,11 +178,10 @@ final class FrontierV3OwnedBodyTravel {
         environment.<PedestrianRoutePlanning.Prepared<Optional<Route>>>prepareOwnerSlices(key.owner(), selected.urgency(), () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads, () -> {
                 try { var knowledge = selected.knowledge().get();
-                    var path = selected.routeHint().isEmpty() ? knowledge.plannedPath(origin, selected.order())
-                            : KnownRouteJoining.path(knowledge, origin, selected.order(), selected.routeHint(), false);
-                    // A clipped advisory join is not a COLD arrival. The retained
-                    // trajectory must actually end at this member's legal goal.
-                    if (!selected.order().arrivedAt(path.getLast())) path = knowledge.plannedPath(origin, selected.order());
+                    var path = selected.routeHint().isEmpty() ? knowledge.plannedSegment(origin, selected.order())
+                            : KnownRouteJoining.path(knowledge, origin, selected.order(), selected.routeHint(), true);
+                    // Only this bounded prefix becomes a body trajectory. The activity
+                    // retains its final goal and observes actual position after each checkpoint.
                     return Optional.of(new Route(selected, path, body.location().navigationProfile())); }
                 catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                     return !unavailable.awaitable() ? Optional.of(new Route(selected, body.location().navigationProfile(), unavailable.status())) : Optional.<Route>empty();
