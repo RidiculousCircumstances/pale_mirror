@@ -24,15 +24,17 @@ final class FrontierV3OwnedForestryWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold) { }
     private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, FungibleResourceLedger stock, List<ContainerRecord> stores, long tick) { }
-    private record Result(Optional<ForestryJob> job, Set<TreeId> routeBlocked) {
+    private record Result(Optional<ForestryJob> job, Set<TreeId> failedSources) {
         Result(Optional<ForestryJob> job) { this(job, Set.of()); }
-        Result { routeBlocked = Set.copyOf(routeBlocked); }
+        Result { failedSources = Set.copyOf(failedSources); }
     }
-    /** Rebuildable discovery hint, never depletion or a work/land permission. */
-    private record Discovery(FrontierWorldState geometry, Map<TreeId, ForestryOwnerState.Source> sources, Set<TreeId> routeBlocked) {
-        Set<TreeId> current(FrontierWorldState latest, ForestryOwnerState forest) {
-            return forest.jobs().isEmpty() && sources.equals(forest.sources()) && KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)
-                    ? routeBlocked : Set.of();
+    /** One historical failed pass permits exploration of one alternative. It
+     * does not certify current unreachability or grant depletion/work/land rights.
+     * The first pending admission or changed source catalog consumes this hint. */
+    private record Discovery(Map<TreeId, ForestryOwnerState.Source> sources, Set<TreeId> failedSources) {
+        Set<TreeId> current(ForestryOwnerState forest) {
+            return forest.jobs().isEmpty() && forest.pending().isEmpty() && sources.equals(forest.sources())
+                    ? failedSources : Set.of();
         }
     }
     private static final class Preparation {
@@ -44,7 +46,7 @@ final class FrontierV3OwnedForestryWork {
         KnownPedestrianRouteKnowledge knowledge;
         List<SurfaceAnchor> contacts;
         int person, tool, tree, contact, contactFailures;
-        final Set<TreeId> routeBlocked = new HashSet<>();
+        final Set<TreeId> failedSources = new HashSet<>();
         boolean mixedGeometry;
         volatile ActivityTrace.Scope traceScope;
         String traceGate = "FILTERING", routeReason = "", traceSource = "", traceTool = "";
@@ -58,8 +60,8 @@ final class FrontierV3OwnedForestryWork {
                 facts.put("trees", trees == null ? -1 : trees.size()); facts.put("personCursor", person); facts.put("toolCursor", tool);
                 facts.put("treeCursor", tree); facts.put("contactCursor", contact); facts.put("contacts", contacts == null ? -1 : contacts.size());
                 facts.put("routeReason", routeReason); facts.put("source", traceSource); facts.put("tool", traceTool);
-                facts.put("sourcePermitsCold", traceSourceCold); facts.put("routeBlockedSources", result.map(Result::routeBlocked).orElse(Set.of()));
-                facts.put("mixedGeometry", mixedGeometry); facts.put("routeBlockedCandidates", routeBlocked.size());
+                facts.put("sourcePermitsCold", traceSourceCold); facts.put("failedSources", result.map(Result::failedSources).orElse(Set.of()));
+                facts.put("mixedGeometry", mixedGeometry); facts.put("failedSourceCandidates", failedSources.size());
                 ActivityTrace.record(traceScope, result.flatMap(Result::job).map(job -> job.admission().successor()).orElse(null),
                         "forestry-work-selection", ActivityTrace.Kind.DECISION,
                         result.isEmpty() ? "PREPARING" : result.orElseThrow().job().isPresent() ? "OFFERED" : "NO_CANDIDATE",
@@ -85,7 +87,7 @@ final class FrontierV3OwnedForestryWork {
             }
             if (person >= people.size() || trees.isEmpty() || input.forest().jobs().size() >= rules.forestry().workersPerSettlement()) {
                 traceGate = person >= people.size() ? "WORKERS_EXHAUSTED" : trees.isEmpty() ? "NO_AVAILABLE_TREE" : "WORKER_LIMIT";
-                return Optional.of(new Result(Optional.empty(), !mixedGeometry && person >= people.size() && !people.isEmpty() ? routeBlocked : Set.of()));
+                return Optional.of(new Result(Optional.empty(), person >= people.size() && !people.isEmpty() ? failedSources : Set.of()));
             }
             if (tree >= trees.size()) { person++; tool = 0; tree = 0; knowledge = null; contacts = null; contact = 0; return Optional.empty(); }
             if (tool >= input.tools().size()) { tree++; tool = 0; knowledge = null; contacts = null; contact = 0; return Optional.empty(); }
@@ -122,9 +124,10 @@ final class FrontierV3OwnedForestryWork {
             if (contacts == null) { contactFailures = 0; contacts = knowledge.interactionStations(provisional.batch().contact(), io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN).stream().sorted(Comparator
                     .comparingLong((SurfaceAnchor value) -> value.manhattanDistance(endpoint.station())).thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z)).toList(); }
             if (contact >= contacts.size()) {
-                // Only a complete, conclusive route pass may unblock source
-                // discovery. A wait, unusable tool or empty known set cannot.
-                if (!contacts.isEmpty() && contactFailures == contacts.size()) routeBlocked.add(selected.tree().declaration().id());
+                // This records what the completed attempt found, not a permanent
+                // route denial. A wait, unusable tool or empty known set cannot
+                // grant the next source exploration.
+                if (!contacts.isEmpty() && contactFailures == contacts.size()) failedSources.add(selected.tree().declaration().id());
                 tool++; contacts = null; contact = 0; knowledge = null; return Optional.empty();
             }
             var station = contacts.get(contact);
@@ -189,12 +192,12 @@ final class FrontierV3OwnedForestryWork {
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
     }
-    Set<TreeId> routeBlockedSources(FrontierWorldState geometry, ForestryOwnerState forest) {
+    Set<TreeId> failedSources(ForestryOwnerState forest) {
         var home = homes.get(forest.owner().subject());
         if (home == null || home.discovery == null) return Set.of();
-        var blocked = home.discovery.current(geometry, forest);
-        if (blocked.isEmpty()) home.discovery = null; // Retire the captured world along with its stale hint.
-        return blocked;
+        var failed = home.discovery.current(forest);
+        if (failed.isEmpty()) home.discovery = null; // A new source admission consumes this one-pass exploration hint.
+        return failed;
     }
 
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.ForestryHandle owner) {
@@ -251,8 +254,8 @@ final class FrontierV3OwnedForestryWork {
             } else {
                 var result = step.observation().result().orElseThrow();
                 offer = result.job().filter(job -> economy.state().orElseThrow().permissions().permits(ResidentWorkKind.FORESTRY, job.actor()));
-                home.discovery = result.routeBlocked().isEmpty() ? null
-                        : new Discovery(home.preparation.geometry, home.preparation.input.forest().sources(), result.routeBlocked());
+                home.discovery = result.failedSources().isEmpty() ? null
+                        : new Discovery(home.preparation.input.forest().sources(), result.failedSources());
                 home.preparation = null; FrontierV3ResidentNavigation.releaseNative(home.key);
                 home.nextPlan = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
             }
