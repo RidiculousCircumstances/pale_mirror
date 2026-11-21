@@ -155,7 +155,17 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
             if (receiving >= receivers.size()) { sourcePoint++; pickup = null; receiving = 0; receivingPoint = 0; receivingPoints = null; return empty(); }
             var receiver = receivers.get(receiving);
-            if (receivingPoints == null) receivingPoints = StorageInteractionStations.potential(receiver.surface().position());
+            if (receivingPoints == null) {
+                receivingPoints = StorageInteractionStations.potential(receiver.surface().position());
+                // A mixed envelope may include one unknown or remotely owned
+                // receiver. It must not force enumeration of every contact of
+                // the other, conclusively disconnected receiving containers.
+                if (knowledge.geometry().knownRegionCoverage().filter(envelope ->
+                        !envelope.mayConnect(List.of(pickup.station()), receivingPoints)).isPresent()) {
+                    lastRefusal = "DISCONNECTED_RECEIVER_REGION_COVERAGE";
+                    receiving++; receivingPoint = 0; receivingPoints = null; return empty();
+                }
+            }
             if (receivingPoint >= receivingPoints.size()) { receiving++; receivingPoint = 0; receivingPoints = null; return empty(); }
             var endpoint = receiver.container().storage().orElseThrow().endpoint().withStation(receivingPoints.get(receivingPoint));
             if (!supported(endpoint.station())) { receivingPoint++; return empty(); }
