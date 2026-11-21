@@ -41,6 +41,17 @@ class PedestrianPlanningDemandTest {
         assertFalse(diagonal.mayConnect(SurfaceAnchor.at(-1, 63, -1), SurfaceAnchor.at(0, 63, 0)),
                 "corner contact cannot certify a cardinal walking connection");
     }
+    @Test void commercialCoverageConsidersAlternativeContactsAndUnknownRegionsBeforeRejectingAWholeOption() {
+        var envelope = new PedestrianKnownRegionCoverage(Set.of(new PedestrianGeometryRevision.Region(0, 0),
+                new PedestrianGeometryRevision.Region(1, 0), new PedestrianGeometryRevision.Region(3, 0)));
+        var isolated = SurfaceAnchor.at(49, 63, 1); var accessible = SurfaceAnchor.at(1, 63, 1);
+        var receiver = SurfaceAnchor.at(20, 70, 1);
+        assertFalse(envelope.mayConnect(List.of(isolated), List.of(accessible, receiver)));
+        assertTrue(envelope.mayConnect(List.of(isolated, accessible), List.of(receiver)),
+                "one viable alternative contact prevents rejection of the whole source/destination option");
+        assertTrue(envelope.mayConnect(List.of(isolated), List.of(receiver, SurfaceAnchor.at(100, 63, 1))),
+                "a provider without coverage for an endpoint must get the ordinary exact search");
+    }
     private static PedestrianRouteGeometry coverageGround(Object epoch, Set<PedestrianGeometryRevision.Region> regions,
             boolean wall, boolean unknownEndpoint) {
         var coverage = new PedestrianKnownRegionCoverage(regions);

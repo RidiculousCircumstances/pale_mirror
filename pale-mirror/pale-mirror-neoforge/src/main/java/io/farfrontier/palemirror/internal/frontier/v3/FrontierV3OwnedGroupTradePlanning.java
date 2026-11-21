@@ -48,7 +48,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         GroupTradeJob best;
         SelectedPath selectedPath;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
-        boolean waiting, complete;
+        boolean waiting, complete, coverageChecked;
         String lastRefusal = "NONE", gate = "CREATED", routeReason = "NONE";
         Map<String, Object> valuation = Map.of();
         Task(Input input) {
@@ -121,6 +121,18 @@ final class FrontierV3OwnedGroupTradePlanning {
                 var profiles = new ArrayList<>(choice.crew().stream().map(person -> person.body().location().navigationProfile()).toList());
                 choice.asset().ifPresent(value -> profiles.add(home.assets().get(value.actorId()).body().location().navigationProfile()));
                 knowledge = KnownPedestrianRouteKnowledge.forJourney(geometry, passages).forProfile(UnitNavigationProfile.enclosing(profiles));
+            }
+            if (!coverageChecked) {
+                gate = "CONTACT_REGION_COVERAGE";
+                var envelope = knowledge.geometry().knownRegionCoverage();
+                if (envelope.isPresent()) {
+                    var pickups = sources.stream().flatMap(value -> StorageInteractionStations.potential(value.surface().position()).stream()).toList();
+                    var deliveries = receivers.stream().flatMap(value -> StorageInteractionStations.potential(value.surface().position()).stream()).toList();
+                    if (!envelope.orElseThrow().mayConnect(pickups, deliveries)) {
+                        lastRefusal = "DISCONNECTED_CONTACT_REGION_COVERAGE"; next(); return empty();
+                    }
+                }
+                coverageChecked = true;
             }
             gate = "RENDEZVOUS";
             var homePoint = choice.asset().map(TransportAsset::homeStation).orElseGet(() -> GroupRendezvous.select(knowledge,
@@ -359,7 +371,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             return List.of();
         }
         boolean supported(SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
-        void next() { candidate++; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; knowledge = null; }
+        void next() { candidate++; coverageChecked = false; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; knowledge = null; }
         Optional<Step> empty() { return Optional.of(new Step(Optional.empty(), false)); }
     }
     private final Runnable ready;

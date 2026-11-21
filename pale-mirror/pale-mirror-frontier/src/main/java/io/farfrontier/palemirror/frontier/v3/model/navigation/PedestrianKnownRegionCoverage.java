@@ -26,6 +26,22 @@ public final class PedestrianKnownRegionCoverage {
         }
         components = ImmutableRegionMap.copyOf(labels);
     }
+    /** Every declared contact matters: a container centre is not the complete
+     * access envelope. Missing coverage defers to the ordinary exact search. */
+    public boolean mayConnect(Collection<SurfaceAnchor> starts, Collection<SurfaceAnchor> targets) {
+        if (starts.isEmpty() || targets.isEmpty()) return true;
+        var origins = new HashSet<Integer>();
+        for (var start : starts) {
+            var component = components.get(start.x() >> 4, start.z() >> 4);
+            if (component == null) return true;
+            origins.add(component);
+        }
+        for (var target : targets) {
+            var component = components.get(target.x() >> 4, target.z() >> 4);
+            if (component == null || origins.contains(component)) return true;
+        }
+        return false;
+    }
     public boolean mayConnect(SurfaceAnchor start, SurfaceAnchor target) {
         var a = components.get(start.x() >> 4, start.z() >> 4);
         var b = components.get(target.x() >> 4, target.z() >> 4);
