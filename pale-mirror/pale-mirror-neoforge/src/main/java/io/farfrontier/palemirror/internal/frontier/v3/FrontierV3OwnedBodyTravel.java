@@ -176,7 +176,7 @@ final class FrontierV3OwnedBodyTravel {
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(key);
         var origin = body.location().supportingSurface();
         environment.<PedestrianRoutePlanning.Prepared<Optional<Route>>>prepareOwnerSlices(key.owner(), selected.urgency(), () -> {
-            var step = PedestrianRoutePlanning.prepare(view, reads, () -> {
+            var step = PedestrianRoutePlanning.forMovementExecution(() -> PedestrianRoutePlanning.prepare(view, reads, () -> {
                 try { var knowledge = selected.knowledge().get();
                     var path = selected.routeHint().isEmpty() ? knowledge.plannedSegment(origin, selected.order())
                             : KnownRouteJoining.path(knowledge, origin, selected.order(), selected.routeHint(), true);
@@ -186,7 +186,7 @@ final class FrontierV3OwnedBodyTravel {
                 catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                     return !unavailable.awaitable() ? Optional.of(new Route(selected, body.location().navigationProfile(), unavailable.status())) : Optional.<Route>empty();
                 }
-            });
+            }));
             return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();
         }).ifPresent(future -> { preparation = future; future.whenComplete((ignored, failure) -> ready.run()); });
         gate = "PREPARING_KNOWN_ROUTE"; return true;

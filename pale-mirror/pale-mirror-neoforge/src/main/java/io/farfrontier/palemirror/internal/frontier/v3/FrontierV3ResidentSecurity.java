@@ -283,11 +283,18 @@ final class FrontierV3ResidentSecurity {
                     + ",\"homeSourceConflicts\":" + state.sources().containers().values().stream().filter(value -> value.phase() == ResourceStockSource.Phase.CONFLICT).count()).orElse("");
             if (household != null) input += household.state().map(state -> {
                 var person = state.people().get(actor); if (person == null) return "";
+                var mealContainer=person.meal().flatMap(value->value.storageSupply()).map(order->order.containerEndpoint().containerId());
+                var mealSource=mealContainer.flatMap(id->Optional.ofNullable(homeStock).flatMap(handle->handle.state())
+                        .map(stock->stock.sources().containers().get(id)));
                 return ",\"householdRevision\":" + state.revision() + ",\"homeMealsConsumed\":" + state.people().values().stream().mapToLong(SettlementActivityState.Person::mealsConsumed).sum()
                         + ",\"nutritionSatiety\":" + person.nutrition().satietyUnits()
                         + ",\"mealsConsumed\":" + person.mealsConsumed() + ",\"mealStage\":\"" + person.meal().map(value -> value.stage().name()).orElse("NONE")
                         + "\",\"mealPhase\":\"" + person.meal().map(value -> value.activity().phase().name()).orElse("NONE")
-                        + "\",\"productionStage\":\"" + person.production().map(value -> value.stage().name()).orElse("NONE")
+                        + "\",\"mealSourceContainer\":\"" + FrontierV3ServerDiagnostic.quote(mealContainer.map(SubjectId::value).orElse(""))
+                        + "\",\"mealSourcePhase\":\"" + mealSource.map(value->value.phase().name()).orElse("NONE")
+                        + "\",\"mealSourceGeneration\":" + mealSource.map(ResourceStockSource::generation).orElse(-1L)
+                        + ",\"mealSourcePermitsCold\":" + mealSource.map(ResourceStockSource::permitsCold).orElse(false)
+                        + ",\"productionStage\":\"" + person.production().map(value -> value.stage().name()).orElse("NONE")
                         + "\",\"productionPhase\":\"" + person.production().map(value -> value.phase().name()).orElse("NONE")
                         + "\",\"productionTrip\":" + person.production().map(value -> value.trip()).orElse(-1)
                         + ",\"productionStation\":\"" + person.production().map(value -> value.station().id().value()).orElse("")
