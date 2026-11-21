@@ -18,7 +18,8 @@ final class FrontierV3OwnedEquipmentReceiving {
         final Input input; final PedestrianPreparationWaitIndex.Key key;
         volatile FrontierWorldState geometry, latest;
         KnownPedestrianRouteKnowledge knowledge;
-        List<SurfaceAnchor> contacts; int store, contact; boolean waiting, routeDeferred;
+        PedestrianAlternativeRoutes<ResourceStockGenesis.Source> approaches;
+        boolean waiting;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<ShipmentEndpoint>>> future;
         Planning(Input input) {
             this.input = input; geometry = input.geometry(); latest = geometry;
@@ -26,30 +27,25 @@ final class FrontierV3OwnedEquipmentReceiving {
                     new io.farfrontier.palemirror.frontier.v3.api.CommandId("executor:exact-receiving/" + input.grant().execution().activityOwnerId().value().replace(':', '/') + "/" + input.item().owner().subject().value().replace(':', '/')));
         }
         Optional<ShipmentEndpoint> advance() {
-            routeDeferred = false; var budget = PreparationSliceBudget.bounded(128);
-            while (budget.tryAcquire()) {
-                var result = advanceOne(); if (result.isPresent() || routeDeferred || store >= input.stores().size()) return result;
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
+                geometry = latest; knowledge = null;
+                if (approaches != null) approaches.refreshDescriptions();
             }
-            return Optional.empty();
-        }
-        Optional<ShipmentEndpoint> advanceOne() {
-            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
             if (knowledge == null) {
                 var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, input.grant().controller().subject(), input.actor().location().supportingSurface()));
                 input.stores().forEach(value -> passages.addAll(ShipmentEndpointComposition.passages(geometry, value.container().storage().orElseThrow().endpoint())));
                 knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, input.profile(), input.actor(), passages);
             }
-            if (store >= input.stores().size()) return Optional.empty();
-            var selected = input.stores().get(store);
-            if (input.excluded().contains(selected.container().id()) || !ResourceStorageSelection.permits(selected.container(), input.item().item().economicOwnerId(), input.item().item().itemKind(),
-                    Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))) { store++; return Optional.empty(); }
-            if (contacts == null) contacts = StorageInteractionStations.potential(selected.surface().position());
-            if (contact >= contacts.size()) { store++; contact = 0; contacts = null; return Optional.empty(); }
-            var point = contacts.get(contact);
-            if (!knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point)) { contact++; return Optional.empty(); }
-            try { knowledge.plannedBetween(input.actor().location().supportingSurface(), point); }
-            catch (KnownPedestrianNavigation.RouteUnavailable pending) { if (!pending.awaitable()) contact++; else routeDeferred = true; return Optional.empty(); }
-            return Optional.of(selected.container().storage().orElseThrow().endpoint().withStation(point));
+            if (approaches == null) approaches = new PedestrianAlternativeRoutes<>(input.stores().stream()
+                    .filter(selected -> !input.excluded().contains(selected.container().id()) && ResourceStorageSelection.permits(selected.container(),
+                            input.item().item().economicOwnerId(), input.item().item().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).toList(),
+                    selected -> StorageInteractionStations.potential(selected.surface().position()), 8);
+            var chosen = approaches.advance(candidate -> {
+                var point = candidate.station();
+                return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point)
+                        ? Optional.of(knowledge.routeRequest(input.actor().location().supportingSurface(), point, PedestrianRouteExtent.COMPLETE)) : Optional.empty();
+            }, PreparationSliceBudget.bounded(128));
+            return chosen.flatMap(value -> value).map(value -> value.value().alternative().container().storage().orElseThrow().endpoint().withStation(value.value().station()));
         }
     }
     private final Runnable ready; private Planning task; private long retryAfter;
@@ -65,7 +61,7 @@ final class FrontierV3OwnedEquipmentReceiving {
             if (!result.observation().requests().isEmpty()) { cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); }
             return Optional.empty();
         }
-        if (cursor.store >= cursor.input.stores().size()) {
+        if (cursor.approaches != null && cursor.approaches.exhausted()) {
             clear(); retryAfter = tick + Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()); return Optional.empty();
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);

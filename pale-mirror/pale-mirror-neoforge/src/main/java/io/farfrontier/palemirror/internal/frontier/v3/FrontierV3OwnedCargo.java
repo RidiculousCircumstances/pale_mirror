@@ -35,9 +35,7 @@ final class FrontierV3OwnedCargo {
         final List<ResourceStockGenesis.Source> stores;
         final Optional<ActorContainerItemOrder> fixedTemplate;
         KnownPedestrianRouteKnowledge knowledge;
-        List<SurfaceAnchor> contacts;
-        PedestrianRouteCandidates<SurfaceAnchor> approaches;
-        int store, contact;
+        PedestrianAlternativeRoutes<ResourceStockGenesis.Source> approaches;
         Plan(FrontierWorldState geometry, Job job, CustodyAccount cargo, String kind, ActorActuationFacts facts, Optional<ResidentProfile> profile, ActorItemSlot slot,
                 List<ResourceStockGenesis.Source> stores, boolean cold, Set<SurfaceAnchor> excludedContacts, Optional<ActorContainerItemOrder> fixedTemplate) {
             this.cold = cold; this.geometry = geometry; latestGeometry = geometry;
@@ -65,24 +63,19 @@ final class FrontierV3OwnedCargo {
                 knowledge = profile.map(value -> PedestrianLocalDeparture.forOwnedResident(geometry, value, facts, passages))
                         .orElseGet(() -> PedestrianLocalDeparture.departure(geometry, facts.location().supportingSurface(), passages).forOwnedActor(facts));
             }
-            if (store >= stores.size()) return Optional.of(Optional.empty());
-            var selected = stores.get(store);
-            if (contacts == null) contacts = fixedTemplate.filter(order -> order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation)
+            if (approaches == null) approaches = new PedestrianAlternativeRoutes<>(stores, selected -> fixedTemplate.filter(order -> order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation)
                     .map(order -> ProductionInteractionStations.potential(((ActorContainerItemOrder.ContainerEndpoint.FungibleStation) order.containerEndpoint()).spec(), facts.location().navigationProfile()))
-                    .orElseGet(() -> StorageInteractionStations.potential(selected.surface().position()));
-            if (approaches == null) approaches = new PedestrianRouteCandidates<>(contacts.size(), 8);
-            var selectedContact = approaches.advance(index -> {
-                contact = Math.toIntExact(index); var point = contacts.get(contact);
+                    .orElseGet(() -> StorageInteractionStations.potential(selected.surface().position())), 8);
+            var selectedContact = approaches.advance(candidate -> {
+                var point = candidate.station();
                 if (excludedContacts.contains(point) || !knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point))
                     return Optional.empty();
-                return Optional.of(new PedestrianRouteCandidates.Choice<>(point,
-                        knowledge.routeRequest(facts.location().supportingSurface(), point, PedestrianRouteExtent.COMPLETE)));
+                return Optional.of(knowledge.routeRequest(facts.location().supportingSurface(), point, PedestrianRouteExtent.COMPLETE));
             }, PreparationSliceBudget.bounded(128));
             if (selectedContact.isEmpty()) return Optional.empty();
-            if (selectedContact.orElseThrow().isEmpty()) {
-                store++; contact = 0; contacts = null; approaches = null; return Optional.empty();
-            }
-            var point = selectedContact.orElseThrow().orElseThrow().value();
+            if (selectedContact.orElseThrow().isEmpty()) return Optional.of(Optional.empty());
+            var chosen = selectedContact.orElseThrow().orElseThrow().value();
+            var selected = chosen.alternative(); var point = chosen.station();
             if (fixedTemplate.isPresent()) {
                 var original = fixedTemplate.orElseThrow();
                 if (original.direction() == ActorContainerItemOrder.Direction.PLACE) {
