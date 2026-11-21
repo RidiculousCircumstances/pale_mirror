@@ -43,6 +43,12 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
         private final Map<String, Long> purchased = new TreeMap<>();
         private long remaining;
         private Allocation(SourcingMarket market) { this.market = market; remaining = market.availableMoney(); }
+        /** Cheap negative before pricing another local recovery alternative.
+         * This is quote capacity, not reserved cash or incoming goods. */
+        boolean hasAvailableOffer(String item) {
+            return remaining > 0 && market.offers().stream().anyMatch(offer -> offer.item().equals(item)
+                    && used.getOrDefault(offer.id(), 0L) < offer.quantity());
+        }
         public long processCost(SupplyPlanner.Process process) {
             return market.processUnitCosts().getOrDefault(process.id(), Long.MAX_VALUE);
         }

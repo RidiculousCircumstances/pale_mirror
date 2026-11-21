@@ -340,6 +340,28 @@ public final class SupplyPlanner {
                 .sorted(Comparator.comparingLong(sourcing::processCost).thenComparingLong((Process p) -> firstOutput(p, stocks)).thenComparing(Process::id)).findFirst();
         long purchased = sourcing.preferPurchase(item, amount, deadline, selected);
         amount -= purchased;
+        if (amount > 0 && sourcing.hasAvailableOffer(item)) {
+            // Preserve every backed local batch, timely or recovering. A merely
+            // potential restart is not a cheaper executable supplier for the
+            // remaining shortage. In particular, an exhausted stock's deadline=0
+            // cannot forbid its only funded route back to having any stock.
+            long backedOutput = 0;
+            if (selected.isPresent()) {
+                var process = selected.orElseThrow();
+                backedOutput = Math.multiplyExact(feasibleBatches(process, resources,
+                        allocatedBatches.getOrDefault(process.id(), 0L), amount, Long.MAX_VALUE), process.outputPerBatch());
+            }
+            long unbacked = Math.max(0, amount - backedOutput);
+            if (unbacked > 0) {
+                // Timely offers still go first. Only the uncovered remainder may
+                // use late recovery; the same allocation retains exact cash,
+                // transport cost and quote capacity across all commodities.
+                long additional = sourcing.preferPurchase(item, unbacked, deadline, Optional.empty());
+                if (additional < unbacked) additional = Math.addExact(additional,
+                        sourcing.preferPurchase(item, unbacked - additional, Long.MAX_VALUE, Optional.empty()));
+                purchased = Math.addExact(purchased, additional); amount -= additional;
+            }
+        }
         long produced = 0, recovery = 0;
         if (selected.isPresent() && amount > 0) {
             var process = selected.orElseThrow();

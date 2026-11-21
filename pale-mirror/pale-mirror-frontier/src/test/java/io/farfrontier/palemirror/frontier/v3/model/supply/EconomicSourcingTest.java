@@ -15,6 +15,35 @@ class EconomicSourcingTest {
     private static SourcingMarket.Offer offer(String id, String item, long count, long price) {
         return new SourcingMarket.Offer(id, item, count, price, price, 20, 0);
     }
+    @Test void exhaustedEssentialStockCanRecoverFromFundedLateGoodsWithoutPhantomLocalBacking() {
+        var essential = new SupplyPolicy(1000, 1, 64, 100, 500, true);
+        var food = new SupplyPlanner.Stock(0, 0, 0, 4, 0, 1, 100, essential);
+        var facts = Map.of("food", food, "input", stock(0, 0));
+        var own = process("unbacked", "food", Map.of("input", 1));
+        var quote = new SourcingMarket.Offer("late", "food", 3, 5, 5, 20, 3, 3);
+        var plan = new SupplyPlanner().plan(facts, List.of(own), List.of(),
+                new SourcingMarket(13, 100, Map.of("unbacked", 1L), List.of(quote)));
+        assertEquals(2L, plan.preferredPurchaseQuantities().getOrDefault("food", 0L),
+                "a cheap but unfunded local restart cannot forbid the sole real recovery supplier");
+        assertEquals(13L, plan.preferredPurchaseSpending().get("food"), "fixed freight and the funded quantity share one budget");
+        assertEquals(0, plan.require("food").production());
+        assertEquals(0, plan.require("food").deadlineTicks(), "late advice cannot move the unmet deadline");
+        assertEquals(0, food.incoming(), "a prospective recovery purchase is not incoming stock");
+    }
+    @Test void lateRecoveryAdviceCannotDisplaceTheQuantityBackedByTimelyLocalInputs() {
+        var essential = new SupplyPolicy(1000, 1, 64, 100, 500, true);
+        var facts = Map.of("food", new SupplyPlanner.Stock(1, 0, 0, 5, 0, 1, 100, essential),
+                "input", stock(2, 0));
+        var own = process("own", "food", Map.of("input", 1));
+        var late = new SourcingMarket.Offer("late", "food", 4, 2, 2, 200, 0);
+        var plan = new SupplyPlanner().plan(facts, List.of(own), List.of(),
+                new SourcingMarket(20, 100, Map.of("own", 10L), List.of(late)));
+        assertEquals(2L, plan.preferredPurchaseQuantities().getOrDefault("food", 0L));
+        assertEquals(2, plan.require("food").production(), "late goods cannot replace the timely backed output");
+        assertEquals(0, plan.require("food").recoveryProduction());
+        assertEquals(2, plan.require("input").protectedInput());
+        assertEquals(0, facts.get("food").incoming());
+    }
     @Test void cheapPartialPurchaseAndOwnProductionShareOneDemandWithoutInventingIncomingGoods() {
         var facts = Map.of("food", stock(0, 10), "input", stock(10, 0));
         var own = process("station", "food", Map.of("input", 1));
