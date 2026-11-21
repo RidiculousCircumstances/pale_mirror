@@ -47,7 +47,13 @@ final class FrontierV3StoredForestryImage {
             int log = entry.getKey(); var position = tree.declaration().logs().position(tree.declaration().origin(), log);
             if (!ForestRegion.containing(position).equals(column)) continue;
             var desired = ForestrySurface.desired(tree, log);
-            if (desired.isEmpty() || !read(tree.declaration(), log).equals(entry.getValue())) { conflicts.add(log); continue; }
+            var actual = read(tree.declaration(), log);
+            if (desired.isEmpty() || !actual.equals(entry.getValue())) {
+                if (conflicts.isEmpty()) io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn(
+                        "PMV3_FOREST_PREIMAGE_CONFLICT column={} tree={} log={} saved={} desired={} actual={}", column,
+                        TreeReference.declaredBy(tree.declaration()), log, entry.getValue(), desired, actual);
+                conflicts.add(log); continue;
+            }
             if (!desired.orElseThrow().equals(entry.getValue())) blocks.set(position, FrontierV3MinecraftBlockExtraction.block(desired.orElseThrow()));
             presented.put(log, desired.orElseThrow());
         }

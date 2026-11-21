@@ -35,7 +35,11 @@ final class FrontierV3StoredFieldImage {
             // a COLD sow/harvest still requires its exact saved preimage.
             if (!actual.equals(Optional.of(before))) {
                 if (next.equals(before) && actual.filter(value -> value.equalsOrGrowsFrom(before)).isPresent()) presented.put(cell.id(), actual.orElseThrow());
-                else conflicts.add(cell.id());
+                else {
+                    if (conflicts.isEmpty()) io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn(
+                            "PMV3_FIELD_PREIMAGE_CONFLICT column={} cell={} saved={} desired={} actual={}", column, cell.id(), before, next, actual);
+                    conflicts.add(cell.id());
+                }
                 continue;
             }
             if (next.soil() != before.soil()) blocks.set(cell.soil().support(), FrontierV3FieldBlocks.soil(next.soil()));

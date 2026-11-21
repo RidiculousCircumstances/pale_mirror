@@ -73,7 +73,8 @@ final class FrontierV3PersistentHosts {
             return chain.thenCompose(image -> !possibleField ? CompletableFuture.completedFuture(image) : host.fieldSources().thenComposeAsync(fields -> fields.restore(level, column, image), FrontierV3StoredTerrainInspection.loadExecutor(level)))
                     .thenCompose(image -> !possibleForest ? CompletableFuture.completedFuture(image) : host.forestrySources().thenComposeAsync(forest -> forest.restore(level, column, image), FrontierV3StoredTerrainInspection.loadExecutor(level)))
                     .thenCompose(image -> !possibleMining ? CompletableFuture.completedFuture(image) : host.miningSources().thenComposeAsync(mines -> mines.restore(level, column, image), FrontierV3StoredTerrainInspection.loadExecutor(level)))
-                    .thenApply(Optional::ofNullable);
+                    .thenComposeAsync(image -> FrontierV3StoredSourcePresentation.persistBeforeExposure(raw, image,
+                            saved -> level.getChunkSource().chunkMap.write(column, saved)), FrontierV3StoredTerrainInspection.loadExecutor(level));
         }, FrontierV3StoredTerrainInspection.loadExecutor(level))));
         var delivered = new CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>>();
         restoring.whenComplete((image, failure) -> {
