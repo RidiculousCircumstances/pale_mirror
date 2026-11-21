@@ -34,6 +34,7 @@ final class FungibleActorOrderTransfer {
             if (lot == null || !lot.itemKind().equals(portion.itemKind()))
                 throw new IllegalArgumentException("actor item order mixes physical item kinds");
         }
+        FungibleResourceValidation.requireSubset(source.lotQuantities(), portion.lotQuantities(), "actor order source lots");
         Map<SubjectId, Integer> claimed;
         if (portion.claimId().isPresent()) {
             SubjectId claimId = portion.claimId().orElseThrow();
@@ -56,7 +57,6 @@ final class FungibleActorOrderTransfer {
                 throw new IllegalArgumentException("unclaimed actor transfer consumes a reserved lot portion");
             claimed = Map.of();
         }
-        FungibleResourceValidation.requireSubset(source.lotQuantities(), portion.lotQuantities(), "actor order source lots");
         FungibleResourceValidation.requireOptionalSubset(source.claimQuantities(), claimed, "actor order source claim");
         CustodyAccount destination = existing == null
                 ? new CustodyAccount(portion.destinationAccountId(), portion.destinationCustody(), portion.lotQuantities(), claimed,

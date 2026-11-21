@@ -119,7 +119,14 @@ final class FrontierV3OwnedLogistics {
             if (job != null && job.cargo() instanceof LogisticsJob.Materials material) {
                 if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && rejectedReceivers.contains(actor)) {
                     var endpoint = cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), ((ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion()).sourceAccountId()), hot.isEmpty());
-                    if (endpoint.isPresent()) { receiving = Optional.of(new LogisticsJob.Materials(new CargoTrip(material.trip().take(), endpoint.orElseThrow()))); rejectedReceivers.remove(actor); }
+                    if (endpoint.isPresent()) {
+                        var replacement = new LogisticsJob.Materials(new CargoTrip(material.trip().take(), endpoint.orElseThrow()));
+                        receiving = Optional.of(replacement);
+                        // Preparing an offer is not its adoption. The owner may
+                        // still be closing a stock release and ignore this input.
+                        // Retry until its published job contains the replacement.
+                        if (material.equals(replacement)) rejectedReceivers.remove(actor);
+                    }
                 }
                 var access = state.stock().filter(value -> value instanceof ResourceStockChange.Borrow).map(ResourceStockChange.Borrow.class::cast)
                         .filter(value -> value.activity().execution().actorId().equals(actor) && stock.state().orElseThrow().accepted(value)).orElse(null);

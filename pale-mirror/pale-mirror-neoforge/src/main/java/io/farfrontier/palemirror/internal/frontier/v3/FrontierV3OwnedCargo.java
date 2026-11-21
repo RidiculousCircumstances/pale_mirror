@@ -225,9 +225,15 @@ final class FrontierV3OwnedCargo {
         try { slices = MaterialSourceSelection.select(resource.state().orElseThrow().resources(), order); }
         catch (IllegalArgumentException changed) {
             var scope = FrontierV3ActivityTrace.scope(level, resource.owner.subject());
-            if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, hot.execution(), "cargo-placement", ActivityTrace.Kind.DECISION,
+            if (ActivityTrace.enabled(scope)) {
+                var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
+                var account = resource.state().orElseThrow().resources().accounts().get(portion.sourceAccountId());
+                ActivityTrace.record(scope, hot.execution(), "cargo-placement", ActivityTrace.Kind.DECISION,
                     "SOURCE_EVIDENCE_REFUSED", changed.getMessage(), order.ownerId().value(), level.getGameTime(), resource.state().orElseThrow().revision(), "HOT",
-                    Map.of("direction", order.direction().name(), "item", order.portion().itemKind(), "quantity", order.portion().quantity()));
+                    Map.of("direction", order.direction().name(), "item", portion.itemKind(), "quantity", portion.quantity(),
+                            "sourceQuantity", account == null ? 0 : account.lotQuantities().values().stream().mapToInt(Integer::intValue).sum(),
+                            "sourceClaims", account == null ? 0 : account.claimQuantities().values().stream().mapToInt(Integer::intValue).sum()));
+            }
             return Optional.empty();
         }
         var result = FrontierV3OwnedMaterialPlacement.step(level, order, hot, bodySequence, slices, resource.read().orElseThrow(), source);
