@@ -145,6 +145,18 @@ public final class CpuServiceScheduler<K> {
         accounts.get(new Key<>(request.owner(),request.service())).runtime+=(double)cpu/request.weight();
         groups.get(request.service()).runtime+=(double)cpu/request.service().weight;
     }
+    /** End a completed transient owner's lifetime. The executor must have no
+     * queued continuations for this owner. Sleeping operations must retain their
+     * account; completion preserves aggregate CPU and service-class history. */
+    public void retire(K owner) {
+        Objects.requireNonNull(owner);
+        if(outstanding.values().stream().anyMatch(lease->lease.request().owner().equals(owner)))
+            throw new IllegalStateException("cannot retire an executing CPU owner");
+        accounts.keySet().removeIf(key->key.owner().equals(owner));
+        var retained=new HashSet<>(previous);
+        retained.removeIf(key->key.owner().equals(owner));
+        previous=Set.copyOf(retained);
+    }
     public Snapshot snapshot() {
         var cpu=new EnumMap<Service,Long>(Service.class);groups.forEach((service,group)->cpu.put(service,group.cpuNanos));
         return new Snapshot(accounts.size(),outstanding.size(),slices,cpuNanos,cpu);

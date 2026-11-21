@@ -137,6 +137,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         private final Map<Address,ArrayDeque<Dispatch>> ready=new LinkedHashMap<>();
         private final Set<Address> inFlight=new HashSet<>();
         private final EnumMap<Resource,CpuServiceScheduler<Address>> schedulers=new EnumMap<>(Resource.class);
+        private long childSequence;
         Coordinator(ActorContext<Message> context) {
             this.context=context;
             for(var resource:Resource.values())schedulers.put(resource,new CpuServiceScheduler<>(32,MAX_OWNER_ACTORS*3+6));
@@ -159,9 +160,21 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                     inFlight.remove(done.address());
                     if(!done.continuing().isEmpty())ready.computeIfAbsent(done.address(),ignored->new ArrayDeque<>())
                             .addLast(new Dispatch(done.address(),done.continuing()));
+                    retireCompletedTerrain(done.address());
                 }
                 pump();return Behaviors.same();
             });
+        }
+        private void retireCompletedTerrain(Address address) {
+            // A column is a finite preparation owner, unlike a settlement or
+            // encounter whose sleeping operations retain their CPU history.
+            // Finished is the worker acknowledgement, not merely future.done:
+            // cancellation cannot release a still-running slice or its actor.
+            if(!(address instanceof Owner owner) || owner.declaration().kind()!=ScheduledExecutionOwner.Kind.TERRAIN
+                    || inFlight.contains(address) || ready.containsKey(address))return;
+            schedulers.get(resource(address)).retire(address);
+            var child=children.remove(address);
+            if(child!=null){context.stop(child);actors.decrementAndGet();}
         }
         private CpuServiceScheduler.Service service(Dispatch batch) {
             if(batch.address() instanceof Realtime || batch.address() instanceof Critical)return CpuServiceScheduler.Service.COMBAT;
@@ -213,7 +226,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                                 context.getSelf().tell(new Finished(run.dispatch().address(),List.copyOf(unfinished),run.lease(),FrontierV3CpuTime.read()-began));
                             }
                             return Behaviors.same();
-                        }),"owner-"+children.size(),props);
+                        }),"owner-"+(++childSequence),props);
                         children.put(address,ref);actors.incrementAndGet();
                     }
                     inFlight.add(address);ref.tell(new Run(batch,lease));

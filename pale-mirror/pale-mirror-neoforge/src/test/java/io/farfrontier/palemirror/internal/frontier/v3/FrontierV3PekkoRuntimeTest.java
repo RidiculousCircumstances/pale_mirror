@@ -12,6 +12,43 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(10)
 class FrontierV3PekkoRuntimeTest {
+    @Test @Timeout(30) void completedTerrainColumnsCannotExhaustTheExecutionOwnerDirectory() throws Exception {
+        try(var runtime=new FrontierV3PekkoRuntime(1)) {
+            for(int i=0;i<4200;i++) {
+                int value=i;
+                var column=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.TERRAIN,new SubjectId("column:"+i));
+                var result=new CompletableFuture<Integer>();
+                runtime.queuedAdvice(column,ScheduledExecutionUrgency.BACKGROUND,result,()->result.complete(value)).orElseThrow();
+                assertEquals(value,result.get(3,TimeUnit.SECONDS));
+            }
+            // A different resource's barrier may overtake the last Finished,
+            // so allow its one still-acknowledging column in this live count.
+            var barrier=new FutureTask<>(()->1);assertTrue(runtime.critical(barrier));barrier.get(3,TimeUnit.SECONDS);
+            assertTrue(runtime.actors()<=2,"completed columns must release their actors");
+        }
+    }
+    @Test void cancelledTerrainRetainsSerializationUntilItsRunningSliceReturns() throws Exception {
+        var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var active=new AtomicInteger();
+        var column=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.TERRAIN,new SubjectId("column:shared"));
+        try(var runtime=new FrontierV3PekkoRuntime(2)) {
+            var cancelled=new CompletableFuture<Integer>();
+            runtime.queuedAdvice(column,ScheduledExecutionUrgency.BACKGROUND,cancelled,()->{
+                assertEquals(1,active.incrementAndGet());entered.countDown();
+                try{assertTrue(release.await(3,TimeUnit.SECONDS));}
+                catch(InterruptedException failure){throw new AssertionError(failure);}
+                finally{active.decrementAndGet();}
+            }).orElseThrow();
+            assertTrue(entered.await(3,TimeUnit.SECONDS));cancelled.cancel(false);
+            var successor=new CompletableFuture<Integer>();
+            runtime.queuedAdvice(column,ScheduledExecutionUrgency.BACKGROUND,successor,()->{
+                assertEquals(1,active.incrementAndGet());active.decrementAndGet();successor.complete(2);
+            }).orElseThrow();
+            assertFalse(successor.isDone());release.countDown();assertEquals(2,successor.get(3,TimeUnit.SECONDS));
+            var revisited=new CompletableFuture<Integer>();
+            runtime.queuedAdvice(column,ScheduledExecutionUrgency.BACKGROUND,revisited,()->revisited.complete(3)).orElseThrow();
+            assertEquals(3,revisited.get(3,TimeUnit.SECONDS));
+        }finally{release.countDown();}
+    }
     @Test void aWaitingMealRunsBeforeTheSameOwnersYieldingPatrolFinishes() throws Exception {
         var entered = new CountDownLatch(1); var mealRan = new AtomicBoolean(); var active = new AtomicInteger();
         var patrol = new CompletableFuture<Integer>(); var meal = new CompletableFuture<Integer>();

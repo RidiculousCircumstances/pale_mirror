@@ -5,6 +5,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CpuServiceSchedulerTest {
+    @Test void completedTransientOwnersReleaseCapacityWithoutLosingMeasuredCpu() {
+        var scheduler=new CpuServiceScheduler<String>(1,1);
+        long total=0;
+        for(int i=0;i<20;i++) {
+            var owner="column-"+i;
+            var lease=scheduler.select(List.of(request(owner,CpuServiceScheduler.Service.BACKGROUND))).orElseThrow();
+            assertThrows(IllegalStateException.class,()->scheduler.retire(owner));
+            assertEquals(1,scheduler.snapshot().retainedAccounts());
+            scheduler.complete(lease,100+i);total+=100+i;
+            scheduler.retire(owner);
+            assertEquals(0,scheduler.snapshot().retainedAccounts());
+        }
+        assertEquals(total,scheduler.snapshot().cpuNanos());
+        assertEquals(total,scheduler.snapshot().cpuByService().get(CpuServiceScheduler.Service.BACKGROUND));
+        assertEquals(20,scheduler.snapshot().slices());
+    }
     private static CpuServiceScheduler.Request<String> request(String owner,CpuServiceScheduler.Service service) {
         return new CpuServiceScheduler.Request<>(owner,service,1);
     }
