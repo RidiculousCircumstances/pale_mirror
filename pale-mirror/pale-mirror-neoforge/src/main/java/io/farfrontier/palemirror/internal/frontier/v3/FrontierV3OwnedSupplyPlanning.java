@@ -87,15 +87,18 @@ final class FrontierV3OwnedSupplyPlanning {
             if (pocket.isEmpty() || resources.accounts().containsKey(input.account())
                     || input.attached().isEmpty() && !ActorCarriedResources.canAddAccount(resources, input.body().actorId(), input.account()))
                 return Optional.of(new Result(Optional.empty(), "NO_STOCK_POCKET", true));
-            if (knowledge == null) {
-                knowledge = input.knowledge().apply(geometry);
-            }
             var budget = PreparationSliceBudget.bounded(128);
             while (initializing != null && initializing.hasNext()) {
                 if (!budget.tryAcquire()) return Optional.empty();
                 var candidate = initializing.next().account();
                 var declared = input.sources().get(((ResourceCustody.Container)candidate.custody()).containerId());
-                if (declared != null && ResourceStorageSelection.permitsWithdrawal(declared.container(), input.home(), Set.of(ResourceStorageRole.WAREHOUSE,ResourceStorageRole.LOCAL_BUFFER))) accounts.add(candidate);
+                // Quantity and custody are known before any geometry is needed.
+                // Do not build a journey for empty, claimed or unavailable stores.
+                if (declared != null && !input.read().supply().busy().contains(candidate.id())
+                        && declared.surface().status() == ContainerSurfaceStatus.ACTIVE
+                        && declared.container().storage().orElseThrow().endpoint().custody().equals(candidate.custody())
+                        && resources.unclaimedQuantity(candidate.id(), input.home(), input.itemKind()) >= input.minimumLoad()
+                        && ResourceStorageSelection.permitsWithdrawal(declared.container(), input.home(), Set.of(ResourceStorageRole.WAREHOUSE,ResourceStorageRole.LOCAL_BUFFER))) accounts.add(candidate);
             }
             initializing = null;
             while (currentAccount != null || !accounts.isEmpty()) {
@@ -115,6 +118,7 @@ final class FrontierV3OwnedSupplyPlanning {
                     if (load == null || !FungibleResourceCustodySupport.canUseUnclaimed(resources, load)) { load = null; currentAccount = null; continue; }
                     potential = StorageInteractionStations.potential(source.surface().position()); surface = 0; contact = 0; contacts = null; alternatives = null; chosenContact = null; supported.clear();
                 }
+                if (knowledge == null) knowledge = input.knowledge().apply(geometry);
                 while (surface < potential.size()) {
                     if (!budget.tryAcquire()) return Optional.empty();
                     var point = potential.get(surface);

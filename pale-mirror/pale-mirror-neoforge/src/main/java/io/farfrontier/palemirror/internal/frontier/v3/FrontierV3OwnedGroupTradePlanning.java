@@ -94,10 +94,16 @@ final class FrontierV3OwnedGroupTradePlanning {
             var choice = candidates.get(candidate); var home = choice.home(); var merchandise = choice.seller().stock().resources();
             if (sources == null) {
                 sources = choice.seller().sources().values().stream().filter(value -> ResourceStorageSelection.permitsWithdrawal(value.container(), choice.seller().trade().owner().subject(),
-                        Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).sorted(Comparator.comparing(value -> value.container().id())).toList();
+                        Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                        .filter(value -> FungibleResourceCustodySupport.accountsAt(merchandise, value.container().storage().orElseThrow().endpoint().custody()).stream()
+                                .anyMatch(account -> merchandise.unclaimedQuantity(account.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind()) > 0))
+                        .sorted(Comparator.comparing(value -> value.container().id())).toList();
                 receivers = input.stores().values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), input.buyer().owner().subject(), choice.ask().itemKind(),
                         Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).sorted(Comparator.comparing(value -> value.container().id())).toList();
             }
+            // Reject an empty commercial candidate before passages, rendezvous
+            // and contact enumeration; it cannot become an executable shipment.
+            if (sources.isEmpty() || receivers.isEmpty()) { next(); return empty(); }
             if (knowledge == null) {
                 var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
                 sources.forEach(value -> passages.addAll(ShipmentEndpointComposition.passages(geometry, value.container().storage().orElseThrow().endpoint())));

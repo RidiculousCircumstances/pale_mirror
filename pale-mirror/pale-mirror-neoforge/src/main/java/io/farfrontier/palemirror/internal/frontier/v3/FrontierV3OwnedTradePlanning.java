@@ -75,11 +75,16 @@ final class FrontierV3OwnedTradePlanning {
             if (pocket == null) { next(); return empty(); }
             if (sources == null) {
                 sources = seller.sources().values().stream().filter(value -> ResourceStorageSelection.permitsWithdrawal(value.container(), seller.trade().owner().subject(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                        .filter(value -> FungibleResourceCustodySupport.accountsAt(seller.stock().resources(), value.container().storage().orElseThrow().endpoint().custody()).stream()
+                                .anyMatch(account -> seller.stock().resources().unclaimedQuantity(account.id(), seller.trade().owner().subject(), choice.ask().itemKind()) > 0))
                         .sorted(Comparator.comparing(value -> value.container().id())).toList();
                 destinations = input.stores().values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), buyer.owner().subject(), choice.ask().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE,
                         ResourceStorageRole.LOCAL_BUFFER)))
                         .sorted(Comparator.comparing(value -> value.container().id())).toList();
             }
+            // A quote without actual available merchandise is not a route request.
+            // Current stock and the retained portion are still checked at admission.
+            if (sources.isEmpty() || destinations.isEmpty()) { next(); return empty(); }
             if (knowledge == null) {
                 var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, buyer.owner().subject(), input.body().location().supportingSurface()));
                 sources.forEach(value -> passages.addAll(ShipmentEndpointComposition.passages(geometry, value.container().storage().orElseThrow().endpoint())));
