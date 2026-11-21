@@ -142,9 +142,9 @@ class NaturalWorldProfileTest {
             assertEquals(0,natural.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream()
                     .filter(goods->goods.itemKind().equals(log) || goods.itemKind().equals(plank)).mapToInt(goods->goods.targetFixed()+goods.targetPerResident()).sum());
         }
-        assertEquals(36,natural.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).size());
+        assertEquals(40,natural.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).size());
         assertEquals(ForestryRules.Source.NATIVE_TREES,natural.forestry().withReserve(512,256).source());
         assertThrows(IllegalArgumentException.class,()->FrontierBootstrapper.create(new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:natural-test"),140,natural));
-        assertEquals("82324e96c1064addd97de789d731700260527ed95081cc73367ecfa9019a9205",base.contentSha256());
+        assertEquals("20eea46608d38b0b6a5a52711f55e3257c8d264671716b7d56da7a2cbb2fa878",base.contentSha256());
     }
 }

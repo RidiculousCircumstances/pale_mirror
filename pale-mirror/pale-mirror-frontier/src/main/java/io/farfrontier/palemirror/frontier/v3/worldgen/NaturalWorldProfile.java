@@ -42,7 +42,8 @@ public final class NaturalWorldProfile {
                 .map(kind->new TreeHarvestProfile("pale_mirror:"+kind+"_felling_v1","minecraft:"+kind,
                         "minecraft:"+kind+"_log","minecraft:blocks/"+kind+"_log","minecraft:"+kind+"_log")).toList();
         var forest=new ForestryRules(List.of(),oldForest.reserveItems(),oldForest.resumeBelowItems(),
-                oldForest.workersPerSettlement(),oldForest.cargoItems(),oldForest.reviewTicks(),oldForest.tool(),harvests,
+                oldForest.workersPerSettlement(),oldForest.cargoItems(),oldForest.reviewTicks(),new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement(
+                        io.farfrontier.palemirror.frontier.v3.model.tooling.ToolAbilities.CHOP,0,oldForest.tool().wear()),harvests,
                 oldForest.starterEquipment(),ForestryRules.Source.NATIVE_TREES);
         var yields=new java.util.EnumMap<ResourceSiteKind,Integer>(ResourceSiteKind.class);
         for(var crop:base.fields().crops())yields.put(crop.kind(),1);
@@ -55,12 +56,12 @@ public final class NaturalWorldProfile {
                 Optional.of(new WorldGenesisSpec.NaturalPreparation(survey.seed(),survey.settlementSurveyRadius(),survey.hiveSurveyRadius(),
                         survey.routeCorridorHalfWidth(),survey.maximumChunks(),survey.depthBelowGround(),survey.landParcelChunks(),
                         preparation,survey.connections())),declared.streetExtent());
-        var timber=NaturalTimberContent.create(base,harvests);
+        var timber=NaturalToolContent.create(NaturalTimberContent.create(base,harvests),base.tools(),harvests);
         var work = minerals.map(policy -> NaturalMineralContent.work(timber.work(), policy)).orElse(timber.work());
         return new FrontierRuleset(id,base.schemaVersion(),base.cadence(),base.spatial(),base.rates(),
                 base.facilityCapacity(),base.combat(),base.hiveCommand(),base.residentLife(),base.resourceHarvestColdTravelTicksPerEdge(),
                 work,timber.trade(),stocks,base.labour(),base.expedition(),extraction,
-                base.execution(),timber.production(),fields,base.tools(),layout,forest,base.security(),base.ranged(),base.clinical(),genesis);
+                base.execution(),timber.production(),fields,timber.tools(),layout,forest,base.security(),base.ranged(),base.clinical(),genesis);
     }
     private NaturalWorldProfile() { }
 }

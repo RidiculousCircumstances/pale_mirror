@@ -51,6 +51,16 @@ class OwnedProductionDemandTest {
                         station("wood", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING),
                         station("smelt", ProductionEquipment.SMELTER, ProductionStationSpec.Capability.SMELTING)), List.of(worker), Map.of(), sources, 0));
     }
+    @Test void exhaustedFarmingCanRenewFromTimberWithoutStoneIronOrFuel() {
+        var selected = demand(Map.of("minecraft:oak_log", 2, "minecraft:stick", 2), new ResourceCustody.Container(STORE));
+        assertTrue(selected.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals("minecraft:wooden_hoe")),
+                "a field must have a renewable tool path before mineral extraction exists");
+        assertTrue(selected.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals("minecraft:oak_planks") && request.inputsReady()));
+        assertEquals(0L, selected.rawShortfalls().getOrDefault("minecraft:iron_ingot", 0L));
+        assertEquals(0L, selected.rawShortfalls().getOrDefault("minecraft:cobblestone", 0L));
+        var misplaced = demand(Map.of("minecraft:oak_log", 2, "minecraft:stick", 2), new ResourceCustody.Actor(new SubjectId("resident:unavailable")));
+        assertFalse(misplaced.requests().stream().anyMatch(request -> request.inputsReady()), "other custody cannot back an immediate manufacturing input");
+    }
     @Test void repairUsesOneFreeWornTargetAndCannotConsumeAnotherActivitiesLoan() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var before = new ExactItemStack(new SubjectId("item:worn-hoe"), HOME, "minecraft:stone_hoe", 1, new InventoryCustody.ContainerSlot(STORE, 0), new ItemCondition(131, 130));
