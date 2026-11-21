@@ -69,6 +69,12 @@ public final class ForestryWorkReview {
                 }
             }
         }
+        // Reference adoption is part of the resume handoff, before actuation
+        // becomes available; settle old physical/stock work first.
+        var successor = authority.resumptionSuccessor(state.owner(), job.admission().successor());
+        if (successor.isPresent() && job.stock().isEmpty() && job.toolRequest().isEmpty()
+                && job.work().filter(value -> value.execution().isPresent() || value.progress().running()).isEmpty())
+            return resumed(state, rules, input, job, successor.orElseThrow());
         if (job.phase() == ForestryJob.Phase.RELEASING) return job.release().filter(authority::released).isPresent() || !authority.alive()
                 ? Optional.of(new ForestryOwnerState.JobChanged(input.actor(), input.expected(), Optional.empty())) : Optional.empty();
         if (job.toolRequest().orElse(null) instanceof ExactEquipmentChange.Transfer transfer && !tool.nativePending()) {
@@ -189,8 +195,9 @@ public final class ForestryWorkReview {
                         prior.felling().batch().workStation(), job.id().value() + "/resume-" + grant.execution().generation(), rules.forestry()),
                     0, prior.progress().pause(input.tick()), Optional.empty(), Optional.empty()));
         }
-        var phase = job.work().isPresent() && work.isEmpty() ? ForestryJob.Phase.DRAIN : job.phase();
-        var next = new ForestryJob(grant.request(), phase, job.toolClaim(), job.toolReturn(), job.returnSlot(), job.toolRequest(), work, job.stock(), job.delivery(), job.returnTo(), job.release(), job.movementRevision() + 1, input.tick());
+        var phase = job.phase() == ForestryJob.Phase.RELEASING ? ForestryJob.Phase.CLEARING
+                : job.work().isPresent() && work.isEmpty() ? ForestryJob.Phase.DRAIN : job.phase();
+        var next = new ForestryJob(grant.request(), phase, job.toolClaim(), job.toolReturn(), job.returnSlot(), job.toolRequest(), work, job.stock(), job.delivery(), job.returnTo(), Optional.empty(), job.movementRevision() + 1, input.tick());
         return change(input, next);
     }
     private static Optional<ForestryOwnerState.JobChanged> toolFinished(Input input, ForestryJob job, ActorContainerItemOrder.Direction direction, boolean applied) {

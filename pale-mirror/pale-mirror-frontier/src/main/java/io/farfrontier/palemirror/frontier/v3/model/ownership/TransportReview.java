@@ -70,6 +70,8 @@ public final class TransportReview {
         if (state.resource().isPresent()) return resource(state, job, in);
         for (var actor : job.admissions().keySet().stream().sorted().toList()) {
             var authority = in.members().get(actor).authority();
+            var successor = authority.resumptionSuccessor(state.owner(), job.grant(actor).execution());
+            if (successor.isPresent() && !job.handingOff()) return changed(state, job.resumed(successor.orElseThrow()), Optional.empty());
             var grant = authority.current().filter(value -> value.controller().equals(state.owner()) && value.execution().activityOwnerId().equals(job.id())
                     && authority.permitsActuation(value.execution())).orElse(null);
             if (grant != null && !grant.equals(job.grant(actor))) return changed(state, job.resumed(grant), Optional.empty());

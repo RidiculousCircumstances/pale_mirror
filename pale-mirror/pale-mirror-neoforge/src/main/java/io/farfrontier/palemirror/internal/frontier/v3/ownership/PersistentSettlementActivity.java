@@ -278,6 +278,8 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
             var parties = new ArrayList<ResidentAuthorityChange.Party>();
             if (predecessor.isPresent()) parties.add(ResidentAuthorityChange.Party.ACTIVITY);
             if (pending.change() instanceof ResidentAuthorityChange.Acquire acquire && acquire.admission() == ResidentAuthorityChange.Admission.RESUME
+                    && (person.meal().filter(value -> value.admission().equals(acquire)).isPresent()
+                        || person.production().filter(value -> value.admission().equals(acquire)).isPresent())
                     && current.continuations().stream().anyMatch(value -> value.controller().equals(state.owner()) && acquire.continuation().equals(Optional.of(value.execution()))))
                 parties.add(ResidentAuthorityChange.Party.RESUMING_ACTIVITY);
             for (var party : parties) {

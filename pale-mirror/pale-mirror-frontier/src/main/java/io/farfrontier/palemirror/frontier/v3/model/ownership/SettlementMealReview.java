@@ -190,6 +190,13 @@ public final class SettlementMealReview {
                 return changed(state, actor, new SettlementActivityState.Person(nutrition, Optional.empty(), before.mealsConsumed()), state.stock());
             return Optional.empty();
         }
+        var successor = input.authority().resumptionSuccessor(state.owner(), meal.admission().successor());
+        if (successor.isPresent()) {
+            var grant = successor.orElseThrow();
+            var resumed = new SettlementActivityState.Meal(grant.request(), meal.activity().resumed(grant.execution()), meal.storageSupply(),
+                    meal.stage() == SettlementActivityState.Stage.RELEASING ? SettlementActivityState.Stage.CLEARING : meal.stage(), input.tick(), meal.dining(), meal.returnTo(), Optional.empty());
+            return changed(state, actor, before.withMeal(Optional.of(resumed)), state.stock());
+        }
         if (meal.stage() == SettlementActivityState.Stage.RELEASING) {
             if (meal.release().filter(input.authority()::released).isPresent() || !input.authority().alive())
                 return changed(state, actor, before.withMeal(Optional.empty()), state.stock());

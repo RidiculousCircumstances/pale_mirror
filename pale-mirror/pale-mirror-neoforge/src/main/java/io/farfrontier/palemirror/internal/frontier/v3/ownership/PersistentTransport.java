@@ -137,6 +137,7 @@ public final class PersistentTransport extends EventSourcedBehavior<PersistentTr
                 var authority = view.state(); var parties = new ArrayList<ResidentAuthorityChange.Party>();
                 if (authority.current().filter(value -> value.controller().equals(state.owner())).isPresent()) parties.add(ResidentAuthorityChange.Party.ACTIVITY);
                 if (pending.change() instanceof ResidentAuthorityChange.Acquire acquire && acquire.admission() == ResidentAuthorityChange.Admission.RESUME
+                    && job.admissions().get(actor).equals(acquire)
                         && authority.continuations().stream().anyMatch(value -> value.controller().equals(state.owner()) && acquire.continuation().equals(Optional.of(value.execution()))))
                     parties.add(ResidentAuthorityChange.Party.RESUMING_ACTIVITY);
                 for (var party : parties) {

@@ -147,7 +147,7 @@ public final class PersistentTrade extends EventSourcedBehavior<PersistentTrade.
             if (pending != null && state.resource().isEmpty() && !handoff) {
                 var current = authority.state(); var parties = new ArrayList<ResidentAuthorityChange.Party>();
                 if (current.current().filter(value -> value.controller().equals(state.owner())).isPresent()) parties.add(ResidentAuthorityChange.Party.ACTIVITY);
-                if (pending.change() instanceof ResidentAuthorityChange.Acquire acquire && acquire.admission() == ResidentAuthorityChange.Admission.RESUME
+                if (pending.change() instanceof ResidentAuthorityChange.Acquire acquire && acquire.admission() == ResidentAuthorityChange.Admission.RESUME && job.admission().equals(acquire)
                         && current.continuations().stream().anyMatch(value -> value.controller().equals(state.owner()) && acquire.continuation().equals(Optional.of(value.execution())))) parties.add(ResidentAuthorityChange.Party.RESUMING_ACTIVITY);
                 for (var party : parties) {
                     var checkpoint = new ResidentAuthorityChange.Checkpoint(pending.change(), party, state.owner()); retained.add(checkpoint);

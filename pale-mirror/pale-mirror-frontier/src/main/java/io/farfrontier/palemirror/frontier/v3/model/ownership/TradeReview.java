@@ -50,6 +50,8 @@ public final class TradeReview {
             return Optional.empty();
         }
         if (state.resource().isPresent()) return resource(state, job, in);
+        var successor = in.authority().resumptionSuccessor(state.owner(), job.admission().successor());
+        if (successor.isPresent()) return changed(state, Optional.of(job.resumed(successor.orElseThrow())), Optional.empty(), Optional.empty(), Optional.empty());
         var retained = job;
         var grant = in.authority().current().filter(value -> value.controller().equals(state.owner()) && value.execution().activityOwnerId().equals(retained.id())
                 && in.authority().permitsActuation(value.execution())).orElse(null);

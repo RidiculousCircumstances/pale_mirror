@@ -69,6 +69,38 @@ class ForestryDepartureLoanTest {
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, 10));
         }
     }
+    @Test void pendingResumptionPreservesForestryWorkAndCanFinishAnInterruptedRelease() {
+        var f = new Fixture(); var house = owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME);
+        var authority = ResidentAuthorityState.vacant(f.acquire.target(), Map.of(f.forest, Set.of(ActorActivityKind.FORESTRY), house, Set.of(ActorActivityKind.MEAL)))
+                .opened(f.acquire).completed();
+        var meal = new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(house, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), authority.generation(),
+                Optional.of(f.acquire.successor()), new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("meal:forest-resume"),
+                ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.SUSPEND, Optional.empty());
+        authority = authority.opened(meal).checkpointed(new ResidentAuthorityChange.Checkpoint(meal, ResidentAuthorityChange.Party.ACTIVITY, f.forest))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(meal, ResidentAuthorityChange.Party.PHYSICAL, f.physical)).completed();
+        var releaseMeal = new ResidentAuthorityChange.Release(authority.owner(), new OwnerOperationId(house, OwnerOperationId.Kind.ACTIVITY_RELEASE, 2), authority.generation(), meal.successor());
+        authority = authority.opened(releaseMeal).checkpointed(new ResidentAuthorityChange.Checkpoint(releaseMeal, ResidentAuthorityChange.Party.ACTIVITY, house))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(releaseMeal, ResidentAuthorityChange.Party.PHYSICAL, f.physical)).completed();
+        var resume = authority.resumption(f.forest, f.acquire.successor()).orElseThrow(); authority = authority.opened(resume);
+        var settled = f.stock.apply(new ResourceStockChange.Release(f.stock.owner(), new OwnerOperationId(f.forest, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), f.loan));
+        for (var phase : List.of(ForestryJob.Phase.WORK, ForestryJob.Phase.RELEASING)) {
+            var progress = new WorkProgress(1000, 500, 0, 0, 0);
+            var work = phase == ForestryJob.Phase.WORK ? Optional.of(f.job.work().orElseThrow().labour(progress)) : Optional.<ForestryJob.Work>empty();
+            var release = phase == ForestryJob.Phase.RELEASING ? Optional.of(new ResidentAuthorityChange.Release(authority.owner(),
+                    new OwnerOperationId(f.forest, OwnerOperationId.Kind.ACTIVITY_RELEASE, 2), f.acquire.successor().generation(), f.acquire.successor())) : Optional.<ResidentAuthorityChange.Release>empty();
+            var job = f.job.transition(phase, Optional.empty(), work, Optional.empty(), Optional.empty(), release, 0);
+            var state = new ForestryOwnerState.JobChanged(PERSON, Optional.of(f.job), Optional.of(job)).apply(f.state);
+            var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(), Map.of()));
+            var in = new ForestryWorkReview.Input(PERSON, Optional.of(job), authority, f.body, economy, f.tool, settled, Optional.empty(), Optional.empty(),
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, 10);
+            var next = ForestryWorkReview.review(state, RULES, in).orElseThrow().apply(state).jobs().get(PERSON);
+            assertEquals(resume, next.admission()); assertTrue(next.release().isEmpty());
+            assertFalse(authority.permitsActuation(next.admission().successor()));
+            if (phase == ForestryJob.Phase.RELEASING) assertEquals(ForestryJob.Phase.CLEARING, next.phase());
+            else { assertEquals(500, next.work().orElseThrow().progress().completedMilliWork());
+                assertEquals(resume.successor(), next.work().orElseThrow().felling().batch().execution()); }
+        }
+    }
     @Test void unloadClosesUnusedLoanBeforeColdVacancyCanExist() {
         var f = new Fixture();
         var next = f.review(f.stock, Optional.empty()).orElseThrow().apply(f.state).jobs().get(PERSON);

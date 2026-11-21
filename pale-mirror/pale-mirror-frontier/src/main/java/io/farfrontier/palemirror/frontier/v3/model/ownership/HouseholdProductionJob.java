@@ -154,7 +154,9 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
         return changed(SettlementActivityState.Stage.RELEASING, phase, trip, Optional.of(request), refuelling, tick);
     }
     public HouseholdProductionJob resumed(ResidentAuthorityState.Grant grant, long tick) {
-        return new HouseholdProductionJob(grant.request(), station, operation, materials, output, stage, trip, phase, returnTo, Optional.empty(), tick, Math.incrementExact(transitionSequence), refuelling, maintenance);
+        return new HouseholdProductionJob(grant.request(), station, operation, materials, output,
+                stage == SettlementActivityState.Stage.RELEASING ? SettlementActivityState.Stage.CLEARING : stage,
+                trip, phase, returnTo, Optional.empty(), tick, Math.incrementExact(transitionSequence), refuelling, maintenance);
     }
     public HouseholdProductionJob refuel(Trip delivery, long tick) {
         if (stage != SettlementActivityState.Stage.ACTIVE || phase != Phase.WORK || refuelling.isPresent()) throw new IllegalArgumentException("production is not awaiting a new fuel trip");

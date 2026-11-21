@@ -74,6 +74,10 @@ public final class SettlementProductionReview {
                     || state.people().values().stream().flatMap(value -> value.production().stream()).anyMatch(value -> value.station().id().equals(offered.station().id()))) return Optional.empty();
             return changed(state, actor, person.withProduction(Optional.of(offered)), state.stock());
         }
+        var successor = input.authority().resumptionSuccessor(state.owner(), job.admission().successor());
+        if (successor.isPresent() && job.maintenance().filter(value -> value.transport().request().isPresent()).isEmpty()
+                && !(job.output() instanceof HouseholdProductionJob.EquipmentDelivery delivery && delivery.request().isPresent()))
+            return changed(state, actor, person.withProduction(Optional.of(job.resumed(successor.orElseThrow(), input.tick()))), state.stock());
         if (job.stage() == SettlementActivityState.Stage.RELEASING) {
             if (job.release().filter(input.authority()::released).isPresent() || !input.authority().alive()) return changed(state, actor, person.withProduction(Optional.empty()), state.stock());
             return Optional.empty();

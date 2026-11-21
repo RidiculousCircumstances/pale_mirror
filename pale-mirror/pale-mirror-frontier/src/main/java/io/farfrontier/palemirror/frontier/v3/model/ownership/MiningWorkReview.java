@@ -69,6 +69,12 @@ public final class MiningWorkReview {
                 }
             }
         }
+        // Reference adoption is part of the resume handoff, before actuation
+        // becomes available; settle old physical/stock work first.
+        var successor = authority.resumptionSuccessor(state.owner(), job.admission().successor());
+        if (successor.isPresent() && job.stock().isEmpty() && job.toolRequest().isEmpty()
+                && job.work().filter(value -> value.execution().isPresent() || value.progress().running()).isEmpty())
+            return resumed(state, rules, input, job, successor.orElseThrow());
         if (job.phase() == MiningJob.Phase.RELEASING) return job.release().filter(authority::released).isPresent() || !authority.alive()
                 ? Optional.of(new ExtractionOwnerState.JobChanged(input.actor(), input.expected(), Optional.empty())) : Optional.empty();
         if (job.toolRequest().orElse(null) instanceof ExactEquipmentChange.Transfer transfer && !tool.nativePending()) {
@@ -203,8 +209,9 @@ public final class MiningWorkReview {
                 } catch (IllegalArgumentException sourceChanged) { /* Drain current cargo and release the tool. */ }
             }
         }
-        var phase = job.work().isPresent() && work.isEmpty() ? MiningJob.Phase.DRAIN : job.phase();
-        var next = new MiningJob(grant.request(), phase, job.toolClaim(), job.toolReturn(), job.returnSlot(), job.toolRequest(), work, job.stock(), job.delivery(), job.returnTo(), job.release(), job.movementRevision() + 1, input.tick());
+        var phase = job.phase() == MiningJob.Phase.RELEASING ? MiningJob.Phase.CLEARING
+                : job.work().isPresent() && work.isEmpty() ? MiningJob.Phase.DRAIN : job.phase();
+        var next = new MiningJob(grant.request(), phase, job.toolClaim(), job.toolReturn(), job.returnSlot(), job.toolRequest(), work, job.stock(), job.delivery(), job.returnTo(), Optional.empty(), job.movementRevision() + 1, input.tick());
         return change(input, next);
     }
     private static Optional<ExtractionOwnerState.JobChanged> toolFinished(Input input, MiningJob job, ActorContainerItemOrder.Direction direction, boolean applied) {

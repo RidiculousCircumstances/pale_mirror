@@ -131,7 +131,9 @@ public final class ClinicalWorkReview {
         }
         var participants = new HashMap<>(session.participants()); boolean resumed = false;
         for (var entry : participants.entrySet()) {
-            var current = input.people().get(entry.getKey()).authority().current().filter(grant -> grant.controller().equals(owner.owner()) && grant.execution().activityOwnerId().equals(session.id()));
+            var authority = input.people().get(entry.getKey()).authority();
+            var current = authority.resumptionSuccessor(owner.owner(), entry.getValue().grant().execution())
+                    .or(() -> authority.current().filter(grant -> grant.controller().equals(owner.owner()) && grant.execution().activityOwnerId().equals(session.id())));
             if (current.isPresent() && !current.orElseThrow().equals(entry.getValue().grant())) { entry.setValue(entry.getValue().resumed(current.orElseThrow())); resumed = true; }
         }
         if (resumed) return keep(session.participants(participants, tick).advance(session.phase() == Phase.RELEASING ? Phase.CLEARING : session.phase(), Optional.empty(), session.work().pause(tick), session.harmRevision(), tick));

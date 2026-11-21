@@ -171,7 +171,8 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
         return new CultivationJob(admission, site, next, toolClaim, toolReturn, tool, cell, resources, deposit, returnTo, released, tick);
     }
     public CultivationJob resumed(ResidentAuthorityState.Grant grant, long tick) {
-        return new CultivationJob(grant.request(), site, phase, toolClaim, toolReturn, toolRequest, work, stock, delivery, returnTo, release, tick);
+        return new CultivationJob(grant.request(), site, phase == Phase.RELEASING ? Phase.CLEARING : phase,
+                toolClaim, toolReturn, toolRequest, work, stock, delivery, returnTo, Optional.empty(), tick);
     }
     public CultivationJob phase(Phase next, long tick) { return new CultivationJob(admission, site, next, toolClaim, toolReturn, toolRequest, work, stock, delivery, returnTo, release, tick); }
 }

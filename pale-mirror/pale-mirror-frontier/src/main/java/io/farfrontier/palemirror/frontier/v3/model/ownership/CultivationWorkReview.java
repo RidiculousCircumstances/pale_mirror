@@ -75,6 +75,12 @@ public final class CultivationWorkReview {
             }
             if (!(request instanceof ResourceStockChange.Borrow loan) || !stock.accepted(loan)) return Optional.empty();
         }
+        // Reference adoption is part of the resume handoff, before actuation
+        // becomes available; settle old physical/stock work first.
+        var successor = authority.resumptionSuccessor(state.owner(), job.admission().successor());
+        if (successor.isPresent() && job.stock().isEmpty() && job.toolRequest().isEmpty()
+                && job.work().filter(value -> value.execution().isPresent() || value.progress().running()).isEmpty())
+            return change(input, Optional.of(job.resumed(successor.orElseThrow(), tick)));
         if (job.phase() == CultivationJob.Phase.RELEASING) {
             return job.release().filter(authority::released).isPresent() || !authority.alive() ? change(input, Optional.empty()) : Optional.empty();
         }
