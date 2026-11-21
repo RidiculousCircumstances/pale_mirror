@@ -37,6 +37,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     private int retainedSurfaces;
     private int retainedRegions;
     private long workUnits;
+    private long searchEvictions, evictedSearchWorkUnits;
     private boolean closed;
     private Object version;
     private long progressRevision;
@@ -222,7 +223,11 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 suspended.put(victim, pending.remove(victim)); ready.remove(victim);
                 // Include the new victim: never throw away an older saved graph
                 // just to retain a newer borrowed probe. Oldest quota stays active.
-                if (suspended.size() > MAX_PENDING) discardSuspended(fairness.newest(suspended.keySet()));
+                if (suspended.size() > MAX_PENDING) {
+                    var evicted = fairness.newest(suspended.keySet());
+                    searchEvictions++; evictedSearchWorkUnits += suspended.get(evicted).workUnits();
+                    discardSuspended(evicted);
+                }
                 deferred.put(victim, waiting("PLANNING_SERVICE_YIELD")); fairness.defer(victim);
             }
             deferred.remove(admitted); fairness.admit(admitted);
@@ -493,6 +498,12 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                         .mapToLong(entry -> turns - entry.getValue()).max().orElse(0L))).toList();
     }
     public synchronized int suspendedCount() { return suspended.size(); }
+    /** Returned algorithm work in capacity-evicted cursors, not CPU time or
+     * necessarily lost work: their shared region caches may still be reused. */
+    public synchronized Map<String, Long> searchRetentionDiagnostic() {
+        return Map.of("suspended", (long) suspended.size(), "evictions", searchEvictions,
+                "evictedSearchWorkUnits", evictedSearchWorkUnits);
+    }
     /** Host planning turns, not canonical ticks or a product timeout. */
     public synchronized long oldestWaitTurns() {
         return admittedAt.values().stream().mapToLong(since -> turns - since).max().orElse(0L);
@@ -518,9 +529,11 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     }
     private WaitingDiagnostic waitingDiagnostic(PedestrianRouteRequest request) {
         var search = pending.get(request);
-        return new WaitingDiagnostic(request.start(), request.target(), search == null,
+        boolean deferred = search == null;
+        if (search == null) search = suspended.get(request);
+        return new WaitingDiagnostic(request.start(), request.target(), deferred,
                 turns - admittedAt.get(request), search == null ? 0L : search.workUnits(), request.extent(),
-                search == null ? "CAPACITY_WAIT" : search.stage(), search == null ? 0 : search.restarts());
+                search == null ? "CAPACITY_WAIT" : deferred ? "SUSPENDED:" + search.stage() : search.stage(), search == null ? 0 : search.restarts());
     }
     public synchronized long scopeSearchInvalidations() { return scopeSearchInvalidations; }
     public synchronized long scopeResultInvalidations() { return scopeResultInvalidations; }
