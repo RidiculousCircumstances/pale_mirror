@@ -28,6 +28,37 @@ class NativeResourceParityTest {
         assertEquals(NativeExtractionAdmission.proposal(state,home,1),selected);
         assertTrue(state.extractionSites().deposits().isEmpty(),"CPU progress grants no mine or inventory authority");
     }
+    @Test void aKnownProtectedNeighborCanInformCollisionWithoutGrantingACutOrInventingUnknownSpace() {
+        var state=world();var home=state.bootstrap().settlements().getFirst().id();
+        NativeMiningBlueprint.Plan plan=null;NativeMineralTarget target=null;
+        search:for(var prospect:NativeMineralProspects.read(state,home)) {
+            if(!prospect.material().before().kind().equals("minecraft:stone"))continue;
+            for(var outward:FacilityFacing.values()) {
+                var source=new BlockPosition(prospect.source().x(),59,prospect.source().z());int distance=6;
+                var candidate=new NativeMineralTarget(prospect.area(),prospect.material().id(),source,outward,
+                        SurfaceAnchor.at(source.x()+outward.x()*distance,63,source.z()+outward.z()*distance));
+                var compiled=NativeMiningBlueprint.compile(state,home,candidate);
+                if(compiled.isPresent()){plan=compiled.orElseThrow();target=candidate;break search;}
+            }
+        }
+        assertNotNull(plan);var selected=target;var before=plan;var ground=new DevelopmentGroundKnowledge(state);
+        var side=selected.entrance().support().offset(selected.outward().z(),0,-selected.outward().x());
+        assertFalse(ExtractionLandProtection.of(before.layout()).developmentColumns().contains(new TerrainColumn(side.x(),side.z())),
+                "the neighboring column is outside the declared excavation and retained substrate");
+        KnownBlockGeometry<NavigationBlockState> neighbor=point->ground.at(point).map(sample->
+                point.x()==side.x() && point.z()==side.z() ? new KnownBlockGeometry.Sample<>(sample.block(),sample.revision(),KnownBlockGeometry.Sample.Permission.PROTECTED) : sample);
+        var refusal=new java.util.concurrent.atomic.AtomicReference<String>();
+        assertEquals(before,NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(state,state.siteUses(),neighbor),home,selected,refusal::set)
+                .orElseThrow(()->new AssertionError("known neighbor was hidden from collision: "+refusal.get())));
+        var cut=before.layout().cells().getFirst().source();
+        KnownBlockGeometry<NavigationBlockState> protectedCut=point->ground.at(point).map(sample->point.equals(cut)
+                ? new KnownBlockGeometry.Sample<>(sample.block(),sample.revision(),KnownBlockGeometry.Sample.Permission.PROTECTED) : sample);
+        assertTrue(NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(state,state.siteUses(),protectedCut),home,selected).isEmpty(),
+                "reading a protected block never permits removing it even with available parcel rights");
+        KnownBlockGeometry<NavigationBlockState> unknownNeighbor=point->point.x()==side.x() && point.z()==side.z() ? Optional.empty() : ground.at(point);
+        assertTrue(NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(state,state.siteUses(),unknownNeighbor),home,selected).isEmpty(),
+                "an absent collision probe remains unknown, not an invented clear neighbor");
+    }
     @Test void deepSurveyedRampClearsTheSweptHeadroomAndRetainsTraversableEdgesAfterRecovery() {
         var state=world();var home=state.bootstrap().settlements().getFirst().id();
         NativeMiningBlueprint.Plan plan=null;NativeMineralTarget target=null;

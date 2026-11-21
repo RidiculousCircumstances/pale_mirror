@@ -59,8 +59,9 @@ public final class NativeMiningBlueprint {
         var sourceFacts = new HashSet<BlockPosition>();
         java.util.function.Function<BlockPosition,Optional<NavigationBlockState>> current = point -> {
             if (after.containsKey(point)) return Optional.of(after.get(point));
-            return ground.at(point).filter(value -> value.permission() == KnownBlockGeometry.Sample.Permission.PUBLIC)
-                    .map(KnownBlockGeometry.Sample::block);
+            // Collision probes may read a known neighboring protected volume.
+            // Actual removals, substrate declarations and land admission stay separate.
+            return ground.at(point).map(KnownBlockGeometry.Sample::block);
         };
         if (!contact(state, current, target.entrance())) return refused(refusal, "ENTRANCE_NOT_CLEAR");
         if (!admitArea(state, home, target.entrance().support(), areas)) return refused(refusal, "ENTRANCE_AREA_UNAVAILABLE");
@@ -80,7 +81,10 @@ public final class NativeMiningBlueprint {
                 if (known.orElseThrow().kind().equals("minecraft:air") || known.orElseThrow().kind().equals("minecraft:cave_air")) continue;
                 var definition = state.geometry().bootstrap().ruleset().extraction().definitionFor(
                         new BlockExtraction.Block(known.orElseThrow().kind(), known.orElseThrow().properties()));
-                if (definition.isEmpty() || !admitArea(state, home, point, areas) || !sourceFacts.add(point)) return refused(refusal, "RAMP_CUT_UNSUPPORTED_OR_AREA");
+                if (definition.isEmpty()) return refused(refusal, "RAMP_BLOCK_NOT_EXTRACTABLE:" + known.orElseThrow().kind());
+                if (ground.at(point).filter(value -> value.permission() == KnownBlockGeometry.Sample.Permission.PUBLIC).isEmpty())
+                    return refused(refusal, "RAMP_BLOCK_PROTECTED");
+                if (!admitArea(state, home, point, areas) || !sourceFacts.add(point)) return refused(refusal, "RAMP_AREA_OR_REPEATED_CUT");
                 long id = cells.size()+1L;
                 cells.add(new ExtractionLayout.Cell(id, point, previous, definition.orElseThrow(), row));
                 after.put(point,new NavigationBlockState(definition.orElseThrow().after().kind(),definition.orElseThrow().after().properties()));
@@ -98,7 +102,10 @@ public final class NativeMiningBlueprint {
         if(headBlock.isEmpty())return refused(refusal, "HEAD_BLOCK_UNKNOWN");
         if(!headBlock.orElseThrow().kind().equals("minecraft:air") && !headBlock.orElseThrow().kind().equals("minecraft:cave_air")) {
             var header=state.geometry().bootstrap().ruleset().extraction().definitionFor(new BlockExtraction.Block(headBlock.orElseThrow().kind(),headBlock.orElseThrow().properties()));
-            if(header.isEmpty() || !admitArea(state,home,head,areas) || !sourceFacts.add(head))return refused(refusal, "HEAD_CUT_UNSUPPORTED_OR_AREA");
+            if(header.isEmpty())return refused(refusal, "HEAD_BLOCK_NOT_EXTRACTABLE:" + headBlock.orElseThrow().kind());
+            if(ground.at(head).filter(value->value.permission()==KnownBlockGeometry.Sample.Permission.PUBLIC).isEmpty())
+                return refused(refusal, "HEAD_BLOCK_PROTECTED");
+            if(!admitArea(state,home,head,areas) || !sourceFacts.add(head))return refused(refusal, "HEAD_AREA_OR_REPEATED_CUT");
             long id=cells.size()+1L;cells.add(new ExtractionLayout.Cell(id,head,previous,header.orElseThrow(),dependencies));
             var needed=new HashSet<>(dependencies);needed.add(id);dependencies=Set.copyOf(needed);
             after.put(head,new NavigationBlockState(header.orElseThrow().after().kind(),header.orElseThrow().after().properties()));
