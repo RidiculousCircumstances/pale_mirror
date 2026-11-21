@@ -277,7 +277,8 @@ final class FrontierV3OwnedCourtesy {
         if (requester == null || !request.current(level)) return Optional.empty();
         var rejectedChoice = rejection(body, authority);
         var failedDestinations = rejectedChoice == null ? Set.<SurfaceAnchor>of() : rejectedChoice.stations();
-        var hardBodies = refusedBodies(body, authority).stream().map(FrontierV3PedestrianYieldRequests.Blocker::observedBounds).toList();
+        var hardBodies = new ArrayList<>(refusedBodies(body, authority).stream().map(FrontierV3PedestrianYieldRequests.Blocker::observedBounds).toList());
+        hardBodies.addAll(FrontierV3PedestrianCourtesy.ancestorBounds(level, body, heldPassages));
         var passage = FrontierV3PedestrianTraffic.passageFootprint(requester, request.passage());
         var protectedPassage = heldPassages.stream().map(held -> FrontierV3PedestrianYieldRequests.currentPassage(level, held).orElse(held))
                 .map(held -> {
@@ -290,7 +291,8 @@ final class FrontierV3OwnedCourtesy {
         var key = new Key(authority.id(), facts.location(), request.requester(), request.demand(), passage.nodes(),
                 protectedPassage.map(FrontierV3PedestrianTraffic.PassageFootprint::nodes).orElse(List.of()));
         var ignoredClaims = new HashSet<UUID>(); ignoredClaims.add(body.getUUID());
-        request.continuation().forEach(link -> ignoredClaims.add(link.requester()));
+        var obligations = new ArrayList<>(heldPassages); obligations.add(request);
+        FrontierV3PedestrianCourtesy.parents(level, obligations).forEach(link -> ignoredClaims.add(link.requester()));
         var refused = refusals.get(body);
         if (refused != null && refused.key().equals(key) && refused.conditions().ignoredClaims().equals(ignoredClaims)
                 && current(body, refused.conditions())) {
