@@ -161,7 +161,7 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
                     else if (id!=prior) { ends.add((short)y); cells.add(prior); prior=id; }
                     if (id!=SurveyedTerrain.UNKNOWN_CELL) {
                         var fact=palette.get(Short.toUnsignedInt(id));
-                        if (fact.supportSafe() && !fact.shape().boxes().isEmpty()) ground[column]=(short)y;
+                        if (fact.dry() && fact.supportSafe() && !fact.shape().boxes().isEmpty()) ground[column]=(short)y;
                     }
                 }
                 ends.add((short)max); cells.add(prior); column++;
