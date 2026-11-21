@@ -450,6 +450,12 @@ final class FrontierV3MinecraftGoalNavigation {
         boolean matches(List<SurfaceAnchor> currentStations, FrontierV3NavigationScope currentScope, Optional<MovementOrder> currentOrder) {
             return stations.equals(currentStations) && scope.equals(currentScope) && order.equals(currentOrder);
         }
+        /** A canonical destination survives replacement of its bounded native leg.
+         * Unversioned native requests still require their exact stations. */
+        boolean sameCommand(List<SurfaceAnchor> currentStations, FrontierV3NavigationScope currentScope, Optional<MovementOrder> currentOrder) {
+            return order.isPresent() ? scope.equals(currentScope) && order.equals(currentOrder)
+                    : matches(currentStations, currentScope, currentOrder);
+        }
     }
 
     static boolean hasDemand(Mob actor, Demand demand) {
@@ -462,6 +468,10 @@ final class FrontierV3MinecraftGoalNavigation {
         var failure = FAILURES.get(actor);
         return failure != null && failure.permission().current(actor)
                 && demand.matches(failure.legalStations(), failure.scope(), failure.order());
+    }
+
+    static boolean hasCommand(Mob actor, Demand demand) {
+        return hasDemand(actor, demand) || FrontierV3RouteNavigation.hasCommand(actor, demand);
     }
 
     /** Passive explanation of a lost courtesy command, before retiring the hold. */
@@ -480,7 +490,7 @@ final class FrontierV3MinecraftGoalNavigation {
     static Path acceptedPath(Mob actor, Demand demand) {
         var control = ACTIVE.get(actor);
         if (control == null || !control.permission().current(actor)
-                || !demand.matches(control.legalStations(), control.scope(), control.order())) return null;
+                || !demand.sameCommand(control.legalStations(), control.scope(), control.order())) return null;
         Path path = actor.getNavigation().getPath();
         return path == control.progressPath() ? path : null;
     }

@@ -24,7 +24,7 @@ final class FrontierV3CourtesyPassage {
             var requester = request.source().get();
             boolean current = requester != null && requester.level() == level && requester.isAlive() && !requester.isRemoved()
                     && request.permission().current(requester) && request.lineageCurrent(level);
-            boolean sameCommand = current && FrontierV3MinecraftGoalNavigation.hasDemand(requester, request.demand());
+            boolean sameCommand = current && FrontierV3MinecraftGoalNavigation.hasCommand(requester, request.demand());
             var needed = sameCommand ? FrontierV3PedestrianTraffic.needsPassage(requester,
                     FrontierV3MinecraftGoalNavigation.acceptedPath(requester, request.demand()), obstruction.observedBounds()) : Optional.<Boolean>empty();
             if (sameCommand && needed.isEmpty()) needed = FrontierV3PedestrianYieldRequests.currentPassage(level, request)

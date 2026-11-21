@@ -107,6 +107,13 @@ class FrontierV3CourtesyPassageTest {
         var demand = new FrontierV3MinecraftGoalNavigation.Demand(List.of(station), scope, Optional.of(order));
         assertTrue(demand.matches(List.of(station), scope, Optional.of(order)));
         assertFalse(demand.matches(List.of(SurfaceAnchor.at(5, 63, 0)), scope, Optional.of(order)));
+        assertTrue(demand.sameCommand(List.of(SurfaceAnchor.at(5, 63, 0)), scope, Optional.of(order)),
+                "a different short native leg retains the same exact semantic goal");
+        assertFalse(demand.sameCommand(List.of(station), scope, Optional.of(new MovementOrder(order.ownerId(), order.actorId(), 0, 2,
+                List.of(station), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION))));
+        assertFalse(demand.sameCommand(List.of(station), new FrontierV3NavigationScope.ObservedWorld(new WorldBounds(0, 0, 10, 10)), Optional.of(order)));
+        assertFalse(new FrontierV3MinecraftGoalNavigation.Demand(List.of(station), scope, Optional.empty())
+                .sameCommand(List.of(SurfaceAnchor.at(5, 63, 0)), scope, Optional.empty()), "a native-only command has no broader retained identity");
         assertFalse(demand.matches(List.of(station), new FrontierV3NavigationScope.ObservedWorld(new WorldBounds(0, 0, 10, 10)), Optional.of(order)));
         assertFalse(demand.matches(List.of(station), scope, Optional.of(new MovementOrder(order.ownerId(), order.actorId(), 0, 2,
                 List.of(station), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION))));

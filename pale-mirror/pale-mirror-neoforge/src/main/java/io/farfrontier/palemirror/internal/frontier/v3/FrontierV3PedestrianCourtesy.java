@@ -153,8 +153,8 @@ final class FrontierV3PedestrianCourtesy {
             var held = target.passage().request();
             // This protocol is a dependency tree. A parked participant may help
             // a descendant, retaining every ancestor of its original obligation.
-            request = request.filter(incoming -> incoming.requester().equals(held.requester()) && incoming.demand().equals(held.demand())
-                    || incoming.ancestors().stream().anyMatch(link -> link.requester().equals(held.requester()) && link.demand().equals(held.demand())));
+            request = request.filter(incoming -> incoming.requester().equals(held.requester()) && held.demand().sameCommand(incoming.demand().stations(), incoming.demand().scope(), incoming.demand().order())
+                    || incoming.ancestors().stream().anyMatch(link -> link.requester().equals(held.requester()) && held.demand().sameCommand(link.demand().stations(), link.demand().scope(), link.demand().order())));
             if (target.selecting()) request = FrontierV3PedestrianYieldRequests.currentPassage(level, target.clearance());
             if (target.parkedAt().isEmpty() && source.reconsiderBlocked(body, actuation, target.station())) {
                 // A child proved that this leg cannot clear. Retire only that leg,

@@ -48,6 +48,16 @@ final class FrontierV3RouteNavigation {
         retain(actor, journey, result);
     }
 
+    /** Courtesy follows the retained semantic journey through native handoffs and
+     * preparation gaps; arrival, replacement and authority expiry still retire it. */
+    static boolean hasCommand(Mob actor, FrontierV3MinecraftGoalNavigation.Demand expected) {
+        var journey = JOURNEYS.get(actor);
+        return expected.order().isPresent() && journey != null && journey.permission().current(actor)
+                && (!journey.permission().requiresPeriodicRefresh() || actor.level() instanceof ServerLevel level
+                    && level.getGameTime() - journey.refreshedAt() <= FrontierV3MinecraftGoalNavigation.retryIntervalTicks())
+                && expected.sameCommand(journey.goal().legalStations(), journey.goal().scope(), journey.goal().order());
+    }
+
     static String demandDifference(Mob actor, FrontierV3MinecraftGoalNavigation.Demand expected) {
         var journey = JOURNEYS.get(actor);
         return journey == null ? "ABSENT" : "current=" + journey.permission().current(actor)

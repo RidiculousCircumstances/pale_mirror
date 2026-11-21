@@ -27,7 +27,7 @@ final class FrontierV3PedestrianYieldRequests {
             Mob body = source.get();
             return body != null && body.getUUID().equals(requester) && body.level() == level
                     && body.isAlive() && !body.isRemoved() && permission.current(body)
-                    && FrontierV3MinecraftGoalNavigation.hasDemand(body, demand);
+                    && FrontierV3MinecraftGoalNavigation.hasCommand(body, demand);
         }
     }
     record Request(java.util.UUID requester, WeakReference<Mob> source,
@@ -148,7 +148,7 @@ final class FrontierV3PedestrianYieldRequests {
         var body = held.source().get();
         var current = body == null ? null : REQUESTS.get(body);
         return current != null && held.permission().current(body) && current.current(level)
-                && current.requester().equals(held.requester()) && current.demand().equals(held.demand())
+                && current.requester().equals(held.requester()) && held.demand().sameCommand(current.demand().stations(), current.demand().scope(), current.demand().order())
                 ? Optional.of(current) : Optional.empty();
     }
 
