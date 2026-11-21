@@ -171,6 +171,27 @@ final class FrontierV3OwnedLogistics {
             }
             var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy, hot, arrival, coldActor, cold, transfer,
                     owner.refusedStock(), offer, receiving, exact.item(), exactAction, exact.rejected(), unavailable, level.getGameTime());
+            var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+            if (job != null && ActivityTrace.enabled(traceScope)) {
+                var diagnostic = new TreeMap<String, Object>();
+                diagnostic.put("actuation", hot.isPresent()); diagnostic.put("physicalArrival", arrival.isPresent());
+                diagnostic.put("arrivalMatches", arrival.filter(value -> value.matches(body, authority, job.target())).isPresent());
+                diagnostic.put("bodyAtTarget", body.body().location().supportingSurface().equals(job.target()));
+                diagnostic.put("bodyTravel", body.travel().isPresent()); diagnostic.put("bodySequence", body.sequence());
+                diagnostic.put("bodyBindingPhase", Optional.ofNullable(body.body().recovery().current().get(ActorBodyId.recoveryBindingId(actor)))
+                        .map(value -> value.phase().name()).orElse("ABSENT"));
+                diagnostic.put("authorityCurrent", authority.current().map(value -> value.execution().toString()).orElse(""));
+                diagnostic.put("jobExecution", job.admission().successor().toString());
+                diagnostic.put("transfer", transfer.isPresent()); diagnostic.put("unavailable", unavailable);
+                diagnostic.put("receiving", receiving.isPresent()); diagnostic.put("rejectedStock", owner.refusedStock().isPresent());
+                diagnostic.put("stockUse", state.stock().map(value -> value.getClass().getSimpleName()).orElse(""));
+                diagnostic.put("stockUseRejected", state.stock().isPresent() && state.stock().equals(owner.refusedStock()));
+                var loan = stock.state().orElseThrow().access().get(owner.owner);
+                diagnostic.put("borrowExecution", loan == null ? "" : loan.activity().execution().toString());
+                diagnostic.put("borrowPermitted", loan != null && authority.permitsActuation(loan.activity().execution()));
+                ActivityTrace.record(traceScope, job.admission().successor(), "logistics-review", ActivityTrace.Kind.DECISION,
+                        job.phase().name(), "ACTUAL_REVIEW_INPUT", job.id().value(), level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : "COLD", diagnostic);
+            }
             reply = FrontierV3RetainedOwnerAsk.<PersistentLogistics.Command, PersistentLogistics.Receipt>ask(owner.actor,
                     answer -> new PersistentLogistics.Review(state.revision(), input, answer), system, FrontierV3StoredTerrainInspection.loadExecutor(level),
                     owner::failed, error -> io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_LOGISTICS_REPLY_WAIT owner={} result=UNKNOWN retaining=true", owner.owner), Duration.ofSeconds(3));
