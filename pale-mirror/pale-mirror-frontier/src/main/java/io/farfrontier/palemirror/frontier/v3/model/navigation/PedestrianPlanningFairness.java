@@ -25,7 +25,7 @@ final class PedestrianPlanningFairness {
         // ordinary and distant work retain their guaranteed service.
         var lane = service == PedestrianPlanningService.PASSAGE_CLEARANCE || service == PedestrianPlanningService.IMMEDIATE_REACTION
                 ? Lane.CLEARANCE
-                : service == PedestrianPlanningService.MOVEMENT_EXECUTION ? Lane.LOCAL
+                : service == PedestrianPlanningService.MOVEMENT_EXECUTION || service == PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION ? Lane.LOCAL
                 : request.extent().estimateOnly() ? Lane.ESTIMATE
                 : PedestrianLocalSearch.nearby(request.start(), request.target()) ? Lane.LOCAL : Lane.DISTANT;
         var old = lanes.get(request);

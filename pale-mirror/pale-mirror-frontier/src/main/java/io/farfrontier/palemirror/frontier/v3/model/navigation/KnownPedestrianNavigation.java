@@ -63,7 +63,9 @@ public final class KnownPedestrianNavigation {
                     java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell>> cells =
                     io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo.readMostly(8_192);
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> cell(BlockPosition position) {
-                return regionalRevision.isPresent() ? cells.get(position, () -> read(position)) : read(position);
+                if (regionalRevision.isEmpty()) return read(position);
+                var retained = cells.getIfPresent(position);
+                return retained != null ? retained : cells.get(position, () -> read(position));
             }
             private java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> read(BlockPosition position) {
                 if (!bootstrap.bounds().contains(position) || !surveyed.blockKnown(position)) return java.util.Optional.empty();

@@ -25,13 +25,8 @@ public final class BoundedValueMemo<K, V> {
     }
     public V get(K input, Supplier<V> compute) {
         Objects.requireNonNull(input); Objects.requireNonNull(compute);
-        if (insertionOrder != null) {
-            V existing = values.get(input);
-            if (existing != null) return existing;
-        } else synchronized (values) {
-            V existing = values.get(input);
-            if (existing != null) return existing;
-        }
+        V retained = getIfPresent(input);
+        if (retained != null) return retained;
         V result = Objects.requireNonNull(compute.get());
         synchronized (values) {
             V existing = values.get(input);
@@ -43,10 +38,13 @@ public final class BoundedValueMemo<K, V> {
             return result;
         }
     }
-    /** A completed pure result only; a miss starts no work and installs no value. */
-    public Optional<V> find(K input) {
+    /** Allocation-free completed lookup. Null is a miss; values are never null.
+     * This permits hot callers to construct a loader only after a cache miss. */
+    public V getIfPresent(K input) {
         Objects.requireNonNull(input);
-        if (insertionOrder != null) return Optional.ofNullable(values.get(input));
-        synchronized (values) { return Optional.ofNullable(values.get(input)); }
+        if (insertionOrder != null) return values.get(input);
+        synchronized (values) { return values.get(input); }
     }
+    /** A completed pure result only; a miss starts no work and installs no value. */
+    public Optional<V> find(K input) { return Optional.ofNullable(getIfPresent(input)); }
 }

@@ -108,8 +108,9 @@ public final class NavigationBodyGeometry {
                     if (!value.dry() && NavigationShape.FULL.boxes().getFirst().overlaps(
                             x - half - bx, feetY - by, z - half - bz, x + half - bx, top - by, z + half - bz))
                         return Clearance.BLOCKED;
-                    for (var box : value.shape().boxes()) if (box.overlaps(x - half - bx, feetY - by, z - half - bz,
-                            x + half - bx, top - by, z + half - bz)) return Clearance.BLOCKED;
+                    var boxes = value.shape().boxes();
+                    for (int shape = 0; shape < boxes.size(); shape++) if (boxes.get(shape).overlaps(
+                            x - half - bx, feetY - by, z - half - bz, x + half - bx, top - by, z + half - bz)) return Clearance.BLOCKED;
                 }
         return unknown ? Clearance.UNKNOWN : Clearance.CLEAR;
     }
@@ -151,8 +152,9 @@ public final class NavigationBodyGeometry {
                     var value = cell.orElseThrow();
                     if (!value.dry() && NavigationShape.FULL.boxes().getFirst().overlaps(
                             minX-x, minY-y, minZ-z, maxX-x, maxY-y, maxZ-z)) return false;
-                    for (var box : value.shape().boxes())
-                        if (box.overlaps(minX-x, minY-y, minZ-z, maxX-x, maxY-y, maxZ-z)) return false;
+                    var boxes = value.shape().boxes();
+                    for (int shape = 0; shape < boxes.size(); shape++)
+                        if (boxes.get(shape).overlaps(minX-x, minY-y, minZ-z, maxX-x, maxY-y, maxZ-z)) return false;
                 }
         return true;
     }
