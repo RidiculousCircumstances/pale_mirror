@@ -4,7 +4,6 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
-import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.EquipmentDemand;
@@ -13,13 +12,10 @@ import java.util.*;
 /** Composition of domain work needs, over immutable independent-owner publications.
  * Called by existing preparation slices, never by a native mutation callback. */
 final class FrontierV3OwnedManufacturing {
-    record Minerals(FrontierBootstrap bootstrap, SiteUseState rights, ExtractionOwnerState sources) {
-        List<NativeMineralProspects.Prospect> prospects() { return NativeMineralProspects.read(bootstrap, rights, sources.owner().subject()); }
-    }
     record Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
             List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
             List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
-            Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<Minerals> mining, long tick, Map<String, Long> incoming) {
+            Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, long tick, Map<String, Long> incoming) {
         Input {
             incoming = Map.copyOf(incoming); stores = List.copyOf(stores); equipment = List.copyOf(equipment); stations = List.copyOf(stations); living = List.copyOf(living);
         }
@@ -43,7 +39,7 @@ final class FrontierV3OwnedManufacturing {
             long logs = Math.max(Math.ceilDiv(fuel, burn), timberMissing(result));
             var withTimber = new ArrayList<>(fields); withTimber.addAll(weapons);
             withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs, continuingTimber)).orElse(List.of()));
-            withTimber.addAll(mining.map(value -> OwnedMiningEquipmentDemand.read(rules, value.sources(), living, result.rawShortfalls())).orElse(List.of()));
+            withTimber.addAll(mining.map(value -> OwnedMiningEquipmentDemand.read(rules, value, living, result.rawShortfalls())).orElse(List.of()));
             return withTimber.equals(needs) ? result : plan(food, withTimber, sources, market);
         }
         long timberMissing(OwnedProductionDemand.Result result) {
@@ -54,18 +50,15 @@ final class FrontierV3OwnedManufacturing {
                     living, Map.of(FoodCatalog.BREAD, food.breadTarget(), rules.clinical().bandage(), OwnedClinicalDemand.bandages(rules.clinical(), clinical, living, stock),
                             GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules, economy, security).target()), sources, tick), market, incoming);
         }
-        private List<SupplyPlanner.Process> mineralCapacity(Minerals input) {
+        private List<SupplyPlanner.Process> mineralCapacity(ExtractionOwnerState input) {
             var labour = new TreeMap<String, Long>();
             living.stream().filter(worker -> worker.capability(HumanCapability.EXTRACTION) > 0).forEach(worker -> labour.put(worker.id().value(), (long) rules.residentLife().workTicks()));
             if (labour.isEmpty()) return List.of();
-            var known = new HashMap<BlockPosition, ExtractionDeposit.CellState>();
-            input.sources().sources().values().forEach(source -> source.deposit().site().layout().cells().forEach(cell -> known.put(cell.source(), source.deposit().cells().get(cell.id()))));
+            // A surveyed prospect has neither an admitted opening nor completed access
+            // prerequisites. It remains discovery input, never dated production backing.
             var remaining = new HashMap<BlockExtraction.Definition, Integer>();
-            for (var prospect : input.prospects()) {
-                var cell = known.get(prospect.source());
-                if (input.rights().available(prospect.area(), SiteUseState.Kind.EXTRACTION, home)
-                        && (cell == null || cell.disposition() == ExtractionDeposit.Disposition.PRESENT)) remaining.merge(prospect.material(), 1, Math::addExact);
-            }
+            input.sources().values().forEach(source -> source.deposit().available(Set.of())
+                    .forEach(cell -> remaining.merge(cell.definition(), 1, Math::addExact)));
             var result = new ArrayList<SupplyPlanner.Process>();
             for (var entry : remaining.entrySet().stream().sorted(Comparator.comparing(value -> value.getKey().id())).toList()) {
                 var material = entry.getKey(); var output = material.coldOutput().getFirst();
@@ -95,8 +88,7 @@ final class FrontierV3OwnedManufacturing {
                 bindings.economies().get(home).state().orElseThrow(), bindings.homes().get(home).view().orElseThrow().state(),
                 Optional.ofNullable(bindings.cultivations().get(home)).flatMap(FrontierV3SecurityOwners.CultivationHandle::state),
                 Optional.ofNullable(bindings.forestries().get(home)).flatMap(FrontierV3SecurityOwners.ForestryHandle::state),
-                Optional.ofNullable(bindings.extractions().get(home)).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state)
-                    .flatMap(sources -> bindings.land().flatMap(FrontierV3SecurityOwners.LandHandle::state).map(land -> new Minerals(bootstrap, land.rights(), sources))), tick,
+                Optional.ofNullable(bindings.extractions().get(home)).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state), tick,
                             bindings.trades().get(home).state().map(TradeOwnerState::incoming).orElse(Map.of()));
     }
     private FrontierV3OwnedManufacturing() { }

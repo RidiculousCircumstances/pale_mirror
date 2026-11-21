@@ -14,7 +14,8 @@ public final class ActivityTraceOwners {
         var execution = state.current().map(ResidentAuthorityState.Grant::execution).orElseGet(() -> state.lastCompleted()
                 .filter(ResidentAuthorityChange.Release.class::isInstance).map(ResidentAuthorityChange.Release.class::cast).map(ResidentAuthorityChange.Release::execution).orElse(null));
         ActivityTrace.record(scope, execution, "authority", ActivityTrace.Kind.STATE, !state.alive() ? "DEAD" : state.pending().isPresent() ? "HANDOFF" : state.current().isPresent() ? "ACTIVE" : "RELEASED",
-                "", state.owner().subject().value(), -1, state.generation(), "", Map.of("continuations", state.continuations().size()));
+                "", state.owner().subject().value(), -1, state.generation(), "", Map.of("continuations", state.continuations().size(),
+                        "continuationGrants", state.continuations().stream().map(value -> value.controller() + "/" + value.execution()).toList()));
     }
     public static void equipment(UUID incarnation, ExactEquipmentState state) {
         if (!ActivityTrace.enabled(incarnation)) return;
