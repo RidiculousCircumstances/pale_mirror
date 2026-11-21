@@ -64,6 +64,11 @@ final class FrontierV3OwnedActivityNavigation {
     Optional<FrontierV3ActorActuation.Read> read() {
         return resident.actuationFacts().map(facts -> new FrontierV3ActorActuation.Read(facts, new Navigation()));
     }
+    /** A current negative result, never a route wait, traffic or stale origin. */
+    boolean goalRejected() {
+        var current = goal().orElse(null);
+        return current != null && resident.rejectedRoute(current.grant(), current.order(), current.geometry());
+    }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         try { advanceOwned(level, environment); }
         finally {
