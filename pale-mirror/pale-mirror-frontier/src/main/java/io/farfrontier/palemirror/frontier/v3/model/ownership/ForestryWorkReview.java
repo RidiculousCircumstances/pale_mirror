@@ -29,7 +29,7 @@ public final class ForestryWorkReview {
                     || !offered.toolClaim().target().equals(tool.owner()) || offered.toolClaim().expectedRevision() != tool.revision() || !offered.toolClaim().expectedItem().equals(tool.lastItem())
                     || tool.retired() || tool.nativePending() || tool.reservation().isPresent() || !rules.tools().serviceable(tool.item(), rules.forestry().tool())) return Optional.empty();
             var work = offered.work().orElseThrow(); var source = state.sources().get(work.felling().tree().id());
-            if (source == null) return Optional.empty(); work.felling().requireCurrent(source.tree(), rules.forestry());
+            if (source == null || !work.felling().matchesCurrent(source.tree(), rules.forestry())) return Optional.empty();
             return change(input, offered);
         }
         if (!job.toolClaim().target().equals(tool.owner()) || job.phase() == ForestryJob.Phase.EFFECT || job.phase() == ForestryJob.Phase.ACKNOWLEDGE) return Optional.empty();

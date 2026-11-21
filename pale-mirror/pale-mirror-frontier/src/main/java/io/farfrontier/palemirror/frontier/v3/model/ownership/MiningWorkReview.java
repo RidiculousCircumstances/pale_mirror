@@ -29,7 +29,7 @@ public final class MiningWorkReview {
                     || !offered.toolClaim().target().equals(tool.owner()) || offered.toolClaim().expectedRevision() != tool.revision() || !offered.toolClaim().expectedItem().equals(tool.lastItem())
                     || tool.retired() || tool.nativePending() || tool.reservation().isPresent() || !rules.tools().serviceable(tool.item(), offered.work().orElseThrow().extraction().definition().toolRequirement())) return Optional.empty();
             var work = offered.work().orElseThrow(); var source = state.sources().get(work.site());
-            if (source == null) return Optional.empty(); work.requireCurrent(source);
+            if (source == null || !work.matchesCurrent(source)) return Optional.empty();
             return change(input, offered);
         }
         if (!job.toolClaim().target().equals(tool.owner()) || job.phase() == MiningJob.Phase.EFFECT || job.phase() == MiningJob.Phase.ACKNOWLEDGE) return Optional.empty();
@@ -166,7 +166,7 @@ public final class MiningWorkReview {
         var work = job.work().orElseThrow(); var source = state.sources().get(work.site());
         if (!input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, input.actor()) || source == null
                 || tool.retired() || !rules.tools().serviceable(tool.item(), job.work().orElseThrow().extraction().definition().toolRequirement())) return drain(input, job);
-        try { work.requireCurrent(source); } catch (IllegalArgumentException changed) { return drain(input, job); }
+        if (!work.matchesCurrent(source)) return drain(input, job);
         boolean attending = arrived(input, work.station())
                 && (input.arrival().isPresent() && source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isEmpty()
                     || input.coldActor().isPresent() && source.surface().filter(value -> value.permitsCold(source.deposit())).isPresent());

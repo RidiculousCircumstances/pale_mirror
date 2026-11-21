@@ -61,6 +61,12 @@ class MiningClearingTest {
         var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
         var cold = new OwnedWorkEffect.ColdResult(body, new ActorColdTravel.Vacancy(physical, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         assertTrue(OwnedMiningWork.cold(rules, state, job, grant, tool, stock, cold).isEmpty(), "an unaccepted stock loan cannot authorize an effect");
+        var changedImage=new HashMap<>(saved);
+        changedImage.put(layout.require(1).source(),new BlockExtraction.Block("minecraft:air",Map.of()));
+        var changed=new ExtractionOwnerState.SourceCaptured(source,changedImage,Set.of()).apply(state);
+        assertTrue(changed.sources().get(sourceId).surface().orElseThrow().permitsCold(changed.sources().get(sourceId).deposit()));
+        assertTrue(OwnedMiningWork.cold(rules,changed,job,grant,tool,borrowed,cold).isEmpty(),
+                "a saved external change must reach normal job cleanup without another cut or a host exception");
         var prepared = OwnedMiningWork.cold(rules, state, job, grant, tool, borrowed, cold).orElseThrow();
         var completion = OwnedMiningWork.completion(job, prepared, tool, borrowed, Optional.empty());
         assertTrue(prepared.cargo().isEmpty()); assertTrue(completion.output().isEmpty());

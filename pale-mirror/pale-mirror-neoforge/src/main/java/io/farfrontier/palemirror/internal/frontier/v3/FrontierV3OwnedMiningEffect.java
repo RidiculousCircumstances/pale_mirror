@@ -24,7 +24,7 @@ final class FrontierV3OwnedMiningEffect {
         var work = job.work().orElseThrow(); var source = state.sources().get(work.site());
         if (source == null || source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isPresent()
                 || work.execution().isPresent() || !work.progress().complete()) return Optional.empty();
-        work.requireCurrent(source);
+        if (!work.matchesCurrent(source)) return Optional.empty();
         var port = new FrontierV3MinecraftBlockExtraction(level, body, new FrontierV3ActorActuation(hot, navigation::read), rules.tools());
         io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction extraction;
         try { extraction = port.prepare(work.extraction().operationId(), work.extraction().execution(), work.extraction().target(), work.extraction().definition()); }

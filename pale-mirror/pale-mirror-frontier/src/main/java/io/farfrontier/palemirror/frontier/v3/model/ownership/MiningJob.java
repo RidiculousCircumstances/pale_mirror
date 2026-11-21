@@ -79,6 +79,10 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
                     throw new IllegalArgumentException("mining completion replaced its retained resource plan");
             });
         }
+        public boolean matchesCurrent(ExtractionOwnerState.Source source) {
+            try { requireCurrent(source); return true; }
+            catch (IllegalArgumentException changed) { return false; }
+        }
         public ExtractionLayout.Cell requireCurrent(ExtractionOwnerState.Source source) {
             if (!site.equals(source.deposit().site().id())) throw new IllegalArgumentException("mining work lost its admitted site");
             var declaration = source.deposit().site().layout().require(cell); var current = source.deposit().cells().get(cell);

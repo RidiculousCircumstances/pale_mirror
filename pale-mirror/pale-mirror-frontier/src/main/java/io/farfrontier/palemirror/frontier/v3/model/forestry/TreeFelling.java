@@ -29,6 +29,10 @@ public record TreeFelling(TreeReference tree, long sourceRevision, BlockExtracti
         var batch = new BlockExtractionBatch(operation, execution, station, contact, effects); batch.totalOutput();
         return new TreeFelling(tree.reference(), tree.revision(), batch);
     }
+    public boolean matchesCurrent(ForestTree source, ForestryRules rules) {
+        try { requireCurrent(source, rules); return true; }
+        catch (IllegalArgumentException changed) { return false; }
+    }
     public void requireCurrent(ForestTree source, ForestryRules rules) {
         if (!tree.matches(source.declaration()) || source.revision() != sourceRevision
                 || !equals(prepareKnown(source, batch.execution(), batch.workStation(), batch.operationId(), rules)))

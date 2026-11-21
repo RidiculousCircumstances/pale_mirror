@@ -29,7 +29,7 @@ public final class OwnedMiningWork {
         if (source == null || source.surface().filter(value -> value.permitsCold(source.deposit())).isEmpty()
                 || !actor.actor().body().location().supportingSurface().equals(work.station())
                 || !actor.actor().body().owner().subject().equals(job.actor())) return Optional.empty();
-        work.requireCurrent(source);
+        if (!work.matchesCurrent(source)) return Optional.empty();
         var ledger = ActorCarriedResources.releaseSavedBindings(stock.resources(), job.cargoAccount(), actor.actor(), actor.vacancy());
         var prepared = plan(rules, job, grant, tool, stock, ledger, work.extraction(), Optional.of(actor), Optional.empty(), source.surface().orElseThrow().generation());
         prepared.flatMap(MiningJob.Execution::cargo).ifPresent(value -> ledger.accrueColdActorExtractionPart(work.extraction().output().getFirst(), value.part(), value.account(), job.actor(), Optional.of(value.slot())));
