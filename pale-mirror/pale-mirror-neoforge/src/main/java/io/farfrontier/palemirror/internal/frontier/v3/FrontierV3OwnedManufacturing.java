@@ -62,6 +62,9 @@ final class FrontierV3OwnedManufacturing {
             var result = new ArrayList<SupplyPlanner.Process>();
             for (var entry : remaining.entrySet().stream().sorted(Comparator.comparing(value -> value.getKey().id())).toList()) {
                 var material = entry.getKey(); var output = material.coldOutput().getFirst();
+                // Excavation also exposes access spoil, which is not necessarily
+                // an economic commodity and cannot become a supply-planner node.
+                if (!rules.goodsTrade().supplyPlanning().commodities().containsKey(output.itemKind())) continue;
                 long duration = rules.workCatalog().require(material.before().kind(), WorkOperation.EXTRACT).workUnits();
                 result.add(new SupplyPlanner.Process("mining-capacity:" + home.value() + "/" + material.id(), output.itemKind(), output.quantity(), Map.of(), 0, Map.of(), 0,
                         duration, duration, Math.min(entry.getValue(), rules.goodsTrade().supplyPlanning().maximumOrderItems()), duration, labour));
