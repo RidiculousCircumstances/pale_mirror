@@ -29,7 +29,8 @@ final class FrontierV3OwnedProductionPlanning {
             this.input = input; this.tick = tick; geometry = input.geometry(); latest = geometry;
             sequence = input.authority().acceptedSequences().getOrDefault(input.controller(), 0L) + 1;
             claim = new SubjectId("work:production-" + input.authority().owner().subject().value().replace(':', '-') + "-" + sequence);
-            stations = input.stations().stream().filter(value -> value.supply().isPresent() && !input.busyStations().contains(value.station().id()))
+            stations = input.stations().stream().filter(value -> value.home().equals(input.controller().subject())
+                            && value.supply().isPresent() && !input.busyStations().contains(value.station().id()))
                     .sorted(Comparator.comparingLong((ProductionStationOwnerState value) -> value.station().workerStation().manhattanDistance(input.body().location().supportingSurface()))
                         .thenComparing(value -> value.station().id())).toList();
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.controller().subject()),
@@ -99,7 +100,8 @@ final class FrontierV3OwnedProductionPlanning {
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
-            var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance)));
+            var result = PedestrianRoutePlanning.forLocalActivityPreparation(() -> PedestrianRoutePlanning.prepare(view, reads,
+                    () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance))));
             return result.observation().result().isPresent() || !result.observation().requests().isEmpty() ? Optional.of(result) : Optional.empty();
         }).ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, failure) -> ready.run()); });
         return Optional.empty();
