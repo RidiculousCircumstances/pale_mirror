@@ -91,7 +91,7 @@ public record ExtractionOwnerState(CanonicalOwnerId owner, long revision, Map<Su
         if (!before.equals(sources.get(before.deposit().site().id()))) throw new IllegalArgumentException("mining source changed during preparation");
         return new ExtractionOwnerState(owner, Math.incrementExact(revision), ImmutableLookupMap.withEntry(sources, before.deposit().site().id(), after), pending, nextReviewTick, workSequence, jobs);
     }
-    public sealed interface Change permits Offered, LandAnswered, SourceCaptured, SourceLoading, SourcePresented, BlockObserved, JobChanged, ChildApplied {
+    public sealed interface Change permits Offered, LandAnswered, SourceCaptured, SourceLoading, SourcePresented, BlockObserved, SoilReclassified, JobChanged, ChildApplied {
         ExtractionOwnerState apply(ExtractionOwnerState state);
     }
     public record Offered(long expectedRevision, Pending proposal, long nextReviewTick) implements Change {
@@ -130,6 +130,51 @@ public record ExtractionOwnerState(CanonicalOwnerId owner, long revision, Map<Su
     private static boolean busy(ExtractionOwnerState state, SubjectId site) {
         return state.jobs().values().stream().flatMap(job -> job.work().stream()).anyMatch(work -> work.site().equals(site)
                 && (work.execution().isPresent() || work.progress().running()));
+    }
+    /** Re-admit only an unextracted native dirt/grass variant with the same yield.
+     * No source is mined, materialized or made COLD-ready by this transition. */
+    public static Optional<SoilReclassified> reclassifySoil(Source source, ExtractionRules rules) {
+        for (var cell : source.deposit().site().layout().cells()) {
+            var actual = source.deposit().cells().get(cell.id());
+            if (actual.disposition() != ExtractionDeposit.Disposition.EXTERNALLY_CHANGED || actual.extractionOperation().isPresent()) continue;
+            var definition = rules.definitionFor(actual.knownBlock());
+            if (definition.isPresent() && soilVariant(source.deposit(), cell, definition.orElseThrow()))
+                return Optional.of(new SoilReclassified(source, cell.id(), definition.orElseThrow()));
+        }
+        return Optional.empty();
+    }
+    private static boolean soilVariant(ExtractionDeposit deposit, ExtractionLayout.Cell cell, BlockExtraction.Definition replacement) {
+        var prior = deposit.cells().get(cell.id()); var original = cell.definition();
+        var kinds = Set.of("minecraft:dirt", "minecraft:grass_block");
+        return deposit.site().origin() instanceof ExtractionOrigin.Surveyed
+                && prior.disposition() == ExtractionDeposit.Disposition.EXTERNALLY_CHANGED && prior.extractionOperation().isEmpty()
+                && kinds.contains(original.before().kind()) && kinds.contains(replacement.before().kind())
+                && !original.before().kind().equals(replacement.before().kind()) && replacement.before().equals(prior.knownBlock())
+                && original.after().equals(replacement.after()) && original.coldOutput().equals(replacement.coldOutput())
+                && original.toolRequirement().equals(replacement.toolRequirement());
+    }
+    public record SoilReclassified(Source expected, long cell, BlockExtraction.Definition replacement) implements Change {
+        public SoilReclassified { Objects.requireNonNull(expected); Objects.requireNonNull(replacement); }
+        public ExtractionOwnerState apply(ExtractionOwnerState state) {
+            var deposit = expected.deposit(); var original = deposit.site(); var layout = original.layout(); var selected = layout.require(cell);
+            if (!soilVariant(deposit, selected, replacement) || expected.surface().filter(value -> !value.loading().isEmpty()).isPresent()
+                    || state.pending().flatMap(Pending::predecessor).filter(value -> value.deposit().site().id().equals(original.id())).isPresent()
+                    || state.jobs().values().stream().flatMap(job -> job.work().stream()).anyMatch(work -> work.site().equals(original.id())))
+                throw new IllegalArgumentException("soil reclassification lost its undepleted idle source");
+            var cells = layout.cells().stream().map(value -> value.id() == cell
+                    ? new ExtractionLayout.Cell(value.id(), value.source(), value.workstation(), replacement, value.prerequisites()) : value).toList();
+            var nextLayout = new ExtractionLayout(cells, layout.fixedBlocks(), layout.accessSurfaces(), layout.entrance(), layout.storageSocket(),
+                    layout.storagePort(), layout.infrastructureIds(), layout.terrainSupports(), layout.terrainIds());
+            var site = new ExtractionSite(original.id(), original.settlementId(), nextLayout, original.mineralDeposits(), original.origin());
+            var states = new HashMap<>(deposit.cells()); var before = states.get(cell);
+            states.put(cell, new ExtractionDeposit.CellState(Math.incrementExact(before.revision()), ExtractionDeposit.Disposition.PRESENT, before.knownBlock(), before.extractionOperation()));
+            var next = new ExtractionDeposit(site, states, deposit.geometry(), deposit.development());
+            var surface = expected.surface().map(value -> {
+                var saved = new HashMap<>(value.saved()); saved.remove(selected.source());
+                return new MiningSurface(value.site(), Math.incrementExact(value.generation()), saved, value.blocked(), Set.of(), false);
+            });
+            return state.replace(expected, new Source(next, expected.operation(), expected.areas(), expected.grants(), surface));
+        }
     }
     public record SourceCaptured(Source expected, Map<BlockPosition, BlockExtraction.Block> observed, Set<BlockPosition> foreignFabric) implements Change {
         public SourceCaptured { Objects.requireNonNull(expected); observed = Map.copyOf(observed); foreignFabric = Set.copyOf(foreignFabric); }

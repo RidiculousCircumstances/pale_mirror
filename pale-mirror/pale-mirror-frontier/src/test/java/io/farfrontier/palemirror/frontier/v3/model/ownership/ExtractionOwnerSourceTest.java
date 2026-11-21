@@ -106,6 +106,31 @@ class ExtractionOwnerSourceTest {
         assertTrue(OwnedMiningWork.candidates(state, Map.of("minecraft:raw_iron", 1L)).isEmpty(), "a lost ore cannot justify mining its leftover cover");
         assertTrue(state.jobs().isEmpty(), "selection cannot create assignments or extracted resources");
     }
+    @Test void grassGrowthCannotPermanentlySealAnUnextractedOrePrerequisiteOrReviveADepletedCell() {
+        var rules = FrontierRulesets.marketQuarryGraybox().extraction();
+        var grass = new BlockExtraction.Block("minecraft:grass_block", Map.of("snowy", "false"));
+        var state = admitted(); var source = state.sources().get(SITE); var image = observed(source.deposit()); image.put(FIRST, grass);
+        state = apply(state, new ExtractionOwnerState.SourceCaptured(source, image, Set.of())); source = state.sources().get(SITE);
+        assertTrue(OwnedMiningWork.candidates(state, Map.of("minecraft:raw_iron", 1L)).isEmpty());
+        var change = ExtractionOwnerState.reclassifySoil(source, rules).orElseThrow();
+        var originalOre = source.deposit().cells().get(2L);
+        state = apply(state, change); var updated = state.sources().get(SITE);
+        assertEquals(originalOre, updated.deposit().cells().get(2L));
+        assertEquals(source.operation(), updated.operation()); assertEquals(source.grants(), updated.grants());
+        assertEquals(source.deposit().site().origin(), updated.deposit().site().origin());
+        assertEquals(List.of(1L), OwnedMiningWork.candidates(state, Map.of("minecraft:raw_iron", 1L)).stream().map(value -> value.cell().id()).toList());
+        assertEquals(grass, updated.deposit().site().layout().require(1).definition().before());
+        assertFalse(updated.surface().orElseThrow().permitsCold(updated.deposit()), "reclassification is not a fresh complete native predecessor");
+        var current = state;
+        assertThrows(IllegalArgumentException.class, () -> change.apply(current), "the old source cannot reclassify a later generation twice");
+        var cut = updated.deposit().extracted(1, updated.deposit().cells().get(1L).revision(), "test:actual-soil-cut");
+        assertEquals(List.of(2L), cut.available(Set.of()).stream().map(ExtractionLayout.Cell::id).toList(), "the ore opens only after ordinary extraction");
+        var refilled = cut.observe(1, cut.cells().get(1L).revision(), DIRT);
+        var replacement = new ExtractionOwnerState.Source(refilled, updated.operation(), updated.areas(), updated.grants(), Optional.empty());
+        assertTrue(ExtractionOwnerState.reclassifySoil(replacement, rules).isEmpty(), "even a soil variant cannot revive previously extracted output");
+        var foreign = source.deposit().observe(1, source.deposit().cells().get(1L).revision(), block("diamond_ore"));
+        assertTrue(ExtractionOwnerState.reclassifySoil(new ExtractionOwnerState.Source(foreign, source.operation(), source.areas(), source.grants(), Optional.empty()), rules).isEmpty());
+    }
     @Test void landAndSourceIdentityCannotBeCompletedFromCoordinatesOrAHistoricalOffer() {
         var accepted = admitted(); var proposal = proposal();
         assertThrows(IllegalArgumentException.class, () -> new ExtractionOwnerState.Offered(accepted.revision(), proposal, 30).apply(accepted));

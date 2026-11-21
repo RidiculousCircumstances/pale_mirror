@@ -18,7 +18,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
  * source generations and native-load freezes remain this owner's state. */
 public final class PersistentExtraction extends EventSourcedBehavior<PersistentExtraction.Command, ExtractionOwnerState.Change, ExtractionOwnerState> {
     public sealed interface Command permits OwnerStop, Read, Offer, Capture, BeginLoad, Presented, Delivered, Retry, ReviewWork, ToolRegistered, AuthorityChanged, ToolChanged, StockChanged,
-            AuthorityDelivered, ToolDelivered, StockDelivered, CheckpointDelivered, WorkRetry, WorkCompleted, WorkCancelled, NativeAcknowledged, ObserveBlock { }
+            AuthorityDelivered, ToolDelivered, StockDelivered, CheckpointDelivered, WorkRetry, WorkCompleted, WorkCancelled, NativeAcknowledged, ObserveBlock, ReclassifySoil { }
     public record WorkCompleted(MiningJob expected, MiningJob.Completion completion, long tick, ActorRef<Receipt> reply) implements Command { }
     public record WorkCancelled(MiningJob expected, long tick, ActorRef<Receipt> reply) implements Command { }
     public record NativeAcknowledged(MiningJob expected, long tick, ActorRef<Receipt> reply) implements Command { }
@@ -42,6 +42,7 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
     public record Offer(Map<SubjectId, ExtractionSite> expectedDeclarations, ExtractionOwnerState.Pending proposal, long nextReviewTick, ActorRef<Receipt> reply) implements Command {
         public Offer { expectedDeclarations = Map.copyOf(expectedDeclarations); }
     }
+    public record ReclassifySoil(ExtractionOwnerState.Source expected, ActorRef<Receipt> reply) implements Command { }
     public record Capture(ExtractionOwnerState.SourceCaptured observation, ActorRef<Receipt> reply) implements Command { }
     public record BeginLoad(SubjectId site, ExtractionRegion column, ActorRef<Receipt> reply) implements Command { }
     public record Presented(ExtractionOwnerState.SourcePresented observation, ActorRef<Receipt> reply) implements Command { }
@@ -215,6 +216,14 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
                 .onCommand(ObserveBlock.class, (state, command) -> {
                     try { command.observation().apply(state); } catch (IllegalArgumentException changed) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(command.observation()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                })
+                .onCommand(ReclassifySoil.class, (state, command) -> {
+                    if (!command.expected().equals(state.sources().get(command.expected().deposit().site().id())))
+                        return Effect().reply(command.reply(), new Receipt(false, state));
+                    var change = ExtractionOwnerState.reclassifySoil(command.expected(), rules.extraction());
+                    if (change.isEmpty()) return Effect().reply(command.reply(), new Receipt(true, state));
+                    try { change.orElseThrow().apply(state); } catch (IllegalArgumentException busy) { return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    return Effect().persist(change.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
                 })
                 .onCommand(Capture.class, (state, command) -> {
                     try { command.observation().apply(state); } catch (IllegalArgumentException stale) { return Effect().reply(command.reply(), new Receipt(false, state)); }

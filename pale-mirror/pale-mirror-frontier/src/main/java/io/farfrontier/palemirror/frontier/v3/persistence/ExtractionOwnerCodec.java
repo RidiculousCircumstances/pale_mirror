@@ -47,6 +47,7 @@ public final class ExtractionOwnerCodec {
                 case ExtractionOwnerState.BlockObserved value -> { out.writeByte(6); source(out, value.expected()); FrontierWorldStateCodec.writePosition(out, value.position()); ExtractionSiteStateCodec.writeBlock(out, value.actual()); }
                 case ExtractionOwnerState.JobChanged value -> { out.writeByte(7); CombatWire.id(out, value.actor()); MiningJobCodec.optional(out, value.expected()); MiningJobCodec.optional(out, value.next()); }
                 case ExtractionOwnerState.ChildApplied value -> { out.writeByte(8); MiningJobCodec.write(out, value.expected()); out.writeLong(value.tick()); }
+                case ExtractionOwnerState.SoilReclassified value -> { out.writeByte(9); source(out, value.expected()); out.writeLong(value.cell()); ExtractionSiteStateCodec.writeDefinition(out, value.replacement()); }
             }
         });
     }
@@ -64,6 +65,7 @@ public final class ExtractionOwnerCodec {
             case 6 -> new ExtractionOwnerState.BlockObserved(source(in), FrontierWorldStateCodec.readPosition(in), ExtractionSiteStateCodec.readBlock(in));
             case 7 -> new ExtractionOwnerState.JobChanged(CombatWire.id(in), MiningJobCodec.optional(in), MiningJobCodec.optional(in));
             case 8 -> new ExtractionOwnerState.ChildApplied(MiningJobCodec.read(in), in.readLong());
+            case 9 -> new ExtractionOwnerState.SoilReclassified(source(in), in.readLong(), ExtractionSiteStateCodec.readDefinition(in));
             default -> throw new IOException("unknown extraction owner event");
         });
     }

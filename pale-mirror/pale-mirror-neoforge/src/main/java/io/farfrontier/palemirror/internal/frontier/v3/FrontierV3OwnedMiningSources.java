@@ -41,6 +41,9 @@ final class FrontierV3OwnedMiningSources {
     private final Runnable ready;
     private final Map<SubjectId, Capture> captures = new HashMap<>();
     private final Map<SubjectId, Integer> cursors = new HashMap<>();
+    private final Map<SubjectId, ExtractionOwnerState.Source> soilReviewed = new HashMap<>();
+    private record SoilReview(ExtractionOwnerState.Source source, CompletableFuture<PersistentExtraction.Receipt> receipt) { }
+    private final Map<SubjectId, SoilReview> soilReviews = new HashMap<>();
     FrontierV3OwnedMiningSources(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.system = system; this.ready = ready;
     }
@@ -52,6 +55,15 @@ final class FrontierV3OwnedMiningSources {
     void advance(ServerLevel level, FrontierV3SecurityOwners.ExtractionHandle owner) {
         var state = owner.state().orElse(null); if (state == null || state.sources().isEmpty()) return;
         var id = owner.owner.subject(); var capture = captures.get(id);
+        var soil = soilReviews.get(id);
+        if (soil != null) {
+            if (!soil.receipt().isDone()) return;
+            soilReviews.remove(id);
+            if (soil.receipt().isCompletedExceptionally()) { soilReviewed.remove(soil.source().deposit().site().id()); return; }
+            var receipt = soil.receipt().join();
+            if (!receipt.accepted()) soilReviewed.remove(soil.source().deposit().site().id());
+            owner.published(new PersistentExtraction.Projection(receipt.state().revision(), receipt.state())); return;
+        }
         if (capture != null && capture.delivery != null) {
             if (!capture.delivery.isDone()) return;
             if (capture.delivery.isCompletedExceptionally()) { captures.remove(id); return; }
@@ -62,6 +74,12 @@ final class FrontierV3OwnedMiningSources {
             int selected = Math.floorMod(cursors.getOrDefault(id, 0), sources.size()); cursors.put(id, selected + 1); var source = sources.get(selected);
             if (MiningSurface.regions(source.deposit()).stream().anyMatch(region -> bindings.miningColumns().getOrDefault(new ExtractionGeometryIndex.Chunk(region.chunkX(), region.chunkZ()), List.of()).stream()
                     .noneMatch(declaration -> declaration.owner() == owner && declaration.site().equals(source.deposit().site().id())))) return;
+            if (soilReviewed.get(source.deposit().site().id()) != source
+                    && state.jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.site().equals(source.deposit().site().id()))
+                    && source.surface().filter(value -> !value.loading().isEmpty()).isEmpty()) {
+                soilReviewed.put(source.deposit().site().id(), source);
+                soilReviews.put(id, new SoilReview(source, ask(owner, reply -> new PersistentExtraction.ReclassifySoil(source, reply)))); return;
+            }
             if (source.deposit().cells().values().stream().noneMatch(cell -> cell.disposition() == ExtractionDeposit.Disposition.PRESENT)
                     || source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isPresent()) return;
             captures.put(id, new Capture(source)); bindings.signalEconomicReady(owner.owner, ready); return;
