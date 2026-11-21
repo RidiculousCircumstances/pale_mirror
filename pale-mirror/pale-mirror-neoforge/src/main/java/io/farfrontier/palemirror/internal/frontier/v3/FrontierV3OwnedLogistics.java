@@ -117,8 +117,13 @@ final class FrontierV3OwnedLogistics {
             var receiving = Optional.<LogisticsJob.Cargo>empty();
             var exact = new FrontierV3OwnedEquipmentTransactions.Facts(Optional.empty(), Optional.empty()); var exactAction = Optional.<ExactEquipmentChange>empty();
             if (job != null && job.cargo() instanceof LogisticsJob.Materials material) {
-                if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && rejectedReceivers.contains(actor)) {
-                    var endpoint = cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), ((ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion()).sourceAccountId()), hot.isEmpty());
+                var declared = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
+                var carried = stock.state().orElseThrow().resources().accounts().get(declared.sourceAccountId());
+                // Legitimate consumption survives restart; it must not depend
+                // on a transient HOT rejection to refresh the receiving order.
+                boolean changedPortion = carried != null && !carried.lotQuantities().equals(declared.lotQuantities());
+                if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && (rejectedReceivers.contains(actor) || changedPortion)) {
+                    var endpoint = cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), declared.sourceAccountId()), hot.isEmpty());
                     if (endpoint.isPresent()) {
                         var replacement = new LogisticsJob.Materials(new CargoTrip(material.trip().take(), endpoint.orElseThrow()));
                         receiving = Optional.of(replacement);
