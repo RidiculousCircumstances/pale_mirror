@@ -53,18 +53,41 @@ final class FrontierV3StoredEntityCensus {
         if (!selected.containsAll(exclusions.keySet())) throw new IllegalArgumentException("retired row policy names an unselected entity");
         return access.frontierV3$synchronizeStoredEntities()
                 .thenCompose(ignored -> CompletableFuture.supplyAsync(() -> {
-                    try { return FrontierV3SavedEntityColumns.enumerate(directory); }
+                    try { return FrontierV3SavedEntityColumns.open(directory); }
                     catch (IOException failure) { throw new UncheckedIOException(failure); }
                 }, net.minecraft.Util.ioPool()))
-                .thenCompose(columns -> scanBatch(access, columns, selected, 0, new HashMap<>(), exclusions, column -> {
+                .thenCompose(cursor -> scanPages(access, cursor, selected, new HashMap<>(), exclusions, column -> {
                     if (column.targets().isEmpty() || !level.areEntitiesLoaded(column.chunk().toLong())) return column;
                     var rows = new HashMap<UUID, Set<ChunkPos>>(); column.targets().forEach(id -> rows.put(id, Set.of(column.chunk())));
                     var current = new Result(rows, before.orElseThrow()).withLoadedInventory(
                             Map.of(column.chunk(), loadedTargets(level, column.chunk(), column.targets())));
                     loadedAbsences.putAll(current.loadedAbsences());
                     return new Column(column.chunk(), current.sightings().keySet());
-                }, level.getServer()))
+                }, level.getServer()).whenComplete((result,failure)->{
+                    try { cursor.close(); }
+                    catch(IOException closeFailure) {
+                        if(failure!=null)failure.addSuppressed(closeFailure);
+                        else throw new UncheckedIOException(closeFailure);
+                    }
+                }))
                 .thenApplyAsync(sightings -> new Result(sightings, before.orElseThrow(), loadedAbsences), level.getServer());
+    }
+
+    static CompletableFuture<Map<UUID, Set<ChunkPos>>> scanPages(FrontierV3StoredEntityInventoryAccess access,
+            FrontierV3SavedEntityColumns.Cursor cursor, Set<UUID> targets, Map<UUID, Set<ChunkPos>> sightings,
+            Map<UUID, java.util.function.Predicate<CompoundTag>> retired,
+            java.util.function.Function<Column, Column> qualify, java.util.concurrent.Executor owner) {
+        return CompletableFuture.supplyAsync(()->{
+            try { return cursor.next(BATCH); }
+            catch(IOException failure) { throw new UncheckedIOException(failure); }
+        },net.minecraft.Util.ioPool()).thenCompose(columns->{
+            if(columns.isEmpty())return CompletableFuture.completedFuture(Map.copyOf(sightings));
+            return scanBatch(access,columns,targets,0,sightings,retired,qualify,owner).thenCompose(found->{
+                if(found.values().stream().anyMatch(positions->positions.size()>1))
+                    return CompletableFuture.completedFuture(found);
+                return scanPages(access,cursor,targets,sightings,retired,qualify,owner);
+            });
+        });
     }
 
     static CompletableFuture<Map<UUID, Set<ChunkPos>>> scanBatch(FrontierV3StoredEntityInventoryAccess access,

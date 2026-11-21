@@ -16,6 +16,32 @@ import static org.junit.jupiter.api.Assertions.*;
 class FrontierV3StoredEntityCensusTest {
     private static final UUID BODY = UUID.fromString("b48b4b19-9c19-42ed-a288-cba47103fe39");
 
+    @Test void duplicateInALaterInventoryPageStillPreventsBodyRecovery(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+        var header=java.nio.ByteBuffer.allocate(8_192);
+        for(int slot=0;slot<=80;slot++)header.putInt(slot*4,0x00000201);
+        java.nio.file.Files.write(directory.resolve("r.0.0.mca"),header.array());
+        var first=new ChunkPos(0,0);var later=new ChunkPos(16,2);
+        var reader=new FrontierV3StoredEntityInventoryAccess() {
+            public CompletableFuture<Void> frontierV3$synchronizeStoredEntities(){return CompletableFuture.completedFuture(null);}
+            public CompletableFuture<Optional<CompoundTag>> frontierV3$readStoredEntityChunk(ChunkPos chunk){
+                return frontierV3$readOrderedEntityChunk(chunk);
+            }
+            public CompletableFuture<Optional<CompoundTag>> frontierV3$readOrderedEntityChunk(ChunkPos chunk){
+                if(!chunk.equals(first) && !chunk.equals(later))return CompletableFuture.completedFuture(Optional.empty());
+                var data=new CompoundTag();data.putIntArray("Position",new int[]{chunk.x,chunk.z});
+                var entity=new CompoundTag();entity.putUUID("UUID",BODY);var entities=new ListTag();entities.add(entity);data.put("Entities",entities);
+                return CompletableFuture.completedFuture(Optional.of(data));
+            }
+        };
+        try(var cursor=FrontierV3SavedEntityColumns.open(directory)) {
+            var sightings=FrontierV3StoredEntityCensus.scanPages(reader,cursor,Set.of(BODY),new java.util.HashMap<>(),
+                    Map.of(),java.util.function.Function.identity(),Runnable::run).get(3,java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(Set.of(first,later),sightings.get(BODY));
+            assertFalse(new FrontierV3StoredEntityCensus.Result(sightings,0).uniqueAt(BODY,first));
+        }
+    }
+
     @Test void namedIdentityPresenceRequiresTheWholeStoredColumnInventory() {
         var chunk = new ChunkPos(-1, 2);
         var data = new CompoundTag(); data.putIntArray("Position", new int[]{chunk.x, chunk.z});
