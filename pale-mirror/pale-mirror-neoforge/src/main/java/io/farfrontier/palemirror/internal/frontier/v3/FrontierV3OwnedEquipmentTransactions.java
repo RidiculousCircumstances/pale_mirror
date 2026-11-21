@@ -132,7 +132,10 @@ final class FrontierV3OwnedEquipmentTransactions {
             FrontierV3SecurityOwners.ResourceHandle resources, ExactEquipmentState item, ShipmentEndpoint endpoint, boolean hot) {
         var source = resources.state().orElseThrow().sources().containers().get(endpoint.containerId());
         var provider = bindings.equipmentSources().get(endpoint.containerId());
-        if (source == null || provider == null || source.phase() == ResourceStockSource.Phase.DETACHED) return Optional.of(false);
+        // DETACHED is a positively saved COLD source, not a missing receiver.
+        // Loading and an active source lease remain waits below; actual space
+        // is checked against the independent exact and fungible owners.
+        if (source == null || provider == null) return Optional.of(false);
         if (hot) {
             var at = provider.surface().position(); var position = new BlockPos(at.x(), at.y(), at.z());
             if (!FrontierV3LoadedWorld.ready(level, position)) return Optional.empty();

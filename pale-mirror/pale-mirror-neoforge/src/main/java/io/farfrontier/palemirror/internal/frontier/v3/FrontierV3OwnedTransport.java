@@ -189,7 +189,7 @@ final class FrontierV3OwnedTransport {
                                         access, member.cold().orElseThrow(), order, source, capacity);
                                 stock.prepareCold(change); pins.put(stock.owner, change); cold = Optional.of(change);
                             } else unavailable = true;
-                        } else if (source == null || source.phase() == ResourceStockSource.Phase.DETACHED) unavailable = true;
+                        } else if (source == null) unavailable = true;
                     }
                 }
                 if (unavailable) {
@@ -224,7 +224,7 @@ final class FrontierV3OwnedTransport {
                         cargo(destination.owner).rejectedContact(currentOrder, environment.geometry());
                     }
                     if (rejected != null && !rejected.equals(permit.receiving())) { rejectedReceivers.remove(permit.delivery()); rejected = null; }
-                    if (rejected != null || source == null || source.phase() == ResourceStockSource.Phase.DETACHED) {
+                    if (rejected != null || source == null) {
                         var actor = actors.get(permit.actor());
                         if (actor.authorityView().orElseThrow().state().permitsActuation(job.grant(permit.actor()).execution())) {
                             var replacement = cargo(destination.owner).destination(level, environment,

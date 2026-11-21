@@ -1,0 +1,72 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentExactEquipment;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentResourceStock;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** The actual native-adapter advice must agree with the COLD placement port;
+ * no Minecraft body or fake native completion is needed for this boundary. */
+class FrontierV3EquipmentReceiverAvailabilityTest {
+    private static final WorldId WORLD = new WorldId("test:receiver");
+    private static final SubjectId HOME = new SubjectId("settlement:one"), BOX = new SubjectId("container:receiver"), ACTOR = new SubjectId("resident:courier");
+    private static final CanonicalOwnerId STOCK = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME);
+    private static final CanonicalOwnerId CLIENT = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.LOGISTICS, HOME);
+    private record Fixture(FrontierV3SecurityOwners.Bindings bindings, FrontierV3SecurityOwners.ResourceHandle stock,
+                           ExactEquipmentState item, ShipmentEndpoint endpoint, ResourceStockSource source) { }
+
+    @Test void savedDetachedReceiverWithSpaceMustNotVetoAnExecutableColdPlacement() {
+        var f = fixture(false);
+        assertTrue(f.source().permitsCold());
+        assertEquals(Optional.of(true), FrontierV3OwnedEquipmentTransactions.receiverAvailable(null, f.bindings(), f.stock(), f.item(), f.endpoint(), false));
+        assertEquals(new InventoryCustody.Actor(ACTOR), f.item().item().custody(), "advice cannot deposit or release the carried item");
+    }
+
+    @Test void fullDetachedReceiverIsRejectedAndLoadingIsAWait() {
+        var full = fixture(true);
+        assertEquals(Optional.of(false), FrontierV3OwnedEquipmentTransactions.receiverAvailable(null, full.bindings(), full.stock(), full.item(), full.endpoint(), false));
+        var f = fixture(false);
+        var publisher = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME);
+        var loading = f.source().begin(new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, 2), List.of(), ContainerExactImage.empty(STOCK, BOX));
+        f.stock().published(projection(state(1, loading)));
+        assertEquals(Optional.empty(), FrontierV3OwnedEquipmentTransactions.receiverAvailable(null, f.bindings(), f.stock(), f.item(), f.endpoint(), false),
+                "loading cannot authorize placement or be classified as a full receiver");
+    }
+
+    private static Fixture fixture(boolean full) {
+        var point = SurfaceAnchor.at(0, 63, 0);
+        var endpoint = new ShipmentEndpoint.Storage(HOME, BOX, point, Optional.empty(), point);
+        var container = ContainerRecord.storage(BOX, HOME, 27, StorageBlockKind.CHEST,
+                new ResourceStoragePolicy(endpoint, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        var surface = new ContainerSurface(BOX, new BlockPosition(0, 64, 0), ContainerSurfaceStatus.ACTIVE);
+        var custody = new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(BOX), BOX, ReferenceContainerCustody.PROVIDER_ID, 1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
+        var source = new ResourceStockSource(STOCK, BOX, 1, ResourceStockSource.Phase.DETACHED, List.of(), ContainerExactImage.empty(STOCK, BOX), Optional.empty(), 0, Optional.empty());
+        var seed = new ResourceStockGenesis(HOME, FungibleResourceLedger.empty(), List.of(new ResourceStockGenesis.Source(container, surface, custody)));
+        var stock = new FrontierV3SecurityOwners.ResourceHandle(seed, STOCK, null);
+        stock.published(projection(state(0, source)));
+        var bindings = new FrontierV3SecurityOwners.Bindings(WORLD);
+        bindings.provider(new EquipmentContainerMove.Storage(container, surface, custody, EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS));
+        if (full) for (int slot = 0; slot < 27; slot++) {
+            var stored = equipment(new SubjectId("item:stored-" + slot), new InventoryCustody.ContainerSlot(BOX, slot));
+            new FrontierV3SecurityOwners.EquipmentHandle(null, stored.owner(), null, bindings).published(new PersistentExactEquipment.Projection(0, stored));
+        }
+        return new Fixture(bindings, stock, equipment(new SubjectId("item:carried"), new InventoryCustody.Actor(ACTOR)), endpoint, source);
+    }
+    private static ExactEquipmentState equipment(SubjectId id, InventoryCustody custody) {
+        return ExactEquipmentState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.EXACT_CUSTODY, id),
+                new ExactItemStack(id, HOME, "minecraft:iron_sword", 1, custody, new ItemCondition(250, 0)), Map.of(CLIENT, Set.of(ActorActivityKind.COURIER)));
+    }
+    private static ResourceStockState state(long revision, ResourceStockSource source) {
+        return new ResourceStockState(STOCK, revision, FungibleResourceLedger.empty(), ResourceStockSources.fresh(List.of(source)),
+                Map.of(CLIENT, Set.of(ActorActivityKind.COURIER)), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), ResourceStockNativeState.fresh(), Map.of(), ResourceCargoState.fresh(), Map.of());
+    }
+    private static PersistentResourceStock.Projection projection(ResourceStockState state) {
+        return new PersistentResourceStock.Projection(state.revision(), new PersistentResourceStock.Indexed(state, List.of(), Map.of(), Map.of(),
+                Set.of(), Set.of(), Map.of(), new PersistentResourceStock.SupplyView(Map.of(), Set.of()), List.of()), Set.of());
+    }
+}

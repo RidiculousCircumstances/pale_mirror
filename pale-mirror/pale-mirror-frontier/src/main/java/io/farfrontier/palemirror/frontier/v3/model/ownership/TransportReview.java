@@ -257,7 +257,10 @@ public final class TransportReview {
         var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
         var source = stock.sources().containers().get(order.containerEndpoint().containerId());
         var account = stock.resources().accounts().get(portion.sourceAccountId());
-        return source != null && source.phase() != ResourceStockSource.Phase.DETACHED && account != null && account.custody().equals(portion.sourceCustody())
+        // Manifest currency and native source custody are different facts.
+        // DETACHED retains saved stock; loading/leases gate the later actual
+        // transfer rather than pretending that its provisions disappeared.
+        return source != null && account != null && account.custody().equals(portion.sourceCustody())
                 && stock.nativeEffects().available(Set.of(account.id(), portion.destinationAccountId()))
                 && FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(), new FungibleResourceCustodySupport.LotSelection(account.id(), portion.lotQuantities()))
                 && (order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached

@@ -169,7 +169,7 @@ final class FrontierV3OwnedTrade {
                                             resources.operationSequences().getOrDefault(new ResourceStockState.Requester(owner.owner, OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1), access, coldActor.orElseThrow(), order, container, capacity);
                                     stock.prepareCold(request); pins.put(stock.owner.subject(), request); cold = Optional.of(request);
                                 } else unavailable = true;
-                            } else if (container == null || container.phase() == ResourceStockSource.Phase.DETACHED) unavailable = true;
+                            } else if (container == null) unavailable = true;
                         }
                     }
                     if (unavailable && job.phase() == TradeJob.Phase.PLACE) { rejectedReceiver = true; cargo(destination).rejected(order, level.getGameTime(), bootstrap.ruleset()); }

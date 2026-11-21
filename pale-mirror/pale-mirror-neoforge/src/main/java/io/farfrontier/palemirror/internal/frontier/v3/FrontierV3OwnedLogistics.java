@@ -168,7 +168,7 @@ final class FrontierV3OwnedLogistics {
                                             resources.operationSequences().getOrDefault(new ResourceStockState.Requester(owner.owner, OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1), access, coldActor.orElseThrow(), order, source, capacity);
                                     stock.prepareCold(request); pins.put(actor, request); cold = Optional.of(request);
                                 } else unavailable = true;
-                            } else if (source == null || source.phase() == ResourceStockSource.Phase.DETACHED) unavailable = true;
+                            } else if (source == null) unavailable = true;
                         }
                     }
                     if (unavailable && job.phase() == LogisticsJob.Phase.PLACE) { rejectedReceivers.add(actor); cargo.rejected(order, level.getGameTime(), bootstrap.ruleset()); }
