@@ -27,6 +27,12 @@ public final class GoodsTransportValuation {
         long horizontal = Math.abs((long) origin.x() - pickup.x()) + Math.abs((long) origin.z() - pickup.z());
         return Math.max(1L, (long) Math.ceil(2D * horizontal / blocksPerTick));
     }
+    /** Best possible interaction contact, including elevated/reachable edges.
+     * A container centre is not a lower bound on its collection journey. */
+    public static long minimumReturnTicks(SurfaceAnchor origin, Collection<SurfaceAnchor> pickupContacts, double blocksPerTick) {
+        return pickupContacts.stream().mapToLong(point -> minimumReturnTicks(origin, point, blocksPerTick)).min()
+                .orElseThrow(() -> new IllegalArgumentException("collection has no declared interaction contacts"));
+    }
     public static DeliveryCost exact(FrontierWorldState state, GoodsParticipant organizer, TransportMission mission, long now) {
         var load = mission.supplies().orElseThrow();
         var life = state.bootstrap().ruleset().residentLife();

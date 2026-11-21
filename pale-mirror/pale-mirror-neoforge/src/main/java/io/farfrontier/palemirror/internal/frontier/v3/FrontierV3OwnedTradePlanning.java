@@ -75,8 +75,7 @@ final class FrontierV3OwnedTradePlanning {
             if (pocket == null) { next(); return empty(); }
             if (sources == null) {
                 sources = seller.sources().values().stream().filter(value -> ResourceStorageSelection.permitsWithdrawal(value.container(), seller.trade().owner().subject(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
-                        .filter(value -> FungibleResourceCustodySupport.accountsAt(seller.stock().resources(), value.container().storage().orElseThrow().endpoint().custody()).stream()
-                                .anyMatch(account -> seller.stock().resources().unclaimedQuantity(account.id(), seller.trade().owner().subject(), choice.ask().itemKind()) > 0))
+                        .filter(value -> affordableSource(choice, value))
                         .sorted(Comparator.comparing(value -> value.container().id())).toList();
                 destinations = input.stores().values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), buyer.owner().subject(), choice.ask().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE,
                         ResourceStorageRole.LOCAL_BUFFER)))
@@ -168,6 +167,24 @@ final class FrontierV3OwnedTradePlanning {
                     new ActorContainerItemOrder.Portion.Fungible(portion.accountId(), pickup.custody(), cargo, new ResourceCustody.Actor(admission.target().subject()), Optional.of(claim), deal.item(), portion.lotQuantities()),
                     pickup.pickupPort(), pickup.station(), pocket, 1, 1);
             return Optional.of(new Step(Optional.of(new TradeJob(deal, admission, permit, take, Optional.empty(), input.body().location().supportingSurface(), TradeJob.Phase.ADMITTING, Optional.empty(), false, buyer.sequence() + 1, 1))));
+        }
+        private boolean affordableSource(Candidate choice, ResourceStockGenesis.Source source) {
+            var seller = choice.seller(); var ledger = seller.stock().resources();
+            int available = FungibleResourceCustodySupport.accountsAt(ledger, source.container().storage().orElseThrow().endpoint().custody()).stream()
+                    .mapToInt(account -> ledger.unclaimedQuantity(account.id(), seller.trade().owner().subject(), choice.ask().itemKind())).max().orElse(0);
+            int quantity = Math.min(64, Math.min(available, Math.min(choice.ask().quantity(), choice.bid().quantity())));
+            if (quantity < 1) return false;
+            var rules = input.geometry().bootstrap().ruleset(); var life = rules.residentLife();
+            var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
+            var foodPrice = rules.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream()
+                    .filter(value -> value.itemKind().equals(food.itemKind())).findFirst().orElseThrow().minimumSellPrice();
+            double pace = ResidentWalkingPace.read(rules, input.authority().profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick();
+            long duration = GoodsTransportValuation.minimumReturnTicks(input.body().location().supportingSurface(),
+                    StorageInteractionStations.potential(source.surface().position()), pace);
+            var minimum = GoodsTransportValuation.estimate(life, food, foodPrice, duration, 1);
+            boolean affordable = choice.ask().limit().plus(minimum.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(quantity))).compareTo(choice.bid().limit()) <= 0;
+            if (!affordable) lastRefusal = "SOURCE_MINIMUM_RETURN_PRICE_LIMIT";
+            return affordable;
         }
         private Optional<Step> empty() { return Optional.of(new Step(Optional.empty())); }
         private boolean supported(SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }

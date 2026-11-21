@@ -8,6 +8,17 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SettlementSourcingMarketTest {
+    @Test void aWholeSourcePriceRefusalUsesItsMostOptimisticReachableContactInsteadOfItsCentre() {
+        var origin = SurfaceAnchor.at(-10, 64, -10); var container = new BlockPosition(30, 97, 30);
+        var contacts = StorageInteractionStations.potential(container);
+        long lower = GoodsTransportValuation.minimumReturnTicks(origin, contacts, 0.1D);
+        assertTrue(lower < GoodsTransportValuation.minimumReturnTicks(origin, new SurfaceAnchor(container), 0.1D),
+                "the near edge is cheaper than the container centre even when no terrain has been surveyed");
+        for (var contact : contacts) assertTrue(lower <= GoodsTransportValuation.minimumReturnTicks(origin, contact, 0.1D),
+                "a source-level refusal must not reject an affordable elevated or edge contact");
+        assertEquals(1L, GoodsTransportValuation.minimumReturnTicks(contacts.getFirst(), contacts, 0.1D));
+        assertThrows(IllegalArgumentException.class, () -> GoodsTransportValuation.minimumReturnTicks(origin, List.of(), 0.1D));
+    }
     @Test void optimisticCollectionCostRejectsAnUnfundableSmallLoadWithoutRejectingAffordableBulk() {
         var life = FrontierRulesets.marketQuarryGraybox().residentLife();
         var food = life.foods().require(FoodCatalog.BREAD);
