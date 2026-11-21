@@ -34,7 +34,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         boolean waiting;
         long geometryRefreshes;
         volatile Observation observation = new Observation(0, 0, 0, 0, 0, "SELECTING_NEED", 0, Optional.empty(), Optional.empty());
-        Planning(Input input) {
+        Planning(Input input, CargoDeliveryNeed selected) {
             this.input = input; geometry = input.geometry(); latest = geometry;
             long sequence = input.authority().acceptedSequences().getOrDefault(input.owner().owner(), 0L) + 1;
             claim = new SubjectId("work:courier-" + input.authority().owner().subject().value().replace(':', '-') + "-" + sequence);
@@ -42,11 +42,9 @@ final class FrontierV3OwnedLogisticsPlanning {
             admission = new ResidentAuthorityChange.Acquire(input.authority().owner(), new OwnerOperationId(input.owner().owner(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, sequence), input.authority().generation(),
                     Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, claim, ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.COURIER).interruption()),
                     ResidentAuthorityChange.Admission.VACANT, Optional.empty());
-            needs = input.needs().stream().filter(value -> input.owner().jobs().values().stream().noneMatch(job -> job.requester().equals(value.requester()) && job.request().equals(value.id())
-                    || value.payload() instanceof CargoDeliveryNeed.Equipment item && job.cargo() instanceof LogisticsJob.Equipment carried && item.item().equals(carried.item())))
-                    .toList();
+            needs = List.of(selected);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.owner().owner().subject()),
-                    new CommandId("executor:courier-plan/" + claim.value().replace(':', '/')));
+                    new CommandId("executor:courier-plan/" + claim.value().replace(':', '/') + "/" + UUID.nameUUIDFromBytes((selected.requester() + "\0" + selected.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8))));
         }
         private void initialize(CargoDeliveryNeed selected) {
             var from = selected.route() instanceof CargoDeliveryNeed.Collect collect ? Optional.of(collect.pickup())
@@ -175,13 +173,49 @@ final class FrontierV3OwnedLogisticsPlanning {
         if (!(endpoint.custody() instanceof ResourceCustody.Container custody)) throw new IllegalArgumentException("pedestrian delivery requires a declared container endpoint");
         return custody;
     }
-    private final Runnable ready; private Planning task; private long retryAfter;
+    private final Runnable ready;
+    private final Map<CargoDeliveryNeed, Planning> tasks = new LinkedHashMap<>();
+    private final Map<CargoDeliveryNeed, Long> retryAfter = new HashMap<>();
+    private Input witness;
+    private Planning observed;
+    private int nextNeed;
     FrontierV3OwnedLogisticsPlanning(Runnable ready) { this.ready = ready; }
     Optional<LogisticsJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
-        if (task != null && (!task.input.authority().equals(input.authority()) || !task.input.body().location().equals(input.body().location())
-                || task.input.geometry().bootstrap() != input.geometry().bootstrap())) clear();
-        if (task == null) { if (tick < retryAfter) return Optional.empty(); task = new Planning(input); }
-        var cursor = task; if (cursor.future == null) cursor.latest = input.geometry();
+        if (witness != null && (!witness.authority().equals(input.authority()) || !witness.body().location().equals(input.body().location())
+                || witness.geometry().bootstrap() != input.geometry().bootstrap())) clear();
+        if (witness != null && (witness.stock().revision() != input.stock().revision()
+                || !KnownPedestrianRouteKnowledge.sameGeometryInputs(witness.geometry(), input.geometry()))) retryAfter.clear();
+        witness = input;
+        var needs = input.needs().stream().filter(value -> input.owner().jobs().values().stream().noneMatch(job ->
+                job.requester().equals(value.requester()) && job.request().equals(value.id())
+                || value.payload() instanceof CargoDeliveryNeed.Equipment item && job.cargo() instanceof LogisticsJob.Equipment carried && item.item().equals(carried.item())))
+                .distinct().toList();
+        tasks.entrySet().removeIf(entry -> { if (needs.contains(entry.getKey())) return false; retire(entry.getValue()); return true; });
+        retryAfter.keySet().retainAll(needs);
+        if (needs.isEmpty()) { clear(); return Optional.empty(); }
+        for (int visit = 0; visit < needs.size(); visit++) {
+            var need = needs.get(Math.floorMod(nextNeed++, needs.size()));
+            if (!runnable(need, tick)) continue;
+            var cursor = tasks.computeIfAbsent(need, value -> new Planning(input, value)); observed = cursor;
+            try { return advance(environment, input, tick, cursor); }
+            finally {
+                // Waiting for one delivery never monopolizes the worker's discovery.
+                // Only another runnable calculation queues a successor; all-external
+                // waits and exhausted retry windows rely on their existing wakes.
+                if (witness != null && needs.stream().anyMatch(value -> runnable(value, tick))) ready.run();
+            }
+        }
+        return Optional.empty();
+    }
+    private boolean runnable(CargoDeliveryNeed need, long tick) {
+        if (tick < retryAfter.getOrDefault(need, Long.MIN_VALUE)) return false;
+        var task = tasks.get(need);
+        return task == null || task.future != null && task.future.isDone()
+                || task.future == null && (!task.waiting || FrontierV3ResidentNavigation.nativeReady(task.key)
+                    || !KnownPedestrianRouteKnowledge.sameGeometryInputs(task.geometry, witness.geometry()));
+    }
+    private Optional<LogisticsJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick, Planning cursor) {
+        if (cursor.future == null) cursor.latest = input.geometry();
         if (cursor.waiting && !FrontierV3ResidentNavigation.nativeReady(cursor.key) && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, cursor.latest)) return Optional.empty();
         cursor.waiting = false;
         if (cursor.future != null) {
@@ -189,15 +223,18 @@ final class FrontierV3OwnedLogisticsPlanning {
             if (result.observation().result().isPresent()) {
                 var job = result.observation().result().orElseThrow().job();
                 if (job.isPresent()) {
-                    clear();
                     var offered = job.orElseThrow();
                     if (input.owner().jobs().values().stream().anyMatch(value -> value.requester().equals(offered.requester()) && value.request().equals(offered.request()))
-                            || input.needs().stream().noneMatch(value -> value.requester().equals(offered.requester()) && value.id().equals(offered.request()))) return Optional.empty();
-                    if (job.orElseThrow().cargo() instanceof LogisticsJob.Materials material) try { material.trip().take().requireSourceEvidence(input.stock().resources()); } catch (IllegalArgumentException changed) { return Optional.empty(); }
-                    return job;
+                            || input.needs().stream().noneMatch(value -> value.equals(cursor.needs.getFirst()))
+                            || !sourceCurrent(offered, input.stock())) {
+                        retry(cursor, input, tick); return Optional.empty();
+                    }
+                    clear(); return job;
                 }
                 FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
-                if (cursor.need >= cursor.needs.size()) { clear(); retryAfter = tick + Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()); }
+                if (cursor.need >= cursor.needs.size()) {
+                    retry(cursor, input, tick);
+                }
                 return Optional.empty();
             }
             cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); return Optional.empty();
@@ -209,14 +246,27 @@ final class FrontierV3OwnedLogisticsPlanning {
         }).ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, error) -> ready.run()); });
         return Optional.empty();
     }
+    private boolean sourceCurrent(LogisticsJob job, ResourceStockState stock) {
+        if (job.cargo() instanceof LogisticsJob.Materials material) {
+            try { material.trip().take().requireSourceEvidence(stock.resources()); }
+            catch (IllegalArgumentException changed) { return false; }
+        }
+        return true;
+    }
+    private void retry(Planning cursor, Input input, long tick) {
+        var need = cursor.needs.getFirst(); tasks.remove(need); retire(cursor);
+        retryAfter.put(need, tick + Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()));
+    }
     Map<String, Object> observation() {
-        var current = task; if (current == null) return Map.of("gate", "NO_RETAINED_SELECTION"); var view = current.observation;
+        var current = observed; if (current == null) return Map.of("gate", "NO_RETAINED_SELECTION"); var view = current.observation;
         var facts = new LinkedHashMap<String, Object>();
-        facts.put("gate", view.gate()); facts.put("need", view.need()); facts.put("source", view.source()); facts.put("contact", view.contact());
+        facts.put("gate", view.gate()); facts.put("need", view.need());
+        facts.put("requests", tasks.size()); facts.put("requester", current.needs.getFirst().requester()); facts.put("request", current.needs.getFirst().id()); facts.put("source", view.source()); facts.put("contact", view.contact());
         facts.put("receiver", view.receiver()); facts.put("receiverContact", view.receiverContact()); facts.put("waiting", current.waiting);
         facts.put("preparationPending", current.future != null && !current.future.isDone()); facts.put("geometryRefreshes", view.geometryRefreshes());
         view.sourceProgress().ifPresent(value -> facts.put("sourceProgress", value)); view.receiverProgress().ifPresent(value -> facts.put("receiverProgress", value));
         return Map.copyOf(facts);
     }
-    void clear() { var old = task; task = null; if (old != null) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }
+    private void retire(Planning old) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); }
+    void clear() { tasks.values().forEach(this::retire); tasks.clear(); retryAfter.clear(); witness = null; observed = null; nextNeed = 0; }
 }
