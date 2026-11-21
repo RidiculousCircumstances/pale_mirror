@@ -24,8 +24,10 @@ public final class PedestrianRouteCandidates<T> {
         this.size = size; this.window = window;
     }
     public int pendingCount() { return pending.size(); }
-    public record Progress(long next, int pending, int inspected) { }
-    public Progress progress() { return new Progress(next, pending.size(), inspected); }
+    public record Progress(long next, int pending, int inspected, String lastStatus, String lastReason) { }
+    public Progress progress() {
+        return new Progress(next, pending.size(), inspected, last == null ? "NONE" : last.status().name(), last == null ? "" : last.reason());
+    }
     /** Stable candidate indices survive a geometry refresh. Re-describe every
      * unresolved choice against the new view before declaring its dependency. */
     public void refreshDescriptions() { inspected = 0; waiting.clear(); }
