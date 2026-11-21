@@ -128,6 +128,21 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
                 .noneMatch(grant -> grant.controller().equals(producer) && grant.execution().activityOwnerId().equals(activity));
     }
 
+    /** A retained RESUME request proves one exact successor, including while
+     * handoff is pending or that successor has already been interrupted again.
+     * This is reference adoption only: permitsActuation remains authoritative. */
+    public Optional<Grant> resumptionSuccessor(CanonicalOwnerId controller, ActorExecutionId retained) {
+        if (!alive() || !retained.actorId().equals(owner.subject())) return Optional.empty();
+        var preparing = pending.stream().map(Pending::change).filter(ResidentAuthorityChange.Acquire.class::isInstance)
+                .map(ResidentAuthorityChange.Acquire.class::cast).map(request -> new Grant(request, request.successor()));
+        return java.util.stream.Stream.concat(preparing, java.util.stream.Stream.concat(current.stream(), continuations.stream()))
+                .filter(grant -> grant.controller().equals(controller) && grant.request().admission() == ResidentAuthorityChange.Admission.RESUME
+                        && grant.request().continuation().equals(Optional.of(retained))
+                        && grant.execution().actorId().equals(retained.actorId()) && grant.execution().activityKind() == retained.activityKind()
+                        && grant.execution().activityOwnerId().equals(retained.activityOwnerId()) && grant.execution().generation() > retained.generation())
+                .findFirst();
+    }
+
     /** A family may resume its exact top continuation after a temporary activity
      * releases the actor. This builds a request, not an admitted execution. */
     public Optional<ResidentAuthorityChange.Acquire> resumption(CanonicalOwnerId controller, ActorExecutionId retained) {

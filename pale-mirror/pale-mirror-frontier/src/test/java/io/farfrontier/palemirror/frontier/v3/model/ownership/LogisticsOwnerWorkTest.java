@@ -216,6 +216,42 @@ class LogisticsOwnerWorkTest {
         var material = (LogisticsJob.Materials) job.cargo(); var cargo = ((ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion()).sourceAccountId();
         assertEquals(2, stock.resources().accounts().get(cargo).lotQuantities().get(LOT));
     }
+    @Test void resumedCourierMustRetainItsNewGrantBeforeAcknowledgingOrBeingInterruptedAgain() {
+        var job = job(ACTOR, LogisticsJob.Phase.TO_SOURCE, new SubjectId("delivery:resume-race"));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);
+        var released = mealInterruptAndRelease(authority(ACTOR, true), 1);
+        var resume = released.resumption(LOGISTICS, job.grant().execution()).orElseThrow();
+        var waiting = released.opened(resume);
+        var successor = new ResidentAuthorityState.Grant(resume, resume.successor());
+        assertTrue(waiting.resumptionSuccessor(HOUSE, job.grant().execution()).isEmpty(), "a different controller cannot adopt this successor");
+        var unrelated = new ActorExecutionId(ACTOR, ActorActivityKind.COURIER, new SubjectId("work:unrelated"), job.grant().execution().generation());
+        assertTrue(waiting.resumptionSuccessor(LOGISTICS, unrelated).isEmpty(), "the continuation must name the same exact job, not merely its family");
+        var wrongGeneration = new ActorExecutionId(ACTOR, ActorActivityKind.COURIER, job.id(), job.grant().execution().generation() + 1);
+        assertTrue(waiting.resumptionSuccessor(LOGISTICS, wrongGeneration).isEmpty(), "a nearby generation is not a continuation proof");
+        var adopted = review(state, input(ACTOR, waiting, stock(), FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertEquals(successor, adopted.jobs().get(ACTOR).grant(), "the family must retain the new execution before its resumption acknowledgement");
+        assertFalse(waiting.permitsActuation(successor.execution()), "retaining a pending grant must not activate movement or stock effects");
+        assertTrue(adopted.stock().isEmpty());
+        var resumed = waiting.checkpointed(new ResidentAuthorityChange.Checkpoint(resume, ResidentAuthorityChange.Party.RESUMING_ACTIVITY, LOGISTICS)).completed();
+        var interruptedAgain = mealInterruptAndRelease(resumed, 3);
+        // A pre-fix owner can have missed the entire current-grant interval.
+        var recovered = review(state, input(ACTOR, interruptedAgain, stock(), FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertEquals(successor, recovered.jobs().get(ACTOR).grant(), "the retained RESUME request proves this exact successor even after another meal");
+        assertTrue(interruptedAgain.resumption(LOGISTICS, recovered.jobs().get(ACTOR).grant().execution()).isPresent());
+    }
+    private static ResidentAuthorityState mealInterruptAndRelease(ResidentAuthorityState current, long sequence) {
+        var interrupt = new ResidentAuthorityChange.Acquire(current.owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, sequence),
+                current.generation(), Optional.of(current.current().orElseThrow().execution()),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("meal:resume-race-" + sequence), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.SUSPEND, Optional.empty());
+        var physical = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
+        var paused = current.opened(interrupt).checkpointed(new ResidentAuthorityChange.Checkpoint(interrupt, ResidentAuthorityChange.Party.ACTIVITY, LOGISTICS))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(interrupt, ResidentAuthorityChange.Party.PHYSICAL, physical)).completed();
+        var release = new ResidentAuthorityChange.Release(current.owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_RELEASE, sequence + 1),
+                paused.generation(), paused.current().orElseThrow().execution());
+        return paused.opened(release).checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, HOUSE))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL, physical)).completed();
+    }
     @Test void suspensionDuringReleaseCannotLoseAResumedCourierGrant() {
         var job = job(ACTOR, LogisticsJob.Phase.CLEARING, new SubjectId("delivery:completed")); var authority = authority(ACTOR, true);
         var oldRelease = new ResidentAuthorityChange.Release(authority.owner(), new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.ACTIVITY_RELEASE, 2),

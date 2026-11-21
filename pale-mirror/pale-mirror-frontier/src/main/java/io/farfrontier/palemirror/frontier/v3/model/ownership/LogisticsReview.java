@@ -15,6 +15,15 @@ public final class LogisticsReview {
             Optional<ResourceStockChange> rejectedStock, Optional<LogisticsJob> offer, Optional<LogisticsJob.Cargo> rerouting,
             Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
             Optional<SurfaceAnchor> publicClearance, boolean unavailable, long tick) { }
+    /** Persist the exact new reference before acknowledging RESUMING_ACTIVITY. */
+    public static Optional<LogisticsOwnerState.Changed> adoptResumption(LogisticsOwnerState state, ResidentAuthorityState authority) {
+        if (!state.owner().world().equals(authority.owner().world())) return Optional.empty();
+        var actor = authority.owner().subject(); var job = state.jobs().get(actor);
+        if (job == null || state.stock().filter(use -> LogisticsOwnerState.access(use).activity().execution().actorId().equals(actor)).isPresent()
+                || job.cargo() instanceof LogisticsJob.Equipment item && item.pending().isPresent()) return Optional.empty();
+        return authority.resumptionSuccessor(state.owner(), job.admission().successor())
+                .flatMap(grant -> change(state, state.changed(job.resumed(grant), state.stock())));
+    }
     public static Optional<LogisticsOwnerState.Changed> review(LogisticsOwnerState state, Input input) {
         var actor = input.authority().owner().subject(); var job = state.jobs().get(actor); var stock = input.resources();
         if (!state.residents().contains(actor) || !state.owner().world().equals(input.authority().owner().world())
@@ -32,6 +41,7 @@ public final class LogisticsReview {
             }
             return change(state, state.changed(offered, state.stock()));
         }
+        var adopting = adoptResumption(state, input.authority()); if (adopting.isPresent()) return adopting;
         var use = state.stock().filter(value -> LogisticsOwnerState.access(value).activity().execution().actorId().equals(actor)).orElse(null);
         if (use != null) {
             if (use instanceof ResourceStockChange.Release release && stock.accepted(release)) return change(state, state.changed(job, Optional.empty()));

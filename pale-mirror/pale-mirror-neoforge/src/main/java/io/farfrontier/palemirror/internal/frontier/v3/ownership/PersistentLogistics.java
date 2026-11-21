@@ -64,6 +64,8 @@ public final class PersistentLogistics extends EventSourcedBehavior<PersistentLo
                     var value = command.publication(); var actor = value.state().owner().subject(); var old = authorities.get(actor);
                     if (!peers.containsKey(actor) || !value.state().owner().world().equals(state.owner().world())) throw new IllegalArgumentException("foreign courier authority");
                     if (old == null || old.sequence() < value.sequence()) authorities.put(actor, value);
+                    var adoption = LogisticsReview.adoptResumption(state, authorities.get(actor).state());
+                    if (adoption.isPresent()) return Effect().persist(adoption.orElseThrow()).thenRun(this::publishAndResume);
                     resume(state); return Effect().none();
                 })
                 .onCommand(StockChanged.class, (state, command) -> { resume(state); return Effect().none(); })
@@ -116,7 +118,7 @@ public final class PersistentLogistics extends EventSourcedBehavior<PersistentLo
             if (pending != null && stockIdle && exactIdle) {
                 var current = authority.state(); var parties = new ArrayList<ResidentAuthorityChange.Party>();
                 if (current.current().filter(value -> value.controller().equals(state.owner())).isPresent()) parties.add(ResidentAuthorityChange.Party.ACTIVITY);
-                if (pending.change() instanceof ResidentAuthorityChange.Acquire acquire && acquire.admission() == ResidentAuthorityChange.Admission.RESUME
+                if (pending.change() instanceof ResidentAuthorityChange.Acquire acquire && acquire.admission() == ResidentAuthorityChange.Admission.RESUME && job.admission().equals(acquire)
                         && current.continuations().stream().anyMatch(value -> value.controller().equals(state.owner()) && acquire.continuation().equals(Optional.of(value.execution()))))
                     parties.add(ResidentAuthorityChange.Party.RESUMING_ACTIVITY);
                 for (var party : parties) {
