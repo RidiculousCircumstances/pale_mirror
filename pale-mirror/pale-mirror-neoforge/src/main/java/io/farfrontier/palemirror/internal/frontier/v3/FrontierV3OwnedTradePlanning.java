@@ -101,6 +101,18 @@ final class FrontierV3OwnedTradePlanning {
                 }
                 var point = sourcePoints.get(sourceContact);
                 if (!supported(point)) { sourceContact++; return empty(); }
+                // Even the optimistic return journey must fit the published price.
+                // Reject before requesting a detailed remote path; passing this
+                // bound still requires all ordinary route and funding checks below.
+                var life = rules.residentLife(); var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
+                var foodPrice = rules.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream().filter(value -> value.itemKind().equals(food.itemKind())).findFirst().orElseThrow().minimumSellPrice();
+                double pace = ResidentWalkingPace.read(rules, input.authority().profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick();
+                var minimumCost = GoodsTransportValuation.estimate(life, food, foodPrice,
+                        GoodsTransportValuation.minimumReturnTicks(input.body().location().supportingSurface(), point, pace), 1);
+                int maximumQuantity = portion.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
+                if (choice.ask().limit().plus(minimumCost.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(maximumQuantity))).compareTo(choice.bid().limit()) > 0) {
+                    lastRefusal = "MINIMUM_RETURN_PRICE_LIMIT"; sourceContact++; return empty();
+                }
                 try { outward = Math.max(0, knowledge.plannedBetween(input.body().location().supportingSurface(), point).size() - 1); }
                 catch (KnownPedestrianNavigation.RouteUnavailable pending) { if (pending.awaitable()) return Optional.empty(); sourceContact++; return empty(); }
                 pickup = source.container().storage().orElseThrow().endpoint().withStation(point); return empty();

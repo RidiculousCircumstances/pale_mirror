@@ -8,6 +8,24 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SettlementSourcingMarketTest {
+    @Test void optimisticCollectionCostRejectsAnUnfundableSmallLoadWithoutRejectingAffordableBulk() {
+        var life = FrontierRulesets.marketQuarryGraybox().residentLife();
+        var food = life.foods().require(FoodCatalog.BREAD);
+        var origin = SurfaceAnchor.at(-5_000, 64, -5_000);
+        var pickup = SurfaceAnchor.at(5_000, 100, 5_000);
+        long minimum = GoodsTransportValuation.minimumReturnTicks(origin, pickup, 0.1D);
+        assertEquals(400_000L, minimum);
+        var cost = GoodsTransportValuation.estimate(life, food, FixedScalar.ONE, minimum, 1);
+        var ask = FixedScalar.whole(2); var bid = FixedScalar.whole(3);
+        assertTrue(ask.plus(cost.unitCharge(ask, ask)).compareTo(bid) > 0,
+                "one cheap item cannot fund even an obstacle-free return collection");
+        assertTrue(ask.plus(cost.unitCharge(ask, ask.multiply(64))).compareTo(bid) <= 0,
+                "a full affordable manifest must still reach exact route/funding preparation");
+        assertTrue(cost.resourceExpense().compareTo(GoodsTransportValuation.estimate(life, food,
+                FixedScalar.ONE, minimum + 100_000, 1).resourceExpense()) <= 0,
+                "a receiver detour cannot rescue an already unaffordable minimum journey");
+        assertEquals(1L, GoodsTransportValuation.minimumReturnTicks(origin, origin, 0.1D));
+    }
     @Test void provisionalTravelTracksMovingContainersAcrossAlternativePlanningStates() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:mobile-quote-distance"),
                 125L, FrontierRulesets.marketQuarryGraybox()));

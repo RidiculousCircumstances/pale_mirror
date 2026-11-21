@@ -18,6 +18,15 @@ public final class GoodsTransportValuation {
         int items = ExpeditionProvisioning.requiredFoodItems(duration, life.mealTargetUnits(), life.metabolismDefaultPermille(), food, life);
         return new DeliveryCost(replacement.multiply(Math.multiplyExact(items, workers)), Math.multiplyExact(duration, workers));
     }
+    /** Optimistic duration of a collection that must visit pickup and return to
+     * origin. Receiver choice, obstacles and vertical travel can only add work.
+     * For rejecting unaffordable advice only; never a route/provisioning proof. */
+    public static long minimumReturnTicks(SurfaceAnchor origin, SurfaceAnchor pickup, double blocksPerTick) {
+        if (!Double.isFinite(blocksPerTick) || blocksPerTick <= 0)
+            throw new IllegalArgumentException("invalid collection pace");
+        long horizontal = Math.abs((long) origin.x() - pickup.x()) + Math.abs((long) origin.z() - pickup.z());
+        return Math.max(1L, (long) Math.ceil(2D * horizontal / blocksPerTick));
+    }
     public static DeliveryCost exact(FrontierWorldState state, GoodsParticipant organizer, TransportMission mission, long now) {
         var load = mission.supplies().orElseThrow();
         var life = state.bootstrap().ruleset().residentLife();
