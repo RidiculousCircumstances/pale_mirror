@@ -30,7 +30,7 @@ public final class OwnedMiningSourceSelection {
     private NativeMineralTarget target;
     private int candidate, direction, distance = 1, departure;
     private int rejectedBlueprints, rejectedRoutes, rejectedTargets;
-    private String traceGate = "DEMAND_SELECTION", routeReason = "";
+    private String traceGate = "DEMAND_SELECTION", routeReason = "", blueprintReason = "";
     private boolean routeAwaitable;
     public OwnedMiningSourceSelection(Input input) { this.input = Objects.requireNonNull(input); geometry = input.geometry(); missing = input.missing(); }
     public String gate() { return traceGate; }
@@ -38,7 +38,7 @@ public final class OwnedMiningSourceSelection {
         var facts = new TreeMap<String, Object>();
         facts.put("missing", missing); facts.put("candidates", candidates == null ? -1 : candidates.size()); facts.put("candidateCursor", candidate);
         facts.put("directionCursor", direction); facts.put("distance", distance); facts.put("departureCursor", departure); facts.put("pendingOrigins", pendingOrigins.size());
-        facts.put("blueprintsRejected", rejectedBlueprints); facts.put("routesRejected", rejectedRoutes); facts.put("targetsRejected", rejectedTargets);
+        facts.put("blueprintReason", blueprintReason); facts.put("blueprintsRejected", rejectedBlueprints); facts.put("routesRejected", rejectedRoutes); facts.put("targetsRejected", rejectedTargets);
         facts.put("routeReason", routeReason); facts.put("routeAwaitable", routeAwaitable); facts.put("equivalentOriginsSkipped", equivalentOriginsSkipped);
         if (candidates != null && candidate < candidates.size()) facts.put("material", candidates.get(candidate).material().id());
         return Map.copyOf(facts);
@@ -82,7 +82,8 @@ public final class OwnedMiningSourceSelection {
                 var height = bootstrap.terrain().surveyedTerrain().orElseThrow().data().groundAt(x, z);
                 if (height.isEmpty() || height.getAsInt() != source.y() + distance - 2) { next(policy); continue; }
                 var selection = new NativeMineralTarget(prospect.area(), prospect.material().id(), source, outward, new SurfaceAnchor(new BlockPosition(x, height.getAsInt(), z)));
-                var compiled = NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(geometry, input.rights(), ground), home, selection);
+                var compiled = NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(geometry, input.rights(), ground), home, selection,
+                        reason -> blueprintReason = reason + " source=" + selection.source() + " entrance=" + selection.entrance());
                 if (compiled.isEmpty()) { rejectedBlueprints++; traceGate = "BLUEPRINT_REJECTED"; next(policy); continue; }
                 target = selection; plan = compiled.orElseThrow(); departure = 0;
                 departures = departures.stream().sorted(Comparator.comparingLong(value -> value.manhattanDistance(target.entrance()))).toList();

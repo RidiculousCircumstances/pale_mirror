@@ -30,21 +30,27 @@ public final class NativeMiningBlueprint {
         return compile(new Input(state, state.siteUses(), new DevelopmentGroundKnowledge(state)), home, target);
     }
     public static Optional<Plan> compile(Input state, SubjectId home, NativeMineralTarget target) {
+        return compile(state, home, target, ignored -> { });
+    }
+    /** Same compilation with an optional diagnostic sink; refusal supplies no alternative facts or authority. */
+    public static Optional<Plan> compile(Input state, SubjectId home, NativeMineralTarget target,
+            java.util.function.Consumer<String> refusal) {
+        Objects.requireNonNull(refusal);
         var policy = state.geometry().bootstrap().ruleset().extraction().nativeSources().orElseThrow();
         var survey = state.geometry().bootstrap().terrain().surveyedTerrain().orElseThrow();
         var material = policy.materials().stream().filter(value -> value.id().equals(target.materialId())).findFirst().orElseThrow();
         var area = state.rights().areas().get(target.areaId());
         if (area == null || area.kind() != SiteUseState.Kind.EXTRACTION || !area.extent().contains(target.source())
-                || !state.rights().available(area.id(), area.kind(), home)) return Optional.empty();
+                || !state.rights().available(area.id(), area.kind(), home)) return refused(refusal, "SOURCE_AREA_UNAVAILABLE");
         var origin = state.geometry().bootstrap().settlements().stream().filter(value -> value.id().equals(home)).findFirst().orElseThrow();
         if (Math.abs((long)target.source().x()-origin.anchor().x()) > policy.prospectRadius()
-                || Math.abs((long)target.source().z()-origin.anchor().z()) > policy.prospectRadius()) return Optional.empty();
+                || Math.abs((long)target.source().z()-origin.anchor().z()) > policy.prospectRadius()) return refused(refusal, "PROSPECT_RADIUS");
         long dx = (long)target.entrance().x()-target.source().x(), dz = (long)target.entrance().z()-target.source().z();
         long distance = dx*target.outward().x()+dz*target.outward().z();
         if (distance < 1 || distance > policy.cellsPerAdmission() || dx != distance*target.outward().x()
-                || dz != distance*target.outward().z()) return Optional.empty();
+                || dz != distance*target.outward().z()) return refused(refusal, "ENTRANCE_ALIGNMENT");
         // Every new walking column descends by one block from the retained actual entrance.
-        if (target.entrance().y()-(distance-1) != target.source().y()-1) return Optional.empty();
+        if (target.entrance().y()-(distance-1) != target.source().y()-1) return refused(refusal, "ENTRANCE_SLOPE");
         var ground = state.ground();
         var declared = new LinkedHashMap<BlockPosition,BlockExtraction.Block>();
         var after = new HashMap<BlockPosition,NavigationBlockState>();
@@ -56,43 +62,43 @@ public final class NativeMiningBlueprint {
             return ground.at(point).filter(value -> value.permission() == KnownBlockGeometry.Sample.Permission.PUBLIC)
                     .map(KnownBlockGeometry.Sample::block);
         };
-        if (!contact(state, current, target.entrance())) return Optional.empty();
-        if (!admitArea(state, home, target.entrance().support(), areas)) return Optional.empty();
+        if (!contact(state, current, target.entrance())) return refused(refusal, "ENTRANCE_NOT_CLEAR");
+        if (!admitArea(state, home, target.entrance().support(), areas)) return refused(refusal, "ENTRANCE_AREA_UNAVAILABLE");
         access.add(target.entrance());
-        if (!retain(ground, target.entrance().support(), declared)) return Optional.empty();
+        if (!retain(ground, target.entrance().support(), declared)) return refused(refusal, "ENTRANCE_SUBSTRATE_UNKNOWN");
         SurfaceAnchor previous = target.entrance(); Set<Long> dependencies = Set.of();
         for (int step = (int)distance-1; step >= 1; step--) {
             var floor = new SurfaceAnchor(new BlockPosition(target.source().x()+target.outward().x()*step,
                     target.source().y()+step-2, target.source().z()+target.outward().z()*step));
-            if (!admitArea(state, home, floor.support(), areas) || !retain(ground, floor.support(), declared)) return Optional.empty();
+            if (!admitArea(state, home, floor.support(), areas) || !retain(ground, floor.support(), declared)) return refused(refusal, "RAMP_SUBSTRATE_OR_AREA");
             var row = new HashSet<Long>(dependencies);var cleared=new HashSet<Long>();
             // A descending edge sweeps the body at the upper contact before
             // dropping. Two clear blocks prove a station, not that transition.
             for (int height : List.of(3,2,1)) {
                 var point = floor.support().offset(0,height,0); var known = current.apply(point);
-                if (known.isEmpty()) return Optional.empty();
+                if (known.isEmpty()) return refused(refusal, "RAMP_BLOCK_UNKNOWN");
                 if (known.orElseThrow().kind().equals("minecraft:air") || known.orElseThrow().kind().equals("minecraft:cave_air")) continue;
                 var definition = state.geometry().bootstrap().ruleset().extraction().definitionFor(
                         new BlockExtraction.Block(known.orElseThrow().kind(), known.orElseThrow().properties()));
-                if (definition.isEmpty() || !admitArea(state, home, point, areas) || !sourceFacts.add(point)) return Optional.empty();
+                if (definition.isEmpty() || !admitArea(state, home, point, areas) || !sourceFacts.add(point)) return refused(refusal, "RAMP_CUT_UNSUPPORTED_OR_AREA");
                 long id = cells.size()+1L;
                 cells.add(new ExtractionLayout.Cell(id, point, previous, definition.orElseThrow(), row));
                 after.put(point,new NavigationBlockState(definition.orElseThrow().after().kind(),definition.orElseThrow().after().properties()));
                 row.add(id);cleared.add(id);
             }
-            if (!contact(state,current,floor) || !traversable(state,current,previous,floor)) return Optional.empty();
+            if (!contact(state,current,floor) || !traversable(state,current,previous,floor)) return refused(refusal, "RAMP_CONTACT_OR_EDGE");
             access.add(floor); previous = floor; dependencies = cleared.isEmpty()?dependencies:Set.copyOf(cleared);
         }
         var observed = ground.at(target.source()).filter(value -> value.permission() == KnownBlockGeometry.Sample.Permission.PUBLIC)
                 .map(KnownBlockGeometry.Sample::block);
         if (observed.isEmpty() || !material.before().equals(new BlockExtraction.Block(observed.orElseThrow().kind(),observed.orElseThrow().properties()))
-                || sourceFacts.contains(target.source())) return Optional.empty();
-        if (!admitArea(state,home,target.source(),areas)) return Optional.empty();
+                || sourceFacts.contains(target.source())) return refused(refusal, "SOURCE_BLOCK_MISMATCH_OR_UNKNOWN");
+        if (!admitArea(state,home,target.source(),areas)) return refused(refusal, "SOURCE_AREA_CANNOT_ADMIT");
         var head=target.source().offset(0,1,0);var headBlock=current.apply(head);
-        if(headBlock.isEmpty())return Optional.empty();
+        if(headBlock.isEmpty())return refused(refusal, "HEAD_BLOCK_UNKNOWN");
         if(!headBlock.orElseThrow().kind().equals("minecraft:air") && !headBlock.orElseThrow().kind().equals("minecraft:cave_air")) {
             var header=state.geometry().bootstrap().ruleset().extraction().definitionFor(new BlockExtraction.Block(headBlock.orElseThrow().kind(),headBlock.orElseThrow().properties()));
-            if(header.isEmpty() || !admitArea(state,home,head,areas) || !sourceFacts.add(head))return Optional.empty();
+            if(header.isEmpty() || !admitArea(state,home,head,areas) || !sourceFacts.add(head))return refused(refusal, "HEAD_CUT_UNSUPPORTED_OR_AREA");
             long id=cells.size()+1L;cells.add(new ExtractionLayout.Cell(id,head,previous,header.orElseThrow(),dependencies));
             var needed=new HashSet<>(dependencies);needed.add(id);dependencies=Set.copyOf(needed);
             after.put(head,new NavigationBlockState(header.orElseThrow().after().kind(),header.orElseThrow().after().properties()));
@@ -101,9 +107,9 @@ public final class NativeMiningBlueprint {
         after.put(target.source(),new NavigationBlockState(material.after().kind(),material.after().properties()));
         var faceFloor=new SurfaceAnchor(target.source().offset(0,-1,0));
         if(!admitArea(state,home,faceFloor.support(),areas) || !retain(ground,faceFloor.support(),declared) || !contact(state,current,faceFloor)
-                || !traversable(state,current,previous,faceFloor))return Optional.empty();
+                || !traversable(state,current,previous,faceFloor))return refused(refusal, "FACE_SUBSTRATE_CONTACT_OR_EDGE");
         access.add(faceFloor);
-        if (cells.size() > policy.cellsPerAdmission()) return Optional.empty();
+        if (cells.size() > policy.cellsPerAdmission()) return refused(refusal, "LAYOUT_CELL_LIMIT");
         // A legal ceiling above standing height is still part of the exact
         // saved predecessor. Retain its native volume; do not declare a cut or
         // assume every clearance probe is AIR (the last face is a flat edge).
@@ -111,16 +117,19 @@ public final class NativeMiningBlueprint {
             var point = station.support().offset(0, height, 0);
             if (sourceFacts.contains(point) || point.equals(target.source())) continue;
             var sample = ground.at(point).filter(value -> value.permission() == KnownBlockGeometry.Sample.Permission.PUBLIC);
-            if (sample.isEmpty()) return Optional.empty();
+            if (sample.isEmpty()) return refused(refusal, "CEILING_BLOCK_UNKNOWN");
             var block = sample.orElseThrow().block();
             if (!block.kind().equals("minecraft:air") && !block.kind().equals("minecraft:cave_air")) {
-                if (!admitArea(state, home, point, areas)) return Optional.empty();
+                if (!admitArea(state, home, point, areas)) return refused(refusal, "CEILING_AREA_UNAVAILABLE");
                 declared.put(point, new BlockExtraction.Block(block.kind(), block.properties()));
             }
         }
         // Clearance comes from the exact survey and retained removal graph. No AIR substrate is fabricated or projected.
         declared.keySet().removeAll(sourceFacts); declared.remove(target.source());
         return Optional.of(new Plan(ExtractionLayout.surveyed(cells,access,target.entrance(),declared),areas));
+    }
+    private static Optional<Plan> refused(java.util.function.Consumer<String> refusal, String reason) {
+        refusal.accept(reason); return Optional.empty();
     }
     /** Stable selection proof. The reducer rejects changed clearing/substrate facts instead of accepting another cut. */
     public static String signature(Plan plan) {
