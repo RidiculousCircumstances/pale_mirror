@@ -464,6 +464,19 @@ final class FrontierV3MinecraftGoalNavigation {
                 && demand.matches(failure.legalStations(), failure.scope(), failure.order());
     }
 
+    /** Passive explanation of a lost courtesy command, before retiring the hold. */
+    static String demandDifference(Mob actor, Demand expected) {
+        var preparation = PREPARATIONS.get(actor); var control = ACTIVE.get(actor); var failure = FAILURES.get(actor);
+        Demand current = preparation != null ? preparation.demand : control != null
+                ? new Demand(control.legalStations(), control.scope(), control.order()) : failure != null
+                ? new Demand(failure.legalStations(), failure.scope(), failure.order()) : null;
+        return (preparation != null ? "PREPARATION" : control != null ? "CONTROL" : failure != null ? "FAILURE" : "ABSENT")
+                + ";stations=" + (current != null && expected.stations().equals(current.stations()))
+                + ";scope=" + (current != null && expected.scope().equals(current.scope()))
+                + ";order=" + (current != null && expected.order().equals(current.order()))
+                + ";journey=" + FrontierV3RouteNavigation.demandDifference(actor, expected);
+    }
+
     static Path acceptedPath(Mob actor, Demand demand) {
         var control = ACTIVE.get(actor);
         if (control == null || !control.permission().current(actor)

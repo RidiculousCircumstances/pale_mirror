@@ -138,12 +138,15 @@ final class FrontierV3PedestrianCourtesy {
             var observation = target.passage().observe(level, target.hold());
             var status = observation.status();
             if (status != FrontierV3CourtesyPassage.Status.WAITING) {
+                var requester = target.passage().request().source().get();
+                String detail = status == FrontierV3CourtesyPassage.Status.COMMAND_CHANGED && requester != null
+                        ? FrontierV3MinecraftGoalNavigation.demandDifference(requester, target.passage().request().demand()) : "";
                 cancel(body); NEXT_QUERY.remove(body);
                 if (status == FrontierV3CourtesyPassage.Status.CLEARED)
                     io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_COMPLETE actor={} target={} passage={}",
                             actor.value(), target.station(), status);
-                else io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_RELEASE actor={} target={} passage={}",
-                        actor.value(), target.station(), status);
+                else io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_RELEASE actor={} target={} passage={} detail={}",
+                        actor.value(), target.station(), status, detail);
                 return false;
             }
             target = target.holding(observation.hold()); TARGETS.put(body, target);

@@ -48,6 +48,13 @@ final class FrontierV3RouteNavigation {
         retain(actor, journey, result);
     }
 
+    static String demandDifference(Mob actor, FrontierV3MinecraftGoalNavigation.Demand expected) {
+        var journey = JOURNEYS.get(actor);
+        return journey == null ? "ABSENT" : "current=" + journey.permission().current(actor)
+                + ";scope=" + expected.scope().equals(journey.goal().scope())
+                + ";order=" + expected.order().equals(journey.goal().order());
+    }
+
     private static void retain(Mob actor, Journey journey, FrontierV3MinecraftGoalNavigation.Result result) {
         boolean continuing = result.status() == FrontierV3MinecraftGoalNavigation.Status.IN_PROGRESS
                 || result.status() == FrontierV3MinecraftGoalNavigation.Status.WAITING
