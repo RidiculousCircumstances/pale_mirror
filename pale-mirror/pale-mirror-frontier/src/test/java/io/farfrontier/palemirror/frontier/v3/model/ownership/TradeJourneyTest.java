@@ -21,6 +21,27 @@ class TradeJourneyTest {
     static final CanonicalOwnerId TRADE = owner(CanonicalOwnerId.Kind.TRADE, BUYER), SELLING = owner(CanonicalOwnerId.Kind.TRADE, SELLER), FROM_OWNER = owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, SELLER), TO_OWNER =
             owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, BUYER), FINANCE = owner(CanonicalOwnerId.Kind.FINANCE, new SubjectId("world:finance")), HOUSE = owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, BUYER), BODY =
             owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
+    @org.junit.jupiter.api.Test void unbackedProductionInputsMustAffectTheBuyQuoteEvenWithoutAReserveTarget() {
+        var f = new Journey(); var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r42");
+        var demands = new java.util.HashMap<String, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand>();
+        rules.goodsTrade().supplyPlanning().commodities().keySet().forEach(kind -> demands.put(kind,
+                new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(0, 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty())));
+        String ore = "minecraft:raw_iron";
+        demands.put(ore, new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(34, 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty()));
+        var supply = new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(demands);
+        var needs = new OwnedProductionDemand.Result(List.of(), Map.of(ore, 34L), Map.of(), List.of(), supply);
+        var quote = TradeQuotePlanning.calculate(rules, f.buyer, f.destination, List.of(), f.finance, needs, 1);
+        var purchase = quote.intents().stream().filter(value -> value.itemKind().equals(ore)).findFirst().orElseThrow();
+        var commodity = rules.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream().filter(value -> value.itemKind().equals(ore)).findFirst().orElseThrow();
+        assertEquals(0, commodity.targetPerResident());
+        assertEquals(GoodsTradeOrder.Side.BUY, purchase.side()); assertEquals(34, purchase.quantity());
+        assertTrue(purchase.limit().compareTo(commodity.minimumSellPrice()) > 0,
+                "a real unbacked input shortage must reach the existing price policy; a zero raw-material reserve must not hide it");
+        demands.put(ore, new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(0, 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty()));
+        var covered = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(demands));
+        assertTrue(TradeQuotePlanning.calculate(rules, f.buyer, f.destination, List.of(), f.finance, covered, 1).intents().stream()
+                .noneMatch(value -> value.itemKind().equals(ore)), "a cleared shortage cannot create another purchase");
+    }
     static final class Journey {
         final TradeJob offer;
         TradeOwnerState buyer, seller;

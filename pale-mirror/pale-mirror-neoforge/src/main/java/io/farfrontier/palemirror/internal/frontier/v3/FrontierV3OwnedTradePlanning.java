@@ -189,7 +189,11 @@ final class FrontierV3OwnedTradePlanning {
             long duration = GoodsTransportValuation.minimumReturnTicks(input.body().location().supportingSurface(),
                     StorageInteractionStations.potential(source.surface().position()), pace);
             var minimum = GoodsTransportValuation.estimate(life, food, foodPrice, duration, 1);
-            boolean affordable = choice.ask().limit().plus(minimum.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(quantity))).compareTo(choice.bid().limit()) <= 0;
+            var freight = minimum.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(quantity));
+            valuation = Map.of("phase", "SOURCE_LOWER_BOUND", "item", choice.ask().itemKind(), "quantity", quantity,
+                    "askUnit", choice.ask().limit().raw(), "bidUnit", choice.bid().limit().raw(), "minimumReturnTicks", duration,
+                    "minimumFoodExpense", minimum.resourceExpense().raw(), "minimumFreightUnit", freight.raw());
+            boolean affordable = choice.ask().limit().plus(freight).compareTo(choice.bid().limit()) <= 0;
             if (!affordable) lastRefusal = "SOURCE_MINIMUM_RETURN_PRICE_LIMIT";
             return affordable;
         }

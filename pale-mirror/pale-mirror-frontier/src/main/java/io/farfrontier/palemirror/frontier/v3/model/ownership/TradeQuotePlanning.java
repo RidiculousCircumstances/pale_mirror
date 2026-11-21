@@ -30,8 +30,10 @@ public final class TradeQuotePlanning {
         var view = new GoodsParticipantView(participant, state.residents().size(), cash, facts, Map.of(), Optional.of(needs.supply()));
         var prices = new HashMap<String, MarketPricePolicy.Quote>(); var policy = new MarketPricePolicy();
         for (var commodity : catalog) {
-            int target = view.target(commodity); var held = facts.get(commodity.itemKind());
-            long shortage = Math.max(0, target - held.unclaimedInStorage() - held.expectedIncoming());
+            int target = view.target(commodity);
+            // Purchase already accounts for stock, incoming and backed local
+            // production, including upstream inputs with no reserve target.
+            long shortage = needs.supply().require(commodity.itemKind()).purchase();
             int pressure = (int) Math.min(1000L, Math.multiplyExact(shortage, 1000L) / Math.max(1, target));
             var context = new MarketPricePolicy.Context(FixedScalar.ZERO, Optional.empty(), pressure, SellerPriceDiscovery.Market.empty(), Optional.empty());
             prices.put(commodity.itemKind(), policy.review(commodity.minimumSellPrice(), commodity.maximumBuyPrice(), commodity.minimumSellPrice(), view.saleable(commodity),
