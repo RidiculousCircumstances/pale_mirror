@@ -33,6 +33,7 @@ public final class CultivationActivityTrace {
         facts.put("authorityPermits", execution != null && input.authority().permitsActuation(execution)); facts.put("arrival", input.arrival().isPresent());
         facts.put("stockRevision", input.stock().revision()); facts.put("toolRevision", input.tool().revision()); facts.put("transferUnavailable", input.transferUnavailable());
         facts.put("bodyTravelling", input.body().travel().isPresent()); facts.put("coldBody", input.coldActor().isPresent());
+        facts.put("harvestDemand", input.harvestDemand());
         if (job != null && job.work().isPresent()) {
             var work = job.work().orElseThrow(); var surface = state.surfaces().get(job.site());
             facts.put("atWorkstation", input.body().body().location().supportingSurface().equals(work.cell().workstation()));
@@ -48,6 +49,6 @@ public final class CultivationActivityTrace {
         var work = job.work().orElseThrow(); var completion = work.completed().orElseThrow();
         ActivityTrace.record(scope, job.admission().successor(), "field-effect", ActivityTrace.Kind.EVENT, work.outcome().name(), "OWNER_APPLIED", work.intent().toString(), job.changedAt(), revision,
                 completion.effect().nativeResult().isPresent() ? "HOT" : "COLD", Map.of("site", job.site().value(), "cell", work.target().cellId().toString(),
-                        "generation", work.target().generation(), "crop", work.cell().crop().toString(), "outputQuantity", completion.output().map(value -> value.part().quantity()).orElse(0)));
+                        "generation", work.target().generation(), "crop", work.cell().crop().toString(), "outputQuantity", completion.output().map(value -> value.output().quantity()).orElse(0)));
     }
 }

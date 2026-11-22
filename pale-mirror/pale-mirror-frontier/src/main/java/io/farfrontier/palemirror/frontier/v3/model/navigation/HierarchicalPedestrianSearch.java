@@ -117,6 +117,19 @@ public final class HierarchicalPedestrianSearch {
     }
 
     public synchronized long workUnits() { return work; }
+    /** Captured on the calculation lane, never by taking a live worker lock
+     * from Minecraft. Work here excludes prior discarded search generations. */
+    public record Progress(String phase, long workSinceReset, int regions, int nodes, int queued,
+            int refinement, int itinerarySize, int routeSurfaces, int expansionDirection, int expansionPortal) { }
+    synchronized Progress progress() {
+        String phase = terminal != null ? "TERMINAL:" + terminal.status()
+                : sharedLocal != null || localSearch != null || reverseLocalSearch != null ? "LOCAL"
+                : corridorJoin != null ? "CORRIDOR_JOIN" : itineraryJoin != null ? "ITINERARY_JOIN"
+                : !initialized ? "ENDPOINT_REGIONS" : !destinationChecked ? "DESTINATION_PROBE"
+                : itinerary != null ? "REFINEMENT" : rewind != null ? "REWIND" : "REGIONAL_EXPANSION";
+        return new Progress(phase, work, regions.size(), distance.size(), queue.size(), refinement,
+                itinerary == null ? 0 : itinerary.size(), route.size(), expansionDirection, expansionPortal);
+    }
     synchronized boolean finished() { return terminal != null; }
     synchronized PedestrianRegionDependencies dependencies() {
         if (preparedDependencies != null) return preparedDependencies;

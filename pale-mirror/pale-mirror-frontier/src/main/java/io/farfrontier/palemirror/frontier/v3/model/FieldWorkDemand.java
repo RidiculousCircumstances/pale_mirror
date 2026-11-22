@@ -21,5 +21,9 @@ public final class FieldWorkDemand {
                 && (cycle.cell(cell).crop() != ResourceFieldCycle.Crop.MATURE || harvestDemand);
     }
 
+    public static boolean available(ResourceFieldCycle cycle, boolean harvestDemand) {
+        return cycle.layout().cells().stream().anyMatch(cell -> allowed(cycle, cell.id(), harvestDemand));
+    }
+
     private FieldWorkDemand() { }
 }

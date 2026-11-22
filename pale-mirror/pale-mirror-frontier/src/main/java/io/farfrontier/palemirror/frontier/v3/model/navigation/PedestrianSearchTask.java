@@ -7,7 +7,7 @@ import java.util.function.Function;
 
 /** Server-owned generation and immutable worker slice. No worker publishes a result to callers. */
 final class PedestrianSearchTask {
-    record Step(PedestrianRouteResult result, int spent) { }
+    record Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress) { }
     private final Function<PedestrianRouteRequest, HierarchicalPedestrianSearch> factory;
     private PedestrianRouteRequest request;
     private HierarchicalPedestrianSearch search;
@@ -17,6 +17,7 @@ final class PedestrianSearchTask {
     private long restarts;
     private java.util.Map<String, Object> lastDependencyChange = java.util.Map.of();
     private String stage = "QUEUED";
+    private HierarchicalPedestrianSearch.Progress progress;
     private volatile boolean cancelled;
 
     PedestrianSearchTask(PedestrianRouteRequest request, Function<PedestrianRouteRequest, HierarchicalPedestrianSearch> factory) {
@@ -27,6 +28,7 @@ final class PedestrianSearchTask {
     long restarts() { return restarts; }
     java.util.Map<String, Object> dependencyChange() { return lastDependencyChange; }
     String stage() { return stage; }
+    HierarchicalPedestrianSearch.Progress progress() { return progress; }
     PedestrianRegionDependencies dependencies() { return search.dependencies(); }
     boolean compatible(PedestrianRouteGeometry geometry) {
         return geometry == request.geometry() || flight == null && search.compatible(geometry);
@@ -80,7 +82,7 @@ final class PedestrianSearchTask {
     }
     /** Same publication boundary for synchronous and asynchronous calculations. */
     private Step adopt(Step step) {
-        work += step.spent(); stage = step.result().reason();
+        work += step.spent(); stage = step.result().reason(); progress = step.progress();
         if (cancelled) return step;
         if (searchGeometry != request.geometry() && step.result().status() == PedestrianRouteResult.Status.PLANNING) {
             if (search.rebase(request.geometry())) searchGeometry = request.geometry();
@@ -92,7 +94,7 @@ final class PedestrianSearchTask {
                 lastDependencyChange = search.incompatibility(request.geometry());
                 restarts++; stage = "CHANGED_WORKER_DEPENDENCY"; reset();
                 return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,
-                        java.util.List.of(), 0, 0, "CHANGED_WORKER_DEPENDENCY"), step.spent());
+                        java.util.List.of(), 0, 0, "CHANGED_WORKER_DEPENDENCY"), step.spent(), progress);
             }
             searchGeometry = request.geometry();
         }
@@ -100,7 +102,7 @@ final class PedestrianSearchTask {
     }
     java.util.Optional<PedestrianCalculationMemory.Read> preparedRead() { return search.preparedRead(); }
     void cancel() { cancelled = true; }
-    private void reset() { search = factory.apply(request); searchGeometry = request.geometry(); }
+    private void reset() { search = factory.apply(request); searchGeometry = request.geometry(); progress = search.progress(); }
     private static Step calculate(HierarchicalPedestrianSearch search, int budget, BooleanSupplier mayContinue) {
         long before = search.workUnits();
         var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(Integer.MAX_VALUE);
@@ -108,6 +110,6 @@ final class PedestrianSearchTask {
         search.preparePublication();
         int spent = Math.toIntExact(result.workUnits() - before);
         if (spent < 0 || spent > budget) throw new IllegalStateException("pedestrian search exceeded its slice: " + spent + "/" + budget);
-        return new Step(result, spent);
+        return new Step(result, spent, search.progress());
     }
 }

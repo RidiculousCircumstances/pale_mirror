@@ -554,7 +554,8 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         return admittedAt.values().stream().mapToLong(since -> turns - since).max().orElse(0L);
     }
     public record WaitingDiagnostic(SurfaceAnchor start, SurfaceAnchor target, boolean deferred,
-                                    long waitTurns, long searchWorkUnits, PedestrianRouteExtent extent, String stage, long restarts, Map<String, Object> dependencyChange) { }
+                                    long waitTurns, long searchWorkUnits, PedestrianRouteExtent extent, String stage, long restarts, Map<String, Object> dependencyChange,
+                                    HierarchicalPedestrianSearch.Progress progress) { }
     public record KnowledgeDiagnostic(SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteResult result) { }
     public synchronized java.util.List<KnowledgeDiagnostic> knowledgeDiagnostics(int maximum) {
         if (maximum < 0 || maximum > MAX_RESULTS) throw new IllegalArgumentException("unbounded knowledge diagnostics");
@@ -578,7 +579,8 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         if (search == null) search = suspended.get(request);
         return new WaitingDiagnostic(request.start(), request.target(), deferred,
                 turns - admittedAt.get(request), search == null ? 0L : search.workUnits(), request.extent(),
-                search == null ? "CAPACITY_WAIT" : deferred ? "SUSPENDED:" + search.stage() : search.stage(), search == null ? 0 : search.restarts(), search == null ? Map.of() : search.dependencyChange());
+                search == null ? "CAPACITY_WAIT" : deferred ? "SUSPENDED:" + search.stage() : search.stage(), search == null ? 0 : search.restarts(), search == null ? Map.of() : search.dependencyChange(),
+                search == null ? null : search.progress());
     }
     public synchronized long scopeSearchInvalidations() { return scopeSearchInvalidations; }
     public synchronized long scopeResultInvalidations() { return scopeResultInvalidations; }

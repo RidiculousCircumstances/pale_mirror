@@ -44,7 +44,7 @@ public final class ActivityTraceOwners {
         else if (change instanceof ResourceExtractionAccrued extraction)
             ActivityTrace.record(scope, extraction.access().activity().execution(), "resource", ActivityTrace.Kind.EVENT, "EXTRACTION_ACCRUED", "APPLIED",
                     extraction.operation().toString(), -1, revision, extraction.effect().nativeResult().isPresent() ? "HOT" : "COLD",
-                    Map.of("item", extraction.part().itemKind(), "quantity", extraction.part().quantity(), "lot", extraction.part().id().value(), "account", extraction.account().value()));
+                    Map.of("item", extraction.part().itemKind(), "quantity", extraction.output().quantity(), "carriedQuantity", extraction.part().quantity(), "lot", extraction.part().id().value(), "account", extraction.account().value()));
         else if (change instanceof StationStockCold cold) station(scope, cold.use(), "APPLIED", "COLD", revision);
         else if (change instanceof ResourceStockNativeChange.Closed closed && closed.observed().request().effect() instanceof StationStockNative nativeUse)
             station(scope, nativeUse.use(), closed.observed().outcome().name(), "HOT", revision);
