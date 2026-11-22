@@ -318,11 +318,13 @@ final class FrontierV3ResidentEconomy {
                 }
                 public Optional<ResourceStockGenesis.Source> fixedSource(SubjectId container) {return Optional.ofNullable(stock.sources.get(container));}
                 public boolean sourceTransferCurrent(ServerLevel level,ResourceStockSourceTransfer request) {
-                    var person=residents.get(request.actorId());
-                    return person!=null && sourceTransferAdmitted(request)
-                            && person.bodyView().map(value -> value.state()).equals(Optional.of(request.actor().state()))
-                            && person.authorityView().map(value -> value.state().current()).equals(Optional.of(Optional.of(request.access().activity())))
-                            && FrontierV3BodyVacancy.read(level,request.actor().state()).equals(Optional.of(request.actor().vacancy()));
+                    return sourceTransferAdmitted(request) && sourceActorCurrent(level, request.access(), request.actor());
+                }
+                public boolean sourceActorCurrent(ServerLevel level, ResourceStockChange.Borrow access, ResourceStockColdChange.Actor actor) {
+                    var person = residents.get(actor.id());
+                    return person != null && person.bodyView().map(value -> value.state()).equals(Optional.of(actor.state()))
+                            && person.authorityView().map(value -> value.state().current()).equals(Optional.of(Optional.of(access.activity())))
+                            && FrontierV3BodyVacancy.read(level, actor.state()).equals(Optional.of(actor.vacancy()));
                 }
                 public boolean exactItem(InventoryCustody.ContainerSlot slot, ItemStack actual) {
                     return bindings.equipment().values().stream().anyMatch(value -> value.state().filter(state -> !state.retired()
@@ -541,8 +543,11 @@ final class FrontierV3ResidentEconomy {
                     var meal = activity.meal().orElseThrow(); var resources = stock.state().orElseThrow();
                     if (meal.activity().phase() == ResidentMeal.Phase.TAKE) {
                         var source = resources.sources().containers().get(meal.activity().depotId());
-                        if(source!=null && source.phase()==ResourceStockSource.Phase.HOT) {
-                            sourceAction=FrontierV3SourceStockOperation.request(level,bindings,stock,home.owner,access,meal.supply(),coldActor.orElseThrow());
+                        if (source != null && !source.permitsCold()) {
+                            sourceAction=this.resources.prepareSourceTransfer(level,bindings,stock,access,meal.supply(),coldActor.orElseThrow(),
+                                    () -> meal(actor).filter(current -> current.stage() == SettlementActivityState.Stage.ACTIVE
+                                        && current.activity().executionId().equals(access.activity().execution()) && current.activity().phase() == ResidentMeal.Phase.TAKE
+                                        && current.supply().equals(meal.supply())).isPresent());
                             sourceAction.ifPresent(request -> {stock.prepareSourceTransfer(request);sourcePins.put(actor,request);});
                         }
                         if (source != null && source.permitsCold()) coldAction = Optional.of(new ResourceStockColdChange.Transfer(resources.owner(),

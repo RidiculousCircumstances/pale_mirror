@@ -170,8 +170,11 @@ final class FrontierV3OwnedLogistics {
                         if (pinned != null) cold = Optional.of(pinned);
                         else {
                             var resources = stock.state().orElseThrow(); var source = resources.sources().containers().get(order.containerEndpoint().containerId());
-                            if(source!=null && source.phase()==ResourceStockSource.Phase.HOT) {
-                                sourceAction=cargo.sourceTransfer(level,access,order,coldActor.orElseThrow());
+                            if (source != null && !source.permitsCold()) {
+                                sourceAction=cargo.sourceTransfer(level,access,order,coldActor.orElseThrow(),
+                                        () -> owner.state().flatMap(current -> Optional.ofNullable(current.jobs().get(actor)))
+                                            .filter(current -> (current.phase() == LogisticsJob.Phase.TAKE || current.phase() == LogisticsJob.Phase.PLACE)
+                                                && current.admission().successor().equals(access.activity().execution()) && current.interaction().equals(order)).isPresent());
                                 sourceAction.ifPresent(request -> {stock.prepareSourceTransfer(request);sourcePins.put(actor,request);});
                             }
                             if (source != null && source.permitsCold()) {

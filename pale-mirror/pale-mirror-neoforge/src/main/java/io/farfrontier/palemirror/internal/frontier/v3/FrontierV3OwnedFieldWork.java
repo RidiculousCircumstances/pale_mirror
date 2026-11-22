@@ -423,8 +423,12 @@ final class FrontierV3OwnedFieldWork {
         if (job != null && job.phase() == CultivationJob.Phase.DEPOSIT && grant != null && coldActor.isPresent() && body.body().location().supportingSurface().equals(job.delivery().orElseThrow().station())
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent()) {
             var order = job.delivery().orElseThrow(); var source = resources.state().orElseThrow().sources().containers().get(order.containerEndpoint().containerId());
-            if(source!=null && source.phase()==ResourceStockSource.Phase.HOT)sourceTransfer=home.cargo.sourceTransfer(level,job.stock().orElseThrow().access(),order,
-                    new ResourceStockColdChange.Actor(body,coldActor.orElseThrow().vacancy()));
+            var access = job.stock().orElseThrow().access();
+            if (source != null && !source.permitsCold()) sourceTransfer=home.cargo.sourceTransfer(level,access,order,
+                    new ResourceStockColdChange.Actor(body,coldActor.orElseThrow().vacancy()),
+                    () -> owner.state().flatMap(current -> Optional.ofNullable(current.jobs().get(actor)))
+                        .filter(current -> current.phase() == CultivationJob.Phase.DEPOSIT && current.admission().successor().equals(access.activity().execution())
+                            && current.delivery().equals(Optional.of(order)) && current.stock().map(CultivationJob.Stock::access).equals(Optional.of(access))).isPresent());
             if (source != null && source.permitsCold()) {
                 var capacity = FrontierV3ColdStorageCapacity.capture(bindings, resources, source, order.portion().itemKind());
                 if (capacity.isPresent()) coldTransfer = Optional.of(new ResourceStockColdChange.Transfer(resources.owner, new OwnerOperationId(owner.owner, OwnerOperationId.Kind.RESOURCE_TRANSFER,

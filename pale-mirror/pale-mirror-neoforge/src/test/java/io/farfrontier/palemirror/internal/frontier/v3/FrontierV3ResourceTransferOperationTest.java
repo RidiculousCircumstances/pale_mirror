@@ -134,6 +134,20 @@ class FrontierV3ResourceTransferOperationTest {
         var frozen = cold.apply(new ResourceStockSourceChange.BeginLoad(cold.sources().containers().get(sourceId),
                 new OwnerOperationId(sourceOwner, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, cold.revision() + 1), ContainerExactImage.empty(cold.owner(), sourceId)));
         assertThrows(IllegalArgumentException.class, () -> frozen.apply(deposit), "source loading fences deposits as well as withdrawals");
+        // A current visit must survive the source's loading generation without
+        // becoming an admitted effect or waiting for complete native unload.
+        var visitCurrent = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var demand = new FrontierV3OwnedResourceExecutor.SourceDemand(loan, order, coldActor, visitCurrent::get);
+        assertTrue(demand.retainedBy(frozen, true), "loading the requested source must preserve its readiness demand");
+        assertFalse(demand.retainedBy(cold, true), "a saved COLD source needs no native chunk demand");
+        assertFalse(demand.retainedBy(frozen, false), "a changed body or grant cannot keep a speculative source loaded");
+        visitCurrent.set(false);
+        assertFalse(demand.retainedBy(frozen, true), "changing the destination retires the exact old visit even under the same loan");
+        visitCurrent.set(true);
+        var released = frozen.apply(new ResourceStockChange.Release(frozen.owner(),
+                new OwnerOperationId(client, OwnerOperationId.Kind.RESOURCE_RELEASE, loan.operation().sequence() + 1), loan));
+        assertFalse(demand.retainedBy(released, true), "closing the loan releases the readiness ticket");
+        assertEquals(frozen.resources(), released.resources(), "readiness and loan release cannot transfer cargo");
         var meal = new ResidentAuthorityChange.Acquire(acquisition.target(), acquisition.operation(), 0, Optional.empty(),
                 new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, order.ownerId(), ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()),
                 ResidentAuthorityChange.Admission.VACANT, Optional.empty());

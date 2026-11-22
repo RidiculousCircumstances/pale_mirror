@@ -92,6 +92,7 @@ final class FrontierV3OwnedResourceExecutor {
         default boolean stillAdmitted(ResourceStockChange.Prepared request) { return true; }
         default Optional<ResourceStockGenesis.Source> fixedSource(io.farfrontier.palemirror.frontier.v3.api.SubjectId container) { return Optional.empty(); }
         default boolean sourceTransferCurrent(ServerLevel level, ResourceStockSourceTransfer request) { return false; }
+        default boolean sourceActorCurrent(ServerLevel level, ResourceStockChange.Borrow access, ResourceStockColdChange.Actor actor) { return false; }
         default Optional<ActorActuationFacts> consumption(ResourceStockChange.Consume request) { return Optional.empty(); }
         default boolean consumptionAdmitted(ResourceStockChange.Consume request, Villager resident) { return false; }
     }
@@ -106,6 +107,45 @@ final class FrontierV3OwnedResourceExecutor {
     private Throwable failure;
     private java.util.UUID closingNative;
     private final FrontierV3NativeSourceLease sourceLeases;
+    /** Local readiness, not an admitted native effect. The source generation
+     * may change while Minecraft finishes loading this exact current visit. */
+    record SourceDemand(ResourceStockChange.Borrow access, ActorContainerItemOrder order, ResourceStockColdChange.Actor actor,
+            java.util.function.BooleanSupplier visitCurrent) {
+        SourceDemand {
+            Objects.requireNonNull(visitCurrent); ResourceStockTransferScope.require(access, order);
+            if (!actor.id().equals(order.actorId()) || !actor.state().body().owner().world().equals(access.target().world())
+                    || !actor.state().body().location().supportingSurface().equals(order.station()))
+                throw new IllegalArgumentException("source readiness requires its exact absent actor at the current visit");
+        }
+        boolean retainedBy(ResourceStockState state, boolean actorCurrent) {
+            var source = state.sources().containers().get(order.containerEndpoint().containerId());
+            return state.accepted(access) && actorCurrent && visitCurrent.getAsBoolean() && source != null
+                    && (source.phase() == ResourceStockSource.Phase.HOT || source.phase() == ResourceStockSource.Phase.LOADING);
+        }
+        UUID lease() {
+            return UUID.nameUUIDFromBytes(("readiness/" + access.operation() + "/" + order.containerEndpoint().containerId())
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+    private SourceDemand sourceDemand;
+    Optional<ResourceStockSourceTransfer> prepareSourceTransfer(ServerLevel level, FrontierV3SecurityOwners.Bindings bindings,
+            FrontierV3SecurityOwners.ResourceHandle resource, ResourceStockChange.Borrow access, ActorContainerItemOrder order,
+            ResourceStockColdChange.Actor actor, java.util.function.BooleanSupplier visitCurrent) {
+        if (!resource.owner.equals(owner) || !access.client().equals(client)) throw new IllegalArgumentException("foreign source readiness client");
+        var state = resource.state().orElse(null); var installed = source.fixedSource(order.containerEndpoint().containerId()).orElse(null);
+        var demand = new SourceDemand(access, order, actor, visitCurrent);
+        if (state == null || installed == null || !demand.retainedBy(state, source.sourceActorCurrent(level, access, actor))) return Optional.empty();
+        sourceDemand = demand;
+        var at = installed.surface().position();
+        boolean available = sourceLeases.request(level, demand.lease(), List.of(new net.minecraft.core.BlockPos(at.x(), at.y(), at.z())));
+        var scope = FrontierV3ActivityTrace.scope(level, owner.subject());
+        if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope))
+            io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, access.activity().execution(), "stock-source-readiness",
+                io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION,
+                available ? "AVAILABLE" : "PENDING", "CURRENT_CONTAINER_VISIT", order.containerEndpoint().containerId().value(), level.getGameTime(), state.revision(), "NATIVE_SOURCE",
+                Map.of("sourcePhase", state.sources().containers().get(order.containerEndpoint().containerId()).phase().name(), "direction", order.direction().name()));
+        return FrontierV3SourceStockOperation.request(level, bindings, resource, client, access, order, actor);
+    }
 
     FrontierV3OwnedResourceExecutor(CanonicalOwnerId owner, CanonicalOwnerId client, ActorRef<PersistentResourceStock.Command> resource,
             ActorSystem<?> system, Source source, Runnable ready, Duration timeout) {
@@ -117,7 +157,7 @@ final class FrontierV3OwnedResourceExecutor {
             throw new IllegalArgumentException("stock executor requires its declared owner/client and bounded timeout");
     }
     Optional<Throwable> failure() { return Optional.ofNullable(failure); }
-    void releaseNativeSources(ServerLevel level) { sourceLeases.retain(level,Set.of()); }
+    void releaseNativeSources(ServerLevel level) { sourceDemand = null; sourceLeases.retain(level,Set.of()); }
     Step advance(ServerLevel level) {
         if (!level.getServer().isSameThread()) throw new IllegalStateException("owned stock execution outside server thread");
         if (reply != null) {
@@ -133,10 +173,16 @@ final class FrontierV3OwnedResourceExecutor {
             } catch (CompletionException unavailable) { failure = unavailable.getCause(); return Step.WAITING_CANONICAL; }
             finally { reply = null; }
         }
-        var access = source.current().orElse(null); if (access == null) return Step.WAITING_FACTS;
+        var access = source.current().orElse(null); if (access == null) { releaseNativeSources(level); return Step.WAITING_FACTS; }
         var state = access.read().state();
         var currentSource=Optional.ofNullable(state.pending().get(client)).map(ResourceStockState.Pending::request).filter(ResourceStockSourceTransfer.class::isInstance);
-        sourceLeases.retain(level,currentSource.map(request -> Set.of(java.util.UUID.nameUUIDFromBytes(FrontierV3ResourceTransferOperation.key(request).getBytes(java.nio.charset.StandardCharsets.UTF_8)))).orElse(Set.of()));
+        var retainedSources = new HashSet<UUID>();
+        currentSource.ifPresent(request -> retainedSources.add(UUID.nameUUIDFromBytes(FrontierV3ResourceTransferOperation.key(request).getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+        if (sourceDemand != null) {
+            if (sourceDemand.retainedBy(state, source.sourceActorCurrent(level, sourceDemand.access(), sourceDemand.actor()))) retainedSources.add(sourceDemand.lease());
+            else sourceDemand = null;
+        }
+        sourceLeases.retain(level, retainedSources);
         if (!state.owner().equals(owner)) throw new IllegalArgumentException("foreign stock executor read model");
         var pending = state.pending().get(client);
         if (pending == null) return Step.IDLE;

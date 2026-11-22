@@ -148,11 +148,13 @@ final class FrontierV3OwnedCargo {
             }
             public Optional<ResourceStockGenesis.Source> fixedSource(SubjectId container) { return Optional.ofNullable(resource.sources.get(container)); }
             public boolean sourceTransferCurrent(ServerLevel level, ResourceStockSourceTransfer request) {
-                var person=residents.get(request.actorId());
-                return person!=null && admitted.test(request)
-                        && person.bodyView().map(value -> value.state()).equals(Optional.of(request.actor().state()))
-                        && person.authorityView().map(value -> value.state().current()).equals(Optional.of(Optional.of(request.access().activity())))
-                        && FrontierV3BodyVacancy.read(level,request.actor().state()).equals(Optional.of(request.actor().vacancy()));
+                return admitted.test(request) && sourceActorCurrent(level, request.access(), request.actor());
+            }
+            public boolean sourceActorCurrent(ServerLevel level, ResourceStockChange.Borrow access, ResourceStockColdChange.Actor actor) {
+                var person = residents.get(actor.id());
+                return person != null && person.bodyView().map(value -> value.state()).equals(Optional.of(actor.state()))
+                        && person.authorityView().map(value -> value.state().current()).equals(Optional.of(Optional.of(access.activity())))
+                        && FrontierV3BodyVacancy.read(level, actor.state()).equals(Optional.of(actor.vacancy()));
             }
             public boolean exactItem(InventoryCustody.ContainerSlot slot, ItemStack actual) {
                 return bindings.containerEquipment(slot.containerId()).stream().flatMap(value -> value.state().stream())
@@ -270,8 +272,9 @@ final class FrontierV3OwnedCargo {
         var step = new ActorItemTransferStep(new ActorHotObservation(recipient, bodySequence), slices, recipient.body().physicalEpoch());
         mobile.require(resource.state().orElseThrow().access().get(owner), order, step); return Optional.of(step);
     }
-    Optional<ResourceStockSourceTransfer> sourceTransfer(ServerLevel level, ResourceStockChange.Borrow access, ActorContainerItemOrder order, ResourceStockColdChange.Actor actor) {
-        return FrontierV3SourceStockOperation.request(level,bindings,resource,owner,access,order,actor);
+    Optional<ResourceStockSourceTransfer> sourceTransfer(ServerLevel level, ResourceStockChange.Borrow access, ActorContainerItemOrder order,
+            ResourceStockColdChange.Actor actor, java.util.function.BooleanSupplier visitCurrent) {
+        return executor.prepareSourceTransfer(level, bindings, resource, access, order, actor, visitCurrent);
     }
     Optional<ActorItemTransferStep> step(ServerLevel level, ActorContainerItemOrder order, ActorActuationId hot, long bodySequence) { var source = resource.sources.get(order.containerEndpoint().containerId());
         if (source == null) return Optional.empty();
