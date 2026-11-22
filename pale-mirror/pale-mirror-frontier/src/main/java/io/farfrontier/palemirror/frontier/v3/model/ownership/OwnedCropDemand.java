@@ -12,4 +12,20 @@ public final class OwnedCropDemand {
         result.merge(ResourceSiteKind.WHEAT_FIELD, food.wheatMissing(), Math::max);
         return Map.copyOf(result);
     }
+    /** Release actual harvest once it can feed the next requested production
+     * batch, instead of holding it until a pocket fills. This advice grants no
+     * stock and never marks an in-transit input ready for manufacturing. */
+    public static Map<ResourceSiteKind, Integer> deliveryQuantities(FrontierRuleset rules, OwnedProductionDemand.Result production) {
+        var result = new EnumMap<ResourceSiteKind, Integer>(ResourceSiteKind.class);
+        for (var crop : rules.fields().cultivationCrops()) {
+            int quantity = 64;
+            for (var request : production.requests()) {
+                int input = request.recipe().ingredients().stream().filter(group -> group.acceptedItems().contains(crop.resourceKind()))
+                        .mapToInt(group -> group.quantity()).sum();
+                if (input > 0) quantity = Math.min(quantity, input);
+            }
+            result.put(crop, quantity);
+        }
+        return Map.copyOf(result);
+    }
 }

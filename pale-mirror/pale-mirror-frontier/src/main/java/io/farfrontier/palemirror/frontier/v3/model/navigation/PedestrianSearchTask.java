@@ -91,7 +91,12 @@ final class PedestrianSearchTask {
             // and unknown results keep all consulted facts and coverage: an
             // old absence must never become a current negative answer.
             if (!search.dependencies().matches(request.geometry()) || !search.rebase(request.geometry())) {
-                lastDependencyChange = search.incompatibility(request.geometry());
+                var discarded = new java.util.LinkedHashMap<String, Object>(search.incompatibility(request.geometry()));
+                discarded.put("discardedStatus", step.result().status().name());
+                discarded.put("discardedReason", step.result().reason());
+                discarded.put("discardedWork", step.progress().workSinceReset());
+                discarded.put("discardedRegions", step.progress().regions());
+                lastDependencyChange = java.util.Map.copyOf(discarded);
                 restarts++; stage = "CHANGED_WORKER_DEPENDENCY"; reset();
                 return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,
                         java.util.List.of(), 0, 0, "CHANGED_WORKER_DEPENDENCY"), step.spent(), progress);

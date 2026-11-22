@@ -77,13 +77,6 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                                 || !(operation.initiator() instanceof ProductionOperation.SettlementInitiator home) || !home.settlementId().equals(state.home()))
                             throw new IllegalArgumentException("station start lacks its declared attended material operation");
                         var input = operation.inputCustody().materials().orElseThrow();
-                        if (state.supply().isPresent()) {
-                            var order = state.supply().orElseThrow(); order.require(recipes, state.station());
-                            if (!order.recipe().equals(operation.recipeId()) || !order.output().equals(operation.outputId())
-                                    || operation.outputQuantity() != Math.multiplyExact(recipe.product().quantity(), order.batches())
-                                    || !order.materialsReady(resources, state.station(), state.home()))
-                                throw new IllegalArgumentException("station start differs from its retained supplied order");
-                        }
                         if ((recipe.outcome() instanceof ProductionRecipeOutcome.Repair) != (operation.inputCustody() instanceof ProductionOperation.RepairInput)
                                 || operation.inputCustody().maintenanceTarget().filter(target -> !target.custody().equals(new InventoryCustody.ContainerSlot(
                                     state.station().containerId(), state.station().maintenanceSlot().orElseThrow()))).isPresent())
@@ -97,6 +90,11 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                             if (lot == null || !lot.economicOwnerId().equals(state.home()) || account.lotQuantities().getOrDefault(id, 0) < count) throw new IllegalArgumentException("station start lost its finite input");
                             quantities.merge(lot.itemKind(), count, Math::addExact);
                         });
+                        if (state.supply().isPresent()) {
+                            var order = state.supply().orElseThrow(); order.require(recipes, state.station());
+                            if (!order.permits(recipe, operation, quantities))
+                                throw new IllegalArgumentException("station start differs from its retained supplied order");
+                        }
                         recipe.requireTransformation(state.station().capability(), quantities, recipe.product().itemKind(), operation.outputQuantity());
                         if (resources.resources().accounts().containsKey(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT))))
                             throw new IllegalArgumentException("station output is still occupied");

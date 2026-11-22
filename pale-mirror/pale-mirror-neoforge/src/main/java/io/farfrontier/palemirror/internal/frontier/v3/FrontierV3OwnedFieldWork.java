@@ -31,6 +31,7 @@ final class FrontierV3OwnedFieldWork {
         List<Person> people;
         List<SubjectId> fields;
         Map<ResourceSiteKind, Long> cropDemand;
+        Map<ResourceSiteKind, Integer> deliveryQuantities;
         int person, tool, field;
         KnownPedestrianRouteKnowledge knowledge;
         volatile FrontierWorldState latestGeometry;
@@ -64,7 +65,9 @@ final class FrontierV3OwnedFieldWork {
             if (people == null) {
                 var manufacturing = input.manufacturing();
                 var food = HouseholdFoodDemand.calculate(rules, manufacturing.living(), input.household(), manufacturing.stock(), manufacturing.stations().size(), input.tick());
-                cropDemand = OwnedCropDemand.read(rules, food, manufacturing.calculate().rawShortfalls());
+                var production = manufacturing.calculate();
+                cropDemand = OwnedCropDemand.read(rules, food, production.rawShortfalls());
+                deliveryQuantities = OwnedCropDemand.deliveryQuantities(rules, production);
                 people = input.people().stream().filter(value -> (value.hot() || value.cold().isPresent()) && value.authority().alive()
                         && input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, value.authority().owner().subject())
                         && value.authority().current().isEmpty() && value.authority().pending().isEmpty() && value.authority().continuations().isEmpty()
@@ -78,7 +81,10 @@ final class FrontierV3OwnedFieldWork {
                 // An admitted soil/sowing plan may outlive its shortfall. Prefer
                 // current crop demand before maintaining that reserve; preserve
                 // the owner rotation among equally demanded fields.
-                ordered.sort(Comparator.comparing(id -> cropDemand.getOrDefault(input.field().fields().declarations().get(id).kind(), 0L) == 0));
+                ordered.sort(Comparator.<SubjectId>comparingLong(id -> {
+                    var kind = input.field().fields().declarations().get(id).kind();
+                    return Math.ceilDiv(cropDemand.getOrDefault(kind, 0L), deliveryQuantities.get(kind));
+                }).reversed());
                 fields = List.copyOf(ordered);
                 routes = new PedestrianRouteCandidates<>((long) people.size() * fields.size() * input.tools().size(), 4);
                 return Optional.empty();
@@ -137,6 +143,7 @@ final class FrontierV3OwnedFieldWork {
         final PedestrianPreparationWaitIndex.Key key;
         boolean waiting, admissionRetired;
         Map<ResourceSiteKind, Long> cropDemand;
+        Map<ResourceSiteKind, Integer> deliveryQuantities = Map.of();
         final Runnable ready;
         Home(CanonicalOwnerId owner, Runnable ready) {
             this.ready = ready;
@@ -224,7 +231,10 @@ final class FrontierV3OwnedFieldWork {
         if (home.waiting && FrontierV3ResidentNavigation.nativeReady(home.key)) home.waiting = false;
         if (home.planning != null && home.planning.isDone()) {
             var step = home.planning.join(); home.planning = null;
-            if (home.preparation.cropDemand != null) home.cropDemand = home.preparation.cropDemand;
+            if (home.preparation.cropDemand != null) {
+                home.cropDemand = home.preparation.cropDemand;
+                home.deliveryQuantities = home.preparation.deliveryQuantities;
+            }
             if (!admissionOpen || home.admissionRetired) {
                 home.preparation = null; home.waiting = false;
                 FrontierV3ResidentNavigation.releaseNative(home.key);
@@ -388,7 +398,8 @@ final class FrontierV3OwnedFieldWork {
         boolean unavailable = job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent() && transfer.isEmpty();
         var input = new CultivationWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), item, resources.state().orElseThrow(), arrival, coldActor,
-                offer, selection, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, harvestDemand, level.getGameTime());
+                offer, selection, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, harvestDemand,
+                home.deliveryQuantities.getOrDefault(state.fields().declarations().get(retained.site()).kind(), 64), level.getGameTime());
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {
             owner.prepareColdWork(job, effect.orElseThrow()); home.coldWork.put(actor, job.work().orElseThrow().intent());

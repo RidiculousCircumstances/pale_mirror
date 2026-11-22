@@ -17,7 +17,7 @@ public final class StationSupplyPlanning {
     public static boolean ready(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             Collection<ExactEquipmentState> equipment, int speed, long tick) {
         var order = station.supply().orElse(null);
-        if (order == null || !order.materialsReady(stock, station.station(), station.home())) return false;
+        if (order == null || order.readyBatch(rules.production().require(order.recipe()), stock, station.station(), station.home()).isEmpty()) return false;
         if (order.maintenance().isPresent()) {
             var target = order.maintenance().orElseThrow();
             if (equipment.stream().noneMatch(value -> value.owner().subject().equals(target.id()) && !value.nativePending() && value.reservation().isEmpty()

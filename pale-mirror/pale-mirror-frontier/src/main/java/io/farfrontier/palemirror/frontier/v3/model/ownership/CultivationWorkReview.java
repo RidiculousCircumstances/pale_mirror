@@ -14,7 +14,11 @@ public final class CultivationWorkReview {
             SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival, Optional<OwnedWorkEffect.ColdResult> coldActor,
             Optional<CultivationJob> offer, Optional<ResourceFieldWorkTarget> selection, Optional<ExactEquipmentChange> toolAction,
             Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable,
-                    boolean ordinaryWork, boolean harvestDemand, long tick) { }
+                    boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity, long tick) {
+        public Input {
+            if (harvestDeliveryQuantity < 1 || harvestDeliveryQuantity > 64) throw new IllegalArgumentException("invalid harvest delivery batch");
+        }
+    }
     public static Optional<CultivationOwnerState.JobChanged> review(CultivationOwnerState state, FrontierRuleset rules, Input input) {
         var job = state.jobs().get(input.actor()); var authority = input.authority(); var tool = input.tool(); long tick = input.tick();
         if (!Optional.ofNullable(job).equals(input.expected()) || !authority.owner().subject().equals(input.actor()) || !authority.owner().world().equals(state.owner().world())
@@ -194,7 +198,7 @@ public final class CultivationWorkReview {
         if (job.phase() == CultivationJob.Phase.SELECT_CELL) {
             var cargo = input.stock().resources().accounts().get(job.cargoAccount());
             boolean needsTool = tool.retired() || !FieldEquipment.requirements(state.fields().declarations().get(job.site()).kind()).serviceable(rules.tools(), tool.item());
-            boolean delivering = cargo != null && !cargo.lotQuantities().isEmpty() && (needsTool || cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum() >= 64
+            boolean delivering = cargo != null && !cargo.lotQuantities().isEmpty() && (needsTool || cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum() >= input.harvestDeliveryQuantity()
                     || !input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor()) || !FieldWorkDemand.available(state.fields().cycle(job.site()), input.harvestDemand()));
             if (delivering) {
                 var order = input.deposit().orElse(null);

@@ -392,7 +392,8 @@ class ProductionStationOwnerTest {
         var unfuelled = ResourceStockState.fresh(stock.owner(), resources.destroy(fuel.id(), Map.of(COAL, 1), Map.of()), stock.controllers(), stock.sources());
         assertFalse(StationSupplyPlanning.ready(RULES, station, unfuelled, List.of(), 1000, 0), "no fuel cannot authorize a powered operation");
         var missingInput = ResourceStockState.fresh(stock.owner(), resources.destroy(input.id(), Map.of(WHEAT, 1), Map.of()), stock.controllers(), stock.sources());
-        assertFalse(StationSupplyPlanning.ready(RULES, station, missingInput, List.of(), 1000, 0), "the complete retained material order is still required");
+        assertTrue(StationSupplyPlanning.ready(RULES, station, missingInput, List.of(), 1000, 0), "losing the last wheat must not block the twenty complete supplied batches");
+        assertEquals(20, order.readyBatch(recipe, missingInput, spec, HOME).orElseThrow().batches());
     }
     @Test void woodFuelBudgetAccountsForSpeedPaidWorkPortFuelAndForeignOrReservedStock() {
         var f = fixture(); var spec = f.station().station(); var work = RULES.workCatalog().replaceDefinition(new WorkCatalog.Definition(FoodCatalog.BREAD, WorkOperation.PRODUCE, HumanCapability.INDUSTRY, 640));

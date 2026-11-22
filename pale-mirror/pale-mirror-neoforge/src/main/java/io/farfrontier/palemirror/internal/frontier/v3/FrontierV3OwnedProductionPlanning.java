@@ -43,6 +43,7 @@ final class FrontierV3OwnedProductionPlanning {
             var recipe = rules.production().require(order.recipe());
             int speed = ResidentWorkStatistics.speedPermille(input.authority().profile().orElseThrow(), rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE), rules.workCatalog());
             if (!StationSupplyPlanning.ready(rules, selected, input.stock().state(), input.manufacturing().equipment(), speed, tick)) { station++; return Optional.of(new Step(Optional.empty())); }
+            var batch = order.readyBatch(recipe, input.stock().state(), selected.station(), selected.home()).orElseThrow();
             if (knowledge == null) {
                 var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, input.controller().subject(), input.body().location().supportingSurface()));
                 passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, input.controller().subject(), selected.station().workerStation()));
@@ -51,7 +52,7 @@ final class FrontierV3OwnedProductionPlanning {
             try { knowledge.plannedBetween(input.body().location().supportingSurface(), selected.station().workerStation()); }
             catch (KnownPedestrianNavigation.RouteUnavailable pending) { if (!pending.awaitable()) { station++; return Optional.of(new Step(Optional.empty())); } return Optional.empty(); }
             var lots = new TreeMap<SubjectId, Integer>(); var account = ContainerResourceAccounts.id(selected.station().custody(ActorContainerItemOrder.StationPort.INPUT));
-            order.materials().forEach((kind, count) -> FungibleResourceCustodySupport.selectAtAccount(input.stock().state().resources(), account, selected.home(), kind, count).orElseThrow()
+            batch.materials().forEach((kind, count) -> FungibleResourceCustodySupport.selectAtAccount(input.stock().state().resources(), account, selected.home(), kind, count).orElseThrow()
                     .lotQuantities().forEach((id, quantity) -> lots.merge(id, quantity, Math::addExact)));
             var materials = new ProductionOperation.FungibleInput(account, lots, Map.of());
             var maintenance = Optional.<HouseholdProductionJob.Maintenance>empty();
@@ -65,7 +66,7 @@ final class FrontierV3OwnedProductionPlanning {
             }
             var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("production:station-" + selected.station().id().value().replace(':', '-') + "-" + order.sequence())),
                     selected.station().id(), claim, recipe.id(), target.<ProductionOperation.InputCustody>map(item -> new ProductionOperation.RepairInput(materials, item)).orElse(materials),
-                    order.output(), Math.multiplyExact(recipe.inputUnitsPerBatch(), order.batches()), Math.multiplyExact(recipe.product().quantity(), order.batches()),
+                    order.output(), Math.multiplyExact(recipe.inputUnitsPerBatch(), batch.batches()), Math.multiplyExact(recipe.product().quantity(), batch.batches()),
                     Optional.empty(), false, new ProductionOperation.SettlementInitiator(selected.home()), Optional.empty());
             var admission = new ResidentAuthorityChange.Acquire(input.authority().owner(), new OwnerOperationId(input.controller(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, sequence),
                     input.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, claim,

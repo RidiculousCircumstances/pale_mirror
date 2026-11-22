@@ -23,9 +23,36 @@ public record StationSupplyOrder(CanonicalOwnerId producer, long sequence, Produ
                 || maintenance.isPresent() && (batches != 1 || station.maintenanceSlot().isEmpty()))
             throw new IllegalArgumentException("supply order differs from its station or recipe");
     }
-    public boolean materialsReady(ResourceStockState stock, ProductionStationSpec station, SubjectId home) {
+    public record ReadyBatch(int batches, Map<String, Integer> materials) {
+        public ReadyBatch { materials = Map.copyOf(materials); }
+    }
+    /** A promise is an upper bound, not a demand to idle with usable inputs.
+     * Only complete recipe batches already delivered to this input port count.
+     * Keep the retained item choices and output identity; do not borrow another
+     * order's material or count warehouse/in-transit stock as supplied. */
+    public Optional<ReadyBatch> readyBatch(ProductionRecipe definition, ResourceStockState stock, ProductionStationSpec station, SubjectId home) {
+        if (!recipe.equals(definition.id())) throw new IllegalArgumentException("supply batch has a foreign recipe");
         var account = ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.INPUT));
-        return stock.resources().accounts().containsKey(account) && materials.entrySet().stream()
-                .allMatch(value -> stock.resources().unclaimedQuantity(account, home, value.getKey()) >= value.getValue());
+        if (!stock.resources().accounts().containsKey(account)) return Optional.empty();
+        var actual = new TreeMap<String, Integer>();
+        materials.forEach((kind, quantity) -> actual.put(kind, Math.min(quantity, Math.toIntExact(stock.resources().unclaimedQuantity(account, home, kind)))));
+        int maximum = Math.min(batches, actual.values().stream().mapToInt(Integer::intValue).sum() / definition.inputUnitsPerBatch());
+        for (int count = maximum; count > 0; count--) {
+            var allocation = definition.allocate(actual, count);
+            if (allocation.isPresent()) return Optional.of(new ReadyBatch(count, allocation.orElseThrow().quantities()));
+        }
+        return Optional.empty();
+    }
+    /** The owner rechecks the actual finite input separately. A later delivery
+     * may enable more batches; that must not invalidate an already prepared
+     * smaller operation. */
+    public boolean permits(ProductionRecipe definition, ProductionOperation operation, Map<String, Integer> actual) {
+        int perBatch = definition.product().quantity();
+        int count = operation.outputQuantity() / perBatch;
+        return recipe.equals(definition.id()) && recipe.equals(operation.recipeId()) && output.equals(operation.outputId())
+                && operation.outputQuantity() % perBatch == 0 && count > 0 && count <= batches
+                && operation.inputQuantity() == Math.multiplyExact(definition.inputUnitsPerBatch(), count)
+                && actual.entrySet().stream().allMatch(entry -> entry.getValue() > 0 && entry.getValue() <= materials.getOrDefault(entry.getKey(), 0))
+                && definition.allocate(actual, count).filter(allocation -> allocation.quantities().equals(actual)).isPresent();
     }
 }
