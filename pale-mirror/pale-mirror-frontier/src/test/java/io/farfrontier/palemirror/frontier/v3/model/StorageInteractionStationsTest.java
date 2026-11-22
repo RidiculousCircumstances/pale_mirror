@@ -7,6 +7,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StorageInteractionStationsTest {
+    @Test void declaredContactCannotExtendReachOrDiscardBlockedContactFallbacks() {
+        var container = new BlockPosition(-127, 99, 432);
+        var declared = new SurfaceAnchor(container.offset(1, -1, 0));
+        var original = StorageInteractionStations.potential(container);
+        var preferred = StorageInteractionStations.potential(container, declared);
+        assertEquals(declared, preferred.getFirst());
+        assertEquals(original.size(), preferred.size());
+        assertEquals(Set.copyOf(original), Set.copyOf(preferred), "a blocked declaration must retain every original fallback");
+        var remote = new SurfaceAnchor(container.offset(100, 0, 0));
+        assertSame(original, StorageInteractionStations.potential(container, remote), "a declared endpoint cannot authorize out-of-reach interaction");
+        assertThrows(UnsupportedOperationException.class, preferred::clear);
+    }
     @Test void translatedEnvelopePreservesReachHeightOrderingAndImmutableCrossLaneSharing() throws Exception {
         for (var container : List.of(new BlockPosition(-127, 99, 432), new BlockPosition(423, -40, -173))) {
             var stations = StorageInteractionStations.potential(container);

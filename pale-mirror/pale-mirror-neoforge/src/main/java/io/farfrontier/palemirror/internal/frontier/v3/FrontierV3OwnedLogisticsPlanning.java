@@ -85,7 +85,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                         ? ProductionInteractionStations.potential(station.spec(), input.body().location().navigationProfile())
                         : List.of(endpoint.station());
             var source = input.sources().get(endpoint.containerId());
-            return source == null ? List.of() : StorageInteractionStations.potential(source.surface().position());
+            return source == null ? List.of() : StorageInteractionStations.potential(source.surface().position(), endpoint.station());
         }
         private boolean supported(SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
         Optional<Step> advance() {

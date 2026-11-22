@@ -58,11 +58,10 @@ final class FrontierV3OwnedSupplyPlanning {
         Optional<ActorItemSlot> pocket;
         KnownPedestrianRouteKnowledge knowledge;
         volatile FrontierWorldState geometry, latestGeometry;
-        int surface, contact;
-        List<SurfaceAnchor> potential = List.of(), contacts;
+        int contact;
+        List<SurfaceAnchor> contacts;
         PedestrianRouteCandidates<SurfaceAnchor> alternatives;
         SurfaceAnchor chosenContact;
-        final List<SurfaceAnchor> supported = new ArrayList<>();
         FungibleResourceCustodySupport.LotSelection load;
         ResourceStockGenesis.Source source;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> future;
@@ -120,22 +119,12 @@ final class FrontierV3OwnedSupplyPlanning {
                     if (count < input.minimumLoad()) { currentAccount = null; continue; }
                     load = FungibleResourceCustodySupport.selectAtAccount(resources, candidate.id(), input.home(), input.itemKind(), count).orElse(null);
                     if (load == null || !FungibleResourceCustodySupport.canUseUnclaimed(resources, load)) { load = null; currentAccount = null; continue; }
-                    potential = StorageInteractionStations.potential(source.surface().position()); surface = 0; contact = 0; contacts = null; alternatives = null; chosenContact = null; supported.clear();
+                    contacts = StorageInteractionStations.potential(source.surface().position(), source.container().storage().orElseThrow().endpoint().station());
+                    contact = 0; alternatives = new PedestrianRouteCandidates<>(contacts.size(), 8); chosenContact = null;
                 }
                 if (knowledge == null) knowledge = input.knowledge().apply(geometry);
-                while (surface < potential.size()) {
-                    if (!budget.tryAcquire()) return Optional.empty();
-                    var point = potential.get(surface);
-                    // Pending native geometry leaves this exact candidate in place.
-                    if (knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point)) supported.add(point);
-                    surface++;
-                }
-                if (contacts == null) {
-                    contacts = supported.stream().sorted(Comparator
-                            .comparingLong((SurfaceAnchor point) -> point.manhattanDistance(input.body().location().supportingSurface()))
-                            .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z)).toList();
-                    alternatives = new PedestrianRouteCandidates<>(contacts.size(), 8);
-                }
+                // Validate only a considered contact. A usable declared station
+                // need not wait for geometry of the whole reach envelope.
                 while (true) {
                     if (chosenContact == null) {
                         var choice = alternatives.advance(index -> {

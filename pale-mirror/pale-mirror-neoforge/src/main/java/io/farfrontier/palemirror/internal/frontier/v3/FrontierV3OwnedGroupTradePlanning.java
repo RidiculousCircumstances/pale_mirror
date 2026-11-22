@@ -149,7 +149,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (pickup == null) {
                 if (source >= sources.size()) { next(); return empty(); }
                 var store = sources.get(source);
-                if (sourcePoints == null) sourcePoints = StorageInteractionStations.potential(store.surface().position());
+                if (sourcePoints == null) sourcePoints = StorageInteractionStations.potential(store.surface().position(), store.container().storage().orElseThrow().endpoint().station());
                 if (sourcePoint >= sourcePoints.size()) { source++; sourcePoint = 0; sourcePoints = null; return empty(); }
                 var account = FungibleResourceCustodySupport.accountsAt(merchandise, store.container().storage().orElseThrow().endpoint().custody()).stream()
                         .max(Comparator.comparingInt(value -> merchandise.unclaimedQuantity(value.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind()))).orElse(null);
@@ -165,7 +165,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (receiving >= receivers.size()) { sourcePoint++; pickup = null; receiving = 0; receivingPoint = 0; receivingPoints = null; return empty(); }
             var receiver = receivers.get(receiving);
             if (receivingPoints == null) {
-                receivingPoints = StorageInteractionStations.potential(receiver.surface().position());
+                receivingPoints = StorageInteractionStations.potential(receiver.surface().position(), receiver.container().storage().orElseThrow().endpoint().station());
             }
             if (receivingPoint >= receivingPoints.size()) { receiving++; receivingPoint = 0; receivingPoints = null; return empty(); }
             var endpoint = receiver.container().storage().orElseThrow().endpoint().withStation(receivingPoints.get(receivingPoint));
@@ -358,7 +358,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     var local = person.authority().profile().map(profile -> PedestrianLocalDeparture.forOwnedResident(geometry, profile, person.body(), passages))
                             .orElseGet(() -> PedestrianLocalDeparture.departure(geometry, person.body().location().supportingSurface(), passages).forOwnedActor(person.body()));
                     SurfaceAnchor station = null;
-                    for (var point : StorageInteractionStations.potential(source.surface().position())) {
+                    for (var point : StorageInteractionStations.potential(source.surface().position(), source.container().storage().orElseThrow().endpoint().station())) {
                         if (!local.surfacesAt(point.x(), point.z()).contains(point) || !local.clearStation(point)) continue;
                         try { local.plannedBetween(person.body().location().supportingSurface(), point); station = point; break; }
                         catch (KnownPedestrianNavigation.RouteUnavailable wait) { if (wait.awaitable()) throw wait; }

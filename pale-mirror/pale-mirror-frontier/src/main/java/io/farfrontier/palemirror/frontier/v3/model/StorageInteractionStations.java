@@ -23,6 +23,16 @@ public final class StorageInteractionStations {
             });
     public static ServiceAccessBoundary boundary(BlockPosition container) { return CACHE.getUnchecked(Objects.requireNonNull(container)).boundary(); }
     public static List<SurfaceAnchor> potential(BlockPosition container) { return CACHE.getUnchecked(Objects.requireNonNull(container)).stations(); }
+    /** Prefer the declared semantic contact without inventing reach or support.
+     * The route selector must still validate it and may use every fallback. */
+    public static List<SurfaceAnchor> potential(BlockPosition container, SurfaceAnchor declared) {
+        Objects.requireNonNull(declared);
+        var points = potential(container);
+        if (!points.contains(declared) || points.getFirst().equals(declared)) return points;
+        var ordered = new ArrayList<SurfaceAnchor>(points.size()); ordered.add(declared);
+        points.stream().filter(point -> !point.equals(declared)).forEach(ordered::add);
+        return List.copyOf(ordered);
+    }
     private static List<SurfaceAnchor> offsets() {
         var result=new ArrayList<SurfaceAnchor>();var origin=new BlockPosition(0,0,0);
         var reach=BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN;

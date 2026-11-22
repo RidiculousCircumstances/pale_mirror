@@ -69,7 +69,7 @@ final class FrontierV3OwnedCargo {
             }
             if (approaches == null) approaches = new PedestrianAlternativeRoutes<>(stores, selected -> fixedTemplate.filter(order -> order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation)
                     .map(order -> ProductionInteractionStations.potential(((ActorContainerItemOrder.ContainerEndpoint.FungibleStation) order.containerEndpoint()).spec(), facts.location().navigationProfile()))
-                    .orElseGet(() -> StorageInteractionStations.potential(selected.surface().position())), 8);
+                    .orElseGet(() -> StorageInteractionStations.potential(selected.surface().position(), selected.container().storage().orElseThrow().endpoint().station())), 8);
             var selectedContact = approaches.advance(candidate -> {
                 var point = candidate.station();
                 if (excludedContacts.contains(point) || !knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point))
