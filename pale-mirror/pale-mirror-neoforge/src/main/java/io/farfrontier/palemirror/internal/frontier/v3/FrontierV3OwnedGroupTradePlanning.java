@@ -61,6 +61,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             candidates = List.of(choice);
         }
         static List<Candidate> choices(Input input) {
+            if (input.buyer().quoteExpires() <= input.tick()) return List.of();
             var choices = new ArrayList<Candidate>();
             for (var seller : input.sellers()) if (seller.trade().quoteExpires() > input.tick())
                 for (var ask : seller.trade().intents()) if (ask.side() == GoodsTradeOrder.Side.SELL)
@@ -376,17 +377,20 @@ final class FrontierV3OwnedGroupTradePlanning {
     private Input basis;
     private int nextTask;
     private long retryAfter;
+    private int nextOrdinal;
     FrontierV3OwnedGroupTradePlanning(Runnable ready) { this.ready = ready; }
     Optional<GroupTradeJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         if (!tasks.isEmpty() && (basis.buyer().sequence() != input.buyer().sequence()
-                || basis.buyer().quoteExpires() <= tick)) clear();
+                || input.buyer().quoteExpires() <= tick)) clear();
         if (tasks.isEmpty()) {
             if (tick < retryAfter) return Optional.empty();
             var choices = Task.choices(input); var preparing = new ArrayList<Task>();
-            for (int index = 0; index < choices.size(); index++) preparing.add(new Task(input, choices.get(index), index));
+            for (var choice : choices) preparing.add(new Task(input, choice, nextOrdinal++));
             tasks = List.copyOf(preparing); basis = input; nextTask = 0;
             if (tasks.isEmpty()) { retryAfter = tick + retryInterval(input); return Optional.empty(); }
         }
+        var currentOptions = reconcile(input);
+        if (tasks.isEmpty()) return Optional.empty();
         // Waiting for one route never prevents another market option from being
         // admitted. Inspect only a bounded rotation, and submit at most one slice.
         for (int inspected = 0; inspected < Math.min(8, tasks.size()); inspected++) {
@@ -394,9 +398,9 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (chosen.complete) {
                 if (tick < chosen.retryAt) continue;
                 var previous = chosen.candidates.getFirst();
-                var fresh = Task.choices(input).stream().filter(choice -> sameOption(previous, choice)).findFirst();
+                var fresh = currentOptions.stream().filter(choice -> sameOption(previous, choice)).findFirst();
                 if (fresh.isEmpty()) { chosen.retryAt = tick + retryInterval(input); continue; }
-                var replacement = new Task(input, fresh.orElseThrow(), nextTask == 0 ? tasks.size() - 1 : nextTask - 1);
+                var replacement = new Task(input, fresh.orElseThrow(), nextOrdinal++);
                 var updated = new ArrayList<>(tasks); updated.set(tasks.indexOf(chosen), replacement); tasks = List.copyOf(updated);
                 chosen = replacement;
             }
@@ -437,6 +441,32 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         if (tasks.stream().allMatch(cursor -> cursor.complete)) { clear(); retryAfter = tick + retryInterval(input); }
         return Optional.empty();
+    }
+    private List<Candidate> reconcile(Input input) {
+        var current = Task.choices(input); var options = new ArrayList<>(current); var retained = new ArrayList<Task>();
+        for (var cursor : tasks) {
+            var fresh = options.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value)).findFirst();
+            if (fresh.isPresent()) { retained.add(cursor); options.remove(fresh.orElseThrow()); }
+            else if (commerciallyCurrent(input, cursor.candidates.getFirst())) retained.add(cursor);
+            else {
+                if (cursor.future != null) cursor.future.cancel(false);
+                FrontierV3ResidentNavigation.releaseNative(cursor.key);
+            }
+        }
+        for (var choice : options) retained.add(new Task(input, choice, nextOrdinal++));
+        tasks = List.copyOf(retained); if (!tasks.contains(task)) task = null;
+        nextTask = tasks.isEmpty() ? 0 : nextTask % tasks.size();
+        return current;
+    }
+    /** Worker availability is checked at finalization. A momentarily busy crew
+     * must not discard a road while the same commercial opportunity lives. */
+    private static boolean commerciallyCurrent(Input input, Candidate prior) {
+        var seller = input.sellers().stream().filter(value -> value.trade().owner().equals(prior.seller().trade().owner())
+                && value.trade().quoteExpires() > input.tick()).findFirst().orElse(null);
+        if (seller == null || input.buyer().quoteExpires() <= input.tick()) return false;
+        var ask = seller.trade().intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.SELL && value.itemKind().equals(prior.ask().itemKind())).findFirst().orElse(null);
+        return ask != null && input.buyer().intents().stream().anyMatch(value -> value.side() == GoodsTradeOrder.Side.BUY
+                && value.itemKind().equals(ask.itemKind()) && value.limit().compareTo(ask.limit()) >= 0);
     }
     private static boolean sameOption(Candidate left, Candidate right) {
         return left.seller().trade().owner().equals(right.seller().trade().owner()) && left.ask().itemKind().equals(right.ask().itemKind())

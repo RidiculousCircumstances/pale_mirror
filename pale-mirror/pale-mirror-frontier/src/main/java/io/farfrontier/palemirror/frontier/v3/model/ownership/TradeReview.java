@@ -19,6 +19,18 @@ public final class TradeReview {
             throw new IllegalArgumentException("trade continuation targets an undeclared stock owner");
         }
     }
+    /** Ready advice may wait for staffing. This is current commercial consent,
+     * not another route, production or reservation calculation. */
+    public static boolean offerCurrent(TradeOwnerState buyer, TradeOwnerState seller, FinanceOwnerState finance, TradeAgreement agreement, long tick) {
+        return seller != null && agreement.buyer().equals(buyer.owner()) && agreement.seller().equals(seller.owner())
+                && agreement.sequence() == buyer.sequence() + 1 && agreement.expiresAt() > tick
+                && buyer.quoteExpires() > tick && seller.quoteExpires() > tick
+                && agreement.price().compareTo(finance.ledger().availableToReserve(buyer.owner().subject())) <= 0
+                && buyer.intents().stream().anyMatch(intent -> intent.side() == GoodsTradeOrder.Side.BUY && intent.itemKind().equals(agreement.item())
+                    && intent.quantity() >= agreement.quantity() && intent.limit().compareTo(agreement.unitPrice()) >= 0)
+                && seller.intents().stream().anyMatch(intent -> intent.side() == GoodsTradeOrder.Side.SELL && intent.itemKind().equals(agreement.item())
+                    && intent.quantity() >= agreement.quantity() && intent.limit().compareTo(agreement.unitPrice()) <= 0);
+    }
     public static Optional<TradeOwnerState.Changed> review(TradeOwnerState state, Input in) {
         if (state.group().isPresent()) return Optional.empty();
         var job = state.job().orElseGet(() -> in.offer().orElse(null)); if (job == null) return Optional.empty();
@@ -28,7 +40,8 @@ public final class TradeReview {
         if (state.job().isEmpty()) {
             if (!in.authority().alive() || in.authority().current().isPresent() || in.authority().pending().isPresent() || !in.authority().continuations().isEmpty()
                     || !in.economy().permissions().permits(ResidentWorkKind.LOGISTICS, job.actor()) || job.sequence() != state.sequence() + 1 || job.phase() != TradeJob.Phase.ADMITTING
-                    || job.agreement().expiresAt() <= in.tick() || job.admission().expectedGeneration() != in.authority().generation()) return Optional.empty();
+                    || job.admission().expectedGeneration() != in.authority().generation()
+                    || !offerCurrent(state, in.seller(), in.finance(), job.agreement(), in.tick())) return Optional.empty();
             return changed(state, Optional.of(job), Optional.empty(), Optional.empty(), Optional.empty());
         }
         if (state.money().isPresent()) {

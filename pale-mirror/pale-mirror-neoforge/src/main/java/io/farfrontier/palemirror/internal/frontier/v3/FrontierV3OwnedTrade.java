@@ -105,7 +105,10 @@ final class FrontierV3OwnedTrade {
             var authority = person.authorityView().orElseThrow().state(); var body = person.bodyView().orElseThrow().state(); var facts = person.actuationFacts().orElseThrow();
             var offer = Optional.<TradeJob>empty();
             if (job == null) {
-                if (prepared != null && prepared.agreement().expiresAt() <= level.getGameTime()) prepared = null;
+                if (prepared != null) {
+                    var supplier = bindings.trades().get(prepared.agreement().seller().subject());
+                    if (!TradeReview.offerCurrent(state, supplier == null ? null : supplier.state().orElse(null), finance, prepared.agreement(), level.getGameTime())) prepared = null;
+                }
                 if (authority.current().isPresent() || authority.pending().isPresent() || !authority.continuations().isEmpty()) { owner.opportunity = prepared != null; return; }
                 if (prepared != null && (!prepared.actor().equals(actor) || prepared.agreement().expiresAt() <= level.getGameTime() || prepared.admission().expectedGeneration() != authority.generation()
                         || authority.current().isPresent() || authority.pending().isPresent() || !authority.continuations().isEmpty())) prepared = null;
