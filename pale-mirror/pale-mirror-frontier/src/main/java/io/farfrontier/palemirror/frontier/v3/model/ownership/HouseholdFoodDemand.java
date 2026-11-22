@@ -9,11 +9,21 @@ import java.util.*;
 public final class HouseholdFoodDemand {
     public record Demand(long breadTarget, long breadMissing, long wheatTarget, long wheatMissing, int bakers) { }
     private HouseholdFoodDemand() { }
+    /** The same real metabolism rate drives reserve sizing and competition for
+     * production capacity. Passing only a target erases the shortage deadline. */
+    public static SupplyReservePlanner.Rate breadConsumption(FrontierRuleset rules, Collection<ResidentProfile> living, long tick) {
+        var life = rules.residentLife(); var food = life.foods().require(FoodCatalog.BREAD);
+        var yield = FoodConsumptionForecast.atThreshold(food, life);
+        var nutrition = SupplyReservePlanner.Rate.ZERO;
+        for (var resident : living) nutrition = nutrition.plus(SupplyReservePlanner.Rate.of(
+                resident.characteristics().effectiveMetabolismPermille(tick), Math.multiplyExact(life.satietyUnitTicks(), 1000L)));
+        return nutrition.times(SupplyReservePlanner.Rate.of(yield.items(), yield.usefulNutrition()));
+    }
     public static Demand calculate(FrontierRuleset rules, List<ResidentProfile> living, SettlementActivityState household, ResourceStockState stock, int attendedBakeries, long tick) {
-        var life = rules.residentLife(); var food = life.foods().require(FoodCatalog.BREAD); var yield = FoodConsumptionForecast.atThreshold(food, life);
+        var life = rules.residentLife(); var food = life.foods().require(FoodCatalog.BREAD);
         if (!household.owner().subject().equals(stock.owner().subject()) || !household.owner().world().equals(stock.owner().world()))
             throw new IllegalArgumentException("food demand lost its actual household/stock owner");
-        var nutrition = SupplyReservePlanner.Rate.ZERO; long immediate = 0;
+        long immediate = 0;
         var seen = new HashSet<io.farfrontier.palemirror.frontier.v3.api.SubjectId>();
         for (var resident : living) {
             var person = household.people().get(resident.id());
@@ -22,9 +32,8 @@ public final class HouseholdFoodDemand {
             int rate = resident.characteristics().effectiveMetabolismPermille(tick);
             var current = person.nutrition().accrueThrough(tick, life, rate);
             immediate = Math.addExact(immediate, Math.ceilDiv(current.nutritionWanted(life), food.nutritionPerItem()));
-            nutrition = nutrition.plus(SupplyReservePlanner.Rate.of(rate, Math.multiplyExact(life.satietyUnitTicks(), 1000L)));
         }
-        var bread = nutrition.times(SupplyReservePlanner.Rate.of(yield.items(), yield.usefulNutrition()));
+        var bread = breadConsumption(rules, living, tick);
         var recipe = rules.production().require(BakeryRecipes.BREAD);
         var inputs = ProductionRecipeInputs.select(recipe, kind -> 0L);
         if (!inputs.keySet().equals(Set.of("minecraft:wheat"))) throw new IllegalArgumentException("adopted food chain requires its explicit wheat recipe");

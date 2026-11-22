@@ -241,8 +241,14 @@ public final class OwnedProductionDemand {
             });
         });
         var facts = new TreeMap<String, SupplyPlanner.Stock>();
-        input.rules().goodsTrade().supplyPlanning().commodities().forEach((kind, policy) -> facts.put(kind, new SupplyPlanner.Stock(available.getOrDefault(kind, 0), incoming.getOrDefault(kind, 0L),
-                promised.getOrDefault(kind, 0L), targets.getOrDefault(kind, 0L), 0, 0, 1, policy)));
+        var foodRate = input.consumableTargets().containsKey(FoodCatalog.BREAD)
+                ? HouseholdFoodDemand.breadConsumption(input.rules(), input.workers(), input.tick()) : SupplyReservePlanner.Rate.ZERO;
+        input.rules().goodsTrade().supplyPlanning().commodities().forEach((kind, policy) -> {
+            var consumption = kind.equals(FoodCatalog.BREAD) ? foodRate : SupplyReservePlanner.Rate.ZERO;
+            facts.put(kind, new SupplyPlanner.Stock(available.getOrDefault(kind, 0), incoming.getOrDefault(kind, 0L),
+                    promised.getOrDefault(kind, 0L), targets.getOrDefault(kind, 0L), 0,
+                    consumption.numerator().longValueExact(), consumption.denominator().longValueExact(), policy));
+        });
         var plan = new SupplyPlanner().plan(facts, processes, List.of(), sourcing);
         var byId = recipes.stream().collect(java.util.stream.Collectors.toMap(recipe -> recipe.id().value(), recipe -> recipe));
         var requests = new ArrayList<>(repairs); var raw = new TreeMap<String, Long>();

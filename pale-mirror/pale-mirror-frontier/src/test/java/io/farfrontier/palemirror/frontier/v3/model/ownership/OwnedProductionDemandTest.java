@@ -178,6 +178,24 @@ class OwnedProductionDemandTest {
         var forge = station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
         assertEquals(1, OwnedProductionDemand.executableBatches(RULES, tools.stock(), tools.stores(), forge, hoe, 10, 1000, 0));
     }
+    @Test void anUnsecuredCompetingChainCannotHideTheHouseholdsFoodDeadline() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var input = batchStock(Map.of("minecraft:wheat", 3, "minecraft:oak_planks", 1));
+        long dayWork = RULES.residentLife().workTicks();
+        // The same person's whole work window is desired by a chain whose iron
+        // has not arrived. Grain and oven fuel are already present.
+        var future = new SupplyPlanner.Process("test:unsecured-arrow-chain", GuardAmmunition.ARROW, 1,
+                Map.of("minecraft:raw_iron", 1), 0, Map.of(), 0, dayWork, dayWork, 128, dayWork,
+                Map.of(worker.id().value(), dayWork));
+        var oven = station("bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var result = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, input.stock(), input.stores(), List.of(), List.of(),
+                SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife()), List.of(oven), List.of(worker),
+                Map.of(FoodCatalog.BREAD, 2L, GuardAmmunition.ARROW, 128L), List.of(future), 0));
+        assertTrue(result.requests().stream().anyMatch(value -> value.recipe().id().equals(BakeryRecipes.BREAD) && value.inputsReady()),
+                () -> "a known nutritional deadline must reach the shared allocator: " + diagnostic(result));
+        assertEquals(3, input.stock().resources().totalQuantity(HOME, "minecraft:wheat"), "planning grants no consumption or output");
+        assertTrue(result.supply().require(GuardAmmunition.ARROW).production() == 0, "the missing iron is not invented");
+    }
     private static String diagnostic(OwnedProductionDemand.Result result) {
         return result.requests().stream().map(value -> value.recipe().id().value() + "=" + value.batches() + "/ready:" + value.inputsReady()).toList()
                 + "; raw=" + result.rawShortfalls() + "; blocked=" + result.blocked() + "; deficits=" + result.toolDeficits();
