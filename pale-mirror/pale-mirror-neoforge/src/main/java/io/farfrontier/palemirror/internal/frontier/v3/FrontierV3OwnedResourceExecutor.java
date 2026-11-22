@@ -117,6 +117,7 @@ final class FrontierV3OwnedResourceExecutor {
             throw new IllegalArgumentException("stock executor requires its declared owner/client and bounded timeout");
     }
     Optional<Throwable> failure() { return Optional.ofNullable(failure); }
+    void releaseNativeSources(ServerLevel level) { sourceLeases.retain(level,Set.of()); }
     Step advance(ServerLevel level) {
         if (!level.getServer().isSameThread()) throw new IllegalStateException("owned stock execution outside server thread");
         if (reply != null) {
@@ -136,7 +137,6 @@ final class FrontierV3OwnedResourceExecutor {
         var state = access.read().state();
         var currentSource=Optional.ofNullable(state.pending().get(client)).map(ResourceStockState.Pending::request).filter(ResourceStockSourceTransfer.class::isInstance);
         sourceLeases.retain(level,currentSource.map(request -> Set.of(java.util.UUID.nameUUIDFromBytes(FrontierV3ResourceTransferOperation.key(request).getBytes(java.nio.charset.StandardCharsets.UTF_8)))).orElse(Set.of()));
-        sourceLeases.renew(level);
         if (!state.owner().equals(owner)) throw new IllegalArgumentException("foreign stock executor read model");
         var pending = state.pending().get(client);
         if (pending == null) return Step.IDLE;

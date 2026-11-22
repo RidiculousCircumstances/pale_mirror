@@ -50,6 +50,9 @@ final class FrontierV3ResidentEconomy {
     private final FrontierV3OwnedTrade trade;
     private final FrontierV3OwnedTransport transport;
     FrontierV3OwnedFieldSources fieldSources() { return cultivation.sources(); }
+    void releaseNativeSources(ServerLevel level) {
+        cultivation.releaseNativeSources(level);logistics.releaseNativeSources(level);homes.forEach(home -> home.resources.releaseNativeSources(level));
+    }
     private final FrontierV3ResidentStaffing staffing;
     private final FrontierV3OwnedMining mining;
     FrontierV3OwnedMiningSources miningSources() { return mining.sources(); }

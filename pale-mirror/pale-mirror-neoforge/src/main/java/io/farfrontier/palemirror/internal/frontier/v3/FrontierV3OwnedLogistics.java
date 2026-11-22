@@ -29,6 +29,7 @@ final class FrontierV3OwnedLogistics {
         homes = bindings.logistics().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
+    void releaseNativeSources(ServerLevel level) { homes.forEach(home -> home.cargo.releaseNativeSources(level)); }
     private final class Home {
         final Runnable ready;
         final FrontierV3SecurityOwners.LogisticsHandle owner;

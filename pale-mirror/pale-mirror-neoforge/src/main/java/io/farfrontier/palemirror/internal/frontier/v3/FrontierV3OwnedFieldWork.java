@@ -201,7 +201,6 @@ final class FrontierV3OwnedFieldWork {
                         && job.stock().filter(use -> use.request().equals(request)).isPresent()).isPresent(),
                 resources, bindings, residents, system, home.ready);
         home.cargo.advance(level);
-        home.sourceLeases.renew(level);
         if (home.delivery==null) retainSourceLeases(level,home,state);
         if (home.preparation != null) { if (home.planning == null) home.preparation.latestGeometry = environment.geometry(); home.preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject()); }
         var nativeJobs = state.jobs().values().stream().sorted(Comparator.comparing(CultivationJob::actor)).toList();
@@ -441,6 +440,9 @@ final class FrontierV3OwnedFieldWork {
             tool.prepareCold(prepared); home.coldTools.put(actor, prepared);
         }
         send(home, owner, reply -> new PersistentCultivation.ReviewWork(input, reply));
+    }
+    void releaseNativeSources(ServerLevel level) {
+        homes.values().forEach(home -> {home.sourceLeases.retain(level,Set.of());if(home.cargo!=null)home.cargo.releaseNativeSources(level);});
     }
     private static void retainSourceLeases(ServerLevel level, Home home, CultivationOwnerState current) {
         home.sourceLeases.retain(level,current.jobs().values().stream().flatMap(job -> job.work().stream())

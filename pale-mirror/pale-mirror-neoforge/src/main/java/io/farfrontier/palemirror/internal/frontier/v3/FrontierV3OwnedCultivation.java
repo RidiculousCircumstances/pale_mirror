@@ -54,6 +54,7 @@ final class FrontierV3OwnedCultivation {
         homes = bindings.cultivations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList();
     }
     int size() { return homes.size(); }
+    void releaseNativeSources(ServerLevel level) { work.releaseNativeSources(level); }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         var home = homes.get(index); var current = home.state().orElse(null); var land = bindings.land().orElse(null);
         if (home.failed() || land != null && land.failed()) throw new IllegalStateException("cultivation/land owner stopped");

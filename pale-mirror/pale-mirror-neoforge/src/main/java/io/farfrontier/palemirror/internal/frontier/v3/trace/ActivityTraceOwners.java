@@ -39,11 +39,13 @@ public final class ActivityTraceOwners {
                 && transfer.order() instanceof ActorContainerItemOrder order)
             transfer(scope, transfer.access().activity().execution(), order, "OWNER_CLOSED", closed.observed().outcome().name(), "HOT", revision,
                     closed.operation().toString());
+        else if(change instanceof ResourceStockChange.Closed closed && closed.observed().request() instanceof ResourceStockSourceTransfer transfer)
+            transfer(scope,transfer.access().activity().execution(),transfer.order(),"OWNER_CLOSED",closed.observed().outcome().name(),"COLD_ACTOR_NATIVE_SOURCE",revision,closed.operation().toString());
         else if (change instanceof ResourceStockColdChange.Transfer cold)
             transfer(scope, cold.access().activity().execution(), cold.order(), "OWNER_CLOSED", "APPLIED", "COLD", revision, addressedOperation(cold));
         else if (change instanceof ResourceExtractionAccrued extraction)
             ActivityTrace.record(scope, extraction.access().activity().execution(), "resource", ActivityTrace.Kind.EVENT, "EXTRACTION_ACCRUED", "APPLIED",
-                    extraction.operation().toString(), -1, revision, extraction.effect().nativeResult().isPresent() ? "HOT" : "COLD",
+                    extraction.operation().toString(), -1, revision, extraction.effect().hotActor().isPresent() ? "HOT" : extraction.effect().nativeResult().isPresent() ? "COLD_ACTOR_NATIVE_SOURCE" : "COLD",
                     Map.of("item", extraction.part().itemKind(), "quantity", extraction.output().quantity(), "carriedQuantity", extraction.part().quantity(), "lot", extraction.part().id().value(), "account", extraction.account().value()));
         else if (change instanceof StationStockCold cold) station(scope, cold.use(), "APPLIED", "COLD", revision);
         else if (change instanceof ResourceStockNativeChange.Closed closed && closed.observed().request().effect() instanceof StationStockNative nativeUse)

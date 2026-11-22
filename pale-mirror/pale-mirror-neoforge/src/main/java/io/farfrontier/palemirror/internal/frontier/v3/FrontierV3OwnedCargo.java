@@ -157,6 +157,7 @@ final class FrontierV3OwnedCargo {
             }
         }, ready, Duration.ofSeconds(3));
     }
+    void releaseNativeSources(ServerLevel level) { executor.releaseNativeSources(level); }
     void advance(ServerLevel level) {
         nativeLevel = level;
         var active = activeActors.get();

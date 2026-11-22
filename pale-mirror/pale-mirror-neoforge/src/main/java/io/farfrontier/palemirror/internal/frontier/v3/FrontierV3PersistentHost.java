@@ -486,6 +486,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         }).onAnyMessage(ignored -> Behaviors.same()).build();
     }
     @Override public void close() {
+        if(economy!=null)economy.releaseNativeSources(level);
         nativeReady.close(); if (content != null) content.close(); if (environment != null) environment.close();
         phase = Phase.STOPPED; ownerAddresses.completeExceptionally(new IllegalStateException("world host stopped"));
         stockSourceAddress.completeExceptionally(new IllegalStateException("source host stopped"));
