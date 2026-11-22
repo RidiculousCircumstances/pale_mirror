@@ -45,7 +45,6 @@ final class FrontierV3OwnedGroupTradePlanning {
         SubjectId sourceAccount;
         int available;
         long outward;
-        GroupTradeJob best;
         SelectedPath selectedPath;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         boolean waiting, complete;
@@ -176,10 +175,10 @@ final class FrontierV3OwnedGroupTradePlanning {
             try { delivery = knowledge.plannedItinerary(pickup.station(), endpoint.station()).edges(); returning = knowledge.plannedItinerary(endpoint.station(), homePoint).edges(); }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); receivingPoint++; return empty(); }
             routeReason = "FOUND";
-            var selected = prepare(choice, homePoint, endpoint, outward + delivery, returning);
-            if (selected.isPresent() && (best == null || cost(selected.orElseThrow()) < cost(best))) {
-                best = selected.orElseThrow(); selectedPath = new SelectedPath(choice, pickup, endpoint, homePoint);
-            }
+            // A found road is technical progress, not current economic consent.
+            // The original quote/crew may be old after asynchronous route waits.
+            // Build the agreement only through refreshSelected on today's inputs.
+            selectedPath = new SelectedPath(choice, pickup, endpoint, homePoint);
             next(); return empty();
         }
         /** Finalization uses current participants, food, pockets, merchandise and quotes.
@@ -500,7 +499,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 "candidates", tasks.size(), "waiting", tasks.stream().anyMatch(cursor -> cursor.waiting),
                 "waitingCandidates", tasks.stream().filter(cursor -> cursor.waiting).count(),
                 "completedCandidates", tasks.stream().filter(cursor -> cursor.complete).count(),
-                "prepared", current != null && current.best != null, "finalizing", current != null && current.selectedPath != null,
+                "prepared", current != null && current.selectedPath != null, "finalizing", current != null && current.selectedPath != null,
                 "complete", complete(), "lastRefusal", current == null ? "NONE" : current.lastRefusal));
         if (current != null) {
             result.put("gate", current.gate); result.put("routeReason", current.routeReason);
