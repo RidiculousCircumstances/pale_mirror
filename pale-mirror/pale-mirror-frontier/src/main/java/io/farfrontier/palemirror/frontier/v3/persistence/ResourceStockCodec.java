@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=24,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=25,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
     /** A group owns two explicitly tagged transfer purposes: unclaimed
      * provisions and reserved merchandise. The stock/claim scope still admits
@@ -41,6 +41,7 @@ public final class ResourceStockCodec {
     }
     static void change(DataOutputStream out,ResourceStockChange value)throws IOException {
         switch(value) {
+            case ResourceStockSourceTransfer request -> {out.writeByte(15);ResourceStockSourceTransferCodec.write(out,request);}
             case ResourceStockChange.Borrow request -> {out.writeByte(1);borrow(out,request);}
             case ResourceStockChange.Release request -> {
                 out.writeByte(2);ResidentAuthorityCodec.owner(out,request.target());ResidentAuthorityCodec.operation(out,request.operation());borrow(out,request.access());
@@ -77,6 +78,7 @@ public final class ResourceStockCodec {
     static ResourceStockChange change(DataInputStream in,int depth)throws IOException {
         if(depth>2)throw new IOException("resource event nesting bound");
         return switch(in.readUnsignedByte()) {
+            case 15 -> ResourceStockSourceTransferCodec.read(in);
             case 9 -> {
                 if (!(change(in, depth + 1) instanceof ResourceStockChange.Prepared request)) throw new IOException("unused interaction lost its preparation");
                 yield new ResourceStockChange.Unattempted(request, ResidentAuthorityCodec.owner(in));

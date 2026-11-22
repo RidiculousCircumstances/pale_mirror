@@ -59,7 +59,10 @@ final class FrontierV3OwnedFieldEffect {
                     new FungiblePhysicalObservation.Stack(FrontierV3ActorResourceSlots.address(job.actor(), body, slot.orElseThrow()), part.itemKind(), part.quantity()));
             output = Optional.of(new CultivationJob.Output(loan, part, job.cargoAccount(), slot.orElseThrow(), extraction));
         }
-        return Optional.of(new CultivationJob.Execution(grant, Optional.of(hot), Optional.empty(), use, output, Optional.empty()));
+        var cycle=fields.fields().cycle(job.site());var source=fields.surfaces().get(job.site());
+        if(source==null || !source.permitsNative(cycle,work.target().cellId()))return Optional.empty();
+        return Optional.of(new CultivationJob.Execution(grant,new OwnedWorkEffect.NativeActor(hot),use,output,
+                CultivationJob.Source.at(job.site(),cycle,source,work.target().cellId(),CultivationJob.Source.Access.NATIVE)));
     }
     static Outcome apply(ServerLevel level, CultivationOwnerState fields, CultivationJob job,
             FrontierV3ResidentOwners.ResidentHandle resident, ExactEquipmentState tool, ResourceStockState stock) {
@@ -71,6 +74,8 @@ final class FrontierV3OwnedFieldEffect {
             if (retained.cancelled()) return new Outcome(Optional.empty(), true, Optional.of(retained.ticket()));
             if (retained.applied().equals(retained.declaration().participants())) return completed(work, tool, stock, retained);
         }
+        if (execution.source().access()!=CultivationJob.Source.Access.NATIVE) throw new IllegalArgumentException("canonical source sent to native field execution");
+        if (execution.cold().isPresent()) return applyAbsentWorker(level,fields,job,resident,tool,stock,fingerprint);
         var entity = level.getEntity(ActorBodyId.entityId(fields.owner().world(), job.actor()));
         var facts = resident.actuationFacts().orElse(null); var hot = execution.hot().orElseThrow();
         var authority = resident.authorityView().map(view -> view.state()).orElse(null);
@@ -122,6 +127,50 @@ final class FrontierV3OwnedFieldEffect {
         if (retained.cancelled()) return new Outcome(Optional.empty(), true, Optional.of(retained.ticket()));
         throw new IllegalStateException("field native operation has an ambiguous result: " + result.status());
     }
+    /** The source is physically resident, the worker is not. Only block changes
+     * belong to Minecraft; exact wear and pocket stock remain with their owners. */
+    private static Outcome applyAbsentWorker(ServerLevel level, CultivationOwnerState fields, CultivationJob job,
+            FrontierV3ResidentOwners.ResidentHandle resident, ExactEquipmentState tool, ResourceStockState stock, String fingerprint) {
+        var work=job.work().orElseThrow();var execution=work.execution().orElseThrow();var actor=execution.cold().orElseThrow();
+        var cycle=fields.fields().cycle(job.site());var source=fields.surfaces().get(job.site());
+        var soil=position(work.cell().soil().support());var crop=position(work.cell().crop());
+        // An unloaded or loading source is a custody handoff, not a route wait.
+        // Release a proven unused attempt so its load may finish; paid labour survives.
+        if (!execution.source().available(source,cycle,work.target().cellId())
+                || FrontierV3LoadedWorld.chunk(level,soil)==null || FrontierV3LoadedWorld.chunk(level,crop)==null)
+            return cancel(level,job,work);
+        var target=work.outcome()==ResourceFieldCycle.WorkOutcome.TILLED?soil:crop;
+        var kind=fields.fields().declarations().get(job.site()).kind();
+        var after=work.outcome()==ResourceFieldCycle.WorkOutcome.TILLED
+                ? FrontierV3FieldBlocks.soil(ResourceFieldCycle.Soil.catalog().step(work.before().soil()).after())
+                : work.outcome()==ResourceFieldCycle.WorkOutcome.PLANTED?FrontierV3FieldBlocks.crop(kind,0)
+                : FrontierV3MinecraftBlockExtraction.block(execution.output().orElseThrow().extraction().definition().after());
+        var participant=FrontierV3OperationChunks.current(level,target);
+        var declaration=new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.FIELD_WORK,job.id(),work.intent().toString(),fingerprint,Set.of(participant.identity()));
+        var result=FrontierV3MinecraftOperation.apply(level,declaration,List.of(participant),() -> {
+            if (!resident.bodyView().map(view -> view.state()).equals(Optional.of(actor.actor()))
+                    || !resident.authorityView().map(view -> view.state().current()).equals(Optional.of(Optional.of(execution.worker())))
+                    || !FrontierV3BodyVacancy.read(level,actor.actor()).equals(Optional.of(actor.vacancy()))
+                    || !actor.actor().body().location().supportingSurface().equals(work.cell().workstation())
+                    || tool.nativePending() || !tool.item().custody().equals(new InventoryCustody.Actor(job.actor()))
+                    || !tool.reservation().equals(Optional.of(job.toolClaim()))
+                    || execution.tool().filter(value -> !value.use().before().equals(tool.lastItem())).isPresent()
+                    || FrontierV3FieldBlocks.soil(level.getBlockState(soil))!=work.before().soil()) return false;
+            if (work.outcome()==ResourceFieldCycle.WorkOutcome.TILLED)
+                return level.getBlockState(crop).is(Blocks.AIR) && FrontierV3SoilPreparation.result(level,
+                        FrontierV3ExactItemPresentation.materializedStack(tool.item()),soil,ResourceFieldCycle.Soil.catalog().step(work.before().soil())).equals(Optional.of(after));
+            if (work.outcome()==ResourceFieldCycle.WorkOutcome.PLANTED) return level.getBlockState(crop).is(Blocks.AIR) && after.canSurvive(level,crop);
+            var output=execution.output().orElseThrow();
+            return stock.accepted(output.access()) && output.access().equals(stock.access().get(fields.owner()))
+                    && FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(crop)).equals(output.extraction().definition().before());
+        },FrontierV3ManagedBlockWrites.effect(level,List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(target,after)),
+                () -> level.setBlock(target,after,3)),() -> level.getBlockState(target).equals(after));
+        if(result.pending())return new Outcome(Optional.empty(),false,Optional.empty());
+        var receipt=FrontierV3OperationLedger.get(level).require(result.ticket());
+        if(result.complete())return completed(work,tool,stock,receipt);
+        if(receipt.cancelled())return new Outcome(Optional.empty(),true,Optional.of(receipt.ticket()));
+        throw new IllegalStateException("absent worker's native source has ambiguous effect: "+result.status());
+    }
     private static Outcome cancel(ServerLevel level, CultivationJob job, CultivationJob.CellWork work) {
         var cancelled = FrontierV3MinecraftOperation.cancelUnusedOperation(level, FrontierV3OperationReceipt.Protocol.FIELD_WORK, job.id(), work.intent().toString());
         return cancelled.map(value -> new Outcome(Optional.empty(), true, value.cancelledTicket()))
@@ -129,7 +178,10 @@ final class FrontierV3OwnedFieldEffect {
     }
     private static Outcome completed(CultivationJob.CellWork work, ExactEquipmentState tool, ResourceStockState stock, FrontierV3OperationReceipt receipt) {
         var prepared = work.execution().orElseThrow();
-        var effect = new OwnedWorkEffect(work.intent(), prepared.worker(), Optional.of(new OwnedWorkEffect.NativeResult(receipt.ticket(), receipt.declaration().fingerprint(), receipt.sequence(), prepared.hot().orElseThrow())), Optional.empty());
+        var source=new OwnedWorkEffect.NativeResult(prepared.worker().controller(), receipt.ticket(), receipt.declaration().fingerprint(), receipt.sequence());
+        if (prepared.cold().isPresent()) return new Outcome(Optional.of(OwnedFieldColdWork.completion(
+                work, prepared, tool, stock, source)),false,Optional.of(receipt.ticket()));
+        var effect = new OwnedWorkEffect(work.intent(), prepared.worker(), prepared.actor(), source);
         var used = prepared.tool().map(value -> new ExactEquipmentChange.WorkUsed(value.owner(), new OwnerOperationId(effect.activity().controller(), OwnerOperationId.Kind.EQUIPMENT_WORK_USED,
                 tool.acceptedSequences().getOrDefault(effect.activity().controller(), 0L) + 1), value.reservation(), value.use(), effect));
         var output = prepared.output().map(value -> {

@@ -90,6 +90,8 @@ final class FrontierV3OwnedResourceExecutor {
         Optional<Access> current();
         boolean exactItem(InventoryCustody.ContainerSlot slot, ItemStack actual);
         default boolean stillAdmitted(ResourceStockChange.Prepared request) { return true; }
+        default Optional<ResourceStockGenesis.Source> fixedSource(io.farfrontier.palemirror.frontier.v3.api.SubjectId container) { return Optional.empty(); }
+        default boolean sourceTransferCurrent(ServerLevel level, ResourceStockSourceTransfer request) { return false; }
         default Optional<ActorActuationFacts> consumption(ResourceStockChange.Consume request) { return Optional.empty(); }
         default boolean consumptionAdmitted(ResourceStockChange.Consume request, Villager resident) { return false; }
     }
@@ -103,10 +105,12 @@ final class FrontierV3OwnedResourceExecutor {
     private CompletableFuture<PersistentResourceStock.Receipt> reply;
     private Throwable failure;
     private java.util.UUID closingNative;
+    private final FrontierV3NativeSourceLease sourceLeases;
 
     FrontierV3OwnedResourceExecutor(CanonicalOwnerId owner, CanonicalOwnerId client, ActorRef<PersistentResourceStock.Command> resource,
             ActorSystem<?> system, Source source, Runnable ready, Duration timeout) {
         this.owner = Objects.requireNonNull(owner); this.client = Objects.requireNonNull(client); this.resource = Objects.requireNonNull(resource);
+        this.sourceLeases=new FrontierV3NativeSourceLease(client);
         this.system = Objects.requireNonNull(system); this.source = Objects.requireNonNull(source); this.ready = Objects.requireNonNull(ready); this.timeout = Objects.requireNonNull(timeout);
         if (owner.kind() != CanonicalOwnerId.Kind.RESOURCE_CUSTODY || !owner.world().equals(client.world())
                 || timeout.isNegative() || timeout.isZero() || timeout.compareTo(Duration.ofSeconds(10)) > 0)
@@ -130,6 +134,9 @@ final class FrontierV3OwnedResourceExecutor {
         }
         var access = source.current().orElse(null); if (access == null) return Step.WAITING_FACTS;
         var state = access.read().state();
+        var currentSource=Optional.ofNullable(state.pending().get(client)).map(ResourceStockState.Pending::request).filter(ResourceStockSourceTransfer.class::isInstance);
+        sourceLeases.retain(level,currentSource.map(request -> Set.of(java.util.UUID.nameUUIDFromBytes(FrontierV3ResourceTransferOperation.key(request).getBytes(java.nio.charset.StandardCharsets.UTF_8)))).orElse(Set.of()));
+        sourceLeases.renew(level);
         if (!state.owner().equals(owner)) throw new IllegalArgumentException("foreign stock executor read model");
         var pending = state.pending().get(client);
         if (pending == null) return Step.IDLE;
@@ -138,10 +145,11 @@ final class FrontierV3OwnedResourceExecutor {
             var protocol = request instanceof ResourceStockChange.Consume ? FrontierV3OperationReceipt.Protocol.MEAL_CONSUME : FrontierV3ResourceTransferOperation.PROTOCOL;
             var unused = FrontierV3MinecraftOperation.cancelUnusedOperation(level, protocol, owner.subject(), FrontierV3ResourceTransferOperation.key(request));
             if (unused.isPresent() && unused.orElseThrow().cancelledTicket().isEmpty()) {
-                send(level, new ResourceStockChange.Unattempted(request, new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, request.actuation().body().actorId())));
+                send(level, new ResourceStockChange.Unattempted(request, request.physicalPublisher()));
                 return Step.WAITING_CANONICAL;
             }
         }
+        if (pending.request() instanceof ResourceStockSourceTransfer request) return sourceTransfer(level,pending,request);
         if (pending.request() instanceof ResourceStockChange.Consume request) return consume(level, pending, request);
         if (!(pending.request() instanceof ResourceStockChange.Transfer request)) return Step.IDLE;
         var observed = pending.observed().orElse(null);
@@ -159,7 +167,7 @@ final class FrontierV3OwnedResourceExecutor {
         }
         var physical = access.nativeAccess().orElse(null); if (physical == null) return Step.WAITING_FACTS;
         var storage = physical.storage(level).orElse(null);
-        var entity = level.getEntity(ActorBodyId.entityId(owner.world(), request.actuation().body().actorId()));
+        var entity = level.getEntity(ActorBodyId.entityId(owner.world(), request.actorId()));
         if (storage == null || !(entity instanceof Mob resident)) return Step.WAITING_FACTS;
         var body = FrontierV3ActorCarrierComposition.declaredBy(resident).orElse(null);
         if (body == null || body.epoch() != request.actuation().body().physicalEpoch()) return Step.WAITING_FACTS;
@@ -183,6 +191,39 @@ final class FrontierV3OwnedResourceExecutor {
         if (!pending.observed().equals(Optional.of(next))) send(level, next);
         return outcome == ResourceStockChange.Outcome.AMBIGUOUS ? Step.CONFLICT : Step.WAITING_CANONICAL;
     }
+    private Step sourceTransfer(ServerLevel level,ResourceStockState.Pending pending,ResourceStockSourceTransfer request) {
+        if(pending.observed().filter(value -> value.outcome()!=ResourceStockChange.Outcome.AMBIGUOUS).isPresent())return close(level,pending.observed().orElseThrow());
+        var read=source.current().orElseThrow().read().state();var after=request.after(read.resources());
+        boolean taking=request.order().direction()==ActorContainerItemOrder.Direction.TAKE;
+        var images=new FrontierV3ResourceTransferOperation.Images(taking?after:List.of(),taking?List.of():after);
+        var journal=FrontierV3OperationLedger.get(level);var key=FrontierV3ResourceTransferOperation.key(request);
+        var retained=journal.find(FrontierV3ResourceTransferOperation.PROTOCOL,owner.subject(),key).orElse(null);
+        if(retained!=null && valid(request,retained) && (retained.cancelled()
+                || retained.applied().equals(retained.declaration().participants()) && FrontierV3MinecraftOperation.recoverOutcome(level,retained.ticket()))) {
+            send(level,observation(request,retained,retained.cancelled()?ResourceStockChange.Outcome.UNUSED:ResourceStockChange.Outcome.APPLIED,retained.cancelled()?null:images));
+            return Step.WAITING_CANONICAL;
+        }
+        var installed=source.fixedSource(request.source().container()).orElse(null);
+        var attempt=installed==null?Optional.<FrontierV3OwnedStockOperation.Attempt>empty():FrontierV3SourceStockOperation.prepare(level,installed,request,after);
+        if(attempt.isEmpty() || !source.sourceTransferCurrent(level,request) || !request.source().equals(read.sources().containers().get(request.source().container()))) {
+            var unused=FrontierV3MinecraftOperation.cancelUnusedOperation(level,FrontierV3ResourceTransferOperation.PROTOCOL,owner.subject(),key);
+            if(unused.isEmpty())return Step.WAITING_NATIVE;
+            if(unused.orElseThrow().cancelledTicket().isPresent())send(level,observation(request,journal.require(unused.orElseThrow().cancelledTicket().orElseThrow()),ResourceStockChange.Outcome.UNUSED,null));
+            else send(level,new ResourceStockChange.Unattempted(request,request.physicalPublisher()));
+            return Step.WAITING_CANONICAL;
+        }
+        var point=installed.surface().position();var lease=java.util.UUID.nameUUIDFromBytes(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if(!sourceLeases.acquire(level,lease,List.of(new net.minecraft.core.BlockPos(point.x(),point.y(),point.z()))))return Step.WAITING_FACTS;
+        var nativeAttempt=attempt.orElseThrow();
+        var declaration=new FrontierV3OperationReceipt.Declaration(FrontierV3ResourceTransferOperation.PROTOCOL,owner.subject(),key,FrontierV3ResourceTransferOperation.fingerprint(request),
+                nativeAttempt.participants().stream().map(FrontierV3MinecraftOperation.Participant::identity).collect(java.util.stream.Collectors.toSet()));
+        var result=FrontierV3MinecraftOperation.apply(level,declaration,nativeAttempt.participants(),
+                () -> source.sourceTransferCurrent(level,request) && nativeAttempt.permitted().getAsBoolean(),nativeAttempt.effect(),nativeAttempt.completed());
+        if(result.pending())return Step.WAITING_NATIVE;
+        var receipt=journal.require(result.ticket());var outcome=result.complete()?ResourceStockChange.Outcome.APPLIED:receipt.cancelled()?ResourceStockChange.Outcome.UNUSED:ResourceStockChange.Outcome.AMBIGUOUS;
+        send(level,observation(request,receipt,outcome,outcome==ResourceStockChange.Outcome.APPLIED?images:null));
+        return outcome==ResourceStockChange.Outcome.AMBIGUOUS?Step.CONFLICT:Step.WAITING_CANONICAL;
+    }
     private Step consume(ServerLevel level, ResourceStockState.Pending pending, ResourceStockChange.Consume request) {
         var observed = pending.observed().orElse(null);
         if (observed != null && observed.outcome() != ResourceStockChange.Outcome.AMBIGUOUS) return close(level, observed);
@@ -196,7 +237,7 @@ final class FrontierV3OwnedResourceExecutor {
                     retained.cancelled() ? null : images)); return Step.WAITING_CANONICAL;
         }
         var facts = source.consumption(request).orElse(null);
-        var entity = level.getEntity(ActorBodyId.entityId(owner.world(), request.actuation().body().actorId()));
+        var entity = level.getEntity(ActorBodyId.entityId(owner.world(), request.actorId()));
         if (facts == null || !(entity instanceof Villager resident)) return Step.WAITING_FACTS;
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(resident).orElse(null);
         if (declaration == null || declaration.epoch() != request.actuation().body().physicalEpoch()) return Step.WAITING_FACTS;
@@ -234,7 +275,7 @@ final class FrontierV3OwnedResourceExecutor {
     }
     private ResourceStockChange.Observed observation(ResourceStockChange.Prepared request, FrontierV3OperationReceipt operation,
             ResourceStockChange.Outcome outcome, FrontierV3ResourceTransferOperation.Images images) {
-        var publisher = new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, request.actuation().body().actorId());
+        var publisher = request.physicalPublisher();
         return new ResourceStockChange.Observed(request, new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_OUTCOME, operation.sequence()), outcome,
                 images == null ? List.of() : images.source(), images == null ? List.of() : images.destination(), operation.ticket(), operation.declaration().fingerprint());
     }

@@ -62,9 +62,9 @@ final class FrontierV3OwnedTransport {
         boolean admitted(ResourceStockChange.Prepared request) {
             var job = owner.state().flatMap(TransportOwnerState::job).orElse(null); var input = owner.input;
             if (job == null || input == null || !(request instanceof ResourceStockChange.Transfer transfer)
-                    || !job.admissions().containsKey(request.actuation().body().actorId()) || !job.grant(request.actuation().body().actorId()).execution().equals(request.actuation().execution())) return false;
+                    || !job.admissions().containsKey(request.actorId()) || !job.grant(request.actorId()).execution().equals(request.access().activity().execution())) return false;
             return FrontierV3TransportBody.inventory(job, input).filter(value -> value.equals(transfer.order())).isPresent()
-                    && Optional.ofNullable(input.members().get(request.actuation().body().actorId())).filter(member -> member.arrived(((ActorContainerItemOrder) transfer.order()).station())).isPresent();
+                    && Optional.ofNullable(input.members().get(request.actorId())).filter(member -> member.arrived(((ActorContainerItemOrder) transfer.order()).station())).isPresent();
         }
         void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) {
             if (owner.failed()) throw new IllegalStateException("transport owner stopped");

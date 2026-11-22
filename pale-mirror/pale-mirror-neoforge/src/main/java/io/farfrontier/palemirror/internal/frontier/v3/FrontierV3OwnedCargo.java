@@ -17,6 +17,7 @@ import org.apache.pekko.actor.typed.ActorSystem;
 /** A work owner supplies its exact cargo visit and admission predicate. Receiving
  * selection and the shared resource executor do not interpret that domain's jobs. */
 final class FrontierV3OwnedCargo {
+    private final FrontierV3SecurityOwners.Bindings bindings;
     record Job(ResidentAuthorityChange.Acquire admission, SubjectId cargoAccount, List<SurfaceAnchor> retainedStations) {
         Job { Objects.requireNonNull(admission); Objects.requireNonNull(cargoAccount); retainedStations = List.copyOf(retainedStations); }
         SubjectId id() { return admission.successor().activityOwnerId(); }
@@ -114,7 +115,7 @@ final class FrontierV3OwnedCargo {
     FrontierV3OwnedCargo(CanonicalOwnerId owner, java.util.function.Supplier<Set<SubjectId>> activeActors, java.util.function.Predicate<ResourceStockChange.Prepared> admitted,
             FrontierV3SecurityOwners.ResourceHandle resource,
             FrontierV3SecurityOwners.Bindings bindings, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
-        this.owner = owner; this.activeActors = activeActors; this.admitted = admitted; this.resource = resource; this.residents = residents; this.ready = ready;
+        this.owner = owner; this.activeActors = activeActors; this.admitted = admitted; this.resource = resource; this.residents = residents; this.ready = ready; this.bindings=bindings;
         executor = new FrontierV3OwnedResourceExecutor(resource.owner, owner, resource.actor, system, new FrontierV3OwnedResourceExecutor.Source() {
             public Optional<FrontierV3OwnedResourceExecutor.Access> current() {
                 return resource.read().map(read -> {
@@ -131,16 +132,24 @@ final class FrontierV3OwnedCargo {
                 });
             }
             public boolean stillAdmitted(ResourceStockChange.Prepared request) {
-                var person = residents.get(request.actuation().body().actorId());
-                boolean current = person == null || person.authorityView().isEmpty() || person.authorityView().orElseThrow().state().permitsActuation(request.actuation().execution()) && admitted.test(request);
+                var person = residents.get(request.actorId());
+                boolean current = person == null || person.authorityView().isEmpty() || person.authorityView().orElseThrow().state().permitsActuation(request.access().activity().execution()) && admitted.test(request);
                 if (request instanceof ResourceStockChange.Transfer transfer && transfer.mobile().isPresent()) {
                     var mobile = transfer.mobile().orElseThrow(); var donor = residents.get(mobile.donor().execution().actorId());
                     current &= donor != null && donor.authorityView().filter(value -> value.state().permitsActuation(mobile.donor().execution())).isPresent()
                             && donor.actuationFacts().flatMap(ActorActuationFacts::body).filter(value -> value.authorityEpoch() == mobile.source().epoch() && value.phase() == FencedRecoveryPhase.RUNNING).isPresent()
                             && nativeLevel != null && nativeLevel.getEntity(ActorBodyId.entityId(owner.world(), mobile.donor().execution().actorId())) instanceof net.minecraft.world.entity.Mob
-                            && nativeLevel.getEntity(ActorBodyId.entityId(owner.world(), request.actuation().body().actorId())) instanceof net.minecraft.world.entity.Mob;
+                            && nativeLevel.getEntity(ActorBodyId.entityId(owner.world(), request.actorId())) instanceof net.minecraft.world.entity.Mob;
                 }
                 return current;
+            }
+            public Optional<ResourceStockGenesis.Source> fixedSource(SubjectId container) { return Optional.ofNullable(resource.sources.get(container)); }
+            public boolean sourceTransferCurrent(ServerLevel level, ResourceStockSourceTransfer request) {
+                var person=residents.get(request.actorId());
+                return person!=null && admitted.test(request)
+                        && person.bodyView().map(value -> value.state()).equals(Optional.of(request.actor().state()))
+                        && person.authorityView().map(value -> value.state().current()).equals(Optional.of(Optional.of(request.access().activity())))
+                        && FrontierV3BodyVacancy.read(level,request.actor().state()).equals(Optional.of(request.actor().vacancy()));
             }
             public boolean exactItem(InventoryCustody.ContainerSlot slot, ItemStack actual) {
                 return bindings.containerEquipment(slot.containerId()).stream().flatMap(value -> value.state().stream())
@@ -251,6 +260,9 @@ final class FrontierV3OwnedCargo {
         if (slices.stream().anyMatch(slice -> slice.epoch() != mobile.source().epoch())) return Optional.empty();
         var step = new ActorItemTransferStep(new ActorHotObservation(recipient, bodySequence), slices, recipient.body().physicalEpoch());
         mobile.require(resource.state().orElseThrow().access().get(owner), order, step); return Optional.of(step);
+    }
+    Optional<ResourceStockSourceTransfer> sourceTransfer(ServerLevel level, ResourceStockChange.Borrow access, ActorContainerItemOrder order, ResourceStockColdChange.Actor actor) {
+        return FrontierV3SourceStockOperation.request(level,bindings,resource,owner,access,order,actor);
     }
     Optional<ActorItemTransferStep> step(ServerLevel level, ActorContainerItemOrder order, ActorActuationId hot, long bodySequence) { var source = resource.sources.get(order.containerEndpoint().containerId());
         if (source == null) return Optional.empty();

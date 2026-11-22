@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 21, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 22, MAX_BYTES = 128 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs BODIES = ActorBodyPayloadCodecs.create();
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {

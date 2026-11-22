@@ -39,7 +39,7 @@ public final class CultivationGrowth {
         public Presented { Objects.requireNonNull(target); Objects.requireNonNull(predecessor); Objects.requireNonNull(actual); }
         public CultivationOwnerState apply(CultivationOwnerState state) {
             var site = target.siteId(); var cycle = state.fields().cycle(site); var source = state.surfaces().get(site);
-            if (source == null || source.cold() || !source.loading().isEmpty() || !target.current(cycle) || !predecessor.equals(source.saved().get(target.cellId()))
+            if (source == null || !source.permitsNative(cycle,target.cellId()) || !target.current(cycle) || !predecessor.equals(source.saved().get(target.cellId()))
                     || !actual.equals(ResourceFieldPhysicalSurface.Condition.of(cycle.cell(target.cellId()))) || actual.equals(predecessor) || !actual.equalsOrGrowsFrom(predecessor)
                     || protectedCell(state, target)) throw new IllegalArgumentException("field age presentation lost its accepted same-plant result");
             var surfaces = new HashMap<>(state.surfaces()); surfaces.put(site, source.changed(cycle, target.cellId(), true));

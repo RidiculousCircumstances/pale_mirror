@@ -253,7 +253,7 @@ final class FrontierV3SecurityOwners {
         boolean coldBusy(SubjectId actor) {
             var job = state().map(value -> value.jobs().get(actor)).orElse(null);
             return preparingWork.containsKey(actor) || job != null && (job.toolRequest().filter(ColdEquipmentUse.Prepared.class::isInstance).isPresent()
-                    || job.stock().filter(use -> use.request() instanceof ResourceStockColdChange).isPresent()
+                    || job.stock().filter(use -> use.request() instanceof ResourceStockColdChange || use.request() instanceof ResourceStockSourceTransfer).isPresent()
                     || job.phase() == CultivationJob.Phase.EFFECT && job.work().orElseThrow().execution().orElseThrow().cold().isPresent());
         }
         Optional<CultivationOwnerState> state() { return Optional.ofNullable(view).map(PersistentCultivation.Projection::state); }
@@ -402,6 +402,13 @@ final class FrontierV3SecurityOwners {
         final Map<SubjectId,ResourceStockGenesis.Source> sources;
         private volatile PersistentResourceStock.Projection view;
         private final Map<SubjectId, ResourceStockColdChange> coldPreparing = new java.util.concurrent.ConcurrentHashMap<>();
+        private final Map<SubjectId, ResourceStockSourceTransfer> sourcePreparing = new java.util.concurrent.ConcurrentHashMap<>();
+        synchronized void prepareSourceTransfer(ResourceStockSourceTransfer request) {
+            if(!request.target().equals(owner))throw new IllegalArgumentException("native source preparation has another stock owner");
+            var prior=sourcePreparing.putIfAbsent(request.actorId(),request);
+            if(prior!=null && !prior.equals(request))throw new IllegalStateException("actor already prepares another native source transfer");
+        }
+        void completeSourceTransfer(ResourceStockSourceTransfer request) { sourcePreparing.remove(request.actorId(),request); }
         synchronized void prepareCold(ResourceStockColdChange request) {
             if (!request.target().equals(owner)) throw new IllegalArgumentException("COLD body preparation has another stock owner");
             if (coldPreparing.values().stream().anyMatch(prior -> !prior.equals(request) && !Collections.disjoint(prior.actors(), request.actors())))
@@ -418,7 +425,7 @@ final class FrontierV3SecurityOwners {
             if (request.isPresent()) activityCold.put(client, request.orElseThrow()); else activityCold.remove(client);
         }
         boolean preparingCold(SubjectId actor) {
-            return coldPreparing.values().stream().anyMatch(value -> value.actors().contains(actor)) || activityCold.values().stream().anyMatch(value -> value.actors().contains(actor));
+            return sourcePreparing.containsKey(actor) || coldPreparing.values().stream().anyMatch(value -> value.actors().contains(actor)) || activityCold.values().stream().anyMatch(value -> value.actors().contains(actor));
         }
 
         private volatile boolean failed;

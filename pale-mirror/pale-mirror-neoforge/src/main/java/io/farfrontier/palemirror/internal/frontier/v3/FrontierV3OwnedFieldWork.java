@@ -151,15 +151,18 @@ final class FrontierV3OwnedFieldWork {
         final Runnable ready;
         Home(CanonicalOwnerId owner, Runnable ready) {
             this.ready = ready;
+            sourceLeases = new FrontierV3NativeSourceLease(owner);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()),
                     new CommandId("executor:field-selection/" + owner.subject().value().replace(':', '/')));
         }
         CompletableFuture<PersistentCultivation.Receipt> delivery;
+        final FrontierV3NativeSourceLease sourceLeases;
         java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentCultivation.Receipt>, PersistentCultivation.Command> retry;
         FrontierV3OwnedCargo cargo;
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentExecutor> equipment = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange.Transfer> coldStock = new HashMap<>();
+        final Map<SubjectId, ResourceStockSourceTransfer> sourceStock = new HashMap<>();
         final Map<SubjectId, UUID> coldWork = new HashMap<>();
         final Map<SubjectId, ColdEquipmentUse.Prepared> coldTools = new HashMap<>();
         Optional<UUID> cancelledTicket = Optional.empty(); UUID cancelledIntent;
@@ -193,11 +196,13 @@ final class FrontierV3OwnedFieldWork {
         });
         if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(owner.owner,
                 () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
-                request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actuation().body().actorId())))
-                    .filter(job -> job.phase() == CultivationJob.Phase.DEPOSIT && job.admission().successor().equals(request.actuation().execution())
+                request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actorId())))
+                    .filter(job -> job.phase() == CultivationJob.Phase.DEPOSIT && job.admission().successor().equals(request.access().activity().execution())
                         && job.stock().filter(use -> use.request().equals(request)).isPresent()).isPresent(),
                 resources, bindings, residents, system, home.ready);
         home.cargo.advance(level);
+        home.sourceLeases.renew(level);
+        if (home.delivery==null) retainSourceLeases(level,home,state);
         if (home.preparation != null) { if (home.planning == null) home.preparation.latestGeometry = environment.geometry(); home.preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject()); }
         var nativeJobs = state.jobs().values().stream().sorted(Comparator.comparing(CultivationJob::actor)).toList();
         if (!nativeJobs.isEmpty()) {
@@ -228,6 +233,7 @@ final class FrontierV3OwnedFieldWork {
                 home.cancelledTicket.ifPresent(ticket -> FrontierV3OwnedFieldEffect.acknowledge(level, ticket)); home.cancelledTicket = Optional.empty(); home.cancelledIntent = null;
             }
             home.delivery = null; home.retry = null; retireColdTools(home, result.state()); retireColdStock(home, result.state(), resources, level.getGameTime());
+            retainSourceLeases(level,home,result.state());
             home.coldWork.forEach(owner::completeColdPreparation); home.coldWork.clear();
             // A changed phase has a successor; NO_CHANGE only consumes its reply.
             // Otherwise an acknowledgement could create an empty-review spin.
@@ -370,7 +376,7 @@ final class FrontierV3OwnedFieldWork {
             if (home.delivery != null) home.delivery.whenComplete((ignored, failure) -> home.ready.run());
             return;
         }
-        if (job != null && job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().hot().isPresent()) {
+        if (job != null && job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().source().access()==CultivationJob.Source.Access.NATIVE) {
             job.work().orElseThrow().completed().orElseThrow().effect().nativeResult().ifPresent(value -> FrontierV3OwnedFieldEffect.acknowledge(level, value.ticket()));
             long acknowledgedAt = level.getGameTime();
             send(home, owner, reply -> new PersistentCultivation.NativeAcknowledged(job, acknowledgedAt, reply));
@@ -380,8 +386,15 @@ final class FrontierV3OwnedFieldWork {
         if (job != null && job.phase() == CultivationJob.Phase.WORK && job.work().orElseThrow().progress().complete()
                 && hot.isPresent() && arrival.isPresent() && grant != null)
             effect = entity instanceof Villager nativeBody ? FrontierV3OwnedFieldEffect.prepare(level, bootstrap, state, job, grant, hot.orElseThrow(), item, resources.state().orElseThrow(), nativeBody) : Optional.empty();
-        if (job != null && job.phase() == CultivationJob.Phase.WORK && job.work().orElseThrow().progress().complete() && coldActor.isPresent() && grant != null)
-            effect = OwnedFieldColdWork.prepare(bootstrap, state, job, grant, item, resources.state().orElseThrow(), coldActor.orElseThrow());
+        if (job != null && job.phase() == CultivationJob.Phase.WORK && job.work().orElseThrow().progress().complete() && coldActor.isPresent() && grant != null) {
+            var source=state.surfaces().get(job.site());var cycle=state.fields().cycle(job.site());
+            if(source!=null) effect = OwnedFieldColdWork.prepare(bootstrap, state, job, grant, item, resources.state().orElseThrow(), coldActor.orElseThrow(),
+                    source.permitsCold(cycle,job.work().orElseThrow().target().cellId())?CultivationJob.Source.Access.DETACHED:CultivationJob.Source.Access.NATIVE);
+        }
+        if(effect.filter(value -> value.source().access()==CultivationJob.Source.Access.NATIVE).isPresent()) {
+            var work=job.work().orElseThrow();var soil=work.cell().soil().support();var crop=work.cell().crop();
+            if(!home.sourceLeases.acquire(level,work.intent(),List.of(new BlockPos(soil.x(),soil.y(),soil.z()),new BlockPos(crop.x(),crop.y(),crop.z()))))effect=Optional.empty();
+        }
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
         var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
                 resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
@@ -397,9 +410,12 @@ final class FrontierV3OwnedFieldWork {
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent()
                     ? home.cargo.step(level, job.delivery().orElseThrow(), hot.orElseThrow(), body.sequence()) : Optional.<ActorItemTransferStep>empty();
         var coldTransfer = Optional.<ResourceStockColdChange.Transfer>empty();
+        var sourceTransfer = Optional.<ResourceStockSourceTransfer>empty();
         if (job != null && job.phase() == CultivationJob.Phase.DEPOSIT && grant != null && coldActor.isPresent() && body.body().location().supportingSurface().equals(job.delivery().orElseThrow().station())
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent()) {
             var order = job.delivery().orElseThrow(); var source = resources.state().orElseThrow().sources().containers().get(order.containerEndpoint().containerId());
+            if(source!=null && source.phase()==ResourceStockSource.Phase.HOT)sourceTransfer=home.cargo.sourceTransfer(level,job.stock().orElseThrow().access(),order,
+                    new ResourceStockColdChange.Actor(body,coldActor.orElseThrow().vacancy()));
             if (source != null && source.permitsCold()) {
                 var capacity = FrontierV3ColdStorageCapacity.capture(bindings, resources, source, order.portion().itemKind());
                 if (capacity.isPresent()) coldTransfer = Optional.of(new ResourceStockColdChange.Transfer(resources.owner, new OwnerOperationId(owner.owner, OwnerOperationId.Kind.RESOURCE_TRANSFER,
@@ -414,9 +430,10 @@ final class FrontierV3OwnedFieldWork {
         // return journey over whole consumer batches within the same pocket.
         int dispatchBatch = home.firstDispatchCompleted.contains(retained.id()) ? 64 / firstBatch * firstBatch : firstBatch;
         var input = new CultivationWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), item, resources.state().orElseThrow(), arrival, coldActor,
-                offer, selection, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, harvestDemand,
+                offer, selection, action, effect, deposit, transfer, coldTransfer, sourceTransfer, unavailable, ordinary, harvestDemand,
                 dispatchBatch, level.getGameTime());
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
+        sourceTransfer.ifPresent(prepared -> { resources.prepareSourceTransfer(prepared); home.sourceStock.put(actor,prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {
             owner.prepareColdWork(job, effect.orElseThrow()); home.coldWork.put(actor, job.work().orElseThrow().intent());
         }
@@ -425,7 +442,18 @@ final class FrontierV3OwnedFieldWork {
         }
         send(home, owner, reply -> new PersistentCultivation.ReviewWork(input, reply));
     }
+    private static void retainSourceLeases(ServerLevel level, Home home, CultivationOwnerState current) {
+        home.sourceLeases.retain(level,current.jobs().values().stream().flatMap(job -> job.work().stream())
+                .filter(work -> work.execution().filter(execution -> execution.source().access()==CultivationJob.Source.Access.NATIVE).isPresent())
+                .map(CultivationJob.CellWork::intent).collect(java.util.stream.Collectors.toSet()));
+    }
     private void retireColdStock(Home home, CultivationOwnerState current, FrontierV3SecurityOwners.ResourceHandle stock, long tick) {
+        for(var iterator=home.sourceStock.entrySet().iterator();iterator.hasNext();) {
+            var entry=iterator.next();var request=entry.getValue();var job=current.jobs().get(entry.getKey());
+            if(stock.state().filter(state -> state.accepted(request)).isPresent() || job==null || !job.stock().map(CultivationJob.Stock::request).equals(Optional.of(request))) {
+                stock.completeSourceTransfer(request);iterator.remove();
+            }
+        }
         for (var iterator = home.coldStock.entrySet().iterator(); iterator.hasNext();) {
             var entry = iterator.next(); var request = entry.getValue(); var job = current.jobs().get(entry.getKey());
             if (stock.state().filter(state -> state.accepted(request)).isPresent() || job == null || !job.stock().map(CultivationJob.Stock::request).equals(Optional.of(request))) {
@@ -485,7 +513,7 @@ final class FrontierV3OwnedFieldWork {
                 && reading instanceof FrontierV3ResourceFieldObservation.Owned actual && actual.condition().equalsOrGrowsFrom(saved) && desired.equalsOrGrowsFrom(actual.condition())) {
             // Canonical biology can lead the loaded crop. Never import that older
             // age as interference; display only the already accepted age instead.
-            if (source.cold() || !source.loading().isEmpty()) return false;
+            if (!source.permitsNative(cycle,selected.cell().id())) return false;
             if (!actual.condition().equals(desired)) {
                 var at = new BlockPos(selected.cell().crop().x(), selected.cell().crop().y(), selected.cell().crop().z());
                 var replacement = FrontierV3FieldBlocks.crop(state.fields().declarations().get(selected.site()).kind(), desired.growthStage());

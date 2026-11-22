@@ -80,7 +80,7 @@ final class FrontierV3OwnedMiningEffect {
     }
     private static Outcome completed(MiningJob job, ExactEquipmentState tool, ResourceStockState stock, FrontierV3OperationReceipt receipt) {
         var prepared = job.work().orElseThrow().execution().orElseThrow();
-        var result = new OwnedWorkEffect.NativeResult(receipt.ticket(), receipt.declaration().fingerprint(), receipt.sequence(), prepared.hot().orElseThrow());
+        var result = new OwnedWorkEffect.NativeResult(prepared.worker().controller(), receipt.ticket(), receipt.declaration().fingerprint(), receipt.sequence());
         return new Outcome(Optional.of(OwnedMiningWork.completion(job, prepared, tool, stock, Optional.of(result))), false, Optional.of(receipt.ticket()));
     }
     private static Outcome cancel(ServerLevel level, MiningJob job) {

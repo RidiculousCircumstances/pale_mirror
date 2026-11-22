@@ -11,6 +11,45 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Conservation and return of a finite COLD source, including a depleted source. */
 class ResourceStockColdRecoveryTest {
+    @Test void absentActorCanTakeAndReturnNativeStockAcrossRecoveryWithoutDuplicatingEitherSide() {
+        var fieldOwner=new CanonicalOwnerId(WORLD,CanonicalOwnerId.Kind.CULTIVATION,HOME);
+        var base=initial();
+        var initial=ResourceStockState.fresh(STOCK,base.resources(),Map.of(HOUSEHOLD,Set.of(ActorActivityKind.MEAL),fieldOwner,Set.of(ActorActivityKind.FIELD_HARVEST)),base.sources()).apply(loan());
+        var state=loaded(begin(initial));var source=state.sources().containers().get(SOURCE);
+        var lease=new PhysicalCustodyLease(new SubjectId("scope:food"),SOURCE,new SubjectId("provider:food"),1,0,0,PhysicalCustodyLeaseStatus.ACQUIRED,null);
+        var authority=new ResourceStockLayout.Container(STOCK,new ResourceCustody.Container(SOURCE),lease);
+        var order=take(initial,3,1,initial.sources().containers().get(SOURCE)).order();
+        var request=nativeTransfer(state,order,authority,1);
+        state=persisted(state,request);
+        assertEquals(16,state.resources().accounts().get(ACCOUNT).lotQuantities().get(LOT));assertFalse(state.resources().accounts().containsKey(CARRIED));
+        var blocked=state;assertThrows(IllegalArgumentException.class,() -> detached(blocked),"pending native custody cannot become detached mid-transfer");
+        var publisher=request.physicalPublisher();
+        var observed=new ResourceStockChange.Observed(request,new OwnerOperationId(publisher,OwnerOperationId.Kind.RESOURCE_OUTCOME,1),ResourceStockChange.Outcome.APPLIED,
+                request.after(state.resources()),List.of(),UUID.randomUUID(),"b".repeat(64));
+        state=persisted(state,observed);state=persisted(state,new ResourceStockChange.Closed(observed,new OwnerOperationId(publisher,OwnerOperationId.Kind.RESOURCE_CLOSED,1)));
+        assertEquals(3,state.resources().accounts().get(CARRIED).lotQuantities().get(LOT));assertTrue(state.resources().bindingsAtAccount(CARRIED).isEmpty());
+        assertEquals(13,state.resources().bindingsAtAccount(ACCOUNT).stream().mapToInt(PhysicalStackBinding::quantity).sum());assertSame(state,state.apply(observed));
+        state=persisted(state,new ResourceStockChange.Release(STOCK,new OwnerOperationId(HOUSEHOLD,OwnerOperationId.Kind.RESOURCE_RELEASE,2),loan()));
+        var work=new ResidentAuthorityChange.Acquire(loan().activity().request().target(),new OwnerOperationId(fieldOwner,OwnerOperationId.Kind.ACTIVITY_ACQUIRE,1),0,Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.FIELD_HARVEST,new SubjectId("field:deposit"),ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.FIELD_HARVEST).interruption()),ResidentAuthorityChange.Admission.VACANT,Optional.empty());
+        state=persisted(state,new ResourceStockChange.Borrow(STOCK,new OwnerOperationId(fieldOwner,OwnerOperationId.Kind.RESOURCE_BORROW,1),fieldOwner,new ResidentAuthorityState.Grant(work,work.successor())));
+        var returned=new ActorContainerItemOrder(work.successor().activityOwnerId(),ACTOR,ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(CARRIED,new ResourceCustody.Actor(ACTOR),ACCOUNT,new ResourceCustody.Container(SOURCE),Optional.empty(),FoodCatalog.BREAD,Map.of(LOT,3)),
+                order.containerEndpoint(),STATION,new ActorItemSlot.Pocket(0),1,2);
+        var deposit=nativeTransfer(state,returned,authority,1);state=persisted(state,deposit);
+        var placed=new ResourceStockChange.Observed(deposit,new OwnerOperationId(publisher,OwnerOperationId.Kind.RESOURCE_OUTCOME,2),ResourceStockChange.Outcome.APPLIED,List.of(),
+                deposit.after(state.resources()),UUID.randomUUID(),"c".repeat(64));
+        state=persisted(state,placed);state=persisted(state,new ResourceStockChange.Closed(placed,new OwnerOperationId(publisher,OwnerOperationId.Kind.RESOURCE_CLOSED,2)));
+        assertFalse(state.resources().accounts().containsKey(CARRIED));assertEquals(16,state.resources().bindingsAtAccount(ACCOUNT).stream().mapToInt(PhysicalStackBinding::quantity).sum());
+        assertSame(state,state.apply(placed));assertEquals(source,state.sources().containers().get(SOURCE));
+    }
+    private static ResourceStockSourceTransfer nativeTransfer(ResourceStockState state,ActorContainerItemOrder order,ResourceStockLayout.Container authority,long sequence) {
+        var ledger=state.resources();
+        var access=state.access().values().iterator().next();
+        return new ResourceStockSourceTransfer(STOCK,new OwnerOperationId(access.client(),OwnerOperationId.Kind.RESOURCE_TRANSFER,sequence),access,actor(),order,
+                state.sources().containers().get(SOURCE),authority,ContainerCompartmentLayout.stock(27),Set.of(),Optional.ofNullable(ledger.accounts().get(ACCOUNT)),
+                Optional.ofNullable(ledger.accounts().get(CARRIED)),ledger.bindingsAtAccount(ACCOUNT));
+    }
     private static final WorldId WORLD = new WorldId("test:cold-food");
     private static final SubjectId HOME = new SubjectId("settlement:food"), ACTOR = new SubjectId("resident:food"), SOURCE = new SubjectId("container:food");
     private static final SubjectId ACCOUNT = new SubjectId("custody:food"), CARRIED = new SubjectId("custody:carried"), LOT = new SubjectId("lot:food");

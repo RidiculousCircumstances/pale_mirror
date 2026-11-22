@@ -15,20 +15,20 @@ class FrontierV3FieldCaptureContinuityTest {
     private static final ResourceFieldLayout.CellId CELL = new ResourceFieldLayout.CellId(1);
 
     @Test void otherFieldAndOwnerTransitionsCannotRestartAnUnchangedFieldRead() {
-        var initial = fixture(); var capture = new FrontierV3OwnedFieldSources.Capture(initial, SITE);
+        var initial = fixture(); var capture = new FrontierV3OwnedFieldSources.Capture(initial,SITE,ResourceFieldPhysicalSurface.chunkOf(initial.fields().cycle(SITE).layout().requireCell(CELL)));
         var other = initial.fields().cycle(OTHER).tilled(CELL);
         var current = copy(initial, initial.revision() + 100, initial.fields().replace(initial.fields().site(OTHER), other), initial.surfaces());
         assertTrue(capture.current(current), "unrelated owner revisions cannot repeatedly erase the bounded read cursor");
-        var accepted = new CultivationOwnerState.SurfaceCaptured(current.revision(), SITE, initial.fields().cycle(SITE).cellStates()).apply(current);
+        var accepted = CultivationOwnerState.SurfaceCaptured.from(initial,SITE,ResourceFieldPhysicalSurface.chunkOf(initial.fields().cycle(SITE).layout().requireCell(CELL)),initial.fields().cycle(SITE).cellStates()).apply(current);
         assertTrue(accepted.surfaces().get(SITE).permitsCold(accepted.fields().cycle(SITE), CELL));
         assertEquals(other, accepted.fields().cycle(OTHER), "capture must preserve concurrently accepted work in another field");
         assertEquals(current.workSequence(), accepted.workSequence());
-        assertThrows(IllegalArgumentException.class, () -> new CultivationOwnerState.SurfaceCaptured(initial.revision(), SITE,
-                initial.fields().cycle(SITE).cellStates()).apply(current), "the receiver still requires the current publication at submission");
+        assertDoesNotThrow(() -> CultivationOwnerState.SurfaceCaptured.from(initial,SITE,ResourceFieldPhysicalSurface.chunkOf(initial.fields().cycle(SITE).layout().requireCell(CELL)),
+                initial.fields().cycle(SITE).cellStates()).apply(current),"a different field's publication cannot revoke this exact column predecessor");
     }
 
     @Test void changedTargetCellAndNativeLoadInvalidateTheRead() {
-        var initial = fixture(); var capture = new FrontierV3OwnedFieldSources.Capture(initial, SITE);
+        var initial = fixture(); var capture = new FrontierV3OwnedFieldSources.Capture(initial,SITE,ResourceFieldPhysicalSurface.chunkOf(initial.fields().cycle(SITE).layout().requireCell(CELL)));
         var changed = initial.fields().cycle(SITE).tilled(CELL);
         assertFalse(capture.current(copy(initial, initial.revision() + 1, initial.fields().replace(initial.fields().site(SITE), changed), initial.surfaces())));
         var column = ResourceFieldPhysicalSurface.chunkOf(initial.fields().cycle(SITE).layout().requireCell(CELL));

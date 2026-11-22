@@ -26,9 +26,24 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
             };
         }
     }
-    public record Source(SubjectId site, long layoutRevision, long savedGeneration) {
-        public Source { Objects.requireNonNull(site); if (layoutRevision < 1 || savedGeneration < 1) throw new IllegalArgumentException("COLD field work requires its saved source generation"); }
-        public boolean matches(CultivationSurface surface) { return surface != null && surface.layoutRevision() == layoutRevision && surface.generation() == savedGeneration; }
+    public record Source(SubjectId site,long layoutRevision,ResourceFieldLayout.ChunkColumn column,long savedGeneration,Access access) {
+        public enum Access {
+            DETACHED(1),NATIVE(2);
+            private final int tag;Access(int tag){this.tag=tag;}public int wireTag(){return tag;}
+            public static Access require(int tag){return switch(tag){case 1->DETACHED;case 2->NATIVE;default->throw new IllegalArgumentException("unknown field source access");};}
+        }
+        public Source { Objects.requireNonNull(site);Objects.requireNonNull(column);Objects.requireNonNull(access);if(layoutRevision<1 || savedGeneration<1)throw new IllegalArgumentException("field operation lost its source partition"); }
+        public static Source at(SubjectId site,ResourceFieldCycle cycle,CultivationSurface surface,ResourceFieldLayout.CellId cell,Access access) {
+            Objects.requireNonNull(surface);var column=ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(cell));var part=Objects.requireNonNull(surface.columns().get(column));
+            return new Source(site,cycle.layout().revision(),column,part.generation(),access);
+        }
+        public boolean matches(CultivationSurface surface) {
+            return surface!=null && surface.layoutRevision()==layoutRevision && Optional.ofNullable(surface.columns().get(column)).filter(value->value.generation()==savedGeneration).isPresent();
+        }
+        public boolean available(CultivationSurface surface,ResourceFieldCycle cycle,ResourceFieldLayout.CellId cell) {
+            return matches(surface) && column.equals(ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(cell)))
+                    && (access==Access.DETACHED?surface.permitsCold(cycle,cell):surface.permitsNative(cycle,cell));
+        }
     }
     public record ToolReturn(ShipmentEndpoint endpoint, InventoryCustody.ContainerSlot slot) {
         public ToolReturn {
@@ -57,18 +72,18 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
     }
     /** Persisted before the common physical executor starts. A different current
      * body may cancel an unused intention; it cannot supply this one's effects. */
-    public record Execution(ResidentAuthorityState.Grant worker, Optional<ActorActuationId> hot, Optional<OwnedWorkEffect.ColdResult> cold,
-            Optional<Tool> tool, Optional<Output> output, Optional<Source> source) {
+    public record Execution(ResidentAuthorityState.Grant worker,OwnedWorkEffect.ActorWitness actor,
+            Optional<Tool> tool,Optional<Output> output,Source source) {
         public Execution {
-            Objects.requireNonNull(worker); Objects.requireNonNull(hot); Objects.requireNonNull(cold); Objects.requireNonNull(tool); Objects.requireNonNull(output); Objects.requireNonNull(source);
-            if (source.isPresent() != cold.isPresent() || hot.isPresent() == cold.isPresent() || hot.filter(value -> !value.execution().equals(worker.execution())).isPresent()
-                    || cold.filter(value -> !value.actor().body().owner().subject().equals(worker.execution().actorId())
-                        || !value.actor().body().owner().world().equals(worker.controller().world())).isPresent()
-                    || output.filter(value -> !value.access().activity().equals(worker)).isPresent()
-                    || tool.filter(value -> !value.reservation().producer().equals(worker.controller())
+            Objects.requireNonNull(worker);Objects.requireNonNull(actor);Objects.requireNonNull(tool);Objects.requireNonNull(output);Objects.requireNonNull(source);
+            OwnedWorkEffect.requireActor(worker,actor);
+            if(output.filter(value->!value.access().activity().equals(worker)).isPresent()
+                    || tool.filter(value->!value.reservation().producer().equals(worker.controller())
                         || !value.use().before().custody().equals(new InventoryCustody.Actor(worker.execution().actorId()))).isPresent())
-                throw new IllegalArgumentException("field effect lost its worker, physical body or exact resources");
+                throw new IllegalArgumentException("field operation lost its worker or exact resources");
         }
+        public Optional<ActorActuationId> hot(){return actor instanceof OwnedWorkEffect.NativeActor value?Optional.of(value.actuation()):Optional.empty();}
+        public Optional<OwnedWorkEffect.ColdResult> cold(){return actor instanceof OwnedWorkEffect.ColdResult value?Optional.of(value):Optional.empty();}
     }
     /** Completion is retained until both resource consumers and the field itself
      * have adopted it, then the existing native operation may acknowledge. */
@@ -88,7 +103,8 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
                     || execution.isPresent() && !progress.complete() || completed.isPresent() && execution.isEmpty())
                 throw new IllegalArgumentException("field operation lost its exact cell or completed labour");
             execution.ifPresent(value -> {
-                if (value.source().filter(source -> !source.site().equals(target.siteId()) || source.layoutRevision() != target.layoutRevision()).isPresent()
+                if ((!value.source().site().equals(target.siteId()) || value.source().layoutRevision()!=target.layoutRevision()
+                        || !value.source().column().equals(ResourceFieldPhysicalSurface.chunkOf(cell)))
                         || value.tool().isPresent() != (outcome != ResourceFieldCycle.WorkOutcome.PLANTED)
                         || value.output().isPresent() != (outcome == ResourceFieldCycle.WorkOutcome.HARVESTED)
                         || value.output().filter(output -> !output.extraction().operationId().equals(intent.toString()) || !output.extraction().target().equals(cell.crop())).isPresent())
@@ -98,8 +114,8 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
                 var prepared = execution.orElseThrow();
                 if (!value.effect().intent().equals(intent) || !value.effect().activity().equals(prepared.worker())
                         || value.tool().isPresent() != prepared.tool().isPresent() || value.output().isPresent() != prepared.output().isPresent()
-                        || !value.effect().nativeResult().map(OwnedWorkEffect.NativeResult::actuation).equals(prepared.hot())
-                        || !value.effect().coldResult().equals(prepared.cold())
+                        || !value.effect().actor().equals(prepared.actor())
+                        || (prepared.source().access()==Source.Access.NATIVE)!=value.effect().nativeResult().isPresent()
                         || value.tool().filter(tool -> !tool.use().equals(prepared.tool().orElseThrow().use())
                             || !tool.target().equals(prepared.tool().orElseThrow().owner()) || !tool.reservation().equals(prepared.tool().orElseThrow().reservation())).isPresent()
                         || value.output().filter(output -> !output.access().equals(prepared.output().orElseThrow().access())
@@ -109,6 +125,11 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
             });
         }
         public CellWork labour(WorkProgress next) { return new CellWork(intent, target, cell, before, outcome, next, execution, completed); }
+        /** Only after native execution proves that this attempt made no change. */
+        public CellWork retryUnused() {
+            if (execution.isEmpty() || completed.isPresent() || !progress.complete()) throw new IllegalArgumentException("field attempt is not an unused prepared effect");
+            return new CellWork(UUID.randomUUID(),target,cell,before,outcome,progress,Optional.empty(),Optional.empty());
+        }
         public CellWork prepare(Execution next) { return new CellWork(intent, target, cell, before, outcome, progress, Optional.of(next), Optional.empty()); }
         public CellWork finish(Completion next) { return new CellWork(intent, target, cell, before, outcome, progress, execution, Optional.of(next)); }
     }
@@ -116,13 +137,14 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
     public record Stock(ResourceStockChange request) {
         public Stock {
             Objects.requireNonNull(request);
-            if (!(request instanceof ResourceStockChange.Borrow || request instanceof ResourceStockChange.Transfer || request instanceof ResourceStockColdChange.Transfer
+            if (!(request instanceof ResourceStockChange.Borrow || request instanceof ResourceStockChange.Transfer || request instanceof ResourceStockSourceTransfer || request instanceof ResourceStockColdChange.Transfer
                     || request instanceof ResourceStockChange.Release)) throw new IllegalArgumentException("field stock continuation has another consequence kind");
         }
         public ResourceStockChange.Borrow access() {
             return switch (request) {
                 case ResourceStockChange.Borrow value -> value;
                 case ResourceStockChange.Transfer value -> value.access();
+                case ResourceStockSourceTransfer value -> value.access();
                 case ResourceStockColdChange.Transfer value -> value.access();
                 case ResourceStockChange.Release value -> value.access();
                 default -> throw new IllegalStateException("invalid field stock continuation");

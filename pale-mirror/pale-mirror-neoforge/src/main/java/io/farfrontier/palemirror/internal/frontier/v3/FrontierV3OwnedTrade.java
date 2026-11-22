@@ -63,7 +63,7 @@ final class FrontierV3OwnedTrade {
         }
         boolean admitted(ResourceStockChange.Prepared request) {
             var job = owner.state().flatMap(TradeOwnerState::job).orElse(null);
-            if (job == null || !job.admission().successor().equals(request.actuation().execution()) || !(request instanceof ResourceStockChange.Transfer transfer)
+            if (job == null || !job.admission().successor().equals(request.access().activity().execution()) || !(request instanceof ResourceStockChange.Transfer transfer)
                     || job.phase() != TradeJob.Phase.TAKE && job.phase() != TradeJob.Phase.PLACE
                     || !(job.phase() == TradeJob.Phase.TAKE ? job.take() : job.place().orElseThrow()).equals(transfer.order())) return false;
             var entity = nativeLevel == null ? null : nativeLevel.getEntity(ActorBodyId.entityId(bootstrap.worldId(), job.actor()));

@@ -124,7 +124,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                     var job = state.jobs().get(command.expected().actor());
                     if (!command.expected().equals(job) || job.phase() != CultivationJob.Phase.EFFECT || job.work().orElseThrow().completed().isPresent())
                         return Effect().reply(command.reply(), new Receipt(false, state));
-                    var next = job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), job.stock(), job.delivery(), Optional.empty(), command.tick());
+                    var next = job.transition(CultivationJob.Phase.WORK, Optional.empty(), Optional.of(job.work().orElseThrow().retryUnused()), job.stock(), job.delivery(), Optional.empty(), command.tick());
                     return Effect().persist(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next)))
                             .thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
                 })
@@ -162,7 +162,8 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                             var next = job.transition(job.phase(), job.toolRequest(), job.work(), Optional.empty(), job.delivery(), job.release(), job.changedAt());
                             return Effect().persist(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next))).thenRun(this::publishAndResume);
                         }
-                        if (job != null && command.request() instanceof ResourceStockColdChange.Transfer) {
+                        if (job != null && (command.request() instanceof ResourceStockColdChange.Transfer || command.request() instanceof ResourceStockChange.Prepared)
+                                && command.receipt().state().pending().values().stream().noneMatch(value -> value.request().equals(command.request()))) {
                             var access = job.stock().orElseThrow().access();
                             var released = new CultivationJob.Stock(new ResourceStockChange.Release(access.target(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access));
                             var next = job.transition(CultivationJob.Phase.SELECT_CELL, job.toolRequest(), Optional.empty(), Optional.of(released), Optional.empty(), job.release(), job.changedAt());
@@ -227,7 +228,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                         if (growth.isPresent()) return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume).thenRun(next -> context.getSelf().tell(WorkRetry.INSTANCE));
                         return Effect().persist(new CultivationOwnerState.CellApplied(job, job.changedAt())).thenRun(next -> { CultivationActivityTrace.applied(traceScope,job,next.revision()); publishAndResume(next); });
                     }
-                    for (var job : state.jobs().values()) if (job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().cold().isPresent()) {
+                    for (var job : state.jobs().values()) if (job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().source().access()==CultivationJob.Source.Access.DETACHED) {
                         var stock = job.stock().map(use -> new CultivationJob.Stock(new ResourceStockChange.Release(use.access().target(),
                                 new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, use.access().operation().sequence() + 1), use.access())));
                         var next = job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), stock, Optional.empty(), Optional.empty(), job.changedAt());
@@ -289,7 +290,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     private void resumeWork(CultivationOwnerState state) {
         var retained = new HashSet<Object>();
         for (var job : state.jobs().values()) {
-            if (job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().cold().isPresent()) context.getSelf().tell(WorkRetry.INSTANCE);
+            if (job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().source().access()==CultivationJob.Source.Access.DETACHED) context.getSelf().tell(WorkRetry.INSTANCE);
             var view = authorities.get(job.actor());
             ResidentAuthorityChange resuming = view == null || job.toolRequest().isPresent() || job.stock().isPresent()
                     || job.work().filter(value -> value.execution().isPresent() || value.progress().running()).isPresent() ? null

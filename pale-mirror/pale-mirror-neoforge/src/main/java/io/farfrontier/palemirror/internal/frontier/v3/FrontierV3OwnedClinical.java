@@ -54,7 +54,7 @@ final class FrontierV3OwnedClinical {
                         return new FrontierV3OwnedResourceExecutor.Access(read, access);
                     });
                 }
-                public boolean stillAdmitted(ResourceStockChange.Prepared request) { return admitted(request); }
+                public boolean stillAdmitted(ResourceStockChange.Prepared request) { return request.hotActuation().isPresent() && admitted(request); }
                 public Optional<ActorActuationFacts> consumption(ResourceStockChange.Consume request) { return
                         Optional.ofNullable(residents.get(request.actuation().body().actorId())).flatMap(FrontierV3ResidentOwners.ResidentHandle::actuationFacts); }
                 public boolean consumptionAdmitted(ResourceStockChange.Consume request, Villager actor) {
@@ -72,7 +72,7 @@ final class FrontierV3OwnedClinical {
         boolean admitted(ResourceStockChange.Prepared request) {
             var state = owner.state().orElse(null); if (state == null || level == null) return false;
             var session = state.session().orElse(null);
-            if (session == null || session.stock().filter(use -> use.request().equals(request)).isEmpty() || !session.participant(session.carer()).admission().successor().equals(request.actuation().execution())) return false;
+            if (session == null || session.stock().filter(use -> use.request().equals(request)).isEmpty() || !session.participant(session.carer()).admission().successor().equals(request.access().activity().execution())) return false;
             var input = input(state, Optional.empty(), Optional.empty());
             if (input.isEmpty() || !ClinicalWorkReview.contact(session, input.orElseThrow())) return false;
             if (request instanceof ResourceStockChange.Consume) {

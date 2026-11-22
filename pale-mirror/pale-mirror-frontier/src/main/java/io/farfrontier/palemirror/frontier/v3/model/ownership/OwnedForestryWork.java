@@ -47,7 +47,8 @@ public final class OwnedForestryWork {
     }
     public static ForestryJob.Completion completion(ForestryJob job, ForestryJob.Execution prepared, ExactEquipmentState tool, ResourceStockState stock,
             Optional<OwnedWorkEffect.NativeResult> nativeResult) {
-        var effect = new OwnedWorkEffect(prepared.intent(), prepared.worker(), nativeResult, prepared.cold());
+        var effect = new OwnedWorkEffect(prepared.intent(), prepared.worker(), OwnedWorkEffect.actorWitness(prepared.hot(), prepared.cold()),
+                nativeResult.<OwnedWorkEffect.SourceResult>map(value -> value).orElseGet(() -> new OwnedWorkEffect.CanonicalResult(prepared.worker().controller())));
         var used = new ExactEquipmentChange.WorkUsed(tool.owner(), new OwnerOperationId(effect.activity().controller(), OwnerOperationId.Kind.EQUIPMENT_WORK_USED,
                 tool.acceptedSequences().getOrDefault(effect.activity().controller(), 0L) + 1), job.toolClaim().operation(), prepared.tool(), effect);
         var observed = nativeResult.map(result -> new FungiblePhysicalObservation.Stack(

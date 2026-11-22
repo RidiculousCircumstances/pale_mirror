@@ -36,9 +36,10 @@ public final class CultivationActivityTrace {
         facts.put("harvestDemand", input.harvestDemand());
         facts.put("harvestDeliveryQuantity", input.harvestDeliveryQuantity());
         if (job != null && job.work().isPresent()) {
-            var work = job.work().orElseThrow(); var surface = state.surfaces().get(job.site());
+            var work = job.work().orElseThrow(); var surface = state.surfaces().get(job.site());var cycle=state.fields().cycle(job.site());
             facts.put("atWorkstation", input.body().body().location().supportingSurface().equals(work.cell().workstation()));
-            facts.put("coldSource", surface != null && surface.cold());
+            facts.put("coldSource", surface != null && surface.permitsCold(cycle,work.target().cellId()));
+            facts.put("nativeSource", surface != null && surface.permitsNative(cycle,work.target().cellId()));
             facts.put("savedCell", surface != null && surface.saved().containsKey(work.target().cellId()));
             facts.put("sourceLoadingColumns", surface == null ? -1 : surface.loading().size());
         }

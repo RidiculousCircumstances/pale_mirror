@@ -2,24 +2,39 @@ package io.farfrontier.palemirror.frontier.v3.persistence;
 
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.io.*;
-import java.util.Optional;
 
-/** Shared completed-effect identity; contains no domain job encoding. */
+/** Independent actor/source wire tags; the previous coupled grammar is rejected. */
 final class OwnedWorkEffectCodec {
+    private static final int MAGIC = 0x57534632;
     private OwnedWorkEffectCodec() { }
     static void write(DataOutputStream out, OwnedWorkEffect value) throws IOException {
-        CombatWire.uuid(out, value.intent()); ResidentAuthorityCodec.grant(out, value.activity()); out.writeBoolean(value.nativeResult().isPresent());
-        if (value.nativeResult().isPresent()) {
-            var result = value.nativeResult().orElseThrow(); CombatWire.uuid(out, result.ticket()); out.writeUTF(result.fingerprint()); out.writeLong(result.sequence()); CombatWire.actuation(out, result.actuation());
-        } else {
-            cold(out, value.coldResult().orElseThrow());
+        out.writeInt(MAGIC); CombatWire.uuid(out, value.intent()); ResidentAuthorityCodec.grant(out, value.activity());
+        switch(value.actor()) {
+            case OwnedWorkEffect.NativeActor actor -> { out.writeByte(1); CombatWire.actuation(out,actor.actuation()); }
+            case OwnedWorkEffect.ColdResult actor -> { out.writeByte(2); cold(out,actor); }
+        }
+        switch(value.source()) {
+            case OwnedWorkEffect.CanonicalResult source -> { out.writeByte(1); ResidentAuthorityCodec.owner(out,source.producer()); }
+            case OwnedWorkEffect.NativeResult source -> {
+                out.writeByte(2); ResidentAuthorityCodec.owner(out,source.producer()); CombatWire.uuid(out,source.ticket());
+                out.writeUTF(source.fingerprint()); out.writeLong(source.sequence());
+            }
         }
     }
     static OwnedWorkEffect read(DataInputStream in) throws IOException {
-        var intent = CombatWire.uuid(in); var activity = ResidentAuthorityCodec.grant(in);
-        if (in.readBoolean()) return new OwnedWorkEffect(intent, activity,
-                Optional.of(new OwnedWorkEffect.NativeResult(CombatWire.uuid(in), in.readUTF(), in.readLong(), CombatWire.actuation(in))), Optional.empty());
-        return new OwnedWorkEffect(intent, activity, Optional.empty(), Optional.of(cold(in)));
+        if(in.readInt()!=MAGIC)throw new IOException("unsupported coupled work-effect grammar");
+        var intent=CombatWire.uuid(in);var activity=ResidentAuthorityCodec.grant(in);
+        OwnedWorkEffect.ActorWitness actor=switch(in.readUnsignedByte()) {
+            case 1 -> new OwnedWorkEffect.NativeActor(CombatWire.actuation(in));
+            case 2 -> cold(in);
+            default -> throw new IOException("unknown work actor witness");
+        };
+        OwnedWorkEffect.SourceResult source=switch(in.readUnsignedByte()) {
+            case 1 -> new OwnedWorkEffect.CanonicalResult(ResidentAuthorityCodec.owner(in));
+            case 2 -> new OwnedWorkEffect.NativeResult(ResidentAuthorityCodec.owner(in),CombatWire.uuid(in),in.readUTF(),in.readLong());
+            default -> throw new IOException("unknown work source result");
+        };
+        return new OwnedWorkEffect(intent,activity,actor,source);
     }
     static void cold(DataOutputStream out, OwnedWorkEffect.ColdResult value) throws IOException {
         var body = ActorBodyOwnerCodec.snapshot(value.actor()); out.writeInt(body.length); out.write(body);

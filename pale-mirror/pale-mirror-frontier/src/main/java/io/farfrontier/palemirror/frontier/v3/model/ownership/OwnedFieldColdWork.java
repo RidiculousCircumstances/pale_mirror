@@ -5,17 +5,18 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse;
 import java.util.*;
 
-/** COLD field work has the same paid cell, exact hoe and finite personal cargo.
- * A saved source and vacant body authorize this atomic canonical consequence;
- * before-exposure projection later presents it, without issuing more stock. */
+/** An absent worker retains paid labour, exact equipment and finite cargo.
+ * Source custody independently selects canonical or native execution. */
 public final class OwnedFieldColdWork {
     private OwnedFieldColdWork() { }
     public static Optional<CultivationJob.Execution> prepare(FrontierBootstrap bootstrap, CultivationOwnerState state, CultivationJob job,
-            ResidentAuthorityState.Grant grant, ExactEquipmentState tool, ResourceStockState stock, OwnedWorkEffect.ColdResult actor) {
+            ResidentAuthorityState.Grant grant, ExactEquipmentState tool, ResourceStockState stock, OwnedWorkEffect.ColdResult actor,
+            CultivationJob.Source.Access sourceAccess) {
         var work = job.work().orElseThrow(); var cycle = state.fields().cycle(job.site()); var surface = state.surfaces().get(job.site());
         if (!grant.controller().equals(state.owner()) || !grant.execution().actorId().equals(job.actor()) || !grant.execution().activityOwnerId().equals(job.id())
                 || work.execution().isPresent() || !work.progress().complete() || !work.target().current(cycle) || !work.before().equals(cycle.cell(work.target().cellId()))
-                || surface == null || !surface.permitsCold(cycle, work.target().cellId()) || !actor.actor().body().location().supportingSurface().equals(work.cell().workstation())
+                || surface == null || !(sourceAccess == CultivationJob.Source.Access.DETACHED ? surface.permitsCold(cycle, work.target().cellId()) : surface.permitsNative(cycle, work.target().cellId()))
+                || !actor.actor().body().location().supportingSurface().equals(work.cell().workstation())
                 || !actor.actor().body().owner().subject().equals(job.actor()) || tool.retired() || tool.nativePending()
                 || !tool.reservation().equals(Optional.of(job.toolClaim())) || !tool.item().custody().equals(new InventoryCustody.Actor(job.actor()))) return Optional.empty();
         var kind = state.fields().declarations().get(job.site()).kind();
@@ -42,15 +43,21 @@ public final class OwnedFieldColdWork {
             ledger.accrueColdActorExtractionPart(extraction.output().getFirst(), part, job.cargoAccount(), job.actor(), Optional.of(slot));
             output = Optional.of(new CultivationJob.Output(access, part, job.cargoAccount(), slot, extraction));
         }
-        return Optional.of(new CultivationJob.Execution(grant, Optional.empty(), Optional.of(actor), use, output,
-                Optional.of(new CultivationJob.Source(job.site(), cycle.layout().revision(), surface.generation()))));
+        return Optional.of(new CultivationJob.Execution(grant,actor,use,output,
+                CultivationJob.Source.at(job.site(),cycle,surface,work.target().cellId(),sourceAccess)));
     }
     /** Called within the owning decision before its one durable completion.
      * Peers still exclusively adopt wear and output; their Root publications
      * gate CellApplied. This creates no native ticket or per-effect WAL. */
     public static CultivationJob.Completion completion(CultivationJob job, CultivationJob.Execution execution, ExactEquipmentState tool, ResourceStockState stock) {
-        if (execution.cold().isEmpty() || execution.hot().isPresent()) throw new IllegalArgumentException("COLD completion cannot stand in for an actual HOT effect");
-        var effect = new OwnedWorkEffect(job.work().orElseThrow().intent(), execution.worker(), Optional.empty(), execution.cold());
+        if (execution.cold().isEmpty() || execution.hot().isPresent() || execution.source().access()!=CultivationJob.Source.Access.DETACHED) throw new IllegalArgumentException("COLD completion cannot stand in for an actual HOT effect");
+        return completion(job.work().orElseThrow(), execution, tool, stock, new OwnedWorkEffect.CanonicalResult(execution.worker().controller()));
+    }
+    public static CultivationJob.Completion completion(CultivationJob.CellWork work, CultivationJob.Execution execution, ExactEquipmentState tool, ResourceStockState stock,
+            OwnedWorkEffect.SourceResult source) {
+        if (execution.cold().isEmpty() || (execution.source().access()==CultivationJob.Source.Access.NATIVE) != (source instanceof OwnedWorkEffect.NativeResult))
+            throw new IllegalArgumentException("absent worker completion has another source executor");
+        var effect = new OwnedWorkEffect(work.intent(), execution.worker(), execution.actor(), source);
         var used = execution.tool().map(value -> new ExactEquipmentChange.WorkUsed(value.owner(), new OwnerOperationId(effect.activity().controller(), OwnerOperationId.Kind.EQUIPMENT_WORK_USED,
                 tool.acceptedSequences().getOrDefault(effect.activity().controller(), 0L) + 1), value.reservation(), value.use(), effect));
         var output = execution.output().map(value -> new ResourceExtractionAccrued(stock.owner(), new OwnerOperationId(effect.activity().controller(), OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED,

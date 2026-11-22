@@ -71,7 +71,7 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
             completed.ifPresent(value -> {
                 var prepared = execution.orElseThrow();
                 if (!value.effect().intent().equals(prepared.intent()) || !value.effect().activity().equals(prepared.worker())
-                        || !value.effect().nativeResult().map(OwnedWorkEffect.NativeResult::actuation).equals(prepared.hot()) || !value.effect().coldResult().equals(prepared.cold())
+                        || !value.effect().hotActor().equals(prepared.hot()) || !value.effect().coldResult().equals(prepared.cold())
                         || !value.tool().use().equals(prepared.tool()) || value.output().isPresent() != prepared.cargo().isPresent()
                         || value.output().filter(output -> !output.access().equals(prepared.access())
                             || !output.part().equals(prepared.cargo().orElseThrow().part()) || !output.account().equals(prepared.cargo().orElseThrow().account())

@@ -179,6 +179,8 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                     throw new IllegalArgumentException("resource preparation has stale access/sequence or competing accounts/slot");
                 if (value instanceof ResourceStockChange.Transfer transfer && !finiteCargo(transfer.access(), transfer.order()))
                     throw new IllegalArgumentException("resource transfer exceeds its finite cargo permission");
+                if (value instanceof ResourceStockSourceTransfer transfer && !finiteCargo(transfer.access(), transfer.order()))
+                    throw new IllegalArgumentException("native source transfer exceeds its finite cargo permission");
                 requirePreimage(value);
                 nextSequences=ImmutableLookupMap.withEntry(operationSequences,Requester.of(value),value.operation().sequence());
                 nextPending=ImmutableLookupMap.withEntry(pending,value.access().client(),new Pending(value,Optional.empty()));
@@ -265,6 +267,8 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
         return new ResourceStockNativeChange.Prepared(owner,new OwnerOperationId(owner,OwnerOperationId.Kind.RESOURCE_NATIVE_PREPARE,nativeEffects.admitted()+1),effect,intentId,fingerprint);
     }
     public boolean available(ResourceStockChange.Prepared request) {
+        if(request instanceof ResourceStockSourceTransfer transfer && (!transfer.source().equals(sources.containers().get(transfer.source().container()))
+                || !sources.hot(transfer.source().container())))return false;
         return (!(request instanceof ResourceStockChange.Transfer transfer) || !(transfer.order() instanceof ActorContainerItemOrder order)
                     || transfer.mobile().isPresent() || sources.hot(order.containerEndpoint().containerId()))
                 && hotAccounts(request) && nativeEffects.available(request.accounts()) && pending.values().stream().noneMatch(prior->overlaps(prior.request(),request));
@@ -303,6 +307,7 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
     }
     private void requirePreimage(ResourceStockChange.Prepared request) {
         switch(request) {
+            case ResourceStockSourceTransfer value -> value.requirePreimage(resources);
             case ResourceStockChange.Transfer value -> {
                 value.order().requireSourceEvidence(resources);
                 if(!MaterialSourceSelection.select(resources,value.order()).equals(value.step().source()))throw new IllegalArgumentException("resource transfer source changed before admission");
@@ -318,6 +323,11 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
     }
     private FungibleResourceLedger applyObserved(ResourceStockChange.Observed value) {
         return switch(value.request()) {
+            case ResourceStockSourceTransfer transfer -> {
+                boolean taking=transfer.order().direction()==ActorContainerItemOrder.Direction.TAKE;
+                if(!(taking?value.destination():value.source()).isEmpty())throw new IllegalArgumentException("absent actor cannot have an observed native pocket");
+                yield transfer.apply(resources,taking?value.source():value.destination());
+            }
             case ResourceStockChange.Transfer transfer -> resources.transferActorOrderObservedStacks(transfer.order(),transfer.step().sourceEpoch(),transfer.step().destinationEpoch(),value.source(),value.destination());
             case ResourceStockChange.Consume consume -> {
                 if(!value.destination().isEmpty() || !value.source().equals(consume.remaining()))throw new IllegalArgumentException("resource consumption did not witness its exact declared portion");
@@ -328,6 +338,7 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
     private record ActorSlot(SubjectId actor,ActorItemSlot slot) { }
     private static ActorSlot slot(ResourceStockChange.Prepared request) {
         return switch(request) {
+            case ResourceStockSourceTransfer value -> new ActorSlot(value.order().actorId(),value.order().actorSlot());
             case ResourceStockChange.Transfer value -> new ActorSlot(value.order().actorId(),value.order().actorSlot());
             case ResourceStockChange.Consume value -> new ActorSlot(value.actuation().body().actorId(),switch(value.binding().address()) {
                 case PhysicalStackAddress.ActorPocket pocket -> new ActorItemSlot.Pocket(pocket.slot());

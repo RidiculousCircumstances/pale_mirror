@@ -300,7 +300,7 @@ final class FrontierV3OwnedStockNative {
             FrontierV3OperationReceipt fatality,FrontierV3BodyResourceSnapshot snapshot,Set<ActorItemSlot> accounted) {
         var owner=owner(address);var read=owner==null?null:owner.read().orElse(null);if(read==null)return false;
         var state=read.state();var actor=death.body().actorId();
-        if(state.pending().values().stream().anyMatch(p->p.request().actuation().body().actorId().equals(actor)))return false;
+        if(state.pending().values().stream().anyMatch(p->p.request().actorId().equals(actor)))return false;
         var slots=snapshot.slots(level);var completed=new HashSet<ActorItemSlot>();
         for(var request:read.nativeIntentions())if(request.effect() instanceof ResourceStockNativeEffect.CorpseDrop drop
                 && drop.death().equals(death) && drop.fatalityTicket().equals(fatality.ticket()) && drop.fatalitySequence()==fatality.sequence()) {

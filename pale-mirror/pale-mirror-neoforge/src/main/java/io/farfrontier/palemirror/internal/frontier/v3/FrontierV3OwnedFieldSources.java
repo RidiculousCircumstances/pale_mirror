@@ -22,25 +22,26 @@ final class FrontierV3OwnedFieldSources {
         final CultivationOwnerState expected;
         final SubjectId site;
         final List<ResourceFieldLayout.ChunkColumn> columns;
+        final ResourceFieldLayout.ChunkColumn region;
+        final List<ResourceFieldLayout.Cell> entries;
         final Map<ResourceFieldLayout.ChunkColumn, FrontierV3StoredTerrainInspection.Snapshot> snapshots = new HashMap<>();
         final Map<ResourceFieldLayout.ChunkColumn, FrontierV3StoredFieldImage> images = new HashMap<>();
         final Map<ResourceFieldLayout.CellId, ResourceFieldCycle.CellState> cells = new HashMap<>();
         int column, cell;
+        net.minecraft.world.level.chunk.LevelChunk nativeChunk;
         CompletableFuture<FrontierV3StoredTerrainInspection.Snapshot> reading;
         CompletableFuture<PersistentCultivation.Receipt> delivery;
-        Capture(CultivationOwnerState expected, SubjectId site) {
-            this.expected = expected; this.site = site;
-            columns = expected.fields().cycle(site).layout().occupiedChunks().stream().sorted(Comparator.comparingInt(ResourceFieldLayout.ChunkColumn::x).thenComparingInt(ResourceFieldLayout.ChunkColumn::z)).toList();
+        Capture(CultivationOwnerState expected, SubjectId site, ResourceFieldLayout.ChunkColumn region) {
+            this.expected = expected; this.site = site;this.region=region;
+            columns=List.of(region);entries=expected.fields().cycle(site).layout().cellsIn(region);
         }
         boolean current(CultivationOwnerState state) {
-            // Job phase changes and another field's biology do not change the
-            // native predecessor being read. Restart only for this field's
-            // declaration, cycle or source image. Native write stamps and
-            // unload checks still validate every captured column before use.
-            return expected.owner().equals(state.owner())
-                    && Objects.equals(expected.fields().declarations().get(site), state.fields().declarations().get(site))
-                    && expected.fields().cycle(site).equals(state.fields().cycles().get(site))
-                    && Objects.equals(expected.surfaces().get(site), state.surfaces().get(site));
+            var before=expected.fields().cycle(site);var after=state.fields().cycles().get(site);
+            if(!expected.owner().equals(state.owner()) || after==null || before.layout().revision()!=after.layout().revision()
+                    || expected.fields().declarations().get(site).kind()!=state.fields().declarations().get(site).kind())return false;
+            var prior=expected.surfaces().getOrDefault(site,CultivationSurface.empty(before));
+            var current=state.surfaces().getOrDefault(site,CultivationSurface.empty(after));
+            return prior.sameColumn(current,after,region) && entries.stream().allMatch(cell -> before.cell(cell.id()).equals(after.cell(cell.id())));
         }
     }
     private final FrontierV3SecurityOwners.Bindings bindings;
@@ -48,6 +49,7 @@ final class FrontierV3OwnedFieldSources {
     private final Runnable ready;
     private final Map<SubjectId, Capture> captures = new HashMap<>();
     private final Map<SubjectId, Integer> cursors = new HashMap<>();
+    private final Map<SubjectId, Integer> columnCursors = new HashMap<>();
     FrontierV3OwnedFieldSources(FrontierV3SecurityOwners.Bindings bindings, ActorSystem<?> system, Runnable ready) { this.bindings = bindings; this.system = system; this.ready = ready; }
     private CompletableFuture<PersistentCultivation.Receipt> ask(FrontierV3SecurityOwners.CultivationHandle owner,
             java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentCultivation.Receipt>, PersistentCultivation.Command> request) {
@@ -63,12 +65,49 @@ final class FrontierV3OwnedFieldSources {
             if (!capture.delivery.isDone()) return;
             var reply = capture.delivery.join(); owner.published(new PersistentCultivation.Projection(reply.state().revision(), reply.state())); captures.remove(site); return;
         }
-        if (surface != null && (surface.cold() || !surface.loading().isEmpty())
-                || state.jobs().values().stream().anyMatch(job -> job.site().equals(site) && job.work().filter(work -> work.execution().isPresent() || work.progress().running()).isPresent())
-                || cycle.layout().occupiedChunks().stream().anyMatch(column -> !FrontierV3StoredTerrainInspection.unloaded(level, new ChunkPos(column.x(), column.z())))) {
-            captures.remove(site); return;
+        if(capture==null) {
+            var columns=cycle.layout().occupiedChunks().stream().sorted(Comparator.comparingInt(ResourceFieldLayout.ChunkColumn::x).thenComparingInt(ResourceFieldLayout.ChunkColumn::z)).toList();
+            var source=surface==null?CultivationSurface.empty(cycle):surface;
+            for(int visits=0;visits<columns.size();visits++) {
+                int at=Math.floorMod(columnCursors.getOrDefault(site,0),columns.size());columnCursors.put(site,at+1);var region=columns.get(at);
+                var part=source.columns().get(region);
+                // A declaration may arrive after the native load hook. Observe
+                // that actual column; loaded is never a synonym for detached.
+                if((part.residence()==CultivationSurface.Residence.UNOBSERVED || part.residence()==CultivationSurface.Residence.NATIVE)
+                        && !source.pending().contains(region)
+                        && (part.residence()==CultivationSurface.Residence.UNOBSERVED || cycle.layout().cellsIn(region).stream().anyMatch(cell -> !source.saved().containsKey(cell.id())
+                            && cycle.cell(cell.id()).soil()!=ResourceFieldCycle.Soil.OBSTRUCTED && cycle.cell(cell.id()).crop()!=ResourceFieldCycle.Crop.OBSTRUCTED))
+                        && state.jobs().values().stream().filter(job -> job.site().equals(site)).flatMap(job -> job.work().stream())
+                            .noneMatch(work -> ResourceFieldPhysicalSurface.chunkOf(work.cell()).equals(region) && (work.execution().isPresent() || work.progress().running()))
+                        && level.getChunkSource().getChunkNow(region.x(),region.z())!=null) {
+                    var nativeCapture=new Capture(state,site,region);
+                    nativeCapture.nativeChunk=level.getChunkSource().getChunkNow(region.x(),region.z());
+                    captures.put(site,nativeCapture);bindings.signalEconomicReady(owner.owner,ready);return;
+                }
+                if(part.residence()==CultivationSurface.Residence.DETACHED || part.residence()==CultivationSurface.Residence.LOADING
+                        || !FrontierV3StoredTerrainInspection.unloaded(level,new ChunkPos(region.x(),region.z()))
+                        || state.jobs().values().stream().filter(job -> job.site().equals(site)).flatMap(job -> job.work().stream())
+                            .anyMatch(work -> ResourceFieldPhysicalSurface.chunkOf(work.cell()).equals(region) && (work.execution().isPresent() || work.progress().running())))continue;
+                captures.put(site,new Capture(state,site,region));bindings.signalEconomicReady(owner.owner,ready);return;
+            }
+            return;
         }
-        if (capture == null || !capture.current(state)) { captures.put(site, new Capture(state, site)); bindings.signalEconomicReady(owner.owner, ready); return; }
+        if(capture.nativeChunk!=null) {
+            if(!capture.current(state) || level.getChunkSource().getChunkNow(capture.region.x(),capture.region.z())!=capture.nativeChunk) {captures.remove(site);return;}
+            int end=Math.min(capture.entries.size(),capture.cell+16);
+            while(capture.cell<end) {
+                var cell=capture.entries.get(capture.cell++);var before=cycle.cell(cell.id());
+                var reading=FrontierV3ResourceFieldObservation.read(level,state.fields().declarations().get(site).kind(),cell,"field-native-source-admission");
+                if(reading instanceof FrontierV3ResourceFieldObservation.Unloaded){captures.remove(site);return;}
+                var actual=reading instanceof FrontierV3ResourceFieldObservation.Owned owned?owned.condition():null;
+                capture.cells.put(cell.id(),new ResourceFieldCycle.CellState(actual==null?ResourceFieldCycle.Soil.OBSTRUCTED:actual.soil(),
+                        actual==null?ResourceFieldCycle.Crop.OBSTRUCTED:actual.crop(),actual==null?0:actual.growthStage(),before.accounted(),before.yielded(),before.workAccessBlocked()));
+            }
+            if(capture.cell<capture.entries.size()){bindings.signalEconomicReady(owner.owner,ready);return;}
+            var change=CultivationOwnerState.SurfaceCaptured.from(capture.expected,site,capture.region,capture.cells).nativeObservation();
+            capture.delivery=ask(owner,reply -> new PersistentCultivation.ObserveSurface(change,reply));return;
+        }
+        if(!capture.current(state) || !FrontierV3StoredTerrainInspection.unloaded(level,new ChunkPos(capture.region.x(),capture.region.z()))) { captures.remove(site);return; }
         if (capture.column < capture.columns.size()) {
             var column = capture.columns.get(capture.column);
             if (capture.reading == null) {
@@ -81,17 +120,17 @@ final class FrontierV3OwnedFieldSources {
             capture.snapshots.put(column, snapshot); capture.images.put(column, new FrontierV3StoredFieldImage(snapshot.data().orElseThrow(), column)); capture.column++; bindings.signalEconomicReady(owner.owner, ready); return;
         }
         // Bounded observations; decoding one section is shared across its cells.
-        int end = Math.min(cycle.layout().cells().size(), capture.cell + 16);
+        int end = Math.min(capture.entries.size(), capture.cell + 16);
         while (capture.cell < end) {
-            var cell = cycle.layout().cells().get(capture.cell++); var before = cycle.cell(cell.id());
+            var cell = capture.entries.get(capture.cell++); var before = cycle.cell(cell.id());
             var actual = capture.images.get(ResourceFieldPhysicalSurface.chunkOf(cell)).read(state.fields().declarations().get(site).kind(), cell);
             var observed = actual.map(value -> new ResourceFieldCycle.CellState(value.soil(), value.crop(), value.growthStage(), before.accounted(), before.yielded(), before.workAccessBlocked()))
                     .orElseGet(() -> new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.OBSTRUCTED, ResourceFieldCycle.Crop.OBSTRUCTED, 0, before.accounted(), before.yielded(), before.workAccessBlocked()));
             capture.cells.put(cell.id(), observed);
         }
-        if (capture.cell < cycle.layout().cells().size()) { bindings.signalEconomicReady(owner.owner, ready); return; }
+        if (capture.cell < capture.entries.size()) { bindings.signalEconomicReady(owner.owner, ready); return; }
         if (capture.snapshots.values().stream().anyMatch(snapshot -> !snapshot.current(level))) { captures.remove(site); return; }
-        var change = new CultivationOwnerState.SurfaceCaptured(state.revision(), site, capture.cells);
+        var change = CultivationOwnerState.SurfaceCaptured.from(capture.expected, site, capture.region, capture.cells);
         capture.delivery = ask(owner, reply -> new PersistentCultivation.ObserveSurface(change, reply));
     }
     boolean blocksNativeGrowth(ServerLevel level, net.minecraft.core.BlockPos position) {

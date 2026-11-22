@@ -39,20 +39,34 @@ class CompletedWorkConsequenceTest {
         var stock = OwnedStockFixtures.fresh(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home), FungibleResourceLedger.empty(), Map.of(controller, Set.of(ActorActivityKind.FIELD_HARVEST)));
         return new Fixture(held, claim, grant, body, vacancy, stock, seed.warehouse().orElseThrow().custody());
     }
-    private static OwnedWorkEffect cold(Fixture f) { return new OwnedWorkEffect(UUID.randomUUID(), f.grant(), Optional.empty(), Optional.of(new OwnedWorkEffect.ColdResult(f.body(), f.vacancy()))); }
+    private static OwnedWorkEffect cold(Fixture f) { return new OwnedWorkEffect(UUID.randomUUID(), f.grant(), new OwnedWorkEffect.ColdResult(f.body(), f.vacancy()), new OwnedWorkEffect.CanonicalResult(f.grant().controller())); }
     private static ResourceExtractionAccrued extracted(Fixture f, ResourceStockChange.Borrow access, OwnedWorkEffect effect, int output, int total, long sequence) {
         return new ResourceExtractionAccrued(f.stock().owner(), new OwnerOperationId(f.grant().controller(), OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED, sequence), access, effect,
                 new BlockExtraction.Output("minecraft:wheat", output), new ResourceLot(new SubjectId("lot:harvest"), f.stock().owner().subject(), "minecraft:wheat", total, "test:completed-work", List.of()),
-                new SubjectId("account:harvest"), new ActorItemSlot.Pocket(0), effect.nativeResult().map(value -> new FungiblePhysicalObservation.Stack(
+                new SubjectId("account:harvest"), new ActorItemSlot.Pocket(0), effect.hotActor().map(value -> new FungiblePhysicalObservation.Stack(
                     new PhysicalStackAddress.ActorPocket(f.grant().execution().actorId(), ActorBodyId.entityId(f.stock().owner().world(), f.grant().execution().actorId()), 0), "minecraft:wheat", total)));
+    }
+    @Test void nativeSourceReceiptDoesNotMaterializeTheAbsentActorsCargoAndSurvivesRecovery() {
+        var f=fixture();var controller=f.grant().controller();
+        var effect=new OwnedWorkEffect(UUID.randomUUID(),f.grant(),new OwnedWorkEffect.ColdResult(f.body(),f.vacancy()),
+                new OwnedWorkEffect.NativeResult(controller,UUID.randomUUID(),"d".repeat(64),1));
+        var borrow=new ResourceStockChange.Borrow(f.stock().owner(),new OwnerOperationId(controller,OwnerOperationId.Kind.RESOURCE_BORROW,1),controller,f.grant());
+        var change=extracted(f,borrow,effect,1,1,1);var stock=f.stock().apply(borrow).apply(change);
+        stock=ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock));
+        assertEquals(1,stock.resources().totalQuantity(controller.subject(),"minecraft:wheat"));
+        assertTrue(stock.resources().bindings().isEmpty(),"a native source receipt cannot create a nonexistent actor inventory");
+        assertEquals(effect,stock.extractions().get(controller).effect());
+        assertSame(stock,stock.apply(change),"a source/actor split must retain duplicate-effect protection after recovery");
+        var wrong=new CanonicalOwnerId(controller.world(),controller.kind(),new SubjectId("settlement:foreign"));
+        assertThrows(IllegalArgumentException.class,()->new OwnedWorkEffect(effect.intent(),f.grant(),effect.actor(),
+                new OwnedWorkEffect.NativeResult(wrong,UUID.randomUUID(),"e".repeat(64),1)));
     }
     @Test void nativeWorkAdoptsWearAndCargoOnceAndRetainsTheReceiptAfterResourceHandoff() {
         var f = fixture(); var controller = f.grant().controller(); var original = f.grant().request();
         var resume = new ResidentAuthorityChange.Acquire(original.target(), new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_RESUME, 3), 2,
                 Optional.empty(), original.activity(), ResidentAuthorityChange.Admission.RESUME, Optional.of(f.grant().execution()));
         var resumed = new ResidentAuthorityState.Grant(resume, resume.successor());
-        var effect = new OwnedWorkEffect(UUID.randomUUID(), resumed, Optional.of(new OwnedWorkEffect.NativeResult(UUID.randomUUID(), "b".repeat(64), 1,
-                new ActorActuationId(new ActorBodyId(f.grant().execution().actorId(), 1), resumed.execution()))), Optional.empty());
+        var effect = new OwnedWorkEffect(UUID.randomUUID(), resumed, new OwnedWorkEffect.NativeActor(new ActorActuationId(new ActorBodyId(f.grant().execution().actorId(), 1), resumed.execution())), new OwnedWorkEffect.NativeResult(resumed.controller(), UUID.randomUUID(), "b".repeat(64), 1));
         var work = new ExactEquipmentChange.WorkUsed(f.tool().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 3), f.claim().operation(), new ToolUse(f.tool().item(), 1), effect);
         try (var tools = new ExactEquipmentRules(1); var stocks = new ResourceStockRules(1)) {
             assertTrue(tools.admits(f.tool(), work));
@@ -80,8 +94,7 @@ class CompletedWorkConsequenceTest {
     @Test void hotCargoContinuesColdOnlyAfterItsExactSavedBodyVacancy() {
         var f = fixture(); var controller = f.grant().controller(); var actor = f.grant().execution().actorId();
         var access = new ResourceStockChange.Borrow(f.stock().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.RESOURCE_BORROW, 1), controller, f.grant());
-        var hot = new OwnedWorkEffect(UUID.randomUUID(), f.grant(), Optional.of(new OwnedWorkEffect.NativeResult(UUID.randomUUID(), "c".repeat(64), 1,
-                new ActorActuationId(new ActorBodyId(actor, 1), f.grant().execution()))), Optional.empty());
+        var hot = new OwnedWorkEffect(UUID.randomUUID(), f.grant(), new OwnedWorkEffect.NativeActor(new ActorActuationId(new ActorBodyId(actor, 1), f.grant().execution())), new OwnedWorkEffect.NativeResult(f.grant().controller(), UUID.randomUUID(), "c".repeat(64), 1));
         var stock = f.stock().apply(access).apply(extracted(f, access, hot, 2, 2, 1));
         var wrong = extracted(f, access, cold(f), 1, 3, 2);
         assertThrows(IllegalArgumentException.class, () -> stock.apply(wrong), "never-created vacancy cannot retire an actual HOT cargo binding");
@@ -90,7 +103,7 @@ class CompletedWorkConsequenceTest {
         var body = new ActorBodyOwnerState(new ActorBodyState(f.body().body().owner(), f.body().body().location(),
                 new FencedRecoveryState(Map.of(), Map.of(binding, retired), 0)), Optional.empty());
         var vacancy = new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1);
-        var cold = new OwnedWorkEffect(UUID.randomUUID(), f.grant(), Optional.empty(), Optional.of(new OwnedWorkEffect.ColdResult(body, vacancy)));
+        var cold = new OwnedWorkEffect(UUID.randomUUID(), f.grant(), new OwnedWorkEffect.ColdResult(body, vacancy), new OwnedWorkEffect.CanonicalResult(f.grant().controller()));
         var next = extracted(f, access, cold, 1, 3, 2);
         var adopted = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(next)));
         assertEquals(3, adopted.resources().totalQuantity(controller.subject(), "minecraft:wheat")); assertTrue(adopted.resources().bindings().isEmpty());

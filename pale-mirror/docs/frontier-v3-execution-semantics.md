@@ -81,6 +81,30 @@ not automatic release. Verify physical eligibility, checkpoint outstanding
 effects and fence the old owner before COLD acquires the affected scope.
 An unloaded serialized replica alone is not an active physical owner.
 
+Retained work separates its actor witness from its source consequence.
+`OwnedWorkEffect` names either an actual actor incarnation or positive body
+vacancy, independently of a canonical result or a native source receipt. A
+native source receipt never supplies a fictitious actor incarnation or pocket
+observation. Existing resource and equipment owners adopt each consequence.
+
+Cultivation retains physical access per occupied chunk column. A column load
+freezes that column; unrelated columns keep their own residence, predecessor
+image and generation. Capture and presentation compare and merge the affected
+column into the current owner state. An already loaded newly declared column
+is explicitly observed as native, never treated as detached. A loaded target
+still changes through Minecraft even when its worker has positive body vacancy.
+An unused physical attempt retains paid cell labour and retries with a new
+physical identity; applied results settle before any retry.
+
+An absent actor's fixed-container transfer uses the existing resource
+prepare/observe/close continuation, with `ResourceStockSourceTransfer` as its
+typed source policy. The container's actual preimage, native lease and observed
+postimage govern the physical change. Personal cargo has canonical custody and
+no native actor-stack binding. Field delivery, logistics and household pickup
+share this quantity/capacity boundary; their own owners still authorize visits.
+Short native source tickets retain already loaded columns across an owner reply;
+they neither generate a source nor authorize quantities or an actor body.
+
 Native evidence and disposable cleanup are separate causal phases. A
 non-restart lane first authenticates and freezes its terminal semantic
 projection, then obtains the ordinary client-disconnect acknowledgement and

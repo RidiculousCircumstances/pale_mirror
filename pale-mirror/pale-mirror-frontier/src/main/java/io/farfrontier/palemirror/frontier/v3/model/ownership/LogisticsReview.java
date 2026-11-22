@@ -11,7 +11,7 @@ public final class LogisticsReview {
     private LogisticsReview() { }
     public record Input(ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources, SettlementEconomyState economy,
             Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor,
-            Optional<ResourceStockColdChange.Transfer> coldAction, Optional<ActorItemTransferStep> transfer,
+            Optional<ResourceStockColdChange.Transfer> coldAction, Optional<ResourceStockSourceTransfer> sourceAction, Optional<ActorItemTransferStep> transfer,
             Optional<ResourceStockChange> rejectedStock, Optional<LogisticsJob> offer, Optional<LogisticsJob.Cargo> rerouting,
             Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
             Optional<SurfaceAnchor> publicClearance, boolean unavailable, long tick) { }
@@ -51,7 +51,7 @@ public final class LogisticsReview {
                     return change(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION), Optional.empty()));
                 return change(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION), release(state, stock, use)));
             }
-            if (use instanceof ResourceStockChange.Transfer prepared) {
+            if (use instanceof ResourceStockChange.Prepared prepared) {
                 var closed = Optional.ofNullable(stock.closed().get(state.owner())).filter(value -> value.observed().request().equals(prepared)).orElse(null);
                 var unused = Optional.ofNullable(stock.unattempted().get(state.owner())).filter(value -> value.request().equals(prepared)).orElse(null);
                 if (closed != null || unused != null) return change(state, state.changed(transferred(job, closed != null && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED), release(state, stock, use)));
@@ -68,6 +68,9 @@ public final class LogisticsReview {
                 }
                 var order = job.interaction();
                 if (input.actuation().isEmpty()) {
+                    var nativeSource=input.sourceAction().filter(value -> value.access().equals(access) && value.order().equals(order)
+                            && input.coldActor().equals(Optional.of(value.actor()))).orElse(null);
+                    if(nativeSource!=null)return change(state,state.changed(job,Optional.of(nativeSource)));
                     var cold = input.coldAction().filter(value -> value.access().equals(access) && value.order().equals(order)
                             && input.coldActor().equals(Optional.of(value.actor()))).orElse(null);
                     if (cold != null) return change(state, state.changed(job, Optional.of(cold)));

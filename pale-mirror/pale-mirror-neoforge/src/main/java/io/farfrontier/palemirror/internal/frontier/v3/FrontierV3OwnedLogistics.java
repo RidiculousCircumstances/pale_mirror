@@ -43,6 +43,7 @@ final class FrontierV3OwnedLogistics {
         final Map<SubjectId, Map<SubjectId, Long>> exactRejected = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentReceiving> exactReceiving = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange.Transfer> pins = new HashMap<>();
+        final Map<SubjectId, ResourceStockSourceTransfer> sourcePins = new HashMap<>();
         CompletableFuture<PersistentLogistics.Receipt> reply;
         CompletableFuture<List<CargoDeliveryNeed>> demands;
         long nextDemands; int cursor;
@@ -56,9 +57,10 @@ final class FrontierV3OwnedLogistics {
         }
         boolean admitted(ResourceStockChange.Prepared request) {
             var state = owner.state().orElse(null); if (state == null) return false;
-            var job = state.jobs().get(request.actuation().body().actorId());
-            if (job == null || !job.admission().successor().equals(request.actuation().execution()) || !(job.cargo() instanceof LogisticsJob.Materials)
-                    || job.phase() != LogisticsJob.Phase.TAKE && job.phase() != LogisticsJob.Phase.PLACE || !(request instanceof ResourceStockChange.Transfer transfer) || !job.interaction().equals(transfer.order())) return false;
+            var job = state.jobs().get(request.actorId());
+            var order=switch(request) {case ResourceStockChange.Transfer transfer -> transfer.order();case ResourceStockSourceTransfer transfer -> transfer.order();default -> null;};
+            if (job == null || !job.admission().successor().equals(request.access().activity().execution()) || !(job.cargo() instanceof LogisticsJob.Materials)
+                    || job.phase() != LogisticsJob.Phase.TAKE && job.phase() != LogisticsJob.Phase.PLACE || !job.interaction().equals(order)) return false;
             var entity = nativeLevel == null ? null : nativeLevel.getEntity(ActorBodyId.entityId(bootstrap.worldId(), job.actor()));
             return !(entity instanceof Villager resident) || FrontierV3SemanticMovement.arrived(nativeLevel, resident, job.target());
         }
@@ -67,6 +69,11 @@ final class FrontierV3OwnedLogistics {
             if (owner.failed() || stock.failed()) throw new IllegalStateException("logistics participant stopped");
             var state = owner.state().orElse(null); if (state == null || stock.state().isEmpty()) return;
             cargo.advance(level);
+            sourcePins.entrySet().removeIf(entry -> {
+                var request=entry.getValue();boolean done=stock.state().orElseThrow().accepted(request) || owner.refusedStock().equals(Optional.of(request))
+                        || reply==null && state.stock().filter(request::equals).isEmpty();
+                if(done)stock.completeSourceTransfer(request);return done;
+            });
             exactReceiving.entrySet().removeIf(entry -> {
                 if (state.jobs().containsKey(entry.getKey())) return false; entry.getValue().clear(); return true;
             });
@@ -115,6 +122,7 @@ final class FrontierV3OwnedLogistics {
             if (job != null && hot.isPresent() && entity instanceof Villager resident && FrontierV3SemanticMovement.arrived(level, resident, job.target()))
                 arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), job.target()));
             var transfer = Optional.<ActorItemTransferStep>empty(); var cold = Optional.<ResourceStockColdChange.Transfer>empty(); boolean unavailable = false;
+            var sourceAction=Optional.<ResourceStockSourceTransfer>empty();
             var receiving = Optional.<LogisticsJob.Cargo>empty();
             var exact = new FrontierV3OwnedEquipmentTransactions.Facts(Optional.empty(), Optional.empty()); var exactAction = Optional.<ExactEquipmentChange>empty();
             if (job != null && job.cargo() instanceof LogisticsJob.Materials material) {
@@ -161,6 +169,10 @@ final class FrontierV3OwnedLogistics {
                         if (pinned != null) cold = Optional.of(pinned);
                         else {
                             var resources = stock.state().orElseThrow(); var source = resources.sources().containers().get(order.containerEndpoint().containerId());
+                            if(source!=null && source.phase()==ResourceStockSource.Phase.HOT) {
+                                sourceAction=cargo.sourceTransfer(level,access,order,coldActor.orElseThrow());
+                                sourceAction.ifPresent(request -> {stock.prepareSourceTransfer(request);sourcePins.put(actor,request);});
+                            }
                             if (source != null && source.permitsCold()) {
                                 var capacity = order.direction() == ActorContainerItemOrder.Direction.PLACE ? FrontierV3ColdStorageCapacity.capture(bindings, stock, source, order.portion().itemKind()) : Optional.<ColdContainerCapacity>empty();
                                 if (order.direction() == ActorContainerItemOrder.Direction.TAKE || capacity.isPresent()) {
@@ -207,7 +219,7 @@ final class FrontierV3OwnedLogistics {
                         arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), at));
                 }
             }
-            var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy, hot, arrival, coldActor, cold, transfer,
+            var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy, hot, arrival, coldActor, cold, sourceAction, transfer,
                     owner.refusedStock(), offer, receiving, exact.item(), exactAction, exact.rejected(), publicClearance, unavailable, level.getGameTime());
             var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (job != null && ActivityTrace.enabled(traceScope)) {

@@ -13,7 +13,8 @@ public final class CultivationWorkReview {
     public record Input(SubjectId actor, Optional<CultivationJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
             SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival, Optional<OwnedWorkEffect.ColdResult> coldActor,
             Optional<CultivationJob> offer, Optional<ResourceFieldWorkTarget> selection, Optional<ExactEquipmentChange> toolAction,
-            Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable,
+            Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer,
+            Optional<ResourceStockSourceTransfer> sourceTransfer, boolean transferUnavailable,
                     boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity, long tick) {
         public Input {
             if (harvestDeliveryQuantity < 1 || harvestDeliveryQuantity > 64) throw new IllegalArgumentException("invalid harvest delivery batch");
@@ -51,6 +52,14 @@ public final class CultivationWorkReview {
                 return change(input, Optional.of(job.transition(applied ? CultivationJob.Phase.SELECT_CELL : CultivationJob.Phase.TO_STORE,
                         job.toolRequest(), job.work(), release(use), applied ? Optional.empty() : job.delivery(), job.release(), tick)));
             }
+            if(request instanceof ResourceStockSourceTransfer transferred) {
+                var closed=Optional.ofNullable(stock.closed().get(state.owner())).filter(value -> value.observed().request().equals(transferred)).orElse(null);
+                var unused=Optional.ofNullable(stock.unattempted().get(state.owner())).filter(value -> value.request().equals(transferred)).orElse(null);
+                if(closed==null && unused==null)return Optional.empty();
+                boolean applied=closed!=null && closed.observed().outcome()==ResourceStockChange.Outcome.APPLIED;
+                return change(input,Optional.of(job.transition(applied?CultivationJob.Phase.SELECT_CELL:CultivationJob.Phase.TO_STORE,
+                        job.toolRequest(),job.work(),release(use),applied?Optional.empty():job.delivery(),job.release(),tick)));
+            }
             if (request instanceof ResourceStockColdChange.Transfer transferred) {
                 if (!stock.accepted(transferred)) return Optional.empty();
                 return change(input, Optional.of(job.transition(CultivationJob.Phase.SELECT_CELL, job.toolRequest(), Optional.empty(), release(use), Optional.empty(), job.release(), tick)));
@@ -61,10 +70,15 @@ public final class CultivationWorkReview {
                 // Loss of native contact must release an unused loan before
                 // the body's resource checkpoint can admit COLD continuation.
                 if (!input.authority().permitsActuation(loan.activity().execution()) || !harvest && !placing
-                        || job.goal().filter(target -> arrived(input, target)).isEmpty())
+                        || job.goal().filter(target -> arrived(input, target)).isEmpty()
+                        || harvest && !sourceAvailable(state, job))
                     return change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), job.work(), release(use), job.delivery(), job.release(), tick)));
                 if (placing && input.transferUnavailable())
                     return change(input, Optional.of(job.transition(CultivationJob.Phase.SELECT_CELL, job.toolRequest(), Optional.empty(), release(use), Optional.empty(), job.release(), tick)));
+                if(placing && input.sourceTransfer().filter(value -> value.access().equals(loan) && value.order().equals(job.delivery().orElseThrow())
+                        && input.coldActor().filter(actor -> actor.actor().equals(value.actor().state()) && actor.vacancy().equals(value.actor().vacancy())).isPresent()).isPresent()
+                        && arrived(input,job.delivery().orElseThrow().station()))
+                    return change(input,Optional.of(job.transition(job.phase(),job.toolRequest(),job.work(),Optional.of(new CultivationJob.Stock(input.sourceTransfer().orElseThrow())),job.delivery(),job.release(),tick)));
                 if (placing && input.coldTransfer().filter(value -> value.access().equals(loan) && value.order().equals(job.delivery().orElseThrow())
                         && input.coldActor().filter(actor -> actor.actor().equals(value.actor().state()) && actor.vacancy().equals(value.actor().vacancy())).isPresent()).isPresent()
                         && arrived(input, job.delivery().orElseThrow().station()))
@@ -224,7 +238,7 @@ public final class CultivationWorkReview {
             if (!work.target().current(cycle) || !work.before().equals(cycle.cell(work.target().cellId())) || !cycle.workAvailable(work.target().cellId()))
                 return change(input, Optional.of(job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick)));
             boolean attending = arrived(input, work.cell().workstation()) && input.ordinaryWork()
-                    && (input.arrival().isPresent() || Optional.ofNullable(state.surfaces().get(job.site())).filter(surface -> surface.permitsCold(cycle, work.target().cellId())).isPresent());
+                    && sourceAvailable(state, job);
             if (job.phase() == CultivationJob.Phase.TO_CELL) return attending ? change(input, Optional.of(job.phase(CultivationJob.Phase.WORK, tick))) : Optional.empty();
             var progress = work.progress();
             if (!attending) return progress.running() ? change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), Optional.of(work.labour(progress.pause(tick))), job.stock(), job.delivery(), job.release(), tick))) : Optional.empty();
@@ -245,11 +259,13 @@ public final class CultivationWorkReview {
                                     && input.arrival().filter(value -> value.observation().actuation().equals(prepared.hot().orElseThrow())).isPresent())
                     return change(input, Optional.of(job.transition(CultivationJob.Phase.EFFECT, Optional.empty(), Optional.of(work.prepare(prepared)), job.stock(), job.delivery(), job.release(), tick)));
                 if (prepared != null && prepared.cold().isPresent() && prepared.worker().equals(grant)
-                        && input.coldActor().equals(prepared.cold()) && prepared.source().filter(source -> source.site().equals(job.site())
-                            && source.matches(state.surfaces().get(job.site()))).isPresent()
+                        && input.coldActor().equals(prepared.cold()) && prepared.source().site().equals(job.site())
+                        && prepared.source().available(state.surfaces().get(job.site()),cycle,work.target().cellId())
                         && prepared.tool().filter(value -> !value.owner().equals(tool.owner()) || !value.reservation().equals(job.toolClaim().operation())
                             || !value.use().before().equals(tool.item()) || requirement.filter(required -> required.wear() != value.use().wear()).isPresent()).isEmpty()) {
-                    var completed = work.prepare(prepared).finish(OwnedFieldColdWork.completion(job, prepared, tool, input.stock()));
+                    var completed = work.prepare(prepared);
+                    if (prepared.source().access()==CultivationJob.Source.Access.DETACHED)
+                        completed = completed.finish(OwnedFieldColdWork.completion(job, prepared, tool, input.stock()));
                     return change(input, Optional.of(job.transition(CultivationJob.Phase.EFFECT, Optional.empty(), Optional.of(completed), job.stock(), job.delivery(), job.release(), tick)));
                 }
                 return Optional.empty();
@@ -261,6 +277,10 @@ public final class CultivationWorkReview {
             return change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick)));
         }
         return Optional.empty();
+    }
+    private static boolean sourceAvailable(CultivationOwnerState state, CultivationJob job) {
+        var work=job.work().orElseThrow(); var cycle=state.fields().cycle(job.site());var source=state.surfaces().get(job.site());
+        return source!=null && (source.permitsCold(cycle,work.target().cellId()) || source.permitsNative(cycle,work.target().cellId()));
     }
     private static Optional<CultivationOwnerState.JobChanged> borrow(CultivationOwnerState state, Input input, CultivationJob job, ResidentAuthorityState.Grant grant) {
         var stock = input.stock();

@@ -206,8 +206,8 @@ final class FrontierV3OwnedForestryWork {
         var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> new Home(owner.owner, () -> { bindings.economyReady(owner.owner); ready.run(); }));
         if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(owner.owner,
                 () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
-                request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actuation().body().actorId())))
-                    .filter(job -> job.phase() == ForestryJob.Phase.DEPOSIT && job.admission().successor().equals(request.actuation().execution())
+                request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actorId())))
+                    .filter(job -> job.phase() == ForestryJob.Phase.DEPOSIT && job.admission().successor().equals(request.access().activity().execution())
                         && job.stock().filter(use -> use.equals(request)).isPresent()).isPresent(),
                 resources, bindings, residents, system, home.ready);
         home.cargo.advance(level);

@@ -15,13 +15,15 @@ public final class SettlementMealReview {
         public ActorContainerItemOrder supply() { return storageSupply.orElseThrow(() -> new IllegalStateException("personal food has no storage visit")); }
     }
     public record Input(long expectedRevision, SettlementActivityState.Person expectedPerson, ResidentAuthorityState authority, ActorBodyOwnerState body,
-            ResourceStockState resources, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange> coldAction, Optional<Offer> offer,
+            ResourceStockState resources, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange> coldAction,
+            Optional<ResourceStockSourceTransfer> sourceAction, Optional<Offer> offer,
             Optional<ActorItemTransferStep> transfer, boolean transferUnavailable, long tick) {
         public Input {
             Objects.requireNonNull(expectedPerson); Objects.requireNonNull(authority); Objects.requireNonNull(body); Objects.requireNonNull(resources);
             Objects.requireNonNull(actuation); Objects.requireNonNull(arrival); Objects.requireNonNull(coldActor); Objects.requireNonNull(coldAction); Objects.requireNonNull(offer);
             if (coldActor.filter(value -> !value.state().equals(body)).isPresent() || coldAction.filter(value -> !coldActor.equals(Optional.of(value.actor()))).isPresent())
                 throw new IllegalArgumentException("COLD meal input has another current body witness"); Objects.requireNonNull(transfer);
+            if(sourceAction.filter(value -> !coldActor.equals(Optional.of(value.actor()))).isPresent())throw new IllegalArgumentException("native source meal has another absent body");
             if (!body.body().owner().subject().equals(authority.owner().subject()) || !body.body().owner().world().equals(authority.owner().world()) || tick < 0)
                 throw new IllegalArgumentException("household input names another body or time");
         }
@@ -95,10 +97,10 @@ public final class SettlementMealReview {
                 if ((closed == null || closed.observed().outcome() == ResourceStockChange.Outcome.UNUSED) && meal != null
                         && input.authority().permitsActuation(meal.activity().executionId())) {
                     if (!arrived(input, meal.station())) next = before.withMeal(Optional.of(reapproach(meal, input)));
-                    else if (prepared instanceof ResourceStockChange.Transfer) next = before.withMeal(Optional.of(meal.clearing(input.tick())));
+                    else if (prepared instanceof ResourceStockChange.Transfer || prepared instanceof ResourceStockSourceTransfer) next = before.withMeal(Optional.of(meal.clearing(input.tick())));
                 }
                 if (closed != null && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED && meal != null) {
-                    if (prepared instanceof ResourceStockChange.Transfer) {
+                    if (prepared instanceof ResourceStockChange.Transfer || prepared instanceof ResourceStockSourceTransfer) {
                         if (meal.activity().phase() != ResidentMeal.Phase.TAKE) throw new IllegalArgumentException("meal take closed in another phase");
                         next = before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.CLEAR_ACCESS), input.tick())));
                     } else if (prepared instanceof ResourceStockChange.Consume consume) {
@@ -121,6 +123,9 @@ public final class SettlementMealReview {
                     return changed(state, actor, before.withMeal(Optional.of(reapproach(meal, input))), Optional.of(new SettlementActivityState.StockUse(actor,
                             new ResourceStockChange.Release(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access))));
                 if (input.actuation().isEmpty()) {
+                    var nativeSource=input.sourceAction().filter(value -> value.access().equals(access) && value.target().equals(stock.owner())
+                            && meal.activity().phase()==ResidentMeal.Phase.TAKE && value.order().equals(meal.supply())).orElse(null);
+                    if(nativeSource!=null)return changed(state,actor,before,Optional.of(new SettlementActivityState.StockUse(actor,nativeSource)));
                     var cold = input.coldAction().filter(value -> value.access().equals(access) && value.target().equals(stock.owner())).orElse(null);
                     if (cold != null) {
                         boolean expected = switch (cold) {

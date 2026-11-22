@@ -53,9 +53,21 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
         }
     }
 
-    sealed interface Prepared extends ResourceStockChange permits Transfer, Consume {
+    sealed interface Prepared extends ResourceStockChange permits Transfer, Consume, ResourceStockSourceTransfer {
         Borrow access();
-        ActorActuationId actuation();
+        default SubjectId actorId() { return access().activity().execution().actorId(); }
+        default CanonicalOwnerId physicalPublisher() {
+            return this instanceof ResourceStockSourceTransfer
+                    ? new CanonicalOwnerId(target().world(),CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION,target().subject())
+                    : new CanonicalOwnerId(target().world(),CanonicalOwnerId.Kind.PHYSICAL_EXECUTION,actorId());
+        }
+        default Optional<ActorActuationId> hotActuation() {
+            return switch(this) {
+                case Transfer transfer -> Optional.of(transfer.actuation());
+                case Consume consume -> Optional.of(consume.actuation());
+                case ResourceStockSourceTransfer ignored -> Optional.empty();
+            };
+        }
         Set<SubjectId> accounts();
     }
     record Transfer(CanonicalOwnerId target, OwnerOperationId operation, Borrow access, ActorActuationId actuation,
@@ -105,8 +117,7 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
     record Unattempted(Prepared request, CanonicalOwnerId publisher) implements ResourceStockChange {
         public Unattempted {
             Objects.requireNonNull(request); Objects.requireNonNull(publisher);
-            if (publisher.kind() != CanonicalOwnerId.Kind.PHYSICAL_EXECUTION || !publisher.world().equals(request.target().world())
-                    || !publisher.subject().equals(request.actuation().body().actorId())) throw new IllegalArgumentException("unused interaction has another physical publisher");
+            if (!publisher.equals(request.physicalPublisher())) throw new IllegalArgumentException("unused interaction has another physical publisher");
         }
         @Override public CanonicalOwnerId target() { return request.target(); }
         @Override public OwnerOperationId operation() { return request.operation(); }
@@ -119,9 +130,7 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
             Objects.requireNonNull(request); Objects.requireNonNull(operation); Objects.requireNonNull(outcome);
             source=List.copyOf(source); destination=List.copyOf(destination);
             Objects.requireNonNull(nativeTicket); Objects.requireNonNull(nativeFingerprint);
-            if (operation.kind()!=OwnerOperationId.Kind.RESOURCE_OUTCOME || operation.producer().kind()!=CanonicalOwnerId.Kind.PHYSICAL_EXECUTION
-                    || !operation.producer().world().equals(request.target().world())
-                    || !operation.producer().subject().equals(request.actuation().body().actorId())
+            if (operation.kind()!=OwnerOperationId.Kind.RESOURCE_OUTCOME || !operation.producer().equals(request.physicalPublisher())
                     || !nativeFingerprint.matches("[a-f0-9]{64}") || source.size()>27 || destination.size()>27
                     || outcome!=Outcome.APPLIED && (!source.isEmpty() || !destination.isEmpty()))
                 throw new IllegalArgumentException("resource outcome lost its exact native publisher, preimage or bounded postimages");

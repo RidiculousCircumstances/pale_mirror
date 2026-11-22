@@ -43,7 +43,7 @@ public final class FrontierV3StoredFieldImageGameTests {
         var bare = new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0, false, false);
         var initial = ResourceFieldCycle.restore(new SubjectId("site:native-palette"), layout, 1, Map.of(a, bare, b, bare)).tilled(a).planted(a).tilled(b).planted(b);
         var current = initial.advanceGrowth(a).advanceGrowth(b); var column = new ResourceFieldLayout.ChunkColumn(-1, -1);
-        var source = new CultivationSurface(1, layout.revision(), Map.of(a, ResourceFieldPhysicalSurface.Condition.of(initial.cell(a)), b, ResourceFieldPhysicalSurface.Condition.of(initial.cell(b))), Set.of(column), Set.of(), true);
+        var source = new CultivationSurface(1, layout.revision(), Map.of(a, ResourceFieldPhysicalSurface.Condition.of(initial.cell(a)), b, ResourceFieldPhysicalSurface.Condition.of(initial.cell(b))), Set.of(column),Map.of(column,new CultivationSurface.Column(1,CultivationSurface.Residence.DETACHED)));
         var raw = new CompoundTag(); raw.putInt("xPos", -1); raw.putInt("zPos", -1); raw.putString("Status", "minecraft:full"); raw.putString("foreign_attachment", "preserve"); raw.putBoolean("isLightOn", true);
         var heights = new CompoundTag(); heights.putLongArray("WORLD_SURFACE", new long[]{123}); raw.put("Heightmaps", heights);
         var sections = new ListTag(); var moist = Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE, 7);
@@ -60,7 +60,7 @@ public final class FrontierV3StoredFieldImageGameTests {
         helper.assertTrue(result.raw().getString("foreign_attachment").equals("preserve"), "unrelated native attachment survives");
         helper.assertTrue(!result.raw().contains("Heightmaps") && !result.raw().getBoolean("isLightOn") && result.raw().getBoolean("shouldSave"), "projected blocks request heightmaps, relighting and native save");
         helper.assertTrue(original.equals(raw), "a refused owner continuation retains its original saved image");
-        var unchanged = new CultivationSurface(source.generation(), source.layoutRevision(), source.saved(), Set.of(), Set.of(), false);
+        var unchanged = new CultivationSurface(source.generation(),source.layoutRevision(),source.saved(),Set.of(),Map.of(column,new CultivationSurface.Column(source.generation(),CultivationSurface.Residence.NATIVE)));
         var nativeGrowth = new FrontierV3StoredFieldImage(result.raw(), column).project(ResourceSiteKind.WHEAT_FIELD, initial, unchanged.beginLoad(initial, column));
         helper.assertTrue(nativeGrowth.presented().get(a).growthStage() == 1 && !nativeGrowth.conflicts().contains(a), "saved native growth after observation is imported without rolling its age back");
         var virtualGrowth = new FrontierV3StoredFieldImage(result.raw(), column).project(ResourceSiteKind.WHEAT_FIELD, current.advanceGrowth(a), source.beginLoad(initial, column));

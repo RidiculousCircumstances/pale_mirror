@@ -68,7 +68,7 @@ public record ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase
             completed.ifPresent(value -> {
                 var prepared = execution.orElseThrow();
                 if (!value.effect().intent().equals(prepared.intent()) || !value.effect().activity().equals(prepared.worker())
-                        || !value.effect().nativeResult().map(OwnedWorkEffect.NativeResult::actuation).equals(prepared.hot()) || !value.effect().coldResult().equals(prepared.cold())
+                        || !value.effect().hotActor().equals(prepared.hot()) || !value.effect().coldResult().equals(prepared.cold())
                         || !value.tool().use().equals(prepared.tool()) || !value.output().access().equals(prepared.access())
                         || !value.output().part().equals(prepared.part()) || !value.output().account().equals(prepared.account()) || !value.output().slot().equals(prepared.slot())
                         || !value.output().output().equals(prepared.extraction().output().getFirst()))
