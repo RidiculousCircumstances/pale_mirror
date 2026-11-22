@@ -4,9 +4,9 @@ import java.util.*;
 
 /** Bounded, work-conserving admission and weighted rotation; no resident or job knowledge. */
 final class PedestrianPlanningFairness {
-    enum Lane { CLEARANCE, OPERATION, LOCAL, DISTANT, ESTIMATE }
-    private static final List<Lane> ROTATION = List.of(Lane.CLEARANCE, Lane.OPERATION, Lane.OPERATION, Lane.DISTANT,
-            Lane.CLEARANCE, Lane.OPERATION, Lane.LOCAL, Lane.DISTANT, Lane.ESTIMATE);
+    enum Lane { CLEARANCE, MOVEMENT, OPERATION, LOCAL, DISTANT, ESTIMATE }
+    private static final List<Lane> ROTATION = List.of(Lane.CLEARANCE, Lane.MOVEMENT, Lane.OPERATION, Lane.DISTANT,
+            Lane.CLEARANCE, Lane.MOVEMENT, Lane.LOCAL, Lane.DISTANT, Lane.ESTIMATE);
     private final Map<PedestrianRouteRequest, Lane> lanes = new HashMap<>();
     private final Map<PedestrianRouteRequest, Long> arrivalOrder = new HashMap<>();
     private final Map<PedestrianRouteRequest, Long> waitingOrder = new HashMap<>();
@@ -26,7 +26,8 @@ final class PedestrianPlanningFairness {
         // ordinary and distant work retain their guaranteed service.
         var lane = service == PedestrianPlanningService.PASSAGE_CLEARANCE || service == PedestrianPlanningService.IMMEDIATE_REACTION
                 ? Lane.CLEARANCE
-                : service == PedestrianPlanningService.MOVEMENT_EXECUTION || service == PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION ? Lane.OPERATION
+                : service == PedestrianPlanningService.MOVEMENT_EXECUTION ? Lane.MOVEMENT
+                : service == PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION ? Lane.OPERATION
                 : request.extent().estimateOnly() ? Lane.ESTIMATE
                 : PedestrianLocalSearch.nearby(request.start(), request.target()) ? Lane.LOCAL : Lane.DISTANT;
         var old = lanes.get(request);
@@ -38,10 +39,10 @@ final class PedestrianPlanningFairness {
     }
     Lane lane(PedestrianRouteRequest request) { return Objects.requireNonNull(lanes.get(request)); }
     private int quota(Lane lane) {
-        // Keep the same eight protected searches. Geometric proximity alone
-        // cannot spend the operational share; nearby previews still retain one
-        // place, and distant/background work keeps guaranteed progress.
-        return switch (lane) { case CLEARANCE, OPERATION, DISTANT -> 2; case LOCAL, ESTIMATE -> 1; };
+        // Keep eight protected searches. Contact/worker selection must not own
+        // the slots needed to execute already admitted movement. Every other
+        // class retains a minimum and can borrow unused capacity as before.
+        return switch (lane) { case CLEARANCE, DISTANT -> 2; case MOVEMENT, OPERATION, LOCAL, ESTIMATE -> 1; };
     }
     private long count(Collection<PedestrianRouteRequest> active, Lane lane) {
         return active.stream().filter(request -> lane(request) == lane).count();

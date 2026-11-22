@@ -182,6 +182,7 @@ public final class PedestrianRoutePlanning {
     public static <T> T forMovementExecution(java.util.function.Supplier<T> calculation) {
         var service = CONTEXT.get().service;
         return service == null || service == PedestrianPlanningService.ORDINARY
+                || service == PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION
                 ? withService(PedestrianPlanningService.MOVEMENT_EXECUTION, calculation) : calculation.get();
     }
 

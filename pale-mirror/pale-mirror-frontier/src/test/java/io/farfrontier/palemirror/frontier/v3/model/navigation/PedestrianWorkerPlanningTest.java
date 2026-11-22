@@ -345,6 +345,52 @@ class PedestrianWorkerPlanningTest {
         }
     }
 
+    @Test void admittedMovementDoesNotQueueBehindSlowActivityContactSelection() throws Exception {
+        var workers = new ManualWorkers(); workers.grantChecks = 256;
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 8192, 4); }
+            public SurfaceAnchor supportAt(int x, int z) {
+                assertTrue(workers.calculating);
+                return SurfaceAnchor.at(x, 63 + x / 8 % 2, z);
+            }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        var start = SurfaceAnchor.at(1, 63, 1); var destination = SurfaceAnchor.at(81, 63, 1);
+        try (var planner = new CooperativePedestrianPlanner(workers); var binding = PedestrianRoutePlanning.bind(planner)) {
+            for (int n = 0; n < 20; n++) planner.query(geometry, start,
+                    SurfaceAnchor.at(6000 + n * 8, 63 + (6000 + n * 8) / 8 % 2, 1),
+                    PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
+            planner.advance(BUDGET * 4); workers.drain();
+            var request = PedestrianRouteRequest.of(geometry, start, destination, PedestrianRouteExtent.MOVEMENT_SEGMENT);
+            var prepared = PedestrianRoutePlanning.forLocalActivityPreparation(() ->
+                    PedestrianRoutePlanning.forMovementExecution(() -> PedestrianRoutePlanning.prepare(
+                            planner.readView(), PedestrianCalculationMemory.empty(), () -> {
+                                var result = PedestrianRoutePlanning.query(geometry, start, destination, request.extent());
+                                if (result.awaitable()) PedestrianRoutePlanning.await(request);
+                                return result;
+                            })));
+            assertEquals(PedestrianPlanningService.MOVEMENT_EXECUTION, prepared.demands().get(request));
+            prepared.acquire();
+            // Submitted slices finish before their capacity can be reclaimed.
+            for (int turn = 0; turn < 4 && planner.activeDiagnostics().stream().noneMatch(value -> value.target().equals(destination)); turn++) {
+                planner.advance(BUDGET * 4); workers.drain();
+            }
+            assertTrue(planner.activeDiagnostics().stream().anyMatch(value -> value.target().equals(destination)),
+                    "admitted movement must reclaim a slot while contact searches are still pending");
+            for (int turn = 0; turn < 256 && planner.peek(geometry, start, destination, request.extent()).orElseThrow().awaitable(); turn++) {
+                planner.advance(BUDGET * 4); workers.drain();
+                assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 8 && workers.queue.size() <= 8);
+            }
+            assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, destination, request.extent()).orElseThrow().status());
+            assertTrue(planner.activeDiagnostics().stream().anyMatch(value -> value.target().x() >= 6000 && value.searchWorkUnits() > 256),
+                    "selection retains real progress while execution is served");
+        }
+        workers.drain();
+    }
+
     @Test void admittedMovementAcrossTownReclaimsPreviewCapacityAndKeepsStrongerService() throws Exception {
         townServiceReclaimsPreviewCapacity(PedestrianPlanningService.MOVEMENT_EXECUTION);
     }
