@@ -385,15 +385,15 @@ final class FrontierV3OwnedFieldWork {
                 resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
         boolean ordinary = readiness.permitted();
         var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
-        // A short paid work interval must not lose an already FULL source
-        // before its effect is prepared. This pin never loads terrain or grants
-        // source access; the same current custody checks still select execution.
+        // Current attended native work owns readiness demand for its exact
+        // source. The engine schedules FULL asynchronously; ticket presence
+        // never grants source access or authorizes the effect.
         if (ordinary && job != null && OwnedFieldColdWork.retainsNativeSource(state, job,
                 Optional.ofNullable(grant).filter(value -> authority.permitsActuation(value.execution())), Optional.of(body))) {
             var work = job.work().orElseThrow(); var soil = work.cell().soil().support(); var crop = work.cell().crop();
-            boolean available = home.sourceLeases.acquire(level, work.intent(), List.of(new BlockPos(soil.x(), soil.y(), soil.z()), new BlockPos(crop.x(), crop.y(), crop.z())));
+            boolean available = home.sourceLeases.request(level, work.intent(), List.of(new BlockPos(soil.x(), soil.y(), soil.z()), new BlockPos(crop.x(), crop.y(), crop.z())));
             if (ActivityTrace.enabled(traceScope)) ActivityTrace.record(traceScope, job.admission().successor(), "field-source-executor", ActivityTrace.Kind.DECISION,
-                    available ? "AVAILABLE" : "PENDING", "ALREADY_FULL_FOOTPRINT", work.intent().toString(), level.getGameTime(), state.revision(), "NATIVE_SOURCE",
+                    available ? "AVAILABLE" : "PENDING", "CURRENT_WORK_FOOTPRINT", work.intent().toString(), level.getGameTime(), state.revision(), "NATIVE_SOURCE",
                     Map.of("labourRunning", work.progress().running(), "labourComplete", work.progress().complete()));
         }
         var effect = Optional.<CultivationJob.Execution>empty();

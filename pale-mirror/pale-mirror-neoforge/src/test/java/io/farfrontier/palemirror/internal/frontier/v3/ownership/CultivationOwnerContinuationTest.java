@@ -60,6 +60,10 @@ class CultivationOwnerContinuationTest {
                 "attended work must retain its source before there is a prepared effect");
         assertFalse(OwnedFieldColdWork.retainsNativeSource(current, working, Optional.empty(), Optional.of(f.resources().body())),
                 "interrupted unprepared work cannot keep a chunk alive");
+        var loading = new CultivationOwnerState.SurfaceLoading(working.site(), ResourceFieldPhysicalSurface.chunkOf(unpaid.cell())).apply(current);
+        assertTrue(OwnedFieldColdWork.retainsNativeSource(loading, working, Optional.of(f.resources().grant()), Optional.of(f.resources().body())),
+                "the operation's own asynchronous native handoff must not retire its pending FULL demand");
+        assertFalse(OwnedFieldColdWork.retainsNativeSource(loading, working, Optional.empty(), Optional.of(f.resources().body())));
         var cycle = current.fields().cycle(working.site()); var changed = cycle.worked(unpaid.target().cellId(), unpaid.outcome());
         var changedState = new CultivationOwnerState(current.owner(), current.revision(), current.landRevision(),
                 current.fields().replace(current.fields().site(working.site()), changed), current.grants(), current.pending(), current.nextReviewTick(),

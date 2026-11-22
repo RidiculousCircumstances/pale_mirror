@@ -19,7 +19,7 @@ public final class OwnedFieldColdWork {
         if (job.phase() != CultivationJob.Phase.WORK || work.execution().isPresent()) return false;
         var cycle = state.fields().cycle(job.site()); var source = state.surfaces().get(job.site());
         return source != null && work.target().current(cycle) && work.before().equals(cycle.cell(work.target().cellId()))
-                && source.permitsNative(cycle, work.target().cellId())
+                && (source.permitsNative(cycle, work.target().cellId()) || source.loading().contains(ResourceFieldPhysicalSurface.chunkOf(work.cell())))
                 && currentGrant.filter(value -> value.controller().equals(state.owner()) && value.execution().equals(job.admission().successor())).isPresent()
                 && body.filter(value -> value.body().owner().subject().equals(job.actor()) && value.travel().isEmpty()
                     && value.body().location().condition().status() == ActorLifeStatus.ALIVE
