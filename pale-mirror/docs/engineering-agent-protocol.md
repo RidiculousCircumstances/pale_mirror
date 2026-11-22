@@ -455,6 +455,30 @@ claim-specific acceptance requirements remain binding.
 
 ## Diagnosis and verification economy
 
+Standing user principle (2026-11-22): **map the problem before fixing it**.
+Before choosing a repair, reconstruct the affected end-to-end process from
+current implementation and available evidence. Identify the intended observable
+result; actual entry points, owners and dependencies; admission and transition
+conditions; required resources and their custody; each wait, its producer and
+wakeup; effects, interruption/recovery and terminal or successor state. Check
+that neighbouring conditions are mutually reachable and that a completed step
+actually enables the next one. For a recurring process, include renewal, capacity,
+consumption and feedback: one successful iteration does not establish sustained
+operation. Existing tests describe evidence to assess, not authority to preserve
+an obsolete restriction.
+
+Scope the map to the causal process and shared boundaries needed for the claimed
+result, not the whole repository. Preserve a concise usable account in existing
+task notes or the continuity ledger when needed for continued work; no mandatory
+new artifact, diagram, template or approval gate. Reuse an unchanged map, state
+material unknowns explicitly, and use a targeted runtime probe when it can resolve
+them. Mapping precedes the fix, not all diagnostic observation; it requires an
+actionable causal model, not certainty about every possible fault. Repair the
+source-proven connected contradictions coherently, then verify both the changed
+boundary and the intended process result at their appropriate scope. Do not use
+successive local fixes or tests to discover predictable adjacent conditions that
+were available to source inspection.
+
 Start from the strongest observed contradiction and trace the relevant owner,
 transition, custody and terminal/successor path. Choose the next source audit,
 focused regression, instrumentation or native check by information gain and cost.

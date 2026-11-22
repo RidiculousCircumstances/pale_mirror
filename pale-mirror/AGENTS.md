@@ -572,10 +572,17 @@ Standing user instruction (2026-11-14): prefer static code analysis and actively
 avoid redundant verification. This is an engineering decision, not a numerical
 quota, ritual checklist or new approval gate.
 
-- Trace the affected real callers, owners, waits, native effects and successor
-  state before editing. Read exact dependency code when engine behavior is the
-  uncertainty. A demonstrated source contradiction is enough to fix it; a game
-  reproduction is not a prerequisite. Reuse an unchanged transfer map.
+- Map the problem before fixing it. Establish the affected end-to-end process
+  from current source and evidence: its intended result, actual callers and
+  owners, dependencies, admission/transition conditions, resources, waits and
+  wakeups, effects and successor state. Check that these conditions allow the
+  whole process to advance, rather than repairing the first visible gate in
+  isolation. Include recurring capacity versus demand when sustained operation
+  is the promised result. The execution protocol's diagnosis section defines
+  the proportional scope: reuse valid maps, label unknowns and use targeted
+  probes when needed; no repository-wide audit or mandatory new document.
+  Read exact dependency code when engine behavior is uncertain. A demonstrated
+  source contradiction is enough to fix it; a game reproduction is not required.
 - Choose each execution by the concrete uncertainty it resolves and the decision
   its result can change. Use the cheapest faithful check. Do not launch or repeat
   checks merely for reassurance, after every small edit, or because another
