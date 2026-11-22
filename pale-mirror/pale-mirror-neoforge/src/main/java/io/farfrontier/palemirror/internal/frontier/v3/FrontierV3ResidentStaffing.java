@@ -57,11 +57,10 @@ final class FrontierV3ResidentStaffing {
                     manufacturing = production.manufacturing().calculate();
                     var retained = production.household().people().entrySet().stream().filter(entry -> entry.getValue().production().isPresent()).map(Map.Entry::getKey)
                             .collect(java.util.stream.Collectors.toSet());
-                    long ready = production.stations().stream().filter(station -> station.supply().filter(order -> {
-                        int speed = StationSupplyPlanning.provisioningSpeed(rules, rules.production().require(order.recipe()), living);
-                        return speed > 0 && StationSupplyPlanning.ready(rules, station, production.stock(), production.manufacturing().equipment(), speed, input.tick());
-                    }).isPresent()).count();
-                    int target = Math.max(retained.size(), Math.toIntExact(Math.min(ready, rules.labour().entries().get(ResidentWorkKind.PRODUCTION).targetWorkers())));
+                    int target = StationSupplyPlanning.workerTarget(rules, production.stations(), production.stock(),
+                            production.manufacturing().equipment(), living, production.household().people().values().stream()
+                                    .flatMap(person -> person.production().stream()).map(job -> job.station().id())
+                                    .collect(java.util.stream.Collectors.toSet()), retained.size(), input.tick());
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, target, target,
                             rules.labour().entries().get(ResidentWorkKind.PRODUCTION).priority(), retained));
                 }

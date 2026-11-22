@@ -14,6 +14,24 @@ public final class StationSupplyPlanning {
         return workers.stream().filter(worker -> worker.capability(HumanCapability.INDUSTRY) > 0)
                 .mapToInt(worker -> ResidentWorkStatistics.speedPermille(worker, definition, rules.workCatalog())).min().orElse(0);
     }
+    /** Active appointments occupy capacity; each independently supplied idle
+     * station needs an additional worker, rather than competing with that count. */
+    public static int workerTarget(FrontierRuleset rules, Collection<ProductionStationOwnerState> stations,
+            ResourceStockState stock, Collection<ExactEquipmentState> equipment,
+            Collection<ResidentProfile> living, Set<SubjectId> occupiedStations, int retained, long tick) {
+        if (retained < 0 || retained > ResidentWorkPermissions.MAX_WORKERS_PER_KIND || occupiedStations.size() > retained)
+            throw new IllegalArgumentException("invalid retained production workforce");
+        long waiting = stations.stream().filter(station -> !occupiedStations.contains(station.station().id()))
+                .filter(station -> station.machine().operation().isEmpty() && station.pending().isEmpty())
+                .filter(station -> station.supply().filter(order -> {
+                    var recipe = rules.production().require(order.recipe());
+                    int speed = provisioningSpeed(rules, recipe, living);
+                    return recipe.processingMode() == ProductionRecipe.ProcessingMode.ATTENDED && speed > 0
+                            && ready(rules, station, stock, equipment, speed, tick);
+                }).isPresent()).count();
+        return Math.max(retained, Math.toIntExact(Math.min(Math.addExact(retained, waiting),
+                rules.labour().entries().get(ResidentWorkKind.PRODUCTION).targetWorkers())));
+    }
     public static boolean ready(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             Collection<ExactEquipmentState> equipment, int speed, long tick) {
         var order = station.supply().orElse(null);

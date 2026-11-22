@@ -43,6 +43,20 @@ class StationSupplyOrderTest {
                 Map.of(owner(CanonicalOwnerId.Kind.LOGISTICS, HOME), Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.COURIER)),
                 ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(stockOwner, STORE), ResourceStockSource.fresh(stockOwner, station.station().containerId()))));
     }
+    @Test void suppliedStationAddsAWorkerWhileAnotherAppointmentIsStillActive() {
+        var station = station(); var stock = stock(station, 1);
+        var worker = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
+        assertTrue(StationSupplyPlanning.ready(RULES, station, stock, List.of(), 1000, 0));
+        assertEquals(2, StationSupplyPlanning.workerTarget(RULES, List.of(station), stock, List.of(), List.of(worker), Set.of(new SubjectId("station:spinning")), 1, 0),
+                "one occupied textile station must not suppress a second worker for a supplied bakery");
+        assertEquals(1, StationSupplyPlanning.workerTarget(RULES, List.of(), stock, List.of(), List.of(worker), Set.of(new SubjectId("station:spinning")), 1, 0));
+        assertEquals(1, StationSupplyPlanning.workerTarget(RULES, List.of(station), stock, List.of(), List.of(worker), Set.of(station.station().id()), 1, 0),
+                "a master approaching the supplied station already occupies that appointment");
+        int limit = RULES.labour().entries().get(ResidentWorkKind.PRODUCTION).targetWorkers();
+        assertEquals(limit, StationSupplyPlanning.workerTarget(RULES, List.of(station), stock, List.of(), List.of(worker), Set.of(), limit, 0));
+        assertEquals(limit + 1, StationSupplyPlanning.workerTarget(RULES, List.of(station), stock, List.of(), List.of(worker), Set.of(), limit + 1, 0),
+                "reassessment must retain already admitted workers even above the current target");
+    }
     @Test void aSlowAvailableMasterCreatesTheExtraFuelRequestBeforeAppointment() {
         var initial = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
         var slow = initial.withCharacteristics(initial.characteristics().withWorkModifiers(ResidentWorkModifiers.initial().with(
