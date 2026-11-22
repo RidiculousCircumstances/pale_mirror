@@ -442,7 +442,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         if (tasks.stream().allMatch(cursor -> cursor.complete)) { clear(); retryAfter = tick + retryInterval(input); }
         return Optional.empty();
     }
-    private List<Candidate> reconcile(Input input) {
+    List<Candidate> reconcile(Input input) {
         var current = Task.choices(input); var options = new ArrayList<>(current); var retained = new ArrayList<Task>();
         for (var cursor : tasks) {
             var fresh = options.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value)).findFirst();
@@ -454,7 +454,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
         }
         for (var choice : options) retained.add(new Task(input, choice, nextOrdinal++));
-        tasks = List.copyOf(retained); if (!tasks.contains(task)) task = null;
+        tasks = List.copyOf(retained); if (task != null && !tasks.contains(task)) task = null;
         nextTask = tasks.isEmpty() ? 0 : nextTask % tasks.size();
         return current;
     }

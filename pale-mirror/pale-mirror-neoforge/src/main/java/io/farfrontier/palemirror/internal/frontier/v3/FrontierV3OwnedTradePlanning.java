@@ -334,7 +334,7 @@ final class FrontierV3OwnedTradePlanning {
         return left.seller().trade().owner().equals(right.seller().trade().owner()) && left.ask().itemKind().equals(right.ask().itemKind());
     }
     /** A new quote may add/remove opportunities without retiring unrelated paths. */
-    private List<Candidate> reconcile(Input input) {
+    List<Candidate> reconcile(Input input) {
         var current = choices(input); var options = new ArrayList<>(current); var retained = new ArrayList<Planning>();
         for (var cursor : tasks) {
             var fresh = options.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value)).findFirst();
@@ -345,7 +345,7 @@ final class FrontierV3OwnedTradePlanning {
             }
         }
         for (var choice : options) retained.add(new Planning(input, choice, nextOrdinal++));
-        tasks = List.copyOf(retained); if (!tasks.contains(task)) task = null;
+        tasks = List.copyOf(retained); if (task != null && !tasks.contains(task)) task = null;
         nextTask = tasks.isEmpty() ? 0 : nextTask % tasks.size();
         return current;
     }
