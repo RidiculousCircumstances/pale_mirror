@@ -112,7 +112,7 @@ final class FrontierV3OwnedGroupTrade {
         }
         var sellers = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)
                 .filter(value -> value.state().isPresent() && bindings.resources().get(value.owner.subject()).state().isPresent())
-                .map(value -> new FrontierV3OwnedTradePlanning.Seller(value.state().orElseThrow(), bindings.resources().get(value.owner.subject()).state().orElseThrow(), bindings.resources().get(value.owner.subject()).sources)).toList();
+                .map(value -> new FrontierV3OwnedTrade.Seller(value.state().orElseThrow(), bindings.resources().get(value.owner.subject()).state().orElseThrow(), bindings.resources().get(value.owner.subject()).sources)).toList();
         prepared = planning.advance(environment, new FrontierV3OwnedGroupTradePlanning.Input(environment.geometry(), state, bindings.resources().get(owner.owner.subject()).state().orElseThrow(),
                 bindings.resources().get(owner.owner.subject()).sources, finance, manufacturing, sellers, level.getGameTime(), homes), level.getGameTime()).orElse(null);
         searched = planning.complete();
@@ -130,8 +130,6 @@ final class FrontierV3OwnedGroupTrade {
         }
         ActivityTrace.record(scope, null, "group-trade-selection", ActivityTrace.Kind.DECISION, phase, "", owner.owner.subject().value(), level.getGameTime(), state.revision(), gate, details);
     }
-    boolean searching() { return !searched && prepared == null; }
-    boolean prefer(TradeJob courier) { return prepared != null && (courier == null || FrontierV3OwnedGroupTradePlanning.cost(prepared) < (double) courier.agreement().landedCost().raw() / courier.agreement().quantity()); }
     boolean offer(ServerLevel level, TradeOwnerState state) {
         if (prepared == null) return false;
         if (!current(prepared)) {

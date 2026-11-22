@@ -9,7 +9,7 @@ import java.util.*;
  * these references describe the exact obligations this process awaits. */
 public record TradeJob(TradeAgreement agreement, ResidentAuthorityChange.Acquire admission, ResourceCargoPermit cargo,
         ActorContainerItemOrder take, Optional<ActorContainerItemOrder> place, SurfaceAnchor returnTo, Phase phase,
-        Optional<ResidentAuthorityChange.Release> release, boolean cancelled, long sequence, long transition) {
+        Optional<ResidentAuthorityChange> release, boolean cancelled, long sequence, long transition) {
     public enum Phase {
         ADMITTING(1), FUNDING(2), RESERVING(3), TO_SOURCE(4), TAKE(5), EXPORTING(6), IMPORTING(7), ACKNOWLEDGING(8),
         TO_DESTINATION(9), PLACE(10), RECEIPT(11), PAYING(12), CANCELLING(13), REFUNDING(14), CLEARING(15), RELEASING(16), CONSENT(17);
@@ -30,7 +30,9 @@ public record TradeJob(TradeAgreement agreement, ResidentAuthorityChange.Acquire
                 || !(take.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
                 || !portion.sourceAccountId().equals(cargo.sourceAccount()) || !portion.destinationAccountId().equals(cargo.cargoAccount())
                 || !portion.claimId().equals(Optional.of(cargo.claim().id())) || !portion.lotQuantities().equals(cargo.claim().lotQuantities())
-                || sequence < 1 || transition < 1 || release.filter(value -> !value.execution().equals(admission.successor())).isPresent())
+                || sequence < 1 || transition < 1 || release.filter(value -> !value.target().equals(admission.target()) || !value.operation().producer().equals(admission.operation().producer())
+                        || !(value instanceof ResidentAuthorityChange.Release released && released.execution().equals(admission.successor())
+                            || value instanceof ResidentAuthorityChange.Retire retired && retired.continuation().equals(admission.successor()))).isPresent())
             throw new IllegalArgumentException("trade job changed its retained deal, carrier, cargo or release");
         place.ifPresent(order -> {
             if (!order.actorId().equals(take.actorId()) || !order.ownerId().equals(take.ownerId()) || order.direction() != ActorContainerItemOrder.Direction.PLACE
@@ -52,12 +54,12 @@ public record TradeJob(TradeAgreement agreement, ResidentAuthorityChange.Acquire
     public TradeJob cancelling() { return copy(admission, cargo, place, Phase.CANCELLING, release, true); }
     public TradeJob placement(ActorContainerItemOrder order) { return copy(admission, cargo, Optional.of(order), phase, release, cancelled); }
     public TradeJob receiver(ResourceCargoPermit permit, ActorContainerItemOrder order) { return copy(admission, permit, Optional.of(order), Phase.TO_DESTINATION, release, cancelled); }
-    public TradeJob releasing(ResidentAuthorityChange.Release value) { return copy(admission, cargo, place, Phase.RELEASING, Optional.of(value), cancelled); }
+    public TradeJob releasing(ResidentAuthorityChange value) { return copy(admission, cargo, place, Phase.RELEASING, Optional.of(value), cancelled); }
     public TradeJob resumed(ResidentAuthorityState.Grant value) {
         return copy(value.request(), cargo.withCarrier(value), place, phase == Phase.RELEASING ? Phase.CLEARING : phase, Optional.empty(), cancelled);
     }
     public TradeJob copy(ResidentAuthorityChange.Acquire grant, ResourceCargoPermit permit, Optional<ActorContainerItemOrder> placement,
-            Phase stage, Optional<ResidentAuthorityChange.Release> releasing, boolean aborted) {
+            Phase stage, Optional<ResidentAuthorityChange> releasing, boolean aborted) {
         return new TradeJob(agreement, grant, permit, take, placement, returnTo, stage, releasing, aborted, sequence, Math.incrementExact(transition));
     }
 }

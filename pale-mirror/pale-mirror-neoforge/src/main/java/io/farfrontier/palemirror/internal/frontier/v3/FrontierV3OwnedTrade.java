@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
@@ -17,6 +18,9 @@ import org.apache.pekko.actor.typed.ActorSystem;
 /** Current-world trade adapter. Minecraft work uses the shared native cargo
  * executor; pure quote and make-or-buy/route preparation run in worker slices. */
 final class FrontierV3OwnedTrade {
+    record Seller(TradeOwnerState trade, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources) {
+        Seller { sources = Map.copyOf(sources); }
+    }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
@@ -38,20 +42,17 @@ final class FrontierV3OwnedTrade {
         final Map<SubjectId, FrontierV3OwnedCargo> cargo = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange.Transfer> pins = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
-        final FrontierV3OwnedTradePlanning planning;
         final FrontierV3OwnedGroupTrade group;
         CompletableFuture<PersistentTrade.Receipt> reply;
         CompletableFuture<TradeQuotePlanning.Quote> quotation;
         long nextQuote, quoteRevision;
         boolean quoteReply;
         final java.util.concurrent.atomic.AtomicBoolean replyWaitReported = new java.util.concurrent.atomic.AtomicBoolean();
-        TradeJob prepared;
         boolean rejectedReceiver;
         ServerLevel nativeLevel;
         TradeOwnerState traced;
         Home(FrontierV3SecurityOwners.TradeHandle owner) {
             this.owner = owner; ready = bindings.economicContinuation(owner.owner, FrontierV3OwnedTrade.this.ready); destination = bindings.resources().get(owner.owner.subject());
-            planning = new FrontierV3OwnedTradePlanning(ready);
             group = new FrontierV3OwnedGroupTrade(owner, bindings, actors, system, ready);
             people = owner.state().map(value -> value.residents().stream().sorted().toList()).orElseGet(() -> bootstrap.settlements().stream().filter(value -> value.id().equals(owner.owner.subject()))
                     .findFirst().orElseThrow().residents().stream().map(Resident::id).sorted().toList());
@@ -96,46 +97,18 @@ final class FrontierV3OwnedTrade {
             }
             if (group.advance(level, state)) { owner.opportunity = false; return; }
             if (job == null && quote(level, environment, state, finance)) return;
-            if (job == null) group.prepare(level, environment, state, finance, manufacturing(level.getGameTime()));
-            var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null); if (economy == null) return;
-            var actor = job == null ? candidate(economy) : job.actor(); if (actor == null) {
-                owner.opportunity = false; if (group.prefer(null)) group.offer(level, state); return;
-            }
-            var person = residents.get(actor); if (person.failed() || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
-            var authority = person.authorityView().orElseThrow().state(); var body = person.bodyView().orElseThrow().state(); var facts = person.actuationFacts().orElseThrow();
-            var offer = Optional.<TradeJob>empty();
             if (job == null) {
-                if (prepared != null) {
-                    var supplier = bindings.trades().get(prepared.agreement().seller().subject());
-                    if (!TradeReview.offerCurrent(state, supplier == null ? null : supplier.state().orElse(null), finance, prepared.agreement(), level.getGameTime())) prepared = null;
-                }
-                if (authority.current().isPresent() || authority.pending().isPresent() || !authority.continuations().isEmpty()) { owner.opportunity = prepared != null; return; }
-                if (prepared != null && (!prepared.actor().equals(actor) || prepared.agreement().expiresAt() <= level.getGameTime() || prepared.admission().expectedGeneration() != authority.generation()
-                        || authority.current().isPresent() || authority.pending().isPresent() || !authority.continuations().isEmpty())) prepared = null;
-                if (prepared == null) {
-                    var sellers = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)
-                            .filter(value -> value.state().isPresent() && bindings.resources().get(value.owner.subject()).state().isPresent())
-                            .map(value -> new FrontierV3OwnedTradePlanning.Seller(value.state().orElseThrow(), bindings.resources().get(value.owner.subject()).state().orElseThrow(), bindings.resources().get(value.owner.subject()).sources)).toList();
-                    prepared = planning.advance(environment, new FrontierV3OwnedTradePlanning.Input(environment.geometry(), state, authority, facts, destination.state().orElseThrow(), destination.sources,
-                            finance, manufacturing(level.getGameTime()), sellers, level.getGameTime()), level.getGameTime()).orElse(null);
-                }
-                owner.opportunity = prepared != null;
-                var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
-                if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "trade-selection", ActivityTrace.Kind.DECISION, prepared == null ? "PREPARING" : "OFFER", "", actor.value(), level.getGameTime(), state.revision(),
-                        "ADVISORY", planning.observation());
-                // Compare executable alternatives. A pending other transport
-                // mode has neither a valid offer nor a lower-cost proof.
-                boolean courierPermitted = economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor);
-                if (group.prefer(courierPermitted ? prepared : null)) {
-                    if (group.offer(level, state)) { owner.opportunity = false; return; }
-                }
-                if (prepared == null || !courierPermitted) return;
-                group.clear();
-                offer = Optional.of(prepared); job = prepared;
-            } else {
-                prepared = null; planning.clear(); owner.opportunity = true;
-                navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, owner.owner, new FrontierV3ResidentBodyActivities(() -> bindings), ready)).advance(level, environment);
+                // A one-person trip is also an expedition: the existing transport
+                // owner provisions real food before departure and replenishes it.
+                group.prepare(level, environment, state, finance, manufacturing(level.getGameTime()));
+                owner.opportunity = false; group.offer(level, state); return;
             }
+            var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null); if (economy == null) return;
+            var actor = job.actor(); var person = residents.get(actor);
+            if (person.failed() || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
+            var authority = person.authorityView().orElseThrow().state(); var body = person.bodyView().orElseThrow().state(); var facts = person.actuationFacts().orElseThrow();
+            owner.opportunity = true;
+            navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, owner.owner, new FrontierV3ResidentBodyActivities(() -> bindings), ready)).advance(level, environment);
             var source = bindings.resources().get(job.cargo().source().subject()); var seller = bindings.trades().get(job.agreement().seller().subject());
             if (source == null || seller == null || source.state().isEmpty() || seller.state().isEmpty()) return;
             if (source.failed() || seller.failed()) throw new IllegalStateException("declared seller stopped");
@@ -182,7 +155,7 @@ final class FrontierV3OwnedTrade {
                 }
             }
             var input = new TradeReview.Input(authority, body, source.state().orElseThrow(), destination.state().orElseThrow(), finance, seller.state().orElseThrow(), economy, hot, arrival, coldActor, cold, transfer,
-                    offer, receiving, receivingEndpoint, publication.refusedResource(), publication.refusedMoney(), publication.refusedSale(), unavailable, level.getGameTime());
+                    Optional.empty(), receiving, receivingEndpoint, publication.refusedResource(), publication.refusedMoney(), publication.refusedSale(), unavailable, insufficientTravelFood(job, authority, body, level.getGameTime()), level.getGameTime());
             reply = FrontierV3RetainedOwnerAsk.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor,
                     answer -> new PersistentTrade.Review(state.revision(), input, answer), system, FrontierV3StoredTerrainInspection.loadExecutor(level),
                     owner::failed, error -> reportReplyWait("review"), Duration.ofSeconds(3));
@@ -192,15 +165,26 @@ final class FrontierV3OwnedTrade {
             if (replyWaitReported.compareAndSet(false, true))
                 io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_TRADE_REPLY_WAIT owner={} operation={} result=UNKNOWN retaining=true", owner.owner, operation);
         }
-        SubjectId candidate(SettlementEconomyState economy) {
-            return people.stream().filter(actor -> {
-                var person = residents.get(actor); var authority = person.authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
-                return authority != null && authority.alive() && authority.current().isEmpty() && authority.pending().isEmpty() && authority.continuations().isEmpty()
-                        && authority.profile().orElseThrow().capability(HumanCapability.LOGISTICS) > 0;
-            }).sorted(Comparator.comparing((SubjectId actor) -> !economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor))
-                    .thenComparing(actor -> prepared == null || !prepared.actor().equals(actor))
-                    .thenComparing(Comparator.comparingInt((SubjectId actor) -> residents.get(actor).authorityView().orElseThrow().state().profile().orElseThrow().capability(HumanCapability.LOGISTICS)).reversed())
-                    .thenComparing(actor -> actor)).findFirst().orElse(null);
+        /** A conservative negative over the remaining journey. This never
+         * authorizes travel or substitutes for the transport owner's full plan. */
+        boolean insufficientTravelFood(TradeJob job, ResidentAuthorityState authority, ActorBodyOwnerState body, long tick) {
+            var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
+            var person = household == null ? null : household.people().get(job.actor());
+            if (person == null || authority.profile().isEmpty()) return false;
+            var life = bootstrap.ruleset().residentLife(); var food = life.foods().require(FoodCatalog.BREAD);
+            int metabolism = authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(tick);
+            int satiety = person.nutrition().accrueThrough(tick, life, metabolism).satietyUnits();
+            var points = List.of(body.body().location().supportingSurface(), job.cargo().pickup().station(), job.cargo().receiving().station(), job.returnTo());
+            long edges = 0;
+            for (int index = 1; index < points.size(); index++) edges = Math.addExact(edges,
+                    Math.abs((long) points.get(index).x() - points.get(index - 1).x()) + Math.abs((long) points.get(index).z() - points.get(index - 1).z()));
+            double pace = ResidentWalkingPace.read(bootstrap.ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick();
+            long duration = Math.max(1, (long) Math.ceil(edges / pace));
+            int required = io.farfrontier.palemirror.frontier.v3.model.expedition.ExpeditionProvisioning.requiredFoodItems(duration, satiety, metabolism, food, life);
+            var ledger = destination.state().orElseThrow().resources();
+            int carried = ActorCarriedResources.accounts(ledger, job.actor()).stream()
+                    .mapToInt(account -> ledger.unclaimedQuantity(account.id(), owner.owner.subject(), food.itemKind())).sum();
+            return carried < required;
         }
         boolean quote(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance) {
             if (quotation != null) {

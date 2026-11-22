@@ -138,7 +138,7 @@ public final class PersistentTrade extends EventSourcedBehavior<PersistentTrade.
         if (job != null) {
             var authority = authorities.get(job.actor());
             boolean handoff = job.phase() == TradeJob.Phase.EXPORTING || job.phase() == TradeJob.Phase.IMPORTING || job.phase() == TradeJob.Phase.ACKNOWLEDGING;
-            ResidentAuthorityChange resuming = authority == null || handoff || state.resource().isPresent() ? null
+            ResidentAuthorityChange resuming = authority == null || handoff || state.resource().isPresent() || job.cancelled() || job.release().isPresent() ? null
                     : authority.state().resumption(state.owner(), job.admission().successor()).orElse(null);
             ResidentAuthorityChange request = resuming != null ? resuming : job.phase() == TradeJob.Phase.ADMITTING ? job.admission() : job.release().orElse(null);
             if (request != null) { retained.add(request); if (start(request)) context.pipeToSelf(AskPattern.<PersistentResidentAuthority.Command, PersistentResidentAuthority.Receipt>ask(residents.get(job.actor()),

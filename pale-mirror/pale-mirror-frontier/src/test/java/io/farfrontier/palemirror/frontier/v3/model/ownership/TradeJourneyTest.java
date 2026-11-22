@@ -96,7 +96,7 @@ class TradeJourneyTest {
             return new TradeReview.Input(authority, body, source, destination, finance, seller,
                     SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, BUYER), new ResidentWorkPermissions(Map.of(ResidentWorkKind.LOGISTICS, Set.of(ACTOR)))),
                     Optional.empty(), Optional.empty(), Optional.of(actor), cold, Optional.empty(), buyer.job().isEmpty() && buyer.sequence() == 0 ? Optional.of(offer) : Optional.empty(), alternative, alternativeEndpoint,
-                    refusedResource, refusedMoney, Optional.empty(), false, tick++);
+                    refusedResource, refusedMoney, Optional.empty(), false, false, tick++);
         }
         void step(boolean refuseMoney) {
             var changed = TradeReview.review(buyer, input());
@@ -114,8 +114,10 @@ class TradeJourneyTest {
             buyer.job().ifPresent(job -> {
                 if (job.phase() == TradeJob.Phase.ADMITTING && authority.generation() == 0) authority = authority.opened(job.admission()).completed();
                 if (job.release().isPresent() && authority.alive() && !authority.lastCompleted().equals(job.release())) {
-                    var release = job.release().orElseThrow(); authority = authority.opened(release).checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, TRADE))
-                            .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL, BODY)).completed();
+                    var release = job.release().orElseThrow();
+                    authority = release instanceof ResidentAuthorityChange.Retire retired ? authority.retired(retired)
+                            : authority.opened(release).checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, TRADE))
+                                .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL, BODY)).completed();
                 }
             });
         }

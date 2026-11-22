@@ -26,10 +26,10 @@ final class FrontierV3OwnedGroupTradePlanning {
         Home { sources = Map.copyOf(sources); people = List.copyOf(people); assets = Map.copyOf(assets); }
     }
     record Input(FrontierWorldState geometry, TradeOwnerState buyer, ResourceStockState destination, Map<SubjectId, ResourceStockGenesis.Source> stores,
-            FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing, List<FrontierV3OwnedTradePlanning.Seller> sellers, long tick, List<Home> homes) {
+            FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing, List<FrontierV3OwnedTrade.Seller> sellers, long tick, List<Home> homes) {
         Input { stores = Map.copyOf(stores); sellers = List.copyOf(sellers); homes = List.copyOf(homes); }
     }
-    private record Candidate(FrontierV3OwnedTradePlanning.Seller seller, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
+    private record Candidate(FrontierV3OwnedTrade.Seller seller, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
             Home home, List<Participant> crew, Optional<TransportAsset> asset) { Candidate { crew = List.copyOf(crew); } }
     private record SelectedPath(Candidate choice, ShipmentEndpoint pickup, ShipmentEndpoint receiving, SurfaceAnchor home) { }
     private record Step(Optional<GroupTradeJob> job, boolean exhausted) { }

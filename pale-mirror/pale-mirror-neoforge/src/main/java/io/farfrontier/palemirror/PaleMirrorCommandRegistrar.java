@@ -260,7 +260,10 @@ final class PaleMirrorCommandRegistrar {
     }
 
     private static int v3Diagnostic(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context, String view, String id) {
-        context.getSource().sendSuccess(() -> Component.literal(FrontierV3ServerLifecycle.diagnostic(context.getSource().getServer(), view, id)), false);
+        // A command response is one observation even when a sink evaluates its
+        // message supplier repeatedly (queue age and JVM counters keep moving).
+        String response = FrontierV3ServerLifecycle.diagnostic(context.getSource().getServer(), view, id);
+        context.getSource().sendSuccess(() -> Component.literal(response), false);
         return 1;
     }
 

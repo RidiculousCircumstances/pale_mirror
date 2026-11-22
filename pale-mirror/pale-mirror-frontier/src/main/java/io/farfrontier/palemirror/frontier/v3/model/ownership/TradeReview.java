@@ -12,7 +12,7 @@ public final class TradeReview {
             FinanceOwnerState finance, TradeOwnerState seller, SettlementEconomyState economy, Optional<ActorActuationId> actuation,
             Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction,
             Optional<ActorItemTransferStep> transfer, Optional<TradeJob> offer, Optional<ActorContainerItemOrder> receiving, Optional<ShipmentEndpoint> receivingEndpoint,
-            Optional<ResourceStockChange> refusedResource, Optional<FinanceChange> refusedMoney, Optional<TradeSaleChange> refusedSale, boolean unavailable, long tick) {
+            Optional<ResourceStockChange> refusedResource, Optional<FinanceChange> refusedMoney, Optional<TradeSaleChange> refusedSale, boolean unavailable, boolean insufficientTravelFood, long tick) {
         ResourceStockState stock(CanonicalOwnerId owner) {
             if (owner.equals(source.owner())) return source;
             if (owner.equals(destination.owner())) return destination;
@@ -71,7 +71,15 @@ public final class TradeReview {
         if (grant != null && !grant.execution().equals(job.admission().successor()))
             return changed(state, Optional.of(job.resumed(grant)), Optional.empty(), Optional.empty(), Optional.empty());
         if (job.release().isPresent()) {
-            if (in.authority().death().isPresent() || job.release().filter(in.authority()::released).isPresent()) return changed(state, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+            var release = job.release().orElseThrow();
+            if (in.authority().death().isPresent() || release instanceof ResidentAuthorityChange.Release active && in.authority().released(active)
+                    || release instanceof ResidentAuthorityChange.Retire && in.authority().continuations().stream().noneMatch(value -> value.controller().equals(state.owner())
+                        && value.execution().equals(retained.admission().successor()))
+                        && in.authority().current().stream().noneMatch(value -> value.controller().equals(state.owner()) && value.execution().equals(retained.admission().successor())))
+                return changed(state, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+            if (release instanceof ResidentAuthorityChange.Retire && in.authority().pending().isEmpty()
+                    && (release.expectedGeneration() != in.authority().generation() || !release.predecessor().equals(in.authority().current().map(ResidentAuthorityState.Grant::execution))))
+                return changed(state, Optional.of(job.releasing(retirement(state, job, in.authority()))), Optional.empty(), Optional.empty(), Optional.empty());
             return Optional.empty();
         }
         var sourceEntry = entry(in.source(), job); var destinationEntry = entry(in.destination(), job);
@@ -93,8 +101,13 @@ public final class TradeReview {
                 if (job.phase() != TradeJob.Phase.RECEIPT) return phase(state, job.cancelling(), TradeJob.Phase.CANCELLING);
             }
         }
+        boolean beforePickup = switch (job.phase()) { case ADMITTING, FUNDING, CONSENT, RESERVING, TO_SOURCE, TAKE -> true; default -> false; };
+        if (in.insufficientTravelFood() && beforePickup && !in.source().resources().accounts().containsKey(job.cargo().cargoAccount())
+                && (sourceEntry == null || sourceEntry.phase() == ResourceCargoState.Phase.RESERVED))
+            return phase(state, job.cancelling(), TradeJob.Phase.CANCELLING);
+        boolean ownerOnlyCancellation = job.cancelled() && (job.phase() == TradeJob.Phase.CANCELLING || job.phase() == TradeJob.Phase.REFUNDING || job.phase() == TradeJob.Phase.CLEARING);
         boolean handingOff = job.phase() == TradeJob.Phase.EXPORTING || job.phase() == TradeJob.Phase.IMPORTING || job.phase() == TradeJob.Phase.ACKNOWLEDGING;
-        if (grant == null && !handingOff && !dead) return Optional.empty();
+        if (grant == null && !handingOff && !dead && !ownerOnlyCancellation) return Optional.empty();
         if (grant != null) for (var entry : List.of(Optional.ofNullable(sourceEntry), Optional.ofNullable(destinationEntry))) if (entry.isPresent()
                 && !entry.orElseThrow().permit().carrier().equals(grant) && entry.orElseThrow().phase() != ResourceCargoState.Phase.FINISHED
                 && entry.orElseThrow().phase() != ResourceCargoState.Phase.CANCELLED && entry.orElseThrow().phase() != ResourceCargoState.Phase.LOST) {
@@ -185,6 +198,12 @@ public final class TradeReview {
                 return phase(state, job, TradeJob.Phase.CLEARING);
             }
             case CLEARING -> {
+                if (job.cancelled() && grant == null) {
+                    if (in.authority().pending().isPresent()) return Optional.empty();
+                    boolean paused = in.authority().continuations().stream().anyMatch(value -> value.controller().equals(state.owner()) && value.execution().equals(retained.admission().successor()));
+                    return paused ? changed(state, Optional.of(job.releasing(retirement(state, job, in.authority()))), Optional.empty(), Optional.empty(), Optional.empty())
+                            : changed(state, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                }
                 if (arrived(in, job.returnTo())) {
                     var release = new ResidentAuthorityChange.Release(in.authority().owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE,
                             in.authority().acceptedSequences().getOrDefault(state.owner(), 0L) + 1), grant.execution().generation(), grant.execution());
@@ -194,6 +213,10 @@ public final class TradeReview {
             case RELEASING -> { }
         }
         return Optional.empty();
+    }
+    private static ResidentAuthorityChange.Retire retirement(TradeOwnerState state, TradeJob job, ResidentAuthorityState authority) {
+        return new ResidentAuthorityChange.Retire(authority.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RETIRE,
+                authority.acceptedSequences().getOrDefault(state.owner(), 0L) + 1), authority.generation(), authority.current().map(ResidentAuthorityState.Grant::execution), job.admission().successor());
     }
     private static Optional<TradeOwnerState.Changed> resource(TradeOwnerState state, TradeJob job, Input in) {
         var request = state.resource().orElseThrow(); var stock = in.stock(request.target());
