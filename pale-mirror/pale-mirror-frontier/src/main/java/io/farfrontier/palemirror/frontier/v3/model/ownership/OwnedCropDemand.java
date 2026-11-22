@@ -12,8 +12,9 @@ public final class OwnedCropDemand {
         result.merge(ResourceSiteKind.WHEAT_FIELD, food.wheatMissing(), Math::max);
         return Map.copyOf(result);
     }
-    /** Release actual harvest once it can feed the next requested production
-     * batch, instead of holding it until a pocket fills. This advice grants no
+    /** First-dispatch quantity to feed the next requested production batch,
+     * instead of waiting for a full pocket. Later dispatches may amortize travel
+     * over larger whole batches. This advice grants no
      * stock and never marks an in-transit input ready for manufacturing. */
     public static Map<ResourceSiteKind, Integer> deliveryQuantities(FrontierRuleset rules, OwnedProductionDemand.Result production) {
         var result = new EnumMap<ResourceSiteKind, Integer>(ResourceSiteKind.class);

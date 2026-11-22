@@ -144,6 +144,10 @@ final class FrontierV3OwnedFieldWork {
         boolean waiting, admissionRetired;
         Map<ResourceSiteKind, Long> cropDemand;
         Map<ResourceSiteKind, Integer> deliveryQuantities = Map.of();
+        // Volatile batching advice, bounded by the home's live jobs. A restart
+        // may make one extra early trip; this owns no stock or completion fact.
+        final Set<SubjectId> firstDispatchCompleted = new HashSet<>();
+        Map<SubjectId, CultivationJob> sentJobs = Map.of();
         final Runnable ready;
         Home(CanonicalOwnerId owner, Runnable ready) {
             this.ready = ready;
@@ -212,6 +216,14 @@ final class FrontierV3OwnedFieldWork {
                 send(home, owner, Objects.requireNonNull(home.retry)); return;
             }
             var result = home.delivery.join(); owner.published(new PersistentCultivation.Projection(result.state().revision(), result.state()));
+            for (var before : home.sentJobs.values()) {
+                var after = result.state().jobs().get(before.actor());
+                if (before.phase() == CultivationJob.Phase.DEPOSIT && after != null && after.id().equals(before.id())
+                        && after.phase() == CultivationJob.Phase.SELECT_CELL)
+                    home.firstDispatchCompleted.add(before.id());
+            }
+            home.firstDispatchCompleted.retainAll(result.state().jobs().values().stream().map(CultivationJob::id).collect(java.util.stream.Collectors.toSet()));
+            home.sentJobs = Map.of();
             if (home.cancelledIntent != null && result.state().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.intent().equals(home.cancelledIntent))) {
                 home.cancelledTicket.ifPresent(ticket -> FrontierV3OwnedFieldEffect.acknowledge(level, ticket)); home.cancelledTicket = Optional.empty(); home.cancelledIntent = null;
             }
@@ -397,9 +409,13 @@ final class FrontierV3OwnedFieldWork {
         }
         boolean unavailable = job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent() && transfer.isEmpty();
+        int firstBatch = home.deliveryQuantities.getOrDefault(state.fields().declarations().get(retained.site()).kind(), 64);
+        // Feed a starved downstream chain promptly, then amortize the real
+        // return journey over whole consumer batches within the same pocket.
+        int dispatchBatch = home.firstDispatchCompleted.contains(retained.id()) ? 64 / firstBatch * firstBatch : firstBatch;
         var input = new CultivationWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), item, resources.state().orElseThrow(), arrival, coldActor,
                 offer, selection, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, harvestDemand,
-                home.deliveryQuantities.getOrDefault(state.fields().declarations().get(retained.site()).kind(), 64), level.getGameTime());
+                dispatchBatch, level.getGameTime());
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {
             owner.prepareColdWork(job, effect.orElseThrow()); home.coldWork.put(actor, job.work().orElseThrow().intent());
@@ -492,6 +508,7 @@ final class FrontierV3OwnedFieldWork {
     }
     private void send(Home home, FrontierV3SecurityOwners.CultivationHandle owner,
             java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentCultivation.Receipt>, PersistentCultivation.Command> request) {
+        if (home.delivery == null) home.sentJobs = owner.state().orElseThrow().jobs();
         home.retry = request;
         home.delivery = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(owner.actor, request::apply, Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
         home.delivery.whenComplete((ignored, failure) -> home.ready.run());
