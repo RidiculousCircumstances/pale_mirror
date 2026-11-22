@@ -21,6 +21,7 @@ public final class ResourceStockRules implements AutoCloseable {
         var release=DSL.declarationOf(ResourceStockChange.Release.class,"release");var prepared=DSL.declarationOf(ResourceStockChange.Prepared.class,"prepared");
         var observed=DSL.declarationOf(ResourceStockChange.Observed.class,"observed");var closed=DSL.declarationOf(ResourceStockChange.Closed.class,"closed");
         var unused=DSL.declarationOf(ResourceStockChange.Unattempted.class,"unusedInteraction");
+        var withdrawal=DSL.declarationOf(ResourceStockOperatorWithdrawal.class,"operatorWithdrawal");
         var layout=DSL.declarationOf(ResourceStockChange.LayoutObserved.class,"layout");
         var source=DSL.declarationOf(ResourceStockSourceChange.class,"source");
         var cold=DSL.declarationOf(ResourceStockColdChange.class,"cold");
@@ -33,6 +34,11 @@ public final class ResourceStockRules implements AutoCloseable {
         var nativeAcknowledged=DSL.declarationOf(ResourceStockNativeChange.Acknowledged.class,"nativeAcknowledged");
         var nativeUnused=DSL.declarationOf(ResourceStockNativeChange.UnusedBeforeNative.class,"nativeUnused");
         var model=new ModelImpl()
+            .addRule(PatternDSL.rule("explicit operator withdrawal from current detached stock").build(
+                PatternDSL.pattern(basis), PatternDSL.pattern(stock),
+                PatternDSL.pattern(withdrawal).expr("same request",basis,(c,b)->c.equals(b.request()))
+                    .expr("current unclaimed source",stock,(c,s)->c.current(s)),
+                DSL.on(withdrawal).execute((drools,c)->drools.logicalInsert(new Admitted(c)))))
             .addRule(PatternDSL.rule("addressed finite cargo handoff").build(
                 PatternDSL.pattern(basis), PatternDSL.pattern(cargo).expr("same cargo request", basis, (c,b) -> c.equals(b.request())),
                 DSL.on(cargo).execute((drools,c) -> drools.logicalInsert(new Admitted(c)))))

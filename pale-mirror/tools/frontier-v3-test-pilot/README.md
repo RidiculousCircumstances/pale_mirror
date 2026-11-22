@@ -591,3 +591,23 @@ space; they do not reserve a resident or select a carrier. The ordinary market,
 funding, staffing and path/vehicle cost comparison still choose courier, human
 cohort or pack animal. Record the occupied slots as arranged inputs separately
 from actual economic choice, loading, journey and payment. Default is disabled.
+
+### Preparing a stock deficit without a client
+
+For an explicit operator-authorized resource deficit, use the existing resource
+owner directly instead of launching the native pilot:
+
+```text
+/pale_mirror v3 prepare_stock withdraw settlement:4 container:example minecraft:bread 64
+/pale_mirror v3 prepare_stock status
+```
+
+This permission-4 setup command consumes the exact unclaimed quantity in one
+positively detached/never-written fixed container account. Loaded, loading,
+leased, reserved or concurrently changing stock is refused. `PENDING` is not
+success: inspect `status` for `APPLIED` and confirm the ordinary stock projection.
+The current source-loading protocol projects the reduced contents on the next
+load. The request creates no resident, meal, production output or trade outcome.
+`operator-preparation/STOCK_WITHDRAWN` records the intervention in activity traces;
+keep it separate from subsequent economic behavior. A player-container interaction
+question still needs the native pilot. No direct database or world-file edit is used.

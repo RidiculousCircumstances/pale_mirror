@@ -31,7 +31,10 @@ public final class ActivityTraceOwners {
                 : change instanceof ResourceStockChange.Release release ? release.access().client() : change.operation().producer();
         if (producer.kind() == CanonicalOwnerId.Kind.TRADE) scope = new ActivityTrace.Scope(scope.incarnation(), scope.world(), producer.subject());
         if (!ActivityTrace.enabled(scope)) return;
-        if (change instanceof ResourceCargoChange cargo)
+        if (change instanceof ResourceStockOperatorWithdrawal withdrawal)
+            ActivityTrace.record(scope, null, "operator-preparation", ActivityTrace.Kind.EVENT, "STOCK_WITHDRAWN", "EXPLICIT_OPERATOR_REQUEST",
+                    addressedOperation(withdrawal), -1, revision, "COLD", Map.of("quantity",withdrawal.quantity(),"container",withdrawal.source().container().value()));
+        else if (change instanceof ResourceCargoChange cargo)
             ActivityTrace.record(scope, cargo.permit().carrier().execution(), "cargo-handoff", ActivityTrace.Kind.EVENT, cargo.operation().kind().name(), "ACCEPTED",
                     addressedOperation(cargo), -1, revision, "BOOKKEEPING", Map.of("role", cargo.role().name(), "stock", cargo.target().subject().value(), "item", cargo.permit().claim().itemKind(), "quantity",
                             cargo.permit().claim().quantity()));

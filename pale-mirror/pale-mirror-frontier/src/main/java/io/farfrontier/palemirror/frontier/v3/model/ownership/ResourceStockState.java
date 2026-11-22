@@ -121,6 +121,7 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
     public boolean accepted(ResourceStockChange change) {
         if(!owner.equals(change.target()))return false;
         return switch(change) {
+            case ResourceStockOperatorWithdrawal ignored -> false;
             case ResourceStockChange.LayoutObserved value -> value.layout().expected().equals(resources.accounts().get(value.layout().expected().id()))
                     && FungiblePhysicalObservation.matchesCurrentLayout(resources,value.layout().expected().id(),value.layout().source().epoch(),value.layout().observed());
             case ResourceStockChange.Borrow value -> value.equals(access.get(value.client()));
@@ -148,6 +149,7 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
         var nextSources = sources;var nextCold=cold; var nextStationUses=stationUses;
         var nextSequences=operationSequences;var nextPending=pending;var nextClosed=closed;var nextUnattempted=unattempted;var nextNative=nativeEffects;
         switch(change) {
+            case ResourceStockOperatorWithdrawal value -> nextResources = value.apply(this);
             case ResourceStockChange.LayoutObserved value -> {
                 if (value.layout().source() instanceof ResourceStockLayout.Attached attached
                         && Optional.ofNullable(mobile.get(attached.custody().containerId())).filter(asset -> asset.actorId().equals(attached.carrier().body().actorId())

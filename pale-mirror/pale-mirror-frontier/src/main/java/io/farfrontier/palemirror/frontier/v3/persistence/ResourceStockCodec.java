@@ -41,6 +41,11 @@ public final class ResourceStockCodec {
     }
     static void change(DataOutputStream out,ResourceStockChange value)throws IOException {
         switch(value) {
+            case ResourceStockOperatorWithdrawal request -> {
+                out.writeByte(16); ResidentAuthorityCodec.owner(out,request.target()); ResidentAuthorityCodec.operation(out,request.operation());
+                out.writeLong(request.expectedRevision()); ResourceStockSourceCodec.source(out,request.source());
+                FungibleResourceStateCodec.writeAccount(out,request.expected()); ShipmentStateCodec.lots(out,request.lots());
+            }
             case ResourceStockSourceTransfer request -> {out.writeByte(15);ResourceStockSourceTransferCodec.write(out,request);}
             case ResourceStockChange.Borrow request -> {out.writeByte(1);borrow(out,request);}
             case ResourceStockChange.Release request -> {
@@ -78,6 +83,7 @@ public final class ResourceStockCodec {
     static ResourceStockChange change(DataInputStream in,int depth)throws IOException {
         if(depth>2)throw new IOException("resource event nesting bound");
         return switch(in.readUnsignedByte()) {
+            case 16 -> new ResourceStockOperatorWithdrawal(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),in.readLong(),ResourceStockSourceCodec.source(in),FungibleResourceStateCodec.readAccount(in),ShipmentStateCodec.lots(in));
             case 15 -> ResourceStockSourceTransferCodec.read(in);
             case 9 -> {
                 if (!(change(in, depth + 1) instanceof ResourceStockChange.Prepared request)) throw new IOException("unused interaction lost its preparation");
