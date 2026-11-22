@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import java.time.Duration;
 import java.util.*;
@@ -82,10 +83,28 @@ final class FrontierV3OwnedProductionStations {
                 var stations = bindings.homeStations(state.home()).stream().flatMap(value -> value.state().stream()).toList();
                 var stores = handle.stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
                 var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, state.home(), stock, stores, household.state().orElseThrow(), stations, living, level.getGameTime());
-                long tick = level.getGameTime();
+                long tick = level.getGameTime(); var traceScope = FrontierV3ActivityTrace.scope(level, state.home());
                 environment.<Optional<StationSupplyOrder>>prepareOwnerSlices(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
                         io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, state.home()), io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY,
-                        () -> Optional.of(StationSupplyPlanning.prepare(bootstrap.ruleset(), state, stock, stores, input.equipment(), input.living(), input.calculate(), tick)))
+                        () -> {
+                            var demand = input.calculate();
+                            var selected = StationSupplyPlanning.prepare(bootstrap.ruleset(), state, stock, stores, input.equipment(), input.living(), demand, tick);
+                            if (ActivityTrace.enabled(traceScope)) {
+                                var requests = demand.requests().stream().filter(value -> OwnedProductionDemand.supports(bootstrap.ruleset().production(), state.station(), value.recipe()))
+                                        .map(value -> Map.<String, Object>of("recipe", value.recipe().id().value(), "batches", value.batches(), "inputsReady", value.inputsReady())).toList();
+                                var facts = new TreeMap<String, Object>(); facts.put("requests", requests); facts.put("stockRevision", stock.revision());
+                                var products = new TreeMap<String, Object>();
+                                for (var recipe : bootstrap.ruleset().production().recipes()) if (OwnedProductionDemand.supports(bootstrap.ruleset().production(), state.station(), recipe)) {
+                                    var planned = demand.supply().demands().get(recipe.product().itemKind());
+                                    if (planned != null) products.put(recipe.product().itemKind(), Map.of("process", planned.process().orElse(""),
+                                            "production", planned.production(), "recovery", planned.recoveryProduction(), "purchase", planned.purchase(), "deadline", planned.deadlineTicks()));
+                                }
+                                facts.put("products", products);
+                                ActivityTrace.record(traceScope, null, "station-supply-selection", ActivityTrace.Kind.DECISION,
+                                        selected.isPresent() ? "SELECTED" : "NO_ORDER", "ACTUAL_PREPARATION_RESULT", state.station().id().value(), tick, state.revision(), "", facts);
+                            }
+                            return Optional.of(selected);
+                        })
                         .ifPresent(future -> { supply = future; future.whenComplete((ignored, failure) -> ready.run()); });
                 return;
             }
