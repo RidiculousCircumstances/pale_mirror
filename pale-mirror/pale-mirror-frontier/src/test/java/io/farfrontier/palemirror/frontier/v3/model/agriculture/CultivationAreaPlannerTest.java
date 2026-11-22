@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.agriculture;
 
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -10,6 +11,21 @@ class CultivationAreaPlannerTest {
     private static final CultivationRules RULES = CultivationRules.graybox();
     private static CultivationAreaPlanner.Cell cell(int index, CultivationAreaPlanner.Land land, boolean selected, boolean pending) {
         return new CultivationAreaPlanner.Cell(new BlockPosition(index, 64, 0), land, 2, 1000, selected, pending);
+    }
+    @Test void currentStockCoverageCannotStopPositiveRenewalAndAnUnusedSlowCellCannotInflateArea() {
+        var fast = new CultivationAreaPlanner.Cell(new BlockPosition(0, 64, 0), CultivationAreaPlanner.Land.RESERVE,
+                10, 100, true, false, Rate.of(10, 100));
+        var slow = new CultivationAreaPlanner.Cell(new BlockPosition(1, 64, 0), CultivationAreaPlanner.Land.NEW,
+                10, 10000, false, false, Rate.of(10, 10000));
+        var maintained = planner.plan(new CultivationAreaPlanner.Request(0, 0, 20000, false, false, RULES,
+                List.of(slow, fast), RULES.maximumNewCells(), Rate.of(5, 100)));
+        assertEquals(Set.of(fast.position()), maintained.sow(), "existing fast capacity already supplies the ongoing flow");
+        assertEquals(CultivationAreaPlanner.Reason.STABLE, maintained.reason());
+        var insufficient = planner.plan(new CultivationAreaPlanner.Request(0, 0, 20000, false, false, RULES,
+                List.of(slow, fast), RULES.maximumNewCells(), Rate.of(11, 100)));
+        assertEquals(Set.of(fast.position(), slow.position()), insufficient.sow());
+        assertEquals(CultivationAreaPlanner.Reason.SUITABLE_LAND_LIMIT, insufficient.reason(),
+                "enumerating every plot cannot promise a renewal flow beyond its summed capacity");
     }
     @Test void reserveIsReusedBeforeNewLandAndContractionDoesNotDestroyPlants() {
         var planted = cell(0, CultivationAreaPlanner.Land.PLANTED, true, false);

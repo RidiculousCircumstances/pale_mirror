@@ -7,7 +7,7 @@ import java.util.*;
 /** Actual resident metabolism supplies the same reserve arithmetic used by
  * procurement. No initial human population or artificial production order. */
 public final class HouseholdFoodDemand {
-    public record Demand(long breadTarget, long breadMissing, long wheatTarget, long wheatMissing, int bakers) { }
+    public record Demand(long breadTarget, long breadMissing, long wheatTarget, long wheatMissing, int bakers, SupplyReservePlanner.Rate wheatConsumption) { }
     private HouseholdFoodDemand() { }
     /** The same real metabolism rate drives reserve sizing and competition for
      * production capacity. Passing only a target erases the shortage deadline. */
@@ -62,6 +62,6 @@ public final class HouseholdFoodDemand {
         boolean collect = stock.resources().accounts().values().stream().filter(account -> account.custody() instanceof ResourceCustody.Container container
                 && container.section().equals(ContainerSectionId.OUTPUT)).anyMatch(account -> account.lotQuantities().keySet().stream().anyMatch(id -> stock.resources().lots().get(id).itemKind().equals(FoodCatalog.BREAD)));
         if (collect && attendedBakeries > 0) workers = Math.max(1, workers);
-        return new Demand(targets.get(FoodCatalog.BREAD).quantity(), breadMissing, wheatTarget, wheatMissing, workers);
+        return new Demand(targets.get(FoodCatalog.BREAD).quantity(), breadMissing, wheatTarget, wheatMissing, workers, targets.get("minecraft:wheat").consumption());
     }
 }

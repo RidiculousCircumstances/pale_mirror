@@ -124,6 +124,16 @@ final class FieldWorkForecast {
                 Math.multiplyExact(ResourceSiteLifecycle.MATURE_STAGE - condition.growthStage(), growthStage),
                 Math.multiplyExact(ResourceSiteLifecycle.MATURE_STAGE, growthStage), sow, planted, cell.renew());
     }
+    /** Potential recurring output, independent of current growth stage.
+     * This is not a dated release or a reservation of shared workers. */
+    io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate renewal(FieldSupplyCapacity.Cell cell) {
+        if (SupplyPlanningWindow.dailyWork(schedule) == 0)
+            return io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO;
+        var source = source(cell);
+        long period = Math.addExact(source.fullGrowth(), SupplyPlanningWindow.completionDelay(schedule,
+                Math.addExact(source.harvest(), source.repeatPreparation())));
+        return io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.of(source.yield(), period);
+    }
     /** Same per-unit labour used by the dated source, without simulating growth or releases. */
     long unitLabour(FieldSupplyCapacity.Cell cell) {
         if (cell.kind() != kind) throw new IllegalArgumentException("crop valuation received a different field crop");

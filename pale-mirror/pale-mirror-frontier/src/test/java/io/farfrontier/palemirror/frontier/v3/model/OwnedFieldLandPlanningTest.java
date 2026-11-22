@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.worldgen.SurfaceClimate;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -12,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** A viable crop may mature after the demand stability period. That period
  * cannot prevent all development while the declared economic horizon covers it. */
 class OwnedFieldLandPlanningTest {
-    @Test void coldWetLandDevelopsForActualFoodNeedButCoveredFoodCreatesNoField() {
+    @Test void coldWetLandMaintainsItsFoodPipelineAfterImmediateInventoryIsCovered() {
         var geometry = NaturalFirstFieldTest.world(new SurfaceClimate("test:slow-crop", 300, 200, true, false));
         var bootstrap = geometry.bootstrap(); var home = bootstrap.settlements().getFirst(); var rules = bootstrap.ruleset();
         var workers = home.residents().stream().map(value -> HumanPopulation.initialProfile(bootstrap, value, 0)).toList();
@@ -26,7 +27,7 @@ class OwnedFieldLandPlanningTest {
         var stores = geometry.inventory().containers().values().stream().filter(value -> ResourceStorageSelection.permits(value, home.id(), "minecraft:wheat",
                 Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(value -> geometry.inventory().surfaces().get(value.id()).position()).toList();
         var input = FieldDevelopmentLand.Input.owned(geometry, fields.fields(), geometry.siteUses(), Map.of());
-        var planning = new CultivationLandPlanning(input, fields, ResourceSiteKind.WHEAT_FIELD, demand.wheatMissing(), workers, SettlementDailySchedule.from(rules.residentLife()), stores);
+        var planning = new CultivationLandPlanning(input, fields, ResourceSiteKind.WHEAT_FIELD, demand.wheatMissing(), demand.wheatConsumption(), workers, SettlementDailySchedule.from(rules.residentLife()), stores);
         var selected = finish(planning);
         assertFalse(selected.fields().declarations().isEmpty()); assertTrue(selected.request().isPresent());
         var shortWork = new SettlementDailySchedule(rules.residentLife().dayTicks(), List.of(
@@ -68,7 +69,13 @@ class OwnedFieldLandPlanningTest {
                 Map.of(activity, Set.of(ActorActivityKind.PRODUCTION)));
         var covered = HouseholdFoodDemand.calculate(rules, workers, household, supplied, 1, 0);
         assertEquals(0, covered.wheatMissing());
-        assertTrue(finish(new CultivationLandPlanning(input, fields, ResourceSiteKind.WHEAT_FIELD, covered.wheatMissing(), workers, SettlementDailySchedule.from(rules.residentLife()), stores)).fields().declarations().isEmpty());
+        assertTrue(covered.wheatConsumption().compareTo(Rate.ZERO) > 0);
+        assertFalse(finish(new CultivationLandPlanning(input, fields, ResourceSiteKind.WHEAT_FIELD, covered.wheatMissing(), covered.wheatConsumption(), workers,
+                SettlementDailySchedule.from(rules.residentLife()), stores)).fields().declarations().isEmpty(),
+                "covered current food does not remove the population's continuing consumption during the next crop cycle");
+        assertTrue(finish(new CultivationLandPlanning(input, fields, ResourceSiteKind.WHEAT_FIELD, 0, Rate.ZERO, workers,
+                SettlementDailySchedule.from(rules.residentLife()), stores)).fields().declarations().isEmpty(),
+                "a genuinely absent finite and recurring need must leave land alone");
     }
     @Test void textileDemandDevelopsCottonWithoutAnyFoodShortfallOrFreeCrop() {
         var geometry = NaturalFirstFieldTest.world(new SurfaceClimate("test:cotton", 300, 200, true, false));
@@ -79,11 +86,11 @@ class OwnedFieldLandPlanningTest {
         var stores = geometry.inventory().containers().values().stream().filter(value -> ResourceStorageSelection.permits(value, home.id(), "pale_mirror:cotton",
                 Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(value -> geometry.inventory().surfaces().get(value.id()).position()).toList();
         var input = FieldDevelopmentLand.Input.owned(geometry, fields.fields(), geometry.siteUses(), Map.of());
-        var selected = finish(new CultivationLandPlanning(input, fields, ResourceSiteKind.COTTON_FIELD, 8, workers, SettlementDailySchedule.from(rules.residentLife()), stores));
+        var selected = finish(new CultivationLandPlanning(input, fields, ResourceSiteKind.COTTON_FIELD, 8, Rate.ZERO, workers, SettlementDailySchedule.from(rules.residentLife()), stores));
         assertFalse(selected.fields().declarations().isEmpty());
         assertTrue(selected.fields().declarations().values().stream().allMatch(value -> value.kind() == ResourceSiteKind.COTTON_FIELD));
         assertTrue(selected.fields().cycles().values().stream().flatMap(value -> value.cellStates().values().stream()).allMatch(value -> value.crop() == ResourceFieldCycle.Crop.ABSENT && !value.accounted()));
-        assertTrue(finish(new CultivationLandPlanning(input, fields, ResourceSiteKind.COTTON_FIELD, 0, workers, SettlementDailySchedule.from(rules.residentLife()), stores)).fields().declarations().isEmpty());
+        assertTrue(finish(new CultivationLandPlanning(input, fields, ResourceSiteKind.COTTON_FIELD, 0, Rate.ZERO, workers, SettlementDailySchedule.from(rules.residentLife()), stores)).fields().declarations().isEmpty());
     }
     private static CultivationLandPlanning.Result finish(CultivationLandPlanning plan) {
         for (int portion = 0; portion < 8192; portion++) { var ready = plan.advance(128); if (ready.isPresent()) return ready.orElseThrow(); }

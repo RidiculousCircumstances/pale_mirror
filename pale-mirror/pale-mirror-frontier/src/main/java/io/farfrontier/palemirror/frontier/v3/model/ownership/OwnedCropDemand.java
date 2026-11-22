@@ -12,6 +12,15 @@ public final class OwnedCropDemand {
         result.merge(ResourceSiteKind.WHEAT_FIELD, food.wheatMissing(), Math::max);
         return Map.copyOf(result);
     }
+    /** The food owner already propagated its actual metabolic flow through
+     * the selected bread recipe. Other current crop needs are finite restocks. */
+    public static Map<ResourceSiteKind, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate> consumption(
+            FrontierRuleset rules, HouseholdFoodDemand.Demand food) {
+        var result = new EnumMap<ResourceSiteKind, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate>(ResourceSiteKind.class);
+        for (var crop : rules.fields().cultivationCrops()) result.put(crop, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
+        result.put(ResourceSiteKind.WHEAT_FIELD, food.wheatConsumption());
+        return Map.copyOf(result);
+    }
     /** Economic urgency survives raw-input expansion and unavailable capacity.
      * The food owner explicitly declares the current wheat-to-bread need. */
     public static Map<ResourceSiteKind, Long> deadlines(FrontierRuleset rules, HouseholdFoodDemand.Demand food, OwnedProductionDemand.Result production) {

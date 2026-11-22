@@ -5,12 +5,15 @@ import java.util.*;
 
 /** Pure inventory-buffer advice. Providers own consumption, selected recipes and source timing. */
 public final class SupplyReservePlanner {
-    public record Rate(BigInteger numerator, BigInteger denominator) {
+    public record Rate(BigInteger numerator, BigInteger denominator) implements Comparable<Rate> {
         public static final Rate ZERO = of(0, 1);
         public static Rate of(long units, long ticks) { return new Rate(BigInteger.valueOf(units), BigInteger.valueOf(ticks)); }
         public Rate {
             if (numerator.signum() < 0 || denominator.signum() <= 0) throw new IllegalArgumentException("invalid resource rate");
             var gcd = numerator.gcd(denominator); numerator = numerator.divide(gcd); denominator = denominator.divide(gcd);
+        }
+        @Override public int compareTo(Rate other) {
+            return numerator.multiply(other.denominator).compareTo(other.numerator.multiply(denominator));
         }
         public Rate plus(Rate other) { return new Rate(numerator.multiply(other.denominator).add(other.numerator.multiply(denominator)), denominator.multiply(other.denominator)); }
         public Rate times(Rate other) { return new Rate(numerator.multiply(other.numerator), denominator.multiply(other.denominator)); }
