@@ -18,7 +18,10 @@ import org.apache.pekko.actor.typed.ActorSystem;
  * selection and the shared resource executor do not interpret that domain's jobs. */
 final class FrontierV3OwnedCargo {
     private final FrontierV3SecurityOwners.Bindings bindings;
-    record Job(ResidentAuthorityChange.Acquire admission, SubjectId cargoAccount, List<SurfaceAnchor> retainedStations) {
+    record Job(ResidentAuthorityChange.Acquire admission, SubjectId cargoAccount, List<SurfaceAnchor> retainedStations, boolean nativeSourceExecution) {
+        Job(ResidentAuthorityChange.Acquire admission, SubjectId cargoAccount, List<SurfaceAnchor> retainedStations) {
+            this(admission, cargoAccount, retainedStations, false);
+        }
         Job { Objects.requireNonNull(admission); Objects.requireNonNull(cargoAccount); retainedStations = List.copyOf(retainedStations); }
         SubjectId id() { return admission.successor().activityOwnerId(); }
         SubjectId actor() { return admission.successor().actorId(); }
@@ -200,7 +203,7 @@ final class FrontierV3OwnedCargo {
         }
         if (choice.selected.isPresent()) {
             var source = stock.sources().containers().get(choice.selected.orElseThrow().containerEndpoint().containerId());
-            if (source != null && (cold ? source.permitsCold() : source.phase() == ResourceStockSource.Phase.HOT)) return choice.selected;
+            if (source != null && available(source, cold, job.nativeSourceExecution())) return choice.selected;
             choice.selected = Optional.empty(); choice.plan = null;
         }
         if (choice.preparing != null || choice.waiting || level.getGameTime() < choice.nextPlan) return Optional.empty();
@@ -216,7 +219,7 @@ final class FrontierV3OwnedCargo {
                                     : ResourceStorageSelection.permits(value.container(), resource.owner.subject(), order.portion().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))))
                     .orElseGet(() -> ResourceStorageSelection.permits(value.container(), resource.owner.subject(), kind,
                             Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
-                            && (cold ? Optional.ofNullable(stock.sources().containers().get(value.container().id())).filter(ResourceStockSource::permitsCold).isPresent() : stock.sources().hot(value.container().id()))
+                            && Optional.ofNullable(stock.sources().containers().get(value.container().id())).filter(source -> available(source, cold, job.nativeSourceExecution())).isPresent()
                         && unavailable.getOrDefault(value.container().id(), 0L) <= level.getGameTime()).sorted(Comparator.comparingLong((ResourceStockGenesis.Source value) -> value.surface().position().manhattanDistance(origin))
                                 .thenComparing(value -> value.container().id())).toList();
             var slot = fixedTemplate.map(ActorContainerItemOrder::actorSlot).orElseGet(() -> cargo.actorPresentation().orElseGet(() -> {
@@ -237,6 +240,11 @@ final class FrontierV3OwnedCargo {
                 () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(retained::advance)))
                 .ifPresent(value -> { choice.preparing = value; value.whenComplete((ignored, failure) -> ready.run()); });
         return Optional.empty();
+    }
+    /** A route may use only an execution mode the requesting adapter actually supports. */
+    static boolean available(ResourceStockSource source, boolean coldActor, boolean nativeSourceExecution) {
+        return coldActor ? nativeSourceExecution ? source.available() : source.permitsCold()
+                : source.phase() == ResourceStockSource.Phase.HOT;
     }
     private void clear(SubjectId actor) {
         var choice = choices.get(actor); if (choice == null) return;

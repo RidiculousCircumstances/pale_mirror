@@ -50,6 +50,9 @@ public record ResourceStockSource(CanonicalOwnerId owner, SubjectId container, l
         return new ResourceStockSource(owner, container, 0, Phase.NEVER_WRITTEN, List.of(), ContainerExactImage.empty(owner, container), Optional.empty(), 0, Optional.empty());
     }
     public boolean permitsCold() { return coldLease.isEmpty() && (phase == Phase.NEVER_WRITTEN || phase == Phase.DETACHED); }
+    /** Route selection is independent of the visitor's body residence. The
+     * selected interaction still needs its exact canonical/native executor. */
+    public boolean available() { return permitsCold() || phase==Phase.HOT; }
     public ResourceStockSource begin(OwnerOperationId operation, List<PhysicalStackBinding> current, ContainerExactImage hotExactImage) {
         if (coldLease.isPresent() || (!permitsCold() && phase != Phase.HOT) || operation.sequence() <= generation)
             throw new IllegalArgumentException("source load has another predecessor or generation");
