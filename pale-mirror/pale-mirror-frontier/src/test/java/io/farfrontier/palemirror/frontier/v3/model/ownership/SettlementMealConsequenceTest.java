@@ -37,6 +37,40 @@ class SettlementMealConsequenceTest {
         assertEquals(PORTION,stock.resources().accounts().get(meal.activity().actorAccountId()).lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
         assertSame(stock,stock.apply(observed));
     }
+    @Test void absentDinerStartsAndRetainsOneLoanWhileItsNativeFoodSourceLoads() {
+        var f = fixture(ResidentMeal.Phase.TAKE); var actor = f.authority().owner().subject();
+        var body = new ActorBodyOwnerState(new ActorBodyState(f.body().body().owner(), f.body().body().location(), FencedRecoveryState.empty()), Optional.empty());
+        var absent = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var home = new SettlementActivityState(HOUSEHOLD, f.home().revision(), f.home().people(), Optional.empty());
+        for (boolean loading : List.of(false, true)) {
+            var sources = f.stock().sources();
+            if (loading) {
+                var container = home.people().get(actor).meal().orElseThrow().activity().depotId(); var prior = sources.containers().get(container);
+                var physical = new CanonicalOwnerId(STOCK.world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, STOCK.subject());
+                var pending = prior.begin(new OwnerOperationId(physical, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, prior.generation() + 1), List.of(f.binding()), prior.savedExactImage());
+                var next = new HashMap<>(sources.containers()); next.put(container, pending); sources = new ResourceStockSources(next, sources.receipts());
+            }
+            var stock = ResourceStockState.fresh(STOCK, f.stock().resources(), f.stock().controllers(), sources);
+            var input = new SettlementMealReview.Input(home.revision(), home.people().get(actor), f.authority(), body, stock, Optional.empty(), Optional.empty(), Optional.of(absent), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW);
+            var waiting = SettlementMealReview.review(home, input, LIFE).orElseThrow().apply(home);
+            var access = assertInstanceOf(ResourceStockChange.Borrow.class, waiting.stock().orElseThrow().request()); stock = stock.apply(access);
+            var pending = new SettlementMealReview.Input(waiting.revision(), waiting.people().get(actor), f.authority(), body, stock, Optional.empty(), Optional.empty(), Optional.of(absent), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW + 1);
+            assertTrue(SettlementMealReview.review(waiting, pending, LIFE).isEmpty(), "source readiness must retain its exact loan instead of repeatedly releasing/reborrowing");
+            assertEquals(PORTION, stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
+            assertEquals(0, waiting.people().get(actor).mealsConsumed());
+        }
+    }
+    @Test void aMealWhoseUnreservedPortionWasConsumedElsewhereReleasesTheResidentWithoutInventingFood() {
+        var f = fixture(ResidentMeal.Phase.TAKE); var actor = f.authority().owner().subject();
+        var resources = f.stock().resources().consumeUnclaimedObserved(f.binding().accountId(), 1, f.binding().lotQuantities(), List.of());
+        var stock = ResourceStockState.fresh(STOCK, resources, f.stock().controllers(), f.stock().sources());
+        var home = new SettlementActivityState(HOUSEHOLD, f.home().revision(), f.home().people(), Optional.empty());
+        var next = SettlementMealReview.review(home, f.input(home, stock, f.authority(), false), LIFE).orElseThrow().apply(home);
+        assertEquals(SettlementActivityState.Stage.CLEARING, next.people().get(actor).meal().orElseThrow().stage());
+        assertTrue(next.stock().isEmpty()); assertEquals(0, next.people().get(actor).mealsConsumed());
+        assertEquals(f.home().people().get(actor).nutrition(), next.people().get(actor).nutrition());
+        assertEquals(0, stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
+    }
     private static final FrontierBootstrap BOOTSTRAP = FrontierBootstrapper.create(new WorldId("test:household-meals"), 140);
     private static final Settlement HOME = BOOTSTRAP.settlements().getFirst();
     private static final FrontierRuleset.ResidentLife LIFE = BOOTSTRAP.ruleset().residentLife();

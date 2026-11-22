@@ -137,6 +137,11 @@ public final class SettlementMealReview {
                         };
                         if (expected) return changed(state, actor, before, Optional.of(new SettlementActivityState.StockUse(actor, cold)));
                     }
+                    // The current visit owns asynchronous source readiness. A
+                    // missing physical request while FULL/loading is pending is
+                    // a continuation, not a failed visit or permission to retry.
+                    if (meal.stage() == SettlementActivityState.Stage.ACTIVE && meal.activity().phase() == ResidentMeal.Phase.TAKE
+                            && nativeSourceVisit(stock, meal) && sourcePortionAvailable(stock.resources(), meal.supply())) return Optional.empty();
                     var release = new ResourceStockChange.Release(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE,
                             Math.incrementExact(access.operation().sequence())), access);
                     return changed(state, actor, before, Optional.of(new SettlementActivityState.StockUse(actor, release)));
@@ -187,6 +192,7 @@ public final class SettlementMealReview {
                             || !FungibleResourceCustodySupport.canUseUnclaimed(input.resources().resources(), new FungibleResourceCustodySupport.LotSelection(account.id(), offer.meal().portion().lotQuantities())))
                         return Optional.empty();
                 }
+                if (offer.storageSupply().isPresent() && !sourcePortionAvailable(input.resources().resources(), offer.supply())) return Optional.empty();
                 var admitted = new SettlementActivityState.Meal(offer.admission(), offer.meal(), offer.storageSupply(), SettlementActivityState.Stage.ADMITTING, input.tick(), offer.dining(), offer.returnTo(), Optional.empty());
                 return changed(state, actor, new SettlementActivityState.Person(nutrition, Optional.of(admitted), before.mealsConsumed()), state.stock());
             }
@@ -233,6 +239,12 @@ public final class SettlementMealReview {
                 return changed(state, actor, before.withMeal(Optional.of(meal.releasing(release(state, input, meal), input.tick()))), state.stock());
             return Optional.empty();
         }
+        // Meal offers do not reserve food. Another actual diner/player may
+        // consume the selected lots before arrival. With no retained effect,
+        // stop this attempt and let the ordinary authority handoff resume work.
+        if ((phase == ResidentMeal.Phase.MOVE || phase == ResidentMeal.Phase.TAKE)
+                && !sourcePortionAvailable(input.resources().resources(), meal.supply()))
+            return changed(state, actor, before.withMeal(Optional.of(meal.clearing(input.tick()))), state.stock());
         if (phase == ResidentMeal.Phase.MOVE && arrived(input, meal.supply().station()))
             return changed(state, actor, before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.TAKE), input.tick()))), state.stock());
         if (phase == ResidentMeal.Phase.CLEAR_ACCESS && arrived(input, meal.activity().clearingSurface()))
@@ -249,13 +261,23 @@ public final class SettlementMealReview {
         }
         if ((phase == ResidentMeal.Phase.TAKE || phase == ResidentMeal.Phase.CONSUME && input.tick() - meal.phaseAt() >= rules.routines().eatingTicks())
                 && (input.actuation().filter(value -> value.execution().equals(grant.execution())).isPresent()
-                    || input.coldActor().isPresent() && (phase == ResidentMeal.Phase.CONSUME || input.resources().sources().cold(meal.activity().depotId()))) && state.stock().isEmpty()
+                    || input.coldActor().isPresent() && (phase == ResidentMeal.Phase.CONSUME || input.resources().sources().cold(meal.activity().depotId()) || nativeSourceVisit(input.resources(), meal))) && state.stock().isEmpty()
                 && !input.resources().access().containsKey(state.owner()) && !input.resources().pending().containsKey(state.owner())) {
             var access = new ResourceStockChange.Borrow(input.resources().owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_BORROW,
                     input.resources().accessSequences().getOrDefault(state.owner(), 0L) + 1), state.owner(), grant);
             return changed(state, actor, before, Optional.of(new SettlementActivityState.StockUse(actor, access)));
         }
         return Optional.empty();
+    }
+    private static boolean nativeSourceVisit(ResourceStockState stock, SettlementActivityState.Meal meal) {
+        if (meal.activity().phase() != ResidentMeal.Phase.TAKE) return false;
+        var source = stock.sources().containers().get(meal.activity().depotId());
+        return source != null && source.owner().equals(stock.owner())
+                && (source.phase() == ResourceStockSource.Phase.HOT || source.phase() == ResourceStockSource.Phase.LOADING);
+    }
+    private static boolean sourcePortionAvailable(FungibleResourceLedger resources, ActorContainerItemOrder order) {
+        try { resources.requireActorOrderSource(order); return true; }
+        catch (IllegalArgumentException unavailable) { return false; }
     }
     private static boolean arrived(Input input, SurfaceAnchor station) {
         if (!input.body().body().location().supportingSurface().equals(station) || input.body().travel().isPresent()) return false;
