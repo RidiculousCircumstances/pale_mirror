@@ -50,6 +50,8 @@ final class FrontierV3OwnedGroupTradePlanning {
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         boolean waiting, complete;
         long retryAt;
+        long provisioningReviewAfter;
+        Input provisionedInput;
         String lastRefusal = "NONE", gate = "CREATED", routeReason = "NONE";
         Map<String, Object> valuation = Map.of();
         Task(Input input, Candidate choice, int ordinal) {
@@ -99,14 +101,29 @@ final class FrontierV3OwnedGroupTradePlanning {
         Optional<Step> onePrepared() {
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
             if (candidate >= candidates.size()) return Optional.of(new Step(refreshSelected(), true));
+            input = latestInput;
             var choice = candidates.get(candidate); var home = choice.home(); var merchandise = choice.seller().stock().resources();
             gate = "FILTERING";
+            // A technical cursor may survive many meals and stock publications.
+            // Recheck this necessary zero-distance bound with current stock and
+            // time before spending another route slice. Temporary worker use
+            // does not erase a road: finalization still selects today's available
+            // crew and revalidates the complete real journey.
+            if (provisionedInput != input) {
+                provisionedInput = input;
+                provisioningReviewAfter = input.tick() + retryInterval(input);
+                var currentHome = input.homes().stream().filter(value -> value.transport().owner().equals(home.transport().owner())).findFirst().orElse(null);
+                if (currentHome == null) { lastRefusal = "DISPATCH_HOME_UNAVAILABLE"; next(); return empty(); }
+                var currentCrew = choice.crew().stream().map(person -> currentHome.people().stream()
+                        .filter(value -> value.authority().owner().equals(person.authority().owner())).findFirst().orElse(person)).toList();
+                var currentChoice = new Candidate(choice.seller(), choice.ask(), choice.bid(), currentHome, currentCrew, choice.asset());
+                var minimum = forecast(currentChoice, provisioning(currentChoice), 0, 0);
+                if (!minimum.feasible()) { lastRefusal = "MINIMUM_PROVISIONING_" + minimum.refusal(); next(); return empty(); }
+            }
             if (sources == null) {
                 // Even zero distance and no cargo require the crew's actual
                 // first meal and free capacity. Longer routes cannot repair this
                 // negative; do not request remote geometry for an unfunded crew.
-                var minimum = forecast(choice, provisioning(choice), 0, 0);
-                if (!minimum.feasible()) { lastRefusal = "MINIMUM_PROVISIONING_" + minimum.refusal(); next(); return empty(); }
                 sources = choice.seller().sources().values().stream().filter(value -> ResourceStorageSelection.permitsWithdrawal(value.container(), choice.seller().trade().owner().subject(),
                         Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
                         .filter(value -> FungibleResourceCustodySupport.accountsAt(merchandise, value.container().storage().orElseThrow().endpoint().custody()).stream()
@@ -409,7 +426,8 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (cursor.future == null) { cursor.latest = input.geometry(); cursor.latestInput = input; }
             if (cursor.waiting) {
                 if (!FrontierV3ResidentNavigation.nativeReady(cursor.key)
-                        && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, cursor.latest)) continue;
+                        && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, cursor.latest)
+                        && tick < cursor.provisioningReviewAfter) continue;
                 cursor.waiting = false;
             }
             if (cursor.future != null) {
