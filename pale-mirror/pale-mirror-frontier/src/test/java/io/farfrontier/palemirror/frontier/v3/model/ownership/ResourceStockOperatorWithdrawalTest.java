@@ -20,7 +20,7 @@ class ResourceStockOperatorWithdrawalTest {
                 state.revision(),state.sources().containers().get(BOX),state.resources().accounts().get(ACCOUNT),Map.of(LOT,quantity));
     }
     @Test void completeWithdrawalSurvivesSnapshotAndStaleRepeatCannotDestroyAgain() {
-        var state=fresh();var event=withdrawal(state,64);
+        var state=fresh();var event=ResourceStockOperatorWithdrawal.prepare(state,BOX,FoodCatalog.BREAD,64).orElseThrow();
         var decoded=ResourceStockCodec.event(ResourceStockCodec.event(event));assertEquals(event,decoded);
         var result=ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(state.apply(decoded)));
         assertEquals(0,result.resources().totalQuantity(HOME,FoodCatalog.BREAD));
@@ -36,6 +36,7 @@ class ResourceStockOperatorWithdrawalTest {
                 new OwnerOperationId(physical,OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD,1),ContainerExactImage.empty(OWNER,BOX)));
         assertFalse(event.current(loading));assertThrows(IllegalArgumentException.class,()->loading.apply(event));
         assertThrows(IllegalArgumentException.class,()->withdrawal(loading,1));
+        assertTrue(ResourceStockOperatorWithdrawal.prepare(loading,BOX,FoodCatalog.BREAD,1).isEmpty());
         assertEquals(64,loading.resources().totalQuantity(HOME,FoodCatalog.BREAD));
         assertThrows(IllegalArgumentException.class,()->withdrawal(state,65));
     }

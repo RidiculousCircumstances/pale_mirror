@@ -22,6 +22,27 @@ public record ResourceStockOperatorWithdrawal(CanonicalOwnerId target, OwnerOper
                 || lots.entrySet().stream().anyMatch(e -> e.getValue() > expected.lotQuantities().getOrDefault(e.getKey(), 0)))
             throw new IllegalArgumentException("operator withdrawal needs its unclaimed detached source and exact quantity");
     }
+    /** Resolve setup inputs on the resource owner's current state, not a delayed publication. */
+    public static Optional<ResourceStockOperatorWithdrawal> prepare(ResourceStockState state, SubjectId container, String item, int count) {
+        if (count < 1 || count > 4096) throw new IllegalArgumentException("operator quantity bound");
+        var source = state.sources().containers().get(container);
+        if (source == null || !source.permitsCold()) return Optional.empty();
+        for (var account : state.resources().accounts().values().stream().filter(a -> a.custody() instanceof ResourceCustody.Container c
+                && c.containerId().equals(container) && a.claimQuantities().isEmpty()).sorted(Comparator.comparing(CustodyAccount::id)).toList()) {
+            var portions = new LinkedHashMap<SubjectId,Integer>(); int remaining = count;
+            for (var id : account.lotQuantities().keySet().stream().sorted().toList()) {
+                var lot = state.resources().lots().get(id);
+                if (!lot.itemKind().equals(item) || !lot.economicOwnerId().equals(state.owner().subject())) continue;
+                int take = Math.min(remaining,account.lotQuantities().get(id)); portions.put(id,take); remaining -= take;
+                if (remaining == 0) break;
+            }
+            if (remaining != 0 || portions.size() > 64) continue;
+            var event = new ResourceStockOperatorWithdrawal(state.owner(),new OwnerOperationId(state.owner(),OwnerOperationId.Kind.RESOURCE_CONSUME,state.revision()+1),
+                    state.revision(),source,account,portions);
+            if (event.current(state)) return Optional.of(event);
+        }
+        return Optional.empty();
+    }
     public int quantity() { return lots.values().stream().reduce(0, Math::addExact); }
     public boolean current(ResourceStockState state) {
         var accounts = Set.of(expected.id());

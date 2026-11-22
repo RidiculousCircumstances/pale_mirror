@@ -61,6 +61,22 @@ final class FrontierV3OwnedStockSources {
             if (channels.putIfAbsent(plan.container().id(), new Channel(stock, source)) != null) throw new IllegalArgumentException("duplicate source presenter");
         });
     }
+    /** Read-only lifecycle evidence; never loads a column or resumes an operation. */
+    Map<String,Object> diagnostic(ServerLevel level, SubjectId container) {
+        var channel=channels.get(container); if(channel==null)return Map.of();
+        var result=new LinkedHashMap<String,Object>();var source=channel.source();
+        result.put("channelPhase",source==null?"RECOVERING":source.phase().name());
+        result.put("publishedRevision",channel.stock.state().map(ResourceStockState::revision).orElse(-1L));
+        result.put("acknowledgedRevision",channel.acknowledged==null?-1L:channel.acknowledged.revision());
+        result.put("ownerReply",channel.pending==null?"ABSENT":channel.pending.isCompletedExceptionally()?"FAILED":channel.pending.isDone()?"READY":"WAITING");
+        result.put("storedRead",channel.reading==null?"ABSENT":channel.reading.isCompletedExceptionally()?"FAILED":channel.reading.isDone()?"READY":"WAITING");
+        var at=channel.declaration.surface().position();var column=new ChunkPos(at.x()>>4,at.z()>>4);
+        result.put("columnUnloaded",FrontierV3StoredTerrainInspection.unloaded(level,column));
+        result.put("lastProblem",channel.reportedProblem==null?"NONE":channel.reportedProblem);
+        result.put("projectedGeneration",channel.projectedGeneration);
+        if(channel.reading!=null&&channel.reading.isDone()&&!channel.reading.isCompletedExceptionally())result.put("storedReadCurrent",channel.reading.join().current(level));
+        return Map.copyOf(result);
+    }
     boolean ready(CanonicalOwnerId owner, SubjectId container) {
         var channel = require(owner, container); var source = channel.source();
         return source != null && source.phase() == ResourceStockSource.Phase.HOT;

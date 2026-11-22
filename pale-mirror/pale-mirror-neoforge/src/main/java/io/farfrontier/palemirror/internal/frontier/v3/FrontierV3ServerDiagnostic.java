@@ -122,6 +122,8 @@ final class FrontierV3ServerDiagnostic {
             var nativeSource = FrontierV3FixedContainerProviders.inspect(level, new net.minecraft.core.BlockPos(p.x(), p.y(), p.z()), source.container())
                     .filter(FrontierV3PhysicalContainer::declared).orElse(null);
             value.addProperty("nativePresent", nativeSource != null);
+            var lifecycle=host.stockSources().getNow(null);
+            if(lifecycle!=null)value.add("sourceRecovery",JSON.toJsonTree(lifecycle.diagnostic(level,source.container().id())));
             var rows = new com.google.gson.JsonArray();
             if (nativeSource != null) for (int slot = 0; slot < nativeSource.inventory().getContainerSize(); slot++) {
                 var stack = nativeSource.inventory().getItem(slot); if (stack.isEmpty()) continue;

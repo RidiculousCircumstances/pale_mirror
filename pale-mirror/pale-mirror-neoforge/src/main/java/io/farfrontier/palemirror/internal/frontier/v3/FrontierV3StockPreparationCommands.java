@@ -42,35 +42,17 @@ public final class FrontierV3StockPreparationCommands {
         var host=FrontierV3PersistentHosts.get(server);
         if(host==null||host.phase()!=FrontierV3PersistentHost.Phase.REGISTERED)return reply(source,"REFUSED owners not ready");
         var handle=host.diagnosticOwners().map(b->b.resources().get(home)).orElse(null);
-        var state=handle==null?null:handle.state().orElse(null);
-        if(state==null||handle.failed()||!handle.sources.containsKey(container))return reply(source,"REFUSED unknown stock/container");
-        var physical=state.sources().containers().get(container);
-        if(physical==null||!physical.permitsCold())return reply(source,"REFUSED source must be detached and idle; phase="+(physical==null?"UNKNOWN":physical.phase()));
-        var accounts=state.resources().accounts().values().stream().filter(a->a.custody() instanceof ResourceCustody.Container c
-                && c.containerId().equals(container)&&a.claimQuantities().isEmpty()).sorted(Comparator.comparing(CustodyAccount::id)).toList();
-        for(var account:accounts) {
-            var lots=new LinkedHashMap<SubjectId,Integer>();int remaining=count;
-            for(var id:account.lotQuantities().keySet().stream().sorted().toList()) {
-                var lot=state.resources().lots().get(id);
-                if(lot==null||!lot.itemKind().equals(item)||!lot.economicOwnerId().equals(home))continue;
-                int take=Math.min(remaining,account.lotQuantities().get(id));lots.put(id,take);remaining-=take;if(remaining==0)break;
-            }
-            if(remaining!=0)continue;
-            if(lots.size()>64)return reply(source,"REFUSED withdrawal exceeds the existing 64-lot event bound");
-            var request=new ResourceStockOperatorWithdrawal(state.owner(),new OwnerOperationId(state.owner(),OwnerOperationId.Kind.RESOURCE_CONSUME,state.revision()+1),
-                    state.revision(),physical,account,lots);
-            if(!request.current(state))return reply(source,"REFUSED stock has an active effect");
-            var operation=request.operation().toString();
-            var future=AskPattern.<PersistentResourceStock.Command,PersistentResourceStock.Receipt>ask(handle.actor,
-                    answer->new PersistentResourceStock.Change(request,answer),Duration.ofSeconds(10),host.actorSystem().scheduler())
-                    .handle((result,error)->error!=null?"UNKNOWN "+operation+"; inspect stock before any retry: "+error.getClass().getSimpleName()
-                        : result.status()==PersistentResourceStock.Status.CURRENT?"APPLIED quantity="+count+" item="+item+" container="+container.value()+" revision="+result.state().revision()+" operation="+operation
-                        : "REFUSED stock changed before application; quantity unchanged by this request").toCompletableFuture();
-            REQUESTS.put(server,future);
-            future.thenAccept(result->PaleMirrorMod.LOGGER.info("PMV3_OPERATOR_STOCK {}",result));
-            return reply(source,"PENDING "+operation+"; use prepare_stock status");
-        }
-        return reply(source,"REFUSED insufficient unclaimed quantity in one source account");
+        if(handle==null||handle.failed()||!handle.sources.containsKey(container))return reply(source,"REFUSED unknown stock/container");
+        var operation=UUID.randomUUID().toString();
+        var future=AskPattern.<PersistentResourceStock.Command,PersistentResourceStock.Receipt>ask(handle.actor,
+                answer->new PersistentResourceStock.OperatorWithdraw(container,item,count,answer),Duration.ofSeconds(10),host.actorSystem().scheduler())
+                .handle((result,error)->error!=null?"UNKNOWN "+operation+"; inspect stock before any retry: "+error.getClass().getSimpleName()
+                    : result.status()==PersistentResourceStock.Status.CURRENT?"APPLIED quantity="+count+" item="+item+" container="+container.value()+" revision="+result.state().revision()+" request="+operation
+                    : "REFUSED quantity unchanged by this request; source="+Optional.ofNullable(result.state().sources().containers().get(container)).map(s->s.phase().name()).orElse("UNKNOWN")
+                        +" revision="+result.state().revision()+" request="+operation).toCompletableFuture();
+        REQUESTS.put(server,future);
+        future.thenAccept(result->PaleMirrorMod.LOGGER.info("PMV3_OPERATOR_STOCK {}",result));
+        return reply(source,"PENDING "+operation+"; use prepare_stock status");
     }
     private static String status(MinecraftServer server) {
         var result=REQUESTS.get(server);return result==null?"No stock preparation":result.getNow("PENDING");

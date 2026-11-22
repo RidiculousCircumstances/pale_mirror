@@ -15,8 +15,11 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** One local stock authority. Durable client effects sleep independently; there is no legacy ledger publication. */
 public final class PersistentResourceStock extends EventSourcedBehavior<PersistentResourceStock.Command,ResourceStockChange,ResourceStockState> {
-    public sealed interface Command permits OwnerStop, Change,Read,ObserveLayout,AdmitNative,CancelBeforeNative,BeginSourceLoad,ReleaseColdSource { }
+    public sealed interface Command permits OwnerStop, Change,Read,OperatorWithdraw,ObserveLayout,AdmitNative,CancelBeforeNative,BeginSourceLoad,ReleaseColdSource { }
     public record Change(ResourceStockChange request,ActorRef<Receipt> reply) implements Command { public Change{Objects.requireNonNull(request);Objects.requireNonNull(reply);} }
+    public record OperatorWithdraw(SubjectId container,String item,int count,ActorRef<Receipt> reply) implements Command {
+        public OperatorWithdraw { Objects.requireNonNull(container); Objects.requireNonNull(item); Objects.requireNonNull(reply); if(count<1||count>4096)throw new IllegalArgumentException("operator quantity bound"); }
+    }
     public record Read(ActorRef<Receipt> reply) implements Command { public Read{Objects.requireNonNull(reply);} }
     public record ObserveLayout(ResourceStockLayout layout,ActorRef<Receipt> reply) implements Command { public ObserveLayout{Objects.requireNonNull(layout);Objects.requireNonNull(reply);} }
     /** expectedAdmission is a proposal basis, not an allocated operation ID. The
@@ -89,6 +92,11 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
     @Override public CommandHandler<Command,ResourceStockChange,ResourceStockState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState()
                 .onCommand(OwnerStop.class, (state, command) -> Effect().stop()).onCommand(Read.class,(state,command)->Effect().reply(command.reply(),new Receipt(Status.CURRENT,state)))
+                .onCommand(OperatorWithdraw.class,(state,command)-> {
+                    var event=ResourceStockOperatorWithdrawal.prepare(state,command.container(),command.item(),command.count());
+                    return event.isEmpty()?Effect().reply(command.reply(),new Receipt(Status.REFUSED,state))
+                            : change(state,new Change(event.orElseThrow(),command.reply()));
+                })
                 .onCommand(Change.class,(state,command)->command.request() instanceof ResourceStockNativeChange.Prepared
                     || command.request() instanceof ResourceStockNativeChange.UnusedBeforeNative || command.request() instanceof ResourceStockSourceChange.BeginLoad
                     ?Effect().reply(command.reply(),new Receipt(Status.REFUSED,state)):change(state,command))
