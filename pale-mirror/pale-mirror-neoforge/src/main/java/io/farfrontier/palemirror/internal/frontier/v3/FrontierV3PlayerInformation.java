@@ -99,7 +99,10 @@ final class FrontierV3PlayerInformation {
         if (job != null && !authority.current().map(ResidentAuthorityState.Grant::execution).equals(Optional.of(job.admission().successor()))) job = null;
         String task = job == null ? authority.current().map(value -> label(value.execution().activityKind())).orElse("Free time")
                 : job.routine().map(FrontierV3PlayerInformation::label).orElse(label(job.purpose()));
-        String activity = job == null ? "Idle" : label(job.phase());
+        // Absence of a household routine does not mean absence of an owned
+        // field/production/guard activity. Assignment alone is not proof of
+        // working either; native movement below supplies its observed status.
+        String activity = job == null ? authority.current().isPresent() ? "Assigned" : "Idle" : label(job.phase());
         if (entity instanceof Mob mob) {
             var navigation = FrontierV3MinecraftGoalNavigation.observation(mob);
             if (!navigation.status().equals("IDLE")) activity = label(navigation.status());
