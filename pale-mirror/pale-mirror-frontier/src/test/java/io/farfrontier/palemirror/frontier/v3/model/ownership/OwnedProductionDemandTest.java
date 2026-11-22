@@ -196,6 +196,27 @@ class OwnedProductionDemandTest {
         assertEquals(3, input.stock().resources().totalQuantity(HOME, "minecraft:wheat"), "planning grants no consumption or output");
         assertTrue(result.supply().require(GuardAmmunition.ARROW).production() == 0, "the missing iron is not invented");
     }
+    @Test void cropAdmissionCannotRotateTextileReserveAheadOfAnEarlierFoodDeadline() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var input = batchStock(Map.of("minecraft:oak_planks", 1));
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var food = HouseholdFoodDemand.calculate(RULES, List.of(worker), household, input.stock(), 1, 0);
+        var production = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, input.stock(), input.stores(), List.of(), List.of(), household,
+                List.of(station("bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING),
+                        station("spinning", ProductionEquipment.SPINNING, ProductionStationSpec.Capability.SPINNING)), List.of(worker),
+                Map.of(FoodCatalog.BREAD, food.breadTarget(), "minecraft:string", 10L), List.of(), 0));
+        var missing = OwnedCropDemand.read(RULES, food, production.rawShortfalls());
+        assertTrue(missing.get(ResourceSiteKind.WHEAT_FIELD) > 0); assertTrue(missing.get(ResourceSiteKind.COTTON_FIELD) > 0);
+        var deadlines = OwnedCropDemand.deadlines(RULES, food, production);
+        assertTrue(deadlines.get(ResourceSiteKind.WHEAT_FIELD) < deadlines.get(ResourceSiteKind.COTTON_FIELD));
+        var cottonFirst = new ArrayList<>(List.of(ResourceSiteKind.COTTON_FIELD, ResourceSiteKind.WHEAT_FIELD));
+        cottonFirst.sort(OwnedCropDemand.priority(missing, deadlines));
+        assertEquals(ResourceSiteKind.WHEAT_FIELD, cottonFirst.getFirst(), "admission rotation must not erase the consumer's shortage deadline");
+        var ties = new ArrayList<>(List.of(ResourceSiteKind.COTTON_FIELD, ResourceSiteKind.WHEAT_FIELD));
+        ties.sort(OwnedCropDemand.priority(missing, Map.of(ResourceSiteKind.WHEAT_FIELD, 20L, ResourceSiteKind.COTTON_FIELD, 20L)));
+        assertEquals(ResourceSiteKind.COTTON_FIELD, ties.getFirst(), "equal urgency preserves existing crop fairness");
+        assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD), "priority grants neither food nor an artificial harvest");
+    }
     private static String diagnostic(OwnedProductionDemand.Result result) {
         return result.requests().stream().map(value -> value.recipe().id().value() + "=" + value.batches() + "/ready:" + value.inputsReady()).toList()
                 + "; raw=" + result.rawShortfalls() + "; blocked=" + result.blocked() + "; deficits=" + result.toolDeficits();

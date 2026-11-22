@@ -12,6 +12,20 @@ public final class OwnedCropDemand {
         result.merge(ResourceSiteKind.WHEAT_FIELD, food.wheatMissing(), Math::max);
         return Map.copyOf(result);
     }
+    /** Economic urgency survives raw-input expansion and unavailable capacity.
+     * The food owner explicitly declares the current wheat-to-bread need. */
+    public static Map<ResourceSiteKind, Long> deadlines(FrontierRuleset rules, HouseholdFoodDemand.Demand food, OwnedProductionDemand.Result production) {
+        var result = new EnumMap<ResourceSiteKind, Long>(ResourceSiteKind.class);
+        for (var crop : rules.fields().cultivationCrops()) result.put(crop, production.supply().require(crop.resourceKind()).deadlineTicks());
+        if (food.wheatMissing() > 0) result.merge(ResourceSiteKind.WHEAT_FIELD, production.supply().require(FoodCatalog.BREAD).deadlineTicks(), Math::min);
+        return Map.copyOf(result);
+    }
+    /** Stable sorting preserves the caller's admission rotation among equally
+     * urgent work; quantities of unrelated recipe batches are not comparable. */
+    public static Comparator<ResourceSiteKind> priority(Map<ResourceSiteKind, Long> missing, Map<ResourceSiteKind, Long> deadlines) {
+        return Comparator.<ResourceSiteKind>comparingInt(crop -> missing.getOrDefault(crop, 0L) > 0 ? 0 : 1)
+                .thenComparingLong(crop -> Objects.requireNonNull(deadlines.get(crop), "crop lacks its declared economic deadline"));
+    }
     /** First-dispatch quantity to feed the next requested production batch,
      * instead of waiting for a full pocket. Later dispatches may amortize travel
      * over larger whole batches. This advice grants no

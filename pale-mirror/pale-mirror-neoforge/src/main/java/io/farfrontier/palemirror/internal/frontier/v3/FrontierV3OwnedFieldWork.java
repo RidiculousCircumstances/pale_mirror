@@ -31,6 +31,7 @@ final class FrontierV3OwnedFieldWork {
         List<Person> people;
         List<SubjectId> fields;
         Map<ResourceSiteKind, Long> cropDemand;
+        Map<ResourceSiteKind, Long> cropDeadlines;
         Map<ResourceSiteKind, Integer> deliveryQuantities;
         int person, tool, field;
         KnownPedestrianRouteKnowledge knowledge;
@@ -50,6 +51,7 @@ final class FrontierV3OwnedFieldWork {
                 facts.put("personCursor", person); facts.put("fieldCursor", field); facts.put("toolCursor", tool);
                 facts.put("routePending", knowledge != null); facts.put("rejectedRoute", rejectedRoute);
                 facts.put("cropDemand", cropDemand == null ? Map.of() : cropDemand);
+                facts.put("cropDeadlines", cropDeadlines == null ? Map.of() : cropDeadlines);
                 ActivityTrace.record(traceScope, result.flatMap(Result::job).map(value -> value.admission().successor()).orElse(null),
                         "field-selection", ActivityTrace.Kind.DECISION, result.isEmpty() ? "PREPARING" : result.orElseThrow().job().isEmpty() ? "NO_CANDIDATE" : "OFFERED",
                         traceGate, "selection", input.tick(), input.field().revision(), "", facts);
@@ -67,6 +69,7 @@ final class FrontierV3OwnedFieldWork {
                 var food = HouseholdFoodDemand.calculate(rules, manufacturing.living(), input.household(), manufacturing.stock(), manufacturing.stations().size(), input.tick());
                 var production = manufacturing.calculate();
                 cropDemand = OwnedCropDemand.read(rules, food, production.rawShortfalls());
+                cropDeadlines = OwnedCropDemand.deadlines(rules, food, production);
                 deliveryQuantities = OwnedCropDemand.deliveryQuantities(rules, production);
                 people = input.people().stream().filter(value -> (value.hot() || value.cold().isPresent()) && value.authority().alive()
                         && input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, value.authority().owner().subject())
@@ -78,12 +81,11 @@ final class FrontierV3OwnedFieldWork {
                 // Every admitted job advances this existing owner sequence. Rotate
                 // the next admission so a busy first crop cannot starve a small field.
                 if (!ordered.isEmpty()) Collections.rotate(ordered, -Math.floorMod(input.field().workSequence(), ordered.size()));
-                // Serve current shortfalls before reserve maintenance, then use
-                // the owner's admission rotation. Comparing counts of downstream
-                // recipe batches permanently prioritizes crops with smaller recipes
-                // (cotton over wheat), starving another still-demanded field.
-                ordered.sort(Comparator.<SubjectId>comparingInt(id ->
-                    cropDemand.getOrDefault(input.field().fields().declarations().get(id).kind(), 0L) > 0 ? 1 : 0).reversed());
+                // Consumer deadlines survive into raw crop admission. Stable
+                // ties keep the existing rotation, without comparing unrelated
+                // quantities or a hardcoded crop preference.
+                ordered.sort(Comparator.comparing(id -> input.field().fields().declarations().get(id).kind(),
+                        OwnedCropDemand.priority(cropDemand, cropDeadlines)));
                 fields = List.copyOf(ordered);
                 routes = new PedestrianRouteCandidates<>((long) people.size() * fields.size() * input.tools().size(), 4);
                 return Optional.empty();
