@@ -3,7 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model.navigation;
 import io.farfrontier.palemirror.frontier.v3.model.WorldBounds;
 import java.util.Map;
 
-/** Exact receipt footprint for success; the entire surveyed frontier for negative/unknown results. */
+/** Exact receipt footprint for success; the full frontier for negative proofs; the addressed missing-fact footprint for awaitable knowledge requests. */
 record PedestrianRegionDependencies(WorldBounds bounds, Object scope, Object geometryScope, Map<PedestrianRegion.Tile, Object> revisions,
         java.util.Optional<PedestrianKnownRegionCoverage> coverage) {
     PedestrianRegionDependencies(WorldBounds bounds, Object scope, Object geometryScope, Map<PedestrianRegion.Tile, Object> revisions) {
