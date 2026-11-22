@@ -78,13 +78,12 @@ final class FrontierV3OwnedFieldWork {
                 // Every admitted job advances this existing owner sequence. Rotate
                 // the next admission so a busy first crop cannot starve a small field.
                 if (!ordered.isEmpty()) Collections.rotate(ordered, -Math.floorMod(input.field().workSequence(), ordered.size()));
-                // An admitted soil/sowing plan may outlive its shortfall. Prefer
-                // current crop demand before maintaining that reserve; preserve
-                // the owner rotation among equally demanded fields.
-                ordered.sort(Comparator.<SubjectId>comparingLong(id -> {
-                    var kind = input.field().fields().declarations().get(id).kind();
-                    return Math.ceilDiv(cropDemand.getOrDefault(kind, 0L), deliveryQuantities.get(kind));
-                }).reversed());
+                // Serve current shortfalls before reserve maintenance, then use
+                // the owner's admission rotation. Comparing counts of downstream
+                // recipe batches permanently prioritizes crops with smaller recipes
+                // (cotton over wheat), starving another still-demanded field.
+                ordered.sort(Comparator.<SubjectId>comparingInt(id ->
+                    cropDemand.getOrDefault(input.field().fields().declarations().get(id).kind(), 0L) > 0 ? 1 : 0).reversed());
                 fields = List.copyOf(ordered);
                 routes = new PedestrianRouteCandidates<>((long) people.size() * fields.size() * input.tools().size(), 4);
                 return Optional.empty();
