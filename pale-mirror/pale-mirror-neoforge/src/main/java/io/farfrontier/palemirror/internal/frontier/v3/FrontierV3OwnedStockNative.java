@@ -23,13 +23,14 @@ final class FrontierV3OwnedStockNative {
         final ResourceStockNativeEffect effect;
         final long basis;
         final FrontierV3OwnedStockOperation execution;
+        final FrontierV3NativeSourceLease sourceLease;
         CompletableFuture<PersistentResourceStock.Receipt> admission;
         ResourceStockNativeChange.Prepared request;
         boolean cancelling;
         boolean denied;
         CompletableFuture<PersistentResourceStock.Receipt> cancellation;
         Channel(FrontierV3SecurityOwners.ResourceHandle owner,UUID intent,ResourceStockNativeEffect effect,long basis,ActorSystem<?> system,Runnable ready) {
-            this.owner=owner;this.intent=intent;this.effect=effect;this.basis=basis;execution=new FrontierV3OwnedStockOperation(owner,system,ready);
+            this.owner=owner;this.intent=intent;this.effect=effect;this.basis=basis;execution=new FrontierV3OwnedStockOperation(owner,system,ready);sourceLease=new FrontierV3NativeSourceLease(owner.owner);
         }
     }
     private final FrontierV3SecurityOwners.Bindings owners;
@@ -54,6 +55,9 @@ final class FrontierV3OwnedStockNative {
     FrontierV3OwnedStockNative(FrontierV3SecurityOwners.Bindings owners,ActorSystem<?> system,Runnable ready) {
         this.owners=Objects.requireNonNull(owners);this.system=Objects.requireNonNull(system);this.ready=Objects.requireNonNull(ready);
         owners.resources().keySet().forEach(owners::nativeStockReady);
+    }
+    void releaseNativeSources(ServerLevel level) {
+        channels.values().forEach(channel -> channel.sourceLease.retain(level,Set.of()));
     }
     private void wake(UUID id){if(enqueued.add(id))queued.offer(id);ready.run();}
     FrontierV3SecurityOwners.ResourceHandle owner(CanonicalOwnerId address) {
@@ -106,6 +110,7 @@ final class FrontierV3OwnedStockNative {
         var step=channel.execution.advance(level,channel.request,declaration,attempt);
         switch(step) {
             case CLOSED -> {
+                channel.sourceLease.retain(level,Set.of());
                 sources.remove(new SourceKey(channel.owner.owner,channel.effect.sourceAccount()),channel);
                 unpin(channel);
                 var closed=channel.owner.state().orElseThrow().nativeEffects().closed().get(channel.request.operation().sequence());
@@ -116,9 +121,9 @@ final class FrontierV3OwnedStockNative {
                     if(!parent){nextTick.add(channel.intent);break;}
                 }
                 if (!stationAdopted(channel)) { nextTick.add(channel.intent); break; }
-                if(channel.execution.acknowledge(level,closed)==FrontierV3OwnedStockOperation.Step.ACKNOWLEDGED)forget(channel);
+                if(channel.execution.acknowledge(level,closed)==FrontierV3OwnedStockOperation.Step.ACKNOWLEDGED)forget(level,channel);
             }
-            case ACKNOWLEDGED -> forget(channel);
+            case ACKNOWLEDGED -> forget(level,channel);
             case WAITING_FACTS,AWAITING_CALLBACK,WAITING_NATIVE -> nextTick.add(channel.intent);
             case CONFLICT -> nextTick.add(channel.intent); // Retain exact evidence, never replay an uncertain effect.
             case REFUSED -> throw new IllegalStateException("accepted native resource intention disappeared before consumer closure");
@@ -145,12 +150,15 @@ final class FrontierV3OwnedStockNative {
             // a live station/source; unloading cannot strand a finished channel.
             var received = channel.execution.receive(level, channel.request);
             if (received.isPresent()) {
-                if (received.orElseThrow() == FrontierV3OwnedStockOperation.Step.ACKNOWLEDGED) forget(channel);
+                if (received.orElseThrow() == FrontierV3OwnedStockOperation.Step.CLOSED)
+                    channel.sourceLease.retain(level,Set.of());
+                if (received.orElseThrow() == FrontierV3OwnedStockOperation.Step.ACKNOWLEDGED) forget(level,channel);
                 else nextTick.add(id);
                 continue;
             }
             var terminal=channel.owner.state().orElseThrow().nativeEffects().closed().get(channel.request.operation().sequence());
             if(terminal!=null) {
+                channel.sourceLease.retain(level,Set.of());
                 unpin(channel);
                 if(channel.effect instanceof ResourceStockNativeEffect.BodyDrop corpse) {
                     var journal=FrontierV3OperationLedger.get(level);
@@ -159,7 +167,7 @@ final class FrontierV3OwnedStockNative {
                 }
                 sources.remove(new SourceKey(channel.owner.owner,channel.effect.sourceAccount()),channel);
                 if (!stationAdopted(channel)) { nextTick.add(channel.intent); continue; }
-                if(channel.execution.acknowledge(level,terminal)==FrontierV3OwnedStockOperation.Step.ACKNOWLEDGED)forget(channel);
+                if(channel.execution.acknowledge(level,terminal)==FrontierV3OwnedStockOperation.Step.ACKNOWLEDGED)forget(level,channel);
                 continue;
             }
             var retained=FrontierV3OperationLedger.get(level).find(FrontierV3OwnedStockNativeEffects.protocol(channel.effect),channel.owner.owner.subject(),channel.intent.toString());
@@ -179,6 +187,15 @@ final class FrontierV3OwnedStockNative {
                 channel.cancelling=true;
                 if(retained.isEmpty()){cancelAbsent(channel);continue;}
                 FrontierV3MinecraftOperation.cancelUnattempted(level,retained.orElseThrow().declaration());
+            }
+            boolean nativeTerminal = retained.filter(operation -> operation.cancelled()
+                    || operation.applied().equals(operation.declaration().participants())
+                        && FrontierV3MinecraftOperation.recoverOutcome(level, operation.ticket())).isPresent();
+            if (!resolved && !channel.cancelling && !nativeTerminal && channel.effect instanceof StationStockNative station) {
+                var footprint = FrontierV3StationStockOperation.sourceFootprint(channel.owner, station);
+                if (footprint.isEmpty() || !channel.sourceLease.request(level,channel.intent,List.of(footprint.orElseThrow()))) {
+                    nextTick.add(id); continue;
+                }
             }
             // APPLIED already debited canonical materials. Close its retained
             // native receipt; rebuilding a preimage could re-read a spent lot.
@@ -201,6 +218,11 @@ final class FrontierV3OwnedStockNative {
         }
         wake(channel.intent);
     }
+    private void forget(ServerLevel level,Channel channel) {
+        channel.sourceLease.retain(level,Set.of());
+        forget(channel);
+    }
+    // An admission refusal has no request and could never acquire a source lease.
     private void forget(Channel channel) {
         channels.remove(channel.intent,channel);sources.remove(new SourceKey(channel.owner.owner,channel.effect.sourceAccount()),channel);unpin(channel);nextTick.remove(channel.intent);
     }

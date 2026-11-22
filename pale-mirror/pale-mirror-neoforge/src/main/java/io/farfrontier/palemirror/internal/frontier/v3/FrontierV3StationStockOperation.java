@@ -14,6 +14,15 @@ import net.minecraft.world.item.ItemStack;
  * material boundary; duration and attendance remain in the station owner. */
 final class FrontierV3StationStockOperation {
     private FrontierV3StationStockOperation() { }
+    /** Only an admitted station effect may request its registered native block.
+     * This is readiness, never a replacement for its exact mutation preimages. */
+    static Optional<BlockPos> sourceFootprint(FrontierV3SecurityOwners.ResourceHandle stock, StationStockNative request) {
+        var source = stock.sources.get(request.use().station().containerId());
+        if (source == null || !source.container().productionStation().equals(Optional.of(request.use().station()))
+                || !source.custody().equals(request.authority().authority())) return Optional.empty();
+        var point = source.surface().position();
+        return Optional.of(new BlockPos(point.x(), point.y(), point.z()));
+    }
     static Optional<FrontierV3OwnedStockOperation.Attempt> attempt(ServerLevel level, FrontierV3SecurityOwners.ResourceHandle stock, StationStockNative request) {
         var source = stock.sources.get(request.use().station().containerId());
         var read = stock.state().orElse(null);
