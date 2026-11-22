@@ -50,6 +50,40 @@ class CultivationOwnerContinuationTest {
         assertEquals(ResourceFieldPhysicalSurface.Condition.of(cycle.cell(work.target().cellId())),next.surfaces().get(job.site()).saved().get(work.target().cellId()));
         assertTrue(next.surfaces().get(job.site()).pending().isEmpty());
     }
+    @Test void nativeSourceReservationStartsBeforeEffectAndRetiresByTheCurrentWorkLifecycle() {
+        var f = fixture(); var before = f.job().work().orElseThrow();
+        var unpaid = new CultivationJob.CellWork(before.intent(), before.target(), before.cell(), before.before(), before.outcome(),
+                WorkProgress.pending(200, 0), Optional.empty(), Optional.empty());
+        var working = f.job().transition(CultivationJob.Phase.WORK, Optional.empty(), Optional.of(unpaid), f.job().stock(), Optional.empty(), Optional.empty(), 0);
+        var current = nativeField(f.fields(), working);
+        assertTrue(OwnedFieldColdWork.retainsNativeSource(current, working, Optional.of(f.resources().grant()), Optional.of(f.resources().body())),
+                "attended work must retain its source before there is a prepared effect");
+        assertFalse(OwnedFieldColdWork.retainsNativeSource(current, working, Optional.empty(), Optional.of(f.resources().body())),
+                "interrupted unprepared work cannot keep a chunk alive");
+        var cycle = current.fields().cycle(working.site()); var changed = cycle.worked(unpaid.target().cellId(), unpaid.outcome());
+        var changedState = new CultivationOwnerState(current.owner(), current.revision(), current.landRevision(),
+                current.fields().replace(current.fields().site(working.site()), changed), current.grants(), current.pending(), current.nextReviewTick(),
+                current.workSequence(), current.jobs(), current.surfaces(), current.plantTick());
+        assertFalse(OwnedFieldColdWork.retainsNativeSource(changedState, working, Optional.of(f.resources().grant()), Optional.of(f.resources().body())),
+                "another plant generation cannot retain the former work's reservation");
+        var execution = before.execution().orElseThrow(); var source = execution.source();
+        var nativeExecution = new CultivationJob.Execution(execution.worker(), execution.actor(), execution.tool(), execution.output(),
+                new CultivationJob.Source(source.site(), source.layoutRevision(), source.column(), source.savedGeneration(), CultivationJob.Source.Access.NATIVE));
+        var preparedWork = new CultivationJob.CellWork(before.intent(), before.target(), before.cell(), before.before(), before.outcome(), before.progress(), Optional.of(nativeExecution), Optional.empty());
+        var prepared = working.transition(CultivationJob.Phase.EFFECT, Optional.empty(), Optional.of(preparedWork), working.stock(), Optional.empty(), Optional.empty(), 1);
+        assertTrue(OwnedFieldColdWork.retainsNativeSource(nativeField(f.fields(), prepared), prepared, Optional.empty(), Optional.empty()),
+                "a committed native consequence must settle even after the current grant is lost");
+        var retired = prepared.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), prepared.stock(), Optional.empty(), Optional.empty(), 2);
+        assertFalse(OwnedFieldColdWork.retainsNativeSource(nativeField(f.fields(), retired), retired, Optional.empty(), Optional.empty()));
+    }
+    private static CultivationOwnerState nativeField(CultivationOwnerState original, CultivationJob job) {
+        var surface = original.surfaces().get(job.site()); var work = original.fields().cycle(job.site()).layout().cells().getFirst();
+        var column = ResourceFieldPhysicalSurface.chunkOf(work);
+        var nativeSurface = new CultivationSurface(surface.generation(), surface.layoutRevision(), surface.saved(), Set.of(),
+                Map.of(column, new CultivationSurface.Column(surface.generation(), CultivationSurface.Residence.NATIVE)));
+        return new CultivationOwnerState(original.owner(), original.revision(), original.landRevision(), original.fields(), original.grants(), original.pending(),
+                original.nextReviewTick(), original.workSequence(), Map.of(job.actor(), job), Map.of(job.site(), nativeSurface), original.plantTick());
+    }
     private record Fixture(CompletedWorkConsequenceTest.Fixture resources, CultivationOwnerState fields,
             CultivationJob job, CultivationJob.Completion completion, ResourceStockState stock) { }
     private static Fixture fixture() {

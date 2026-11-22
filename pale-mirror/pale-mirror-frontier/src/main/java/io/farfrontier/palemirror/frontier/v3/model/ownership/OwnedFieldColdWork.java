@@ -9,6 +9,22 @@ import java.util.*;
  * Source custody independently selects canonical or native execution. */
 public final class OwnedFieldColdWork {
     private OwnedFieldColdWork() { }
+    /** A prepared native consequence survives a later interruption. Before
+     * preparation, source demand belongs only to current attended work. */
+    public static boolean retainsNativeSource(CultivationOwnerState state, CultivationJob job,
+            Optional<ResidentAuthorityState.Grant> currentGrant, Optional<ActorBodyOwnerState> body) {
+        if (!job.equals(state.jobs().get(job.actor())) || job.work().isEmpty()) return false;
+        var work = job.work().orElseThrow();
+        if (work.execution().filter(value -> value.source().access() == CultivationJob.Source.Access.NATIVE).isPresent()) return true;
+        if (job.phase() != CultivationJob.Phase.WORK || work.execution().isPresent()) return false;
+        var cycle = state.fields().cycle(job.site()); var source = state.surfaces().get(job.site());
+        return source != null && work.target().current(cycle) && work.before().equals(cycle.cell(work.target().cellId()))
+                && source.permitsNative(cycle, work.target().cellId())
+                && currentGrant.filter(value -> value.controller().equals(state.owner()) && value.execution().equals(job.admission().successor())).isPresent()
+                && body.filter(value -> value.body().owner().subject().equals(job.actor()) && value.travel().isEmpty()
+                    && value.body().location().condition().status() == ActorLifeStatus.ALIVE
+                    && value.body().location().supportingSurface().equals(work.cell().workstation())).isPresent();
+    }
     public static Optional<CultivationJob.Execution> prepare(FrontierBootstrap bootstrap, CultivationOwnerState state, CultivationJob job,
             ResidentAuthorityState.Grant grant, ExactEquipmentState tool, ResourceStockState stock, OwnedWorkEffect.ColdResult actor,
             CultivationJob.Source.Access sourceAccess) {

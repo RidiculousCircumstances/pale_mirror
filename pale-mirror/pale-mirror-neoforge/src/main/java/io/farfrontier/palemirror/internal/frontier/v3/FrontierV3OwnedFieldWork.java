@@ -380,6 +380,22 @@ final class FrontierV3OwnedFieldWork {
             send(home, owner, reply -> new PersistentCultivation.NativeAcknowledged(job, acknowledgedAt, reply));
             home.delivery.whenComplete((ignored, failure) -> home.ready.run()); return;
         }
+        var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
+        var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
+                resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
+        boolean ordinary = readiness.permitted();
+        var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+        // A short paid work interval must not lose an already FULL source
+        // before its effect is prepared. This pin never loads terrain or grants
+        // source access; the same current custody checks still select execution.
+        if (ordinary && job != null && OwnedFieldColdWork.retainsNativeSource(state, job,
+                Optional.ofNullable(grant).filter(value -> authority.permitsActuation(value.execution())), Optional.of(body))) {
+            var work = job.work().orElseThrow(); var soil = work.cell().soil().support(); var crop = work.cell().crop();
+            boolean available = home.sourceLeases.acquire(level, work.intent(), List.of(new BlockPos(soil.x(), soil.y(), soil.z()), new BlockPos(crop.x(), crop.y(), crop.z())));
+            if (ActivityTrace.enabled(traceScope)) ActivityTrace.record(traceScope, job.admission().successor(), "field-source-executor", ActivityTrace.Kind.DECISION,
+                    available ? "AVAILABLE" : "PENDING", "ALREADY_FULL_FOOTPRINT", work.intent().toString(), level.getGameTime(), state.revision(), "NATIVE_SOURCE",
+                    Map.of("labourRunning", work.progress().running(), "labourComplete", work.progress().complete()));
+        }
         var effect = Optional.<CultivationJob.Execution>empty();
         if (job != null && job.phase() == CultivationJob.Phase.WORK && job.work().orElseThrow().progress().complete()
                 && hot.isPresent() && arrival.isPresent() && grant != null)
@@ -393,11 +409,6 @@ final class FrontierV3OwnedFieldWork {
             var work=job.work().orElseThrow();var soil=work.cell().soil().support();var crop=work.cell().crop();
             if(!home.sourceLeases.acquire(level,work.intent(),List.of(new BlockPos(soil.x(),soil.y(),soil.z()),new BlockPos(crop.x(),crop.y(),crop.z()))))effect=Optional.empty();
         }
-        var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
-        var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
-                resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
-        boolean ordinary = readiness.permitted();
-        var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
         if (traceScope != null) ActivityTrace.record(traceScope, retained.admission().successor(), "work-eligibility", ActivityTrace.Kind.DECISION,
                 ordinary ? "PERMITTED" : "NOT_PERMITTED", "ACTUAL_REVIEW_INPUT", actor.value(), level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : coldActor.isPresent() ? "COLD" : "UNOBSERVED",
                 Map.of("window", readiness.householdKnown() ? readiness.window().name() : "NO_HOUSEHOLD", "hungry", readiness.checked() ? Boolean.toString(readiness.hungry()) : "NOT_CHECKED",
@@ -443,10 +454,16 @@ final class FrontierV3OwnedFieldWork {
     void releaseNativeSources(ServerLevel level) {
         homes.values().forEach(home -> {home.sourceLeases.retain(level,Set.of());if(home.cargo!=null)home.cargo.releaseNativeSources(level);});
     }
-    private static void retainSourceLeases(ServerLevel level, Home home, CultivationOwnerState current) {
-        home.sourceLeases.retain(level,current.jobs().values().stream().flatMap(job -> job.work().stream())
-                .filter(work -> work.execution().filter(execution -> execution.source().access()==CultivationJob.Source.Access.NATIVE).isPresent())
-                .map(CultivationJob.CellWork::intent).collect(java.util.stream.Collectors.toSet()));
+    private void retainSourceLeases(ServerLevel level, Home home, CultivationOwnerState current) {
+        var retained = new HashSet<UUID>();
+        for (var job : current.jobs().values()) {
+            var resident = residents.get(job.actor());
+            var authority = resident == null ? Optional.<ResidentAuthorityState>empty() : resident.authorityView().map(value -> value.state());
+            var grant = authority.filter(value -> value.permitsActuation(job.admission().successor())).flatMap(ResidentAuthorityState::current);
+            var body = resident == null ? Optional.<ActorBodyOwnerState>empty() : resident.bodyView().map(value -> value.state());
+            if (OwnedFieldColdWork.retainsNativeSource(current, job, grant, body)) retained.add(job.work().orElseThrow().intent());
+        }
+        home.sourceLeases.retain(level, retained);
     }
     private void retireColdStock(Home home, CultivationOwnerState current, FrontierV3SecurityOwners.ResourceHandle stock, long tick) {
         for(var iterator=home.sourceStock.entrySet().iterator();iterator.hasNext();) {
