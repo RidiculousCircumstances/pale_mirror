@@ -16,7 +16,9 @@ public interface PedestrianRouteGeometry {
     default java.util.OptionalInt uniformSupport(WorldBounds area) { return java.util.OptionalInt.empty(); }
 
     SurfaceAnchor supportAt(int x, int z);
-    /** Exact levels, not a heightmap. Empty means missing column knowledge. */
+    /** Positive complete vertical catalogue. Known empty columns are obstacles, not survey requests. */
+    default boolean supportColumnKnown(int x, int z) { return false; }
+    /** Exact levels, not a heightmap. Empty needs supportColumnKnown to distinguish a known void. */
     default java.util.List<SurfaceAnchor> surfacesAt(int x, int z) {
         var surface = supportAt(x, z);
         return surface == null ? java.util.List.of() : java.util.List.of(surface);

@@ -44,6 +44,7 @@ public final class HierarchicalPedestrianSearch {
     private final List<SurfaceAnchor> route = new ArrayList<>();
     private long work;
     private boolean initialized, unknown;
+    private PedestrianRegion nearestUnknown;
     private PedestrianRouteResult terminal;
     private Candidate expanding;
     private final Map<Node, Edge> expansionExits = new HashMap<>();
@@ -443,6 +444,7 @@ public final class HierarchicalPedestrianSearch {
                 finish(PedestrianRouteResult.Status.SAFETY_LIMIT, "LAYERED_SEARCH_RETENTION_LIMIT"); return null;
             }
             retainedSurfaces += built.size(); unknown |= built.unknown(); regions.put(tile, built);
+            if (built.unknown() && (nearestUnknown == null || distanceToTarget(tile) < distanceToTarget(nearestUnknown.tile))) nearestUnknown = built;
         }
         return built;
     }
@@ -616,7 +618,12 @@ public final class HierarchicalPedestrianSearch {
     }
     private PedestrianItineraryCache.Portal forwardEdge(int index) { return itinerary.get(index); }
     private PedestrianRouteResult unavailable(String reason) {
+        if (unknown && nearestUnknown != null) missingGeometry = nearestUnknown.missingGeometry(target.y());
         return finish(unknown ? PedestrianRouteResult.Status.UNKNOWN_GEOMETRY : PedestrianRouteResult.Status.NO_PATH, reason);
+    }
+    private long distanceToTarget(PedestrianRegion.Tile tile) {
+        var goal = PedestrianRegion.Tile.at(target);
+        return Math.abs((long) tile.x() - goal.x()) + Math.abs((long) tile.z() - goal.z());
     }
     /** Both local and regional endpoint waits must address the observation which can resume them. */
     private PedestrianRouteResult endpointKnowledgeWait() {

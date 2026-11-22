@@ -44,6 +44,7 @@ class SurveyedTerrainTest {
                 new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:terrain-test"),140L,"a".repeat(64),source);
         assertThrows(IllegalArgumentException.class,()->new TerrainSurfacePlan(63,Map.of(),Optional.of(owned)));
         var plan=TerrainSurfacePlan.surveyed(owned);var site=BuildingSiteSurvey.terrain(plan);
+        assertTrue(source.supportColumnKnown(-1,0));assertFalse(source.supportColumnKnown(0,0));
         assertEquals(6,plan.supportYAt(-1,0));assertEquals(2,source.supportCandidates(-1,0).size());
         assertEquals(NavigationShape.EMPTY,site.cellAt(new BlockPosition(-1,2,0)).orElseThrow().shape());
         assertEquals(NavigationShape.FULL,site.cellAt(new BlockPosition(-1,5,0)).orElseThrow().shape());
@@ -57,6 +58,7 @@ class SurveyedTerrainTest {
         var original=tile();
         var source=new SurveyedTerrain(-4,12,PALETTE,Map.of(new Region(0,0),
                 new SurveyedTerrain.Tile(0,12,original.starts(),original.ends(),original.cells(),original.ground())));
+        assertFalse(source.supportColumnKnown(0,0),"a partial-height tile is not a complete support catalogue");
         assertTrue(source.cellAt(new BlockPosition(0,-1,0)).isEmpty());
         assertEquals(NavigationShape.FULL,source.cellAt(new BlockPosition(0,0,0)).orElseThrow().shape());
         var recovered=SurveyedTerrainCodec.decode(SurveyedTerrainCodec.encode(source));
@@ -65,6 +67,7 @@ class SurveyedTerrainTest {
     @Test void explicitUnknownRunsDoNotBecomeAirOrAStandableGround() {
         var original=tile();var cells=original.cells();for(int c=0;c<256;c++)cells[c*4+1]=SurveyedTerrain.UNKNOWN_CELL;
         var source=new SurveyedTerrain(-4,12,PALETTE,Map.of(new Region(0,0),new SurveyedTerrain.Tile(-4,12,original.starts(),original.ends(),cells,original.ground())));
+        assertFalse(source.supportColumnKnown(0,0),"an explicit unknown run revokes full-column knowledge");
         assertTrue(source.cellAt(new BlockPosition(0,2,0)).isEmpty());
         assertEquals(source,SurveyedTerrainCodec.decode(SurveyedTerrainCodec.encode(source)));
         short[] grounds=original.ground();grounds[0]=2;

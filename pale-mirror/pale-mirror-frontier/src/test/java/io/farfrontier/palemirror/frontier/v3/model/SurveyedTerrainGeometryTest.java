@@ -43,6 +43,7 @@ class SurveyedTerrainGeometryTest {
         var surveyed = state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(state.navigationGeometry().surveyed(sample)));
         var ground = KnownPedestrianGround.forFrontier(surveyed);
         assertTrue(ground.blockKnown(point));
+        assertTrue(ground.supportColumnKnown(point.x(),point.z()));
         assertTrue(ground.surfacesAt(point.x(), point.z()).contains(new SurfaceAnchor(point)));
         assertTrue(ground.clearanceKnown(new SurfaceAnchor(point)), "new clearance cannot delegate to the old unknown baseline");
         var far = new WorldBounds(0,0,16,16);
@@ -54,8 +55,26 @@ class SurveyedTerrainGeometryTest {
         var fenced = removed.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(
                 removed.navigationGeometry().observe(removed.navigationGeometry().revision(), Map.of(point, NavigationObservation.unavailable(NavigationObservation.Kind.WRITE_PENDING)))));
         assertFalse(KnownPedestrianGround.forFrontier(fenced).blockKnown(point));
+        assertFalse(KnownPedestrianGround.forFrontier(fenced).supportColumnKnown(point.x(),point.z()), "an older complete survey cannot erase an unavailable observation");
         assertTrue(KnownPedestrianGround.forFrontier(fenced).collisionAt(point).isEmpty());
         assertFalse(KnownPedestrianGround.forFrontier(fenced).clearanceKnown(new SurfaceAnchor(point)));
+    }
+    @Test void completelyKnownEmptyNativeColumnIsNotAnUnknownSurveyRequest() {
+        var state=world(true);var bounds=state.bootstrap().bounds();
+        int x=bounds.minX()+8,z=bounds.minZ()+8;
+        int[] starts=new int[257];short[] ends=new short[256],cells=new short[256],ground=new short[256];
+        for(int i=0;i<256;i++){starts[i]=i;ends[i]=320;ground[i]=SurveyedTerrain.NO_GROUND;}starts[256]=256;
+        var air=new NavigationCell(NavigationShape.EMPTY,true,Optional.of(new NavigationBlockState("minecraft:air",Map.of())));
+        var sample=new SurveyedTerrain(-64,320,List.of(air),Map.of(new Region(x>>4,z>>4),new SurveyedTerrain.Tile(-64,320,starts,ends,cells,ground)));
+        var surveyed=state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(state.navigationGeometry().surveyed(sample)));
+        var geometry=KnownPedestrianRouteKnowledge.forFrontier(surveyed).forProfile(
+                io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER).geometry();
+        assertTrue(geometry.surfacesAt(x,z).isEmpty());
+        assertTrue(geometry.supportColumnKnown(x,z),"absence of dry ground in a complete native column is positive knowledge");
+        var point=new BlockPosition(x,63,z);
+        var fenced=surveyed.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(
+                surveyed.navigationGeometry().observe(surveyed.navigationGeometry().revision(),Map.of(point,NavigationObservation.unavailable(NavigationObservation.Kind.WRITE_PENDING)))));
+        assertFalse(KnownPedestrianRouteKnowledge.forFrontier(fenced).geometry().supportColumnKnown(x,z));
     }
     @Test void repeatedSurveyReadsRetainWalkingViewsButNewObservationsStillReplaceTheirGeometry() {
         var state=world();var provider=new SurveyedTerrainKnownGeometry();

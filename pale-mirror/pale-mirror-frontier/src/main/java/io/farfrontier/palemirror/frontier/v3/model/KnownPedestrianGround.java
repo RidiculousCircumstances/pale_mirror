@@ -138,6 +138,7 @@ public final class KnownPedestrianGround {
             @Override public SurfaceAnchor at(int x, int z) { return ground.at(x, z); }
             @Override public java.util.List<SurfaceAnchor> surfacesAt(int x, int z) { return ground.surfacesAt(x, z); }
             @Override public boolean excluded(SurfaceAnchor surface) { return ground.excluded(surface); }
+            @Override public boolean supportColumnKnown(int x,int z) { return ground.supportColumnKnown(x,z); }
             @Override public boolean blockKnown(BlockPosition position) { return ground.blockKnown(position); }
             @Override public boolean clearanceKnown(SurfaceAnchor surface) { return ground.clearanceKnown(surface); }
             @Override public java.util.Optional<NavigationCell> collisionAt(BlockPosition position) { return ground.collisionAt(position); }
@@ -185,6 +186,12 @@ public final class KnownPedestrianGround {
             @Override
             public boolean excluded(SurfaceAnchor surface) {
                 return source.excluded(surface);
+            }
+
+            @Override
+            public boolean supportColumnKnown(int x,int z) {
+                return source.supportColumnKnown(x,z) && unknown.in(new Region(x>>4,z>>4)).stream()
+                        .noneMatch(point->point.x()==x && point.z()==z);
             }
 
             @Override

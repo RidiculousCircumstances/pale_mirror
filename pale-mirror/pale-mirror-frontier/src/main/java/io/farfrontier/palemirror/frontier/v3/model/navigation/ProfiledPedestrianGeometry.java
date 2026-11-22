@@ -71,6 +71,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
     @Override public SurfaceAnchor supportAt(int x, int z) { return terrain.supportAt(x, z); }
     @Override public int traversalPenalty(SurfaceAnchor surface) { return terrain.traversalPenalty(surface); }
     @Override public java.util.List<SurfaceAnchor> surfacesAt(int x, int z) { return column(x, z).surfaces(); }
+    @Override public boolean supportColumnKnown(int x,int z) { return terrain.supportColumnKnown(x,z); }
     @Override public boolean supportExcluded(SurfaceAnchor surface) { return terrain.supportExcluded(surface); }
     @Override public boolean blockKnown(BlockPosition position) { return terrain.blockKnown(position); }
     @Override public Optional<NavigationCollisionView> collisions() { return terrain.collisions(); }

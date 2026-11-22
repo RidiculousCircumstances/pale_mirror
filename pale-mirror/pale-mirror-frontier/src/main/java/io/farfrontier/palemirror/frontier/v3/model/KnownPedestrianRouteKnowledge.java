@@ -598,6 +598,7 @@ public final class KnownPedestrianRouteKnowledge {
             }
             @Override public boolean clearBody(SurfaceAnchor surface) { return terrainGeometry.clearBody(surface); }
             @Override public boolean clearanceKnown(SurfaceAnchor surface) { return terrainGeometry.clearanceKnown(surface); }
+            @Override public boolean supportColumnKnown(int x,int z) { return terrainGeometry.supportColumnKnown(x,z); }
             @Override public boolean blockKnown(BlockPosition position) { return terrainGeometry.blockKnown(position); }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView> collisions() { return terrainGeometry.collisions(); }
             @Override public boolean supportAvailable(SurfaceAnchor surface) {

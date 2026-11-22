@@ -39,6 +39,7 @@ public final class ObservedDepartureGeometry implements PedestrianRouteGeometry 
     @Override public OptionalInt uniformSupport(WorldBounds area){return area.contains(origin().support())?OptionalInt.empty():delegate.uniformSupport(area);}
     @Override public SurfaceAnchor supportAt(int x,int z){return delegate.supportAt(x,z);}
     @Override public List<SurfaceAnchor> surfacesAt(int x,int z){return delegate.surfacesAt(x,z);}
+    @Override public boolean supportColumnKnown(int x,int z){return delegate.supportColumnKnown(x,z);}
     @Override public boolean supportExcluded(SurfaceAnchor p){return delegate.supportExcluded(p);}
     @Override public boolean blockKnown(BlockPosition p){return delegate.blockKnown(p);}
     @Override public Optional<NavigationCollisionView> collisions(){return delegate.collisions();}

@@ -29,6 +29,7 @@ public final class SurveyedTerrain {
         private final int[] starts;
         private final short[] ends, cells, ground, climate;
         private final int hash;
+        private final BitSet knownColumns = new BitSet(COLUMNS_PER_TILE);
         public Tile(int minY,int maxY,int[] starts, short[] ends, short[] cells, short[] ground) {
             this(minY,maxY,starts,ends,cells,ground,new short[0]);
         }
@@ -44,6 +45,11 @@ public final class SurveyedTerrain {
             if (starts[0]!=0 || starts[256]!=ends.length) throw new IllegalArgumentException("incomplete surveyed terrain tile");
             for (int c=0;c<256;c++) if(starts[c]<0 || starts[c]>=starts[c+1] || starts[c+1]>ends.length)
                 throw new IllegalArgumentException("invalid surveyed column bounds");
+            for (int c=0;c<COLUMNS_PER_TILE;c++) {
+                boolean known=true;
+                for(int i=this.starts[c];i<this.starts[c+1];i++) if(this.cells[i]==UNKNOWN_CELL) { known=false;break; }
+                if(known)knownColumns.set(c);
+            }
             hash=Objects.hash(minY,maxY,Arrays.hashCode(this.starts),Arrays.hashCode(this.ends),Arrays.hashCode(this.cells),Arrays.hashCode(this.ground),Arrays.hashCode(this.climate));
         }
         public int minY() { return minY; }
@@ -146,6 +152,11 @@ public final class SurveyedTerrain {
     public Map<Region,Tile> tiles() { return tiles; }
     public Set<NavigationBlockState> states() { return states; }
     public String sha256() { return sha256; }
+    /** Positive full-height knowledge, including a column with no dry support. */
+    public boolean supportColumnKnown(int x,int z) {
+        var tile=tiles.get(new Region(x>>4,z>>4));
+        return tile!=null && tile.minY==minY && tile.maxY==maxY && tile.knownColumns.get(column(x,z));
+    }
     public OptionalInt groundAt(int x,int z) {
         var tile=tiles.get(new Region(x>>4,z>>4)); if(tile==null)return OptionalInt.empty();
         int ground=tile.ground[column(x,z)]; return ground==NO_GROUND ? OptionalInt.empty() : OptionalInt.of(ground);

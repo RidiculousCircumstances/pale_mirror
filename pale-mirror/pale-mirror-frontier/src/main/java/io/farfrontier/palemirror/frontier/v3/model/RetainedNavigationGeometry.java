@@ -70,6 +70,10 @@ final class RetainedNavigationGeometry {
                 return cell == null ? base.excluded(surface)
                         : cell.isPresent() && (!cell.orElseThrow().supportSafe() || cell.orElseThrow().shape().boxes().isEmpty());
             }
+            @Override public boolean supportColumnKnown(int x,int z) {
+                return base.supportColumnKnown(x,z) && cells.in(new Region(x>>4,z>>4)).entrySet().stream()
+                        .noneMatch(entry -> entry.getKey().x()==x && entry.getKey().z()==z && entry.getValue().isEmpty());
+            }
             @Override public boolean blockKnown(BlockPosition position) {
                 var cell = cells.get(position);
                 if (cell == null && sourceBlocks.containsKey(position)) cell = collisionAt(position);

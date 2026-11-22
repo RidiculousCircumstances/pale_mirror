@@ -48,7 +48,14 @@ final class ObservedTerrainKnownGeometry implements KnownSpatialGeometry.Provide
                         return survey == null ? List.of() : survey.supportCandidates(column.x(), column.z());
                     }, area -> NavigationRegionCoverage.intersects(surveys.keySet(), area), known,
                     surface -> known.test(surface.support()) && known.test(surface.support().offset(0, 1, 0))
-                            && known.test(surface.support().offset(0, 2, 0)));
+                            && known.test(surface.support().offset(0, 2, 0)), (x,z) -> {
+                        var survey=surveys.get(x>>4,z>>4);
+                        if(survey==null || !survey.supportColumnKnown(x,z)) return base.supportColumnKnown(x,z);
+                        // Check the composed availability, including explicit observation/write fences.
+                        for(int y=survey.minY();y<survey.maxY();y++)
+                            if(!known.test(new BlockPosition(x,y,z)))return false;
+                        return true;
+                    });
         }
     }
 }

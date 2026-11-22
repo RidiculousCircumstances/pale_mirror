@@ -31,6 +31,7 @@ public final class ResourceSiteHarvestKnownGeometry {
         return new BoundedPedestrianApproach.SurveyedSurface() {
             @Override public boolean excluded(SurfaceAnchor surface) { return ground.excluded(surface); }
             @Override public boolean clearanceKnown(SurfaceAnchor surface) { return ground.clearanceKnown(surface); }
+            @Override public boolean supportColumnKnown(int x,int z) { return ground.supportColumnKnown(x,z); }
             @Override public boolean blockKnown(BlockPosition position) { return ground.blockKnown(position); }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> collisionAt(BlockPosition position) { return ground.collisionAt(position); }
             @Override public boolean detailedCollisionAt(int x, int z) { return ground.detailedCollisionAt(x, z); }

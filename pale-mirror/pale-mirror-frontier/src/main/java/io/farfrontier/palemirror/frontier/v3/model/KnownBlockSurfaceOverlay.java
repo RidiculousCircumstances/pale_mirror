@@ -30,6 +30,14 @@ public final class KnownBlockSurfaceOverlay {
             Function<BlockPosition, Optional<Cell>> facts, Function<TerrainColumn, List<BlockPosition>> columns,
             java.util.function.Predicate<WorldBounds> touches, java.util.function.Predicate<BlockPosition> known,
             java.util.function.Predicate<SurfaceAnchor> clearance) {
+        return apply(base,facts,columns,touches,known,clearance,base::supportColumnKnown);
+    }
+    /** Full-column proof comes only from a complete producer image, never collision detail. */
+    public static BoundedPedestrianApproach.SurveyedSurface apply(BoundedPedestrianApproach.SurveyedSurface base,
+            Function<BlockPosition, Optional<Cell>> facts, Function<TerrainColumn, List<BlockPosition>> columns,
+            java.util.function.Predicate<WorldBounds> touches, java.util.function.Predicate<BlockPosition> known,
+            java.util.function.Predicate<SurfaceAnchor> clearance,
+            java.util.function.BiPredicate<Integer,Integer> completeColumn) {
         return new BoundedPedestrianApproach.SurveyedSurface() {
             @Override public OptionalInt uniformSupport(WorldBounds area) {
                 return touches.test(area) ? OptionalInt.empty() : base.uniformSupport(area);
@@ -56,6 +64,9 @@ public final class KnownBlockSurfaceOverlay {
             @Override public boolean excluded(SurfaceAnchor surface) {
                 if (facts.apply(surface.support()).isEmpty()) return base.excluded(surface);
                 return current(surface.support()).filter(cell -> !cell.supportSafe() || cell.shape().boxes().isEmpty()).isPresent();
+            }
+            @Override public boolean supportColumnKnown(int x, int z) {
+                return completeColumn.test(x,z) && columns.apply(new TerrainColumn(x,z)).stream().allMatch(known);
             }
             @Override public boolean blockKnown(BlockPosition position) { return known.test(position); }
             @Override public boolean clearanceKnown(SurfaceAnchor surface) {

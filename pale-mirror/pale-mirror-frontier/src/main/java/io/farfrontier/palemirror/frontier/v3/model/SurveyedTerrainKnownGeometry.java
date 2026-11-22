@@ -34,7 +34,14 @@ final class SurveyedTerrainKnownGeometry implements KnownSpatialGeometry.Provide
                     p->InitialPavingPreparation.clearedCell(cleared,p).or(()->facts.cellAt(p))
                             .map(c->new KnownBlockSurfaceOverlay.Cell(c,KnownBlockSurfaceOverlay.Precedence.OBSERVATION_FIRST)),
                     c->facts.supportCandidates(c.x(),c.z()),
-                    area->io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationRegionCoverage.intersects(facts.tiles().keySet(),area));
+                    area->io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationRegionCoverage.intersects(facts.tiles().keySet(),area),
+                    base::blockKnown,base::clearanceKnown,(x,z)-> {
+                        if(!facts.data().supportColumnKnown(x,z)) return base.supportColumnKnown(x,z);
+                        // A pristine full column must not erase a current unavailable cell.
+                        for(int y=facts.data().minY();y<facts.data().maxY();y++)
+                            if(!base.blockKnown(new BlockPosition(x,y,z)))return false;
+                        return true;
+                    });
         }
         @Override public Set<Region> regions() { return Set.of(); }
         @Override public Optional<Object> token(Region region) { return Optional.empty(); }

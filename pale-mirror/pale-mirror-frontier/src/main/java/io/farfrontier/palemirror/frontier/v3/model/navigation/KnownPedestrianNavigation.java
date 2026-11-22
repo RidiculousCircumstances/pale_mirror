@@ -93,6 +93,7 @@ public final class KnownPedestrianNavigation {
                 return preferences.penalty(surface.support());
             }
             @Override public List<SurfaceAnchor> surfacesAt(int x, int z) { return surveyed.surfacesAt(x, z); }
+            @Override public boolean supportColumnKnown(int x,int z) { return surveyed.supportColumnKnown(x,z); }
             @Override public boolean blocked(SurfaceAnchor surface) {
                 return supportExcluded(surface) || !clearBody(surface);
             }

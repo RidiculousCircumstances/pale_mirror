@@ -16,6 +16,8 @@ final class PedestrianRegionBuild {
     private List<SurfaceAnchor> pending;
     private int column, level, node, direction, neighbour, edgeCount, componentNode;
     private boolean unknown, limited;
+    private final Set<PedestrianRegion.MissingColumn> missingColumns = new LinkedHashSet<>();
+    private final Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingClearance = new LinkedHashSet<>();
     private PedestrianRegion result;
     private final Map<Integer, Integer> componentIds = new LinkedHashMap<>();
     @SuppressWarnings("unchecked")
@@ -58,7 +60,7 @@ final class PedestrianRegionBuild {
             for (int i = 0; i < columns.length; i++) columns[i] = List.copyOf(columns[i]);
             for (int i = 0; i < surfaces.size(); i++) edges[i] = List.copyOf(edges[i]);
             result = new PedestrianRegion(tile, surfaces, columns, Arrays.copyOf(edges, surfaces.size()),
-                    Arrays.copyOf(components, surfaces.size()), Arrays.copyOf(penalties, surfaces.size()), unknown);
+                    Arrays.copyOf(components, surfaces.size()), Arrays.copyOf(penalties, surfaces.size()), unknown, missingColumns, missingClearance);
         }
         return work;
     }
@@ -72,7 +74,7 @@ final class PedestrianRegionBuild {
         if (pending == null) {
             pending = geometry.surfacesAt(x, z);
             if (pending.size() > MAX_LEVELS) { limited = true; return; }
-            if (pending.isEmpty()) unknown = true;
+            if (pending.isEmpty() && !geometry.supportColumnKnown(x,z)) { unknown = true; missingColumns.add(new PedestrianRegion.MissingColumn(x, z)); }
             if (pending.stream().distinct().count() != pending.size())
                 throw new IllegalArgumentException("navigation column contains duplicate levels");
             pending = pending.stream().sorted(Comparator.comparingInt(SurfaceAnchor::y)).toList();
@@ -80,7 +82,12 @@ final class PedestrianRegionBuild {
         }
         if (level == pending.size()) { column++; pending = null; return; }
         var surface = pending.get(level++);
-        if (!geometry.clearanceKnown(surface)) unknown = true;
+        if (!geometry.clearanceKnown(surface)) {
+            unknown = true;
+            var missing = geometry.missingGeometry(surface);
+            if (missing.isEmpty()) missing = Set.of(surface.support());
+            for (var point : missing) { if (missingClearance.size() == 512) break; missingClearance.add(point); }
+        }
         if (surface.x() != x || surface.z() != z) throw new IllegalArgumentException("navigation survey returned a foreign column");
         if (!bounds.contains(surface.support()) || geometry.blocked(surface)) return;
         if (surfaces.size() >= MAX_SURFACES) { limited = true; return; }

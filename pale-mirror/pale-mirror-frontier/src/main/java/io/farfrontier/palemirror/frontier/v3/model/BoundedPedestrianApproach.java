@@ -33,6 +33,8 @@ public final class BoundedPedestrianApproach {
             var surface = at(x, z);
             return surface == null ? List.of() : List.of(surface);
         }
+        /** Positive complete vertical support catalogue; an empty list alone grants nothing. */
+        default boolean supportColumnKnown(int x, int z) { return false; }
         /** An exact removed/invalid support is different from an unobserved level. */
         default boolean excluded(SurfaceAnchor surface) { return false; }
         default boolean clearanceKnown(SurfaceAnchor surface) { return true; }
@@ -61,6 +63,7 @@ public final class BoundedPedestrianApproach {
             @Override public SurfaceAnchor at(int x, int z) { return source.at(x, z); }
             @Override public List<SurfaceAnchor> surfacesAt(int x, int z) { return source.surfacesAt(x, z); }
             @Override public boolean clearanceKnown(SurfaceAnchor surface) { return source.clearanceKnown(surface); }
+            @Override public boolean supportColumnKnown(int x, int z) { return source.supportColumnKnown(x,z); }
             @Override public boolean blockKnown(BlockPosition position) { return source.blockKnown(position); }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> collisionAt(BlockPosition position) { return source.collisionAt(position); }
             @Override public boolean detailedCollisionAt(int x, int z) { return source.detailedCollisionAt(x, z); }

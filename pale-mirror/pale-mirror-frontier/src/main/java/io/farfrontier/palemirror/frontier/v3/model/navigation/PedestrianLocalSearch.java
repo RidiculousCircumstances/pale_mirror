@@ -76,7 +76,7 @@ final class PedestrianLocalSearch {
                 observed.accept(SurfaceAnchor.at(x, expanding.y(), z));
                 neighbours = geometry.surfacesAt(x, z);
                 for (var surface : neighbours) if (!geometry.clearanceKnown(surface)) recordUnknown(surface);
-                if (neighbours.isEmpty()) recordUnknown(SurfaceAnchor.at(x, expanding.y(), z));
+                if (neighbours.isEmpty() && !geometry.supportColumnKnown(x,z)) recordUnknown(SurfaceAnchor.at(x, expanding.y(), z));
                 if (neighbours.size() > PedestrianRegionBuild.MAX_LEVELS) { finished = true; break; }
                 if (neighbours.stream().distinct().count() != neighbours.size())
                     throw new IllegalArgumentException("local navigation column contains duplicate levels");
