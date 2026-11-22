@@ -205,12 +205,31 @@ class CultivationOwnerContinuationTest {
                 Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)), job.admission().successor().generation(), Optional.of(f.resources().grant()), List.of(), Optional.empty(), Optional.of(job.admission()));
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, state.owner().subject()),
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(job.actor()))));
-        var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, f.resources().tool().apply(f.completion().tool().orElseThrow()), stock, Optional.empty(),
-                Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.of(fields.cycle(job.site()).target(work.target().cellId())),
-                Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 1, 4);
-        var next = CultivationWorkReview.review(state, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), input).orElseThrow().apply(state).jobs().get(job.actor());
-        assertEquals(CultivationJob.Phase.TO_STORE, next.phase()); assertEquals(Optional.of(order), next.delivery());
-        assertEquals(1, stock.resources().accounts().get(job.cargoAccount()).lotQuantities().values().stream().mapToInt(Integer::intValue).sum(), "travel advice is not a resource transfer");
+        var warehouseId = new SubjectId("container:dispatch-buffer");
+        var warehouseAt = job.toolReturn().endpoint().station();
+        var warehouse = ContainerRecord.storage(warehouseId, state.owner().subject(), 27, StorageBlockKind.BARREL,
+                new ResourceStoragePolicy(new ShipmentEndpoint.Storage(state.owner().subject(), warehouseId, warehouseAt, Optional.empty(), warehouseAt),
+                        ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        // Repeated current stock images, rather than a first-delivery flag.
+        for (int buffer : List.of(2, 3, 0, 2)) {
+            var ledger = stock.resources();
+            if (buffer > 0) {
+                var lot = new ResourceLot(new SubjectId("lot:dispatch-buffer"), state.owner().subject(), "minecraft:wheat", buffer, "test:finite-buffer", List.of());
+                var custody = new ResourceCustody.Container(warehouseId);
+                ledger = ledger.issue(lot, new CustodyAccount(ContainerResourceAccounts.id(custody), custody, Map.of(lot.id(), buffer), Map.of()));
+            }
+            var sources = new ArrayList<>(stock.sources().containers().values()); sources.add(ResourceStockSource.fresh(stock.owner(), warehouseId));
+            var currentStock = ResourceStockState.fresh(stock.owner(), ledger, stock.controllers(), ResourceStockSources.fresh(sources));
+            var dispatch = OwnedCropDemand.dispatch(state, currentStock, List.of(warehouse), fields.declarations().get(job.site()).kind(), 3);
+            int threshold = dispatch.quantity();
+            var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, f.resources().tool().apply(f.completion().tool().orElseThrow()), currentStock, Optional.empty(),
+                    Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.of(fields.cycle(job.site()).target(work.target().cellId())),
+                    Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, threshold, 4);
+            var next = CultivationWorkReview.review(state, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), input).orElseThrow().apply(state).jobs().get(job.actor());
+            assertEquals(buffer == 2 ? CultivationJob.Phase.TO_STORE : CultivationJob.Phase.TO_CELL, next.phase());
+            assertEquals(buffer == 2 ? Optional.of(order) : Optional.empty(), next.delivery());
+            assertEquals(1, stock.resources().accounts().get(job.cargoAccount()).lotQuantities().values().stream().mapToInt(Integer::intValue).sum(), "travel advice is not a resource transfer");
+        }
     }
     @Test void interruptedNextCellDepositsPartialHarvestBeforeReturningItsTool() {
         var f = fixture(); var prior = f.job().work().orElseThrow(); var cycle = f.fields().fields().cycle(f.job().site()).worked(prior.target().cellId(), ResourceFieldCycle.WorkOutcome.HARVESTED);

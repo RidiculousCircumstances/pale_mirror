@@ -35,9 +35,25 @@ public final class OwnedCropDemand {
         return Comparator.<ResourceSiteKind>comparingInt(crop -> missing.getOrDefault(crop, 0L) > 0 ? 0 : 1)
                 .thenComparingLong(crop -> Objects.requireNonNull(deadlines.get(crop), "crop lacks its declared economic deadline"));
     }
-    /** First-dispatch quantity to feed the next requested production batch,
-     * instead of waiting for a full pocket. Later dispatches may amortize travel
-     * over larger whole batches. This advice grants no
+    /** Dispatch against the consumer's current buffer, not whether this worker
+     * delivered once earlier. Several producers may together complete a batch. */
+    public record Dispatch(int consumerBatch, int stored, int producerCargo, int quantity) { }
+    public static Dispatch dispatch(CultivationOwnerState field, ResourceStockState stock,
+            Collection<ContainerRecord> containers, ResourceSiteKind crop, int consumerBatch) {
+        if (!field.owner().world().equals(stock.owner().world()) || !field.owner().subject().equals(stock.owner().subject())
+                || consumerBatch < 1 || consumerBatch > 64)
+            throw new IllegalArgumentException("crop dispatch lost its owner or consumer batch");
+        int stored = OwnedStockAvailability.stored(stock, containers).getOrDefault(crop.resourceKind(), 0);
+        int cargo = field.jobs().values().stream().map(CultivationJob::cargoAccount)
+                .filter(account -> stock.resources().accounts().containsKey(account))
+                .mapToInt(account -> stock.resources().unclaimedQuantity(account, field.owner().subject(), crop.resourceKind())).sum();
+        int remaining = Math.max(0, consumerBatch - stored);
+        int quantity = remaining == 0 ? 64 / consumerBatch * consumerBatch : cargo >= remaining ? 1 : remaining;
+        return new Dispatch(consumerBatch, stored, cargo, quantity);
+    }
+    /** Minimum material batch requested by the current consumer plan. Actual
+     * dispatch compares this with the fresh available buffer and producer cargo.
+     * This advice grants no
      * stock and never marks an in-transit input ready for manufacturing. */
     public static Map<ResourceSiteKind, Integer> deliveryQuantities(FrontierRuleset rules, OwnedProductionDemand.Result production) {
         var result = new EnumMap<ResourceSiteKind, Integer>(ResourceSiteKind.class);
