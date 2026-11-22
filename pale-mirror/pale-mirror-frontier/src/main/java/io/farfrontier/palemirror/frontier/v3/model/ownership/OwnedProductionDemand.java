@@ -289,21 +289,15 @@ public final class OwnedProductionDemand {
         return equipment.stream().noneMatch(value -> !value.owner().subject().equals(target.id())
                 && value.currentItem().filter(item -> item.custody().equals(destination)).isPresent());
     }
-    /** One bounded operation with actual inputs and heat. Each current material
-     * trip picks up from one account; aggregate stock is not a pickup promise. */
+    /** One bounded station supply promise backed by actual inputs and heat.
+     * Existing couriers may collect it in multiple exact-account trips; only
+     * complete batches delivered to the station port can start manufacture. */
     public static int executableBatches(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores,
             ProductionStationOwnerState station, ProductionRecipe recipe, long requested, int speed, long tick) {
         if (requested < 1) throw new IllegalArgumentException("production needs positive requested batches");
         int limit = Math.toIntExact(Math.min(requested, Math.min(64 / recipe.inputUnitsPerBatch(), 64 / recipe.product().quantity())));
         if (!(recipe.outcome() instanceof ProductionRecipeOutcome.Fungible)) limit = Math.min(1, limit);
-        var pickup = new TreeMap<>(OwnedStockAvailability.singlePickup(stock, stores));
-        var resources = stock.resources(); var home = stock.owner().subject();
-        var input = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.INPUT));
-        if (resources.accounts().containsKey(input)) resources.accounts().get(input).lotQuantities().keySet().stream()
-                .map(id -> resources.lots().get(id).itemKind()).distinct().forEach(kind ->
-                        pickup.merge(kind, resources.unclaimedQuantity(input, home, kind), Math::addExact));
-        for (int batches = limit; batches > 0; batches--) if (recipe.allocate(pickup, batches).isPresent()
-                && ready(rules, stock, stores, station, recipe, batches, speed, tick)) return batches;
+        for (int batches = limit; batches > 0; batches--) if (ready(rules, stock, stores, station, recipe, batches, speed, tick)) return batches;
         return 0;
     }
     public static boolean ready(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores, ProductionStationOwnerState station,

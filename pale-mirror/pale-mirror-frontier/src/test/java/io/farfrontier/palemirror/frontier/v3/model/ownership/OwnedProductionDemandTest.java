@@ -145,10 +145,35 @@ class OwnedProductionDemandTest {
         }
         return new BatchStock(OwnedStockFixtures.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))), stores);
     }
-    @Test void batchCannotUseSplitAccountsAsOnePickupOrCreatePartialRecipeOutput() {
+    @Test void splitWarehouseStockCanProvisionAWholeBatchButCannotStartBeforeItsPortReceivesIt() {
         var f = batchStock(Map.of("minecraft:wheat", 2, "minecraft:coal", 4), Map.of("minecraft:wheat", 1));
         var recipe = RULES.production().require(BakeryRecipes.BREAD); var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
-        assertEquals(0, OwnedProductionDemand.executableBatches(RULES, f.stock(), f.stores(), oven, recipe, 20, 1000, 0));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var demand = new OwnedProductionDemand.Result(List.of(new OwnedProductionDemand.Request(recipe, 20, true)), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()));
+        var order = StationSupplyPlanning.prepare(RULES, oven, f.stock(), f.stores(), List.of(), List.of(worker), demand, 0).orElseThrow();
+        assertEquals(1, order.batches()); assertEquals(Map.of("minecraft:wheat", 3), order.materials());
+        assertEquals(3, f.stock().resources().totalQuantity(HOME, "minecraft:wheat"));
+        assertTrue(order.readyBatch(recipe, f.stock(), oven.station(), HOME).isEmpty(), "a supply promise is not delivered input");
+        var ledger = f.stock().resources(); var inputCustody = oven.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+        var input = ContainerResourceAccounts.id(inputCustody);
+        for (int i = 0; i < 2; i++) {
+            var source = ledger.accounts().get(new SubjectId("custody:batch-" + i));
+            var portion = new TreeMap<SubjectId, Integer>();
+            for (var entry : source.lotQuantities().entrySet()) if (ledger.lots().get(entry.getKey()).itemKind().equals("minecraft:wheat")) portion.put(entry.getKey(), entry.getValue());
+            ledger = i == 0 ? ledger.transferToNewAccount(source.id(), new CustodyAccount(input, inputCustody, portion, Map.of()))
+                    : ledger.transfer(source.id(), input, portion, Map.of());
+            var presentations = new ArrayList<>(f.stock().sources().containers().values());
+            presentations.add(ResourceStockSource.fresh(STOCK, oven.station().containerId()));
+            var delivered = ResourceStockState.fresh(STOCK, ledger, f.stock().controllers(), ResourceStockSources.fresh(presentations));
+            if (i == 0) {
+                assertTrue(order.readyBatch(recipe, delivered, oven.station(), HOME).isEmpty(), "two wheat cannot start a three-wheat recipe");
+                var prepared = oven.prepared(order).apply(oven);
+                var need = StationDeliveryNeeds.read(RULES, prepared, delivered, f.stores(), List.of(), FLOOR, 1000, 0).stream()
+                        .filter(value -> value.payload() instanceof CargoDeliveryNeed.Material material && material.kind().equals("minecraft:wheat")).findFirst().orElseThrow();
+                assertEquals(1, ((CargoDeliveryNeed.Material) need.payload()).quantity(), "the remaining exact trip must request only the missing unit");
+            } else assertEquals(1, order.readyBatch(recipe, delivered, oven.station(), HOME).orElseThrow().batches());
+            assertEquals(0, ledger.totalQuantity(HOME, FoodCatalog.BREAD), "delivery itself cannot create output");
+        }
         f = batchStock(Map.of("minecraft:wheat", 8, "minecraft:coal", 4));
         assertEquals(2, OwnedProductionDemand.executableBatches(RULES, f.stock(), f.stores(), oven, recipe, 20, 1000, 0));
     }
