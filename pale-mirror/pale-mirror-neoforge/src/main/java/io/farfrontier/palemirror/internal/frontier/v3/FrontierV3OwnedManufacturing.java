@@ -23,7 +23,7 @@ final class FrontierV3OwnedManufacturing {
         OwnedProductionDemand.Result calculate(SourcingMarket market) {
             var food = HouseholdFoodDemand.calculate(rules, living, activities, stock, stations.size(), tick);
             var initialCrops = OwnedCropDemand.read(rules, food, Map.of());
-            var fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, initialCrops)).orElse(List.of());
+            var fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, initialCrops, economy.permissions())).orElse(List.of());
             var sources = new ArrayList<>(forest.map(this::timberCapacity).orElse(List.of()));
             sources.addAll(mining.map(this::mineralCapacity).orElse(List.of()));
             long fuel = HouseholdFuelDemand.missingBurnTicks(rules, living, activities, stock, stations, stores, tick);
@@ -35,7 +35,7 @@ final class FrontierV3OwnedManufacturing {
             needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()));
             var result = plan(food, needs, sources, market);
             var cropNeeds = OwnedCropDemand.read(rules, food, result.rawShortfalls());
-            fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, cropNeeds)).orElse(List.of());
+            fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, cropNeeds, economy.permissions())).orElse(List.of());
             long logs = Math.max(Math.ceilDiv(fuel, burn), timberMissing(result));
             var withTimber = new ArrayList<>(fields); withTimber.addAll(weapons);
             withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs, continuingTimber)).orElse(List.of()));

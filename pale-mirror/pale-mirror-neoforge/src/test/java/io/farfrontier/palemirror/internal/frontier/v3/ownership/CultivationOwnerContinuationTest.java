@@ -172,16 +172,18 @@ class CultivationOwnerContinuationTest {
         var state = new CultivationOwnerState.JobChanged(prior.actor(), Optional.of(prior), Optional.of(selected)).apply(f.fields());
         var authority = new ResidentAuthorityState(prior.admission().target(), Optional.empty(), Map.of(state.owner(), prior.admission().operation().sequence()),
                 Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)), prior.admission().successor().generation(), Optional.of(f.resources().grant()), List.of(), Optional.empty(), Optional.of(prior.admission()));
-        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, state.owner().subject()),
+        var permittedEconomy = SettlementEconomyState.fresh(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, state.owner().subject()),
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(prior.actor()))));
         var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
-        for (boolean demand : List.of(false, true)) {
+        for (boolean demand : List.of(false, true)) for (boolean permitted : List.of(true, false)) {
+            var economy = permitted ? permittedEconomy : SettlementEconomyState.fresh(permittedEconomy.owner(), ResidentWorkPermissions.none());
             var input = new CultivationWorkReview.Input(prior.actor(), Optional.of(selected), authority, f.resources().body(), economy, f.resources().tool(), f.stock(), Optional.empty(),
                     Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.of(prior.work().orElseThrow().target()),
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, demand, 64, 3);
             var next = CultivationWorkReview.review(state, rules, input).orElseThrow().apply(state).jobs().get(prior.actor());
-            assertEquals(demand ? CultivationJob.Phase.TO_CELL : CultivationJob.Phase.TO_RETURN_TOOL, next.phase());
-            assertEquals(demand, next.work().isPresent());
+            assertEquals(demand && permitted ? CultivationJob.Phase.TO_CELL : CultivationJob.Phase.TO_RETURN_TOOL, next.phase());
+            assertEquals(demand && permitted, next.work().isPresent());
+            assertEquals(f.resources().tool().reservation(), input.tool().reservation(), "withdrawing a future offer cannot release physical tool custody");
             assertEquals(f.fields().fields(), state.fields(), "selecting work cannot manufacture a harvest");
         }
     }
@@ -238,6 +240,12 @@ class CultivationOwnerContinuationTest {
         var departing = CultivationWorkReview.review(cleared, rules, delivery).orElseThrow().apply(cleared);
         assertEquals(CultivationJob.Phase.TO_STORE, departing.jobs().get(job.actor()).phase());
         assertEquals(order, departing.jobs().get(job.actor()).delivery().orElseThrow()); assertEquals(Optional.of(f.resources().claim()), tool.reservation());
+        var withdrawn = SettlementEconomyState.fresh(economy.owner(), ResidentWorkPermissions.none());
+        var yield = new CultivationWorkReview.Input(job.actor(), Optional.of(retained), authority, f.resources().body(), withdrawn, tool, stock, Optional.empty(), input.coldActor(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 4);
+        var yielding = CultivationWorkReview.review(cleared, rules, yield).orElseThrow().apply(cleared).jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.TO_STORE, yielding.phase(), "an ordinary-work offer withdrawal must deliver even a partial pocket before returning tools");
+        assertEquals(order, yielding.delivery().orElseThrow());
     }
     @Test void suspendedFarmerCannotPrepareAnotherDomainsToolOrWorkAction() {
         var f = fixture(); var field = f.resources().grant(); var controller = field.controller();

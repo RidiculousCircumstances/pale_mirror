@@ -74,11 +74,12 @@ final class FrontierV3ResidentStaffing {
                     var food = HouseholdFoodDemand.calculate(rules, living, production.household(), production.stock(), production.bakeries(), input.tick());
                     if (manufacturing == null) manufacturing = production.manufacturing().calculate();
                     var crops = OwnedCropDemand.read(rules, food, manufacturing.rawShortfalls());
-                    long available = field.fields().cycles().entrySet().stream().mapToLong(entry -> entry.getValue().layout().cells().stream()
-                            .filter(cell -> FieldWorkDemand.allowed(entry.getValue(), cell.id(), crops.getOrDefault(field.fields().declarations().get(entry.getKey()).kind(), 0L) > 0)).count()).sum();
-                    int target = Math.toIntExact(Math.min(available, rules.labour().entries().get(ResidentWorkKind.AGRICULTURE).targetWorkers()));
-                    demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE, target, target,
-                            rules.labour().entries().get(ResidentWorkKind.AGRICULTURE).priority(), field.jobs().keySet()));
+                    var workload = FieldWorkDemand.staffing(input.geometry().bootstrap(), SettlementDailySchedule.from(rules.residentLife()),
+                            field.fields(), home, living, crops, production.containers().stream().flatMap(container -> container.storage().stream())
+                                    .map(storage -> storage.endpoint().station().support()).toList());
+                    var policy = rules.labour().entries().get(ResidentWorkKind.AGRICULTURE);
+                    demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE,
+                            workload.targetWorkers(), Math.min(workload.targetWorkers(), policy.minimumLocalStaff()), policy.priority(), field.jobs().keySet(), field.jobs().keySet()));
                 }
                 phase++; return Optional.empty();
             }

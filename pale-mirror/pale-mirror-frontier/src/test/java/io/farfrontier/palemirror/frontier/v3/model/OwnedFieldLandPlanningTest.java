@@ -29,6 +29,19 @@ class OwnedFieldLandPlanningTest {
         var planning = new CultivationLandPlanning(input, fields, ResourceSiteKind.WHEAT_FIELD, demand.wheatMissing(), workers, SettlementDailySchedule.from(rules.residentLife()), stores);
         var selected = finish(planning);
         assertFalse(selected.fields().declarations().isEmpty()); assertTrue(selected.request().isPresent());
+        var shortWork = new SettlementDailySchedule(rules.residentLife().dayTicks(), List.of(
+                new SettlementDailySchedule.Segment(0, 1, SettlementDailySchedule.Window.WORK),
+                new SettlementDailySchedule.Segment(1, rules.residentLife().dayTicks(), SettlementDailySchedule.Window.FREE)));
+        var workload = FieldWorkDemand.staffing(bootstrap, shortWork, selected.fields(), home.id(), workers,
+                Map.of(ResourceSiteKind.WHEAT_FIELD, demand.wheatMissing()), stores);
+        assertTrue(workload.targetWorkers() > rules.labour().entries().get(ResidentWorkKind.AGRICULTURE).targetWorkers(),
+                "admitted preparation exceeding the work calendar needs additional workers, independently of present tools");
+        var growing = selected.fields();
+        for (var entry : selected.fields().cycles().entrySet()) growing = growing.replace(growing.site(entry.getKey()),
+                ResourceFieldCycle.seeded(entry.getKey(), entry.getValue().layout(), entry.getValue().epoch()));
+        assertEquals(0, FieldWorkDemand.staffing(bootstrap, shortWork, growing, home.id(), workers,
+                Map.of(ResourceSiteKind.WHEAT_FIELD, demand.wheatMissing()), stores).targetWorkers(),
+                "a large planted area waiting for biological growth cannot hire workers for nonexistent work");
         var forecast = new FieldWorkForecast(bootstrap, SettlementDailySchedule.from(rules.residentLife()), workers, rules.fields().cultivationCrop(), stores);
         var cell = selected.fields().cycles().values().iterator().next().layout().cells().getFirst();
         var remote = bootstrap.settlements().getLast().structures().getFirst().anchor();

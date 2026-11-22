@@ -66,11 +66,14 @@ public final class SettlementStaffingPolicy {
                 .thenComparingInt(value -> value.kind().wireTag())).toList();
         var next = new EnumMap<ResidentWorkKind, Map<SubjectId, Integer>>(ResidentWorkKind.class);
         var reserves = new EnumMap<ResidentWorkKind, Integer>(ResidentWorkKind.class);
+        var selectedByKind = new EnumMap<ResidentWorkKind, Set<SubjectId>>(ResidentWorkKind.class);
+        var rosters = new EnumMap<ResidentWorkKind, LinkedHashMap<SubjectId, Integer>>(ResidentWorkKind.class);
         Set<SubjectId> allocatedCore = new HashSet<>();
         for (var demand : demands) {
             var roster = new LinkedHashMap<SubjectId, Integer>();
             // Busy ownership survives reassessment even when new work demand disappears.
-            for (var resident : household) if (!byId.get(resident.id()).idle() && old.permits(demand.kind(), resident.id()))
+            for (var resident : household) if (!byId.get(resident.id()).idle() && old.permits(demand.kind(), resident.id())
+                    && !demand.yieldableOffers().contains(resident.id()))
                 roster.put(resident.id(), old.priority(demand.kind(), resident.id()));
             for (var id : demand.retainedWorkers()) {
                 var resident = byId.containsKey(id) ? byId.get(id).resident() : null;
@@ -81,23 +84,33 @@ public final class SettlementStaffingPolicy {
                 // Permission is an offer to start, not the ownership of a job.
                 // An admitted job can publish after a newer roster withdrew
                 // that offer; retain its actual worker until domain release.
-                roster.put(id, old.permits(demand.kind(), id) ? old.priority(demand.kind(), id) : demand.priority());
+                if (!demand.yieldableOffers().contains(id))
+                    roster.put(id, old.permits(demand.kind(), id) ? old.priority(demand.kind(), id) : demand.priority());
             }
             Set<SubjectId> selected = new HashSet<>();
-            demand.retainedWorkers().stream().filter(id -> !byId.get(id).away())
+            demand.retainedWorkers().stream().filter(id -> !demand.yieldableOffers().contains(id) && !byId.get(id).away())
                     .filter(id -> local.stream().anyMatch(resident -> resident.id().equals(id))).forEach(selected::add);
-            var candidates = local.stream()
-                    .filter(resident -> !byId.get(resident.id()).away() && byId.get(resident.id()).idle()
-                            && (demand.minimumLocalStaff() == 0 || !allocatedCore.contains(resident.id()))
-                            && resident.capability(demand.capability()) > 0)
-                    .sorted(Comparator.comparingInt((ResidentProfile resident) -> old.permits(demand.kind(), resident.id()) ? 0 : 1)
-                            .thenComparing(Comparator.comparingInt((ResidentProfile resident) -> resident.capability(demand.capability())).reversed())
-                            .thenComparing(ResidentProfile::id)).toList();
-            for (var resident : candidates) {
-                if (selected.size() >= demand.targetWorkers() || roster.size() >= ResidentWorkPermissions.MAX_WORKERS_PER_KIND) break;
-                selected.add(resident.id()); roster.put(resident.id(), demand.priority());
-            }
+            rosters.put(demand.kind(), roster); selectedByKind.put(demand.kind(), selected);
+            select(local, byId, old, demand, allocatedCore, selected, roster, demand.minimumLocalStaff());
             // Essential local rosters are disjoint. Optional work remains a lower-priority offer.
+            if (demand.minimumLocalStaff() > 0) allocatedCore.addAll(selected);
+        }
+        // An unmet core may need a worker currently held by an expandable
+        // family. Withdraw only explicitly yieldable offers; the actual job
+        // keeps ownership until that family completes its safe release.
+        int unmetCore = demands.stream().mapToInt(demand -> Math.max(0,
+                demand.minimumLocalStaff() - selectedByKind.get(demand.kind()).size())).sum();
+        // Establish every family's core before expanding an earlier family's
+        // workload. Optional offers may still overlap the disjoint core roster.
+        for (var demand : demands) {
+            var selected = selectedByKind.get(demand.kind()); var roster = rosters.get(demand.kind());
+            int yieldable = Math.toIntExact(demand.yieldableOffers().stream().filter(id -> !byId.get(id).away() && byId.get(id).alive()).count());
+            int attainable = selected.size() + candidates(local, byId, old, demand, allocatedCore, selected).size();
+            int target = Math.max(demand.minimumLocalStaff(), Math.min(demand.targetWorkers(), attainable) - Math.min(unmetCore, yieldable));
+            select(local, byId, old, demand, allocatedCore, selected, roster, target);
+            int releasedOffers = Math.toIntExact(demand.yieldableOffers().stream()
+                    .filter(id -> !byId.get(id).away() && byId.get(id).alive() && !roster.containsKey(id)).count());
+            unmetCore = Math.max(0, unmetCore - releasedOffers);
             if (demand.minimumLocalStaff() > 0) allocatedCore.addAll(selected);
             next.put(demand.kind(), Map.copyOf(roster));
             long livingLocal = roster.keySet().stream().filter(id -> !byId.get(id).away())
@@ -106,4 +119,25 @@ public final class SettlementStaffingPolicy {
         }
         return new ResidentWorkPermissions(next, reserves);
     }
+    private static void select(List<ResidentProfile> local, Map<SubjectId, Worker> byId, ResidentWorkPermissions old,
+            SettlementStaffingPort.Demand demand, Set<SubjectId> allocatedCore, Set<SubjectId> selected,
+            LinkedHashMap<SubjectId, Integer> roster, int target) {
+        var candidates = candidates(local, byId, old, demand, allocatedCore, selected);
+        for (var resident : candidates) {
+            if (selected.size() >= target || roster.size() >= ResidentWorkPermissions.MAX_WORKERS_PER_KIND) break;
+            selected.add(resident.id()); roster.put(resident.id(), demand.priority());
+        }
+    }
+
+    private static List<ResidentProfile> candidates(List<ResidentProfile> local, Map<SubjectId, Worker> byId,
+            ResidentWorkPermissions old, SettlementStaffingPort.Demand demand, Set<SubjectId> allocatedCore, Set<SubjectId> selected) {
+        return local.stream()
+                .filter(resident -> !selected.contains(resident.id()) && !byId.get(resident.id()).away() && (byId.get(resident.id()).idle() || demand.yieldableOffers().contains(resident.id()))
+                        && (demand.minimumLocalStaff() == 0 || !allocatedCore.contains(resident.id()))
+                        && resident.capability(demand.capability()) > 0)
+                .sorted(Comparator.comparingInt((ResidentProfile resident) -> old.permits(demand.kind(), resident.id()) ? 0 : 1)
+                        .thenComparing(Comparator.comparingInt((ResidentProfile resident) -> resident.capability(demand.capability())).reversed())
+                        .thenComparing(ResidentProfile::id)).toList();
+    }
+
 }

@@ -25,5 +25,37 @@ public final class FieldWorkDemand {
         return cycle.layout().cells().stream().anyMatch(cell -> allowed(cycle, cell.id(), harvestDemand));
     }
 
+    /** Current actionable work over one WORK day, using the same agriculture
+     * forecast as land/equipment valuation. Biological waiting is not labour.
+     * Tools constrain execution, never the demand that will procure those tools. */
+    public record Staffing(long workTicks, int cells, int targetWorkers) { }
+    public static Staffing staffing(FrontierBootstrap bootstrap, SettlementDailySchedule schedule,
+            ResourceSiteState fields, io.farfrontier.palemirror.frontier.v3.api.SubjectId home,
+            java.util.List<ResidentProfile> living, java.util.Map<ResourceSiteKind, Long> missing,
+            java.util.List<BlockPosition> stores) {
+        var workers = living.stream().filter(worker -> worker.settlementId().equals(home)
+                && worker.capability(HumanCapability.AGRICULTURE) > 0).toList();
+        long dailyWork = SupplyPlanningWindow.dailyWork(schedule);
+        if (workers.isEmpty() || dailyWork == 0) return new Staffing(0, 0, 0);
+        var forecasts = new java.util.EnumMap<ResourceSiteKind, FieldWorkForecast>(ResourceSiteKind.class);
+        long work = 0; int cells = 0;
+        for (var declaration : fields.declarations().values()) {
+            if (!declaration.settlementId().equals(home)) continue;
+            var phase = fields.site(declaration.id()).phase();
+            if (phase == ResourceSitePhase.DESTROYED || phase == ResourceSitePhase.CONFLICT) continue;
+            var cycle = fields.cycle(declaration.id()); var kind = declaration.kind();
+            for (var cell : cycle.layout().cells()) {
+                if (!allowed(cycle, cell.id(), missing.getOrDefault(kind, 0L) > 0)) continue;
+                var forecast = forecasts.computeIfAbsent(kind, crop -> new FieldWorkForecast(bootstrap, schedule, workers, crop, stores));
+                var condition = cycle.cell(cell.id());
+                var source = forecast.source(new FieldSupplyCapacity.Cell(cell.crop(), condition, cycle.sowing().cells().contains(cell.id()), kind));
+                work = Math.addExact(work, condition.crop() == ResourceFieldCycle.Crop.MATURE ? source.harvest() : source.preparation());
+                cells = Math.incrementExact(cells);
+            }
+        }
+        long desired = Math.max(bootstrap.ruleset().labour().entries().get(ResidentWorkKind.AGRICULTURE).targetWorkers(), Math.ceilDiv(work, dailyWork));
+        int target = Math.toIntExact(Math.min(Math.min(cells, workers.size()), Math.min(ResidentWorkPermissions.MAX_WORKERS_PER_KIND, desired)));
+        return new Staffing(work, cells, target);
+    }
     private FieldWorkDemand() { }
 }

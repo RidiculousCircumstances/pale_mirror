@@ -9,6 +9,50 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SettlementStaffingPolicyTest {
+    @Test void expandedWorkloadCannotTakeTheCoreWorkersOfSuppliedStationsAndDelivery() {
+        var state = initial(); var home = state.bootstrap().settlements().getFirst().id();
+        var people = state.bootstrap().settlements().getFirst().residents().stream().limit(12)
+                .map(declaration -> HumanPopulation.initialProfile(state.bootstrap(), declaration, 0)).toList();
+        assertTrue(people.size() >= 4);
+        var workers = people.stream().map(person -> new SettlementStaffingPolicy.Worker(person, true, true, true, false)).toList();
+        var demands = List.of(
+                new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE, people.size(), 1, 1, Set.of()),
+                new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, 2, 2, 1, Set.of()),
+                new SettlementStaffingPort.Demand(ResidentWorkKind.LOGISTICS, HumanCapability.LOGISTICS, 1, 1, 4, Set.of()));
+        var result = SettlementStaffingPolicy.allocate(home, ResidentWorkPermissions.none(), workers, demands);
+        assertEquals(2, result.workers(ResidentWorkKind.PRODUCTION).size(), "ready stations need their workers before another family expands");
+        assertEquals(1, result.workers(ResidentWorkKind.LOGISTICS).size(), "a large field backlog must leave its delivery worker");
+        assertTrue(Collections.disjoint(result.workers(ResidentWorkKind.AGRICULTURE), result.workers(ResidentWorkKind.PRODUCTION)));
+        assertTrue(Collections.disjoint(result.workers(ResidentWorkKind.AGRICULTURE), result.workers(ResidentWorkKind.LOGISTICS)));
+        assertEquals(people.size() - 3, result.workers(ResidentWorkKind.AGRICULTURE).size());
+        assertEquals(result, SettlementStaffingPolicy.allocate(home, result, workers, demands), "stable demand must not reshuffle appointments");
+        var onlyFields = List.of(new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE,
+                HumanCapability.AGRICULTURE, people.size(), 1, 1, Set.of()));
+        var fullFieldRoster = SettlementStaffingPolicy.allocate(home, ResidentWorkPermissions.none(), workers, onlyFields);
+        var busy = people.stream().map(person -> new SettlementStaffingPolicy.Worker(person, true, true, false, false)).toList();
+        var all = people.stream().map(ResidentProfile::id).collect(java.util.stream.Collectors.toSet());
+        var later = List.of(new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE,
+                HumanCapability.AGRICULTURE, people.size(), 1, 1, all, all), demands.get(1), demands.get(2));
+        var yielding = SettlementStaffingPolicy.allocate(home, fullFieldRoster, busy, later);
+        assertEquals(people.size() - 3, yielding.workers(ResidentWorkKind.AGRICULTURE).size(),
+                "when downstream appears later, surplus offers must be withdrawn while the jobs still own those workers");
+        assertTrue(yielding.workers(ResidentWorkKind.PRODUCTION).isEmpty(), "a withdrawn offer is not proof of released ownership");
+        var activeFarmers = new HashSet<>(all);
+        for (int releasedCount = 1; releasedCount <= 3; releasedCount++) {
+            var current = yielding;
+            var freed = activeFarmers.stream().filter(id -> !current.permits(ResidentWorkKind.AGRICULTURE, id)).sorted().findFirst().orElseThrow();
+            activeFarmers.remove(freed);
+            var available = people.stream().map(person -> new SettlementStaffingPolicy.Worker(person, true, true,
+                    !activeFarmers.contains(person.id()), false)).toList();
+            var afterRelease = List.of(new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE,
+                    HumanCapability.AGRICULTURE, people.size(), 1, 1, activeFarmers, activeFarmers), demands.get(1), demands.get(2));
+            yielding = SettlementStaffingPolicy.allocate(home, yielding, available, afterRelease);
+            assertEquals(people.size() - 3, yielding.workers(ResidentWorkKind.AGRICULTURE).size(),
+                    "partial release must not reapprove another returning worker before the last core receives its slot");
+        }
+        assertEquals(2, yielding.workers(ResidentWorkKind.PRODUCTION).size());
+        assertEquals(1, yielding.workers(ResidentWorkKind.LOGISTICS).size());
+    }
     @Test void workerPreparedPolicyStillChecksChangedLivingWorkersOnCommit() throws Exception {
         var initial = initial(); var home = initial.bootstrap().settlements().getFirst().id();
         var state = initial.withStrategicPlans(initial.strategicPlans().withWorkPermissions(home, ResidentWorkPermissions.none()));

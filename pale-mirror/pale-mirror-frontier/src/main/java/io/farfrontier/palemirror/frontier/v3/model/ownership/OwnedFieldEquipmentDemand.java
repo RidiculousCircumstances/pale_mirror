@@ -7,9 +7,9 @@ import java.util.*;
 /** Cultivation declares known upcoming work; shared equipment economics supplies it. */
 public final class OwnedFieldEquipmentDemand {
     private OwnedFieldEquipmentDemand() { }
-    public static List<EquipmentDemand> read(FrontierRuleset rules, CultivationOwnerState field, List<ResidentProfile> living, Map<ResourceSiteKind, Long> missing) {
+    public static List<EquipmentDemand> read(FrontierRuleset rules, CultivationOwnerState field, List<ResidentProfile> living, Map<ResourceSiteKind, Long> missing, ResidentWorkPermissions permissions) {
         int workers = Math.toIntExact(Math.min(living.stream().filter(value -> value.capability(HumanCapability.AGRICULTURE) > 0).count(),
-                rules.labour().entries().get(ResidentWorkKind.AGRICULTURE).targetWorkers()));
+                permissions.workers(ResidentWorkKind.AGRICULTURE).size()));
         if (workers == 0) return List.of();
         var cells = new HashMap<ToolRequirement, Integer>(); var wear = new HashMap<ToolRequirement, Long>();
         var requirements = new HashMap<ToolRequirement, List<EquipmentRequirement>>(); var effort = new HashMap<ToolRequirement, Long>();
