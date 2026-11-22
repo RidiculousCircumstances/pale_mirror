@@ -11,10 +11,10 @@ import java.util.*;
 public final class ResourceStockTransferScope {
     private static final Set<ResourceStorageRole> STORES = Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER);
     private ResourceStockTransferScope() { }
-    /** A detached machine port has canonical compartment stock, never native
-     * slots. Only a positively current COLD source may use that evidence;
-     * loading/conflicted sources wait and HOT keeps the physical layout check. */
-    public static void requireSourceEvidence(ResourceStockState stock, ActorResourceItemOrder instruction) {
+    /** Admission to a trip proves canonical stock, claims and the nominal
+     * compartment. Native layout readiness belongs to the eventual transfer,
+     * after the admitted visit obtains its current physical source witness. */
+    public static void requireSourcePlanningEvidence(ResourceStockState stock, ActorResourceItemOrder instruction) {
         if (!(instruction instanceof ActorContainerItemOrder order)
                 || order.direction() != ActorContainerItemOrder.Direction.TAKE
                 || !(order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation endpoint)) {
@@ -26,14 +26,10 @@ public final class ResourceStockTransferScope {
         var source = stock.sources().containers().get(endpoint.containerId());
         if (source == null || !source.owner().equals(stock.owner()))
             throw new IllegalArgumentException("machine pickup lacks its current source owner");
-        if (source.permitsCold()) {
-            if (!stock.resources().bindingsAtAccount(account.id()).isEmpty())
-                throw new IllegalArgumentException("COLD machine pickup still has native bindings");
-            return;
-        }
-        if (source.phase() != ResourceStockSource.Phase.HOT)
-            throw new IllegalArgumentException("machine pickup source is not available");
-        instruction.requireSourceEvidence(stock.resources());
+        if (source.permitsCold() && !stock.resources().bindingsAtAccount(account.id()).isEmpty())
+            throw new IllegalArgumentException("COLD machine pickup still has native bindings");
+        if (!source.permitsCold() && source.phase() != ResourceStockSource.Phase.HOT && source.phase() != ResourceStockSource.Phase.LOADING)
+            throw new IllegalArgumentException("machine pickup source cannot admit a visit");
     }
 
     public static void require(ResourceStockChange.Borrow access, ActorResourceItemOrder instruction) {

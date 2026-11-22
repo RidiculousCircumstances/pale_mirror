@@ -253,7 +253,7 @@ final class FrontierV3OwnedLogisticsPlanning {
     }
     private boolean sourceCurrent(LogisticsJob job, ResourceStockState stock) {
         if (job.cargo() instanceof LogisticsJob.Materials material) {
-            try { ResourceStockTransferScope.requireSourceEvidence(stock, material.trip().take()); }
+            try { ResourceStockTransferScope.requireSourcePlanningEvidence(stock, material.trip().take()); }
             catch (IllegalArgumentException changed) { return false; }
         }
         return true;

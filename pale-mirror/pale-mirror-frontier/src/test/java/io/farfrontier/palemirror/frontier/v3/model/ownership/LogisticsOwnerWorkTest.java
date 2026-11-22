@@ -69,7 +69,7 @@ class LogisticsOwnerWorkTest {
         return new LogisticsReview.Input(input.authority(), input.body(), input.resources(), input.economy(), input.actuation(), input.arrival(), input.coldActor(),
                 input.coldAction(), Optional.empty(), input.transfer(), input.rejectedStock(), input.offer(), input.rerouting(), input.equipment(), input.equipmentAction(), input.equipmentRejected(), clearance, input.unavailable(), input.tick());
     }
-    @Test void coldStationOutputCanBeCollectedWithoutNativeSlotsButHotAndLoadingCannot() {
+    @Test void machineOutputTripUsesCanonicalStockWhileNativeSlotsAreCheckedAtExecution() {
         var original = job(ACTOR, LogisticsJob.Phase.ADMITTING, new SubjectId("delivery:cold-machine-output"));
         var trip = ((LogisticsJob.Materials) original.cargo()).trip();
         var machine = ProductionFacilityLayout.stations(BOOT.settlements().getFirst().structures().stream()
@@ -93,10 +93,19 @@ class LogisticsOwnerWorkTest {
         for (var presentation : List.of(cold, detached, loading, hot)) {
             var materials = ResourceStockState.fresh(STOCK, resources, stock().controllers(), ResourceStockSources.fresh(List.of(presentation)));
             var result = review(empty, input(ACTOR, authority(ACTOR, false), materials, FROM, Optional.of(offer), Optional.empty(), Optional.empty(), Optional.empty(), false));
-            assertEquals(presentation.permitsCold(), result.jobs().containsKey(ACTOR),
-                    "unwritten/detached output uses exact canonical custody; loading/HOT cannot substitute it for native slots");
+            assertTrue(result.jobs().containsKey(ACTOR), "starting a trip does not perform the later container interaction");
+            assertThrows(IllegalArgumentException.class, () -> take.requireSourceEvidence(materials.resources()),
+                    "the unchanged native interaction must still reject absent physical slot bindings");
+            var absent = ResourceStockState.fresh(STOCK, FungibleResourceLedger.empty(), stock().controllers(), ResourceStockSources.fresh(List.of(presentation)));
+            assertEquals(empty, review(empty, input(ACTOR, authority(ACTOR, false), absent, FROM, Optional.of(offer), Optional.empty(), Optional.empty(), Optional.empty(), false)),
+                    "a source presentation cannot invent the canonical output needed to admit a trip");
             assertEquals(resources, materials.resources(), "selection cannot bind slots or move output");
         }
+        var conflicted = new ResourceStockSource(hot.owner(), hot.container(), hot.generation(), ResourceStockSource.Phase.CONFLICT,
+                hot.savedImage(), hot.savedExactImage(), Optional.empty(), hot.leaseSequence(), Optional.empty());
+        var unsafe = ResourceStockState.fresh(STOCK, resources, stock().controllers(), ResourceStockSources.fresh(List.of(conflicted)));
+        assertEquals(empty, review(empty, input(ACTOR, authority(ACTOR, false), unsafe, FROM, Optional.of(offer), Optional.empty(), Optional.empty(), Optional.empty(), false)),
+                "an unresolved source conflict cannot admit a delivery visit");
     }
 
     @Test void fixedMachineDeliveryMayChangeContactButCannotBecomeAWarehouseDeposit() {

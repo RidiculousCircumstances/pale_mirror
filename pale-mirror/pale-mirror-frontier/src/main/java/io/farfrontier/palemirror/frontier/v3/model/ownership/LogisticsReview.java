@@ -37,7 +37,7 @@ public final class LogisticsReview {
                     || offered.admission().expectedGeneration() != input.authority().generation() || offered.phase() != LogisticsJob.Phase.ADMITTING
                     || !offered.returnTo().equals(input.body().body().location().supportingSurface()) || duplicate(state, offered)) return Optional.empty();
             if (offered.cargo() instanceof LogisticsJob.Materials material) {
-                try { ResourceStockTransferScope.requireSourceEvidence(stock, material.trip().take()); } catch (IllegalArgumentException changed) { return Optional.empty(); }
+                try { ResourceStockTransferScope.requireSourcePlanningEvidence(stock, material.trip().take()); } catch (IllegalArgumentException changed) { return Optional.empty(); }
             }
             return change(state, state.changed(offered, state.stock()));
         }
@@ -108,7 +108,7 @@ public final class LogisticsReview {
             var portion = (ActorContainerItemOrder.Portion.Fungible) take.portion();
             if (portion.claimId().isEmpty() && !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(),
                     new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities()))) return Optional.empty();
-            try { ResourceStockTransferScope.requireSourceEvidence(stock, take); } catch (IllegalArgumentException changed) { return Optional.empty(); }
+            try { ResourceStockTransferScope.requireSourcePlanningEvidence(stock, take); } catch (IllegalArgumentException changed) { return Optional.empty(); }
             return change(state, state.changed(job.cargo(replacement, job.phase()), state.stock()));
         }
         if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && grant != null && input.rerouting().isPresent() && !job.cargo().equals(input.rerouting().orElseThrow())) {
