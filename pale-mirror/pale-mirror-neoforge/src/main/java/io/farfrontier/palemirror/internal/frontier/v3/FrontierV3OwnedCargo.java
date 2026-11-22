@@ -171,12 +171,16 @@ final class FrontierV3OwnedCargo {
         if (executor.advance(level) == FrontierV3OwnedResourceExecutor.Step.CONFLICT) throw new IllegalStateException("owned cargo transfer has an ambiguous native result");
     }
     Optional<ActorContainerItemOrder> destination(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, boolean cold) {
-        return contact(level, environment, job, cold, Optional.empty());
+        var result = contact(level, environment, job, cold, Optional.empty());
+        traceReceiving(level, job, cold, result);
+        return result;
     }
     Optional<ActorContainerItemOrder> fixedContact(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, ActorContainerItemOrder template, boolean cold) {
         if (!(template.portion() instanceof ActorContainerItemOrder.Portion.Fungible))
             throw new IllegalArgumentException("fixed material contact requires a fungible resource order");
-        return contact(level, environment, job, cold, Optional.of(template));
+        var result = contact(level, environment, job, cold, Optional.of(template));
+        traceReceiving(level, job, cold, result);
+        return result;
     }
     private Optional<ActorContainerItemOrder> contact(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, boolean cold, Optional<ActorContainerItemOrder> fixedTemplate) {
         var choice = choices.computeIfAbsent(job.actor(), ignored -> new Choice());
@@ -245,8 +249,28 @@ final class FrontierV3OwnedCargo {
     }
     /** A route may use only an execution mode the requesting adapter actually supports. */
     static boolean available(ResourceStockSource source, boolean coldActor, boolean nativeSourceExecution) {
-        return coldActor ? nativeSourceExecution ? source.available() : source.permitsCold()
+        return coldActor ? nativeSourceExecution ? source.available() || source.phase() == ResourceStockSource.Phase.LOADING : source.permitsCold()
                 : source.phase() == ResourceStockSource.Phase.HOT;
+    }
+    private void traceReceiving(ServerLevel level, Job job, boolean cold, Optional<ActorContainerItemOrder> result) {
+        var scope = FrontierV3ActivityTrace.scope(level, owner.subject());
+        if (!ActivityTrace.enabled(scope)) return;
+        var choice = choices.get(job.actor());
+        var plan = choice == null ? null : choice.plan;
+        var progress = plan == null || plan.approaches == null ? null : plan.approaches.progress();
+        String phase = result.isPresent() ? "READY" : choice == null ? "NO_CHOICE"
+                : choice.preparing != null ? "CALCULATING" : choice.waiting ? "WAITING_ROUTE"
+                : level.getGameTime() < choice.nextPlan ? "RETRY_DELAY" : plan == null ? "NO_PLAN" : "PREPARING";
+        var facts = new LinkedHashMap<String, Object>();
+        facts.put("stores", plan == null ? 0 : plan.stores.size());
+        facts.put("cargo", plan == null ? 0 : plan.cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
+        if (progress != null) {
+            facts.put("next", progress.next()); facts.put("pending", progress.pending());
+            facts.put("inspected", progress.inspected()); facts.put("routeStatus", progress.lastStatus()); facts.put("routeReason", progress.lastReason());
+        }
+        result.ifPresent(order -> facts.put("container", order.containerEndpoint().containerId().value()));
+        ActivityTrace.record(scope, job.admission().successor(), "cargo-receiving", ActivityTrace.Kind.DECISION,
+                phase, "CURRENT_RECEIVING_CHOICE", job.id().value(), level.getGameTime(), resource.state().orElseThrow().revision(), cold ? "COLD" : "HOT", facts);
     }
     private void clear(SubjectId actor) {
         var choice = choices.get(actor); if (choice == null) return;

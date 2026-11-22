@@ -9,6 +9,21 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3SupplyWaitIdentityTest {
+    @Test void aLoadingReceiverCanBeSelectedOnlyWhenTheVisitorHasItsNativeSourceExecutor() {
+        var world = new WorldId("test:cargo-loading-receiver"); var home = new SubjectId("settlement:one");
+        var owner = new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(world,
+                io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home);
+        var physical = new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(world,
+                io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, home);
+        var fresh = io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockSource.fresh(owner, new SubjectId("container:one"));
+        var loading = fresh.begin(new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerOperationId(physical,
+                io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, 1), List.of(), fresh.savedExactImage());
+        assertTrue(FrontierV3OwnedCargo.available(loading, true, true), "discovery must permit walking while the exact receiver loads");
+        assertFalse(loading.permitsCold(), "a selected visit does not grant canonical transfer access");
+        assertFalse(FrontierV3OwnedCargo.available(loading, true, false), "a visitor without native-source execution cannot use this receiver");
+        assertFalse(FrontierV3OwnedCargo.available(loading, false, true), "native-body visits still require their observed HOT endpoint");
+        assertTrue(FrontierV3OwnedCargo.available(loading.loaded(loading.loading().orElseThrow()), true, true));
+    }
     @Test void stockEntriesWithoutWarehouseCapabilityCannotBecomeSupplySources() {
         var home = new SubjectId("settlement:supply-capability"); var container = new SubjectId("container:supply-capability");
         var custody = new ResourceCustody.Container(container);
