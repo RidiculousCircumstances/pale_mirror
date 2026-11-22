@@ -21,8 +21,11 @@ public final class ActivityTraceOwners {
         if (!ActivityTrace.enabled(incarnation)) return;
         var scope = new ActivityTrace.Scope(incarnation, state.owner().world(), state.lastItem().economicOwnerId());
         var execution = state.reservation().map(value -> value.activity().successor()).orElse(null);
+        var transfer = state.transfer().map(ExactEquipmentState.PendingTransfer::request).or(() -> state.lastAccepted()
+                .filter(ExactEquipmentChange.Closed.class::isInstance).map(ExactEquipmentChange.Closed.class::cast).map(value -> value.observed().transfer()));
+        String executor = transfer.map(value -> value instanceof ExactEquipmentChange.SourceTransfer ? "NATIVE_SOURCE_CANONICAL_ACTOR" : "NATIVE_ACTOR_AND_SOURCE").orElse("");
         ActivityTrace.record(scope, execution, "equipment", ActivityTrace.Kind.STATE, state.nativePending() ? "PENDING" : state.retired() ? "RETIRED" : "SETTLED",
-                "", state.owner().subject().value(), -1, state.revision(), "", Map.of("custody", state.lastItem().custody().toString(),
+                "", state.owner().subject().value(), -1, state.revision(), executor, Map.of("custody", state.lastItem().custody().toString(),
                         "item", state.lastItem().itemKind(), "condition", state.lastItem().condition().toString(), "reserved", state.reservation().isPresent()));
     }
     /** Called only after a new accepted stock event was persisted, never on replay or duplicate receipt. */

@@ -63,6 +63,47 @@ class CultivationResourceAdmissionTest {
             var closed = adopted.apply(new ExactEquipmentChange.Closed(observed, new OwnerOperationId(physical, OwnerOperationId.Kind.EQUIPMENT_NATIVE_CLOSED, 7)));
             assertFalse(closed.nativePending()); assertEquals(new InventoryCustody.Actor(farmer), closed.item().custody());
             assertEquals(ServiceAccessDemand.Kind.FIELD_HARVEST, issue.visit().service().identity().kind());
+            // The same exact owner can serve an absent farmer from a real native
+            // container without inventing an ActorActuationId or COLD lease.
+            var sourceOwner = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home);
+            var loadingSource = ResourceStockSource.fresh(sourceOwner, seed.container().id()).begin(
+                    new OwnerOperationId(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, home),
+                        OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, 1), List.of(), ContainerExactImage.empty(sourceOwner, seed.container().id()));
+            var nativeSource = loadingSource.loaded(loadingSource.loading().orElseThrow());
+            var absentOwner = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, farmer);
+            var absentBody = new ActorBodyOwnerState(new ActorBodyState(absentOwner,
+                    ActorLocation.standingOn(claim.source().station(), ActorKind.RESIDENT,
+                        io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+            var absent = new ResourceStockColdChange.Actor(absentBody,
+                    new ActorColdTravel.Vacancy(absentOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+            var sourceIssue = new ExactEquipmentChange.SourceTransfer(initial.owner(), issue.operation(), claim.operation(), heldClaim.revision(), heldClaim.item(),
+                    grant, absent, issue.visit(), issue.endpoint(), issue.slot(), issue.containerCustody(), nativeSource);
+            assertTrue(equipmentRules.admits(heldClaim, sourceIssue));
+            assertEquals(sourceIssue, ExactEquipmentCodec.event(ExactEquipmentCodec.event(sourceIssue)));
+            var sourcePending = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(heldClaim.apply(sourceIssue)));
+            assertEquals(item, sourcePending.item(), "preparation cannot take a native item before its observed container result");
+            var sourceObserved = new ExactEquipmentChange.Observed(sourceIssue,
+                    new OwnerOperationId(absentOwner, OwnerOperationId.Kind.EQUIPMENT_NATIVE_OUTCOME, 8), ExactEquipmentChange.Outcome.APPLIED, UUID.randomUUID(), "b".repeat(64));
+            var sourceTaken = sourcePending.apply(ExactEquipmentCodec.event(ExactEquipmentCodec.event(sourceObserved)));
+            assertTrue(sourceTaken.nativePending());
+            assertEquals(new InventoryCustody.Actor(farmer), sourceTaken.item().custody());
+            assertSame(sourceTaken, sourceTaken.apply(sourceObserved), "duplicate container receipt cannot issue another exact item");
+            var sourceClosed = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(sourceTaken.apply(new ExactEquipmentChange.Closed(sourceObserved,
+                    new OwnerOperationId(absentOwner, OwnerOperationId.Kind.EQUIPMENT_NATIVE_CLOSED, 8)))));
+            assertFalse(sourceClosed.nativePending()); assertEquals(item.condition(), sourceClosed.item().condition());
+            var returnVisit = new EquipmentVisit(ActorContainerItemOrder.Direction.PLACE, issue.visit().service(), issue.visit().origin());
+            var sourceReturn = new ExactEquipmentChange.SourceTransfer(initial.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_TRANSFER, 4),
+                    claim.operation(), sourceClosed.revision(), sourceClosed.item(), grant, absent, returnVisit, issue.endpoint(), issue.slot(), issue.containerCustody(), nativeSource);
+            assertTrue(equipmentRules.admits(sourceClosed, sourceReturn));
+            var returnedObserved = new ExactEquipmentChange.Observed(sourceReturn, new OwnerOperationId(absentOwner, OwnerOperationId.Kind.EQUIPMENT_NATIVE_OUTCOME, 9),
+                    ExactEquipmentChange.Outcome.APPLIED, UUID.randomUUID(), "c".repeat(64));
+            var returned = sourceClosed.apply(sourceReturn).apply(returnedObserved).apply(new ExactEquipmentChange.Closed(returnedObserved,
+                    new OwnerOperationId(absentOwner, OwnerOperationId.Kind.EQUIPMENT_NATIVE_CLOSED, 9)));
+            assertEquals(item, returned.item(), "source-only round trip preserves exact identity, quantity and durability");
+            assertTrue(absentBody.body().recovery().current().isEmpty());
+            assertThrows(IllegalArgumentException.class, () -> new ExactEquipmentChange.SourceTransfer(initial.owner(), issue.operation(), claim.operation(), heldClaim.revision(), heldClaim.item(),
+                    grant, absent, issue.visit(), issue.endpoint(), issue.slot(), issue.containerCustody(), loadingSource), "loading is readiness, never mutation authority");
+
             var differentAcquire = new ResidentAuthorityChange.Acquire(acquire.target(), acquire.operation(), 0, Optional.empty(),
                     new ResidentAuthorityChange.Activity(ActorActivityKind.FIELD_HARVEST, new SubjectId("field-work:other"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
                     ResidentAuthorityChange.Admission.VACANT, Optional.empty());

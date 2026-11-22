@@ -27,7 +27,7 @@ public final class ExactEquipmentRules implements AutoCloseable {
         var reserve = DSL.declarationOf(ExactEquipmentChange.Reserve.class, "reserve");
         var release = DSL.declarationOf(ExactEquipmentChange.Release.class, "release"); var basis = DSL.declarationOf(Basis.class, "basis");
         var pending = DSL.declarationOf(ExactEquipmentState.PendingTransfer.class, "pending");
-        var transfer = DSL.declarationOf(ExactEquipmentChange.Transfer.class, "transfer");
+        var transfer = DSL.declarationOf(ExactEquipmentChange.TransferRequest.class, "transfer");
         var observed = DSL.declarationOf(ExactEquipmentChange.Observed.class, "observed");
         var closed = DSL.declarationOf(ExactEquipmentChange.Closed.class, "closed");
         var useState = DSL.declarationOf(MeleeEquipmentUse.State.class, "melee-use-state");
@@ -97,7 +97,7 @@ public final class ExactEquipmentRules implements AutoCloseable {
                                 .expr("same unmodified item and revision", equipment, (request, item) -> request.expectedRevision() == item.revision() && request.expectedItem().equals(item.item()))
                                 .expr("same reserved borrower", claim, (request, retained) -> ExactEquipmentState.borrowerMatches(retained.reservation(), request))
                                 .expr("declared activity use", producer, (request, sender) -> request.operation().producer().equals(sender.owner())
-                                        && sender.uses().contains(request.actuation().execution().activityKind())),
+                                        && sender.uses().contains(request.execution().activityKind())),
                         DSL.on(transfer).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
                 .addRule(PatternDSL.rule("observe only this retained native transfer").build(
                         PatternDSL.pattern(equipment).expr("revision capacity", item -> item.revision() < Long.MAX_VALUE), PatternDSL.pattern(pending),

@@ -16,7 +16,7 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
         Optional<PendingTransfer> transfer, Optional<ExactEquipmentChange.Closed> lastSettled, MeleeEquipmentUse.State meleeUse, EquipmentDeath.State death, RangedEquipmentUse.State rangedUse,
                 EquipmentGroundPickup.State groundPickup, EquipmentPlayerToss.State playerToss, EquipmentGroundLoss.State groundLoss, EquipmentContainerMove.State containerMove, EquipmentActorDrop.State actorDrop,
                         ColdEquipmentUse.State coldUse, Optional<ExactEquipmentChange.WorkUsed> lastWork) {
-    public record PendingTransfer(ExactEquipmentChange.Transfer request, Optional<ExactEquipmentChange.Observed> observed) {
+    public record PendingTransfer(ExactEquipmentChange.TransferRequest request, Optional<ExactEquipmentChange.Observed> observed) {
         public PendingTransfer {
             Objects.requireNonNull(request); Objects.requireNonNull(observed);
             if (observed.filter(value -> !value.transfer().equals(request)).isPresent()) throw new IllegalArgumentException("foreign equipment outcome");
@@ -277,10 +277,10 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
                 throw new IllegalArgumentException("equipment use has a stale, claimed or foreign exact source");
             return next(lastItem, sequences, Optional.of(reserve), change, Optional.empty(), lastSettled);
         }
-        if (change instanceof ExactEquipmentChange.Transfer request) {
+        if (change instanceof ExactEquipmentChange.TransferRequest request) {
             if (request.expectedRevision() != revision || !request.expectedItem().equals(lastItem)
                     || reservation.filter(claim -> borrowerMatches(claim, request)).isEmpty()
-                    || !permittedUses.get(request.operation().producer()).contains(request.actuation().execution().activityKind()))
+                    || !permittedUses.get(request.operation().producer()).contains(request.execution().activityKind()))
                 throw new IllegalArgumentException("equipment transfer has a stale source, claim or activity");
             return next(lastItem, sequences, reservation, change, Optional.of(new PendingTransfer(request, Optional.empty())), lastSettled);
         }
@@ -297,8 +297,8 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
         return claim.activity().target().subject().equals(execution.actorId()) && activity.kind() == execution.activityKind()
                 && activity.owner().equals(execution.activityOwnerId()) && execution.generation() >= claim.activity().successor().generation();
     }
-    public static boolean borrowerMatches(ExactEquipmentChange.Reserve claim, ExactEquipmentChange.Transfer request) {
-        var activity = claim.activity().activity(); var execution = request.actuation().execution();
+    public static boolean borrowerMatches(ExactEquipmentChange.Reserve claim, ExactEquipmentChange.TransferRequest request) {
+        var activity = claim.activity().activity(); var execution = request.execution();
         return claim.operation().equals(request.reservation()) && claim.activity().target().subject().equals(execution.actorId())
                 && activity.kind() == execution.activityKind() && activity.owner().equals(execution.activityOwnerId())
                 && (request.visit().direction() != ActorContainerItemOrder.Direction.TAKE

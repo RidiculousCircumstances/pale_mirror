@@ -1,6 +1,8 @@
 package io.farfrontier.palemirror.frontier.v3.persistence;
 
 import io.farfrontier.palemirror.frontier.v3.model.FrontierWireTags;
+import io.farfrontier.palemirror.frontier.v3.model.ActorContainerItemOrder;
+import io.farfrontier.palemirror.frontier.v3.model.InventoryCustody;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.io.*;
@@ -89,7 +91,7 @@ public final class ExactEquipmentCodec {
         out.writeByte(switch (change) {
             case EquipmentMaintenance.Prepared ignored -> 35; case EquipmentMaintenance.Applied ignored -> 36; case EquipmentMaintenance.Cancelled ignored -> 37;
             case ExactEquipmentChange.WorkUsed ignored -> 34; case ExactEquipmentChange.Reserve ignored -> 1; case ExactEquipmentChange.Release ignored -> 2;
-            case ExactEquipmentChange.Transfer ignored -> 3; case ExactEquipmentChange.Observed ignored -> 4; case ExactEquipmentChange.Closed ignored -> 5;
+            case ExactEquipmentChange.SourceTransfer ignored -> 38; case ExactEquipmentChange.Transfer ignored -> 3; case ExactEquipmentChange.Observed ignored -> 4; case ExactEquipmentChange.Closed ignored -> 5;
             case MeleeEquipmentUse.Prepared ignored -> 6; case MeleeEquipmentUse.Observed ignored -> 7; case MeleeEquipmentUse.Closed ignored -> 8;
             case EquipmentDeath.Prepared ignored -> 9; case EquipmentDeath.Observed ignored -> 10; case EquipmentDeath.Closed ignored -> 11;
             case RangedEquipmentUse.Prepared ignored -> 12; case RangedEquipmentUse.Observed ignored -> 13; case RangedEquipmentUse.Closed ignored -> 14;
@@ -134,6 +136,15 @@ public final class ExactEquipmentCodec {
                 EquipmentServiceRequestCodec.write(out, Optional.of(transfer.visit().service()));
                 out.writeLong(transfer.visit().origin().x().raw()); out.writeLong(transfer.visit().origin().y().raw()); out.writeLong(transfer.visit().origin().z().raw());
                 ShipmentStateCodec.endpoint(out, transfer.endpoint()); out.writeUTF(transfer.slot().containerId().value()); out.writeByte(transfer.slot().slot()); PhysicalReplicaCustodyPayloadCodecs.writeLease(out, transfer.containerCustody());
+            }
+            case ExactEquipmentChange.SourceTransfer transfer -> {
+                ResidentAuthorityCodec.operation(out, transfer.reservation()); out.writeLong(transfer.expectedRevision()); ExactItemStateCodec.write(out, transfer.expectedItem());
+                ResidentAuthorityCodec.grant(out, transfer.activity()); ResourceStockColdCodec.actor(out, transfer.actor());
+                out.writeByte(transfer.visit().direction() == ActorContainerItemOrder.Direction.TAKE ? 1 : 2);
+                EquipmentServiceRequestCodec.write(out, Optional.of(transfer.visit().service()));
+                out.writeLong(transfer.visit().origin().x().raw()); out.writeLong(transfer.visit().origin().y().raw()); out.writeLong(transfer.visit().origin().z().raw());
+                ShipmentStateCodec.endpoint(out, transfer.endpoint()); out.writeUTF(transfer.slot().containerId().value()); out.writeByte(transfer.slot().slot());
+                PhysicalReplicaCustodyPayloadCodecs.writeLease(out, transfer.containerCustody()); ResourceStockSourceCodec.source(out, transfer.source());
             }
             case ExactEquipmentChange.Observed observed -> {
                 change(out, observed.transfer()); out.writeByte(switch (observed.outcome()) { case APPLIED -> 1; case UNUSED -> 2; case AMBIGUOUS -> 3; });
@@ -297,9 +308,22 @@ public final class ExactEquipmentCodec {
                 var slot = new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(in.readUTF()), in.readUnsignedByte());
                 yield new ExactEquipmentChange.Transfer(target, operation, claim, revision, item, actuation, visit, endpoint, slot, PhysicalReplicaCustodyPayloadCodecs.readLease(in));
             }
+            case 38 -> {
+                var claim = ResidentAuthorityCodec.operation(in); long revision = in.readLong(); var item = ExactItemStateCodec.read(in);
+                var grant = ResidentAuthorityCodec.grant(in); var actor = ResourceStockColdCodec.actor(in);
+                var direction = switch (in.readUnsignedByte()) { case 1 -> ActorContainerItemOrder.Direction.TAKE; case 2 -> ActorContainerItemOrder.Direction.PLACE;
+                    default -> throw new IOException("unknown source-only equipment direction"); };
+                var service = EquipmentServiceRequestCodec.read(in).orElseThrow(() -> new IOException("missing source-only equipment service"));
+                var origin = new io.farfrontier.palemirror.frontier.v3.api.FixedPosition(new io.farfrontier.palemirror.frontier.v3.api.FixedScalar(in.readLong()),
+                        new io.farfrontier.palemirror.frontier.v3.api.FixedScalar(in.readLong()), new io.farfrontier.palemirror.frontier.v3.api.FixedScalar(in.readLong()));
+                var visit = new EquipmentVisit(direction, service, origin); var endpoint = ShipmentStateCodec.endpoint(in);
+                var slot = new InventoryCustody.ContainerSlot(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(in.readUTF()), in.readUnsignedByte());
+                yield new ExactEquipmentChange.SourceTransfer(target, operation, claim, revision, item, grant, actor, visit, endpoint, slot,
+                        PhysicalReplicaCustodyPayloadCodecs.readLease(in), ResourceStockSourceCodec.source(in));
+            }
             case 4 -> {
                 var request = change(in, depth + 1);
-                if (!(request instanceof ExactEquipmentChange.Transfer transfer) || !target.equals(transfer.target())) throw new IOException("native equipment outcome lacks its exact transfer");
+                if (!(request instanceof ExactEquipmentChange.TransferRequest transfer) || !target.equals(transfer.target())) throw new IOException("native equipment outcome lacks its exact transfer");
                 var outcome = switch (in.readUnsignedByte()) { case 1 -> ExactEquipmentChange.Outcome.APPLIED; case 2 -> ExactEquipmentChange.Outcome.UNUSED;
                     case 3 -> ExactEquipmentChange.Outcome.AMBIGUOUS; default -> throw new IOException("unknown native equipment outcome"); };
                 yield new ExactEquipmentChange.Observed(transfer, operation, outcome, new UUID(in.readLong(), in.readLong()), in.readUTF());
@@ -549,7 +573,7 @@ public final class ExactEquipmentCodec {
             var receipt = in.readBoolean() ? Optional.of(change(in)) : Optional.<ExactEquipmentChange>empty();
             Optional<ExactEquipmentState.PendingTransfer> pending = Optional.empty();
             if (in.readBoolean()) {
-                if (!(change(in) instanceof ExactEquipmentChange.Transfer request)) throw new IOException("pending equipment operation is not a transfer");
+                if (!(change(in) instanceof ExactEquipmentChange.TransferRequest request)) throw new IOException("pending equipment operation is not a transfer");
                 Optional<ExactEquipmentChange.Observed> observed = Optional.empty();
                 if (in.readBoolean()) {
                     if (!(change(in) instanceof ExactEquipmentChange.Observed result)) throw new IOException("pending native result is not an observation");

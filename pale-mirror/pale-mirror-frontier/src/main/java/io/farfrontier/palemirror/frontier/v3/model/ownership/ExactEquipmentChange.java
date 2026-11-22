@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /** Reserving an exact stack grants no native pickup, activity admission or change of custody. */
 public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserve, ExactEquipmentChange.Release,
-        ExactEquipmentChange.Transfer, ExactEquipmentChange.Observed, ExactEquipmentChange.Closed, ExactEquipmentChange.WorkUsed,
+        ExactEquipmentChange.TransferRequest, ExactEquipmentChange.Observed, ExactEquipmentChange.Closed, ExactEquipmentChange.WorkUsed,
         MeleeEquipmentUse.Prepared, MeleeEquipmentUse.Observed, MeleeEquipmentUse.Closed,
         EquipmentDeath.Prepared, EquipmentDeath.Observed, EquipmentDeath.Closed,
         RangedEquipmentUse.Prepared, RangedEquipmentUse.Observed, RangedEquipmentUse.Closed,
@@ -47,10 +47,50 @@ public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserv
         }
     }
 
+    /** One custody FSM; native and canonical actors provide distinct witnesses. */
+    sealed interface TransferRequest extends ExactEquipmentChange permits Transfer, SourceTransfer {
+        OwnerOperationId reservation(); long expectedRevision(); ExactItemStack expectedItem();
+        io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId execution();
+        EquipmentVisit visit(); ShipmentEndpoint endpoint(); InventoryCustody.ContainerSlot slot(); PhysicalCustodyLease containerCustody();
+        default InventoryCustody successor() {
+            return visit().direction() == ActorContainerItemOrder.Direction.TAKE ? new InventoryCustody.Actor(execution().actorId()) : slot();
+        }
+        default long containerEpoch() { return containerCustody().authorityEpoch(); }
+    }
+    /** Only the container is native. The actor's exact canonical body remains
+     * absent throughout preparation and application; there is no fictitious hand. */
+    record SourceTransfer(CanonicalOwnerId target, OwnerOperationId operation, OwnerOperationId reservation, long expectedRevision,
+            ExactItemStack expectedItem, ResidentAuthorityState.Grant activity, ResourceStockColdChange.Actor actor,
+            EquipmentVisit visit, ShipmentEndpoint endpoint, InventoryCustody.ContainerSlot slot, PhysicalCustodyLease containerCustody,
+            ResourceStockSource source) implements TransferRequest {
+        public SourceTransfer {
+            Objects.requireNonNull(target); Objects.requireNonNull(operation); Objects.requireNonNull(reservation); Objects.requireNonNull(expectedItem);
+            Objects.requireNonNull(activity); Objects.requireNonNull(actor); Objects.requireNonNull(visit); Objects.requireNonNull(endpoint);
+            Objects.requireNonNull(slot); Objects.requireNonNull(containerCustody); Objects.requireNonNull(source);
+            visit.require(operation.producer(), activity.execution());
+            if (target.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY || !target.subject().equals(expectedItem.id()) || expectedRevision < 0
+                    || !target.world().equals(operation.producer().world()) || !activity.controller().equals(operation.producer())
+                    || operation.kind() != OwnerOperationId.Kind.EQUIPMENT_TRANSFER || reservation.kind() != OwnerOperationId.Kind.EQUIPMENT_RESERVE
+                    || !reservation.producer().equals(operation.producer()) || operation.sequence() <= reservation.sequence()
+                    || !actor.id().equals(activity.execution().actorId()) || !actor.state().body().owner().world().equals(target.world())
+                    || actor.state().body().location().kind() != ActorKind.RESIDENT || actor.state().body().location().condition().status() != ActorLifeStatus.ALIVE
+                    || !actor.state().body().location().supportingSurface().equals(endpoint.station())
+                    || !source.owner().world().equals(target.world()) || !source.owner().subject().equals(expectedItem.economicOwnerId())
+                    || source.phase() != ResourceStockSource.Phase.HOT || !source.container().equals(slot.containerId())
+                    || !containerCustody.objectId().equals(slot.containerId()) || !containerCustody.scopeId().equals(ReferenceContainerCustody.scopeId(slot.containerId()))
+                    || !containerCustody.providerId().equals(ReferenceContainerCustody.PROVIDER_ID) || containerCustody.status() != PhysicalCustodyLeaseStatus.ACQUIRED
+                    || !visit.service().identity().pointId().equals(slot.containerId()) || !endpoint.containerId().equals(slot.containerId())
+                    || !endpoint.settlementId().equals(expectedItem.economicOwnerId())
+                    || !(visit.direction() == ActorContainerItemOrder.Direction.TAKE ? expectedItem.custody().equals(slot)
+                        : expectedItem.custody().equals(new InventoryCustody.Actor(actor.id()))))
+                throw new IllegalArgumentException("source-only equipment transfer lacks its exact absent actor, item, visit or native source");
+        }
+        @Override public io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId execution() { return activity.execution(); }
+    }
     /** This intent grants neither a body nor storage access. The physical executor checks their current owners at application. */
     record Transfer(CanonicalOwnerId target, OwnerOperationId operation, OwnerOperationId reservation, long expectedRevision,
             ExactItemStack expectedItem, ActorActuationId actuation, EquipmentVisit visit,
-            ShipmentEndpoint endpoint, InventoryCustody.ContainerSlot slot, PhysicalCustodyLease containerCustody) implements ExactEquipmentChange {
+            ShipmentEndpoint endpoint, InventoryCustody.ContainerSlot slot, PhysicalCustodyLease containerCustody) implements TransferRequest {
         public Transfer {
             Objects.requireNonNull(target); Objects.requireNonNull(operation); Objects.requireNonNull(reservation); Objects.requireNonNull(expectedItem);
             Objects.requireNonNull(actuation); Objects.requireNonNull(visit); Objects.requireNonNull(endpoint); Objects.requireNonNull(slot); Objects.requireNonNull(containerCustody);
@@ -67,6 +107,7 @@ public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserv
                         : expectedItem.custody().equals(new InventoryCustody.Actor(actuation.body().actorId()))))
                 throw new IllegalArgumentException("equipment transfer lost its exact item, borrower, service visit or storage epoch");
         }
+        @Override public io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId execution() { return actuation.execution(); }
         public InventoryCustody successor() {
             return visit.direction() == ActorContainerItemOrder.Direction.TAKE ? new InventoryCustody.Actor(actuation.body().actorId()) : slot;
         }
@@ -96,7 +137,7 @@ public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserv
     }
     enum Outcome { APPLIED, UNUSED, AMBIGUOUS }
     /** UNUSED requires the native journal's positive cancellation. A timeout or matching preimage is AMBIGUOUS. */
-    record Observed(Transfer transfer, OwnerOperationId operation, Outcome outcome, UUID nativeTicket, String nativeFingerprint)
+    record Observed(TransferRequest transfer, OwnerOperationId operation, Outcome outcome, UUID nativeTicket, String nativeFingerprint)
             implements ExactEquipmentChange {
         public Observed {
             Objects.requireNonNull(transfer); Objects.requireNonNull(operation); Objects.requireNonNull(outcome);
@@ -117,8 +158,8 @@ public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserv
         }
         @Override public CanonicalOwnerId target() { return observed.target(); }
     }
-    private static boolean physicalPublisher(Transfer transfer, CanonicalOwnerId publisher) {
+    private static boolean physicalPublisher(TransferRequest transfer, CanonicalOwnerId publisher) {
         return publisher.kind() == CanonicalOwnerId.Kind.PHYSICAL_EXECUTION && publisher.world().equals(transfer.target().world())
-                && publisher.subject().equals(transfer.actuation().body().actorId());
+                && publisher.subject().equals(transfer.execution().actorId());
     }
 }

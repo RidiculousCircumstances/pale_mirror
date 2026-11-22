@@ -152,7 +152,7 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
                 || state.lastAccepted().equals(Optional.of(request)) || request instanceof ExactEquipmentChange.Reserve reserve && state.reservation().equals(Optional.of(reserve))
                 || request instanceof ExactEquipmentChange.Closed closed && state.lastSettled().equals(Optional.of(closed))
                 || request instanceof ExactEquipmentChange.Observed observed && state.lastSettled().filter(done -> done.observed().equals(observed)).isPresent()
-                || request instanceof ExactEquipmentChange.Transfer transfer && state.lastSettled().filter(done -> done.observed().transfer().equals(transfer)).isPresent())
+                || request instanceof ExactEquipmentChange.TransferRequest transfer && state.lastSettled().filter(done -> done.observed().transfer().equals(transfer)).isPresent())
             return Effect().reply(command.replyTo(), new Receipt(Status.COMPLETED, state));
         if (request instanceof ExactEquipmentChange.Release release
                 && state.reservation().filter(claim -> claim.operation().equals(release.reservation())).isEmpty())

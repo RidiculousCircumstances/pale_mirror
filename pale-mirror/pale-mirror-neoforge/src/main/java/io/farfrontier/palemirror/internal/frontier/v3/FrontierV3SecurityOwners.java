@@ -252,7 +252,7 @@ final class FrontierV3SecurityOwners {
         void completeColdPreparation(SubjectId actor, UUID intent) { preparingWork.remove(actor, intent); }
         boolean coldBusy(SubjectId actor) {
             var job = state().map(value -> value.jobs().get(actor)).orElse(null);
-            return preparingWork.containsKey(actor) || job != null && (job.toolRequest().filter(ColdEquipmentUse.Prepared.class::isInstance).isPresent()
+            return preparingWork.containsKey(actor) || job != null && (job.toolRequest().filter(request -> request instanceof ColdEquipmentUse.Prepared || request instanceof ExactEquipmentChange.SourceTransfer).isPresent()
                     || job.stock().filter(use -> use.request() instanceof ResourceStockColdChange || use.request() instanceof ResourceStockSourceTransfer).isPresent()
                     || job.phase() == CultivationJob.Phase.EFFECT && job.work().orElseThrow().execution().orElseThrow().cold().isPresent());
         }
@@ -333,13 +333,21 @@ final class FrontierV3SecurityOwners {
         Optional<ExactEquipmentState> state() { return Optional.ofNullable(view).map(PersistentExactEquipment.Projection::state); }
         boolean failed() { return failed; }
         private volatile ColdEquipmentUse.Prepared preparingCold;
+        private volatile ExactEquipmentChange.SourceTransfer preparingSource;
+        void prepareSource(ExactEquipmentChange.SourceTransfer request) {
+            if (!owner.equals(request.target()) || preparingSource != null && !preparingSource.equals(request))
+                throw new IllegalStateException("another absent-body exact preparation is pending");
+            preparingSource = request;
+        }
+        void completeSource(ExactEquipmentChange.SourceTransfer request) { if (request.equals(preparingSource)) preparingSource = null; }
+
         void prepareCold(ColdEquipmentUse.Prepared request) {
             if (!owner.equals(request.target())) throw new IllegalArgumentException("COLD item pin has another owner");
             if (preparingCold != null && !preparingCold.equals(request)) throw new IllegalStateException("another COLD item preparation is pending");
             preparingCold = request;
         }
         void completeCold(ColdEquipmentUse.Prepared request) { if (request.equals(preparingCold)) preparingCold = null; }
-        boolean preparingCold() { return preparingCold != null; }
+        boolean preparingCold() { return preparingCold != null || preparingSource != null; }
         Optional<EquipmentContainerMove.Storage> warehouse() {
             return state().flatMap(ExactEquipmentState::currentItem).flatMap(item->item.custody() instanceof InventoryCustody.ContainerSlot slot
                     ?Optional.ofNullable(bindings.equipmentStorages.get(slot.containerId())):Optional.empty());
@@ -358,6 +366,9 @@ final class FrontierV3SecurityOwners {
             view = next;
             var preparing = preparingCold;
             if (preparing != null && next.state().coldUse().accepted(preparing)) completeCold(preparing);
+            var source = preparingSource;
+            if (source != null && (next.state().transfer().filter(value -> value.request().equals(source)).isPresent()
+                    || next.state().lastSettled().filter(value -> value.observed().transfer().equals(source)).isPresent())) completeSource(source);
             // A direct acknowledgement can precede the queued directory message.
             // Wake after the new view is visible, retaining the removed incoming edge.
             bindings.wakeDeadEquipmentBodies(before,after);

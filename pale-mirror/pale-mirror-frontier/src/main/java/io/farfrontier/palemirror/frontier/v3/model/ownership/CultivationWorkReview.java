@@ -104,7 +104,7 @@ public final class CultivationWorkReview {
         }
         // A revoked grant does not prevent an already submitted item operation
         // from reaching its terminal/unused result and releasing the checkpoint.
-        if (job.toolRequest().orElse(null) instanceof ExactEquipmentChange.Transfer transfer && !tool.nativePending()) {
+        if (job.toolRequest().orElse(null) instanceof ExactEquipmentChange.TransferRequest transfer && !tool.nativePending()) {
             var closed = tool.lastSettled().filter(value -> value.observed().transfer().equals(transfer)).orElse(null);
             if (closed != null) {
                 boolean applied = closed.observed().outcome() == ExactEquipmentChange.Outcome.APPLIED;
@@ -190,6 +190,14 @@ public final class CultivationWorkReview {
                     && action.expectedItem().equals(tool.lastItem()) && action.reservation().equals(job.toolClaim().operation())
                     && action.actuation().execution().equals(grant.execution()) && arrived(input, action.endpoint().station())
                     && action.visit().direction() == (taking ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE))
+                return change(input, Optional.of(job.transition(job.phase(), Optional.of(action), job.work(), job.stock(), job.delivery(), job.release(), tick)));
+            if (offered instanceof ExactEquipmentChange.SourceTransfer action && action.endpoint().equals(endpoint) && action.target().equals(tool.owner())
+                    && action.expectedRevision() == tool.revision() && action.expectedItem().equals(tool.item()) && action.reservation().equals(job.toolClaim().operation())
+                    && action.activity().equals(grant) && action.actor().state().equals(input.body())
+                    && input.coldActor().filter(actor -> actor.actor().equals(action.actor().state()) && actor.vacancy().equals(action.actor().vacancy())).isPresent()
+                    && action.source().equals(input.stock().sources().containers().get(endpoint.containerId()))
+                    && action.visit().direction() == (taking ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE)
+                    && arrived(input, endpoint.station()))
                 return change(input, Optional.of(job.transition(job.phase(), Optional.of(action), job.work(), job.stock(), job.delivery(), job.release(), tick)));
             if (offered instanceof ColdEquipmentUse.Prepared action && action.source().endpoint().equals(endpoint) && action.current(tool) && action.reservation().equals(job.toolClaim().operation()) && action.activity().equals(grant)
                     && input.coldActor().filter(actor -> actor.actor().equals(action.actor()) && actor.vacancy().equals(action.vacancy())).isPresent()

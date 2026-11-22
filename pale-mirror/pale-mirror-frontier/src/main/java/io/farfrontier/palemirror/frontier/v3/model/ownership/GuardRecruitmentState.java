@@ -486,7 +486,9 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         return equipmentFinished(request, Optional.empty());
     }
     public GuardRecruitmentState equipmentSettled(ExactEquipmentChange.Closed closed) {
-        return equipmentFinished(closed.observed().transfer(), Optional.of(closed));
+        if (!(closed.observed().transfer() instanceof ExactEquipmentChange.Transfer request))
+            throw new IllegalArgumentException("guard equipment closure lacks its native actor transfer");
+        return equipmentFinished(request, Optional.of(closed));
     }
     private GuardRecruitmentState equipmentFinished(ExactEquipmentChange.Transfer request, Optional<ExactEquipmentChange.Closed> closed) {
         var dutyId = request.actuation().execution().activityOwnerId();

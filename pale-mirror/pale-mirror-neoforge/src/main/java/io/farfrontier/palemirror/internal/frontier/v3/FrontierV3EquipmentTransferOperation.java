@@ -39,11 +39,28 @@ final class FrontierV3EquipmentTransferOperation {
                 participants.stream().map(FrontierV3MinecraftOperation.Participant::identity).collect(java.util.stream.Collectors.toSet()));
         return new Transfer(declaration, participants, new FrontierV3EquipmentItemTransfer(storage.inventory(), resident, item, slot, direction));
     }
-    static String key(ExactEquipmentChange.Transfer request) {
+    static FrontierV3OwnedStockOperation.Attempt prepareSource(ExactEquipmentChange.SourceTransfer request, FrontierV3PhysicalContainer storage) {
+        var slot = request.slot(); var item = request.expectedItem();
+        if (!storage.containerId().equals(slot.containerId()) || !storage.declared() || slot.slot() >= storage.inventory().getContainerSize())
+            throw new IllegalArgumentException("source-only equipment operation changed its native participant");
+        boolean taking = request.visit().direction() == ActorContainerItemOrder.Direction.TAKE;
+        var inventory = storage.inventory();
+        java.util.function.BooleanSupplier before = () -> taking ? FrontierV3ExactItemPresentation.exactMatch(inventory.getItem(slot.slot()), item)
+                : inventory.getItem(slot.slot()).isEmpty();
+        java.util.function.BooleanSupplier after = () -> taking ? inventory.getItem(slot.slot()).isEmpty()
+                : FrontierV3ExactItemPresentation.exactMatch(inventory.getItem(slot.slot()), item.withCustody(slot));
+        return new FrontierV3OwnedStockOperation.Attempt(List.of(storage.persistence().get()), before,
+                FrontierV3NativeEffect.observed(() -> {
+                    if (taking) inventory.setItem(slot.slot(), net.minecraft.world.item.ItemStack.EMPTY);
+                    else inventory.setItem(slot.slot(), FrontierV3OwnedExactAddress.materializedStack(request.target(), item.withCustody(slot)));
+                    inventory.setChanged(); return after.getAsBoolean();
+                }), after);
+    }
+    static String key(ExactEquipmentChange.TransferRequest request) {
         var operation = request.operation(); var producer = operation.producer();
         return producer.world().value() + "|" + producer.kind().wireTag() + "|" + producer.subject().value() + "|" + operation.kind().wireTag() + "|" + operation.sequence();
     }
-    static String fingerprint(ServerLevel level, ExactEquipmentChange.Transfer request) {
+    static String fingerprint(ServerLevel level, ExactEquipmentChange.TransferRequest request) {
         var fingerprint = new CompoundTag();
         fingerprint.putByteArray("request", io.farfrontier.palemirror.frontier.v3.persistence.ExactEquipmentCodec.event(request));
         fingerprint.put("item", FrontierV3ExactItemPresentation.materializedStack(request.expectedItem()).save(level.registryAccess()));

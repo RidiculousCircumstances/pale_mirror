@@ -721,7 +721,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         }
         var closed = projection.state().lastSettled().orElse(null);
         if (closed == null || !closed.target().equals(projection.state().owner())
-                || !currentTransfer(state, lifetime, closed.observed().transfer())) return recall(state);
+                || !(closed.observed().transfer() instanceof ExactEquipmentChange.Transfer transfer && currentTransfer(state, lifetime, transfer))) return recall(state);
         return settleEquipment(closed);
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> economyChanged(GuardRecruitmentState state, EconomyChanged command) {
@@ -777,7 +777,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                 : new RecallReadUnavailable(operationLifetime, resource, failure));
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> settleEquipment(ExactEquipmentChange.Closed closed) {
-        var duty = closed.observed().transfer().actuation().execution().activityOwnerId();
+        var duty = closed.observed().transfer().execution().activityOwnerId();
         return Effect().persist(new GuardRecruitmentEvent.EquipmentSettled(closed)).thenRun(next -> {
             publish(next); next.appointments().get(duty).retirement().ifPresent(waiting -> requestRetirement(duty, GuardRecruitmentState.ReleaseOrigin.RETURNED_ITEM, waiting));
         });
