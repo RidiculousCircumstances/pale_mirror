@@ -27,6 +27,11 @@ public final class PersistentOwnerRuntimeConfig {
             // Explicit installation configuration may override these defaults.
             return ConfigFactory.parseString("""
                     pekko.actor.provider = local
+                    # Minecraft owns shutdown ordering. JVM hooks run concurrently
+                    # and must not stop owners while native chunks still drain.
+                    # Explicit ActorSystem.terminate() keeps coordinated shutdown.
+                    pekko.jvm-shutdown-hooks = off
+                    pekko.coordinated-shutdown.run-by-jvm-shutdown-hook = off
                     # Use the library recovery permit gate rather than flooding
                     # a small local database pool when many owners start together.
                     pekko.persistence.max-concurrent-recoveries = ${pekko.persistence.r2dbc.connection-factory.max-size}
