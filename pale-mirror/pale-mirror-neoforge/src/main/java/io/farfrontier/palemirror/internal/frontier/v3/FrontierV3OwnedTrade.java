@@ -123,10 +123,13 @@ final class FrontierV3OwnedTrade {
                 var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
                 if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "trade-selection", ActivityTrace.Kind.DECISION, prepared == null ? "PREPARING" : "OFFER", "", actor.value(), level.getGameTime(), state.revision(),
                         "ADVISORY", planning.observation());
-                if (!group.searching() && group.prefer(prepared) && (prepared != null || !Boolean.TRUE.equals(planning.observation().get("retained")))) {
+                // Compare executable alternatives. A pending other transport
+                // mode has neither a valid offer nor a lower-cost proof.
+                boolean courierPermitted = economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor);
+                if (group.prefer(courierPermitted ? prepared : null)) {
                     if (group.offer(level, state)) { owner.opportunity = false; return; }
                 }
-                if (group.searching() || prepared == null || !economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor)) return;
+                if (prepared == null || !courierPermitted) return;
                 group.clear();
                 offer = Optional.of(prepared); job = prepared;
             } else {
