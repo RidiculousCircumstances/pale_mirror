@@ -135,7 +135,7 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
             return Effect().persist(new ExactEquipmentOwnerRecord.Changed(cold)).thenRun(this::publishCold)
                     .thenReply(command.replyTo(), next -> new Receipt(Status.PENDING, next.equipment().orElseThrow()));
         }
-        boolean physical = request instanceof ExactEquipmentChange.Observed || request instanceof ExactEquipmentChange.Closed
+        boolean physical = request instanceof ExactEquipmentChange.Unattempted || request instanceof ExactEquipmentChange.Observed || request instanceof ExactEquipmentChange.Closed
                 || request instanceof MeleeEquipmentUse.Observed || request instanceof MeleeEquipmentUse.Closed
                 || request instanceof RangedEquipmentUse.Observed || request instanceof RangedEquipmentUse.Closed
                 || request instanceof EquipmentDeath.Prepared || request instanceof EquipmentDeath.Observed || request instanceof EquipmentDeath.Closed
@@ -150,9 +150,9 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
         if (state.lastWork().equals(Optional.of(request)) || state.actorDrop().accepted(request) || state.containerMove().accepted(request) || state.groundLoss().accepted(request) || state.playerToss().accepted(request)
                 || state.groundPickup().accepted(request) || state.death().accepted(request) || state.meleeUse().accepted(request) || state.rangedUse().accepted(request)
                 || state.lastAccepted().equals(Optional.of(request)) || request instanceof ExactEquipmentChange.Reserve reserve && state.reservation().equals(Optional.of(reserve))
-                || request instanceof ExactEquipmentChange.Closed closed && state.lastSettled().equals(Optional.of(closed))
-                || request instanceof ExactEquipmentChange.Observed observed && state.lastSettled().filter(done -> done.observed().equals(observed)).isPresent()
-                || request instanceof ExactEquipmentChange.TransferRequest transfer && state.lastSettled().filter(done -> done.observed().transfer().equals(transfer)).isPresent())
+                || request instanceof ExactEquipmentChange.TransferTerminal terminal && state.lastSettled().equals(Optional.of(terminal))
+                || request instanceof ExactEquipmentChange.Observed observed && state.lastClosedTransfer().filter(done -> done.observed().equals(observed)).isPresent()
+                || request instanceof ExactEquipmentChange.TransferRequest transfer && state.transferOutcome(transfer).isPresent())
             return Effect().reply(command.replyTo(), new Receipt(Status.COMPLETED, state));
         if (request instanceof ExactEquipmentChange.Release release
                 && state.reservation().filter(claim -> claim.operation().equals(release.reservation())).isEmpty())

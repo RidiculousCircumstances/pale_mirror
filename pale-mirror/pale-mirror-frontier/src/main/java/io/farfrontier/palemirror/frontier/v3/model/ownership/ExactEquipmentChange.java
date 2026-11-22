@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /** Reserving an exact stack grants no native pickup, activity admission or change of custody. */
 public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserve, ExactEquipmentChange.Release,
-        ExactEquipmentChange.TransferRequest, ExactEquipmentChange.Observed, ExactEquipmentChange.Closed, ExactEquipmentChange.WorkUsed,
+        ExactEquipmentChange.TransferRequest, ExactEquipmentChange.TransferTerminal, ExactEquipmentChange.Observed, ExactEquipmentChange.WorkUsed,
         MeleeEquipmentUse.Prepared, MeleeEquipmentUse.Observed, MeleeEquipmentUse.Closed,
         EquipmentDeath.Prepared, EquipmentDeath.Observed, EquipmentDeath.Closed,
         RangedEquipmentUse.Prepared, RangedEquipmentUse.Observed, RangedEquipmentUse.Closed,
@@ -137,6 +137,21 @@ public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserv
     }
     enum Outcome { APPLIED, UNUSED, AMBIGUOUS }
     /** UNUSED requires the native journal's positive cancellation. A timeout or matching preimage is AMBIGUOUS. */
+    sealed interface TransferTerminal extends ExactEquipmentChange permits Unattempted, Closed {
+        TransferRequest transfer();
+    }
+    /** The sole physical executor proves this exact source-only request never
+     * started. No native participant, mutation or change of custody is implied. */
+    record Unattempted(SourceTransfer transfer, CanonicalOwnerId publisher) implements TransferTerminal {
+        public Unattempted {
+            Objects.requireNonNull(transfer); Objects.requireNonNull(publisher);
+            if (!physicalPublisher(transfer, publisher)) throw new IllegalArgumentException("foreign unused equipment publisher");
+        }
+        @Override public CanonicalOwnerId target() { return transfer.target(); }
+        @Override public OwnerOperationId operation() {
+            return new OwnerOperationId(publisher, OwnerOperationId.Kind.EQUIPMENT_NATIVE_OUTCOME, transfer.operation().sequence());
+        }
+    }
     record Observed(TransferRequest transfer, OwnerOperationId operation, Outcome outcome, UUID nativeTicket, String nativeFingerprint)
             implements ExactEquipmentChange {
         public Observed {
@@ -149,7 +164,7 @@ public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserv
         @Override public CanonicalOwnerId target() { return transfer.target(); }
     }
     /** Only after the physical journal durably acknowledges the canonical outcome may its item intention close. */
-    record Closed(Observed observed, OwnerOperationId operation) implements ExactEquipmentChange {
+    record Closed(Observed observed, OwnerOperationId operation) implements TransferTerminal {
         public Closed {
             Objects.requireNonNull(observed); Objects.requireNonNull(operation);
             if (observed.outcome() == Outcome.AMBIGUOUS || operation.kind() != OwnerOperationId.Kind.EQUIPMENT_NATIVE_CLOSED
@@ -157,6 +172,7 @@ public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserv
                 throw new IllegalArgumentException("equipment closure lacks its exact resolved native outcome");
         }
         @Override public CanonicalOwnerId target() { return observed.target(); }
+        @Override public TransferRequest transfer() { return observed.transfer(); }
     }
     private static boolean physicalPublisher(TransferRequest transfer, CanonicalOwnerId publisher) {
         return publisher.kind() == CanonicalOwnerId.Kind.PHYSICAL_EXECUTION && publisher.world().equals(transfer.target().world())

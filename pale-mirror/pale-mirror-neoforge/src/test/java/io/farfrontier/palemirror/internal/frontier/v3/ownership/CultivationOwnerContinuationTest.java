@@ -266,6 +266,39 @@ class CultivationOwnerContinuationTest {
         assertEquals(CultivationJob.Phase.TO_STORE, yielding.phase(), "an ordinary-work offer withdrawal must deliver even a partial pocket before returning tools");
         assertEquals(order, yielding.delivery().orElseThrow());
     }
+    @Test void unusedSourceToolReturnClearsTheSuspendedFarmersRequestWithoutDepositingHisHoe() {
+        var f = fixture(); var grant = f.resources().grant(); var tool = f.resources().tool(); var controller = grant.controller();
+        var source = ResourceStockSource.fresh(f.stock().owner(), f.resources().claim().source().containerId());
+        var publisher = new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, controller.subject());
+        source = source.begin(new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, 1), List.of(), ContainerExactImage.empty(source.owner(), source.container()));
+        source = source.loaded(source.loading().orElseThrow());
+        var endpoint = f.resources().claim().source();
+        var visit = new EquipmentVisit(ActorContainerItemOrder.Direction.PLACE, new EquipmentServiceRequest(
+                new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.FIELD_HARVEST, f.job().id(), f.job().actor(), endpoint.containerId()), 1),
+                new FixedPosition(FixedScalar.ZERO, FixedScalar.ZERO, FixedScalar.ZERO));
+        var request = new ExactEquipmentChange.SourceTransfer(tool.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_TRANSFER, 3),
+                f.resources().claim().operation(), tool.revision(), tool.item(), grant, new ResourceStockColdChange.Actor(f.resources().body(), f.resources().vacancy()),
+                visit, endpoint, f.job().toolReturn().slot(), f.resources().sourceCustody(), source);
+        var job = f.job().transition(CultivationJob.Phase.RETURN_TOOL, Optional.of(request), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 1);
+        var state = new CultivationOwnerState(controller, f.fields().revision(), f.fields().landRevision(), f.fields().fields(), f.fields().grants(), f.fields().pending(),
+                f.fields().nextReviewTick(), f.fields().workSequence(), Map.of(job.actor(), job), f.fields().surfaces(), f.fields().plantTick());
+        var unused = tool.apply(request).apply(new ExactEquipmentChange.Unattempted(request, f.resources().body().body().owner()));
+        var household = new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, controller.subject());
+        var authority = ResidentAuthorityState.vacant(grant.request().target(), Map.of(controller, Set.of(ActorActivityKind.FIELD_HARVEST), household, Set.of(ActorActivityKind.MEAL)))
+                .opened(grant.request()).completed();
+        var meal = new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(household, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), authority.generation(),
+                Optional.of(grant.execution()), new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("meal:interrupt"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.SUSPEND, Optional.empty());
+        authority = authority.opened(meal);
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, controller.subject()), ResidentWorkPermissions.none());
+        var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, unused, f.stock(), Optional.empty(),
+                Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, true, 64, 2);
+        var next = CultivationWorkReview.review(state, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), input).orElseThrow().apply(state).jobs().get(job.actor());
+        assertTrue(next.toolRequest().isEmpty(), "the field checkpoint must not wait for a request whose native attempt never began");
+        assertEquals(CultivationJob.Phase.TO_RETURN_TOOL, next.phase());
+        assertEquals(tool.item(), unused.item(), "the retained job will return its held hoe after the interruption, without inventing a deposit");
+    }
     @Test void suspendedFarmerCannotPrepareAnotherDomainsToolOrWorkAction() {
         var f = fixture(); var field = f.resources().grant(); var controller = field.controller();
         var owner = new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, controller.subject());

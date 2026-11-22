@@ -201,7 +201,7 @@ public final class FrontierV3PersistentEquipmentGameTests {
                         makeExecutor(); phase = 9;
                     }
                     case 9 -> {
-                        executor.advance(helper.getLevel()); if (itemState.get().transfer().isPresent() || itemState.get().lastSettled().filter(done -> done.observed().transfer().equals(take)).isEmpty()) return;
+                        executor.advance(helper.getLevel()); if (itemState.get().transfer().isPresent() || itemState.get().lastClosedTransfer().filter(done -> done.observed().transfer().equals(take)).isEmpty()) return;
                         if (guardState.get().appointments().get(duty).duty().phase() != GuardDuty.Phase.ON_DUTY) return;
                         helper.assertValueEqual(itemState.get().item().custody(), new InventoryCustody.Actor(person), "the observed native pickup must commit to the independent item owner");
                         helper.assertTrue(FrontierV3ExactItemPresentation.exactMatch(resident.getMainHandItem(), initialItem) && chest.getItem(0).isEmpty(), "recovery cannot perform another pickup");
@@ -209,7 +209,7 @@ public final class FrontierV3PersistentEquipmentGameTests {
                     }
                     case 10 -> { phase = 11; }
                     case 11 -> {
-                        executor.advance(helper.getLevel()); if (itemState.get().transfer().isPresent() || itemState.get().lastSettled().filter(done -> done.observed().transfer().equals(returning)).isEmpty()) return;
+                        executor.advance(helper.getLevel()); if (itemState.get().transfer().isPresent() || itemState.get().lastClosedTransfer().filter(done -> done.observed().transfer().equals(returning)).isEmpty()) return;
                         if (guardState.get().appointments().get(duty).equipmentTransfer().isPresent()) return;
                         var retirement=guardState.get().appointments().get(duty).retirement().orElse(null);
                         if(retirement==null || retirement.phase()!=GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE)return;
@@ -262,7 +262,7 @@ public final class FrontierV3PersistentEquipmentGameTests {
                     case 13 -> { if (!refsReady.isDone()) return; refs = refsReady.join(); operation = readItem(); phase = 14; }
                     case 14 -> {
                         helper.assertValueEqual(itemState.get().item(), initialItem, "second actor recovery must retain completed physical return");
-                        helper.assertTrue(itemState.get().transfer().isEmpty() && itemState.get().lastSettled().orElseThrow().observed().transfer().equals(returning), "native closure survives recovery");
+                        helper.assertTrue(itemState.get().transfer().isEmpty() && itemState.get().lastClosedTransfer().orElseThrow().observed().transfer().equals(returning), "native closure survives recovery");
                         var appointment = guardState.get().appointments().get(duty);
                         if (appointment == null || appointment.lastEquipment().flatMap(GuardRecruitmentState.EquipmentCompletion::closed).filter(done -> done.observed().transfer().equals(returning)).isEmpty()) return;
                         makeExecutor(); phase = 21;
@@ -286,7 +286,7 @@ public final class FrontierV3PersistentEquipmentGameTests {
                     case 16 -> {
                         if (activityState.get().pending().isEmpty()) return;
                         executor.advance(helper.getLevel()); if (itemState.get().transfer().isPresent()) return;
-                        helper.assertValueEqual(itemState.get().lastSettled().orElseThrow().observed().outcome(), ExactEquipmentChange.Outcome.UNUSED,
+                        helper.assertValueEqual(itemState.get().lastClosedTransfer().orElseThrow().observed().outcome(), ExactEquipmentChange.Outcome.UNUSED,
                                 "withdrawn canonical authority must cancel a positively unused attempt, never perform the pickup");
                         helper.assertValueEqual(itemState.get().item(), initialItem, "cancelled pickup must leave canonical item unchanged");
                         helper.assertTrue(chest.getItem(0).getCount() == 1 && resident.getMainHandItem().isEmpty(), "no physical pickup may occur after permission withdrawal");
@@ -296,7 +296,7 @@ public final class FrontierV3PersistentEquipmentGameTests {
                     case 18 -> { if (!refsReady.isDone()) return; refs = refsReady.join(); operation = readItem(); phase = 19; }
                     case 19 -> {
                         helper.assertValueEqual(itemState.get().item(), initialItem, "actor recovery retains the exact unused disposition");
-                        helper.assertTrue(itemState.get().transfer().isEmpty() && itemState.get().lastSettled().orElseThrow().observed().transfer().equals(revoked), "cancelled native intent cannot reappear as a pickup after recovery");
+                        helper.assertTrue(itemState.get().transfer().isEmpty() && itemState.get().lastClosedTransfer().orElseThrow().observed().transfer().equals(revoked), "cancelled native intent cannot reappear as a pickup after recovery");
                         var appointment = guardState.get().appointments().get(duty);
                         if (appointment == null || appointment.equipmentTransfer().isPresent() || appointment.lastEquipment().isEmpty()) return;
                         helper.assertValueEqual(appointment.duty().phase(), GuardDuty.Phase.EQUIPPING, "unused issue cannot invent an armed patrol");

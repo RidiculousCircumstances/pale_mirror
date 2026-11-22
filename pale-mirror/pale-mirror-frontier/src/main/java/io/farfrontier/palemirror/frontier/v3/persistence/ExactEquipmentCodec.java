@@ -91,7 +91,7 @@ public final class ExactEquipmentCodec {
         out.writeByte(switch (change) {
             case EquipmentMaintenance.Prepared ignored -> 35; case EquipmentMaintenance.Applied ignored -> 36; case EquipmentMaintenance.Cancelled ignored -> 37;
             case ExactEquipmentChange.WorkUsed ignored -> 34; case ExactEquipmentChange.Reserve ignored -> 1; case ExactEquipmentChange.Release ignored -> 2;
-            case ExactEquipmentChange.SourceTransfer ignored -> 38; case ExactEquipmentChange.Transfer ignored -> 3; case ExactEquipmentChange.Observed ignored -> 4; case ExactEquipmentChange.Closed ignored -> 5;
+            case ExactEquipmentChange.Unattempted ignored -> 39; case ExactEquipmentChange.SourceTransfer ignored -> 38; case ExactEquipmentChange.Transfer ignored -> 3; case ExactEquipmentChange.Observed ignored -> 4; case ExactEquipmentChange.Closed ignored -> 5;
             case MeleeEquipmentUse.Prepared ignored -> 6; case MeleeEquipmentUse.Observed ignored -> 7; case MeleeEquipmentUse.Closed ignored -> 8;
             case EquipmentDeath.Prepared ignored -> 9; case EquipmentDeath.Observed ignored -> 10; case EquipmentDeath.Closed ignored -> 11;
             case RangedEquipmentUse.Prepared ignored -> 12; case RangedEquipmentUse.Observed ignored -> 13; case RangedEquipmentUse.Closed ignored -> 14;
@@ -146,6 +146,7 @@ public final class ExactEquipmentCodec {
                 ShipmentStateCodec.endpoint(out, transfer.endpoint()); out.writeUTF(transfer.slot().containerId().value()); out.writeByte(transfer.slot().slot());
                 PhysicalReplicaCustodyPayloadCodecs.writeLease(out, transfer.containerCustody()); ResourceStockSourceCodec.source(out, transfer.source());
             }
+            case ExactEquipmentChange.Unattempted unused -> change(out, unused.transfer());
             case ExactEquipmentChange.Observed observed -> {
                 change(out, observed.transfer()); out.writeByte(switch (observed.outcome()) { case APPLIED -> 1; case UNUSED -> 2; case AMBIGUOUS -> 3; });
                 out.writeLong(observed.nativeTicket().getMostSignificantBits()); out.writeLong(observed.nativeTicket().getLeastSignificantBits()); out.writeUTF(observed.nativeFingerprint());
@@ -320,6 +321,14 @@ public final class ExactEquipmentCodec {
                 var slot = new InventoryCustody.ContainerSlot(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(in.readUTF()), in.readUnsignedByte());
                 yield new ExactEquipmentChange.SourceTransfer(target, operation, claim, revision, item, grant, actor, visit, endpoint, slot,
                         PhysicalReplicaCustodyPayloadCodecs.readLease(in), ResourceStockSourceCodec.source(in));
+            }
+            case 39 -> {
+                var request = change(in, depth + 1);
+                if (!(request instanceof ExactEquipmentChange.SourceTransfer transfer) || !target.equals(transfer.target()))
+                    throw new IOException("unused equipment outcome lacks its source-only transfer");
+                var unused = new ExactEquipmentChange.Unattempted(transfer, operation.producer());
+                if (!operation.equals(unused.operation())) throw new IOException("unused equipment operation differs from its request");
+                yield unused;
             }
             case 4 -> {
                 var request = change(in, depth + 1);
@@ -581,9 +590,9 @@ public final class ExactEquipmentCodec {
                 }
                 pending = Optional.of(new ExactEquipmentState.PendingTransfer(request, observed));
             }
-            Optional<ExactEquipmentChange.Closed> settled = Optional.empty();
+            Optional<ExactEquipmentChange.TransferTerminal> settled = Optional.empty();
             if (in.readBoolean()) {
-                if (!(change(in) instanceof ExactEquipmentChange.Closed closed)) throw new IOException("equipment settlement is not a native closure");
+                if (!(change(in) instanceof ExactEquipmentChange.TransferTerminal closed)) throw new IOException("equipment settlement is not a terminal transfer result");
                 settled = Optional.of(closed);
             }
             Optional<MeleeEquipmentUse.Pending> use = Optional.empty();

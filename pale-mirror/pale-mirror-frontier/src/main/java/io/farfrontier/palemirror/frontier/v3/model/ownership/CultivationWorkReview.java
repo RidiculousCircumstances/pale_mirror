@@ -105,9 +105,9 @@ public final class CultivationWorkReview {
         // A revoked grant does not prevent an already submitted item operation
         // from reaching its terminal/unused result and releasing the checkpoint.
         if (job.toolRequest().orElse(null) instanceof ExactEquipmentChange.TransferRequest transfer && !tool.nativePending()) {
-            var closed = tool.lastSettled().filter(value -> value.observed().transfer().equals(transfer)).orElse(null);
-            if (closed != null) {
-                boolean applied = closed.observed().outcome() == ExactEquipmentChange.Outcome.APPLIED;
+            var outcome = tool.transferOutcome(transfer);
+            if (outcome.isPresent()) {
+                boolean applied = outcome.orElseThrow() == ExactEquipmentChange.Outcome.APPLIED;
                 var next = transfer.visit().direction() == ActorContainerItemOrder.Direction.TAKE
                         ? applied ? CultivationJob.Phase.SELECT_CELL : CultivationJob.Phase.TO_TOOL
                         : applied ? CultivationJob.Phase.RETURN_TOOL : CultivationJob.Phase.TO_RETURN_TOOL;

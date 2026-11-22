@@ -542,7 +542,7 @@ final class FrontierV3OwnedFieldWork {
             var entry = iterator.next(); var request = entry.getValue(); var job = current.jobs().get(entry.getKey());
             var item = bindings.equipment().get(request.target().subject());
             if (job == null || !job.toolRequest().equals(Optional.of(request)) || item.state().filter(value -> value.transfer().isPresent()
-                    || value.lastSettled().filter(last -> last.observed().transfer().equals(request)).isPresent()).isPresent()) {
+                    || value.transferOutcome(request).isPresent()).isPresent()) {
                 item.completeSource(request); iterator.remove();
             }
         }

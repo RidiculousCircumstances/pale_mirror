@@ -698,7 +698,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         if (!currentTransfer(state, command.lifetime(), command.expected())) return Effect().none();
         var receipt = command.receipt(); var request = command.expected();
         if (!receipt.state().owner().equals(request.target())) throw new IllegalStateException("equipment transfer replied for another item owner");
-        var settled = receipt.state().lastSettled().filter(value -> value.observed().transfer().equals(request));
+        var settled = receipt.state().lastClosedTransfer().filter(value -> value.observed().transfer().equals(request));
         if (settled.isPresent()) return settleEquipment(settled.orElseThrow());
         if (receipt.status() == PersistentExactEquipment.Status.COMPLETED
                 && receipt.state().transfer().filter(value -> value.request().equals(request)).isPresent()) return Effect().none();
@@ -719,7 +719,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             var request=disposed.observed().request();var duty=request.actuation().execution().activityOwnerId();
             if(currentDisposal(state,lifetime,duty,request))return settleDisposal(duty,request,Optional.of(disposed));
         }
-        var closed = projection.state().lastSettled().orElse(null);
+        var closed = projection.state().lastClosedTransfer().orElse(null);
         if (closed == null || !closed.target().equals(projection.state().owner())
                 || !(closed.observed().transfer() instanceof ExactEquipmentChange.Transfer transfer && currentTransfer(state, lifetime, transfer))) return recall(state);
         return settleEquipment(closed);

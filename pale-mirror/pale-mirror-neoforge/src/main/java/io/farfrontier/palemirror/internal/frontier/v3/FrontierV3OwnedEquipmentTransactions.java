@@ -73,7 +73,7 @@ final class FrontierV3OwnedEquipmentTransactions {
         return item.lastAccepted().filter(change::equals).isPresent()
                 || change instanceof ExactEquipmentChange.Reserve claim && item.reservation().equals(Optional.of(claim))
                 || change instanceof ExactEquipmentChange.Transfer transfer && (item.transfer().filter(value -> value.request().equals(transfer)).isPresent()
-                    || item.lastSettled().filter(value -> value.observed().transfer().equals(transfer)).isPresent())
+                    || item.lastClosedTransfer().filter(value -> value.observed().transfer().equals(transfer)).isPresent())
                 || change instanceof ColdEquipmentUse.Prepared cold && item.coldUse().accepted(cold)
                 || change instanceof ExactEquipmentChange.Release release && item.reservation().isEmpty()
                     && item.acceptedSequences().getOrDefault(release.operation().producer(), 0L) >= release.operation().sequence();

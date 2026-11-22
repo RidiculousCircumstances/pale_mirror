@@ -82,10 +82,38 @@ class CultivationResourceAdmissionTest {
             assertEquals(sourceIssue, ExactEquipmentCodec.event(ExactEquipmentCodec.event(sourceIssue)));
             var sourcePending = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(heldClaim.apply(sourceIssue)));
             assertEquals(item, sourcePending.item(), "preparation cannot take a native item before its observed container result");
+            var unused = new ExactEquipmentChange.Unattempted(sourceIssue, absentOwner);
+            assertTrue(equipmentRules.admits(sourcePending, unused));
+            var cancelled = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(sourcePending.apply(ExactEquipmentCodec.event(ExactEquipmentCodec.event(unused)))));
+            assertFalse(cancelled.nativePending(), "a never-started tool pickup must not hold the authority handoff");
+            assertEquals(item, cancelled.item(), "cancelling pickup cannot create a held tool");
+            assertEquals(sourcePending.reservation(), cancelled.reservation(), "the controller still owns its loan until its continuation consumes cancellation");
+            assertEquals(Optional.of(ExactEquipmentChange.Outcome.UNUSED), cancelled.transferOutcome(sourceIssue));
+            assertSame(cancelled, cancelled.apply(unused), "retrying cancellation is idempotent");
+            var provider = new EquipmentContainerMove.Storage(seed.container(), seed.surface(), seed.custody(), EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS);
+            var dropPublisher = EquipmentGroundPickup.publisher(cancelled.owner());
+            var drop = new EquipmentContainerMove.DropPrepared(cancelled.owner(), new OwnerOperationId(dropPublisher, OwnerOperationId.Kind.EQUIPMENT_CONTAINER_DROP_PREPARE, cancelled.revision() + 1),
+                    cancelled.revision(), cancelled.item(), provider, 1, cancelled.reservation(), UUID.randomUUID(), 1, seed.surface().position(),
+                    new EquipmentContainerMove.ProviderRemoval(provider.capacityAuthority(), UUID.randomUUID(), 1, 1));
+            assertTrue(equipmentRules.admits(cancelled, drop));
+            var afterDrop = cancelled.apply(drop);
+            var dropObserved = new EquipmentContainerMove.Observed(drop, new OwnerOperationId(dropPublisher, OwnerOperationId.Kind.EQUIPMENT_MENU_MOVE_OUTCOME, 9),
+                    ExactEquipmentChange.Outcome.UNUSED, UUID.randomUUID(), "d".repeat(64));
+            afterDrop = afterDrop.apply(dropObserved).apply(new EquipmentContainerMove.Closed(dropObserved,
+                    new OwnerOperationId(dropPublisher, OwnerOperationId.Kind.EQUIPMENT_MENU_MOVE_CLOSED, 9)));
+            var afterIndependentEvent = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(afterDrop));
+            assertNotEquals(Optional.of(unused), afterIndependentEvent.lastAccepted());
+            assertEquals(Optional.of(ExactEquipmentChange.Outcome.UNUSED), afterIndependentEvent.transferOutcome(sourceIssue),
+                    "an independent container event must not erase the field's terminal tool acknowledgement");
+            assertSame(afterIndependentEvent, afterIndependentEvent.apply(unused));
+            assertThrows(IllegalArgumentException.class, () -> new ExactEquipmentChange.Unattempted(sourceIssue,
+                    new CanonicalOwnerId(world, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, new SubjectId("resident:foreign"))));
             var sourceObserved = new ExactEquipmentChange.Observed(sourceIssue,
                     new OwnerOperationId(absentOwner, OwnerOperationId.Kind.EQUIPMENT_NATIVE_OUTCOME, 8), ExactEquipmentChange.Outcome.APPLIED, UUID.randomUUID(), "b".repeat(64));
             var sourceTaken = sourcePending.apply(ExactEquipmentCodec.event(ExactEquipmentCodec.event(sourceObserved)));
             assertTrue(sourceTaken.nativePending());
+            assertFalse(equipmentRules.admits(sourceTaken, unused), "an observed pickup cannot be reclassified as never attempted");
+            assertThrows(IllegalArgumentException.class, () -> sourceTaken.apply(unused));
             assertEquals(new InventoryCustody.Actor(farmer), sourceTaken.item().custody());
             assertSame(sourceTaken, sourceTaken.apply(sourceObserved), "duplicate container receipt cannot issue another exact item");
             var sourceClosed = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(sourceTaken.apply(new ExactEquipmentChange.Closed(sourceObserved,
@@ -95,6 +123,12 @@ class CultivationResourceAdmissionTest {
             var sourceReturn = new ExactEquipmentChange.SourceTransfer(initial.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_TRANSFER, 4),
                     claim.operation(), sourceClosed.revision(), sourceClosed.item(), grant, absent, returnVisit, issue.endpoint(), issue.slot(), issue.containerCustody(), nativeSource);
             assertTrue(equipmentRules.admits(sourceClosed, sourceReturn));
+            var pendingReturn = sourceClosed.apply(sourceReturn);
+            var cancelledReturn = pendingReturn.apply(new ExactEquipmentChange.Unattempted(sourceReturn, absentOwner));
+            assertEquals(sourceClosed.item(), cancelledReturn.item(), "cancelling placement keeps the exact tool in its original actor custody");
+            assertFalse(cancelledReturn.nativePending());
+            assertFalse(equipmentRules.admits(pendingReturn, unused), "a stale pickup cancellation cannot clear a later return");
+            assertThrows(IllegalArgumentException.class, () -> pendingReturn.apply(unused));
             var returnedObserved = new ExactEquipmentChange.Observed(sourceReturn, new OwnerOperationId(absentOwner, OwnerOperationId.Kind.EQUIPMENT_NATIVE_OUTCOME, 9),
                     ExactEquipmentChange.Outcome.APPLIED, UUID.randomUUID(), "c".repeat(64));
             var returned = sourceClosed.apply(sourceReturn).apply(returnedObserved).apply(new ExactEquipmentChange.Closed(returnedObserved,

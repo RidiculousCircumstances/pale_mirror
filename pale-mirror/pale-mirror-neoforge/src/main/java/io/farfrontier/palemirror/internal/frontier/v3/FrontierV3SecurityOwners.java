@@ -368,7 +368,7 @@ final class FrontierV3SecurityOwners {
             if (preparing != null && next.state().coldUse().accepted(preparing)) completeCold(preparing);
             var source = preparingSource;
             if (source != null && (next.state().transfer().filter(value -> value.request().equals(source)).isPresent()
-                    || next.state().lastSettled().filter(value -> value.observed().transfer().equals(source)).isPresent())) completeSource(source);
+                    || next.state().transferOutcome(source).isPresent())) completeSource(source);
             // A direct acknowledgement can precede the queued directory message.
             // Wake after the new view is visible, retaining the removed incoming edge.
             bindings.wakeDeadEquipmentBodies(before,after);

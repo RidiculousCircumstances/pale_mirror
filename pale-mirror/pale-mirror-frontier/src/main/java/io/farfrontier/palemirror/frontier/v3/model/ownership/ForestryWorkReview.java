@@ -78,7 +78,7 @@ public final class ForestryWorkReview {
         if (job.phase() == ForestryJob.Phase.RELEASING) return job.release().filter(authority::released).isPresent() || !authority.alive()
                 ? Optional.of(new ForestryOwnerState.JobChanged(input.actor(), input.expected(), Optional.empty())) : Optional.empty();
         if (job.toolRequest().orElse(null) instanceof ExactEquipmentChange.Transfer transfer && !tool.nativePending()) {
-            var closed = tool.lastSettled().filter(value -> value.observed().transfer().equals(transfer)).orElse(null);
+            var closed = tool.lastClosedTransfer().filter(value -> value.observed().transfer().equals(transfer)).orElse(null);
             if (closed == null) return Optional.empty();
             return toolFinished(input, job, transfer.visit().direction(), closed.observed().outcome() == ExactEquipmentChange.Outcome.APPLIED);
         }

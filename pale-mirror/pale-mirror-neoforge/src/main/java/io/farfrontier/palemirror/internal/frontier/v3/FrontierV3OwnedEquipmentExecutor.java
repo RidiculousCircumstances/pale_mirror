@@ -162,11 +162,12 @@ final class FrontierV3OwnedEquipmentExecutor {
         if (!state.owner().equals(owner)) throw new IllegalArgumentException("equipment executor received a foreign read model");
         var pending = state.transfer().orElse(null);
         retainNativeSources(level, state);
-        state.lastSettled().ifPresent(closed -> journalForget(level,closed.observed().nativeTicket()));
+        state.lastClosedTransfer().ifPresent(closed -> journalForget(level,closed.observed().nativeTicket()));
         if (pending == null) return Step.IDLE;
         if (pending.resolved()) return close(level, pending.observed().orElseThrow());
         var request = pending.request(); var journal = FrontierV3OperationLedger.get(level);
         var retained = journal.find(FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_TRANSFER, owner.subject(), FrontierV3EquipmentTransferOperation.key(request)).orElse(null);
+        if (retained != null && !valid(level, request, retained)) return Step.CONFLICT;
         if (retained != null && valid(level, request, retained)
                 && (retained.cancelled() || retained.applied().equals(retained.declaration().participants()) && FrontierV3MinecraftOperation.recoverOutcome(level, retained.ticket()))) {
             send(level, observed(request, retained, retained.cancelled() ? ExactEquipmentChange.Outcome.UNUSED : ExactEquipmentChange.Outcome.APPLIED));
@@ -213,6 +214,21 @@ final class FrontierV3OwnedEquipmentExecutor {
         return UUID.nameUUIDFromBytes(FrontierV3EquipmentTransferOperation.key(request).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
     private Step sourceTransfer(ServerLevel level, ExactEquipmentState state, ExactEquipmentChange.SourceTransfer request) {
+        // Authority/body changes invalidate a source-only visit without needing
+        // its former container to become FULL. Existing effects still settle
+        // through their real native receipts, never an invented UNUSED result.
+        if (!source.canonicalActorCurrent(level, request.activity(), request.actor())) {
+            var unused = FrontierV3MinecraftOperation.cancelUnusedOperation(level,
+                    FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_TRANSFER, owner.subject(), FrontierV3EquipmentTransferOperation.key(request));
+            if (unused.isEmpty()) return Step.WAITING_NATIVE;
+            if (unused.orElseThrow().cancelledTicket().isPresent()) {
+                var operation = FrontierV3OperationLedger.get(level).require(unused.orElseThrow().cancelledTicket().orElseThrow());
+                if (!valid(level, request, operation)) return Step.CONFLICT;
+                send(level, observed(request, operation, ExactEquipmentChange.Outcome.UNUSED));
+            } else send(level, new ExactEquipmentChange.Unattempted(request,
+                    new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, request.execution().actorId())));
+            return Step.WAITING_CANONICAL;
+        }
         var provider = source.storage(request).orElse(null);
         if (provider == null) return Step.WAITING_FACTS;
         var point = provider.surface().position(); var position = new BlockPos(point.x(), point.y(), point.z());

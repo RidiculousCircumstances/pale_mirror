@@ -16,7 +16,7 @@ final class ProductionEquipmentReview {
         if (pending instanceof ExactEquipmentChange.Reserve && item.reservation().equals(Optional.of(claim)))
             return Optional.of(job.equipment(delivery.progress(Optional.of(claim), Optional.empty()), job.phase(), tick));
         if (pending instanceof ExactEquipmentChange.Transfer transfer && !item.nativePending()) {
-            var closed = item.lastSettled().filter(value -> value.observed().transfer().equals(transfer)).orElse(null);
+            var closed = item.lastClosedTransfer().filter(value -> value.observed().transfer().equals(transfer)).orElse(null);
             if (closed != null) return Optional.of(transferred(job, item, transfer.visit().direction(), closed.observed().outcome() == ExactEquipmentChange.Outcome.APPLIED, tick));
         }
         if (pending instanceof ColdEquipmentUse.Prepared transfer && !item.nativePending()) {

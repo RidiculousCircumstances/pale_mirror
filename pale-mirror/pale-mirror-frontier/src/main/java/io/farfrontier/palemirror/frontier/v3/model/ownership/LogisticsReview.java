@@ -214,7 +214,7 @@ public final class LogisticsReview {
         if (request instanceof ExactEquipmentChange.Reserve && item.reservation().equals(Optional.of(claim)))
             return Optional.of(job.cargo(cargo.progress(Optional.of(claim), Optional.empty()), job.phase()));
         if (request instanceof ExactEquipmentChange.Transfer transfer && !item.nativePending()) {
-            var closed = item.lastSettled().filter(value -> value.observed().transfer().equals(transfer)).orElse(null);
+            var closed = item.lastClosedTransfer().filter(value -> value.observed().transfer().equals(transfer)).orElse(null);
             if (closed != null) return Optional.of(exactTransferred(job, cargo, item, transfer.visit().direction(), closed.observed().outcome() == ExactEquipmentChange.Outcome.APPLIED));
         }
         if (request instanceof ColdEquipmentUse.Prepared transfer && !item.nativePending()) {

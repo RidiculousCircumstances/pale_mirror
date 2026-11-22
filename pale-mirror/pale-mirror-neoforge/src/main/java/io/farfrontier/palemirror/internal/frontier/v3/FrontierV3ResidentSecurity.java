@@ -138,7 +138,7 @@ final class FrontierV3ResidentSecurity {
             return ",\"inputEquipmentLoanHeld\":" + state.reservation().isPresent() + ",\"inputEquipmentStored\":"
                     + (!state.retired() && state.item().custody() instanceof InventoryCustody.ContainerSlot) + ",\"inputEquipmentNativeStoredCount\":" + count
                     + ",\"inputEquipmentTransferPending\":" + state.transfer().isPresent() + ",\"inputEquipmentLastOutcome\":\""
-                    + state.lastSettled().map(done -> done.observed().outcome().name()).orElse("NONE") + "\"" + inputMenuMoveDiagnostic(level,state);
+                    + state.lastClosedTransfer().map(done -> done.observed().outcome().name()).orElse("NONE") + "\"" + inputMenuMoveDiagnostic(level,state);
         })).orElse("");
         if (resident != null) {
             var economy = bindings.economies().get(resident.declaration().settlementId());

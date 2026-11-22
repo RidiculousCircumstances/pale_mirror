@@ -13,7 +13,7 @@ import java.util.Set;
 public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastItem, long revision,
         Map<CanonicalOwnerId, Set<ActorActivityKind>> permittedUses, Map<CanonicalOwnerId, Long> acceptedSequences,
         Optional<ExactEquipmentChange.Reserve> reservation, Optional<ExactEquipmentChange> lastAccepted,
-        Optional<PendingTransfer> transfer, Optional<ExactEquipmentChange.Closed> lastSettled, MeleeEquipmentUse.State meleeUse, EquipmentDeath.State death, RangedEquipmentUse.State rangedUse,
+        Optional<PendingTransfer> transfer, Optional<ExactEquipmentChange.TransferTerminal> lastSettled, MeleeEquipmentUse.State meleeUse, EquipmentDeath.State death, RangedEquipmentUse.State rangedUse,
                 EquipmentGroundPickup.State groundPickup, EquipmentPlayerToss.State playerToss, EquipmentGroundLoss.State groundLoss, EquipmentContainerMove.State containerMove, EquipmentActorDrop.State actorDrop,
                         ColdEquipmentUse.State coldUse, Optional<ExactEquipmentChange.WorkUsed> lastWork) {
     public record PendingTransfer(ExactEquipmentChange.TransferRequest request, Optional<ExactEquipmentChange.Observed> observed) {
@@ -75,8 +75,8 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
                 throw new IllegalArgumentException("pending equipment transfer lost its exact current item/claim");
         });
         lastSettled.ifPresent(done -> {
-            if (!done.target().equals(owner) || done.observed().transfer().expectedRevision() >= revision
-                    || sequences.getOrDefault(done.observed().transfer().operation().producer(), -1L) < done.observed().transfer().operation().sequence())
+            if (!done.target().equals(owner) || done.transfer().expectedRevision() >= revision
+                    || sequences.getOrDefault(done.transfer().operation().producer(), -1L) < done.transfer().operation().sequence())
                 throw new IllegalArgumentException("equipment settlement is foreign or from the future");
         });
         MeleeEquipmentUse.validate(owner, lastItem, revision, reservation, transfer, meleeUse);
@@ -153,6 +153,10 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
                 if (!rangedUse.accepted(change)) throw new IllegalArgumentException("equipment receipt lost its exact ranged use");
             } else if (change instanceof MeleeEquipmentUse.Prepared || change instanceof MeleeEquipmentUse.Observed || change instanceof MeleeEquipmentUse.Closed) {
                 if (!combatUse.accepted(change)) throw new IllegalArgumentException("equipment receipt lost its exact melee use");
+            } else if (change instanceof ExactEquipmentChange.Unattempted unused) {
+                var request = unused.transfer();
+                if (!settled.equals(Optional.of(unused)))
+                    throw new IllegalArgumentException("unused equipment receipt lost its exact request, item or reservation");
             } else if (change instanceof ExactEquipmentChange.Observed observed) {
                 if (pending.flatMap(PendingTransfer::observed).filter(observed::equals).isEmpty()) throw new IllegalArgumentException("equipment receipt lost its pending outcome");
             } else if (change instanceof ExactEquipmentChange.Closed closed) {
@@ -195,6 +199,14 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
     /** Technical closure of item mutations, independent of the borrowing activity. */
     public Optional<EquipmentMaintenance.Prepared> maintenance() {
         return lastAccepted.filter(EquipmentMaintenance.Prepared.class::isInstance).map(EquipmentMaintenance.Prepared.class::cast);
+    }
+    public Optional<ExactEquipmentChange.Closed> lastClosedTransfer() {
+        return lastSettled.filter(ExactEquipmentChange.Closed.class::isInstance).map(ExactEquipmentChange.Closed.class::cast);
+    }
+    /** A bounded terminal receipt survives unrelated item events until the next transfer settles. */
+    public Optional<ExactEquipmentChange.Outcome> transferOutcome(ExactEquipmentChange.TransferRequest request) {
+        return lastSettled.filter(value -> value.transfer().equals(request)).map(value -> value instanceof ExactEquipmentChange.Closed closed
+                ? closed.observed().outcome() : ExactEquipmentChange.Outcome.UNUSED);
     }
     public boolean nativePending() {
         return maintenance().isPresent() || coldUse.pending().isPresent() || transfer.isPresent() || combatPending() || death.pending().isPresent() || actorDrop.pending().isPresent()
@@ -249,9 +261,16 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
         if (change instanceof MeleeEquipmentUse.Prepared || change instanceof MeleeEquipmentUse.Observed || change instanceof MeleeEquipmentUse.Closed)
             return MeleeEquipmentUse.apply(this, change);
         if (lastAccepted.equals(Optional.of(change)) || change instanceof ExactEquipmentChange.Reserve reserve && reservation.equals(Optional.of(reserve))
-                || change instanceof ExactEquipmentChange.Closed closed && lastSettled.equals(Optional.of(closed))
-                || change instanceof ExactEquipmentChange.Observed observed && lastSettled.filter(done -> done.observed().equals(observed)).isPresent()) return this;
+                || change instanceof ExactEquipmentChange.TransferTerminal terminal && lastSettled.equals(Optional.of(terminal))
+                || change instanceof ExactEquipmentChange.Observed observed && lastClosedTransfer().filter(done -> done.observed().equals(observed)).isPresent()) return this;
         if (!change.target().equals(owner) || revision == Long.MAX_VALUE) throw new IllegalArgumentException("foreign or exhausted equipment operation");
+        if (change instanceof ExactEquipmentChange.Unattempted unused) {
+            var pending = transfer.orElseThrow(() -> new IllegalArgumentException("unused equipment request is not pending"));
+            if (!pending.request().equals(unused.transfer()) || pending.observed().isPresent()
+                    || !lastItem.equals(unused.transfer().expectedItem()))
+                throw new IllegalArgumentException("unused equipment request differs or already has a physical outcome");
+            return next(lastItem, acceptedSequences, reservation, change, Optional.empty(), Optional.of(unused));
+        }
         if (change instanceof ExactEquipmentChange.Observed observed) {
             var pending = transfer.orElseThrow(() -> new IllegalArgumentException("native outcome without a retained equipment transfer"));
             if (!pending.accepts(observed)) throw new IllegalArgumentException("native outcome replaced its request, ticket or resolved result");
@@ -306,7 +325,7 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
     }
     private ExactEquipmentState next(ExactItemStack nextItem, Map<CanonicalOwnerId, Long> sequences,
             Optional<ExactEquipmentChange.Reserve> claim, ExactEquipmentChange accepted,
-            Optional<PendingTransfer> pending, Optional<ExactEquipmentChange.Closed> settled) {
+            Optional<PendingTransfer> pending, Optional<ExactEquipmentChange.TransferTerminal> settled) {
         return new ExactEquipmentState(owner, nextItem, Math.incrementExact(revision), permittedUses, sequences, claim, Optional.of(accepted),
                 pending, settled, meleeUse, death, rangedUse, groundPickup, playerToss, groundLoss, containerMove, actorDrop, coldUse, lastWork);
     }

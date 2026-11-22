@@ -201,7 +201,7 @@ class GuardRecruitmentProtocolTest {
         state = roundTrip(state.apply(returned)); state = roundTrip(state.apply(closed(returned)));
         assertEquals(SWORD, state.item()); assertTrue(ITEM_RULES.admits(state, release)); state = state.apply(release);
         assertTrue(state.reservation().isEmpty()); assertTrue(state.transfer().isEmpty());
-        assertEquals(returned, state.lastSettled().orElseThrow().observed(), "bounded native receipt survives a subsequent family release");
+        assertEquals(returned, state.lastClosedTransfer().orElseThrow().observed(), "bounded native receipt survives a subsequent family release");
     }
     @Test void ambiguousPickupRetainsItsSourceAndCanResolveOnlyTheSameNativeAttempt() {
         var claim = security().opened(offer(1, 0, 0)).pending().orElseThrow().reserve();
