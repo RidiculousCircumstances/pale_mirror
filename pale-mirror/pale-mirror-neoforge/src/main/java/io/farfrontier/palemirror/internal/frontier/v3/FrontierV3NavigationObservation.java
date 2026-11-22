@@ -9,6 +9,7 @@ import java.util.*;
 
 /** Bounded, demand-local shape observation. No chunk loading, block repair or actor movement. */
 final class FrontierV3NavigationObservation {
+    static final int BATCH_SIZE = 125;
     private static final Map<ServerLevel, Window> WINDOWS = new WeakHashMap<>();
     private static final int MAX_PENDING_CELLS = 8192;
     private static final class Window {

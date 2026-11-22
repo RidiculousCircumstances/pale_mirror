@@ -27,9 +27,9 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
     private ServerLevel level;
     private int cursor;
     private long completed, failures, abandoned;
-    private long maxCopyMicros;
+    private long maxCopyMicros, observedColumns;
     private String lastFailure = "NONE";
-    private static final class Pending {
+    static final class Pending {
         final CompletableFuture<Void> loaded;
         final long deadline = System.nanoTime() + java.time.Duration.ofMinutes(2).toNanos();
         long writes;
@@ -37,10 +37,23 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
         Snapshot snapshot;
         CompletableFuture<SurveyedTerrain> compressed;
         final Set<PedestrianDemandKey> consumers = new HashSet<>();
-        final List<BlockPosition> points;
+        final Set<BlockPosition> points;
+        boolean observing;
         Pending(CompletableFuture<Void> loaded, Set<PedestrianDemandKey> consumers, List<BlockPosition> points) {
-            this.loaded = loaded; this.consumers.addAll(consumers); this.points = List.copyOf(points);
+            this.loaded = loaded; this.consumers.addAll(consumers); this.points = new LinkedHashSet<>(points);
         }
+        /** Queue acceptance is not native observation. Keep the lease until capture acknowledges each point. */
+        boolean observe(Consumer<BlockPosition> enqueue, int budget) {
+            observing = true;
+            if(points.isEmpty())return true;
+            points.stream().limit(budget).forEach(enqueue);
+            return false;
+        }
+        void observed(Collection<BlockPosition> captured) { if(observing) points.removeAll(captured); }
+    }
+
+    void observed(Collection<BlockPosition> captured) {
+        pending.values().forEach(work -> work.observed(captured));
     }
 
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, Set<BlockPosition> demands,
@@ -69,13 +82,16 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
                 if (!work.loaded.isDone()) continue;
                 work.loaded.join();
                 if (!presented.test(column)) continue;
-                if (!needsSurvey.test(region)) {
-                    work.points.forEach(observe); release(region); continue;
+                if (work.observing || !needsSurvey.test(region)) {
+                    if(work.observe(observe,FrontierV3NavigationObservation.BATCH_SIZE)) { observedColumns++;release(region); }
+                    continue;
                 }
                 if (work.compressed != null && work.compressed.isDone()) {
                     var result = work.compressed.join(); work.compressed = null;
                     if (work.copiedAt == work.writes) {
-                        publish.accept(result); work.points.forEach(observe); completed++; release(region); continue;
+                        publish.accept(result); completed++;
+                        if(work.observe(observe,FrontierV3NavigationObservation.BATCH_SIZE)) { observedColumns++;release(region); }
+                        continue;
                     }
                     work.snapshot = null; // Only a changed sampled column restarts, not unrelated world writes.
                 }
@@ -126,7 +142,8 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
     }
     Map<String, Object> diagnostic() {
         return Map.of("tickets", pending.size(), "completed", completed, "failures", failures, "abandoned", abandoned,
-                "lastFailure", lastFailure, "maxCopyMicros", maxCopyMicros, "columns", pending.keySet().stream().map(Region::toString).toList());
+                "lastFailure", lastFailure, "maxCopyMicros", maxCopyMicros,
+                "observedColumns", observedColumns, "pendingObservationPoints", pending.values().stream().filter(work -> work.observing).mapToInt(work -> work.points.size()).sum(), "columns", pending.keySet().stream().map(Region::toString).toList());
     }
     @Override public void close() { for (var region : List.copyOf(pending.keySet())) release(region); }
 

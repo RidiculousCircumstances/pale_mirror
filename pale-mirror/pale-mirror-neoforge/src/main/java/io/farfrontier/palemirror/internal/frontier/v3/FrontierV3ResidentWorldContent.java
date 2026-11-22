@@ -136,7 +136,7 @@ final class FrontierV3ResidentWorldContent {
                 enqueue(new BlockPosition(position.x() + x, position.y() + y, position.z() + z));
             seen.put(resident.declaration().id(), new Seen(position, new java.lang.ref.WeakReference<>(chunk)));
         }
-        var batch = dirty.stream().limit(125).toList();
+        var batch = dirty.stream().limit(FrontierV3NavigationObservation.BATCH_SIZE).toList();
         for (var p : batch) {
             dirty.remove(p);
             if (level.getChunkSource().getChunkNow(p.x() >> 4, p.z() >> 4) != null) dirty.add(p);
@@ -148,6 +148,7 @@ final class FrontierV3ResidentWorldContent {
         lastCaptured = observations.size();
         if (observations.isEmpty()) return;
         publish(environment, observations); dirty.removeAll(observations.keySet());
+        terrain.observed(observations.keySet());
     }
     Map<String, Object> diagnostic() {
         return Map.of("pendingCells", dirty.size(), "unloadedDemandsSkipped", unloadedDemands,
