@@ -167,6 +167,7 @@ final class FrontierV3OwnedFieldWork {
         List<ObservedCell> observationCells = List.of(); long observationLand = -1; int observationCursor;
         int cursor, nativeCursor;
         long nextPlan;
+        boolean observationTurn = true, resourceContinuationTurn = true;
     }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
@@ -232,7 +233,35 @@ final class FrontierV3OwnedFieldWork {
             return;
         }
         retireColdTools(home, state); retireColdStock(home, state, resources, level.getGameTime());
-        if (observe(level, home, owner, state)) return;
+        var resourceActor = state.jobs().values().stream().filter(value -> value.stock().isPresent())
+                .map(CultivationJob::actor).min(Comparator.naturalOrder());
+        // A revoked/pending grant must pause its already running labour so
+        // resident authority can finish an urgent interruption (for example,
+        // SAFETY). Another worker's external resource wait cannot hide it.
+        var interruptActor = state.jobs().values().stream()
+                .filter(value -> value.work().filter(cell -> cell.progress().running()).isPresent())
+                .filter(value -> Optional.ofNullable(residents.get(value.actor())).flatMap(FrontierV3ResidentOwners.ResidentHandle::authorityView)
+                        .filter(view -> !view.state().permitsActuation(value.admission().successor())).isPresent())
+                .map(CultivationJob::actor).min(Comparator.naturalOrder());
+        if (interruptActor.isEmpty()) {
+            if (resourceActor.isPresent() && home.resourceContinuationTurn) {
+                var holder = state.jobs().get(resourceActor.orElseThrow());
+                // This presentation may be a prerequisite of the holder's own
+                // native effect. Keep it, rather than suppressing all observe.
+                if (holder.work().isPresent() && observeCell(level, home, owner, state,
+                        new ObservedCell(holder.site(), holder.work().orElseThrow().cell()))) {
+                    home.resourceContinuationTurn = false;
+                    return;
+                }
+            } else if (resourceActor.isEmpty()) {
+                // Unrelated HOT field refresh shares the same command lane.
+                // Alternate it with work instead of draining every observation
+                // before the next resident can make progress.
+                boolean observeNow = state.jobs().isEmpty() || home.observationTurn;
+                home.observationTurn = !home.observationTurn;
+                if (observeNow && observe(level, home, owner, state)) return;
+            }
+        }
         boolean admissionOpen = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime())
                 == SettlementDailySchedule.Window.WORK;
         if (!admissionOpen && home.preparation != null) home.admissionRetired = true;
@@ -300,7 +329,14 @@ final class FrontierV3OwnedFieldWork {
         }
 
         if (state.jobs().isEmpty() && offer.isEmpty()) return;
-        var actor = offer.map(CultivationJob::actor).orElseGet(() -> {
+        // Give the short shared visit a continuation turn, but retain normal
+        // worker turns while it awaits external readiness. Native movement and
+        // equipment above advance independently. An urgent labour pause wins.
+        boolean resourceTurn = resourceActor.isPresent() && home.resourceContinuationTurn;
+        var preferredActor = interruptActor.isPresent() ? interruptActor
+                : resourceTurn ? resourceActor : resourceActor.isEmpty() ? offer.map(CultivationJob::actor) : Optional.<SubjectId>empty();
+        home.resourceContinuationTurn = !resourceTurn;
+        var actor = preferredActor.orElseGet(() -> {
             var actors = state.jobs().keySet().stream().sorted().toList(); home.cursor = Math.floorMod(home.cursor, actors.size()); return actors.get(home.cursor++);
         });
         var job = state.jobs().get(actor); var offered = offer.orElse(null); var retained = job == null ? offered : job;
@@ -548,7 +584,11 @@ final class FrontierV3OwnedFieldWork {
             home.observationLand = state.landRevision();
         }
         if (home.observationCells.isEmpty()) return false;
-        home.observationCursor = Math.floorMod(home.observationCursor, home.observationCells.size()); var selected = home.observationCells.get(home.observationCursor++);
+        home.observationCursor = Math.floorMod(home.observationCursor, home.observationCells.size());
+        return observeCell(level, home, owner, state, home.observationCells.get(home.observationCursor++));
+    }
+    private boolean observeCell(ServerLevel level, Home home, FrontierV3SecurityOwners.CultivationHandle owner,
+            CultivationOwnerState state, ObservedCell selected) {
         var cycle = state.fields().cycle(selected.site()); var before = cycle.cell(selected.cell().id());
         if (before.soil() == ResourceFieldCycle.Soil.UNKNOWN || before.crop() == ResourceFieldCycle.Crop.UNKNOWN || CultivationGrowth.protectedCell(state, cycle.target(selected.cell().id()))) return false;
         var reading = FrontierV3ResourceFieldObservation.read(level, state.fields().declarations().get(selected.site()).kind(), selected.cell(), "owned-field-observation");
