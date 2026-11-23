@@ -14,6 +14,16 @@ import java.util.concurrent.CompletableFuture;
 final class FrontierV3OwnedLogisticsPlanning {
     record Input(FrontierWorldState geometry, LogisticsOwnerState owner, ResidentAuthorityState authority, ActorActuationFacts body,
             ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources, List<ExactEquipmentState> equipment, List<CargoDeliveryNeed> needs) { }
+    /** A remaining quantity changes the manifest, not the road to the same port.
+     * Payload identity contains only the immutable material kind or exact item. */
+    private record RequestKey(CanonicalOwnerId requester, SubjectId id, CargoDeliveryNeed.Route route, Object payload) {
+        static RequestKey of(CargoDeliveryNeed need) {
+            return new RequestKey(need.requester(), need.id(), need.route(), switch (need.payload()) {
+                case CargoDeliveryNeed.Material material -> material.kind();
+                case CargoDeliveryNeed.Equipment equipment -> equipment;
+            });
+        }
+    }
     private record Step(Optional<LogisticsJob> job) { }
     private record Observation(int need, int source, int contact, int receiver, int receiverContact, String gate,
             long geometryRefreshes, Optional<PedestrianRouteCandidates.Progress> sourceProgress, Optional<PedestrianRouteCandidates.Progress> receiverProgress) { }
@@ -176,8 +186,8 @@ final class FrontierV3OwnedLogisticsPlanning {
         return custody;
     }
     private final Runnable ready;
-    private final Map<CargoDeliveryNeed, Planning> tasks = new LinkedHashMap<>();
-    private final Map<CargoDeliveryNeed, Long> retryAfter = new HashMap<>();
+    private final Map<RequestKey, Planning> tasks = new LinkedHashMap<>();
+    private final Map<RequestKey, Long> retryAfter = new HashMap<>();
     private Input witness;
     private Planning observed;
     private int nextNeed;
@@ -185,20 +195,21 @@ final class FrontierV3OwnedLogisticsPlanning {
     Optional<LogisticsJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         if (witness != null && (!witness.authority().equals(input.authority()) || !witness.body().location().equals(input.body().location())
                 || witness.geometry().bootstrap() != input.geometry().bootstrap())) clear();
-        if (witness != null && (witness.stock().revision() != input.stock().revision()
+        if (witness != null && (witness.stock().revision() != input.stock().revision() || !witness.needs().equals(input.needs())
                 || !KnownPedestrianRouteKnowledge.sameGeometryInputs(witness.geometry(), input.geometry()))) retryAfter.clear();
         witness = input;
         var needs = input.needs().stream().filter(value -> input.owner().jobs().values().stream().noneMatch(job ->
                 job.requester().equals(value.requester()) && job.request().equals(value.id())
                 || value.payload() instanceof CargoDeliveryNeed.Equipment item && job.cargo() instanceof LogisticsJob.Equipment carried && item.item().equals(carried.item())))
                 .distinct().toList();
-        tasks.entrySet().removeIf(entry -> { if (needs.contains(entry.getKey())) return false; retire(entry.getValue()); return true; });
-        retryAfter.keySet().retainAll(needs);
+        var keys = needs.stream().map(RequestKey::of).collect(java.util.stream.Collectors.toSet());
+        tasks.entrySet().removeIf(entry -> { if (keys.contains(entry.getKey())) return false; retire(entry.getValue()); return true; });
+        retryAfter.keySet().retainAll(keys);
         if (needs.isEmpty()) { clear(); return Optional.empty(); }
         for (int visit = 0; visit < needs.size(); visit++) {
             var need = needs.get(Math.floorMod(nextNeed++, needs.size()));
             if (!runnable(need, tick)) continue;
-            var cursor = tasks.computeIfAbsent(need, value -> new Planning(input, value)); observed = cursor;
+            var cursor = tasks.computeIfAbsent(RequestKey.of(need), ignored -> new Planning(input, need)); observed = cursor;
             try { return advance(environment, input, tick, cursor); }
             finally {
                 // Waiting for one delivery never monopolizes the worker's discovery.
@@ -210,8 +221,9 @@ final class FrontierV3OwnedLogisticsPlanning {
         return Optional.empty();
     }
     private boolean runnable(CargoDeliveryNeed need, long tick) {
-        if (tick < retryAfter.getOrDefault(need, Long.MIN_VALUE)) return false;
-        var task = tasks.get(need);
+        var key = RequestKey.of(need);
+        if (tick < retryAfter.getOrDefault(key, Long.MIN_VALUE)) return false;
+        var task = tasks.get(key);
         return task == null || task.future != null && task.future.isDone()
                 || task.future == null && (!task.waiting || FrontierV3ResidentNavigation.nativeReady(task.key)
                     || !KnownPedestrianRouteKnowledge.sameGeometryInputs(task.geometry, witness.geometry()));
@@ -225,13 +237,16 @@ final class FrontierV3OwnedLogisticsPlanning {
             if (result.observation().result().isPresent()) {
                 var job = result.observation().result().orElseThrow().job();
                 if (job.isPresent()) {
-                    var offered = job.orElseThrow();
+                    var selected = job.orElseThrow();
+                    var current = input.needs().stream().filter(value -> RequestKey.of(value).equals(RequestKey.of(cursor.needs.getFirst()))).findFirst();
+                    var refreshed = current.flatMap(value -> forCurrentNeed(cursor.needs.getFirst(), value, selected));
+                    if (refreshed.isEmpty()) { retry(cursor, input, tick); return Optional.empty(); }
+                    var offered = refreshed.orElseThrow();
                     if (input.owner().jobs().values().stream().anyMatch(value -> value.requester().equals(offered.requester()) && value.request().equals(offered.request()))
-                            || input.needs().stream().noneMatch(value -> value.equals(cursor.needs.getFirst()))
                             || !sourceCurrent(offered, input.stock())) {
                         retry(cursor, input, tick); return Optional.empty();
                     }
-                    clear(); return job;
+                    clear(); return Optional.of(offered);
                 }
                 FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
                 if (cursor.need >= cursor.needs.size()) {
@@ -258,9 +273,31 @@ final class FrontierV3OwnedLogisticsPlanning {
         }
         return true;
     }
+    /** Refresh only an unadmitted manifest. Its route, grant and real source
+     * evidence remain subject to the existing current-state admission checks. */
+    static Optional<LogisticsJob> forCurrentNeed(CargoDeliveryNeed planned, CargoDeliveryNeed current, LogisticsJob offered) {
+        if (!RequestKey.of(planned).equals(RequestKey.of(current)) || !offered.requester().equals(current.requester()) || !offered.request().equals(current.id())) return Optional.empty();
+        if (current.payload() instanceof CargoDeliveryNeed.Equipment equipment)
+            return offered.cargo() instanceof LogisticsJob.Equipment item && item.item().equals(equipment.item()) ? Optional.of(offered) : Optional.empty();
+        if (!(offered.cargo() instanceof LogisticsJob.Materials materials)) return Optional.empty();
+        var wanted = (CargoDeliveryNeed.Material) current.payload(); var trip = materials.trip();
+        var take = (ActorContainerItemOrder.Portion.Fungible) trip.take().portion();
+        var place = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
+        if (!take.itemKind().equals(wanted.kind()) || !place.itemKind().equals(wanted.kind()) || !take.lotQuantities().equals(place.lotQuantities())) return Optional.empty();
+        int quantity = take.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
+        if (quantity <= wanted.quantity()) return Optional.of(offered);
+        int remaining = wanted.quantity(); var portion = new TreeMap<SubjectId, Integer>();
+        for (var entry : new TreeMap<>(take.lotQuantities()).entrySet()) {
+            int count = Math.min(remaining, entry.getValue()); portion.put(entry.getKey(), count); remaining -= count;
+            if (remaining == 0) break;
+        }
+        var nextTake = trip.take().withPortion(new ActorContainerItemOrder.Portion.Fungible(take.sourceAccountId(), take.sourceCustody(), take.destinationAccountId(), take.destinationCustody(), take.claimId(), take.itemKind(), portion));
+        var nextPlace = trip.place().withPortion(new ActorContainerItemOrder.Portion.Fungible(place.sourceAccountId(), place.sourceCustody(), place.destinationAccountId(), place.destinationCustody(), place.claimId(), place.itemKind(), portion));
+        return Optional.of(offered.cargo(new LogisticsJob.Materials(new CargoTrip(nextTake, nextPlace)), offered.phase()));
+    }
     private void retry(Planning cursor, Input input, long tick) {
-        var need = cursor.needs.getFirst(); tasks.remove(need); retire(cursor);
-        retryAfter.put(need, tick + Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()));
+        var key = RequestKey.of(cursor.needs.getFirst()); tasks.remove(key); retire(cursor);
+        retryAfter.put(key, tick + Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()));
     }
     Map<String, Object> observation() {
         var current = observed; if (current == null) return Map.of("gate", "NO_RETAINED_SELECTION"); var view = current.observation;
@@ -269,6 +306,11 @@ final class FrontierV3OwnedLogisticsPlanning {
         facts.put("requests", tasks.size()); facts.put("requester", current.needs.getFirst().requester()); facts.put("request", current.needs.getFirst().id()); facts.put("source", view.source()); facts.put("contact", view.contact());
         facts.put("receiver", view.receiver()); facts.put("receiverContact", view.receiverContact()); facts.put("waiting", current.waiting);
         facts.put("preparationPending", current.future != null && !current.future.isDone()); facts.put("geometryRefreshes", view.geometryRefreshes());
+        if (current.needs.getFirst().payload() instanceof CargoDeliveryNeed.Material material) {
+            facts.put("plannedRequestQuantity", material.quantity());
+            facts.put("currentRequestQuantity", witness == null ? -1 : witness.needs().stream().filter(value -> RequestKey.of(value).equals(RequestKey.of(current.needs.getFirst())))
+                    .map(value -> ((CargoDeliveryNeed.Material) value.payload()).quantity()).findFirst().orElse(-1));
+        }
         view.sourceProgress().ifPresent(value -> facts.put("sourceProgress", value)); view.receiverProgress().ifPresent(value -> facts.put("receiverProgress", value));
         return Map.copyOf(facts);
     }

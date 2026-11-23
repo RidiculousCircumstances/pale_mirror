@@ -1,0 +1,67 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class FrontierV3LogisticsPlanningDemandTest {
+    @Test void anotherDeliveryMayReduceDemandWithoutDiscardingAStillUsefulOfferOrOverfillingIt() {
+        var planned = need(63); var current = need(53); var small = offer(10);
+        assertSame(small, FrontierV3OwnedLogisticsPlanning.forCurrentNeed(planned, current, small).orElseThrow());
+        var original = offer(63);
+        var reduced = FrontierV3OwnedLogisticsPlanning.forCurrentNeed(planned, current, original).orElseThrow();
+        var before = ((LogisticsJob.Materials) original.cargo()).trip(); var after = ((LogisticsJob.Materials) reduced.cargo()).trip();
+        var take = (ActorContainerItemOrder.Portion.Fungible) after.take().portion(); var place = (ActorContainerItemOrder.Portion.Fungible) after.place().portion();
+        assertEquals(53, take.lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
+        assertEquals(take.lotQuantities(), place.lotQuantities());
+        var old = ((ActorContainerItemOrder.Portion.Fungible) before.take().portion()).lotQuantities();
+        take.lotQuantities().forEach((lot, count) -> assertTrue(count <= old.get(lot)));
+        assertEquals(63, old.values().stream().mapToInt(Integer::intValue).sum());
+        assertEquals(original.admission(), reduced.admission()); assertEquals(original.request(), reduced.request());
+        assertEquals(LogisticsJob.Phase.ADMITTING, reduced.phase());
+        assertSame(small, FrontierV3OwnedLogisticsPlanning.forCurrentNeed(need(10), need(64), small).orElseThrow());
+    }
+    @Test void aDifferentRequestPortPayloadOrExactItemCannotInheritThePreparedOffer() {
+        var planned = need(63); var offered = offer(10);
+        var endpoint = ((CargoDeliveryNeed.Supply) planned.route()).receiving();
+        for (var replacement : List.of(
+                new CargoDeliveryNeed(planned.requester(), new SubjectId("delivery:replacement"), planned.route(), planned.payload()),
+                new CargoDeliveryNeed(owner(CanonicalOwnerId.Kind.PRODUCTION_STATION, "station:other"), planned.id(), planned.route(), planned.payload()),
+                new CargoDeliveryNeed(planned.requester(), planned.id(), new CargoDeliveryNeed.Supply(endpoint.withStation(TO.offset(1, 0, 0))), planned.payload()),
+                new CargoDeliveryNeed(planned.requester(), planned.id(), planned.route(), new CargoDeliveryNeed.Material("minecraft:stone", 10))))
+            assertTrue(FrontierV3OwnedLogisticsPlanning.forCurrentNeed(planned, replacement, offered).isEmpty());
+        var exact = owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, "item:hoe");
+        var exactNeed = new CargoDeliveryNeed(planned.requester(), planned.id(), planned.route(), new CargoDeliveryNeed.Equipment(exact));
+        var pickup = new ShipmentEndpoint.Storage(HOME, SOURCE, FROM, Optional.empty(), FROM);
+        var exactOffer = offered.cargo(new LogisticsJob.Equipment(exact, pickup, endpoint, Optional.empty(), Optional.empty()), LogisticsJob.Phase.ADMITTING);
+        assertSame(exactOffer, FrontierV3OwnedLogisticsPlanning.forCurrentNeed(exactNeed, exactNeed, exactOffer).orElseThrow());
+        var another = new CargoDeliveryNeed(planned.requester(), planned.id(), planned.route(), new CargoDeliveryNeed.Equipment(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, "item:other")));
+        assertTrue(FrontierV3OwnedLogisticsPlanning.forCurrentNeed(exactNeed, another, exactOffer).isEmpty());
+    }
+    private static final WorldId WORLD = new WorldId("test:logistics-remaining-demand");
+    private static final SubjectId HOME = new SubjectId("settlement:one"), ACTOR = new SubjectId("resident:one"), SOURCE = new SubjectId("container:source"), DESTINATION = new SubjectId("container:destination");
+    private static final SurfaceAnchor FROM = SurfaceAnchor.at(0, 64, 0), TO = SurfaceAnchor.at(3, 64, 0);
+    private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind, String id) { return new CanonicalOwnerId(WORLD, kind, new SubjectId(id)); }
+    private static CargoDeliveryNeed need(int quantity) {
+        return new CargoDeliveryNeed(owner(CanonicalOwnerId.Kind.PRODUCTION_STATION, "station:bakery"), new SubjectId("delivery:wheat"),
+                new CargoDeliveryNeed.Supply(new ShipmentEndpoint.Storage(HOME, DESTINATION, TO, Optional.empty(), TO)), new CargoDeliveryNeed.Material("minecraft:wheat", quantity));
+    }
+    private static LogisticsJob offer(int quantity) {
+        var work = new SubjectId("work:courier"); var cargo = new SubjectId("custody:courier"); var source = new ResourceCustody.Container(SOURCE); var target = new ResourceCustody.Container(DESTINATION); var personal = new ResourceCustody.Actor(ACTOR);
+        var lots = quantity > 40 ? Map.of(new SubjectId("lot:first"), 40, new SubjectId("lot:second"), quantity - 40) : Map.of(new SubjectId("lot:first"), quantity);
+        var take = new ActorContainerItemOrder(work, ACTOR, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(source), source, cargo, personal, Optional.empty(), "minecraft:wheat", lots),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(SOURCE), FROM, new ActorItemSlot.Pocket(0), 2, 1);
+        var place = new ActorContainerItemOrder(work, ACTOR, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(cargo, personal, ContainerResourceAccounts.id(target), target, Optional.empty(), "minecraft:wheat", lots),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(DESTINATION), TO, new ActorItemSlot.Pocket(0), 4, 1);
+        var grant = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.ACTOR_EXECUTION, ACTOR),
+                new OwnerOperationId(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.LOGISTICS, HOME), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, work, ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        return new LogisticsJob(grant, need(quantity).requester(), need(quantity).id(), new LogisticsJob.Materials(new CargoTrip(take, place)), LogisticsJob.Phase.ADMITTING, FROM, Optional.empty(), 1);
+    }
+}
