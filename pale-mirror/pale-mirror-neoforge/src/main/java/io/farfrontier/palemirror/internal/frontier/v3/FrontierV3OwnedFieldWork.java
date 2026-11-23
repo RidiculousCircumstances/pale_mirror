@@ -283,6 +283,11 @@ final class FrontierV3OwnedFieldWork {
                 .filter(value -> Optional.ofNullable(residents.get(value.actor())).flatMap(FrontierV3ResidentOwners.ResidentHandle::authorityView)
                         .filter(view -> !view.state().permitsActuation(value.admission().successor())).isPresent())
                 .map(CultivationJob::actor).min(Comparator.naturalOrder());
+        boolean workDue = state.jobs().values().stream().anyMatch(job -> {
+            var boundary = Home.boundary(job);
+            return boundary != null && boundary.progress().activeUntilTick() <= level.getGameTime()
+                    && !boundary.equals(home.dispatchedWork.get(job.actor()));
+        });
         if (interruptActor.isEmpty()) {
             if (resourceActor.isPresent() && home.resourceContinuationTurn) {
                 var holder = state.jobs().get(resourceActor.orElseThrow());
@@ -293,7 +298,7 @@ final class FrontierV3OwnedFieldWork {
                     home.resourceContinuationTurn = false;
                     return;
                 }
-            } else if (resourceActor.isEmpty()) {
+            } else if (resourceActor.isEmpty() && !workDue) {
                 // Unrelated HOT field refresh shares the same command lane.
                 // Alternate it with work instead of draining every observation
                 // before the next resident can make progress.
@@ -335,7 +340,7 @@ final class FrontierV3OwnedFieldWork {
             FrontierV3ResidentNavigation.releaseNative(home.key);
             home.nextPlan = level.getGameTime();
         }
-        if (admissionOpen && offer.isEmpty() && home.planning == null && !home.waiting && level.getGameTime() >= home.nextPlan) {
+        if (!workDue && admissionOpen && offer.isEmpty() && home.planning == null && !home.waiting && level.getGameTime() >= home.nextPlan) {
             if (home.preparation == null) {
                 home.admissionRetired = false;
                 var people = new ArrayList<Person>();
@@ -379,7 +384,7 @@ final class FrontierV3OwnedFieldWork {
         var preferredActor = interruptActor.isPresent() ? interruptActor
                 : resourceTurn ? resourceActor : Optional.<SubjectId>empty();
         home.resourceContinuationTurn = !resourceTurn;
-        var admissionCandidate = resourceActor.isEmpty() ? offer.map(CultivationJob::actor) : Optional.<SubjectId>empty();
+        var admissionCandidate = !workDue && resourceActor.isEmpty() ? offer.map(CultivationJob::actor) : Optional.<SubjectId>empty();
         var actor = preferredActor.orElseGet(() -> {
             var actors = new ArrayList<>(state.jobs().keySet()); admissionCandidate.filter(candidate -> !actors.contains(candidate)).ifPresent(actors::add);
             return home.turns.nextReady(actors, java.util.function.Function.identity(), home.readyActors::contains).orElseThrow();
@@ -489,13 +494,20 @@ final class FrontierV3OwnedFieldWork {
                             "jobPhase", job.phase().name()));
         }
         var effect = Optional.<CultivationJob.Execution>empty();
-        if (job != null && job.phase() == CultivationJob.Phase.WORK && job.work().orElseThrow().progress().complete()
-                && hot.isPresent() && arrival.isPresent() && grant != null)
-            effect = entity instanceof Villager nativeBody ? FrontierV3OwnedFieldEffect.prepare(level, bootstrap, state, job, grant, hot.orElseThrow(), item, resources.state().orElseThrow(), nativeBody) : Optional.empty();
-        if (job != null && job.phase() == CultivationJob.Phase.WORK && job.work().orElseThrow().progress().complete() && coldActor.isPresent() && grant != null) {
-            var source=state.surfaces().get(job.site());var cycle=state.fields().cycle(job.site());
-            if(source!=null) effect = OwnedFieldColdWork.prepare(bootstrap, state, job, grant, item, resources.state().orElseThrow(), coldActor.orElseThrow(),
-                    source.permitsCold(cycle,job.work().orElseThrow().target().cellId())?CultivationJob.Source.Access.DETACHED:CultivationJob.Source.Access.NATIVE);
+        // Pure preview only. Input.expected remains the original job; its owner
+        // independently accrues the same labour and validates every effect guard.
+        var completedPreview = job != null && job.phase() == CultivationJob.Phase.WORK
+                ? job.work().orElseThrow().progress().pause(level.getGameTime()) : null;
+        if (ordinary && completedPreview != null && completedPreview.complete() && grant != null) {
+            var preview = job.transition(job.phase(), job.toolRequest(), Optional.of(job.work().orElseThrow().labour(completedPreview)),
+                    job.stock(), job.delivery(), job.release(), level.getGameTime());
+            if (hot.isPresent() && arrival.isPresent() && entity instanceof Villager nativeBody)
+                effect = FrontierV3OwnedFieldEffect.prepare(level, bootstrap, state, preview, grant, hot.orElseThrow(), item, resources.state().orElseThrow(), nativeBody);
+            if (coldActor.isPresent()) {
+                var source = state.surfaces().get(job.site()); var cycle = state.fields().cycle(job.site());
+                if (source != null) effect = OwnedFieldColdWork.prepare(bootstrap, state, preview, grant, item, resources.state().orElseThrow(), coldActor.orElseThrow(),
+                        source.permitsCold(cycle, job.work().orElseThrow().target().cellId()) ? CultivationJob.Source.Access.DETACHED : CultivationJob.Source.Access.NATIVE);
+            }
         }
         if(effect.filter(value -> value.source().access()==CultivationJob.Source.Access.NATIVE).isPresent()) {
             var work=job.work().orElseThrow();var soil=work.cell().soil().support();var crop=work.cell().crop();

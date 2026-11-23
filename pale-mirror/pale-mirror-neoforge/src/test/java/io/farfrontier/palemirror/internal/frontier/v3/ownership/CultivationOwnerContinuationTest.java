@@ -144,6 +144,46 @@ class CultivationOwnerContinuationTest {
                     loan, effect, extraction.output().getFirst(), part, account, new ActorItemSlot.Pocket(0), Optional.empty())));
         return new Fixture(f, state, job, completed, stock);
     }
+    @Test void completingLabourAdoptsPreparedEffectOnceButNeverSkipsTimeOrStockAccess() {
+        var f = fixture(); var original = f.job(); var before = original.work().orElseThrow();
+        var running = new CultivationJob.CellWork(before.intent(), before.target(), before.cell(), before.before(), before.outcome(),
+                WorkProgress.pending(1, 0).resume(0, 1000, 2), Optional.empty(), Optional.empty());
+        var job = original.transition(CultivationJob.Phase.WORK, Optional.empty(), Optional.of(running), original.stock(), Optional.empty(), Optional.empty(), 0);
+        var state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(original), Optional.of(job)).apply(f.fields());
+        var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var boot = FrontierBootstrapper.create(state.owner().world(), 140, rules);
+        var sample = HumanPopulation.initialProfile(boot, boot.settlements().getFirst().residents().getFirst(), 0);
+        var profile = new ResidentProfile(job.actor(), sample.householdId(), state.owner().subject(), sample.role(), sample.name(), 0,
+                sample.skills(), sample.capabilities(), sample.combatStyle(), sample.combatProfile());
+        var authority = ResidentAuthorityState.vacant(job.admission().target(), Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)))
+                .withInitialProfile(profile).opened(job.admission()).completed();
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, state.owner().subject()),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(job.actor()))));
+        // A finished preview does not grant labour before its real boundary.
+        for (long tick : List.of(0L, 1L)) {
+            var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, f.resources().tool(), f.stock(), Optional.empty(),
+                    Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(),
+                    before.execution(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, tick);
+            var change = CultivationWorkReview.review(state, rules, input);
+            if (tick == 0) assertTrue(change.isEmpty(), "prepared output cannot complete unfinished labour");
+            else {
+                var adopted = change.orElseThrow().apply(state); var next = adopted.jobs().get(job.actor());
+                assertEquals(CultivationJob.Phase.EFFECT, next.phase()); assertTrue(next.work().orElseThrow().progress().complete());
+                assertTrue(next.work().orElseThrow().completed().isPresent(), "the detached consequence is retained without another pause-only review");
+                assertEquals(state.fields(), adopted.fields(), "preparation is not a harvested crop");
+                assertThrows(IllegalArgumentException.class, () -> change.orElseThrow().apply(adopted));
+            }
+        }
+        // Even a valid output preview cannot replace the owner's stock loan.
+        var withoutLoan = job.transition(job.phase(), job.toolRequest(), job.work(), Optional.empty(), job.delivery(), job.release(), 0);
+        var noLoanState = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(withoutLoan)).apply(state);
+        var noLoan = new CultivationWorkReview.Input(job.actor(), Optional.of(withoutLoan), authority, f.resources().body(), economy, f.resources().tool(), f.stock(), Optional.empty(),
+                Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(), before.execution(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 1);
+        var waiting = CultivationWorkReview.review(noLoanState, rules, noLoan).orElseThrow().apply(noLoanState).jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.WORK, waiting.phase()); assertTrue(waiting.work().orElseThrow().progress().complete());
+        assertTrue(waiting.work().orElseThrow().execution().isEmpty());
+    }
     @Test void retainedWorkExcludesInterferenceAndOldCompletionCannotHarvestAnotherPlant() {
         var f = fixture(); var work = f.job().work().orElseThrow(); var before = work.before();
         var lost = new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.ABSENT, 0, false, false);

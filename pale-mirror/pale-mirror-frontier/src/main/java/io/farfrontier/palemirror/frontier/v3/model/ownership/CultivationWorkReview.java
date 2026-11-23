@@ -258,8 +258,13 @@ public final class CultivationWorkReview {
             if (progress.running() && tick < progress.activeUntilTick()) return Optional.empty();
             if (progress.running()) progress = progress.pause(tick);
             if (progress.complete()) {
-                if (!progress.equals(work.progress())) return change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick)));
-                if (work.outcome() == ResourceFieldCycle.WorkOutcome.HARVESTED && job.stock().isEmpty()) return borrow(state, input, job, grant);
+                boolean accrued = !progress.equals(work.progress());
+                work = work.labour(progress);
+                var completedJob = job.transition(job.phase(), job.toolRequest(), Optional.of(work), job.stock(), job.delivery(), job.release(), tick);
+                if (work.outcome() == ResourceFieldCycle.WorkOutcome.HARVESTED && job.stock().isEmpty()) {
+                    var loan = borrow(state, input, completedJob, grant);
+                    return loan.isPresent() ? loan : accrued ? change(input, Optional.of(completedJob)) : Optional.empty();
+                }
                 var prepared = input.effect().orElse(null);
                 if (prepared != null && prepared.hot().isPresent() && prepared.worker().equals(grant)
                         && prepared.tool().filter(value -> !value.owner().equals(tool.owner()) || !value.reservation().equals(job.toolClaim().operation())
@@ -273,10 +278,10 @@ public final class CultivationWorkReview {
                             || !value.use().before().equals(tool.item()) || requirement.filter(required -> required.wear() != value.use().wear()).isPresent()).isEmpty()) {
                     var completed = work.prepare(prepared);
                     if (prepared.source().access()==CultivationJob.Source.Access.DETACHED)
-                        completed = completed.finish(OwnedFieldColdWork.completion(job, prepared, tool, input.stock()));
+                        completed = completed.finish(OwnedFieldColdWork.completion(completedJob, prepared, tool, input.stock()));
                     return change(input, Optional.of(job.transition(CultivationJob.Phase.EFFECT, Optional.empty(), Optional.of(completed), job.stock(), job.delivery(), job.release(), tick)));
                 }
-                return Optional.empty();
+                return accrued ? change(input, Optional.of(completedJob)) : Optional.empty();
             }
             int speed = ResidentWorkStatistics.speedPermille(profile, definition, rules.workCatalog());
             if (requirement.isPresent()) speed = ToolWorkRate.speedPermille(speed, rules.tools(), tool.item(), requirement.orElseThrow());
