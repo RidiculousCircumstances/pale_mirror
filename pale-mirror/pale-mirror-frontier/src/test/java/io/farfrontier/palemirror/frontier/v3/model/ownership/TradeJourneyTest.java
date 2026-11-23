@@ -29,7 +29,7 @@ class TradeJourneyTest {
         String ore = "minecraft:raw_iron";
         demands.put(ore, new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(34, 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty()));
         var supply = new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(demands);
-        var needs = new OwnedProductionDemand.Result(List.of(), Map.of(ore, 34L), Map.of(), List.of(), supply);
+        var needs = new OwnedProductionDemand.Result(List.of(), Map.of(ore, 34L), Map.of(), List.of(), supply, new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()));
         var quote = TradeQuotePlanning.calculate(rules, f.buyer, f.destination, List.of(), f.finance, needs, 1);
         var purchase = quote.intents().stream().filter(value -> value.itemKind().equals(ore)).findFirst().orElseThrow();
         var commodity = rules.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream().filter(value -> value.itemKind().equals(ore)).findFirst().orElseThrow();
@@ -38,9 +38,66 @@ class TradeJourneyTest {
         assertTrue(purchase.limit().compareTo(commodity.minimumSellPrice()) > 0,
                 "a real unbacked input shortage must reach the existing price policy; a zero raw-material reserve must not hide it");
         demands.put(ore, new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(0, 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty()));
-        var covered = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(demands));
+        var covered = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(demands), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()));
         assertTrue(TradeQuotePlanning.calculate(rules, f.buyer, f.destination, List.of(), f.finance, covered, 1).intents().stream()
                 .noneMatch(value -> value.itemKind().equals(ore)), "a cleared shortage cannot create another purchase");
+    }
+    @Test void qualifiedCollectionKeepsResourceFreightSeparateFromCashAndVariantsShareOneBuyerBudget() {
+        var f = new Journey(); var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r42").goodsTrade();
+        var stocks = new TreeMap<String, GoodsParticipantView.Stock>();
+        var needs = new TreeMap<String, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand>();
+        rules.supplyPlanning().commodities().keySet().forEach(kind -> {
+            stocks.put(kind, new GoodsParticipantView.Stock(0, 0, 0));
+            needs.put(kind, new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(0, 0, 0, 1000, Set.of(), Optional.empty()));
+        });
+        var empty = new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(needs);
+        needs.put("minecraft:coal", new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(10, 0, 0, 1000, Set.of(), Optional.empty()));
+        var buyer = new GoodsParticipantView(f.buyer.participant(), 1, FixedScalar.whole(60), stocks, Map.of(),
+                Optional.of(new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(needs)));
+        var seller = new GoodsParticipantView(f.seller.participant(), 1, FixedScalar.whole(60), stocks, Map.of(), Optional.of(empty));
+        var expense = new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.whole(50), 20);
+        var collection = new TradeMarketPricing.Offer(new SubjectId("price:collection"), BUYER, SELLER, BUYER, "minecraft:coal", 10,
+                FixedScalar.whole(5), expense, true, 100, 0, 1000);
+        var delivery = new TradeMarketPricing.Offer(new SubjectId("price:delivery"), BUYER, SELLER, SELLER, "minecraft:coal", 10,
+                FixedScalar.whole(5), expense, false, 100, 0, 1000);
+        assertEquals(FixedScalar.whole(10), TradeMarketPricing.assess(rules, buyer, Map.of(SELLER, seller), List.of(collection), 1)
+                .acquisitions().get("minecraft:coal").total(), "owned provisions are real expense even when no freight cash is invoiced");
+        assertEquals(FixedScalar.whole(30), TradeMarketPricing.assess(rules, buyer, Map.of(SELLER, seller), List.of(delivery), 1)
+                .acquisitions().get("minecraft:coal").total(), "cash60 funds only two goods5 plus the fixed freight50");
+        var alternative = new TradeMarketPricing.Offer(new SubjectId("price:other-crew"), BUYER, SELLER, BUYER, "minecraft:coal", 5,
+                FixedScalar.whole(5), expense, true, 100, 0, 1000);
+        var market = TradeMarketPricing.assess(rules, seller, Map.of(BUYER, buyer), List.of(collection, alternative), 1).markets().get("minecraft:coal");
+        assertEquals(1, market.buyers().size(), "two possible crews cannot duplicate the buyer's money");
+        var sourcing = TradeMarketPricing.sourcingOffers(buyer.supplyPlan().orElseThrow(), BUYER, List.of(collection, alternative), 1, 1);
+        assertEquals(1, sourcing.size(), "alternative crews do not become separate seller stock lots");
+        assertEquals(10, sourcing.getFirst().quantity());
+        assertEquals(0, collection.sourcing(1).tripCashCost());
+        assertEquals(FixedScalar.whole(50).raw(), delivery.sourcing(1).tripCashCost(), "supplier trip cash stays fixed when the planner selects a smaller parcel");
+        assertTrue(TradeMarketPricing.assess(rules, buyer, Map.of(SELLER, seller), List.of(collection), 1000).acquisitions().isEmpty());
+        assertTrue(TradeMarketPricing.assess(rules, buyer, Map.of(SELLER, seller), List.of(), 1).acquisitions().isEmpty(), "unknown delivery is absent, not free");
+    }
+    @Test void unaffordableAskDoesNotHideFundedCounterDemandOrBecomeAnAcquisition() {
+        var f = new Journey(); var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r42").goodsTrade();
+        var stocks = new TreeMap<String, GoodsParticipantView.Stock>();
+        var needs = new TreeMap<String, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand>();
+        rules.supplyPlanning().commodities().keySet().forEach(kind -> {
+            stocks.put(kind, new GoodsParticipantView.Stock(0, 0, 0));
+            needs.put(kind, new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(0, 0, 0, 1000, Set.of(), Optional.empty()));
+        });
+        var empty = new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(needs);
+        needs.put("minecraft:coal", new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(1, 0, 0, 1000, Set.of(), Optional.empty()));
+        var commodity = rules.policies().get(f.buyer.participant().policy()).stream().filter(value -> value.itemKind().equals("minecraft:coal")).findFirst().orElseThrow();
+        var budget = GoodsParticipantPricing.bid(f.buyer.participant(), commodity);
+        var buyer = new GoodsParticipantView(f.buyer.participant(), 1, budget, stocks, Map.of(),
+                Optional.of(new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(needs)));
+        var seller = new GoodsParticipantView(f.seller.participant(), 1, FixedScalar.ZERO, stocks, Map.of(), Optional.of(empty));
+        var ask = budget.multiply(2);
+        var offer = new TradeMarketPricing.Offer(new SubjectId("price:above-budget"), BUYER, SELLER, BUYER, "minecraft:coal", 1,
+                ask, new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), true, 100, 0, 1000);
+        assertTrue(TradeMarketPricing.assess(rules, buyer, Map.of(SELLER, seller), List.of(offer), 1).acquisitions().isEmpty());
+        var market = TradeMarketPricing.assess(rules, seller, Map.of(BUYER, buyer), List.of(offer), 1).markets().get("minecraft:coal");
+        assertNotNull(market, "current-price refusal must not erase a possible profitable counteroffer");
+        assertEquals(budget, io.farfrontier.palemirror.frontier.v3.model.market.SellerPriceDiscovery.ask(ask, 1, market, new FixedScalar(budget.raw() / 2)));
     }
     static final class Journey {
         final TradeJob offer;

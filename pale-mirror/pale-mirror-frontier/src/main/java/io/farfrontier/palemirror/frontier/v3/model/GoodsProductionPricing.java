@@ -7,12 +7,12 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionCost;
 import java.util.*;
 
 /** Converts declared production capabilities into price constraints, without inspecting concrete jobs. */
-final class GoodsProductionPricing {
-    record Assessment(Map<String, FixedScalar> opportunities, Map<String, FixedScalar> alternatives,
+public final class GoodsProductionPricing {
+    public record Assessment(Map<String, FixedScalar> opportunities, Map<String, FixedScalar> alternatives,
                       List<ProductionCost> processes) {
-        Assessment { opportunities = Map.copyOf(opportunities); alternatives = Map.copyOf(alternatives); processes = List.copyOf(processes); }
+        public Assessment { opportunities = Map.copyOf(opportunities); alternatives = Map.copyOf(alternatives); processes = List.copyOf(processes); }
     }
-    static Map<String, FixedScalar> floors(ProductionCatalog catalog, WorkCatalog work, Map<String, FixedScalar> prices) {
+    public static Map<String, FixedScalar> floors(ProductionCatalog catalog, WorkCatalog work, Map<String, FixedScalar> prices) {
         var result = new HashMap<String, FixedScalar>();
         var fuels = catalog.fuels().stream().filter(f -> prices.containsKey(f.itemKind()))
                 .map(f -> new ProductionValuation.Fuel(prices.get(f.itemKind()), f.burnTicks())).toList();
@@ -65,6 +65,27 @@ final class GoodsProductionPricing {
             cost.filter(value -> value.raw() > 0).ifPresent(value -> result.merge(process.product(), value, (a, b) -> a.compareTo(b) <= 0 ? a : b));
         }
         return new Assessment(opportunities, result, potential);
+    }
+    /** Independent-owner projection of the already calculated allocation and
+     * costs. A potential recipe is never a price ceiling without backed,
+     * timely output in this same shared stock/labour/tool allocation. */
+    public static Assessment assess(List<ProductionCost> potential, List<SupplyPlanner.Process> capacities,
+            SupplyPlanner.Plan plan, Map<String, Long> costs) {
+        var opportunities = new TreeMap<String, FixedScalar>(); var alternatives = new TreeMap<String, FixedScalar>();
+        for (var process : potential) if (costs.containsKey(process.id()))
+            opportunities.merge(process.product(), new FixedScalar(costs.get(process.id())), (a, b) -> a.compareTo(b) <= 0 ? a : b);
+        for (var process : capacities) {
+            var demand = plan.require(process.product());
+            // Domestic backing is already allocated. It cannot also stand in
+            // for an uncovered import; only a wholly locally backed need can
+            // cap the prospective choice to replace that domestic production.
+            if (demand.purchase() > 0) continue;
+            long batches = Math.max(1, Math.ceilDiv(Math.addExact(demand.production(), demand.recoveryProduction()), process.outputPerBatch()));
+            if (batches > process.maximumBatches() || plan.backedRecipes().getOrDefault(process.id(), 0L) < batches
+                    || process.completionTicks(batches) > demand.deadlineTicks() || !costs.containsKey(process.id())) continue;
+            alternatives.merge(process.product(), new FixedScalar(costs.get(process.id())), (a, b) -> a.compareTo(b) <= 0 ? a : b);
+        }
+        return new Assessment(opportunities, alternatives, potential);
     }
     private GoodsProductionPricing() { }
 }

@@ -35,6 +35,8 @@ final class FrontierV3OwnedGroupTrade {
         this.owner = owner; this.bindings = bindings; this.actors = actors; this.system = system; this.ready = ready;
         planning = new FrontierV3OwnedGroupTradePlanning(ready);
     }
+    long priceRevision() { return planning.priceRevision(); }
+    java.util.function.Supplier<List<TradeMarketPricing.Offer>> pricing(long tick) { return planning.pricing(tick); }
     /** True means this continuation owns the trade adapter visit. */
     boolean advance(ServerLevel level, TradeOwnerState state) {
         if (reply != null) {
@@ -42,6 +44,7 @@ final class FrontierV3OwnedGroupTrade {
             var previous = owner.view().orElseThrow(); owner.published(new PersistentTrade.Projection(receipt.state().revision(), receipt.state(), previous.refusedResource(), previous.refusedMoney(), previous.refusedSale())); return true;
         }
         var job = state.group().orElse(null);
+        if (job != null) planning.clearPricing();
         if (job == null) return false;
         prepared = null; planning.clear(); searched = false;
         var transport = bindings.transports().get(job.proposal().controller().subject()); var finance = bindings.finance().state().orElse(null);

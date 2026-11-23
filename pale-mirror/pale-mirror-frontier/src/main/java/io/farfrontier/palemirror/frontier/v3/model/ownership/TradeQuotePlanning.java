@@ -9,12 +9,16 @@ import java.util.*;
 /** Adapt independent facts to the existing participant policy and price policy.
  * There is no matching, reservation, route or mutation authority in a quote. */
 public final class TradeQuotePlanning {
-    public record Quote(GoodsParticipant participant, List<GoodsParticipantPolicy.Intent> intents, long expires) {
+    public record Quote(GoodsParticipant participant, List<GoodsParticipantPolicy.Intent> intents, long expires, GoodsParticipantView view) {
         public Quote { intents = List.copyOf(intents); }
     }
     private TradeQuotePlanning() { }
     public static Quote calculate(FrontierRuleset rules, TradeOwnerState state, ResourceStockState stock, Collection<ContainerRecord> stores,
             FinanceOwnerState money, OwnedProductionDemand.Result needs, long tick) {
+        return calculate(rules, state, stock, stores, money, needs, List.of(), Map.of(), tick);
+    }
+    public static Quote calculate(FrontierRuleset rules, TradeOwnerState state, ResourceStockState stock, Collection<ContainerRecord> stores,
+            FinanceOwnerState money, OwnedProductionDemand.Result needs, List<TradeMarketPricing.Offer> offers, Map<SubjectId, GoodsParticipantView> peers, long tick) {
         var available = OwnedStockAvailability.stored(stock, stores); var facts = new HashMap<String, GoodsParticipantView.Stock>();
         var catalog = rules.goodsTrade().policies().get(state.participant().policy());
         for (var commodity : catalog) {
@@ -29,13 +33,22 @@ public final class TradeQuotePlanning {
         var cash = money.ledger().availableToReserve(state.owner().subject()); var participant = state.participant();
         var view = new GoodsParticipantView(participant, state.residents().size(), cash, facts, Map.of(), Optional.of(needs.supply()));
         var prices = new HashMap<String, MarketPricePolicy.Quote>(); var policy = new MarketPricePolicy();
+        var references = new TreeMap<String, FixedScalar>(); catalog.forEach(commodity -> references.put(commodity.itemKind(), commodity.minimumSellPrice()));
+        var market = TradeMarketPricing.assess(rules.goodsTrade(), view, peers, offers, tick);
+        var floors = GoodsProductionPricing.floors(rules.production(), rules.workCatalog(), references);
         for (var commodity : catalog) {
             int target = view.target(commodity);
             // Purchase already accounts for stock, incoming and backed local
             // production, including upstream inputs with no reserve target.
             long shortage = needs.supply().require(commodity.itemKind()).purchase();
             int pressure = (int) Math.min(1000L, Math.multiplyExact(shortage, 1000L) / Math.max(1, target));
-            var context = new MarketPricePolicy.Context(FixedScalar.ZERO, Optional.empty(), pressure, SellerPriceDiscovery.Market.empty(), Optional.empty());
+            var production = needs.valuation();
+            var economics = production.processes().isEmpty() && !market.acquisitions().containsKey(commodity.itemKind()) ? Optional.<ResourceEconomicValue>empty()
+                    : Optional.of(GoodsEconomicPricing.assess(rules.goodsTrade(), view, commodity.itemKind(), references, production,
+                            Optional.ofNullable(market.acquisitions().get(commodity.itemKind())), Optional.empty(), OptionalLong.empty()));
+            var context = new MarketPricePolicy.Context(floors.getOrDefault(commodity.itemKind(), FixedScalar.ZERO),
+                    Optional.ofNullable(production.alternatives().get(commodity.itemKind())), pressure, market.markets().getOrDefault(commodity.itemKind(), SellerPriceDiscovery.Market.empty()),
+                    Optional.ofNullable(market.acquisitions().get(commodity.itemKind())), economics);
             prices.put(commodity.itemKind(), policy.review(commodity.minimumSellPrice(), commodity.maximumBuyPrice(), commodity.minimumSellPrice(), view.saleable(commodity),
                     Optional.empty(), Optional.ofNullable(participant.prices().get(commodity.itemKind())), tick, rules.goodsTrade().pricing(), context));
         }
@@ -52,7 +65,7 @@ public final class TradeQuotePlanning {
             if (amount > 0 && cash.raw() > 0) intents.add(new GoodsParticipantPolicy.Intent(commodity.itemKind(), GoodsTradeOrder.Side.BUY,
                     Math.toIntExact(Math.min(rules.goodsTrade().supplyPlanning().maximumOrderItems(), amount)), GoodsParticipantPricing.bid(reviewed, commodity)));
         }
-        return new Quote(reviewed, intents, Math.addExact(tick, rules.goodsTrade().orderLifetime()));
+        return new Quote(reviewed, intents, Math.addExact(tick, rules.goodsTrade().orderLifetime()), current);
     }
     private static int awaiting(ResourceStockState stock, TradeAgreement agreement) {
         var entries = switch (agreement.delivery()) {

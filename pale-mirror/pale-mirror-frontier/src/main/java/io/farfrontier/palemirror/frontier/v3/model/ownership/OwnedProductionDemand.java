@@ -34,8 +34,8 @@ public final class OwnedProductionDemand {
     }
     private record EquipmentChoice(ProductionRecipe recipe, Optional<ExactItemStack> target, long useful, int units) { }
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
-            List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply) {
-        public Result { requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked); toolDeficits = List.copyOf(toolDeficits); }
+            List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation) {
+        public Result { Objects.requireNonNull(valuation); requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked); toolDeficits = List.copyOf(toolDeficits); }
     }
     private final Input input;
     private final Map<String, Integer> available;
@@ -75,7 +75,7 @@ public final class OwnedProductionDemand {
         var valued = new ArrayList<>(processes);
         repairRecipes.forEach(recipe -> valued.add(process(recipe, ProductionRecipeInputs.select(recipe, references::get))));
         valuationProcesses = List.copyOf(valued);
-        costs = SourcingValuation.costs(valued.stream().map(ProductionCost::from).toList(), references, List.of(),
+        costs = SourcingValuation.costs(valued.stream().map(ProductionCost::from).toList(), references, market.offers(),
                 input.rules().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick());
         sourcing = new SourcingMarket(market.availableMoney(), market.switchingSavingsPermille(), costs, market.offers());
     }
@@ -265,7 +265,8 @@ public final class OwnedProductionDemand {
             }
         }
         requests.sort(Comparator.comparing(Request::inputsReady).reversed().thenComparing(value -> value.recipe().id().value()));
-        return new Result(requests, raw, blocked, deficits, plan);
+        return new Result(requests, raw, blocked, deficits, plan,
+                GoodsProductionPricing.assess(valuationProcesses.stream().map(ProductionCost::from).toList(), processes, plan, costs));
     }
     private Map<String, Long> labour() { return labour(processes); }
     private static Map<String, Long> labour(List<SupplyPlanner.Process> processes) {

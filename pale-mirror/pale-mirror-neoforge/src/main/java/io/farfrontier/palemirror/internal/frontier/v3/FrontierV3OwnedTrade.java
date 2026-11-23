@@ -45,7 +45,8 @@ final class FrontierV3OwnedTrade {
         final FrontierV3OwnedGroupTrade group;
         CompletableFuture<PersistentTrade.Receipt> reply;
         CompletableFuture<TradeQuotePlanning.Quote> quotation;
-        long nextQuote, quoteRevision;
+        long nextQuote, quoteRevision, quotedMarketRevision = -1, pendingMarketRevision;
+        GoodsParticipantView quotedView, pendingQuoteView;
         boolean quoteReply;
         final java.util.concurrent.atomic.AtomicBoolean replyWaitReported = new java.util.concurrent.atomic.AtomicBoolean();
         boolean rejectedReceiver;
@@ -91,7 +92,10 @@ final class FrontierV3OwnedTrade {
             trace(level, state);
             if (reply != null) {
                 if (!reply.isDone()) return; var receipt = reply.join(); reply = null; replyWaitReported.set(false);
-                if (quoteReply) { nextQuote = level.getGameTime() + (receipt.accepted() ? Math.max(1, bootstrap.ruleset().cadence().strategicReviewInterval()) : 0); quoteReply = false; }
+                if (quoteReply) {
+                    if (receipt.accepted()) { quotedView = pendingQuoteView; quotedMarketRevision = pendingMarketRevision; }
+                    pendingQuoteView = null;
+                    nextQuote = level.getGameTime() + (receipt.accepted() ? Math.max(1, bootstrap.ruleset().cadence().strategicReviewInterval()) : 0); quoteReply = false; }
                 owner.published(new PersistentTrade.Projection(receipt.state().revision(), receipt.state(), publication.refusedResource(), publication.refusedMoney(), publication.refusedSale()));
                 if (receipt.accepted()) ready.run(); return;
             }
@@ -189,15 +193,33 @@ final class FrontierV3OwnedTrade {
         boolean quote(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance) {
             if (quotation != null) {
                 if (!quotation.isDone()) return true; var next = quotation.join(); quotation = null; long revision = quoteRevision;
+                pendingQuoteView = next.view();
                 reply = FrontierV3RetainedOwnerAsk.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor,
                         answer -> new PersistentTrade.Quote(revision, next.participant(), next.intents(), next.expires(), answer), system,
                         FrontierV3StoredTerrainInspection.loadExecutor(level), owner::failed, error -> reportReplyWait("quote"), Duration.ofSeconds(3));
                 quoteReply = true; reply.whenComplete((ignored, failure) -> ready.run()); return true;
             }
-            if (level.getGameTime() < nextQuote) return false;
+            if (level.getGameTime() < nextQuote && group.priceRevision() == quotedMarketRevision) return false;
             var input = manufacturing(level.getGameTime()); var stock = destination.state().orElseThrow(); long tick = level.getGameTime();
+            var priceSnapshots = homes.stream().map(home -> home.group.pricing(tick)).toList();
+            var peers = new HashMap<SubjectId, GoodsParticipantView>();
+            for (var home : homes) if (home.quotedView != null && home.owner.state().filter(value -> value.quoteExpires() > tick).isPresent()) {
+                var view = home.quotedView; var current = home.owner.state().orElseThrow().participant();
+                peers.put(home.owner.owner.subject(), new GoodsParticipantView(current, view.residents(), finance.ledger().availableToReserve(home.owner.owner.subject()),
+                        view.stocks(), view.purchaseLimits(), view.supplyPlan(), view.awaitingReview(), view.receivableExposure()));
+            }
+            long marketRevision = group.priceRevision();
             environment.<TradeQuotePlanning.Quote>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()), ScheduledExecutionUrgency.ORDINARY,
-                    () -> Optional.of(TradeQuotePlanning.calculate(bootstrap.ruleset(), state, stock, input.stores(), finance, input.calculate(), tick))).ifPresent(value -> { quoteRevision = state.revision(); quotation = value;
+                    () -> {
+                        var offers = priceSnapshots.stream().flatMap(snapshot -> snapshot.get().stream()).toList();
+                        var domestic = input.calculate();
+                        var sources = TradeMarketPricing.sourcingOffers(domestic.supply(), owner.owner.subject(), offers,
+                                bootstrap.ruleset().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick(), tick);
+                        var sourcing = new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket(finance.ledger().availableToReserve(owner.owner.subject()).raw(),
+                                bootstrap.ruleset().goodsTrade().supplyPlanning().sourcing().orElseThrow().switchingSavingsPermille(), Map.of(), sources);
+                        var needs = sources.isEmpty() ? domestic : input.calculate(sourcing);
+                        return Optional.of(TradeQuotePlanning.calculate(bootstrap.ruleset(), state, stock, input.stores(), finance, needs, offers, Map.copyOf(peers), tick));
+                    }).ifPresent(value -> { quoteRevision = state.revision(); pendingMarketRevision = marketRevision; quotation = value;
                             value.whenComplete((ignored, failure) ->
                             ready.run()); }); return true;
         }

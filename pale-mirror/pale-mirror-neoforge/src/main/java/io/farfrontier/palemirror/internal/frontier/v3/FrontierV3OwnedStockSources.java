@@ -71,6 +71,7 @@ final class FrontierV3OwnedStockSources {
         result.put("ownerReply",channel.pending==null?"ABSENT":channel.pending.isCompletedExceptionally()?"FAILED":channel.pending.isDone()?"READY":"WAITING");
         result.put("storedRead",channel.reading==null?"ABSENT":channel.reading.isCompletedExceptionally()?"FAILED":channel.reading.isDone()?"READY":"WAITING");
         var at=channel.declaration.surface().position();var column=new ChunkPos(at.x()>>4,at.z()>>4);
+        result.put("nativeFullColumn",FrontierV3LoadedWorld.readyAtBlockColumn(level,at.x(),at.z()));
         result.put("columnUnloaded",FrontierV3StoredTerrainInspection.unloaded(level,column));
         result.put("lastProblem",channel.reportedProblem==null?"NONE":channel.reportedProblem);
         result.put("projectedGeneration",channel.projectedGeneration);
