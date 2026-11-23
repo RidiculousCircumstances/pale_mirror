@@ -4,7 +4,9 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle;
 import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3TerrainStorageOwner;
+import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3PhysicalWorld;
 import io.reactivex.rxjava3.core.Completable;
+import io.reactivex.rxjava3.schedulers.Schedulers;
 import java.lang.reflect.InvocationTargetException;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.server.level.ChunkMap;
@@ -25,13 +27,21 @@ abstract class FrontierV3C2meSourceFullAdmissionMixin {
             var item = (AtomicReference<?>) invoke(holder, "getItem");
             var chunk = (ChunkAccess) invoke(item.get(), "chunk");
             var level = ((FrontierV3TerrainStorageOwner) storage).frontierV3$terrainLevel();
+            if (!FrontierV3PhysicalWorld.isPhysical(level)) return original.call(context, cancellation);
             // Once a handoff starts, finish the finite native promotion even if
             // demand changes. C2ME's existing downgrade releases it afterward;
             // disposing an observer must not strand a frozen source midway.
             var completed = FrontierV3ServerLifecycle.prepareSourceChunk(level, chunk)
                     .thenCompose(ignored -> original.call(context, cancellation).toCompletionStage(null));
-            return Completable.fromCompletionStage(completed);
+            return frontierV3$completeOnOwner(completed,
+                    ((FrontierV3UnloadingTerrainAccessor) storage).frontierV3$getMainThreadExecutor());
         });
+    }
+    /** A precompleted CompletionStage otherwise replays on its subscriber's
+     * worker. C2ME's next postUpgradeToThis requires the native owner thread. */
+    @Unique static Completable frontierV3$completeOnOwner(java.util.concurrent.CompletionStage<?> completed,
+            java.util.concurrent.Executor owner) {
+        return Completable.fromCompletionStage(completed).observeOn(Schedulers.from(owner));
     }
     @Unique private static Object invoke(Object target, String method) {
         try { return target.getClass().getMethod(method).invoke(target); }
