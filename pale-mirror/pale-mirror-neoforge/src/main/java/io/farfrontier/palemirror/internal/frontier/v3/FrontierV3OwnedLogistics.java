@@ -26,6 +26,7 @@ final class FrontierV3OwnedLogistics {
     private final List<Home> homes;
     FrontierV3OwnedLogistics(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready, FrontierV3TemporalBakery foodPilot) {
+        CargoReceivingRules.prepare();
         this.foodPilot = foodPilot;
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         homes = bindings.logistics().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
@@ -188,11 +189,15 @@ final class FrontierV3OwnedLogistics {
                         if (material.equals(replacement)) rejectedSources.remove(actor);
                     }
                 }
-                if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && (rejectedReceivers.contains(actor) || changedPortion || sharedWorkContact(material.trip().place()))) {
+                if (job.phase() == LogisticsJob.Phase.TO_DESTINATION) {
                     var contactJob = new FrontierV3OwnedCargo.Job(job.admission(), declared.sourceAccountId(), List.of(job.returnTo(), job.target()), true);
-                    var endpoint = material.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation
-                            ? cargo.fixedContact(level, environment, contactJob, material.trip().place(), hot.isEmpty())
-                            : cargo.destination(level, environment, contactJob, hot.isEmpty());
+                    var advice = cargo.retainedContact(level, environment, contactJob, material.trip().place(), hot.isEmpty(),
+                            rejectedReceivers.contains(actor) || sharedWorkContact(material.trip().place()));
+                    var endpoint = advice.refreshed();
+                    if (advice.action() == CargoReceivingRules.Action.SELECT_RECEIVER)
+                        endpoint = material.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation
+                                ? cargo.fixedContact(level, environment, contactJob, material.trip().place(), hot.isEmpty())
+                                : cargo.destination(level, environment, contactJob, hot.isEmpty());
                     if (endpoint.isPresent()) {
                         var replacement = new LogisticsJob.Materials(new CargoTrip(material.trip().take(), endpoint.orElseThrow()));
                         receiving = Optional.of(replacement);

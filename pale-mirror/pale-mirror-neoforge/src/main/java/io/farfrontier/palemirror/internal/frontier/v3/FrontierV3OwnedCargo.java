@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.CargoReceivingRules;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -110,6 +111,8 @@ final class FrontierV3OwnedCargo {
         PedestrianPreparationWaitIndex.Key key;
         boolean waiting;
         Optional<ActorContainerItemOrder> selected = Optional.empty();
+        CargoReceivingRules receivingRules;
+        ActorExecutionId receivingVisit;
         Map<String, Object> lastSearch = Map.of();
         long nextPlan;
     }
@@ -163,11 +166,16 @@ final class FrontierV3OwnedCargo {
             }
         }, ready, Duration.ofSeconds(3));
     }
-    void releaseNativeSources(ServerLevel level) { executor.releaseNativeSources(level); }
+    void releaseNativeSources(ServerLevel level) {
+        executor.releaseNativeSources(level);
+        choices.values().forEach(choice -> { if (choice.receivingRules != null) choice.receivingRules.close(); choice.receivingRules = null; });
+    }
     void advance(ServerLevel level) {
         nativeLevel = level;
         var active = activeActors.get();
-        for (var actor : List.copyOf(choices.keySet())) if (!active.contains(actor)) { clear(actor); choices.remove(actor); }
+        for (var actor : List.copyOf(choices.keySet())) if (!active.contains(actor)) {
+            clear(actor); var removed = choices.remove(actor); if (removed.receivingRules != null) removed.receivingRules.close();
+        }
         if (active.isEmpty()) unavailableContacts.clear();
         if (executor.advance(level) == FrontierV3OwnedResourceExecutor.Step.CONFLICT) throw new IllegalStateException("owned cargo transfer has an ambiguous native result");
     }
@@ -175,6 +183,52 @@ final class FrontierV3OwnedCargo {
         var result = contact(level, environment, job, cold, Optional.empty());
         traceReceiving(level, job, cold, result);
         return result;
+    }
+    record RetainedReceiving(CargoReceivingRules.Action action,
+                             Optional<ActorContainerItemOrder> refreshed) { }
+    /** Quantity-only changes have their own derived facts; they do not enter the
+     * all-store route selector. The existing movement provider owns route validity,
+     * and the resource executor still admits the actual capacity/physical effect. */
+    RetainedReceiving retainedContact(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job,
+            ActorContainerItemOrder place, boolean cold, boolean rejected) {
+        var choice = choices.computeIfAbsent(job.actor(), ignored -> new Choice());
+        if (choice.receivingRules == null || !job.admission().successor().equals(choice.receivingVisit)) {
+            if (choice.receivingRules != null) choice.receivingRules.close();
+            choice.receivingRules = new CargoReceivingRules();
+            choice.receivingVisit = job.admission().successor();
+        }
+        var read = resource.state().orElseThrow();
+        var manifest = CargoManifestRefresh.read(read, place);
+        var target = place.containerEndpoint().containerId();
+        var installed = resource.sources.get(target); var source = read.sources().containers().get(target);
+        boolean declared = installed != null && (place.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation station
+                ? installed.container().productionStation().equals(Optional.of(station.spec()))
+                : ResourceStorageSelection.permits(installed.container(), resource.owner.subject(), place.portion().itemKind(),
+                    Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)));
+        // LOADING, a cold lease or the visitor's HOT/COLD residence changes the
+        // physical admission, not the identity of a still-declared receiver.
+        boolean usable = declared && source != null
+                && unavailable.getOrDefault(target, 0L) <= level.getGameTime();
+        var rejectedGeometry = unavailableContacts.get(place.station());
+        boolean contact = !rejected && (rejectedGeometry == null
+                || !KnownPedestrianRouteKnowledge.sameGeometryInputs(rejectedGeometry, environment.geometry()));
+        long before = choice.receivingRules.updates();
+        var action = choice.receivingRules.update(
+                new CargoReceivingRules.Cargo(manifest.remaining(), manifest.unchanged(), manifest.refreshable()),
+                new CargoReceivingRules.Receiver(target, source != null || installed == null, usable),
+                new CargoReceivingRules.Approach(target, place.station(), contact));
+        var result = action == CargoReceivingRules.Action.REFRESH_MANIFEST
+                ? Optional.of(manifest.apply(place)) : Optional.<ActorContainerItemOrder>empty();
+        if (choice.receivingRules.updates() != before) {
+            var scope = FrontierV3ActivityTrace.scope(level, owner.subject());
+            if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, job.admission().successor(), "cargo-receiving-policy", ActivityTrace.Kind.DECISION,
+                    action.name(), "DERIVED_RECEIVING_FACTS", job.id().value(), level.getGameTime(), read.revision(), cold ? "COLD" : "HOT",
+                    Map.of("container", target.value(), "quantity", manifest.remaining().values().stream().mapToInt(Integer::intValue).sum(),
+                        "retainedContact", contact, "receiverUsable", usable, "factUpdates", choice.receivingRules.updates(),
+                        "manifestRefreshable", manifest.refreshable(), "manifestUnchanged", manifest.unchanged(),
+                        "receiverSelectionRequired", action == CargoReceivingRules.Action.SELECT_RECEIVER));
+        }
+        return new RetainedReceiving(action, result);
     }
     Optional<ActorContainerItemOrder> fixedContact(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, ActorContainerItemOrder template, boolean cold) {
         if (!(template.portion() instanceof ActorContainerItemOrder.Portion.Fungible))

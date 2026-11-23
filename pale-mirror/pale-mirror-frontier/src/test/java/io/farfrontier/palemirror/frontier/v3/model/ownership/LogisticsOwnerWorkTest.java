@@ -294,14 +294,21 @@ class LogisticsOwnerWorkTest {
     @Test void legitimateConsumptionLeavesADeliverableRemainderAndNeverRecreatesThePickup() {
         var job = job(ACTOR, LogisticsJob.Phase.TO_DESTINATION, new SubjectId("delivery:interrupted"));
         var trip = ((LogisticsJob.Materials) job.cargo()).trip(); var old = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
-        var remainder = new ActorContainerItemOrder.Portion.Fungible(old.sourceAccountId(), old.sourceCustody(), old.destinationAccountId(),
-                old.destinationCustody(), old.claimId(), old.itemKind(), Map.of(LOT, 1), old.delegation());
-        var redirected = trip.place().withPortion(remainder);
-        var cargo = new LogisticsJob.Materials(new CargoTrip(trip.take(), redirected));
         var account = new CustodyAccount(old.sourceAccountId(), old.sourceCustody(), Map.of(LOT, 1), Map.of(), Optional.of(trip.place().actorSlot()));
         var remaining = ResourceStockState.fresh(STOCK, new FungibleResourceLedger(Map.of(LOT,
                 new ResourceLot(LOT, HOME, old.itemKind(), 1, "remaining-after-consumption", List.of())), Map.of(), Map.of(account.id(), account), Map.of()),
                 Map.of(LOGISTICS, Set.of(ActorActivityKind.COURIER)), stock().sources());
+        var manifest = CargoManifestRefresh.read(remaining, trip.place());
+        assertTrue(manifest.refreshable());
+        var redirected = manifest.apply(trip.place());
+        assertEquals(trip.place().station(), redirected.station());
+        assertEquals(trip.place().containerEndpoint(), redirected.containerEndpoint());
+        var cargo = new LogisticsJob.Materials(new CargoTrip(trip.take(), redirected));
+        var foreignAccount = new CustodyAccount(account.id(), new ResourceCustody.Actor(OTHER), account.lotQuantities(), Map.of(), account.actorPresentation());
+        var foreign = ResourceStockState.fresh(STOCK, new FungibleResourceLedger(remaining.resources().lots(), Map.of(), Map.of(account.id(), foreignAccount), Map.of()),
+                remaining.controllers(), remaining.sources());
+        assertFalse(CargoManifestRefresh.read(foreign, trip.place()).refreshable(), "remaining quantity cannot substitute another actor's custody");
+        assertThrows(IllegalStateException.class, () -> CargoManifestRefresh.read(foreign, trip.place()).apply(trip.place()));
         var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);
         assertEquals(state, review(state, input(ACTOR, authority(ACTOR, true), remaining, TO,
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false)),

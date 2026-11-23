@@ -257,3 +257,30 @@ is required for latency/throughput claims; 100TPS does not scale external work.
 References: [Drools10.2 property reactivity](https://kie.apache.org/docs/10.2.x/drools/drools/rule-engine/index.html),
 [Caffeine asynchronous loading and shared futures](https://github.com/ben-manes/caffeine/wiki/Faq),
 [PIE dependency/stamping API](https://github.com/metaborg/pie/blob/develop/core/api/src/main/java/mb/pie/api/ExecContext.java).
+
+### First implementation: retained material receiver
+
+`CargoManifestRefresh` projects the actual remaining unclaimed lots from the
+resource publication. A refresh requires the same account custody/presentation
+and a nonempty subset of the original lots; it cannot increase the load or revive
+a delegated/claimed manifest. It updates only the existing order's portion.
+
+`CargoReceivingRules` keeps Cargo/Receiver/Approach facts in one derived session
+per visit. Only changed facts are updated. TMS derives KEEP, REFRESH_MANIFEST or
+SELECT_RECEIVER; absent knowledge yields WAIT. The KieBase is initialized when
+the logistics host opens; sessions close when their visit changes, the job retires
+or the host closes. Physical source loading, HOT/COLD transitions and temporary
+leases do not invalidate a declared receiving destination.
+
+The registered logistics adapter adopts this advice through its existing owner
+command. It preserves the admitted destination/goal on a legitimate cargo
+remainder and invokes the existing selector only on SELECT_RECEIVER. Authoritative
+custody, pending-transfer closure and native/COLD capacity admission remain in
+the resource/execution owners. Receiver facts describe semantic availability;
+they do not claim a native free-space observation or reserve physical slots.
+
+Trace component `cargo-receiving-policy` records changed-fact decisions with
+actual quantity, retained-contact status and receiverSelectionRequired. A native
+REFRESH_MANIFEST plus actual PLACE of that remainder, same receiver/contact and
+no receiver selection is the useful acceptance boundary. This is not the full
+food-policy migration, global navigation fairness fix or independent sowing fix.
