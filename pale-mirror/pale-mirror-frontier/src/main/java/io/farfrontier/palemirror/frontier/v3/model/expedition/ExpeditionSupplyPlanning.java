@@ -9,6 +9,51 @@ import java.util.*;
 /** Adapts actual roster, routes and stock to the pure policy; never creates food or a body. */
 public final class ExpeditionSupplyPlanning {
     private ExpeditionSupplyPlanning() { }
+    /** Current independent facts for one recipient. Each fragment needs an
+     * actual free pocket or one available stack in attached storage. */
+    public record LoadNeed(SubjectId actor, int quantity, List<ActorItemSlot> slots) {
+        public LoadNeed {
+            Objects.requireNonNull(actor);slots=List.copyOf(slots);
+            if(quantity<0 || slots.stream().anyMatch(slot -> !(slot instanceof ActorItemSlot.Pocket) && !(slot instanceof ActorItemSlot.AttachedStorage)))
+                throw new IllegalArgumentException("invalid actual provision load capacity");
+        }
+    }
+    /** A proposal and its local promises, never a mutation of published stock. */
+    public record Loads(List<ActorContainerItemOrder> orders, FungibleResourceLedger remaining) {
+        public Loads { orders=List.copyOf(orders);Objects.requireNonNull(remaining); }
+    }
+    public static Optional<Loads> allocateLoads(SubjectId mission, SubjectId owner, String food, FungibleResourceLedger resources,
+            List<LoadNeed> needs, java.util.function.BiFunction<LoadNeed,FungibleResourceLedger,Optional<ResourceStorageSelection.Source>> source) {
+        var allocated=resources;var orders=new ArrayList<ActorContainerItemOrder>();int ordinal=0;
+        for(var need:needs) {
+            if(need.quantity()>64L*need.slots().size())return Optional.empty();
+            int remaining=need.quantity(),slot=0;
+            while(remaining>0) {
+                if(slot==need.slots().size())return Optional.empty();
+                var selected=source.apply(new LoadNeed(need.actor(),remaining,need.slots().subList(slot,need.slots().size())),allocated);
+                if(selected.isEmpty())return Optional.empty();
+                var chosen=selected.orElseThrow();int count=Math.min(64,Math.min(remaining,chosen.quantity()));
+                var portion=FungibleResourceCustodySupport.selectAtAccount(allocated,chosen.accountId(),owner,food,count).orElseThrow();
+                var pocket=need.slots().get(slot++);var claim=supplyClaim(mission,1,need.actor().value(),ordinal++);
+                var custody=pocket instanceof ActorItemSlot.AttachedStorage attached ? new ResourceCustody.Container(attached.containerId()) : new ResourceCustody.Actor(need.actor());
+                orders.add(new ActorContainerItemOrder(mission,need.actor(),ActorContainerItemOrder.Direction.TAKE,
+                        new ActorContainerItemOrder.Portion.Fungible(chosen.accountId(),chosen.endpoint().custody(),supplyAccount(claim),custody,Optional.empty(),food,portion.lotQuantities()),
+                        chosen.endpoint().pickupPort(),chosen.endpoint().station(),pocket,ordinal,1));
+                var promise=new ClaimAllocation(claim,mission,owner,food,count,portion.lotQuantities(),ClaimPurpose.EXPEDITION_SUPPLY);
+                var bindings=allocated.bindingsAtAccount(chosen.accountId());
+                allocated=bindings.isEmpty() ? allocated.reserve(promise,chosen.accountId()) : allocated.reserveBound(promise,chosen.accountId(),bindings.getFirst().authorityEpoch());
+                remaining-=count;
+            }
+        }
+        return Optional.of(new Loads(orders,allocated));
+    }
+    /** Fragmented source accounts may consume more slots than ceil(total/64). */
+    public static int stackSlots(List<ActorContainerItemOrder> orders,SubjectId actor) {
+        var accounts=new HashMap<SubjectId,Integer>();
+        for(var order:orders)if(order.actorId().equals(actor) && order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
+            accounts.merge(portion.destinationAccountId(),portion.quantity(),Math::addExact);
+        return accounts.values().stream().mapToInt(quantity -> Math.ceilDiv(quantity,64)).sum();
+    }
     public static Optional<ExpeditionSupplyLoad> walkingLoad(FrontierWorldState state, TransportMission mission,
                                                             UnitGroup group, long now) {
         return walkingLoad(state, mission, group, now, 1, state.inventory().fungibleResources());

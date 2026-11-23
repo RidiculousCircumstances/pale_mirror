@@ -65,7 +65,8 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
                 throw new IllegalArgumentException("transport parcel changed its declared carrying slot");
         }
         if (asset.isPresent() && (provisions.transport() != ExpeditionProvisioning.Transport.PACK_ANIMAL
-                || cargo.stream().filter(value -> value.actor().equals(asset.orElseThrow().actorId())).count() + Math.ceilDiv(provisions.sharedFoodItems(), 64) > asset.orElseThrow().stackSlots()))
+                || cargo.stream().filter(value -> value.actor().equals(asset.orElseThrow().actorId())).count()
+                    + ExpeditionSupplyPlanning.stackSlots(supplyOrders,asset.orElseThrow().actorId()) > asset.orElseThrow().stackSlots()))
             throw new IllegalArgumentException("transport cargo and shared provisions exceed the actual finite asset");
         for (var order : supplyOrders) if (!roster.contains(order.actorId()) || !order.ownerId().equals(id) || order.direction() != ActorContainerItemOrder.Direction.TAKE
                 || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion) || portion.claimId().isPresent() || !order.portion().itemKind().equals(provisions.foodKind()))
