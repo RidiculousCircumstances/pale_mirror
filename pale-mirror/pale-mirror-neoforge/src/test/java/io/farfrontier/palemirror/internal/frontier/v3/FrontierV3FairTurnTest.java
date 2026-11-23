@@ -10,6 +10,30 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3FairTurnTest {
     @Test
+    void completionAfterTheOrdinaryCursorGetsTheWakeWithoutStarvingOtherSubjects() {
+        var turns = new FrontierV3FairTurn<String>();
+        var all = List.of("a", "b", "c", "d");
+        assertEquals("a", turns.next(all, Function.identity()).orElseThrow());
+        assertEquals("d", turns.nextReady(all, Function.identity(), "d"::equals).orElseThrow());
+        var ordinary = new ArrayList<String>();
+        for (int i = 0; i < 8; i++) {
+            var chosen = turns.nextReady(all, Function.identity(), "d"::equals).orElseThrow();
+            if (i % 2 == 0) ordinary.add(chosen);
+            else assertEquals("d", chosen);
+        }
+        assertEquals(List.of("b", "c", "d", "a"), ordinary,
+                "a continuous completion stream must not reset the discovery cursor");
+    }
+
+    @Test
+    void withdrawnCompletionAndRemovedSubjectCannotReceiveAnInventedTurn() {
+        var turns = new FrontierV3FairTurn<String>();
+        assertEquals("c", turns.nextReady(List.of("a", "c"), Function.identity(), "c"::equals).orElseThrow());
+        assertEquals("a", turns.nextReady(List.of("a"), Function.identity(), "c"::equals).orElseThrow());
+        assertTrue(turns.nextReady(List.<String>of(), Function.identity(), ignored -> true).isEmpty());
+        assertEquals("b", turns.nextReady(List.of("b"), Function.identity(), ignored -> false).orElseThrow());
+    }
+    @Test
     void waitingFirstItemCannotMonopolizeTurnsAndInventoryOrderDoesNotMatter() {
         var turns = new FrontierV3FairTurn<String>();
         var visits = new ArrayList<String>();

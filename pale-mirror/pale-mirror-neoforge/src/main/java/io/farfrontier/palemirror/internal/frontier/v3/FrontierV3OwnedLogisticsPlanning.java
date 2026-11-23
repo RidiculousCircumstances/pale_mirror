@@ -24,6 +24,14 @@ final class FrontierV3OwnedLogisticsPlanning {
             });
         }
     }
+    private record RequestOrder(CanonicalOwnerId requester, SubjectId id) implements Comparable<RequestOrder> {
+        static RequestOrder of(CargoDeliveryNeed need) { return new RequestOrder(need.requester(), need.id()); }
+        @Override public int compareTo(RequestOrder other) {
+            return Comparator.comparing((RequestOrder value) -> value.requester().world().value())
+                    .thenComparingInt(value -> value.requester().kind().wireTag())
+                    .thenComparing(value -> value.requester().subject()).thenComparing(RequestOrder::id).compare(this, other);
+        }
+    }
     private record Step(Optional<LogisticsJob> job) { }
     private record Observation(int need, int source, int contact, int receiver, int receiverContact, String gate,
             long geometryRefreshes, Optional<PedestrianRouteCandidates.Progress> sourceProgress, Optional<PedestrianRouteCandidates.Progress> receiverProgress) { }
@@ -190,7 +198,7 @@ final class FrontierV3OwnedLogisticsPlanning {
     private final Map<RequestKey, Long> retryAfter = new HashMap<>();
     private Input witness;
     private Planning observed;
-    private int nextNeed;
+    private final FrontierV3FairTurn<RequestOrder> turns = new FrontierV3FairTurn<>();
     FrontierV3OwnedLogisticsPlanning(Runnable ready) { this.ready = ready; }
     Optional<LogisticsJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         if (witness != null && (!witness.authority().equals(input.authority()) || !witness.body().location().equals(input.body().location())
@@ -206,9 +214,10 @@ final class FrontierV3OwnedLogisticsPlanning {
         tasks.entrySet().removeIf(entry -> { if (keys.contains(entry.getKey())) return false; retire(entry.getValue()); return true; });
         retryAfter.keySet().retainAll(keys);
         if (needs.isEmpty()) { clear(); return Optional.empty(); }
-        for (int visit = 0; visit < needs.size(); visit++) {
-            var need = needs.get(Math.floorMod(nextNeed++, needs.size()));
-            if (!runnable(need, tick)) continue;
+        var runnable = needs.stream().filter(value -> runnable(value, tick)).toList();
+        var selected = turns.nextReady(runnable, RequestOrder::of, value -> completed(tasks.get(RequestKey.of(value))));
+        if (selected.isPresent()) {
+            var need = selected.orElseThrow();
             var cursor = tasks.computeIfAbsent(RequestKey.of(need), ignored -> new Planning(input, need)); observed = cursor;
             try { return advance(environment, input, tick, cursor); }
             finally {
@@ -220,6 +229,8 @@ final class FrontierV3OwnedLogisticsPlanning {
         }
         return Optional.empty();
     }
+    private static boolean completed(Planning cursor) { return cursor != null && cursor.future != null && cursor.future.isDone(); }
+    boolean completed() { return tasks.values().stream().anyMatch(FrontierV3OwnedLogisticsPlanning::completed); }
     private boolean runnable(CargoDeliveryNeed need, long tick) {
         var key = RequestKey.of(need);
         if (tick < retryAfter.getOrDefault(key, Long.MIN_VALUE)) return false;
@@ -315,5 +326,5 @@ final class FrontierV3OwnedLogisticsPlanning {
         return Map.copyOf(facts);
     }
     private void retire(Planning old) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); }
-    void clear() { tasks.values().forEach(this::retire); tasks.clear(); retryAfter.clear(); witness = null; observed = null; nextNeed = 0; }
+    void clear() { tasks.values().forEach(this::retire); tasks.clear(); retryAfter.clear(); witness = null; observed = null; }
 }

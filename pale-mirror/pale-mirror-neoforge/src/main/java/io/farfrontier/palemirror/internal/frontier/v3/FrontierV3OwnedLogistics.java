@@ -47,7 +47,8 @@ final class FrontierV3OwnedLogistics {
         final Map<SubjectId, ResourceStockSourceTransfer> sourcePins = new HashMap<>();
         CompletableFuture<PersistentLogistics.Receipt> reply;
         CompletableFuture<List<CargoDeliveryNeed>> demands;
-        long nextDemands; int cursor;
+        long nextDemands;
+        final FrontierV3FairTurn<SubjectId> turns = new FrontierV3FairTurn<>();
         LogisticsOwnerState traced;
         ServerLevel nativeLevel;
         Home(FrontierV3SecurityOwners.LogisticsHandle owner) {
@@ -64,6 +65,18 @@ final class FrontierV3OwnedLogistics {
                     || job.phase() != LogisticsJob.Phase.TAKE && job.phase() != LogisticsJob.Phase.PLACE || !job.interaction().equals(order)) return false;
             var entity = nativeLevel == null ? null : nativeLevel.getEntity(ActorBodyId.entityId(bootstrap.worldId(), job.actor()));
             return !(entity instanceof Villager resident) || FrontierV3SemanticMovement.arrived(nativeLevel, resident, job.target());
+        }
+        private boolean available(SubjectId actor) {
+            var person = residents.get(actor);
+            if (person == null || person.failed() || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return false;
+            var authority = person.authorityView().orElseThrow().state();
+            return authority.alive() && authority.current().isEmpty() && authority.pending().isEmpty() && authority.continuations().isEmpty();
+        }
+        private boolean hasReadyPreparation(LogisticsOwnerState state) {
+            if (state.stock().isPresent()) return false;
+            var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null);
+            return economy != null && economy.permissions().workers(ResidentWorkKind.LOGISTICS).stream().anyMatch(actor ->
+                    !state.jobs().containsKey(actor) && available(actor) && planning.containsKey(actor) && planning.get(actor).completed());
         }
         void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
             nativeLevel = level;
@@ -90,17 +103,27 @@ final class FrontierV3OwnedLogistics {
             if (reply != null) {
                 if (!reply.isDone()) return;
                 var receipt = reply.join(); owner.published(new PersistentLogistics.Projection(receipt.state().revision(), receipt.state(), owner.refusedStock(), owner.refusedEquipment())); reply = null;
-                if (receipt.accepted()) ready.run(); return;
+                if (receipt.accepted() || hasReadyPreparation(receipt.state())) ready.run(); return;
             }
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null); if (economy == null) return;
             var eligible = economy.permissions().workers(ResidentWorkKind.LOGISTICS);
             planning.entrySet().removeIf(entry -> {
                 if (eligible.contains(entry.getKey()) && !state.jobs().containsKey(entry.getKey())) return false; entry.getValue().clear(); return true;
             });
-            var candidates = java.util.stream.Stream.concat(state.jobs().keySet().stream(), eligible.stream()).distinct().sorted().toList();
+            var candidates = java.util.stream.Stream.concat(state.jobs().keySet().stream(), eligible.stream()).distinct()
+                    .filter(actor -> {
+                        var person = residents.get(actor);
+                        if (person == null || person.failed() || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return false;
+                        if (state.jobs().containsKey(actor)) return true;
+                        return available(actor);
+                    }).sorted().toList();
             if (candidates.isEmpty()) return;
+            // A coalesced owner wake must still reach the courier whose future
+            // completed. Keep the stock holder's exclusive closing turn intact.
             var actor = state.stock().map(value -> LogisticsOwnerState.access(value).activity().execution().actorId())
-                    .orElseGet(() -> candidates.get(Math.floorMod(cursor++, candidates.size())));
+                    .orElseGet(() -> turns.nextReady(candidates, java.util.function.Function.identity(), value ->
+                            planning.containsKey(value) && planning.get(value).completed()).orElseThrow());
+            if (hasReadyPreparation(state)) ready.run();
             var person = residents.get(actor); if (person == null || person.failed() || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
             var authority = person.authorityView().orElseThrow().state(); var body = person.bodyView().orElseThrow().state(); var facts = person.actuationFacts().orElseThrow();
             var job = state.jobs().get(actor); var offer = Optional.<LogisticsJob>empty();
