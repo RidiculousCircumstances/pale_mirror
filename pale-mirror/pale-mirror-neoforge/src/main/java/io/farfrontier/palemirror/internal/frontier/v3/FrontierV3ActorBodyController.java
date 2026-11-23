@@ -283,7 +283,11 @@ final class FrontierV3ActorBodyController {
         // Every managed body uses the witnessed resource-transfer port, never autonomous Vanilla pickup.
         body.setCanPickUpLoot(false);
         // Inventory admission belongs to the body owner, not an optional scene/ambient callback.
-        if (!facts.resources().initialize(body)) return Result.CONFLICT;
+        var resources = java.util.Objects.requireNonNull(facts.resources().prepare(body));
+        if (!resources.ready()) {
+            FrontierV3PhysicalWaitTrace.admission(level, declaration.actorId(), "birth-resources:" + resources.waitingFor().orElseThrow());
+            return Result.DEFERRED;
+        }
         // A resource projection is not allowed to change the complete physical
         // declaration, and must not have admitted or removed its private body.
         if (body.isRemoved() || !body.isAlive() || !body.position().equals(point) || level.getEntity(declaration.entityId()) != null

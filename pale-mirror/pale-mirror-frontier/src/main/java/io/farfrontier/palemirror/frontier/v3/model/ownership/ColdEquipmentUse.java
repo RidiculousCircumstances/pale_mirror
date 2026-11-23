@@ -7,12 +7,6 @@ import java.util.*;
  * Owner messages complete it without a Minecraft body, tick or physical WAL. */
 public final class ColdEquipmentUse {
     private ColdEquipmentUse() { }
-    public static boolean issuedBeforeFirstBody(ExactEquipmentState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
-        return !state.retired() && !state.nativePending() && state.item().custody().equals(new InventoryCustody.Actor(actor))
-                && state.coldUse().last().filter(closed -> closed.applied() && closed.request().source().direction() == ActorContainerItemOrder.Direction.TAKE
-                    && closed.request().actor().body().owner().subject().equals(actor) && closed.request().vacancy().kind() == ActorColdTravel.Vacancy.Kind.NEVER_CREATED
-                    && closed.request().successor().id().equals(state.item().id())).isPresent();
-    }
     public record Prepared(CanonicalOwnerId target, OwnerOperationId operation, long expectedRevision, OwnerOperationId reservation,
             ResidentAuthorityState.Grant activity, ActorBodyOwnerState actor, ActorColdTravel.Vacancy vacancy, ContainerColdLease.Claim source) implements ExactEquipmentChange {
         public Prepared {

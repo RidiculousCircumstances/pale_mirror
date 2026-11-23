@@ -23,7 +23,7 @@ final class FrontierV3ResidentBodies {
         void bindReady(java.util.function.Consumer<SubjectId> ready);
         SubjectId pollReadyActor();
         List<CanonicalOwnerId> capture(ServerLevel level, Mob body, ActorBodyDied death);
-        boolean prepareBirth(ServerLevel level, Mob body, SubjectId actor);
+        FrontierV3NativeEffect.Admission prepareBirth(ServerLevel level, Mob body, SubjectId actor);
         boolean departureReady(ResidentAuthorityState authority, FrontierV3ActorBodyDeparture departure);
         void beforeNativeDeath(Mob body, List<CanonicalOwnerId> owners);
         boolean settled(ServerLevel level, ActorBodyDied death, FrontierV3OperationReceipt operation, FrontierV3BodyResourceSnapshot snapshot);

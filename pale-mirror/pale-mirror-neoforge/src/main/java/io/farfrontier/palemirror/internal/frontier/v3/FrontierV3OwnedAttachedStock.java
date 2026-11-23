@@ -77,23 +77,30 @@ final class FrontierV3OwnedAttachedStock {
         }
         return Optional.of(new Image(asset, cells));
     }
-    static boolean prepareBirth(ServerLevel level, FrontierV3SecurityOwners.Bindings owners, ResidentAuthorityState authority, Mob body) {
+    static FrontierV3NativeEffect.Admission prepareBirth(ServerLevel level, FrontierV3SecurityOwners.Bindings owners, ResidentAuthorityState authority, Mob body) {
         var asset = owners.attachedStorage(authority.owner().subject()).orElse(null);
-        if (asset == null) return !(body instanceof Donkey);
+        if (asset == null) {
+            if (body instanceof Donkey) throw new IllegalStateException("private pack body has no declared attached stock");
+            return FrontierV3NativeEffect.Admission.READY;
+        }
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(body).orElse(null);
+        if (!(body instanceof Donkey donkey) || declaration == null || !declaration.actorId().equals(asset.actorId()))
+            throw new IllegalStateException("private attached-stock body changed its actor or carrier kind");
         var expected = image(owners, asset).orElse(null);
-        if (!(body instanceof Donkey donkey) || declaration == null || expected == null || !declaration.actorId().equals(asset.actorId())
-                || level.getEntity(body.getUUID()) != null || expected.cells().values().stream().anyMatch(cell -> cell.epoch() >= declaration.epoch())) return false;
+        if (expected == null) return FrontierV3NativeEffect.Admission.waiting("ATTACHED_STOCK_PUBLICATION");
+        if (level.getEntity(body.getUUID()) != null || expected.cells().values().stream().anyMatch(cell -> cell.epoch() >= declaration.epoch()))
+            return FrontierV3NativeEffect.Admission.waiting("ATTACHED_STOCK_PRIOR_INCARNATION");
         var physical = FrontierV3PhysicalContainer.attached(asset.containerId(), asset.stackSlots(), donkey);
         for (int slot = 0; slot < asset.stackSlots(); slot++) {
             var actual = physical.inventory().getItem(slot);
-            if (!actual.isEmpty() && !ItemStack.matches(actual, expected.stack(slot))) return false;
+            if (!actual.isEmpty() && !ItemStack.matches(actual, expected.stack(slot)))
+                throw new IllegalStateException("private attached-stock slot conflicts with its owned image");
         }
         var metadata = body.getPersistentData();
         metadata.putString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY, asset.containerId().value());
         metadata.putString(FrontierV3ReferenceContainerCustodyExecutor.REPLICA_PROVENANCE_KEY, ReferenceContainerCustody.provenance(asset.containerId()));
         for (int slot = 0; slot < asset.stackSlots(); slot++) physical.inventory().setItem(slot, expected.stack(slot));
-        return true;
+        return FrontierV3NativeEffect.Admission.READY;
     }
     static boolean departureReady(FrontierV3SecurityOwners.Bindings owners, FrontierV3ActorBodyDeparture departure) {
         var asset = owners.attachedStorage(departure.identity().actorId()).orElse(null);

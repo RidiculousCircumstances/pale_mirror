@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+
 import io.farfrontier.palemirror.frontier.v3.model.ActorContainerItemOrder;
 import io.farfrontier.palemirror.frontier.v3.model.ExactItemStack;
 import io.farfrontier.palemirror.frontier.v3.model.InventoryCustody;
@@ -199,6 +201,11 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
     /** Technical closure of item mutations, independent of the borrowing activity. */
     public Optional<EquipmentMaintenance.Prepared> maintenance() {
         return lastAccepted.filter(EquipmentMaintenance.Prepared.class::isInstance).map(EquipmentMaintenance.Prepared.class::cast);
+    }
+    /** Current settled hand fact, independent of the last transfer protocol.
+     * The caller must separately hold the body's exact insertion/adoption permission. */
+    public boolean permitsPrivateHand(SubjectId actor) {
+        return !retired() && !nativePending() && item().custody().equals(new InventoryCustody.Actor(actor));
     }
     public Optional<ExactEquipmentChange.Closed> lastClosedTransfer() {
         return lastSettled.filter(ExactEquipmentChange.Closed.class::isInstance).map(ExactEquipmentChange.Closed.class::cast);

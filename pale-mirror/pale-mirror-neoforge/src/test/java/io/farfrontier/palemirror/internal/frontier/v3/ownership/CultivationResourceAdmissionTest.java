@@ -112,6 +112,7 @@ class CultivationResourceAdmissionTest {
                     new OwnerOperationId(absentOwner, OwnerOperationId.Kind.EQUIPMENT_NATIVE_OUTCOME, 8), ExactEquipmentChange.Outcome.APPLIED, UUID.randomUUID(), "b".repeat(64));
             var sourceTaken = sourcePending.apply(ExactEquipmentCodec.event(ExactEquipmentCodec.event(sourceObserved)));
             assertTrue(sourceTaken.nativePending());
+            assertFalse(sourceTaken.permitsPrivateHand(farmer), "unclosed native pickup cannot grant birth inventory");
             assertFalse(equipmentRules.admits(sourceTaken, unused), "an observed pickup cannot be reclassified as never attempted");
             assertThrows(IllegalArgumentException.class, () -> sourceTaken.apply(unused));
             assertEquals(new InventoryCustody.Actor(farmer), sourceTaken.item().custody());
@@ -119,6 +120,9 @@ class CultivationResourceAdmissionTest {
             var sourceClosed = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(sourceTaken.apply(new ExactEquipmentChange.Closed(sourceObserved,
                     new OwnerOperationId(absentOwner, OwnerOperationId.Kind.EQUIPMENT_NATIVE_CLOSED, 8)))));
             assertFalse(sourceClosed.nativePending()); assertEquals(item.condition(), sourceClosed.item().condition());
+            assertTrue(sourceClosed.permitsPrivateHand(farmer), "a closed source-only pickup can equip the first physical body");
+            assertFalse(sourceClosed.permitsPrivateHand(new SubjectId("resident:foreign")));
+            assertFalse(cancelled.permitsPrivateHand(farmer), "unused pickup has no issued hand");
             var returnVisit = new EquipmentVisit(ActorContainerItemOrder.Direction.PLACE, issue.visit().service(), issue.visit().origin());
             var sourceReturn = new ExactEquipmentChange.SourceTransfer(initial.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_TRANSFER, 4),
                     claim.operation(), sourceClosed.revision(), sourceClosed.item(), grant, absent, returnVisit, issue.endpoint(), issue.slot(), issue.containerCustody(), nativeSource);
@@ -126,6 +130,7 @@ class CultivationResourceAdmissionTest {
             var pendingReturn = sourceClosed.apply(sourceReturn);
             var cancelledReturn = pendingReturn.apply(new ExactEquipmentChange.Unattempted(sourceReturn, absentOwner));
             assertEquals(sourceClosed.item(), cancelledReturn.item(), "cancelling placement keeps the exact tool in its original actor custody");
+            assertTrue(cancelledReturn.permitsPrivateHand(farmer), "an unused return cannot erase the still-owned hand's projection eligibility");
             assertFalse(cancelledReturn.nativePending());
             assertFalse(equipmentRules.admits(pendingReturn, unused), "a stale pickup cancellation cannot clear a later return");
             assertThrows(IllegalArgumentException.class, () -> pendingReturn.apply(unused));

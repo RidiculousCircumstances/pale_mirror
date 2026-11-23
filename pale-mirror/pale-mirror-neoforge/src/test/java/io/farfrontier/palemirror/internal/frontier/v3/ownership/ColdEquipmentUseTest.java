@@ -75,13 +75,13 @@ class ColdEquipmentUseTest {
                         new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, frozenStock.revision() + 1), request.source().exact())));
                 item = persist(item, new ColdEquipmentUse.Applied(request, lease)); assertEquals(request.successor(), item.item());
                 assertTrue(item.nativePending(), "the body remains pinned until the source lease is actually released");
-                assertFalse(ColdEquipmentUse.issuedBeforeFirstBody(item, f.grant().execution().actorId()), "a provisional source lease cannot authorize first-body equipment");
+                assertFalse(item.permitsPrivateHand(f.grant().execution().actorId()), "a provisional source lease cannot authorize first-body equipment");
                 assertFalse(OwnedFieldEquipmentVisit.requiresTransfer(visit, item));
                 stock = stock.apply(new ResourceStockSourceChange.ColdReleased(source,
                         new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_RELEASE, request.source().operation().sequence()), lease));
                 item = persist(item, new ColdEquipmentUse.Closed(request, true)); assertFalse(item.nativePending());
                 assertFalse(OwnedFieldEquipmentVisit.requiresTransfer(visit, item), "completed pickup/return advances the job; it cannot prepare the same visit again");
-                assertEquals(direction == ActorContainerItemOrder.Direction.TAKE, ColdEquipmentUse.issuedBeforeFirstBody(item, f.grant().execution().actorId()));
+                assertEquals(direction == ActorContainerItemOrder.Direction.TAKE, item.permitsPrivateHand(f.grant().execution().actorId()));
                 assertSame(item, item.apply(request)); assertEquals(1, item.item().count());
             }
         }

@@ -13,7 +13,8 @@ final class FrontierV3OwnedBodyStock {
     static boolean idle(FrontierV3SecurityOwners.Bindings addresses,SubjectId actor) {
         if(addresses==null || !addresses.stockInputsReady(actor))return false;
         for(var handle:addresses.stockInputs(actor)) {
-            var view=handle.failed()?null:handle.read().orElse(null);
+            if(handle.failed())throw new IllegalStateException("body stock owner failed");
+            var view=handle.read().orElse(null);
             if(view==null || handle.preparingCold(actor) || view.busyActors().contains(actor))return false;
         }
         return true;
@@ -24,10 +25,11 @@ final class FrontierV3OwnedBodyStock {
         for(var handle:addresses.stockInputs(actor)) {
             var view=handle.read().orElseThrow();
             for(var account:view.actors().getOrDefault(actor,List.of())) {
-                if(account.actorPresentation().isEmpty())return Optional.empty();
+                if(account.actorPresentation().isEmpty())throw new IllegalStateException("idle carried account lacks its declared presentation");
                 var carry=new ActorCarriedResources.Presentation(actor,account.id(),account.actorPresentation().orElseThrow());
                 var stack=FrontierV3ActorCarryProjection.stack(view.state().resources(),carry);
-                if(stack.isEmpty() || stacks.putIfAbsent(carry.slot(),stack)!=null)return Optional.empty();
+                if(stack.isEmpty())throw new IllegalStateException("idle carried account has no supported native stack");
+                if(stacks.putIfAbsent(carry.slot(),stack)!=null)throw new IllegalStateException("idle carried accounts claim the same native slot");
             }
         }
         return Optional.of(Map.copyOf(stacks));

@@ -11,7 +11,10 @@ import java.util.function.Supplier;
  */
 record FrontierV3ActorBirthFacts(ActorBodyState body, Optional<SurfaceAnchor> firstGrowthSurface,
         Supplier<PedestrianRouteGeometry> reconstructionGeometry,
-        FrontierV3ActorBodyController.NewBodyProjection resources) {
+        Resources resources) {
+    @FunctionalInterface interface Resources {
+        FrontierV3NativeEffect.Admission prepare(net.minecraft.world.entity.Mob body);
+    }
     FrontierV3ActorBirthFacts {
         Objects.requireNonNull(body); Objects.requireNonNull(firstGrowthSurface);
         Objects.requireNonNull(reconstructionGeometry); Objects.requireNonNull(resources);

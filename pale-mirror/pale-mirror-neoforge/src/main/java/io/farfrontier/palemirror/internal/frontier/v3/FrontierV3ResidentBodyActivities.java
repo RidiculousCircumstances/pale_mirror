@@ -507,42 +507,59 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                     && value.reservation().filter(loan -> loan.operation().equals(appointment.reservation())).isPresent()).isPresent()
                 && (fight == null || fight.state().filter(value -> !value.busy()).isPresent());
     }
-    static boolean prepareBirth(ServerLevel level, FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState authority, Mob body) {
+    static FrontierV3NativeEffect.Admission prepareBirth(ServerLevel level, FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState authority, Mob body) {
         var actor = authority.owner().subject();
-        if (addresses == null || java.util.stream.Stream.concat(authority.current().stream(), authority.continuations().stream())
-                .anyMatch(grant -> !require(grant.execution().activityKind()).birth().test(addresses, grant))) return false;
-        if (addresses == null || addresses.actorEquipment(actor).stream().anyMatch(item -> item.preparingCold() || item.failed()
-                || item.state().isEmpty() || item.state().orElseThrow().nativePending())) return false;
-        if (!FrontierV3OwnedAttachedStock.prepareBirth(level, addresses, authority, body)) return false;
-        var carried=FrontierV3OwnedBodyStock.expected(addresses,actor);
-        if(carried.isEmpty())return false;
-        var expected=new LinkedHashMap<>(carried.orElseThrow());
+        if (addresses == null) return FrontierV3NativeEffect.Admission.waiting("RESOURCE_OWNER_BINDINGS");
+        if (java.util.stream.Stream.concat(authority.current().stream(), authority.continuations().stream())
+                .anyMatch(grant -> !require(grant.execution().activityKind()).birth().test(addresses, grant)))
+            return FrontierV3NativeEffect.Admission.waiting("ACTIVITY_RESOURCE_CHECKPOINT");
+        var equipment = addresses.actorEquipment(actor);
+        if (equipment.stream().anyMatch(item -> item.failed())) throw new IllegalStateException("birth exact-resource owner failed");
+        if (equipment.stream().anyMatch(item -> item.preparingCold() || item.state().isEmpty() || item.state().orElseThrow().nativePending()))
+            return FrontierV3NativeEffect.Admission.waiting("EXACT_RESOURCE_PUBLICATION_OR_EFFECT");
+        var attached = FrontierV3OwnedAttachedStock.prepareBirth(level, addresses, authority, body);
+        if (!attached.ready()) return attached;
+        var carried = FrontierV3OwnedBodyStock.expected(addresses, actor);
+        if (carried.isEmpty()) return FrontierV3NativeEffect.Admission.waiting("CARRIED_STOCK_PUBLICATION_OR_EFFECT");
+        var expected = new LinkedHashMap<>(carried.orElseThrow());
         var item = held(addresses, actor);
-        var main=new ActorItemSlot.Hand(ActorContainerItemOrder.Hand.MAIN);
-        if(item!=null && expected.putIfAbsent(main,FrontierV3OwnedExactAddress.materializedStack(item.owner(),item.item()))!=null)return false;
-        if(expected.isEmpty())return FrontierV3ActorResourceSlots.supportedSlots(body).stream().allMatch(slot -> FrontierV3ActorResourceSlots.get(body, slot).isEmpty());
+        var main = new ActorItemSlot.Hand(ActorContainerItemOrder.Hand.MAIN);
+        if (item != null && expected.putIfAbsent(main, FrontierV3OwnedExactAddress.materializedStack(item.owner(), item.item())) != null)
+            throw new IllegalStateException("birth exact and fungible owners claim the same hand");
+        if (expected.isEmpty()) {
+            if (FrontierV3ActorResourceSlots.supportedSlots(body).stream().anyMatch(slot -> !FrontierV3ActorResourceSlots.get(body, slot).isEmpty()))
+                throw new IllegalStateException("empty owned birth image conflicts with private inventory");
+            return FrontierV3NativeEffect.Admission.READY;
+        }
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(body).orElse(null);
-        if (declaration == null || !declaration.actorId().equals(actor)) return false;
+        if (declaration == null || !declaration.actorId().equals(actor)) throw new IllegalStateException("birth inventory has a foreign body declaration");
         var ledger = FrontierV3AmbientCarrierLedger.get(level, addresses.world());
         var permit = FrontierV3BodyInsertionPermit.get(level, addresses.world(), actor);
         var binding = FrontierV3ActorOwnerBinding.body(declaration);
-        if (permit == null || !permit.binding().equals(binding) || !permit.current(ledger)
-                || level.getEntity(declaration.entityId()) != null) return false;
+        if (permit == null || !permit.current(ledger) || level.getEntity(declaration.entityId()) != null)
+            return FrontierV3NativeEffect.Admission.waiting("BODY_INSERTION_PERMISSION");
+        if (!permit.binding().equals(binding)) throw new IllegalStateException("birth inventory changed its insertion declaration");
         var adoption = ledger.pendingAdoption(actor).orElse(null);
-        // A first private body can carry genuinely acquired COLD resources/tools.
-        // Later reconstruction still requires its exact native adoption.
-        boolean firstResources = permit.admission() == FrontierV3ActorBodyController.Admission.FIRST && (item == null || ColdEquipmentUse.issuedBeforeFirstBody(item, actor));
-        if (!firstResources && (adoption == null || !adoption.admittedBinding().equals(binding))) return false;
-        if(!FrontierV3OwnedBodyStock.previousIncarnationReleased(addresses,actor,body))return false;
-        var supported=FrontierV3ActorResourceSlots.supportedSlots(body);
-        if(!supported.containsAll(expected.keySet()))return false;
-        for(var slot:supported) {
-            var actual=FrontierV3ActorResourceSlots.get(body,slot);var desired=expected.getOrDefault(slot,net.minecraft.world.item.ItemStack.EMPTY);
-            if(!actual.isEmpty() && !(slot.equals(main) && item!=null ? FrontierV3ActorHandEvidence.matches(actual,desired) : net.minecraft.world.item.ItemStack.matches(actual,desired)))return false;
+        // FIRST is an exact current insertion permission (including proven
+        // absence). Item custody is already settled by its independent owner;
+        // a replaceable "last pickup" receipt grants no additional authority.
+        boolean firstResources = permit.admission() == FrontierV3ActorBodyController.Admission.FIRST
+                && (item == null || item.permitsPrivateHand(actor));
+        if (!firstResources && (adoption == null || !adoption.admittedBinding().equals(binding)))
+            throw new IllegalStateException("birth hand lacks current insertion or exact adoption");
+        if (!FrontierV3OwnedBodyStock.previousIncarnationReleased(addresses, actor, body))
+            return FrontierV3NativeEffect.Admission.waiting("CARRIED_STOCK_PRIOR_INCARNATION");
+        var supported = FrontierV3ActorResourceSlots.supportedSlots(body);
+        if (!supported.containsAll(expected.keySet())) throw new IllegalStateException("owned birth stock uses unsupported native slots");
+        for (var slot : supported) {
+            var actual = FrontierV3ActorResourceSlots.get(body, slot); var desired = expected.getOrDefault(slot, net.minecraft.world.item.ItemStack.EMPTY);
+            if (!actual.isEmpty() && !(slot.equals(main) && item != null ? FrontierV3ActorHandEvidence.matches(actual, desired) : net.minecraft.world.item.ItemStack.matches(actual, desired)))
+                throw new IllegalStateException("private birth slot conflicts with its owned image");
         }
-        if(item!=null && !FrontierV3ActorExactItemProjection.prepareOwned(actor,item,body))return false;
-        carried.orElseThrow().forEach((slot,stack)->FrontierV3ActorResourceSlots.set(body,slot,stack.copy()));
-        return true;
+        if (item != null && !FrontierV3ActorExactItemProjection.prepareOwned(actor, item, body))
+            return FrontierV3NativeEffect.Admission.waiting("EXACT_HAND_PUBLICATION");
+        carried.orElseThrow().forEach((slot, stack) -> FrontierV3ActorResourceSlots.set(body, slot, stack.copy()));
+        return FrontierV3NativeEffect.Admission.READY;
     }
     static boolean departureReady(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState authority, FrontierV3ActorBodyDeparture departure) {
         var actor = authority.owner().subject();

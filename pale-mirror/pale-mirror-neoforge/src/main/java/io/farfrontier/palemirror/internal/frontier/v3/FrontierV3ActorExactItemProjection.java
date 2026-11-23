@@ -19,7 +19,7 @@ final class FrontierV3ActorExactItemProjection {
     }
     /** Explicit independent resource owner; the native address must survive private-body reconstruction. */
     static boolean prepareOwned(SubjectId actor,io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentState equipment,Mob body) {
-        return !equipment.retired() && prepareNew(actor,equipment.item(),body,FrontierV3OwnedExactAddress.materializedStack(equipment.owner(),equipment.item()));
+        return equipment.permitsPrivateHand(actor) && prepareNew(actor,equipment.item(),body,FrontierV3OwnedExactAddress.materializedStack(equipment.owner(),equipment.item()));
     }
     static boolean prepareNew(SubjectId actor, io.farfrontier.palemirror.frontier.v3.model.ExactItemStack item, Mob body) {
         return prepareNew(actor,item,body,FrontierV3ExactItemPresentation.materializedStack(item));
