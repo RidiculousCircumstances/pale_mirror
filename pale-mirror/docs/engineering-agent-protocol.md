@@ -63,10 +63,8 @@ milestones. Documentation-only edits use patch/link/config checks as affected,
 not the simulation suite. There are no fixed run/time quotas or per-run approvals.
 
 Before a costly run, inspect cheaply available prerequisites: actual subject,
-role/body, resources, reachability, ticking scope and suitable deadlines. Prepared
-inputs through existing owners/player actions are authorized for focused tests;
-keep them separate from subsequent behavior. Test economic acquisition itself
-when that is the question. A preparation failure may be the product defect,
+role/body, resources, reachability, ticking scope and suitable deadlines.
+A preparation failure may be the product defect,
 rather than something to hide by forcing setup to pass.
 
 For long functional checks, assess and prefer supported COLD fast-forward or HOT
@@ -92,6 +90,20 @@ where useful; no second harness. Pin the actual subject and relevant artifact,
 configuration and world identity. A restored setup proves preparation, not the
 subsequent behavior. Once observation starts, do not silently substitute another
 resident or operation. Keep intervention, readiness and outcome distinguishable.
+
+Prefer preparing conditions over prolonged waiting when it preserves the question.
+Existing owner-mediated tools/player actions may prepare resources, crop maturity,
+tool wear, health, time of day or obstacles while preserving state/custody consistency.
+Preparation must not perform the transition being tested: arming a guard is valid
+for testing combat, not for testing automatic equipment acquisition. Let ordinary
+systems make the decisions and perform the actions under test; do not supply a
+worker assignment, route or successful completion when that is the question.
+Briefly retain material interventions with the evidence, without a new report form.
+Prepared conditions do not prove that the system can create them independently.
+For an eventual self-sufficiency claim, verify the connected chain without
+interventions that replace the claimed autonomous behavior. Choose preparation,
+acceleration or ordinary waiting by the fastest faithful answer to the question;
+no fixed sequence or additional set of runs is required.
 
 Exploratory inspection, traces and targeted human diagnostic checks may run
 without a checked-in scenario or full promotion receipt. Label their limits.

@@ -1,5 +1,5 @@
 # Behaviour-map closure — PAUSED
-Updated 2026-11-23 10:22 UTC. Current assignment: simplify governance only.
+Updated 2026-11-23 10:32 UTC. Current assignment: record simulation-preparation rule only.
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
@@ -100,6 +100,10 @@ Validation PASS:32 local links/anchors, both skill validators, reviewer TOML/
 model/symlink, scoped diff hygiene. Independent read-only reviewer found no lost
 active mandate or new obstructive gate. Last substantive governance report~10:22UTC;
 no game runs, source changes, deployment or push for this governance change.
+User accepted condition preparation over prolonged waiting when it preserves the
+question: owner-mediated setup, explicit intervention limits, ordinary decisions/
+effects under test, and independent evidence for any claimed self-sufficiency.
+Recorded in the existing protocol scenario section; no new procedure or run quota.
 Previous detailed state/evidence is retained in
 `docs/archive/continuity-before-rules-simplification-20261123.md` (historical only).
 Exact pre-edit rule bytes: ignored `build/rule-edit-20261123-1795428902436252642/`.
