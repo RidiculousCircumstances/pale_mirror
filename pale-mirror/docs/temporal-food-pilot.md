@@ -147,3 +147,113 @@ and deployment receipts. This is an observed pilot, not a repeatable HOT accepta
   roughly a second, not a measured minimum for Temporal. High-frequency execution remains
   in the game/Pekko contour. Evaluate this boundary before widening rollout.
 - The broader behaviour-map goal stays paused. Prior R326 WIP remains preserved/excluded.
+
+## Follow-up decision: rules, calculations and process continuation
+
+Source/documentation assessment, 2026-11-23. This is a proposed implementation
+boundary, not a deployed incremental rule session or a performance acceptance.
+For the observed food/cargo/route slice, no missing responsibility currently
+justifies adding PIE, Salsa or another general incremental computation engine.
+Use Drools for derived policy/readiness, the existing calculation service for
+route work, and Temporal for the lifetime of adopted business processes. Broader
+adoption remains separate from the completed one-home pilot.
+
+### What exists and what must change
+
+- `ResourceStockRules.admits` and `OwnedCombatRules.admits` acquire a pooled
+  session, insert whole state/request objects, fire rules, then dispose it.
+  Their predicates include Java methods such as `current(state)` and
+  `permission.permits(request)`. This provides rule-based admission, but not a
+  retained, fine-grained dependency graph across successive owner updates.
+- Drools property reactivity concerns declared fact properties and patterns.
+  It does not discover arbitrary dependencies inside Java route/forecast
+  algorithms. A retained decision scope needs typed fact projections and explicit
+  insert/update/delete from authoritative owner publications. Merely retaining
+  today's coarse snapshot predicates does not establish fine-grained reuse.
+- `PedestrianPreparationWaitIndex` already retains addressed subscriptions and
+  delivered reads. `CooperativePedestrianPlanner.complete` distinguishes
+  unconsumed results from evictable derived cache entries. Keep these obligations
+  while changing the implementation; neither a rule activation nor cache presence
+  means that a consumer has adopted a result.
+
+### Responsibility map
+
+| Responsibility | Boundary |
+| --- | --- |
+| Economic need, eligibility and admissible next action | Drools rules over scoped derived facts; economic forecasts supply scores/deadlines rather than arbitrary operator orders |
+| Supply/bake/store or another adopted long process | Temporal Workflow, retaining process identity and confirmed stage evidence |
+| Pure route/forecast computation | Existing bounded worker service, immutable inputs and resumable algorithm cursors |
+| Equivalent in-flight requests and subscriber delivery | Domain-neutral calculation service with typed keys, per-consumer lifetime and addressed completion |
+| Reusable completed, unpinned results | Memoization cache; evaluate Caffeine as a replacement for this concrete cache responsibility only |
+| Consulted geometry and route validity | Navigation's actual dependency footprint, movement profile and passage scope; unrelated world revisions must not invalidate a route |
+| Reservation, item custody and Minecraft effects | Existing authoritative owners/native executor; derived facts grant no extra physical authority |
+
+Retained Drools sessions are derived local state with one serial access boundary
+per decision scope. They are rebuilt from canonical publications after recovery;
+they are not a second authoritative world store. Do not share one world-wide
+session, retain one session per tick, or mutate a session concurrently from game,
+worker and Temporal threads. Keep a session outside replayed Workflow code;
+versioned policy requests/results can cross that boundary. Persisted process
+ownership and the local calculation implementation must remain separable.
+Apply coherent batches of known owner publications within the decision scope;
+a projection revision does not manufacture an atomic snapshot of independent
+owners. Authoritative effect admission still checks current custody/authority.
+
+### Concrete food/cargo facts and transitions
+
+Separate cargo lots/custody, receiver capacity/access, route request/result and
+process stage. Each projection carries its authoritative revision/identity.
+
+1. A legitimate carried-food meal changes cargo16 to15. Refresh the remaining
+   transfer manifest and validate the retained receiver; preserve the route when
+   its own prerequisites remain valid. Current
+   `FrontierV3OwnedLogistics` couples `changedPortion` to generic destination
+   selection, and `FrontierV3OwnedCargo` can discard unfinished selection as the
+   body moves. The retained trace shows the resulting eight-route wait.
+2. Receiver capacity/access changes reconsider that receiver and affected action.
+   An eligible smaller cargo is not an automatic reason to search every store.
+3. A changed consulted geometry fact invalidates the affected route. An unrelated
+   cargo/economic revision does not. Query equivalence includes actual traversal
+   permissions and geometry compatibility, not just matching coordinates.
+4. An incomplete route is explicit pending calculation. Missing data is distinct
+   from a proven absence/no path. A rule may derive calculation demand; it must
+   not perform expensive search in a constraint or consequence.
+5. A result can wake all current subscribers. Drools retracting a logical demand
+   is not automatic cancellation of externally submitted work. Removing one
+   subscriber cannot cancel work still needed by another; stale completions are
+   checked against the current request generation before use.
+   Similarly, retracting a logically derived eligibility fact does not undo TAKE
+   or cancel an admitted native effect. The execution owner handles interruption
+   and closing. Process/query identity is distinct from source revision and cargo
+   quantity, so a refreshed fact cannot silently replace the whole operation.
+6. Sowing and harvest are independently eligible actions. Remove the current
+   ripe-only field selection barrier; urgency comes from economic need and crop
+   renewal. Existing ripe crops must not make eligible empty cells ineligible.
+
+Scope worker/household facts to the relevant decision, coalesce source updates,
+and update changed facts instead of reinserting the entire world. Rule firing
+limits do not bound the CPU of a large join or Java predicate. Keep costly
+forecasting/search outside rule evaluation and measure projection/matching cost
+before widening retained sessions.
+
+### What a new dependency engine would have to earn
+
+Reconsider an incremental task engine only after identifying a concrete consumer
+with expensive intermediate pure results and dynamic dependencies that remain
+awkward or duplicated after the above split. It must demonstrably replace existing
+dependency/continuation code, support bounded memory and subscriber cancellation,
+and improve selective recomputation without duplicating Drools or Temporal.
+PIE's task/resource stamps fit that question more directly than a cache, but
+adding another framework has no demonstrated benefit for this slice yet.
+
+The discriminating acceptance cases are quantity-only cargo change, invalid
+receiver, relevant versus unrelated geometry changes, shared request with one
+subscriber cancelled, and a late stale result. Also require sowing progress while
+ripe crops remain. Inspect existing coverage first; use pure checks for policy
+and request lifetime and native checks only for actual delivery/field effects.
+No new long accelerated run is needed to decide this architecture. Normal20TPS
+is required for latency/throughput claims; 100TPS does not scale external work.
+
+References: [Drools10.2 property reactivity](https://kie.apache.org/docs/10.2.x/drools/drools/rule-engine/index.html),
+[Caffeine asynchronous loading and shared futures](https://github.com/ben-manes/caffeine/wiki/Faq),
+[PIE dependency/stamping API](https://github.com/metaborg/pie/blob/develop/core/api/src/main/java/mb/pie/api/ExecContext.java).
