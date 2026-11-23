@@ -300,7 +300,8 @@ final class FrontierV3OwnedStockSources {
         }, FrontierV3StoredTerrainInspection.loadExecutor(level));
         return prepared.thenComposeAsync(image -> {
             var loading = channel.source();
-            if (image == null || loading.phase() != ResourceStockSource.Phase.LOADING) return CompletableFuture.completedFuture(image);
+            if (image == null || loading.phase() != ResourceStockSource.Phase.LOADING
+                    || channel.projectedGeneration != loading.generation()) return CompletableFuture.completedFuture(image);
             // This inventory is private to the FULL admission. A native getter
             // would wait for the very publication this receipt must precede.
             var plan = initial.require(loading.container());

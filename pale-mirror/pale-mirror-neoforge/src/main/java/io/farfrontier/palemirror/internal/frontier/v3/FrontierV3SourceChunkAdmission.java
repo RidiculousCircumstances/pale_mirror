@@ -22,6 +22,10 @@ final class FrontierV3SourceChunkAdmission {
         return CompletableFuture.supplyAsync(() -> {
             if (!FrontierV3PersistentHosts.hasSourceScope(level, privateChunk.getPos())) return null;
             var target = privateChunk instanceof ImposterProtoChunk wrapped ? wrapped.getWrapped() : privateChunk;
+            // Saved FULL chunks retain block-entity NBT in their one-shot
+            // post-load processor. Hydrate that private image before taking
+            // its snapshot; normal FULL conversion will not run it twice.
+            if (target instanceof LevelChunk full) full.runPostLoad();
             return new Image(target, ChunkSerializer.write(level, target));
         }, executor).thenComposeAsync(image -> {
             if (image == null) return CompletableFuture.completedFuture(null);
@@ -50,9 +54,14 @@ final class FrontierV3SourceChunkAdmission {
             var oldEntities = entities(before);
             for (var entry : entities(after).entrySet()) if (!entry.getValue().equals(oldEntities.get(entry.getKey()))) {
                 var position = entry.getKey(); var state = chunk.getBlockState(position);
-                var entity = BlockEntity.loadStatic(position, state, entry.getValue(), level.registryAccess());
-                if (entity == null) throw new IllegalStateException("source projection lost its private block entity");
-                chunk.setBlockEntity(entity);
+                var existing = chunk instanceof LevelChunk full ? full.getBlockEntity(position)
+                        : chunk instanceof ProtoChunk proto ? proto.getBlockEntities().get(position) : null;
+                if (existing != null) existing.loadWithComponents(entry.getValue(), level.registryAccess());
+                else {
+                    var entity = BlockEntity.loadStatic(position, state, entry.getValue(), level.registryAccess());
+                    if (entity == null) throw new IllegalStateException("source projection lost its private block entity");
+                    chunk.setBlockEntity(entity);
+                }
             }
             if (!edits.isEmpty() || !before.getList("block_entities", Tag.TAG_COMPOUND).equals(after.getList("block_entities", Tag.TAG_COMPOUND))) chunk.setUnsaved(true);
         }
