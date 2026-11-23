@@ -60,9 +60,8 @@ is internal execution state, not a replacement for the Minecraft save.
 - Existing trace resolves an observed blocking prerequisite; do not wait out a known stall.
 - Preserve a clean unaffected home as a routing/control check, not a whole-world campaign.
 
-## Current work
-Mapping complete enough to implement; actual protocol/deployment/recovery/native result
-are not yet proven. Prior R326 WIP retained at checkpoint/provision-refill-r326 (5896a38b9)
+## Result
+One-settlement geographic COLD pilot completed; detailed evidence and limits follow. Prior R326 WIP retained at checkpoint/provision-refill-r326 (5896a38b9)
 and excluded from branch temporal-food-pilot, which starts at R325/doc ref4acf33d5e.
 
 ## Native delivery findings
@@ -101,3 +100,50 @@ Before testing terminal dispatch, native composition adopts completed exact logi
 replies without blocking and treats an unadopted reply as pending evidence. An owner's
 published CLEARING alone cannot race ahead of its actual PLACE receipt. Clean-stop
 uses the same adoption path after waiting only already outstanding replies.
+
+
+## Accepted pilot result (2026-11-23)
+Game code48432cd15556fcc003308ed68fb42f197aabc6d2; pack e0fc360. Same geographic
+world natural-behaviour-map-r309-seed140-20261123 and owner DB, incarnation
+9b7ddd97-6ede-415e-8ffd-03b554878e37. Actual installed SHA512:
+`b127ebfccc82b7d002412feb42be71b8d1fa3891a8f5679bd22b359038779da7b59758439763bc721e7a18e60f3e285711a784efdb764a1b1b0cb1ba4510e5f1`.
+
+Order6374 was selected by ordinary economics. SUPPLY709886 -> confirmed input709892 ->
+BAKE709993 -> actual recipe output6 at724195 -> STORE724249. The active combined
+checkpoint stop-1795454078-bdc4e236 held baked6/stored0 and was restored before delivery.
+The same Temporal RunId survived. Ordinary courier4-27 took6, ate1, and placed5 in
+container:authored-54ab805e-3a91-3ed6-b751-e604d91a6417. Other residents collected bread.
+After the terminal correction, retained actual stored5 was adopted, STORE evidence
+reported produced6/placed5 at755201, and the SAME Workflow finished DONE at755225.
+The household meal counter rose296 ->302 while that newly baked batch was the only
+remaining bread (prior batch had exhausted before baking). Economic selection then
+started the next Workflow/order6845 automatically; no sustained rate claim follows.
+No resources, routes, worker assignments or successful effects were fabricated.
+
+Checks: component duplicate/foreign/premature evidence and replay; one-loaf exhausted
+cargo -> explicit NO_DELIVERY; native/worker compilation; packaged JAR verification;
+pack index183 plus missing/corrupt joint-archive checks. Actual service probe and
+geographic native observations are separate evidence. Deployment verification after
+restoration checks installed checksum, fresh service/startup and the retained world.
+Evidence: implementation ignored build/temporal-food-pilot/native-result.json,
+active-checkpoint.json, native-progress*.json, *verify.log, parsed pre/post-restore JFR
+and deployment receipts. This is an observed pilot, not a repeatable HOT acceptance suite.
+
+### Operational use and limits
+- UI: http://192.168.0.103:8096/namespaces/pale-mirror-food-pilot/workflows ; readonly.
+  Open order ending6374 for actual quantities/history; next6845 is an ordinary new order.
+- Native log marker PM_TEMPORAL_BREAD links workflow, tick, output lot and PLACE receipt.
+  Worker logs: user unit far-frontier-temporal-food-worker.service. The Worker SDK and
+  its immutable release directory are separate from the Minecraft mod/classloader.
+- Current optional runtime descriptor `.frontier-v3-temporal.json` selects only
+  settlement:4 bread and the exact Worker release. Existing start/stop checkpoint hooks
+  coordinate Minecraft, owner PostgreSQL, Temporal PostgreSQL and visibility PostgreSQL.
+  Initial and active-order joint restore actually ran; arbitrary HOT crash boundaries
+  and storage-failure recovery were not exhaustively tested.
+- Tests used COLD execution plus supported100TPS advancement to cross daily schedules;
+  restored20TPS afterwards. No client/HOT region/trace remains active. This does not prove
+  HOT movement, combat latency, scale performance or sustainable food for all12 homes.
+- Bridge stage queries currently use500ms pacing; observed notification latency is
+  roughly a second, not a measured minimum for Temporal. High-frequency execution remains
+  in the game/Pekko contour. Evaluate this boundary before widening rollout.
+- The broader behaviour-map goal stays paused. Prior R326 WIP remains preserved/excluded.
