@@ -64,7 +64,26 @@ class CultivationOwnerContinuationTest {
         assertTrue(OwnedFieldColdWork.retainsNativeSource(loading, working, Optional.of(f.resources().grant()), Optional.of(f.resources().body())),
                 "the operation's own asynchronous native handoff must not retire its pending FULL demand");
         assertFalse(OwnedFieldColdWork.retainsNativeSource(loading, working, Optional.empty(), Optional.of(f.resources().body())));
-        var cycle = current.fields().cycle(working.site()); var changed = cycle.worked(unpaid.target().cellId(), unpaid.outcome());
+        var cycle = current.fields().cycle(working.site());
+        var arriving = working.phase(CultivationJob.Phase.TO_CELL, 0);
+        var unseen = CultivationSurface.empty(cycle);
+        var unobserved = new CultivationOwnerState(current.owner(), current.revision(), current.landRevision(), current.fields(), current.grants(),
+                current.pending(), current.nextReviewTick(), current.workSequence(), Map.of(arriving.actor(), arriving), Map.of(arriving.site(), unseen), current.plantTick());
+        assertTrue(OwnedFieldColdWork.retainsNativeSource(unobserved, arriving, Optional.of(f.resources().grant()), Optional.of(f.resources().body())),
+                "arrival at an unseen field must request its first real observation before WORK can start");
+        assertFalse(OwnedFieldColdWork.retainsNativeSource(unobserved, arriving, Optional.empty(), Optional.of(f.resources().body())),
+                "a withdrawn assignment cannot demand first exposure");
+        assertFalse(unseen.permitsCold(cycle, unpaid.target().cellId()));
+        assertFalse(unseen.permitsNative(cycle, unpaid.target().cellId()), "observation demand is not permission to change unseen soil");
+        var coldColumns = new HashMap<>(unseen.columns());
+        coldColumns.replaceAll((column, value) -> new CultivationSurface.Column(value.generation(), CultivationSurface.Residence.DETACHED));
+        var partial = new CultivationSurface(unseen.generation(), unseen.layoutRevision(), Map.of(), Set.of(), coldColumns);
+        var missingCell = new CultivationOwnerState(unobserved.owner(), unobserved.revision(), unobserved.landRevision(), unobserved.fields(), unobserved.grants(),
+                unobserved.pending(), unobserved.nextReviewTick(), unobserved.workSequence(), unobserved.jobs(), Map.of(arriving.site(), partial), unobserved.plantTick());
+        assertTrue(OwnedFieldColdWork.retainsNativeSource(missingCell, arriving, Optional.of(f.resources().grant()), Optional.of(f.resources().body())),
+                "a new cell inside a previously detached column still needs its own real preimage");
+        assertFalse(partial.permitsCold(cycle, unpaid.target().cellId()));
+        var changed = cycle.worked(unpaid.target().cellId(), unpaid.outcome());
         var changedState = new CultivationOwnerState(current.owner(), current.revision(), current.landRevision(),
                 current.fields().replace(current.fields().site(working.site()), changed), current.grants(), current.pending(), current.nextReviewTick(),
                 current.workSequence(), current.jobs(), current.surfaces(), current.plantTick());

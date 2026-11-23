@@ -437,7 +437,9 @@ final class FrontierV3OwnedFieldWork {
             boolean available = home.sourceLeases.request(level, work.intent(), List.of(new BlockPos(soil.x(), soil.y(), soil.z()), new BlockPos(crop.x(), crop.y(), crop.z())));
             if (ActivityTrace.enabled(traceScope)) ActivityTrace.record(traceScope, job.admission().successor(), "field-source-executor", ActivityTrace.Kind.DECISION,
                     available ? "AVAILABLE" : "PENDING", "CURRENT_WORK_FOOTPRINT", work.intent().toString(), level.getGameTime(), state.revision(), "NATIVE_SOURCE",
-                    Map.of("labourRunning", work.progress().running(), "labourComplete", work.progress().complete()));
+                    Map.of("labourRunning", work.progress().running(), "labourComplete", work.progress().complete(),
+                            "sourceResidence", state.surfaces().get(job.site()).columns().get(ResourceFieldPhysicalSurface.chunkOf(work.cell())).residence().name(),
+                            "jobPhase", job.phase().name()));
         }
         var effect = Optional.<CultivationJob.Execution>empty();
         if (job != null && job.phase() == CultivationJob.Phase.WORK && job.work().orElseThrow().progress().complete()

@@ -5,7 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse;
 import java.util.*;
 
-/** An absent worker retains paid labour, exact equipment and finite cargo.
+/** An absent worker retains completed labour, exact equipment and finite cargo.
  * Source custody independently selects canonical or native execution. */
 public final class OwnedFieldColdWork {
     private OwnedFieldColdWork() { }
@@ -16,10 +16,15 @@ public final class OwnedFieldColdWork {
         if (!job.equals(state.jobs().get(job.actor())) || job.work().isEmpty()) return false;
         var work = job.work().orElseThrow();
         if (work.execution().filter(value -> value.source().access() == CultivationJob.Source.Access.NATIVE).isPresent()) return true;
-        if (job.phase() != CultivationJob.Phase.WORK || work.execution().isPresent()) return false;
+        if ((job.phase() != CultivationJob.Phase.WORK && job.phase() != CultivationJob.Phase.TO_CELL) || work.execution().isPresent()) return false;
         var cycle = state.fields().cycle(job.site()); var source = state.surfaces().get(job.site());
+        var column = source == null ? null : source.columns().get(ResourceFieldPhysicalSurface.chunkOf(work.cell()));
         return source != null && work.target().current(cycle) && work.before().equals(cycle.cell(work.target().cellId()))
-                && (source.permitsNative(cycle, work.target().cellId()) || source.loading().contains(ResourceFieldPhysicalSurface.chunkOf(work.cell())))
+                // Arrival must be able to request the first real observation.
+                // An unknown column grants no work/effect access by itself.
+                && (source.permitsNative(cycle, work.target().cellId()) || column != null
+                    && (column.residence() == CultivationSurface.Residence.LOADING || column.residence() == CultivationSurface.Residence.UNOBSERVED
+                        || column.residence() == CultivationSurface.Residence.DETACHED && !source.saved().containsKey(work.target().cellId())))
                 && currentGrant.filter(value -> value.controller().equals(state.owner()) && value.execution().equals(job.admission().successor())).isPresent()
                 && body.filter(value -> value.body().owner().subject().equals(job.actor()) && value.travel().isEmpty()
                     && value.body().location().condition().status() == ActorLifeStatus.ALIVE
