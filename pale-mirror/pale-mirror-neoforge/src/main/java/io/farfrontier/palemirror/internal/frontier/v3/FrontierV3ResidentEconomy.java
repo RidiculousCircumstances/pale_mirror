@@ -69,7 +69,7 @@ final class FrontierV3ResidentEconomy {
         logistics = new FrontierV3OwnedLogistics(bootstrap, bindings, residents, system, ready);
         behaviours = new FrontierV3OwnedResidentBehaviour(bootstrap, bindings, residents, system, ready);
         clinical = new FrontierV3OwnedClinical(bootstrap, bindings, residents, system, ready);
-        cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready);
+        cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready, ownerDeadlines::schedule);
         homes = bindings.activities().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
         homes.forEach(home -> residents.values().stream().filter(person -> person.declaration().settlementId().equals(home.home.owner.subject()))
                 .forEach(person -> residentHomes.put(person.declaration().id(), home)));

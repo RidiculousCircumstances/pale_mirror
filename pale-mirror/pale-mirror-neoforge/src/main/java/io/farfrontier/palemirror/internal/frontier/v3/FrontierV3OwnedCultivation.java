@@ -46,9 +46,11 @@ final class FrontierV3OwnedCultivation {
     }
     private final Map<SubjectId, Review> reviews = new HashMap<>();
     private final Map<SubjectId, CompletableFuture<PersistentCultivation.Receipt>> growth = new HashMap<>();
+    private final java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline;
     FrontierV3OwnedCultivation(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
-            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
-        this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
+            java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline) {
+        this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready; this.deadline = Objects.requireNonNull(deadline);
         work = new FrontierV3OwnedFieldWork(bootstrap, bindings, residents, system, ready);
         sources = new FrontierV3OwnedFieldSources(bindings, system, ready);
         homes = bindings.cultivations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList();
@@ -56,6 +58,18 @@ final class FrontierV3OwnedCultivation {
     int size() { return homes.size(); }
     void releaseNativeSources(ServerLevel level) { work.releaseNativeSources(level); }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
+        advanceHome(level, environment, index);
+        var home = homes.get(index); var state = home.state().orElse(null); if (state == null) return;
+        long tick = level.getGameTime(), next = work.nextDeadline(home, tick).orElse(Long.MAX_VALUE);
+        var clock = growth.get(home.owner.subject());
+        if (!state.fields().cycles().isEmpty() && (clock == null || clock.isDone())) {
+            long interval = bootstrap.ruleset().cadence().resourceGrowthStageInterval();
+            next = Math.min(next, Math.multiplyExact(Math.addExact(Math.floorDiv(state.plantTick(), interval), 1), interval));
+        }
+        if (state.nextReviewTick() > tick) next = Math.min(next, state.nextReviewTick());
+        if (next < Long.MAX_VALUE) deadline.accept(home.owner, next);
+    }
+    private void advanceHome(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         var home = homes.get(index); var current = home.state().orElse(null); var land = bindings.land().orElse(null);
         if (home.failed() || land != null && land.failed()) throw new IllegalStateException("cultivation/land owner stopped");
         if (current == null) return;
