@@ -46,8 +46,15 @@ public final class FrontierV3ItemHandlerStorage {
      * An inventory being drained by onRemove must not recreate its departed block. */
     public static boolean providerStillPresent(BlockEntity owner) {
         var level = owner.getLevel();
-        return level != null && !owner.isRemoved() && level.getBlockEntity(owner.getBlockPos()) == owner
-                && level.getBlockState(owner.getBlockPos()).is(owner.getBlockState().getBlock());
+        if (level == null || owner.isRemoved()) return false;
+        var at = owner.getBlockPos();
+        // A private/unloading provider is not installed. Checking its identity
+        // must never request FULL and wait on its own admission future.
+        var chunk = level instanceof net.minecraft.server.level.ServerLevel server
+                ? FrontierV3LoadedWorld.chunk(server, at)
+                : level.getChunkSource().getChunk(at.getX() >> 4, at.getZ() >> 4, false);
+        return chunk != null && chunk.getBlockEntity(at, net.minecraft.world.level.chunk.LevelChunk.EntityCreationType.CHECK) == owner
+                && chunk.getBlockState(at).is(owner.getBlockState().getBlock());
     }
     static Container inventory(BlockEntity owner) {
         if (!(owner instanceof FrontierV3ItemHandlerOwner declared)) return null;
