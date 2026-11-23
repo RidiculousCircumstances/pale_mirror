@@ -23,6 +23,9 @@ public final class PreparationSliceBudget {
         var current = GRANT.get();
         return new PreparationSliceBudget(operations,current == null ? UNRESTRICTED : current);
     }
+    /** Whether the host has explicitly leased CPU to this calculation thread.
+     * Merely replaying detached reads on the owner does not grant computation. */
+    public static boolean hasGrant() { return GRANT.get() != null; }
     /** Legacy synchronous entry points cannot suspend their caller. */
     public static PreparationSliceBudget inline() { return new PreparationSliceBudget(Integer.MAX_VALUE,UNRESTRICTED); }
     public boolean tryAcquire() {

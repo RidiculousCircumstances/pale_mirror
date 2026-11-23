@@ -471,7 +471,8 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 if (retained.isPresent()) return retained.orElseThrow();
                 // Immutable advice may prove this bounded case on its worker.
                 // Owner queries and passive read-fact delivery never inspect terrain.
-                if (PedestrianRoutePlanning.preparing()) {
+                if (PedestrianRoutePlanning.preparing()
+                        && io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.hasGrant()) {
                     var immediate = immediateRoute(geometry, start, target, extent);
                     if (immediate != null) { recordImmediate(start, target); return immediate; }
                 }
