@@ -3,13 +3,10 @@
 Status: accepted F0.VA/VB/VC capability contract and historical qualification
 record; not a current task-workflow source.
 
-Execution follows `engineering-agent-protocol.md` and the ledger's active
-versioned work order. Main is project manager / architect and owns product
-requirements, priorities and conformance acceptance. Terra high is senior tech
-lead and sole coder, owning implementation, test methodology and the complete
-granted verification envelope, not one command at a time. The ledger records
-accepted F0.VA/VB/VC capability;
-historical interruption/baseline instructions below are not new assignments.
+Current execution follows [the protocol](engineering-agent-protocol.md) and the
+ledger's assignment. PM/Terra roles and stage ordering in the historical record
+below do not assign work or override current authority. Reuse the accepted
+capability without a new qualification merely because this reference is opened.
 Finish normative input edits before preparation; do not compete with or mutate
 inputs of an identity-bound measurement.
 
@@ -383,8 +380,8 @@ would only make failures faster and less attributable.
 
 Only after this gate and the ordered history-preserving monorepo/publication
 boundary does the remaining original F0.V closure become the next product
-assignment. Within that assignment Terra owns applicable matrix execution and
-useful retries without a per-run PM approval. Historical
+assignment. Within that assignment the current executor owns applicable matrix execution
+and useful retries without per-run approval. Historical
 `UNCONFIRMED_EXTERNAL` records why F0.VA lacked provider execution. It does not
 invalidate a semantically complete sequential F0.V matrix that was already
 running when the acceleration amendment was adopted. F0.1 remains paused until
@@ -432,28 +429,19 @@ slot topology and semantic coverage remain unchanged. Record phase timings from
 the ordinary qualification but do not create a numeric speed floor or repeat a
 product matrix only for benchmarking.
 
-## Post-acceptance verification-economy policy
+## Workflow applicability
 
-The [unified protocol](engineering-agent-protocol.md#failures-and-expensive-work)
-owns failure classification, preflight/diagnostic exceptions, evidence reuse
-and product-valued retries. This document supplies technical mechanisms, not
-additional run quotas or approval gates. Accepted F0.VC is consumed without a
-new qualification campaign. Four workers accelerate a new full native matrix;
-speed/topology is not extra semantic acceptance.
-
-### Hourly execution-economy observation
-
-Follow [whole-blocker cost accounting](engineering-agent-protocol.md#cost-belongs-to-the-product-blocker)
-and the protocol's ten-minute liveness cadence. Account across orders/agents,
-including PM conformance-review/framing overhead. Do not reset cost with a new order,
-demand heartbeats or inspect code under the label of routine monitoring.
-Retention and the 64 GiB raw-evidence cap also have one owner: the protocol.
+This document describes the existing acceleration/evidence mechanisms. Current
+roles, review, run selection and retries are defined by the
+[execution protocol](engineering-agent-protocol.md); reporting and retention by
+[AGENTS.md](../AGENTS.md). Historical worker topology and stage names here do not
+require delegation, periodic inspection or requalification of accepted tooling.
 
 ## Mandatory causal evidence instead of timing luck
 
-Binding user decision, 2026-09-08: apply now within the active F0.2B correction
-and to later changed causal scenarios. This is not a new infrastructure
-qualification or a blanket rewrite of unchanged accepted tests.
+Apply to changed causal acceptance scenarios at the boundary claimed. Reuse
+valid unchanged evidence; this is not an infrastructure qualification or a
+blanket rewrite of accepted tests.
 
 1. **Facts, not timing luck.** Elapsed wall time, fixed sleeps, disappearing
    transient status or cleared request fields cannot establish domain success.
@@ -479,10 +467,9 @@ qualification or a blanket rewrite of unchanged accepted tests.
 4. **Authentic recovery boundary.** Declare the acquire/checkpoint/release/effect
    boundary crossed by restart and the confirmed versus in-flight facts there.
    Establish it by a correlated barrier, not a delay. Moving restart past
-   completion does not prove recovery of in-flight work. Explain any required
-   coverage change that alters the promised contract to the project manager /
-   architect; equivalent technical method changes belong to Terra. Never weaken
-   the required coverage silently. Test-only
+   completion does not prove recovery of in-flight work. Report material coverage/contract changes explicitly; the current executor
+   owns equivalent technical method changes. Never weaken required coverage
+   silently. Test-only
    synchronization cannot fabricate domain transitions or suppress ordinary
    custody/progression needed by the flow under proof.
 5. **Use the cheapest faithful discriminator that can answer the question.**
@@ -507,31 +494,10 @@ Changed/failed locally reproducible lanes pass first; intrinsically runtime-only
 diagnostics and later repeats follow the protocol's bounded product-value rule.
 Accepted F0.VC is not reopened by this policy.
 
-## Mandatory methodological soundness review
+## Method and claim review
 
-Terra owns technical test adequacy, design and code review under
-[the unified protocol](engineering-agent-protocol.md#review-defects-not-preferences).
-A native claim needs an authentic subject/control history, discriminating
-causal oracle, coherent candidate/run identity and appropriate physical/restart
-boundary. Fixtures cannot create the result being claimed. A green scenario
-name or transient proxy is not product evidence.
-
-Terra evaluates a materially changed method before expensive execution when
-its validity is at risk, without an intermediate PM permission stop. PM checks
-the final product claim against linked evidence and existing stage criteria,
-not the code or test recipe. Distinguish sound evidence, sound evidence for a
-narrower claim and insufficient evidence, independently of command pass/fail.
-Reuse unchanged valid methods/evidence; no general mutation or infrastructure-
-proof campaign is introduced here.
-
-Before a terminal native/full-gate cycle, apply the closure-first audit in the
-unified protocol. The carrier must express the complete natural lifecycle named
-by the criterion, including repeated demand/release, restart/re-entry and a
-declared successor cycle when applicable; its current segment count is never a
-reason to shorten the claim. The strongest retained user/runtime contradiction
-must fail the changed oracle through existing facts or one cheapest faithful red
-control. Expected and actual results may not come from the same production
-summary. Freeze candidate identity only after all targeted criteria have
-full-tier, non-contradictory coverage and changed cheap lanes pass. This adds no
-standalone campaign: it prevents an expensive run that could prove only a
-narrower claim.
+Use the [protocol's claim boundaries](engineering-agent-protocol.md#evidence-and-completion)
+and [scoped advisory review](engineering-agent-protocol.md#scoped-progress-review)
+when relevant. There is no separate mandatory methodological-review or PM/Terra
+approval chain. Native acceptance still needs an authentic subject, discriminating
+assertion, coherent run identity and the physical/recovery boundary being claimed.

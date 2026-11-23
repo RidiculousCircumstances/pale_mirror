@@ -1,74 +1,105 @@
+# Behaviour-map closure — PAUSED
+Updated 2026-11-23 10:22 UTC. Current assignment: simplify governance only.
+
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
-Assignment: FULL tactical-fork migration; main implements alone, hive OFF, no automatic push. Goal API remains paused; do not recreate/complete goal. Current direct task (economy dependency graph and project usage rule) is complete; full migration is not. Only approved GPT-6.1-Sol/high read-only reviewer permitted, none used. Sole active ledger.
 
-## Completed economy dependency graph, 2026-11-16
+## Authority and goal
+Goal API PAUSED by user (created1795414672, no budget); do not resume simulation
+work without user instruction. On resume follow `docs/v3-behaviour-transfer-map.md`:
+B01–B10 and connected D00–D23, sustainable food/production for12 settlements/
+330 residents, economically chosen funded delivery/payment, then joint HOT/COLD,
+behavior/combat/care and performance. X01–X05 excluded: demography, construction/
+structural repair, decontamination, hive, companies/personal wages. Main executes;
+only read-only GPT6.1-Sol/high progress-reviewer is authorized. No automatic push.
 
-Tool-discovery audit: economy graph and HOT/activity entry points now included in docs/agent-assist-toolchain.md task-to-tool table; old repository-context wording that called integrated Serena a future fallback removed. MCP vs operator/RCON vs connected-client availability explicit. Current source graph status content_currenttrue/known7partial, no reindex needed for unchanged code. This session exposes context/runtime/Serena/ModLens/Blender MCP tools but no VibeCraft MCP tools; do not claim a connected bridge or launch a client just to audit availability. Last implementation used context queries+refresh, Serena navigation and actual native economy export; broad rg was overused relative to precise LSP queries. No game/source/build changes or runs for this documentation audit.
+Map actual process/dependencies before repair; prefer architectural correction,
+neutral shared mechanisms and mature fitting libraries. Compatible deployments
+retain world/DB through joint save/restart; incompatible state/genesis needs fresh
+world/DB, no migrations. Owner-mediated bread withdrawal is explicitly authorized.
+For long functional checks prefer supported COLD/HOT acceleration when faithful;
+ordinary speed needs a relevant timing reason. No blanket acceleration prohibition.
 
-Source7511712105393a6be3ce8e88d66e06a6e023a06f implements operator economy graph/status, JSON+TXT+Mermaid,8exports. docs/economy-dependency-graph.md owns usage/scope. Actual economy-step registration publishes its owner and exact planned recipe identifier; no parallel enabled flags or recipe copies. Immutable per-owner snapshots include revisions/unknown/failed status; build/render/I/O off-game-thread, no actor asks/routes/chunks/native entity reads. All current ruleset recipes, accepted ingredient mixtures, fuel alternatives, capability/machine links; first observed sources fields/forest, consumer nutrition, tool requirements/wear; other runtime families explicitly outside observed scope. CONNECTED is wiring, RETAINED_WORK is last phase, not progress. Uses real food/fuel demand arithmetic; carried material not counted as stored; satisfied demand not a material blockage. Item producer coverage exposes catalog-only links. No economic behavior/new planner/persistence changed. Canonical AGENTS usage paragraph and architecture projection invariant added surgically, existing WIP preserved.
+## Source and last verified deployment
+Implementation Git root is its parent, detached HEAD
+`f09de01201748152fa39aaf2b812b7390b96bcbb`. Source is DIRTY with our B06 pricing
+WIP (pricing/production/ownership and NeoForge trade/source files, tests and new
+helper); preserve it. No source edits/builds or runtime changes in this governance
+assignment. Pack `/home/rd/proj/minecraft` HEAD7e392bc tracked clean, preexisting
+`.f0v-baseline/` untracked. Governance has extensive separate WIP, including
+partially staged `architecture.yml`; never stage-all.
 
-Final focused4graph+1command-registration tests PASS: compatible station without planner, pending publication unknown, carried vs stored ingredients, single fuel alternative, stable read-only snapshot, zero living consumers satisfied, cyclic wear graph/export companion retention. Compile/pilot/style/architecture/packagedJar/nativeprepPASS; build/tactical-fork/r37-economy-check.log. Initial fixture constructor/type and invalid empty-household setup corrected locally before native; no production fallback. Whole guardrails known SceneExecutor debt failure unchanged/not repeated.
+Last deployed R312: `/home/rd/far-frontier-server`, user units
+`far-frontier-v3-live.service` / `far-frontier-economy.service`;
+native100.100.78.29:25565, admin http://192.168.0.103:8093/.
+World `natural-behaviour-map-r309-seed140-20261123`, DB
+`pm_main_behaviour_map_r309_20261123`, incarnation9b7ddd97-6ede-415e-8ffd-03b554878e37.
+R312 SHA512846c8729d68b5b943d7da7ca16e018265799000662dc656b07bef1b0fb230a9d50be63c5df15f12a9c3e1711e164439524da65b0218c3647bdbf32e631dc9948.
+Joint point `stop-1795424742-96b83faf`; receipts under implementation
+`build/source-approach-r312-20261123/`, checkpoint images under
+`/home/rd/proj/pale-mirror-work/main-behaviour-map-r309-checkpoints-20261123`.
+R312 package preceded commit (dirty embedded tree metadata); future formal
+release must rebuild from committed source. Do not restart merely for this fact.
+Resolve current PID/start/runtime before operations; these are retained deployment
+facts, not a fresh health check. Prior startup needed600s/stop240s timeouts;
+verify pack index before stopping and use existing compatible deploy script.
 
-R37 fresh world food-r37-natural-seed140-20261116/DBpm_food_natural_r37_20261116, clean detached751171210 frozen-candidate binds8class/resource roots, all rehashed unchanged after savedexit. prepare-economy-graph-r37.py EXECUTEDneverrerun. Actual unknownhome rejected09:11:56.383UTC; graphSTART09:11:56.389→SAVED09:11:56.495,161nodes/485edges, allpublicationsreadytrue, breadCONNECTED,38othercatalogrecipesNO_REGISTERED_RECIPE_PLANNER. Exportbuild/natural-food-r37-20261116/runtime/debug/pale-mirror/economy/economy-2f36b9c3-bb12-4d79-86a2-7cbaf31450ac.json (202648bytes)+TXT/MMD. All edge endpoints present, toolwearcycles retained. Ownermetadata nutrition37living/breadTarget29/missing29/wheatTarget170/missing146; fields/forestCONNECTEDbutNO_ADMITTED_FIELD/NO_ADMITTED_TREE at startup, not a proved stall. Ironingot describesiron_smeltingbutconnectedProducers empty. No sustainedfarm/visual/scale/fullmigration claim. NativeallSaved09:12:26.378/quiescedpending0at09:12:26.570, taskserver/observerinactiveMainPID0; MAIN/client/Xvfbuntouchedinactive. No game/source/build/fixture edits duringJVM. Source receiptb8be819cf/docs/checkpoint-economy-graph-20261116.json hashes actualexport/operator/log/frozenidentity. Governance rule/invariant860a5050b committed with alternateindex; priorstaged/worktreebytes preserved via build/tactical-fork/r37-governance-originals.json/additions.json. Sourcebackonimplementationbranchtrackedclean/.serenaLOCAL; PACKtrackedclean/.f0v-baselineLOCAL. RAM46GiBavailableduringrun/swap5.9unchanged. No auto push.
+## Delivered versus unproved
+B01 FORMAT9 preserves elapsed growth only for the same plant across LOADING;
+B05 merges actual expedition supply without double promising stock;
+B10 retains ready field admission and aligns deadlines/dispatch continuation;
+D19 neutral exact private-hand admission repaired first-body conflicts.
+B06 field-capacity commit67bb71f5c9bcb1356cc1e4b253a98c7fc0b70273 shares finite
+labour/tool budgets. R312f09 removes premature worker/source-mode coupling for
+forest/mining/tool-source planning. Component and narrow native evidence exist;
+none proves sustained food/trade parity. D19 map row still needs narrow recovery
+receipt reflected. Other open transfer details remain in the map and archive.
 
-Latest chatreport09:12UTC: local+native graphpositive,161nodes/485edges/38missingplanners, finishingreceipt/index. Scoped feature complete; next use this export for tool/metallurgy dependency cut and identify actual missing recipe producers rather than equating recipes with migration. Fullgoalpaused/incomplete; no elapsed full-goal forecast supported. Existing own-grain→bread→meal evidence below remains valid; no farm replay was run for this diagnostic feature.
+Both30min HOT captures FINISHED; no active task region/recorder is retained.
+R311:13780events/0errors,21HARVESTED/13PLANTED/10TILLED, wheat23/bread0/meals37;
+STOPPED/tickets0/bodies0. R312:14607events/0errors/loss0/duplicate0, no field or
+forest effects, bread0/new meals0. Captures cover15core/63full columns at ordinary
+speed, not all settlement HOT activity. Partial forestry traces do not establish
+lost continuations; mode fix reached TREE_ROUTE/TOOL_ROUTE but no OFFERED.
+Do not repeat an unchanged full growth window: mature crops already existed.
 
-## Completed activity-file rotation fix, 2026-11-16
+Pantry inspection at(-6572,72,5641) outside the HOT core showed LOADING, no native
+image, `columnUnloaded=false`, read/owner reply ABSENT. This is not proof of absent
+terrain loading or that authored storage was never built. Distinguish intermediate
+chunk readiness from presenter service with a targeted FULL/presentation trace.
+Existing navigation terrain loader already uses bounded async Chunky/Pekko work.
+Do not invent a loader or scheduler without identifying the failing boundary.
 
-Code e20eb26d57d28becb37b9e80b13420a76ee3b1a2; receipt ca30300be, docs/checkpoint-activity-rotation-fix-20261116.json. rotate now explicitly excludes normalized active Session.destination before counting eight archives; initial/finished/shutdown rotation has no exclusion. Reports retire with their archive. No new persistence/scheduler/domain mechanism. One real-JFR regression crosses ten live dumps, oldest active placeholder survives, final START+END and post-eviction event complete, eight archives after stop and evicted companions absent. Existing four ActivityTrace tests + new regression PASS; compilePilotJava/style/architecture/packagedJar/nativeprep PASS, build/tactical-fork/r36-rotation-check.log. Initial regression used 1MiB and legitimately evicted early chunks; corrected fixture to ordinary64MiB, no production limit relaxation. Known whole-guardrails SceneExecutor debt failure unchanged/not repeated.
+## Pricing WIP and resume point
+Read implementation `build/behaviour-b06-pricing-20261123/market-seam.md` and actual
+diff. Pricing exposes existing production/valuation/cost facts, replaces empty
+TradeQuote valuation, and passes actual market offers. New trade market advice
+uses existing Step→Home.group preparation, route/provision/funding qualifications,
+current seller/item data and distinct resource/cash freight. No new global solver,
+canonical schema or old full-world reconstruction. Actual dispatch still validates
+price/funding/make-or-buy. Check mixed5local+5purchase marginal backing: the covered
+local part cannot cap the uncovered marginal purchase. Do not deploy partial
+pricing before qualified external advice and affected source checks are coherent.
+Earlier focused pricing checks passed; last sourcing-boundary-final execution
+(session79530) was not collected before pause—inspect its existing receipt rather
+than claiming success or rerunning automatically. Source/current receipt outranks
+this shorthand. Remaining direct issue is source availability/presentation and
+navigation admission; sustained output/consumption and funded arrival remain open.
 
-R36 deployed from clean detached e20eb26d5, new world food-r36-natural-seed140-20261116/DB pm_food_natural_r36_20261116. build/natural-food-r36-20261116/frozen-candidate.json binds source/launch/eight class-resource roots, all roots rehashed unchanged after exit. Waited Done+REGISTERED, no player or HOT region or input forcing. Ten real command dumps retained active destination; counts2,3,4,5,6,7,8,9,9,9. Explicit trace stop SAVED08:33:45.214UTC, capture f14e33a0-b9aa-40e6-b59e-ca8297c9c542:62events/START+END/completeCapturetrue/0missing/loss/errors/conflicts; final8files+reports. Native allSaved08:34:13.602/quiescedpending0at08:34:13.845, taskserver/observer exited, MAIN untouched/inactive. Source back on implementation branch trackedclean/.serenaLOCAL; PACK trackedclean/.f0v-baselineLOCAL. No auto push. Prepare-rotation-r36.py EXECUTEDneverrerun. RAM45GiBavailable duringrun/swap5.9unchanged. Method-only observer launch corrected to runtime cwd before first accepted command; no game/source/build edits while JVM alive.
+Nearest goal milestone: coherent harvest→fuel→bread→meal recurrence. Then resource/
+tool/care/weapon renewal, funded trade, joint behavior/performance. Full timing
+estimate unsupported until production rates and first paid arrival are measured.
+Last simulation substantive report~09:22UTC; goal paused, no running report deadline.
 
-Latest chat report08:34UTC: local+native rotation regression positive, saved server stopping; finishing receipt/ledger. Current bounded fix complete. Full goal remains paused/incomplete; own-grain41→warehouse→newbread→resident1-5meal result below remains valid, no farm replay. Next full-goal boundary repeat/resowncycle/sustainedfarm and other reachable families, not confidence repetition of this fixed rotation.
-
-## Completed grain follow-up: own-grain bread eaten, final JFR export failed
-
-Useraskedcheck. No new code/restart/fix in this read-only status task. R35sameunchangedworld/DB/source6e762a946(runtimecodeb912)/namespace8e61eb87-5edd-4cd2-991a-b417422fa272. Followup build/natural-food-r35-20261116/grain-followup-20261116/: baseline at07:54:41.193UTC/world79462 WHEAT41/BREAD1/meals7/conflicts0. FrozeafterfreshDone,waitedREGISTERED,startedtrace/thenunfroze20TPS;ACTIVE07:54:52.839/208core+340FULL. No gameinputs/reset/acceleration. Originalharvestcaptures+nativeLog preserved/hashed inbefore-resume/ (29files)/archive-manifest.json before8-file rotation;originalharvestresultlinksarchive. resume-grain.mjsoperatorusedactualmilestonewith20mincap,notfixedshortcut.
-
-Actualchaincomplete in retainedsnapshot: farmer13originaljobfield-work:settlement-1-12 placed20wheat;farmer31job13placed21. BakeryONEexecutionwork:bread-resident-1-15-17: TAKE3wheatfromcontainer1-depot07:58:33.619→PLACE3atbakery07:59:09.024→TAKE1breadfromSAMEstation08:00:24.816→PLACE1breadkitchen08:01:24.368. resident1-5TAKEthatkitchenbread08:01:46.470(executionclaim:household-meal-resident-1-5-3/gen2),personalmeals1→2/finalmealNONE. Globalmeals7→9 (oneinitialboundbread+onefresh),homeWheat38/homeBread0. Controllercorrectlymilestonetrue08:02:33.911 afterall41deposited+linkednewgrainbread+mealsbeyondinitialone. Farm→warehouse→newgrainbread→meal NOWOBSERVEDforfirstcycle;notyetrepeat/sustained/M2visual/fullmigrationacceptance. Nextfarmboundaryrepeat/resowncycle/economicbalance asappropriate,notrepeatingunchangedfirstloafstory.
-
-BUT regionterminalFAILED08:02:43.937 despitebodyrelease success: finalexportNoSuchFileException for active destinationactivityea65a5b3-5af9-4026-a6f3-eb82502b4a84.jfr/capture45a4a9de-7fb0-4bfa-8d32-caad480bca35. Sourceexactroot FrontierV3ActivityTrace.rotate listsALL activityUUID.jfr sortedmtimeincludingactiveemptydestinationcreatedatstart. Eighthlaterdump evictedthatoldplaceholder; finish/reportcannotfindfile. DoNOTcalltracecomplete/terminalgreen. Lastsnapshota9d7bd4b-d0b7-474d-be25-9c4df2d918b2.jfr retainsSTART/5655events through08:02:23.875,containsEndfalse/completeCapturefalse,0missing/loss/producerErrors/conflicting;allmilestoneeventsobservedwithinwindow. Endphase/release captured innativelog/roster but204latereventsnotretainedasJFR. NewrotationbugUNFIXED; suggestedminimalnextfix protectactiveSession.destinationduringrotation,retain8completedfiles,realJFRregressionwith>8dumps. No fullfarmreplay needed to diagnoseit. Separate one native traffic-yieldcandidateBLOCKED at08:01:28actor15;chainstillcompleted,no root classification/blanketnavigationgreenclaim.
-
-Milestonestop08:02:33.915→RELEASE_OBSERVED08:02:36.161:ownTickets0/ticking0/remainingBodies0/native0,36RETIRED+1UNMATERIALIZED,1ordinaryloadedcolumn. FinaltraceFAILED onlyexport,NOTbodytimeout. NativeallSaved08:02:44.247/quiescedpending0at08:02:44.319,observer/serverinactiveMainPID0,MAIN/client/Xvfbuntouchedinactive. Lastsample20TPS/1.8msmean/P994.0ms only100ticks,RAM48GiBavailable/swap5.9unchanged. Followup observation-result.json retains exactjob/foodconsumerchain/inputhashes/negativeexportstatus. Currentuserrequestcheckcomplete;fullgoalpaused/incomplete. No auto push. Important nextinstrumentationgapactivefileprotection;firstfoodchainresultmustnotbemisreportedlostjustbecausefinalexportfailed.
-
-## Completed R35 observation: actual HOT harvest, delivery not yet accepted
-
-User asked check finished trace. No restart/newcode. Source6e762a946 (runtimecodeb912),newworldfood-r35-natural-seed140-20261116/DBpm_food_natural_r35_20261116,namespace8e61eb87-5edd-4cd2-991a-b417422fa272. build/natural-food-r35-20261116/frozen-candidate.json owns unchangedlaunch/classidentity. prepare-harvest-r35.pyEXECUTEDneverrerun. Initialoperator syntax error(noacceptedcommand)corrected;thentrace.startrefusedDATABASE_REGISTRATION andguardwaited60sec→normalstop07:09:53allsaved/quiesced0,NOacceleration/traceaccepted. Retainedstartup-attempt-1.log. AddedREGISTEREDwaitandresumedsameUNCHANGEDworld/DB/runtimeafterpositivestop,clearingonlycopiedoldlatestlog;notchangeddeployment/pairedcheckpointacceptance. Subsequentprogressordinary.
-
-COLDtraceactivitydb183c33-09bd-4189-b51b-247aedd2aad6/capture033019bd-4897-4a0d-b027-760571c94c2e:16591events/completeCapturetrue/noerrors,183till+183plant/13resourceaccruals/37closedtransfers/NOharvest. Fast1000TPS untilworld61197,07:12:39.170UTC:183growing/0mature/fieldCOLD. Restored20TPS,closedprefix,startedHOT3472,2240..3679,2495 (208core/340FULL),ACTIVE07:12:50.746 until07:27:50.119. RIPE07:14:20.829/world63230:49mature/134growing/0fieldCOLD/0sourceconflicts. Backgroundobserve-harvest.mjsunitpale-mirror-harvest-r35isnowfinished.
-
-FinalHOTactivity422af345-c006-4e35-a8de-d321b2c1cb27/capture77647030-b1f4-4910-99d2-9bfccf9c4853:8087events/START+END/completeCapturetrue/0loss/errors/gaps/conflicts/truncation. Actual41HOT HARVESTED +41EXTRACTION_ACCRUED (quantity1each). resident1-31 harvested21/resident1-13 harvested20;first07:24:00.186/world74817. Atstopfield192cells:119growing/23mature/50bare/0blocked;2jobs,sourceconflicts0. farmer13TO_STOREonly07:27:48.323/world79380,farmer31TO_STORE07:27:50.032/world79414;areaexpired07:27:50.119. They hadbarelybegunreturnselection(planning~2sec),notprovennavigationhang. No confirmedfarmerwheatPLACE duringwindow. homeWheat9→41 countsaggregateincludingcarriedstock,NOTproofwarehousearrival. Bakerwithdrewexactinitial9wheatfromdepot(inthree3-wheat trips),burned3sprucelogs,collected/delivered3bread;2furthermeals(5→7),bread1remaining. BreadfromTHISnewharvestNOTPROVEN;do notclaimentirefarmchainclosed. Nextactualboundary:continueunchangedobservationthroughfarmerwarehousePLACE,thenconsumptionofnewgrainandnextfieldcycle. No additionalgamecampaignstartedforthisstatuscheck.
-
-EXPIRY→STOPPED07:27:52.338UTC/35RETIRED+2UNMATERIALIZED/native0/ownTickets0/ticking0/waiting0,1ordinaryloadedcolumnretained. All dimensionssaved07:27:52.667/quiescedpending0at07:27:52.779;taskserver/observerinactiveMainPID0,MAIN/client/Xvfbunchangedinactive. Finaltickquery1.7ms/P994.3msonly100-ticksample,notfullperformanceacceptance. RAM48GiBavailable/swap5.9retained. Resultbuild/natural-food-r35-20261116/observation-result.json pinsinputhashes/counts/exactTO_STOREtimesanddeliverylimits;rawobservations/COLD+HOTJFRandfinalrosterretained. Currentuserrequestcomplete;fullmigrationgoalpaused/incomplete. Lastreport:41HOTsuccessfulharvest,checkingwarehouse/breadcausality;finalstatusmuststatewindowendedatstartofreturn,notclaimdeliveredfarmgrain.
-
-Userpreviouspushfulfilled: originfeat/checkpoint-resident-fork-20261114=6e762a946,originmain=704b21715. Standing no automatic push remains. Earlier 'foreign/third-party WIP' wording was wrong: userconfirmssoledeveloperisassistant. ExistingGOV22modified+227untracked (185archives/8skills/34docs-tools) is accumulatedassistantwork,partlycompleteduncommittedrules,notanotherperson'schanges;preserveanddo notblindstage/delete. Current source hasno uncommittedcode. Indexrefreshcompleted06:46:23UTC/source6e762a946/GOV704b21715,7knownpartial/0unusable. No needrefreshunchangedsourceagainforoperation.
-
-## Completed fix: player-free body release and trace retention
-
-Source HEAD6e762a946 (native receipt/docs), codeb912ab1bab12257dfc3c41b3c19aed14ac3a7343 with basef86cfd5ad. Source docs/checkpoint-hot-region-findings-20261116.md explains actual roots; docs/checkpoint-hot-region-fix-20261116.json retains native identities/hashes/results. docs/resident-activity-tracing.md owns commands/limits. No growth/balance change: R32 actual CultivationGrowth.Advanced at9000/18000/27000 produced stages1/2/3. Climate stage9000ticks, stage7 cannot fit20min. Vanilla growth is intentionally blocked for owned plants; exactNeoForge forceTicks already admits blockticks without player. Do not claim a missing native growth mechanism.
-
-R32 body13 had old canonical-retired epoch1/residence1 column220,151 plus currentepoch2/residence2 column219,149, same UUIDe6d45b80-92d6-3fef-ada0-b0063d3a3e1a. f86 qualifies old rows through explicit immutable producer retirement proof with completeidentity+knownresidence; source/body/disk stamps rechecked, current/future/foreign/unknown rows still conflict. R33 additionally exposed stale same-epoch disk rows of a fully loaded source column after movement. b912 qualifies each bounded I/O batch on server owner using fully loaded native SectionStorage (including hidden/unindexed bodies), retains/rechecks loaded-empty premises before accepting, never overrides disk from PENDING/unloaded columns. Qualify before duplicate cutoff so old first rows cannot hide a later real body. Current body still needs its own unique positive saved image and current owner. No disk deletion, fake absence, body teleport, domain-specific coupling, new WAL or persistence authority.
-
-JFR root: R32 final57MiB contained524384DelayPoint(~53MB)+55688ExecutionStage(~4MB), activated by default custom event settings; shared64MiB chunks evicted START. Six causal events+ResidentActivity now@Enabled(false); existing explicit simulation-delay.jfc/ActivityTrace.start enable their own points. Other independently active profiles can still consume sharedJFRspace. R32 five JSONL union retains17878/sequence1..17878/START+END/noholes/conflictingduplicates; individualfinalcompleteCapturefalse remains correct.
-
-## Native evidence and checks
-
-R34 actual codeb912, newbuild/natural-food-r34-20261116/runtime/worldfood-r34-natural-seed140-20261116/DBpm_food_natural_r34_20261116. frozen-candidate pins source/8compiled roots/launch manifest; all8hashes rechecked unchanged after stop. No players/clients/Xvfb,90core/182FULL. COLD establishment to6000, ACTIVE06:37:52.488..06:42:23.727UTC at100TPS to>=33000, restored20TPS before stop. Acceleration is lifecycle evidence, NOT ordinary20TPS performance evidence; no economic/job/resource forcing during observation. resident1-13 epoch1 native drain06:39:20.350→SAVED_DEPARTURE_PROVED06:39:20.441 (~91ms); natural reentry epoch2 then SAVED_DEPARTURE_PROVED06:41:37.819 BEFORE area stop. Thus both earlier same-epoch waiting and stale predecessor/new lifetime are covered in one connected ordinary flow. RELEASE_OBSERVED06:42:25.427→STOPPED06:42:25.677,34RETIRED/3UNMATERIALIZED, ownTickets0/remainingBodies0/native0/loadedCore0/full0/ticking0, sourceconflicts0. Fullfinaltraceactivity53a85810-098e-44be-9d9e-74ffceea9a97/capture7473b720-26b1-4932-9aad-1758d91f5b74:20515events/START+END/completeCapturetrue/noerrorslossgapsconflicts,4684530bytes,no causal noise. All dimensions saved/quiescedpending0; observer/taskserverMainPID0.
-
-R33 unchanged f86 evidence reused for tracer: STOPPED32RETIRED/5UNMATERIALIZED/no waiting/tickets/ticking;25318events/completeCapturetrue/5622297bytes. R33 body13 reached onlyepoch1, so it alone did not prove originalepoch2case. First R33 observer started before logfile existed, failed ENOENT with no accepted game mutation; restarted observer once after log existed, same unchanged world. R34 handles absent startup log. R32 failure retained under build/natural-food-r32-20261116:20min at20TPS,49HOTTILLED/44HOTPLANTED/noharvest, fourmeals frominitialgrain; releaseFAILED body13 despite ownTickets0. Native normalstop saved/quiesced0 did not establish earlier bodyrelease.
-
-Focused11PASS atf86:DelayTrace2/ActivityTrace4/StoredEntityCensus3/IndependentStoredBody2. Then4censusPASS atb912 (one new case plus expanded existing coverage): unretired/current/future/foreign/unknownresidence cannot borrow retirement; loaded inventory unknown/present cannot override disk; late real body survives stale first rows; live absence alone cannot invent saved body. Explicit delay profiling still works; activity-only recording does not activate noisy events. Main/pilot compilation/style/architecture/packagedJar/nativeprepPASS both candidates. Logs build/tactical-fork/r33-fix-check.log and r34-census-check2.log. First r34 compile caught local parameter name collision, fixed before any runtime. Whole guardrails NOTgreen: known unchanged debt checker requires deleted SceneExecutor; not repeated for reassurance. No fullfarm/M2/visual/scale/fullmigration claim.
-
-## Remaining full goal and prior adoption
-
-ActualHOT harvest41→warehouse→newgrainbread→meal observed inR35+followup; next full-goal boundary remains repeat/resowncycle/sustainedfarm and other families, then other reachable non-hive extraction/transport/care/leisure, combat/failure/recovery,20towns×5scale, final gates/package/MAIN freshworld. Growth timing is now explained; do not shorten agronomy merely to make a short trace harvest. Hive and scheduler replacement deferred. Use current tracer/static ownership map for next actual gap. No supported full elapsed-time estimate; identify concrete remaining boundaries, not invented throughput. During active work updates≤60sec/fullreport≥10min with full-goal stage/problems/remaining estimate limits. Latest report: R34 positive epoch1+epoch2 and full release/tracer proof, finishing receipts/index; current scoped work complete.
-
-Prior R27 codeeee4e5cb3/docs27db6e249: actual HOT8logcuts→storage→bakerwoodrefuel→new3wheatloaf→closedHOTPLACE kitchen→eaten; cancellation failedmealTAKE→CLEARING→observedexit→RELEASING→NONE withoutcredit;45positivecourtesycleared. Source docs/checkpoint-owned-courtesy-20261116.md and checkpoint-native-food-delivery-20261116.json. R23 pairedcapture/restore+20HOTcuts;R21COLDrenewal/HOTcropage3→5;R29passivetracer2661events/22TILLED/21PLANTED includesHOT7each. Older active facts archived docs/archive/continuity-before-activity-trace-20261116.md plus before-food-r27/before-courtesy-r24. Retained a250fractional native firstedge,388independentcourtesy,a44exactdeparture,a6source-localbirth,567regionalUNKNOWNwake. Do not repeat unchanged food/JFR campaigns as reassurance.
-
-## Operations and worktrees
-
-Implementation branchfeat/checkpoint-resident-fork-20261114/source6e762a946 trackedclean/.serenaLOCAL. PACK/home/rd/proj/minecraft ad816af trackedclean/.f0v-baselineLOCAL. Reference/home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror cdfa2010b+17WIP untouched. GOV pre-existing assistant staged/unstagedarchitecture/execution/AGENTS and other WIP preserved; own norm inserts tracked through build/natural-food-r33-20261116/governance-r33-originals.json, alternate-index commit only. Never broadstage/reset/autopush. Index needs one final source6e/GOV refresh after commits (known7non-Javapartial/0unusable); Serena correctfork18767/manualread/references confirmed. Tools advisory, source/canonical governance authoritative.
-
-Earlier fix/harvest and current grain-followup server/observer are all inactive after native saved stop. pale-mirror-farm-fix-r33/r34 and food-client/Xvfb inactive. MAIN far-frontier-v3-live untouched/inactive. RAM48GiBavailableafterstop/swap5.9retained. All prepare-hot-region-r30/r31/r32/r33/r34 and earlierhelpers EXECUTED neverrerun. Every changed deployment NEWworld+DB, no backwards compatibility. Never edit source/compiled artifacts/fixtures with ANY task game/client JVM alive. PairedwholeMinecraft+PG checkpoints, continuous Pekkoevents, no physical per-effect WAL/replay. Authenticated RCON tools/frontier-v3-test-pilot/src/live-server-rcon.mjs; native stop/allowStopDisconnect, prove saved/quiesced/JVM0.
-
-JDK21/home/rd/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2; runtimeJava22/home/rd/.local/share/far-frontier/java/temurin-22.0.2+9/bin/java. Gradle --no-daemon --max-workers=2 -PfrontierV3GrayboxDisabledModsCatalog=/home/rd/proj/minecraft/config/graybox-disabled-mods.txt. PGpm-persistent-owner-combined-20261112/userprobe/127.0.0.1:55438,512MiB1CPU. Secret PM_OWNER_JOURNAL_TEST_CONFIG=build/tactical-fork/cold-owner-test.conf NEVER PRINT. Native fullpack referenceclient25jars at reference checkout; no defaultSync (incomplete/wipes). Start from discovered frozen manifests/operations map, not historical assumptions. No more runtime runs needed for this completed fix.
+## Governance work
+User approved removing obsolete stages, contradictions and duplication. AGENTS
+now owns standing principles, protocol owns work/verification decisions, technical
+contracts hold affected-boundary detail. Release/server skills distinguish
+exploratory deployment from formal acceptance; reviewer remains read-only,
+GPT6.1-Sol/high, including experiment-premise review without quotas/review loops.
+Validation PASS:32 local links/anchors, both skill validators, reviewer TOML/
+model/symlink, scoped diff hygiene. Independent read-only reviewer found no lost
+active mandate or new obstructive gate. Last substantive governance report~10:22UTC;
+no game runs, source changes, deployment or push for this governance change.
+Previous detailed state/evidence is retained in
+`docs/archive/continuity-before-rules-simplification-20261123.md` (historical only).
+Exact pre-edit rule bytes: ignored `build/rule-edit-20261123-1795428902436252642/`.

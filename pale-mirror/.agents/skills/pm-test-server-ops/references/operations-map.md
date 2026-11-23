@@ -1,10 +1,13 @@
 # Current test environment map
 
-Discover and verify these values before every operation; they may drift.
+Resolve the implementation from canonical CONTINUITY.md. The values below are
+operational leads; confirm mutable targets/process facts before acting. Reuse
+unchanged repository/script context rather than rediscovering it for each command.
 
 ## Repositories and runtime
 
-- Pale Mirror code: `/home/rd/proj/minecraft/pale-mirror`
+- Pale Mirror code: the canonical ledger's `Implementation:` path; the IDE checkout
+  `/home/rd/proj/minecraft/pale-mirror` is not automatically the active source.
 - Far Frontier pack: `/home/rd/proj/minecraft` (`pack.toml` is the identity)
 - Disposable server runtime: `/home/rd/far-frontier-server`
 - Live Frontier v3 service: transient user unit `far-frontier-v3-live.service`
@@ -26,6 +29,12 @@ Read a script before using it when arguments or destructive behavior matter.
 
 ## Runtime proof
 
+Before attaching `jcmd`, JFR or another JVM diagnostic tool, resolve the actual
+Java process from the current runtime/cgroup and verify `/proc/<pid>/exe`,
+`cmdline` and `cwd`. The service `MainPID` can be a Bash/NeoForge launcher rather
+than the JVM. The attach handshake can send SIGQUIT; targeting that wrapper can
+terminate the service. Service identity and JVM identity are separate facts.
+
 Check the user service, Java process, port from `server.properties`, and fresh
 `logs/latest.log`. A valid start includes mod loading and the dedicated-server
 ready line, not merely an active transient unit. For world reset, stop the unit,
@@ -43,6 +52,12 @@ systemd-run --user --unit=far-frontier-v3-live --collect \
   /home/rd/far-frontier-server/scripts/run-server-java22.sh
 ```
 
+For an active native server, request Minecraft `stop` through authenticated RCON
+and wait for the native saved-dimensions message and JVM/port exit before clearing
+the transient unit. A wrapper-only systemd stop did not produce native save
+confirmation during r276 deployment; an inactive unit alone proves no saved
+Minecraft boundary. Preserve a diagnostic world when that boundary is uncertain.
+
 Use `restart` only while that transient unit is already active. Always finish
 with `scripts/frontier-v3-deploy-verify.sh`; an active unit or an open port by
 itself is not deployment evidence.
@@ -59,5 +74,5 @@ before compilation. Use:
   :pale-mirror-neoforge:build :pale-mirror-neoforge:verifyPackagedJar
 ```
 
-The resulting JAR remains valid for preflight only when it is inside the clean,
-detached source worktree at the exact release commit.
+Bind the resulting JAR checksum to the clean detached source ref and verified
+pack input. Its staging location alone neither proves nor invalidates identity.

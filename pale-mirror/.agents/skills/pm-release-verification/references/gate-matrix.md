@@ -1,21 +1,32 @@
-# Verification gate matrix
+# Verification scope reference
 
-At integration milestones/releases, add scope-relevant rows to the risk gates
-in `../SKILL.md`. `docs/engineering-agent-protocol.md` owns applicability, reuse
-and retry decisions; this is not a checklist for every private WIP checkpoint.
-Terra selects and executes the applicable technical gates autonomously. PM
-checks their scope against stage claims, without approving commands or methods.
+Add relevant evidence to the claimed integration/release result; this table is
+not an automatic test plan. The executor selects checks using the
+[protocol](../../../../docs/engineering-agent-protocol.md) and reuses valid evidence.
+Historical stages or filenames do not independently select a campaign.
 
-| Scope | Additional evidence |
+| Affected boundary | Evidence to consider |
 | --- | --- |
-| Domain/state/migration | Domain tests, negative/recovery case, migration failure path |
-| NeoForge runtime | GameTests, packaged JAR, dedicated restart/crash harness when affected |
-| Visuals/genesis/NBT | Visuals GameTests/build, `visualsIntegrationHarness`, Foundry compiled and settled evidence |
-| Rail/Create | Managed-rail or Create integration harness and a real control-run acceptance when promised |
-| Threat adapter | Exact-version adapter harness, health/provenance, missing-adapter fail-closed case |
-| Client UI/JourneyMap | Client smoke, real-resolution screenshot, server revalidation of actions |
-| Performance | Whole-path work/budget and correctness checks; reproducible before/after measurement for claimed speed/latency gains, JFR when runtime attribution is needed |
-| Product release | Manual visual pass, clean-room comprehension, co-op path, all promised outcomes |
+| Domain/state/recovery | Focused behavior and meaningful wrong/stale/recovery cases; reject incompatible schemas under the no-save-migration policy |
+| NeoForge runtime | Relevant native slice, packaged JAR; real stop/recovery when changed |
+| Visuals/genesis/NBT | Relevant build/GameTests or integration harness; actual compiled/settled structure evidence where claimed |
+| Rail/Create | Affected integration harness and real control run for the promised behavior |
+| Threat adapter | Exact-version adapter, provenance/health and missing-adapter behavior |
+| Client UI | Real client/image at relevant resolution; server revalidation of submitted actions |
+| Performance | Whole-path work and correctness; measured before/after for claimed gains, JFR for unresolved attribution |
+| Formal product release | Applicable promised outcomes, graphical/player-comprehension/co-op evidence at its declared scope |
 
-Do not run destructive deployment from a verification task. Record unavailable
-gates as remaining evidence rather than silently omitting them.
+## Private image-to-3D reference acceptance
+
+Only when authentic supplied-reference integration or human likeness is in scope,
+use the authorized private reference input from implementation `pale-mirror/`:
+
+```bash
+PALE_MIRROR_HARVESTER_REFERENCES=/absolute/private/reference-root ./gradlew verifyHunyuan2mvSuppliedReferenceIntegration --no-daemon
+```
+
+The path is an example, not a fixture. Missing/wrong/changed input must fail when
+this check runs; public negative tests do not replace authentic positive evidence.
+Revalidate relevant tool/wiring/reference changes, otherwise reuse accepted
+identity-bound evidence. Never publish private images or derived fixtures.
+Unrelated economy/navigation integration does not require this experiment's gate.
