@@ -50,7 +50,8 @@ final class FrontierV3OwnedForestryWork {
         boolean mixedGeometry;
         volatile ActivityTrace.Scope traceScope;
         String traceGate = "FILTERING", routeReason = "", traceSource = "", traceTool = "";
-        boolean traceSourceCold;
+        boolean traceSourceCold, traceWorkerHot, traceSourceNative;
+        String traceWorker = "";
         Preparation(Input input) { this.input = input; geometry = input.geometry(); latestGeometry = geometry; }
         Optional<Result> advance() {
             var result = advanceStep();
@@ -60,6 +61,7 @@ final class FrontierV3OwnedForestryWork {
                 facts.put("trees", trees == null ? -1 : trees.size()); facts.put("personCursor", person); facts.put("toolCursor", tool);
                 facts.put("treeCursor", tree); facts.put("contactCursor", contact); facts.put("contacts", contacts == null ? -1 : contacts.size());
                 facts.put("routeReason", routeReason); facts.put("source", traceSource); facts.put("tool", traceTool);
+                facts.put("worker", traceWorker); facts.put("workerHot", traceWorkerHot); facts.put("sourceNative", traceSourceNative);
                 facts.put("sourcePermitsCold", traceSourceCold); facts.put("failedSources", result.map(Result::failedSources).orElse(Set.of()));
                 facts.put("mixedGeometry", mixedGeometry); facts.put("failedSourceCandidates", failedSources.size());
                 ActivityTrace.record(traceScope, result.flatMap(Result::job).map(job -> job.admission().successor()).orElse(null),
@@ -93,10 +95,13 @@ final class FrontierV3OwnedForestryWork {
             if (tool >= input.tools().size()) { tree++; tool = 0; knowledge = null; contacts = null; contact = 0; return Optional.empty(); }
             var worker = people.get(person); var selected = trees.get(tree); var source = input.tools().get(tool); var item = source.state();
             traceSource = selected.tree().declaration().id().value().toString(); traceTool = item.lastItem().itemKind();
+            traceWorker = worker.authority().owner().subject().value(); traceWorkerHot = worker.hot();
             traceSourceCold = selected.surface().filter(value -> value.permitsCold(selected.tree())).isPresent();
-            if (!worker.hot() && selected.surface().filter(value -> value.permitsCold(selected.tree())).isEmpty()
-                    || worker.hot() && selected.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isPresent()) { traceGate = "SOURCE_CUSTODY"; tree++; contacts = null; contact = 0; return Optional.empty(); }
-            if (!(worker.hot() ? source.hot() : source.cold()) || item.retired() || item.nativePending() || item.reservation().isPresent()
+            traceSourceNative = selected.surface().filter(value -> !value.cold() && value.loading().isEmpty()).isPresent();
+            // This is approach planning. The source and actor each revalidate
+            // their actual custody at arrival/work; crossing a HOT boundary is allowed.
+            if (!selected.surface().map(value -> value.permitsCold(selected.tree()) || !value.cold() && value.loading().isEmpty()).orElse(worker.hot())) { traceGate = "SOURCE_CUSTODY"; tree++; contacts = null; contact = 0; return Optional.empty(); }
+            if (!(source.hot() || source.cold()) || item.retired() || item.nativePending() || item.reservation().isPresent()
                     || !(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(source.storage().container().id())
                     || !rules.tools().serviceable(item.item(), new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement(rules.forestry().tool().ability(),
                         rules.forestry().tool().minimumGrade(), Math.multiplyExact(rules.forestry().tool().wear(), selected.tree().remaining())))) { traceGate = "TOOL_UNAVAILABLE"; tool++; knowledge = null; return Optional.empty(); }

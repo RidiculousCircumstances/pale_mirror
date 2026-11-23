@@ -120,7 +120,7 @@ final class FrontierV3OwnedFieldWork {
             var worker = people.get(person); var id = fields.get(field); var cycle = input.field().fields().cycle(id);
             var kind = input.field().fields().declarations().get(id).kind(); var source = input.tools().get(tool); var item = source.state();
             if (!FieldWorkDemand.available(cycle, cropDemand.getOrDefault(kind, 0L) > 0)) return Optional.empty();
-            if (!(worker.hot() ? source.hot() : source.cold() || source.canonicalNative()) || item.retired() || item.nativePending() || item.reservation().isPresent()
+            if (!(source.hot() || source.cold() || source.canonicalNative()) || item.retired() || item.nativePending() || item.reservation().isPresent()
                     || !(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(source.storage().container().id())
                     || !FieldEquipment.requirements(kind).serviceable(input.geometry().bootstrap().ruleset().tools(), item.item())) return Optional.empty();
             var declared = EquipmentSourceAccess.pickup(source.storage(), item.item(), input.geometry().bootstrap());

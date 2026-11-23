@@ -73,11 +73,12 @@ final class FrontierV3OwnedMiningWork {
                 traceSource = selected.source().deposit().site().id().value(); var surface = selected.source().surface().orElse(null);
                 traceCold = surface != null && surface.cold(); traceBlocked = surface == null ? -1 : surface.blocked().size(); traceSaved = surface == null ? -1 : surface.saved().size();
             }
-            if (!worker.hot() && selected.source().surface().filter(value -> value.permitsCold(selected.source().deposit())).isEmpty()
-                    || worker.hot() && selected.source().surface().filter(value -> value.cold() || !value.loading().isEmpty()).isPresent()) {
+            // Planning selects a known destination, not the effect executor.
+            if (!selected.source().surface().map(value -> value.permitsCold(selected.source().deposit())
+                    || !value.cold() && value.loading().isEmpty()).orElse(worker.hot())) {
                 traceGate = "SOURCE_UNAVAILABLE"; PedestrianRoutePlanning.retireCompletedReadPhase(); face++; knowledge = null; return Optional.empty();
             }
-            if (!(worker.hot() ? source.hot() : source.cold()) || item.retired() || item.nativePending() || item.reservation().isPresent()
+            if (!(source.hot() || source.cold()) || item.retired() || item.nativePending() || item.reservation().isPresent()
                     || !(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(source.storage().container().id())
                     || !rules.tools().serviceable(item.item(), selected.cell().definition().toolRequirement())) { traceGate = "TOOL_UNAVAILABLE"; rejectTool(); return Optional.empty(); }
             var declared = EquipmentSourceAccess.pickup(source.storage(), item.item(), input.geometry().bootstrap());
