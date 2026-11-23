@@ -31,10 +31,11 @@ public final class FrontierV3TemporalBakery {
     private final Path path;
     private final FrontierBootstrap bootstrap;
     private final Runnable ready;
+    private final java.util.function.Supplier<java.util.UUID> incarnation;
     private final HttpClient http;
     private boolean closed;
-    FrontierV3TemporalBakery(ServerLevel level, FrontierBootstrap bootstrap, Runnable ready) {
-        this.bootstrap = bootstrap; this.ready = ready;
+    FrontierV3TemporalBakery(ServerLevel level, FrontierBootstrap bootstrap, Runnable ready, java.util.function.Supplier<java.util.UUID> incarnation) {
+        this.bootstrap = bootstrap; this.ready = ready; this.incarnation = incarnation;
         path = level.getServer().getWorldPath(LevelResource.ROOT).resolve("frontier-v3/temporal-food.json");
         if (!Set.of("127.0.0.1", "localhost").contains(endpoint.getHost())) throw new IllegalArgumentException("food bridge must be loopback");
         http = home.isEmpty() ? null : HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
@@ -42,10 +43,10 @@ public final class FrontierV3TemporalBakery {
             if (Files.exists(path)) {
                 if (Files.size(path) > 262144) throw new IllegalStateException("food checkpoint too large");
                 for (var saved : JSON.fromJson(Files.readString(path), Saved[].class)) {
-                    if (!saved.order().world().equals(bootstrap.worldId().value()) || !saved.order().home().equals(home))
+                    if (!saved.order().world().startsWith(bootstrap.worldId().value() + "@") || !saved.order().home().equals(home))
                         throw new IllegalStateException("food checkpoint needs the same world and pilot home");
                     var entry = new Entry(saved.order()); entry.remote = saved.remote() == Stage.DONE ? Stage.DONE : null;
-                    if (entry.remote == Stage.DONE) GRANTS.put(new Key(entry.order.world(), entry.order.station()), new Grant(entry.order.output(), Stage.DONE));
+                    if (entry.remote == Stage.DONE) GRANTS.put(new Key(bootstrap.worldId().value(), entry.order.station()), new Grant(entry.order.output(), Stage.DONE));
                     saved.evidence().forEach(value -> entry.evidence.put(value.stage(), value));
                     entry.baked = saved.baked(); entry.stored = saved.stored(); entry.receipts.addAll(saved.receipts());
                     orders.put(new SubjectId(saved.order().station()), entry);
@@ -68,7 +69,7 @@ public final class FrontierV3TemporalBakery {
         var prior = orders.get(state.station().id());
         if (prior != null && prior.remote != Stage.DONE) return true;
         var plan = Base64.getEncoder().encodeToString(ProductionStationOwnerCodec.event(state.prepared(order)));
-        orders.put(state.station().id(), new Entry(new Order(bootstrap.worldId().value(), state.home().value(), state.station().id().value(), order.sequence(), order.output().value(), plan)));
+        orders.put(state.station().id(), new Entry(new Order(bootstrap.worldId().value() + "@" + incarnation.get(), state.home().value(), state.station().id().value(), order.sequence(), order.output().value(), plan)));
         ready.run(); return true;
     }
     Optional<StationSupplyOrder> prepare(ProductionStationOwnerState state) {
@@ -95,6 +96,7 @@ public final class FrontierV3TemporalBakery {
     void advance(ServerLevel level, FrontierV3SecurityOwners.Bindings bindings) {
         if (closed || home.isEmpty()) return;
         for (var entry : orders.values()) {
+            if (!entry.order.world().equals(bootstrap.worldId().value() + "@" + incarnation.get())) throw new IllegalStateException("food order belongs to another world incarnation");
             entry.exchange();
             var handle = bindings.stations().get(new SubjectId(entry.order.station()));
             var state = handle == null ? null : handle.state().orElse(null);
@@ -161,7 +163,7 @@ public final class FrontierV3TemporalBakery {
         CompletableFuture<HttpResponse<String>> request;
         boolean observing, started, grantChanged;
         long nextRequest;
-        Entry(Order order) { this.order = order; GRANTS.put(new Key(order.world(), order.station()), new Grant(order.output(), Stage.SUPPLY)); }
+        Entry(Order order) { this.order = order; GRANTS.put(new Key(bootstrap.worldId().value(), order.station()), new Grant(order.output(), Stage.SUPPLY)); }
         void observe(Stage stage, long tick, int count, String proof) {
             if (evidence.putIfAbsent(stage, new Observation(order.workflowId(), stage, tick, count, proof)) == null)
                 LOG.info("PM_TEMPORAL_BREAD observed={} workflow={} quantity={} tick={} proof={}", stage, order.workflowId(), count, tick, proof);
@@ -174,7 +176,7 @@ public final class FrontierV3TemporalBakery {
                     if (response.statusCode() == 200 && !observing) {
                         var state = JSON.fromJson(response.body(), State.class);
                         if (!order.equals(state.order())) throw new IllegalStateException("Temporal returned a foreign bread order");
-                        started = true; grantChanged |= remote != state.stage(); remote = state.stage(); GRANTS.put(new Key(order.world(), order.station()), new Grant(order.output(), remote));
+                        started = true; grantChanged |= remote != state.stage(); remote = state.stage(); GRANTS.put(new Key(bootstrap.worldId().value(), order.station()), new Grant(order.output(), remote));
                     }
                 } catch (CompletionException unavailable) { /* transport failure retains the exact order; no legacy fallback */ }
                 finally { request = null; nextRequest = System.nanoTime() + 500_000_000L; }

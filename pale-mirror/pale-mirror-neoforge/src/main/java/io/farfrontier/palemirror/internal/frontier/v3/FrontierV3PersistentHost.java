@@ -122,7 +122,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         nativeReady = new FrontierV3ReadyTurn(genesis.bootstrap().worldId().value(),
                 task -> level.getServer().tell(new net.minecraft.server.TickTask(level.getServer().getTickCount(), task)), this::tickNative);
         ready = nativeReady::signal;
-        foodPilot = new FrontierV3TemporalBakery(level, genesis.bootstrap(), ready);
+        foodPilot = new FrontierV3TemporalBakery(level, genesis.bootstrap(), ready, this::incarnation);
         nativeServices = List.of(
             new NativeService("bodies", () -> { FrontierV3NativeBodyResidence.restore(level);
                 bodies.advance(level, environment, nativeBudget(), 16); },

@@ -64,3 +64,15 @@ is internal execution state, not a replacement for the Minecraft save.
 Mapping complete enough to implement; actual protocol/deployment/recovery/native result
 are not yet proven. Prior R326 WIP retained at checkpoint/provision-refill-r326 (5896a38b9)
 and excluded from branch temporal-food-pilot, which starts at R325/doc ref4acf33d5e.
+
+## Native delivery findings
+Initial source/pack commits1d4c85da7/e0fc360 installed and fresh startup verified against
+SHA5129ee4b455...24d98c5; initial combined point stop-1795453152-6030f8e8 restored.
+Native world identifier is the dimension `frontier:graybox`, not a unique save. Workflow
+IDs therefore include the existing registered incarnation UUID; mutable domains still
+use the ordinary dimension owner identity. This was corrected before a native pilot
+order was created (UI contained only explicitly named service probe).
+At startup Redwillow resident:4-27 Nora Fox has a pre-existing bakery WORK; wheat72,
+coal0. Do not wait indefinitely for that prior order to drain; prepare fuel through the
+existing owner-mediated prepare_stock tool, documenting intervention. It is not a claim
+of autonomous fuel supply. No Temporal game order/meal acceptance yet.
