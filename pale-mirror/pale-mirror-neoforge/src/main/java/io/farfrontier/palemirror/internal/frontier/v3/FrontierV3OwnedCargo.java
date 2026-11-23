@@ -110,6 +110,7 @@ final class FrontierV3OwnedCargo {
         PedestrianPreparationWaitIndex.Key key;
         boolean waiting;
         Optional<ActorContainerItemOrder> selected = Optional.empty();
+        Map<String, Object> lastSearch = Map.of();
         long nextPlan;
     }
     private final Map<SubjectId, Choice> choices = new HashMap<>();
@@ -202,6 +203,14 @@ final class FrontierV3OwnedCargo {
                 choice.waiting = FrontierV3ResidentNavigation.awaitNative(choice.key, step, ready);
             } else {
                 choice.selected = step.observation().result().orElseThrow();
+                var progress = choice.plan.approaches == null ? null : choice.plan.approaches.progress();
+                var facts = new LinkedHashMap<String, Object>();
+                facts.put("stores", choice.plan.stores.size()); facts.put("origin", choice.plan.facts.location().supportingSurface().toString());
+                facts.put("excludedContacts", choice.plan.excludedContacts.size());
+                if (progress != null) {
+                    facts.put("inspected", progress.inspected()); facts.put("routeStatus", progress.lastStatus()); facts.put("routeReason", progress.lastReason());
+                }
+                choice.lastSearch = Map.copyOf(facts);
                 FrontierV3ResidentNavigation.releaseNative(choice.key); choice.key = null;
                 if (choice.selected.isEmpty()) choice.plan = null;
                 choice.nextPlan = level.getGameTime() + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval());
@@ -264,6 +273,7 @@ final class FrontierV3OwnedCargo {
         var facts = new LinkedHashMap<String, Object>();
         facts.put("stores", plan == null ? 0 : plan.stores.size());
         facts.put("cargo", plan == null ? 0 : plan.cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
+        if (choice != null && !choice.lastSearch.isEmpty()) facts.put("lastSearch", choice.lastSearch);
         if (progress != null) {
             facts.put("next", progress.next()); facts.put("pending", progress.pending());
             facts.put("inspected", progress.inspected()); facts.put("routeStatus", progress.lastStatus()); facts.put("routeReason", progress.lastReason());

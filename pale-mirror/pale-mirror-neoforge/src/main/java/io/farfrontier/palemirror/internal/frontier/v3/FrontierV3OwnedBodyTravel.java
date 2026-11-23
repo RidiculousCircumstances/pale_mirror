@@ -46,12 +46,12 @@ final class FrontierV3OwnedBodyTravel {
         Optional<Goal> goal(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry);
     }
     private record Route(Goal goal, List<SurfaceAnchor> path, UnitNavigationProfile profile,
-            Set<PedestrianGeometryRevision.Region> regions, Optional<PedestrianRouteResult.Status> failure) {
+            Set<PedestrianGeometryRevision.Region> regions, Optional<PedestrianRouteResult.Status> failure, String reason) {
         Route(Goal goal, List<SurfaceAnchor> path, UnitNavigationProfile profile) {
-            this(goal, List.copyOf(path), profile, regions(path, profile.footprintRadius() + 3), Optional.empty());
+            this(goal, List.copyOf(path), profile, regions(path, profile.footprintRadius() + 3), Optional.empty(), "");
         }
-        Route(Goal goal, UnitNavigationProfile profile, PedestrianRouteResult.Status failure) {
-            this(goal, List.of(), profile, Set.of(), Optional.of(failure));
+        Route(Goal goal, UnitNavigationProfile profile, PedestrianRouteResult.Status failure, String reason) {
+            this(goal, List.of(), profile, Set.of(), Optional.of(failure), reason);
         }
         private static Set<PedestrianGeometryRevision.Region> regions(List<SurfaceAnchor> path, int halo) {
             var result = new HashSet<PedestrianGeometryRevision.Region>();
@@ -62,7 +62,7 @@ final class FrontierV3OwnedBodyTravel {
             return Set.copyOf(result);
         }
     }
-    private record Blocked(Goal goal, SurfaceAnchor origin, FrontierWorldState geometry, PedestrianRouteResult.Status failure) { }
+    private record Blocked(Goal goal, SurfaceAnchor origin, FrontierWorldState geometry, PedestrianRouteResult.Status failure, String reason) { }
     private final FrontierV3ResidentOwners.ResidentHandle resident;
     private final FrontierV3OwnedBodyConfirmation confirmation;
     private final Source source;
@@ -80,6 +80,16 @@ final class FrontierV3OwnedBodyTravel {
         this.travelDue = java.util.Objects.requireNonNull(travelDue);
     }
     String diagnostic() { return gate; }
+    /** Passive retained evidence only: inspection must not retry or survey terrain. */
+    Map<String, Object> routeDiagnostic() {
+        var facts = new LinkedHashMap<String, Object>();
+        if (blocked != null) {
+            facts.put("status", blocked.failure().name()); facts.put("reason", blocked.reason());
+            facts.put("origin", blocked.origin().toString()); facts.put("order", blocked.goal().order().toString());
+        }
+        if (key != null) facts.put("wait", FrontierV3ResidentNavigation.diagnostic(key));
+        return facts;
+    }
     /** True means a COLD intention owns the next transition; physical birth must wait. */
     boolean advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         var state = confirmation.current().orElseThrow(); var authority = resident.authorityView().map(value -> value.state()).orElse(null);
@@ -170,7 +180,7 @@ final class FrontierV3OwnedBodyTravel {
             }
             if (route.path().isEmpty()) {
                 clear(); var failure = route.failure().orElseThrow();
-                blocked = new Blocked(selected, body.location().supportingSurface(), geometry, failure);
+                blocked = new Blocked(selected, body.location().supportingSurface(), geometry, failure, route.reason());
                 if (failure == PedestrianRouteResult.Status.NO_PATH)
                     resident.rejectedRoute(new FrontierV3OwnedRouteRejection(selected.grant(), selected.order(), body.location().supportingSurface(), geometry));
                 gate = failure == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
@@ -191,7 +201,7 @@ final class FrontierV3OwnedBodyTravel {
                     // retains its final goal and observes actual position after each checkpoint.
                     return Optional.of(new Route(selected, path, body.location().navigationProfile())); }
                 catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                    return !unavailable.awaitable() ? Optional.of(new Route(selected, body.location().navigationProfile(), unavailable.status())) : Optional.<Route>empty();
+                    return !unavailable.awaitable() ? Optional.of(new Route(selected, body.location().navigationProfile(), unavailable.status(), unavailable.getMessage())) : Optional.<Route>empty();
                 }
             }));
             return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();

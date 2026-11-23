@@ -145,6 +145,7 @@ final class FrontierV3ResidentBodies {
                 + ",\"observedExact\":" + (nativeBody == null ? "null" : "{\"x\":" + nativeBody.getX()
                     + ",\"y\":" + nativeBody.getY() + ",\"z\":" + nativeBody.getZ() + "}") + "}"
                 + ",\"bodyColdGate\":\"" + FrontierV3ServerDiagnostic.quote(body.travel.diagnostic()) + "\""
+                + ",\"bodyColdRoute\":" + new com.google.gson.Gson().toJson(body.travel.routeDiagnostic())
                 + ",\"bodyColdTravel\":" + owner.travel().isPresent()
                 + ",\"bodyColdArrivalTick\":" + owner.travel().map(value -> value.journey().arrivalTick()).orElse(-1L)
                 + resources.diagnostic(level, actor)
