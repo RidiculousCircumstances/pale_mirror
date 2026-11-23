@@ -284,3 +284,25 @@ actual quantity, retained-contact status and receiverSelectionRequired. A native
 REFRESH_MANIFEST plus actual PLACE of that remainder, same receiver/contact and
 no receiver selection is the useful acceptance boundary. This is not the full
 food-policy migration, global navigation fairness fix or independent sowing fix.
+
+Native acceptance, 2026-11-23: game commit `815fee447` was installed into the
+same geographic world and observed at ordinary 20TPS, COLD, with no players or
+injected stock/jobs. Redwillow order7719 produced eight bread. Courier4-30's
+job `work:courier-resident-4-30-262` took8 at19:27:29UTC, yielded to its household
+meal, then published the remaining7. The session derived REFRESH_MANIFEST at
+tick924050 and subsequently KEEP for the adopted remainder. Actual resource
+transfer PLACE7 closed at19:29:18UTC into the same declared warehouse. Every
+TO_DESTINATION publication retained support(-2149,71,2843); no full
+`cargo-receiving` selection occurred between refresh and deposit. This proves
+the narrowed dependency and successful owner adoption/transfer for that case.
+The 88.7seconds from refresh to deposit include movement/ordinary scheduling;
+this is not an end-to-end latency improvement or HOT acceptance claim.
+
+Retained evidence: ignored `build/cargo-receiving-20261124/native-result.json`,
+`actor-timeline.json`, deployment receipts and stopped recording
+`activity-922dc951-1e11-4ca1-b770-c28127f16c3b.jfr` in the server activity directory.
+The recording closed with errors0/evictedKeys0. Focused checks passed12 existing
+logistics-owner tests and3 rule tests, including receiver rejection/recovery,
+missing/mismatched approach evidence and incompatible cargo. Packaged-JAR and
+fresh-process deployment verification passed. The trace was stopped afterwards;
+the server, economy service and unchanged Temporal Worker remain running.
