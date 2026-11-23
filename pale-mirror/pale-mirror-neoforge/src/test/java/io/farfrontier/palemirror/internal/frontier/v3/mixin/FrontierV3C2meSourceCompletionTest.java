@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3.mixin;
 
+import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3C2meSourceCompletion;
+
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 import io.reactivex.rxjava3.observers.TestObserver;
@@ -14,7 +16,7 @@ class FrontierV3C2meSourceCompletionTest {
         var owner = Thread.currentThread(); var queue = new LinkedBlockingQueue<Runnable>();
         var future = new CompletableFuture<Void>(); if (alreadyComplete) future.complete(null);
         var observer = new AtomicReference<TestObserver<Void>>(); var completedOn = new AtomicReference<Thread>();
-        var subscriber = new Thread(() -> observer.set(FrontierV3C2meSourceFullAdmissionMixin.frontierV3$completeOnOwner(future, queue::add)
+        var subscriber = new Thread(() -> observer.set(FrontierV3C2meSourceCompletion.onOwner(future, queue::add)
                 .doOnComplete(() -> completedOn.set(Thread.currentThread())).test()));
         subscriber.start(); subscriber.join(5000); assertFalse(subscriber.isAlive());
         if (!alreadyComplete) {
