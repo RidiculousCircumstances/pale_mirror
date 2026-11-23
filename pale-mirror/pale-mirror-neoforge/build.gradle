@@ -207,6 +207,8 @@ dependencies {
     // Exact optional furniture API. The pack supplies its runtime; PM never shades Handcrafted.
     compileOnly 'maven.modrinth:handcrafted:JfqnpP2Z'
     // Native preparation delegates asynchronous chunk work to the pack's pinned Chunky.
+    // Exact API supplied by optional C2ME; do not package a second RxJava runtime.
+    compileOnly 'io.reactivex.rxjava3:rxjava:3.1.12'
     compileOnly 'maven.modrinth:chunky:LuFhm4eU'
     runtimeOnly 'maven.modrinth:chunky:LuFhm4eU'
     testImplementation platform('org.junit:junit-bom:5.11.4')

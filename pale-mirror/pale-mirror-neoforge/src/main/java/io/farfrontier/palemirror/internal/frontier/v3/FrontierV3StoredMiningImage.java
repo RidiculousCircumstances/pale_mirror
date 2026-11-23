@@ -15,7 +15,11 @@ final class FrontierV3StoredMiningImage {
     private final ExtractionGeometryIndex.Chunk column;
     private final Set<BlockPos> foreign;
     FrontierV3StoredMiningImage(FrontierBootstrap bootstrap, CompoundTag raw, ExtractionGeometryIndex.Chunk column) {
-        this.column = Objects.requireNonNull(column); blocks = new FrontierV3StoredBlockImage(raw, new ChunkPos(column.x(), column.z()));
+        this(bootstrap, raw, column, (position, value) -> { });
+    }
+    FrontierV3StoredMiningImage(FrontierBootstrap bootstrap, CompoundTag raw, ExtractionGeometryIndex.Chunk column,
+            java.util.function.BiConsumer<io.farfrontier.palemirror.frontier.v3.model.BlockPosition, net.minecraft.world.level.block.state.BlockState> edits) {
+        this.column = Objects.requireNonNull(column); blocks = new FrontierV3StoredBlockImage(raw, new ChunkPos(column.x(), column.z()), edits);
         foreign = FrontierV3StoredFabric.positions(bootstrap, raw);
     }
     BlockExtraction.Block read(BlockPosition point) { return FrontierV3MinecraftBlockExtraction.describe(blocks.block(point)); }

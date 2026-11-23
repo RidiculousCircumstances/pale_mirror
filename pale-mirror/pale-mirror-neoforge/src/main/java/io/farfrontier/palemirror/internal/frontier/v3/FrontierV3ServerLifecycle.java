@@ -14,15 +14,10 @@ public final class FrontierV3ServerLifecycle {
     private static final String ENABLED_PROPERTY = "pale_mirror.frontier_v3.enabled";
     private static final Map<MinecraftServer, Boolean> STOPPING = new IdentityHashMap<>();
     private FrontierV3ServerLifecycle() { }
-    public static java.util.concurrent.CompletableFuture<java.util.Optional<net.minecraft.nbt.CompoundTag>> restoreStockSourceChunk(
-            net.minecraft.server.level.ServerLevel level, net.minecraft.world.level.ChunkPos column,
-            java.util.concurrent.CompletableFuture<java.util.Optional<net.minecraft.nbt.CompoundTag>> read) {
-        if (!enabled() || !FrontierV3PhysicalWorld.isPhysical(level)) return read;
-        // C2ME starts its actual disk-load continuation on a worker. Native
-        // owner catalogues and admission still belong to the chunk main queue.
-        if (!level.getServer().isSameThread()) return java.util.concurrent.CompletableFuture.completedFuture(read)
-                .thenComposeAsync(value -> FrontierV3PersistentHosts.restoreStockSourceChunk(level, column, value), FrontierV3StoredTerrainInspection.loadExecutor(level));
-        return FrontierV3PersistentHosts.restoreStockSourceChunk(level, column, read);
+    public static java.util.concurrent.CompletableFuture<Void> prepareSourceChunk(ServerLevel level,
+            net.minecraft.world.level.chunk.ChunkAccess chunk) {
+        if (!enabled() || !FrontierV3PhysicalWorld.isPhysical(level)) return java.util.concurrent.CompletableFuture.completedFuture(null);
+        return FrontierV3SourceChunkAdmission.prepare(level, chunk);
     }
     public static boolean blocksNativeCropGrowth(ServerLevel level, net.minecraft.core.BlockPos position) {
         if (!enabled() || !FrontierV3PhysicalWorld.isPhysical(level)) return false;

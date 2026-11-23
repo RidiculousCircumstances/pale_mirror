@@ -8,6 +8,9 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.ForestryOwnerState;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentForestry;
 import java.time.Duration;
 import java.util.*;
+import java.util.function.BiConsumer;
+import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
+import net.minecraft.world.level.block.state.BlockState;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -88,23 +91,23 @@ final class FrontierV3OwnedForestrySources {
         var observation = new ForestryOwnerState.SourceCaptured(capture.expected, capture.logs, capture.foreign);
         capture.delivery = ask(owner, reply -> new PersistentForestry.Capture(observation, reply));
     }
-    CompletableFuture<CompoundTag> restore(ServerLevel level, ChunkPos column, CompoundTag raw) {
+    CompletableFuture<CompoundTag> restore(ServerLevel level, ChunkPos column, CompoundTag raw, BiConsumer<BlockPosition, BlockState> edits) {
         var key = new ForestRegion(column.x, column.z); var chain = CompletableFuture.completedFuture(raw);
         for (var declaration : bindings.forestColumns().getOrDefault(key, List.of()))
-            chain = chain.thenComposeAsync(image -> restore(level, declaration, key, image), FrontierV3StoredTerrainInspection.loadExecutor(level));
+            chain = chain.thenComposeAsync(image -> restore(level, declaration, key, image, edits), FrontierV3StoredTerrainInspection.loadExecutor(level));
         return chain;
     }
-    private CompletableFuture<CompoundTag> restore(ServerLevel level, FrontierV3SecurityOwners.ForestryColumn declaration, ForestRegion column, CompoundTag raw) {
+    private CompletableFuture<CompoundTag> restore(ServerLevel level, FrontierV3SecurityOwners.ForestryColumn declaration, ForestRegion column, CompoundTag raw, BiConsumer<BlockPosition, BlockState> edits) {
         var owner = declaration.owner();
         return ask(owner, reply -> new PersistentForestry.BeginLoad(declaration.tree(), column, reply)).thenComposeAsync(receipt -> {
             if (!receipt.accepted()) throw new IllegalStateException("forest source load lost its admitted generation");
             var source = receipt.state().sources().get(declaration.tree().id()); var surface = source.surface().orElseThrow();
             boolean owned = surface.saved().keySet().stream().anyMatch(log -> ForestRegion.containing(source.tree().declaration().logs().position(source.tree().declaration().origin(), log)).equals(column));
             if (raw == null && owned) throw new IllegalStateException("saved forest source column disappeared");
-            var image = owned ? new FrontierV3StoredForestryImage(raw, column).project(source.tree(), surface) : new FrontierV3StoredForestryImage.Projection(raw, Map.of(), Set.of());
+            var image = owned ? new FrontierV3StoredForestryImage(raw, column, edits).project(source.tree(), surface) : new FrontierV3StoredForestryImage.Projection(raw, Map.of(), Set.of());
             var change = new ForestryOwnerState.SourcePresented(source, column, image.presented(), image.conflicts());
             return ask(owner, reply -> new PersistentForestry.Presented(change, reply)).thenComposeAsync(adopted -> {
-                if (!adopted.accepted()) return restore(level, declaration, column, raw);
+                if (!adopted.accepted()) return restore(level, declaration, column, raw, edits);
                 if (!image.conflicts().isEmpty()) io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_FOREST_SOURCE_CONFLICT tree={} column={} logs={}", declaration.tree(), column, image.conflicts());
                 return CompletableFuture.completedFuture(image.raw());
             }, FrontierV3StoredTerrainInspection.loadExecutor(level));

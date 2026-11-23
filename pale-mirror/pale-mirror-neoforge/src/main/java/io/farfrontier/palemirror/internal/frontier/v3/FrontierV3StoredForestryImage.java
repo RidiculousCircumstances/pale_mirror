@@ -17,7 +17,11 @@ final class FrontierV3StoredForestryImage {
     private final ForestRegion column;
     private final CompoundTag attachments;
     FrontierV3StoredForestryImage(CompoundTag raw, ForestRegion column) {
-        this.column = Objects.requireNonNull(column); blocks = new FrontierV3StoredBlockImage(raw, new ChunkPos(column.x(), column.z()));
+        this(raw, column, (position, value) -> { });
+    }
+    FrontierV3StoredForestryImage(CompoundTag raw, ForestRegion column,
+            java.util.function.BiConsumer<io.farfrontier.palemirror.frontier.v3.model.BlockPosition, net.minecraft.world.level.block.state.BlockState> edits) {
+        this.column = Objects.requireNonNull(column); blocks = new FrontierV3StoredBlockImage(raw, new ChunkPos(column.x(), column.z()), edits);
         attachments = raw.getCompound(net.neoforged.neoforge.attachment.AttachmentHolder.ATTACHMENTS_NBT_KEY);
     }
     BlockExtraction.Block read(TreeDescriptor tree, int log) {

@@ -7,6 +7,9 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentExtraction;
 import java.time.Duration;
 import java.util.*;
+import java.util.function.BiConsumer;
+import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
+import net.minecraft.world.level.block.state.BlockState;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -106,24 +109,24 @@ final class FrontierV3OwnedMiningSources {
         var observation = new ExtractionOwnerState.SourceCaptured(capture.expected, capture.observed, capture.foreign);
         capture.delivery = ask(owner, reply -> new PersistentExtraction.Capture(observation, reply));
     }
-    CompletableFuture<CompoundTag> restore(ServerLevel level, ChunkPos column, CompoundTag raw) {
+    CompletableFuture<CompoundTag> restore(ServerLevel level, ChunkPos column, CompoundTag raw, BiConsumer<BlockPosition, BlockState> edits) {
         var key = new ExtractionGeometryIndex.Chunk(column.x, column.z); var chain = CompletableFuture.completedFuture(raw);
         for (var declaration : bindings.miningColumns().getOrDefault(key, List.of()))
-            chain = chain.thenComposeAsync(image -> restore(level, declaration, new ExtractionRegion(declaration.site(), column.x, column.z), image), FrontierV3StoredTerrainInspection.loadExecutor(level));
+            chain = chain.thenComposeAsync(image -> restore(level, declaration, new ExtractionRegion(declaration.site(), column.x, column.z), image, edits), FrontierV3StoredTerrainInspection.loadExecutor(level));
         return chain;
     }
-    private CompletableFuture<CompoundTag> restore(ServerLevel level, FrontierV3SecurityOwners.MiningColumn declaration, ExtractionRegion region, CompoundTag raw) {
+    private CompletableFuture<CompoundTag> restore(ServerLevel level, FrontierV3SecurityOwners.MiningColumn declaration, ExtractionRegion region, CompoundTag raw, BiConsumer<BlockPosition, BlockState> edits) {
         var owner = declaration.owner();
         return ask(owner, reply -> new PersistentExtraction.BeginLoad(declaration.site(), region, reply)).thenComposeAsync(receipt -> {
             if (!receipt.accepted()) throw new IllegalStateException("mining source load lost its admitted source");
             var source = receipt.state().sources().get(declaration.site()); var surface = source.surface().orElseThrow();
             boolean owned = surface.saved().keySet().stream().anyMatch(region::contains);
             if (raw == null && owned) throw new IllegalStateException("saved mining source column disappeared");
-            var image = owned ? new FrontierV3StoredMiningImage(bootstrap, raw, new ExtractionGeometryIndex.Chunk(region.chunkX(), region.chunkZ())).project(source.deposit(), surface)
+            var image = owned ? new FrontierV3StoredMiningImage(bootstrap, raw, new ExtractionGeometryIndex.Chunk(region.chunkX(), region.chunkZ()), edits).project(source.deposit(), surface)
                     : new FrontierV3StoredMiningImage.Projection(raw, Map.of(), Map.of());
             var change = new ExtractionOwnerState.SourcePresented(source, region, image.presented(), image.conflicts());
             return ask(owner, reply -> new PersistentExtraction.Presented(change, reply)).thenComposeAsync(adopted -> {
-                if (!adopted.accepted()) return restore(level, declaration, region, raw);
+                if (!adopted.accepted()) return restore(level, declaration, region, raw, edits);
                 if (!image.conflicts().isEmpty()) io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_MINING_SOURCE_CONFLICT site={} region={} blocks={}", declaration.site(), region, image.conflicts());
                 return CompletableFuture.completedFuture(image.raw());
             }, FrontierV3StoredTerrainInspection.loadExecutor(level));

@@ -12,8 +12,12 @@ final class FrontierV3StoredFieldImage {
     private final FrontierV3StoredBlockImage blocks;
     private final ResourceFieldLayout.ChunkColumn column;
     FrontierV3StoredFieldImage(CompoundTag raw, ResourceFieldLayout.ChunkColumn column) {
+        this(raw, column, (position, value) -> { });
+    }
+    FrontierV3StoredFieldImage(CompoundTag raw, ResourceFieldLayout.ChunkColumn column,
+            java.util.function.BiConsumer<io.farfrontier.palemirror.frontier.v3.model.BlockPosition, net.minecraft.world.level.block.state.BlockState> edits) {
         this.column = Objects.requireNonNull(column);
-        blocks = new FrontierV3StoredBlockImage(raw, new net.minecraft.world.level.ChunkPos(column.x(), column.z()));
+        blocks = new FrontierV3StoredBlockImage(raw, new net.minecraft.world.level.ChunkPos(column.x(), column.z()), edits);
     }
     Optional<ResourceFieldPhysicalSurface.Condition> read(ResourceSiteKind kind, ResourceFieldLayout.Cell cell) {
         var observed = FrontierV3ResourceFieldObservation.classify(kind, blocks.block(cell.soil().support()), blocks.block(cell.crop()), "saved-owned-field");

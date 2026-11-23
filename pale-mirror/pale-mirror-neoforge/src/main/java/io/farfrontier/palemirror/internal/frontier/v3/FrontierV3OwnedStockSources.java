@@ -272,7 +272,7 @@ final class FrontierV3OwnedStockSources {
         }
         if (source.phase() == ResourceStockSource.Phase.CONFLICT || source.phase() == ResourceStockSource.Phase.HOT) return CompletableFuture.completedFuture(raw);
         var freezing = freeze(level, channel);
-        return freezing.thenApplyAsync(receipt -> {
+        var prepared = freezing.thenApplyAsync(receipt -> {
             channel.acknowledged(receipt);
             if (channel.source().phase() == ResourceStockSource.Phase.HOT || channel.source().phase() == ResourceStockSource.Phase.CONFLICT) return raw;
             if (receipt.status() != PersistentResourceStock.Status.CURRENT || channel.source().phase() != ResourceStockSource.Phase.LOADING)
@@ -297,6 +297,21 @@ final class FrontierV3OwnedStockSources {
                 initialized(level, plan); channel.projectedGeneration = frozen.generation();
                 return raw;
             } catch (IllegalArgumentException rejected) { conflict(level,channel, frozen, ResourceStockSourceChange.Problem.FOREIGN_IMAGE); return raw; }
+        }, FrontierV3StoredTerrainInspection.loadExecutor(level));
+        return prepared.thenComposeAsync(image -> {
+            var loading = channel.source();
+            if (image == null || loading.phase() != ResourceStockSource.Phase.LOADING) return CompletableFuture.completedFuture(image);
+            // This inventory is private to the FULL admission. A native getter
+            // would wait for the very publication this receipt must precede.
+            var plan = initial.require(loading.container());
+            var physical = FrontierV3StoredContainerObservation.decode(plan.container(), plan.surface().position(), image, level.registryAccess())
+                    .orElseThrow(() -> new IllegalStateException("private source admission lost its provider")).physical();
+            var request = new ResourceStockSourceChange.Loaded(loading, outcome(loading, OwnerOperationId.Kind.RESOURCE_SOURCE_LOADED), layouts(channel, physical.inventory()));
+            return change(level, channel, request).thenApplyAsync(receipt -> {
+                channel.acknowledged(receipt);
+                if (receipt.status() != PersistentResourceStock.Status.CURRENT) throw new IllegalStateException("private source load acknowledgement rejected");
+                return image;
+            }, FrontierV3StoredTerrainInspection.loadExecutor(level));
         }, FrontierV3StoredTerrainInspection.loadExecutor(level));
     }
     private CompletableFuture<PersistentResourceStock.Receipt> freeze(ServerLevel level, Channel channel) {

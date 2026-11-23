@@ -6,6 +6,9 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentCultivation;
 import java.time.Duration;
 import java.util.*;
+import java.util.function.BiConsumer;
+import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
+import net.minecraft.world.level.block.state.BlockState;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -145,14 +148,14 @@ final class FrontierV3OwnedFieldSources {
         }
         return false;
     }
-    CompletableFuture<CompoundTag> restore(ServerLevel level, ChunkPos column, CompoundTag raw) {
+    CompletableFuture<CompoundTag> restore(ServerLevel level, ChunkPos column, CompoundTag raw, BiConsumer<BlockPosition, BlockState> edits) {
         var key = new ResourceFieldLayout.ChunkColumn(column.x, column.z);
         var declarations = bindings.fieldColumns().getOrDefault(key, List.of());
         var chain = CompletableFuture.completedFuture(raw);
-        for (var declaration : declarations) chain = chain.thenComposeAsync(image -> restore(level, declaration, key, image), FrontierV3StoredTerrainInspection.loadExecutor(level));
+        for (var declaration : declarations) chain = chain.thenComposeAsync(image -> restore(level, declaration, key, image, edits), FrontierV3StoredTerrainInspection.loadExecutor(level));
         return chain;
     }
-    private CompletableFuture<CompoundTag> restore(ServerLevel level, Declaration declaration, ResourceFieldLayout.ChunkColumn column, CompoundTag raw) {
+    private CompletableFuture<CompoundTag> restore(ServerLevel level, Declaration declaration, ResourceFieldLayout.ChunkColumn column, CompoundTag raw, BiConsumer<BlockPosition, BlockState> edits) {
         var owner = declaration.owner();
         return ask(owner, reply -> new PersistentCultivation.BeginSurfaceLoad(declaration.site(), column, reply)).thenComposeAsync(receipt -> {
             var state = receipt.state(); var surface = state.surfaces().get(declaration.site());
@@ -160,11 +163,11 @@ final class FrontierV3OwnedFieldSources {
             var cycle = state.fields().cycle(declaration.site());
             boolean owned = cycle.layout().cellsIn(column).stream().anyMatch(cell -> surface.saved().containsKey(cell.id()));
             if (raw == null && owned) throw new IllegalStateException("saved field source column disappeared");
-            var image = owned ? new FrontierV3StoredFieldImage(raw, column).project(state.fields().declarations().get(declaration.site()).kind(), cycle, surface)
+            var image = owned ? new FrontierV3StoredFieldImage(raw, column, edits).project(state.fields().declarations().get(declaration.site()).kind(), cycle, surface)
                     : new FrontierV3StoredFieldImage.Projection(raw, Map.of(), Set.of());
             var change = new CultivationOwnerState.SurfacePresented(declaration.site(), surface, column, image.presented(), image.conflicts());
             return ask(owner, reply -> new PersistentCultivation.SurfacePresented(change, reply)).thenComposeAsync(adopted -> {
-                if (!adopted.accepted()) return restore(level, declaration, column, raw); // Another column/owner consequence changed the retained image.
+                if (!adopted.accepted()) return restore(level, declaration, column, raw, edits); // Another column/owner consequence changed the retained image.
                 if (!image.conflicts().isEmpty()) io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_FIELD_SOURCE_CONFLICT site={} column={} cells={}", declaration.site(), column, image.conflicts());
                 return CompletableFuture.completedFuture(image.raw());
             }, FrontierV3StoredTerrainInspection.loadExecutor(level));

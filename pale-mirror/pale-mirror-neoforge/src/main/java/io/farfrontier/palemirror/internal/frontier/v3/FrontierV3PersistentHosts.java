@@ -5,6 +5,9 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import java.util.*;
+import java.util.function.BiConsumer;
+import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
+import net.minecraft.world.level.block.state.BlockState;
 import java.util.concurrent.CompletableFuture;
 
 /** Ordinary persistent-host addresses, startup and native-read recovery fences.
@@ -55,8 +58,15 @@ final class FrontierV3PersistentHosts {
         if (prior != null && !prior.equals(columns)) throw new IllegalStateException("source read catalogue changed within its world");
     }
     /** Called only for actual chunk construction, not auxiliary storage reads. */
-    static CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>> restoreStockSourceChunk(ServerLevel level, net.minecraft.world.level.ChunkPos column,
-            CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>> read) {
+    static boolean hasSourceScope(ServerLevel level, net.minecraft.world.level.ChunkPos column) {
+        var server = level.getServer();
+        return STOCK_SOURCE_READS.getOrDefault(server, Map.of()).containsKey(column)
+                || FIELD_SOURCE_READS.getOrDefault(server, Set.of()).contains(column)
+                || FOREST_SOURCE_READS.getOrDefault(server, Set.of()).contains(column)
+                || MINING_SOURCE_READS.getOrDefault(server, Set.of()).contains(column);
+    }
+    static CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>> restoreSourceImage(ServerLevel level, net.minecraft.world.level.ChunkPos column,
+            CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>> read, BiConsumer<BlockPosition, BlockState> edits) {
         if (!FrontierV3PhysicalWorld.isPhysical(level)) return read;
         var catalogue = STOCK_SOURCE_READS.getOrDefault(level.getServer(), Map.of());
         boolean possibleField = FIELD_SOURCE_READS.getOrDefault(level.getServer(), Set.of()).contains(column);
@@ -70,9 +80,9 @@ final class FrontierV3PersistentHosts {
             var chain = CompletableFuture.completedFuture(raw.map(net.minecraft.nbt.CompoundTag::copy).orElse(null));
             for (var declaration : declarations) chain = chain.thenCompose(image -> port.restore(level, declaration, image));
             // Independent native source domains share only this before-exposure stage.
-            return chain.thenCompose(image -> !possibleField ? CompletableFuture.completedFuture(image) : host.fieldSources().thenComposeAsync(fields -> fields.restore(level, column, image), FrontierV3StoredTerrainInspection.loadExecutor(level)))
-                    .thenCompose(image -> !possibleForest ? CompletableFuture.completedFuture(image) : host.forestrySources().thenComposeAsync(forest -> forest.restore(level, column, image), FrontierV3StoredTerrainInspection.loadExecutor(level)))
-                    .thenCompose(image -> !possibleMining ? CompletableFuture.completedFuture(image) : host.miningSources().thenComposeAsync(mines -> mines.restore(level, column, image), FrontierV3StoredTerrainInspection.loadExecutor(level)))
+            return chain.thenCompose(image -> !possibleField ? CompletableFuture.completedFuture(image) : host.fieldSources().thenComposeAsync(fields -> fields.restore(level, column, image, edits), FrontierV3StoredTerrainInspection.loadExecutor(level)))
+                    .thenCompose(image -> !possibleForest ? CompletableFuture.completedFuture(image) : host.forestrySources().thenComposeAsync(forest -> forest.restore(level, column, image, edits), FrontierV3StoredTerrainInspection.loadExecutor(level)))
+                    .thenCompose(image -> !possibleMining ? CompletableFuture.completedFuture(image) : host.miningSources().thenComposeAsync(mines -> mines.restore(level, column, image, edits), FrontierV3StoredTerrainInspection.loadExecutor(level)))
                     .thenComposeAsync(image -> FrontierV3StoredSourcePresentation.persistBeforeExposure(raw, image,
                             saved -> level.getChunkSource().chunkMap.write(column, saved)), FrontierV3StoredTerrainInspection.loadExecutor(level));
         }, FrontierV3StoredTerrainInspection.loadExecutor(level))));

@@ -18,8 +18,14 @@ final class FrontierV3StoredBlockImage {
     private final net.minecraft.world.level.ChunkPos column;
     private final Map<Integer, CompoundTag> tags = new HashMap<>();
     private final Map<Integer, PalettedContainer<BlockState>> sections = new HashMap<>();
+    private final java.util.function.BiConsumer<BlockPosition, BlockState> edits;
     private boolean changed;
     FrontierV3StoredBlockImage(CompoundTag raw, net.minecraft.world.level.ChunkPos column) {
+        this(raw, column, (position, value) -> { });
+    }
+    FrontierV3StoredBlockImage(CompoundTag raw, net.minecraft.world.level.ChunkPos column,
+            java.util.function.BiConsumer<BlockPosition, BlockState> edits) {
+        this.edits = Objects.requireNonNull(edits);
         this.raw = Objects.requireNonNull(raw).copy(); this.column = Objects.requireNonNull(column);
         if (!raw.contains("xPos", Tag.TAG_INT) || !raw.contains("zPos", Tag.TAG_INT) || raw.getInt("xPos") != column.x || raw.getInt("zPos") != column.z)
             throw new IllegalArgumentException("saved block column has a foreign address");
@@ -41,7 +47,7 @@ final class FrontierV3StoredBlockImage {
     void set(BlockPosition position, BlockState value) {
         var section = section(position);
         if (!section.get(position.x() & 15, position.y() & 15, position.z() & 15).equals(value)) {
-            section.getAndSetUnchecked(position.x() & 15, position.y() & 15, position.z() & 15, value); changed = true;
+            section.getAndSetUnchecked(position.x() & 15, position.y() & 15, position.z() & 15, value); changed = true; edits.accept(position, value);
         }
     }
     CompoundTag image() {
