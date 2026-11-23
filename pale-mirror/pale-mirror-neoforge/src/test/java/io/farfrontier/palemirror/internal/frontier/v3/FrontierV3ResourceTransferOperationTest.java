@@ -60,6 +60,36 @@ class FrontierV3ResourceTransferOperationTest {
         assertEquals(3, state.resources().accounts().get(new SubjectId("account:native-pocket")).lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
         assertSame(state, state.apply(observation), "the native consequence cannot transfer the same portion twice");
     }
+    @Test void personalTakeAppendsOnlyToItsExactBoundStackAcrossReplay() {
+        var f = fixture(); var original = f.pending().resources();
+        var oldPart = (ActorContainerItemOrder.Portion.Fungible) f.request().order().portion();
+        var before = f.before().getFirst(); var other = f.before().getLast(); var lot = before.lotQuantities().keySet().iterator().next();
+        var source = original.accounts().get(oldPart.sourceAccountId()); var actor = f.request().order().actorId();
+        var pocket = new CustodyAccount(oldPart.destinationAccountId(), new ResourceCustody.Actor(actor), Map.of(lot, 2), Map.of(), Optional.of(f.request().order().actorSlot()));
+        var container = new CustodyAccount(source.id(), source.custody(), Map.of(lot, 3, other.lotQuantities().keySet().iterator().next(), 12), Map.of());
+        var stored = new PhysicalStackBinding(before.id(), before.accountId(), before.address(), before.authorityEpoch(), before.itemKind(), Map.of(lot, 3), Map.of());
+        var address = new PhysicalStackAddress.ActorPocket(actor, ActorBodyId.entityId(f.pending().owner().world(), actor), 7);
+        var carried = new PhysicalStackBinding(new SubjectId("binding:prior-personal-load"), pocket.id(), address, 1, before.itemKind(), Map.of(lot, 2), Map.of());
+        var ledger = new FungibleResourceLedger(original.lots(), Map.of(), Map.of(container.id(), container, pocket.id(), pocket),
+                Map.of(stored.id(), stored, other.id(), other, carried.id(), carried));
+        var order = new ActorContainerItemOrder(f.request().order().ownerId(), actor, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(source.id(), source.custody(), pocket.id(), pocket.custody(), Optional.empty(), before.itemKind(), Map.of(lot, 2)),
+                ((ActorContainerItemOrder) f.request().order()).containerEndpoint(), f.request().order().station(), f.request().order().actorSlot(), 2, 1);
+        var request = new ResourceStockChange.Transfer(f.pending().owner(), f.request().operation(), f.request().access(), f.request().actuation(), order,
+                new ActorItemTransferStep(f.request().step().observation(), List.of(new MaterialSourceSelection.Slice(stored.address(), 3, 2, stored.authorityEpoch())), 1, -1, 2));
+        var state = ResourceStockState.fresh(f.pending().owner(), ledger, f.pending().controllers(), f.pending().sources()).apply(request.access()).apply(request);
+        var images = FrontierV3ResourceTransferOperation.images(request, List.of(stored, other), List.of(carried));
+        assertEquals(List.of(new FungiblePhysicalObservation.Stack(address, before.itemKind(), 4)), images.destination());
+        var physical = new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
+        var observed = new ResourceStockChange.Observed(request, new OwnerOperationId(physical, OwnerOperationId.Kind.RESOURCE_OUTCOME, 1),
+                ResourceStockChange.Outcome.APPLIED, images.source(), images.destination(), UUID.randomUUID(), FrontierV3ResourceTransferOperation.fingerprint(request));
+        var recovered = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(state.apply(ResourceStockCodec.event(ResourceStockCodec.event(observed)))));
+        assertEquals(original.lots(), recovered.resources().lots()); assertEquals(4, recovered.resources().accounts().get(pocket.id()).lotQuantities().get(lot));
+        assertEquals(1, recovered.resources().accounts().get(source.id()).lotQuantities().get(lot)); assertSame(recovered, recovered.apply(observed));
+        var wrongBefore = new ResourceStockChange.Transfer(request.target(), request.operation(), request.access(), request.actuation(), order,
+                new ActorItemTransferStep(request.step().observation(), request.step().source(), 1, -1, 1));
+        assertThrows(IllegalArgumentException.class, () -> FrontierV3ResourceTransferOperation.images(wrongBefore, List.of(stored, other), List.of(carried)));
+    }
     @Test void reconstructionRejectsMissingForeignOrDifferentEpochPreimages() {
         var f = fixture();
         assertThrows(IllegalArgumentException.class, () -> FrontierV3ResourceTransferOperation.images(f.request(), List.of(f.before().getLast()), List.of()));

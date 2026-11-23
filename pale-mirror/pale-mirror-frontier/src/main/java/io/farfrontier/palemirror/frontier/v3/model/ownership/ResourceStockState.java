@@ -276,6 +276,11 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                 && hotAccounts(request) && nativeEffects.available(request.accounts()) && pending.values().stream().noneMatch(prior->overlaps(prior.request(),request));
     }
     private boolean hotAccounts(ResourceStockChange.Prepared request) {
+        if (request instanceof ResourceStockSourceTransfer transfer) {
+            // Only the fixed source is HOT. The positively absent actor's own
+            // compartment is checked/released by the retained source preimage.
+            return hotContainers(Set.of(ResourceStockSourceTransfer.containerAccount(transfer.order())));
+        }
         if (request instanceof ResourceStockChange.Transfer transfer && transfer.mobile().isPresent()) {
             var source = transfer.mobile().orElseThrow(); var portion = (ActorContainerItemOrder.Portion.Fungible) transfer.order().portion();
             var account = resources.accounts().get(portion.sourceAccountId()); var bindings = resources.bindingsAtAccount(portion.sourceAccountId());
@@ -309,7 +314,17 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
     }
     private void requirePreimage(ResourceStockChange.Prepared request) {
         switch(request) {
-            case ResourceStockSourceTransfer value -> value.requirePreimage(resources);
+            case ResourceStockSourceTransfer value -> {
+                if (value.order().actorSlot() instanceof ActorItemSlot.AttachedStorage attached) {
+                    var asset = mobile.get(attached.containerId());
+                    long occupied = FungibleResourceCustodySupport.accountsAtContainer(resources, attached.containerId()).stream()
+                            .mapToLong(account -> Math.ceilDiv(account.lotQuantities().values().stream().mapToInt(Integer::intValue).sum(), 64)).sum();
+                    if (value.order().direction() == ActorContainerItemOrder.Direction.TAKE && !resources.accounts().containsKey(ResourceStockSourceTransfer.actorAccount(value.order()))) occupied++;
+                    if (asset == null || !asset.actorId().equals(value.actor().id()) || occupied > asset.stackSlots())
+                        throw new IllegalArgumentException("native source transfer lost its finite declared carrier compartment");
+                }
+                value.requirePreimage(resources);
+            }
             case ResourceStockChange.Transfer value -> {
                 value.order().requireSourceEvidence(resources);
                 if(!MaterialSourceSelection.select(resources,value.order()).equals(value.step().source()))throw new IllegalArgumentException("resource transfer source changed before admission");

@@ -17,6 +17,8 @@ public record ResourceStockSourceTransfer(CanonicalOwnerId target, OwnerOperatio
         Objects.requireNonNull(source);Objects.requireNonNull(authority);Objects.requireNonNull(layout);Objects.requireNonNull(containerBefore);Objects.requireNonNull(actorBefore);
         individualSlots=Set.copyOf(individualSlots);bindings=List.copyOf(bindings);
         var exactSlots=individualSlots;
+        var carried = order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached
+                ? new ResourceCustody.Container(attached.containerId()) : new ResourceCustody.Actor(actor.id());
         ResourceStockTransferScope.require(access,order);
         if(!target.equals(access.target()) || !operation.producer().equals(access.client()) || operation.kind()!=OwnerOperationId.Kind.RESOURCE_TRANSFER
                 || !source.owner().equals(target) || source.phase()!=ResourceStockSource.Phase.HOT || !source.container().equals(order.containerEndpoint().containerId())
@@ -25,8 +27,10 @@ public record ResourceStockSourceTransfer(CanonicalOwnerId target, OwnerOperatio
                 || !authority.stock().equals(target) || !authority.custody().containerId().equals(source.container())
                 || !containerCustody(order).equals(authority.custody())
                 || containerBefore.filter(value -> !value.id().equals(containerAccount(order)) || !value.custody().equals(authority.custody())).isPresent()
-                || actorBefore.filter(value -> !value.id().equals(actorAccount(order)) || !value.custody().equals(new ResourceCustody.Actor(actor.id()))).isPresent()
-                || !(order.actorSlot() instanceof ActorItemSlot.Pocket) || individualSlots.stream().anyMatch(slot -> slot<0 || slot>=layout.capacity())
+                || actorBefore.filter(value -> !value.id().equals(actorAccount(order)) || !value.custody().equals(carried)).isPresent()
+                || !(order.actorSlot() instanceof ActorItemSlot.Pocket || order.actorSlot() instanceof ActorItemSlot.AttachedStorage)
+                || order.actorSlot() instanceof ActorItemSlot.AttachedStorage && actor.state().body().location().kind() != ActorKind.PACK_ANIMAL
+                || individualSlots.stream().anyMatch(slot -> slot<0 || slot>=layout.capacity())
                 || bindings.size()>27 || bindings.stream().map(PhysicalStackBinding::address).distinct().count()!=bindings.size()
                 || bindings.stream().anyMatch(binding -> !binding.accountId().equals(containerAccount(order)) || binding.authorityEpoch()!=authority.epoch()
                     || !(binding.address() instanceof PhysicalStackAddress.ContainerSlot slot) || !slot.slot().containerId().equals(source.container())
@@ -56,7 +60,9 @@ public record ResourceStockSourceTransfer(CanonicalOwnerId target, OwnerOperatio
     }
     private FungibleResourceLedger released(FungibleResourceLedger resources) {
         var next=containerBefore.isPresent()?resources.releaseBindings(containerAccount(order),authority.epoch()):resources;
-        return ActorCarriedResources.releaseSavedBindings(next,actorAccount(order),actor.state(),actor.vacancy());
+        return order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached
+                ? ActorCarriedResources.releaseSavedAttachedBindings(next, actorAccount(order), actor.state(), actor.vacancy(), attached.containerId())
+                : ActorCarriedResources.releaseSavedBindings(next,actorAccount(order),actor.state(),actor.vacancy());
     }
     public List<FungiblePhysicalObservation.Stack> before() {
         return bindings.stream().map(binding -> new FungiblePhysicalObservation.Stack(binding.address(),binding.itemKind(),binding.quantity())).toList();

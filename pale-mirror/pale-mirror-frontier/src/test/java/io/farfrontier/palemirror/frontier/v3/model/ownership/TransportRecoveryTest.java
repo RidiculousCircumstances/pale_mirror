@@ -7,6 +7,8 @@ import io.farfrontier.palemirror.frontier.v3.model.expedition.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import static io.farfrontier.palemirror.frontier.v3.model.ownership.TransportJourneyTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -71,6 +73,95 @@ class TransportRecoveryTest {
         assertEquals(TransportJob.Phase.ASSEMBLING, state.job().orElseThrow().phase());
         assertEquals(2, home.resources().accounts().get(personal).lotQuantities().get(lot)); assertFalse(home.resources().accounts().containsKey(account.id()));
         assertEquals(2, home.resources().totalQuantity(HOME, FoodCatalog.BREAD)); assertTrue(home.access().isEmpty());
+    }
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void fourFoodLoadsFromTwoSourcesIntoTheSameCompartmentAcrossRecovery(boolean shared) {
+        var f = new Fixture(); var original = f.offer; var actor = shared ? PACK : GUIDE;
+        var personal = id("refilled-food"); var missing = id("missing-original-food");
+        var first = id("first-food-store"); var second = id("second-food-store");
+        var firstLot = id("first-food-lot"); var secondLot = id("second-food-lot");
+        ActorItemSlot slot = shared ? new ActorItemSlot.AttachedStorage(original.asset().orElseThrow().containerId()) : new ActorItemSlot.Pocket(1);
+        ResourceCustody carried = shared ? new ResourceCustody.Container(original.asset().orElseThrow().containerId()) : new ResourceCustody.Actor(actor);
+        var old = new ActorContainerItemOrder(MISSION, actor, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(new ResourceCustody.Container(missing)), new ResourceCustody.Container(missing),
+                    personal, carried, Optional.empty(), FoodCatalog.BREAD, Map.of(id("missing-food-lot"), 4)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(missing), END, slot, 1, 1);
+        var plan = new ExpeditionProvisioning.Plan(FoodCatalog.BREAD, 100,
+                Map.of(GUIDE, new ExpeditionProvisioning.PersonalSupply(GUIDE, shared ? 0 : 4, shared ? 0 : 4)), shared ? 4 : 0, 1,
+                ExpeditionProvisioning.Transport.PACK_ANIMAL, ExpeditionProvisioning.Refusal.NONE);
+        var offer = new TransportJob(original.id(), original.requester(), original.requestId(), original.itinerary(), original.group(), original.admissions(), Map.of(), original.asset(),
+                original.home(), original.source(), original.destination(), plan, List.of(old), original.cargo(), original.cargoSlots(), TransportJob.Phase.ADMITTING, 0, 1);
+        var lots = new HashMap<SubjectId, ResourceLot>(); var accounts = new HashMap<SubjectId, CustodyAccount>();
+        for (var pair : List.of(Map.entry(first, firstLot), Map.entry(second, secondLot))) {
+            lots.put(pair.getValue(), new ResourceLot(pair.getValue(), HOME, FoodCatalog.BREAD, 2, "finite-input", List.of()));
+            var container = new ResourceCustody.Container(pair.getKey()); var account = ContainerResourceAccounts.id(container);
+            accounts.put(account, new CustodyAccount(account, container, Map.of(pair.getValue(), 2), Map.of()));
+        }
+        if (!shared) for (int pocket = 0; pocket < 8; pocket++) if (pocket != 1) {
+            var filler = id("occupied-pocket-" + pocket); lots.put(filler, new ResourceLot(filler, HOME, "minecraft:wheat", 1, "other cargo", List.of()));
+            accounts.put(filler, new CustodyAccount(filler, new ResourceCustody.Actor(GUIDE), Map.of(filler, 1), Map.of(), Optional.of(new ActorItemSlot.Pocket(pocket))));
+        }
+        var home = stock(owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME), new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), List.of(missing, first, second), offer);
+        var stocks = new HashMap<>(f.input(Map.of(PACK, END, GUIDE, END), Optional.empty()).stocks()); stocks.put(home.owner(), home);
+        var state = f.state.working(offer.phase(TransportJob.Phase.PROVISIONING), Optional.empty());
+        boolean sawPartial = false, nativeLoaded = false;
+        var physical = owner(CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME);
+        var lease = new PhysicalCustodyLease(id("second-food-scope"), second, id("second-food-provider"), 1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
+        var authority = new ResourceStockLayout.Container(home.owner(), new ResourceCustody.Container(second), lease);
+        for (int turn = 0; turn < 30 && (state.job().orElseThrow().phase() == TransportJob.Phase.PROVISIONING || state.resource().isPresent()); turn++) {
+            var target = ActorResourceLoadTarget.of(old); var remaining = target.remaining(home.resources(), HOME).orElseThrow();
+            if (remaining == 2 && !sawPartial) {
+                sawPartial = true; assertEquals(0, state.job().orElseThrow().item(), "half the load cannot advance its logical allocation");
+                assertFalse(target.admits(home.resources(), HOME, 3));
+                if (!shared) assertTrue(ActorConsumables.freePocket(home.resources(), GUIDE).isEmpty(), "append cannot require another pocket");
+            }
+            var inventory = TransportReview.Inventory.waiting(); var replacement = Optional.<ActorContainerItemOrder>empty();
+            if (state.resource().isEmpty() && remaining > 0 && !TransportReview.currentProvision(state.job().orElseThrow(), home, state.job().orElseThrow().supplyOrders().getFirst())) {
+                var store = remaining == 4 ? first : second; var lot = remaining == 4 ? firstLot : secondLot;
+                replacement = Optional.of(new ActorContainerItemOrder(MISSION, actor, ActorContainerItemOrder.Direction.TAKE,
+                        new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(new ResourceCustody.Container(store)), new ResourceCustody.Container(store),
+                            personal, carried, Optional.empty(), FoodCatalog.BREAD, Map.of(lot, 2)),
+                        new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(store), END, slot, state.revision() + 1, 1));
+            }
+            if (state.resource().orElse(null) instanceof ResourceStockChange.Borrow borrow && home.accepted(borrow)) {
+                var order = TransportReview.order(state.job().orElseThrow(), input(f, stocks, inventory, Optional.empty(), Optional.empty(), Optional.empty()));
+                var cold = input(f, stocks, inventory, Optional.empty(), Optional.empty(), Optional.empty()).members().get(actor).cold().orElseThrow();
+                long sequence = home.operationSequences().getOrDefault(new ResourceStockState.Requester(OWNER, OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1;
+                if (remaining == 4) inventory = new TransportReview.Inventory(Optional.empty(), Optional.empty(), Optional.of(new ResourceStockColdChange.Transfer(home.owner(),
+                        op(OwnerOperationId.Kind.RESOURCE_TRANSFER, sequence), borrow, cold, order, home.sources().containers().get(first))), false);
+                else {
+                    if (!nativeLoaded) {
+                        var source = home.sources().containers().get(second);
+                        home = home.apply(new ResourceStockSourceChange.BeginLoad(source, new OwnerOperationId(physical, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, home.revision() + 1), ContainerExactImage.empty(home.owner(), second)));
+                        source = home.sources().containers().get(second); var account = home.resources().accounts().get(ContainerResourceAccounts.id(new ResourceCustody.Container(second)));
+                        var layout = new ResourceStockLayout(account, List.of(), authority, List.of(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(second, 0)), FoodCatalog.BREAD, 2)));
+                        home = home.apply(new ResourceStockSourceChange.Loaded(source, new OwnerOperationId(physical, OwnerOperationId.Kind.RESOURCE_SOURCE_LOADED, source.generation()), List.of(layout)));
+                        stocks.put(home.owner(), home); nativeLoaded = true;
+                    }
+                    var request = new ResourceStockSourceTransfer(home.owner(), op(OwnerOperationId.Kind.RESOURCE_TRANSFER, sequence), borrow, cold, order,
+                            home.sources().containers().get(second), authority, ContainerCompartmentLayout.stock(27), Set.of(),
+                            Optional.of(home.resources().accounts().get(ResourceStockSourceTransfer.containerAccount(order))), Optional.of(home.resources().accounts().get(personal)),
+                            home.resources().bindingsAtAccount(ResourceStockSourceTransfer.containerAccount(order)));
+                    inventory = new TransportReview.Inventory(Optional.empty(), Optional.empty(), Optional.empty(), false, Optional.empty(), Optional.of(request));
+                }
+            }
+            state = step(state, input(f, stocks, inventory, Optional.empty(), replacement, Optional.empty()));
+            if (state.resource().isPresent()) {
+                var request = state.resource().orElseThrow(); home = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(home.apply(request))); assertSame(home, home.apply(request));
+                if (request instanceof ResourceStockSourceTransfer transfer && home.pending().containsKey(OWNER)) {
+                    var observed = new ResourceStockChange.Observed(transfer, new OwnerOperationId(transfer.physicalPublisher(), OwnerOperationId.Kind.RESOURCE_OUTCOME, 1),
+                            ResourceStockChange.Outcome.APPLIED, transfer.after(home.resources()), List.of(), UUID.randomUUID(), "f".repeat(64));
+                    home = home.apply(observed).apply(new ResourceStockChange.Closed(observed, new OwnerOperationId(transfer.physicalPublisher(), OwnerOperationId.Kind.RESOURCE_CLOSED, 1)));
+                    assertSame(home, home.apply(observed));
+                }
+                stocks.put(home.owner(), home);
+            }
+            assertTrue(state.job().orElseThrow().matchesRequest(offer)); assertEquals(List.of(old), state.job().orElseThrow().declaredSupplies());
+        }
+        assertTrue(sawPartial); assertTrue(nativeLoaded); assertEquals(TransportJob.Phase.ASSEMBLING, state.job().orElseThrow().phase());
+        assertEquals(Map.of(firstLot, 2, secondLot, 2), home.resources().accounts().get(personal).lotQuantities());
+        assertEquals(4, home.resources().totalQuantity(HOME, FoodCatalog.BREAD)); assertTrue(home.access().isEmpty());
+        assertEquals(carried, home.resources().accounts().get(personal).custody());
     }
     @Test void rejectedReceiverDoesNotChangeMissionUntilStockAcceptsThenGoodsUnloadAtReplacement() {
         var f = new Fixture(); var offer = f.offer; var permit = offer.cargo().getFirst(); var overflow = id("overflow");

@@ -116,8 +116,7 @@ final class FrontierV3ActorItemTransfer {
                 throw new IllegalArgumentException("fungible step has no exact declared body, container or bounded portion");
             ResourceLocation id = ResourceLocation.tryParse(portion.itemKind());
             this.item = id == null ? Items.AIR : BuiltInRegistries.ITEM.getOptional(id).orElse(Items.AIR);
-            if (item == Items.AIR || destinationBefore < 0 || destinationBefore + portion.quantity() > item.getDefaultMaxStackSize()
-                    || order.direction() == ActorContainerItemOrder.Direction.TAKE && attached == null && destinationBefore != 0)
+            if (item == Items.AIR || destinationBefore < 0 || destinationBefore + portion.quantity() > item.getDefaultMaxStackSize())
                 throw new IllegalArgumentException("fungible step has no stackable Minecraft item");
             boolean taking = order.direction() == ActorContainerItemOrder.Direction.TAKE;
             if (taking) {

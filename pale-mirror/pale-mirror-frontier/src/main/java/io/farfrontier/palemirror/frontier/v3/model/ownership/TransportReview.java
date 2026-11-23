@@ -24,11 +24,14 @@ public final class TransportReview {
     }
     /** A prepared inventory continuation still names its exact retained Borrow;
      * only stock publication can turn it into a completed loading/unloading. */
-    public record Inventory(Optional<ActorActuationId> actuation, Optional<ActorItemTransferStep> transfer, Optional<? extends ResourceStockColdChange> cold, boolean unavailable, Optional<ResourceStockMobileAccess> mobile) {
+    public record Inventory(Optional<ActorActuationId> actuation, Optional<ActorItemTransferStep> transfer, Optional<? extends ResourceStockColdChange> cold, boolean unavailable, Optional<ResourceStockMobileAccess> mobile, Optional<ResourceStockSourceTransfer> source) {
+        public Inventory(Optional<ActorActuationId> actuation, Optional<ActorItemTransferStep> transfer, Optional<? extends ResourceStockColdChange> cold, boolean unavailable, Optional<ResourceStockMobileAccess> mobile) {
+            this(actuation, transfer, cold, unavailable, mobile, Optional.empty());
+        }
         public Inventory(Optional<ActorActuationId> actuation, Optional<ActorItemTransferStep> transfer, Optional<? extends ResourceStockColdChange> cold, boolean unavailable) {
             this(actuation, transfer, cold, unavailable, Optional.empty());
         }
-        public Inventory { Objects.requireNonNull(actuation); Objects.requireNonNull(transfer); Objects.requireNonNull(cold); Objects.requireNonNull(mobile); }
+        public Inventory { Objects.requireNonNull(actuation); Objects.requireNonNull(transfer); Objects.requireNonNull(cold); Objects.requireNonNull(mobile); Objects.requireNonNull(source); }
         public static Inventory waiting() { return new Inventory(Optional.empty(), Optional.empty(), Optional.empty(), false); }
     }
     public record Input(Map<SubjectId, Member> members, Map<CanonicalOwnerId, ResourceStockState> stocks, Optional<UnitGroup.Journey> journey,
@@ -132,6 +135,8 @@ public final class TransportReview {
                 if (!in.members().get(job.supplyOrders().get(job.item()).actorId()).authority().alive()) return changed(state, job.nextItem(), Optional.empty());
                 var order = job.supplyOrders().get(job.item());
                 var stock = in.stock(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, state.owner().subject()));
+                var remaining = provisionRemaining(job, stock);
+                if (remaining.isPresent() && remaining.getAsInt() == 0) return changed(state, job.nextItem(), Optional.empty());
                 return currentProvision(job, stock, order) ? borrow(state, job, in, order) : Optional.empty();
             }
             case RESERVING -> {
@@ -252,7 +257,8 @@ public final class TransportReview {
     /** A stale preparation is a reason to choose another actual supply, not to
      * keep borrowing against a vanished lot indefinitely. */
     public static boolean currentProvision(TransportJob job, ResourceStockState stock, ActorContainerItemOrder order) {
-        if (job.phase() != TransportJob.Phase.PROVISIONING || job.item() >= job.supplyOrders().size()) return false;
+        if (job.phase() != TransportJob.Phase.PROVISIONING || job.item() >= job.supplyOrders().size()
+                || !stock.owner().equals(new CanonicalOwnerId(job.controller().world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, job.controller().subject()))) return false;
         TransportJob.requireProvisionReplacement(job.declaredSupplies().get(job.item()), order);
         var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
         var source = stock.sources().containers().get(order.containerEndpoint().containerId());
@@ -263,11 +269,16 @@ public final class TransportReview {
         return source != null && account != null && account.custody().equals(portion.sourceCustody())
                 && stock.nativeEffects().available(Set.of(account.id(), portion.destinationAccountId()))
                 && FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(), new FungibleResourceCustodySupport.LotSelection(account.id(), portion.lotQuantities()))
-                && (order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached
-                    ? stock.mobile().get(attached.containerId()) != null && stock.mobile().get(attached.containerId()).actorId().equals(order.actorId())
-                    : order.actorSlot() instanceof ActorItemSlot.Pocket && ActorCarriedResources.canAddAccount(stock.resources(), order.actorId(), portion.destinationAccountId())
-                        && ActorCarriedResources.accounts(stock.resources(), order.actorId()).stream().noneMatch(value -> value.actorPresentation().equals(Optional.of(order.actorSlot()))));
+                && ActorResourceLoadTarget.of(job.declaredSupplies().get(job.item())).admits(stock.resources(), stock.owner().subject(), portion.quantity())
+                && (!(order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached)
+                    || stock.mobile().get(attached.containerId()) != null && stock.mobile().get(attached.containerId()).actorId().equals(order.actorId()));
     }
+    public static OptionalInt provisionRemaining(TransportJob job, ResourceStockState stock) {
+        if (job.phase() != TransportJob.Phase.PROVISIONING || job.item() >= job.declaredSupplies().size()
+                || !stock.owner().equals(new CanonicalOwnerId(job.controller().world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, job.controller().subject()))) return OptionalInt.empty();
+        return ActorResourceLoadTarget.of(job.declaredSupplies().get(job.item())).remaining(stock.resources(), stock.owner().subject());
+    }
+
     static Optional<TransportOwnerState.Changed> borrow(TransportOwnerState state, TransportJob job, Input in, ActorContainerItemOrder order) {
         if (!in.members().get(order.actorId()).arrived(order.station())) return Optional.empty();
         var target = new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY,
@@ -282,19 +293,19 @@ public final class TransportReview {
         var request = state.resource().orElseThrow(); var stock = in.stock(request.target());
         if (request instanceof ResourceCargoChange.Retarget retarget && stock.accepted(request)) return changed(state, job.receiver(retarget.permit()), Optional.empty());
         if ((request instanceof ResourceStockChange.Release || request instanceof ResourceCargoChange) && stock.accepted(request)) return changed(state, job, Optional.empty());
-        if (request instanceof ResourceStockColdChange transfer && stock.accepted(transfer)) return transferred(state, job, transfer.access(), true);
-        if (request instanceof ResourceStockChange.Transfer transfer) {
+        if (request instanceof ResourceStockColdChange transfer && stock.accepted(transfer)) return transferred(state, job, transfer.access(), true, stock);
+        if (request instanceof ResourceStockChange.Prepared transfer) {
             var closed = stock.closed().get(state.owner()); var unused = stock.unattempted().get(state.owner());
-            if (closed != null && closed.observed().request().equals(transfer)) return transferred(state, job, transfer.access(), closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED);
-            if (unused != null && unused.request().equals(transfer)) return transferred(state, job, transfer.access(), false);
+            if (closed != null && closed.observed().request().equals(transfer)) return transferred(state, job, transfer.access(), closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED, stock);
+            if (unused != null && unused.request().equals(transfer)) return transferred(state, job, transfer.access(), false, stock);
         }
         if (in.refused().equals(Optional.of(request))) {
             if (request instanceof ResourceCargoChange.Retarget) return changed(state, job, Optional.empty());
             if (request instanceof ResourceCargoChange.Admit) return changed(state, job.purchasing()
                     ? job.purchase(Optional.of(job.purchase().orElseThrow().phase(TransportPurchase.Phase.CANCELLING, in.tick()))) : job.phase(TransportJob.Phase.CANCELLING), Optional.empty());
             if (request instanceof ResourceStockChange.Borrow) return changed(state, job, Optional.empty());
-            if (request instanceof ResourceStockColdChange transfer) return transferred(state, job, transfer.access(), false);
-            if (request instanceof ResourceStockChange.Transfer transfer) return transferred(state, job, transfer.access(), false);
+            if (request instanceof ResourceStockColdChange transfer) return transferred(state, job, transfer.access(), false, stock);
+            if (request instanceof ResourceStockChange.Prepared transfer) return transferred(state, job, transfer.access(), false, stock);
             throw new IllegalStateException("retained transport custody continuation refused: " + request.operation().kind());
         }
         if (request instanceof ResourceStockChange.Borrow borrow && stock.accepted(borrow)) {
@@ -305,6 +316,9 @@ public final class TransportReview {
                         || value instanceof ResourceStockColdChange.MobileTransfer mobile && mobile.order().equals(order)
                             && in.members().get(mobile.donor().id()).cold().equals(Optional.of(mobile.donor())) && job.grant(mobile.donor().id()).equals(mobile.donorGrant())));
             if (cold.isPresent()) return request(state, job, cold.orElseThrow());
+            var source = in.inventory().source().filter(value -> value.access().equals(borrow) && value.order().equals(order)
+                    && member.cold().equals(Optional.of(value.actor())));
+            if (source.isPresent()) return request(state, job, source.orElseThrow());
             var hot = in.inventory().actuation(); var transfer = in.inventory().transfer();
             if (hot.isPresent() && transfer.filter(value -> value.observation().actuation().equals(hot.orElseThrow())).isPresent())
                 return request(state, job, new ResourceStockChange.Transfer(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_TRANSFER,
@@ -340,10 +354,10 @@ public final class TransportReview {
         }
         return Optional.empty();
     }
-    private static Optional<TransportOwnerState.Changed> transferred(TransportOwnerState state, TransportJob job, ResourceStockChange.Borrow access, boolean applied) {
+    private static Optional<TransportOwnerState.Changed> transferred(TransportOwnerState state, TransportJob job, ResourceStockChange.Borrow access, boolean applied, ResourceStockState stock) {
         var next = job.purchasing() ? job.purchase(Optional.of(job.purchase().orElseThrow().phase(applied ? TransportPurchase.Phase.EXPORTING
                 : TransportPurchase.Phase.CANCELLING, job.purchase().orElseThrow().reviewedAt()))) : job.rest().isPresent() ? job.rest(Optional.empty()) : applied ? switch (job.phase()) {
-            case PROVISIONING -> job.nextItem(); case TAKE -> job.phase(TransportJob.Phase.EXPORTING, job.item()); case PLACE -> job.phase(TransportJob.Phase.RECEIPT, job.item());
+            case PROVISIONING -> provisionRemaining(job, stock).orElse(-1) == 0 ? job.nextItem() : job; case TAKE -> job.phase(TransportJob.Phase.EXPORTING, job.item()); case PLACE -> job.phase(TransportJob.Phase.RECEIPT, job.item());
             default -> throw new IllegalArgumentException("transport inventory effect has no retained action");
         } : job;
         return release(state, next, access);

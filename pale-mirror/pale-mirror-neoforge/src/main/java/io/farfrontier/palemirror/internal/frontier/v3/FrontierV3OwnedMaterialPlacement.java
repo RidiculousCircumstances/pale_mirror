@@ -18,8 +18,17 @@ final class FrontierV3OwnedMaterialPlacement {
             List<MaterialSourceSelection.Slice> source, PersistentResourceStock.Indexed stock, ResourceStockGenesis.Source installed) {
         if (order.direction() == ActorContainerItemOrder.Direction.TAKE) {
             var observation = new ActorHotObservation(actor, bodySequence);
-            if (!(order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached))
-                return Optional.of(new ActorItemTransferStep(observation, source, actor.body().physicalEpoch()));
+            var part = (ActorContainerItemOrder.Portion.Fungible) order.portion();
+            var held = stock.state().resources().accounts().get(part.destinationAccountId());
+            if (!(order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached)) {
+                if (held == null) return Optional.of(new ActorItemTransferStep(observation, source, actor.body().physicalEpoch()));
+                var entity = level.getEntity(ActorBodyId.entityId(stock.state().owner().world(), order.actorId()));
+                if (!(entity instanceof net.minecraft.world.entity.Mob body)) return Optional.empty();
+                var binding = refillBinding(order, stock, actor.body().physicalEpoch());
+                if (binding.isEmpty() || !binding.orElseThrow().address().equals(FrontierV3ActorResourceSlots.address(order.actorId(), body, order.actorSlot()))
+                        || !plainStack(FrontierV3ActorResourceSlots.get(body, order.actorSlot()), binding.orElseThrow(), part.quantity())) return Optional.empty();
+                return Optional.of(new ActorItemTransferStep(observation, source, actor.body().physicalEpoch(), -1, binding.orElseThrow().quantity()));
+            }
             var asset = stock.state().mobile().get(attached.containerId());
             var entity = level.getEntity(ActorBodyId.entityId(stock.state().owner().world(), order.actorId()));
             if (asset == null || !asset.actorId().equals(order.actorId()) || !(entity instanceof net.minecraft.world.entity.animal.horse.Donkey donkey)
@@ -27,6 +36,13 @@ final class FrontierV3OwnedMaterialPlacement {
                 return Optional.empty();
             var physical = FrontierV3PhysicalContainer.attached(attached.containerId(), asset.stackSlots(), donkey);
             if (!physical.declared()) return Optional.empty();
+            if (held != null) {
+                var binding = refillBinding(order, stock, actor.body().physicalEpoch());
+                if (binding.isEmpty() || !(binding.orElseThrow().address() instanceof PhysicalStackAddress.ContainerSlot at)
+                        || !at.slot().containerId().equals(attached.containerId()) || at.slot().slot() >= asset.stackSlots()
+                        || !plainStack(physical.inventory().getItem(at.slot().slot()), binding.orElseThrow(), part.quantity())) return Optional.empty();
+                return Optional.of(new ActorItemTransferStep(observation, source, actor.body().physicalEpoch(), at.slot().slot(), binding.orElseThrow().quantity()));
+            }
             var occupied = new HashSet<Integer>();
             for (var account : FungibleResourceCustodySupport.accountsAtContainer(stock.state().resources(), attached.containerId()))
                 for (var binding : stock.bindings().getOrDefault(account.id(), List.of()))
@@ -57,4 +73,22 @@ final class FrontierV3OwnedMaterialPlacement {
         }
         return Optional.empty();
     }
+    private static Optional<PhysicalStackBinding> refillBinding(ActorContainerItemOrder order, PersistentResourceStock.Indexed stock, long epoch) {
+        var part = (ActorContainerItemOrder.Portion.Fungible) order.portion();
+        if (!(order.actorSlot() instanceof ActorItemSlot.Pocket || order.actorSlot() instanceof ActorItemSlot.AttachedStorage)) return Optional.empty();
+        var target = new ActorResourceLoadTarget(part.destinationAccountId(), order.actorId(), part.destinationCustody(), part.itemKind(), order.actorSlot(), 64);
+        if (!target.admits(stock.state().resources(), stock.state().owner().subject(), part.quantity())) return Optional.empty();
+        var held = stock.state().resources().accounts().get(target.account());
+        var bindings = stock.bindings().getOrDefault(target.account(), List.of());
+        if (held == null || bindings.size() != 1) return Optional.empty();
+        var binding = bindings.getFirst();
+        return binding.authorityEpoch() == epoch && binding.itemKind().equals(target.item()) && binding.lotQuantities().equals(held.lotQuantities())
+                && binding.claimQuantities().equals(held.claimQuantities()) ? Optional.of(binding) : Optional.empty();
+    }
+    private static boolean plainStack(ItemStack actual, PhysicalStackBinding binding, int added) {
+        return actual.getCount() == binding.quantity() && binding.quantity() + added <= actual.getMaxStackSize()
+                && BuiltInRegistries.ITEM.getKey(actual.getItem()).toString().equals(binding.itemKind())
+                && ItemStack.isSameItemSameComponents(actual, new ItemStack(actual.getItem(), actual.getCount()));
+    }
+
 }

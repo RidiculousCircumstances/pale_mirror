@@ -17,8 +17,7 @@ public record ActorItemTransferStep(ActorHotObservation observation, List<Materi
                 || source.stream().map(MaterialSourceSelection.Slice::epoch).distinct().count() != 1
                 || source.stream().mapToInt(MaterialSourceSelection.Slice::moved).sum() > 64
                 || destinationSlot < -1 || destinationSlot > 26 || destinationBefore < 0
-                || destinationBefore + source.stream().mapToInt(MaterialSourceSelection.Slice::moved).sum() > 64
-                || destinationSlot == -1 && destinationBefore != 0)
+                || destinationBefore + source.stream().mapToInt(MaterialSourceSelection.Slice::moved).sum() > 64)
             throw new IllegalArgumentException("item interaction needs one bounded exact physical preimage");
     }
     public long sourceEpoch() { return source.getFirst().epoch(); }

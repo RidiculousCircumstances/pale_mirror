@@ -35,6 +35,7 @@ final class FrontierV3OwnedTransport {
         final FrontierV3SecurityOwners.TransportHandle owner;
         final Map<CanonicalOwnerId, FrontierV3OwnedCargo> cargo = new HashMap<>();
         final Map<CanonicalOwnerId, ResourceStockColdChange> pins = new HashMap<>();
+        final Map<CanonicalOwnerId, ResourceStockSourceTransfer> sourcePins = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final FrontierV3OwnedTransportPlanning planning;
         CompletableFuture<PersistentTransport.Receipt> reply;
@@ -61,11 +62,14 @@ final class FrontierV3OwnedTransport {
         }
         boolean admitted(ResourceStockChange.Prepared request) {
             var job = owner.state().flatMap(TransportOwnerState::job).orElse(null); var input = owner.input;
-            if (job == null || input == null || !(request instanceof ResourceStockChange.Transfer transfer)
-                    || !job.admissions().containsKey(request.actorId()) || !job.grant(request.actorId()).execution().equals(request.access().activity().execution())) return false;
-            return FrontierV3TransportBody.inventory(job, input).filter(value -> value.equals(transfer.order())).isPresent()
-                    && Optional.ofNullable(input.members().get(request.actorId())).filter(member -> member.arrived(((ActorContainerItemOrder) transfer.order()).station())).isPresent();
+            var order = request instanceof ResourceStockSourceTransfer source ? source.order()
+                    : request instanceof ResourceStockChange.Transfer transfer && transfer.order() instanceof ActorContainerItemOrder container ? container : null;
+            if (job == null || input == null || order == null || !job.admissions().containsKey(request.actorId())
+                    || !job.grant(request.actorId()).execution().equals(request.access().activity().execution())) return false;
+            return FrontierV3TransportBody.inventory(job, input).filter(order::equals).isPresent()
+                    && Optional.ofNullable(input.members().get(request.actorId())).filter(member -> member.arrived(order.station())).isPresent();
         }
+
         void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) {
             if (owner.failed()) throw new IllegalStateException("transport owner stopped");
             var state = owner.state().orElse(null); if (state == null) return;
@@ -75,6 +79,12 @@ final class FrontierV3OwnedTransport {
                 var stock = bindings.resources().get(entry.getKey().subject()); var request = entry.getValue();
                 boolean done = stock.state().orElseThrow().accepted(request) || publication.refused().equals(Optional.of(request)) || reply == null && state.resource().filter(request::equals).isEmpty();
                 if (done) stock.completeCold(request); return done;
+            });
+            sourcePins.entrySet().removeIf(entry -> {
+                var stock = bindings.resources().get(entry.getKey().subject()); var request = entry.getValue();
+                boolean done = stock.state().orElseThrow().accepted(request) || publication.refused().equals(Optional.of(request))
+                        || reply == null && state.resource().filter(request::equals).isEmpty();
+                if (done) stock.completeSourceTransfer(request); return done;
             });
             if (reply != null && reply.isDone()) {
                 var receipt = reply.join(); reply = null; owner.published(new PersistentTransport.Projection(receipt.state().revision(), receipt.state(), publication.refused()));
@@ -148,7 +158,7 @@ final class FrontierV3OwnedTransport {
             if (state.resource().orElse(null) instanceof ResourceStockChange.Borrow access && stocks.get(access.target()).accepted(access) && inventoryOrder.isPresent()) {
                 var stock = bindings.resources().get(access.target().subject()); var order = inventoryOrder.orElseThrow(); var member = members.get(order.actorId());
                 var hot = Optional.ofNullable(actuations.get(order.actorId())); var step = Optional.<ActorItemTransferStep>empty(); var cold = Optional.<ResourceStockColdChange>empty(); boolean unavailable = false;
-                var mobile = Optional.<ResourceStockMobileAccess>empty();
+                var mobile = Optional.<ResourceStockMobileAccess>empty(); var sourceTransfer = Optional.<ResourceStockSourceTransfer>empty();
                 if (job.rest().isPresent()) {
                     var rest = job.rest().orElseThrow(); var donor = members.get(rest.donor()); var donorHot = actuations.get(rest.donor());
                     boolean bothKnown = (hot.isPresent() || member.cold().isPresent()) && (donorHot != null || donor.cold().isPresent());
@@ -193,6 +203,15 @@ final class FrontierV3OwnedTransport {
                                 stock.prepareCold(change); pins.put(stock.owner, change); cold = Optional.of(change);
                             } else unavailable = true;
                         } else if (source == null) unavailable = true;
+                        else {
+                            var preparation = cargo(stock.owner).sourceTransfer(level, access, order, member.cold().orElseThrow(),
+                                    () -> owner.state().filter(current -> current.job().filter(value -> value.id().equals(job.id())).isPresent()
+                                        && current.resource().filter(value -> value.equals(access) || value instanceof ResourceStockSourceTransfer prepared
+                                            && prepared.access().equals(access) && prepared.order().equals(order)).isPresent()).isPresent());
+                            unavailable = preparation.unavailable();
+                            sourceTransfer = preparation.request();
+                            sourceTransfer.ifPresent(prepared -> { stock.prepareSourceTransfer(prepared); sourcePins.put(stock.owner, prepared); });
+                        }
                     }
                 }
                 if (unavailable) {
@@ -202,7 +221,7 @@ final class FrontierV3OwnedTransport {
                         cargo(stock.owner).rejected(order, level.getGameTime(), bootstrap.ruleset());
                     }
                 }
-                inventory = new TransportReview.Inventory(hot, step, cold, unavailable, mobile);
+                inventory = new TransportReview.Inventory(hot, step, cold, unavailable, mobile, sourceTransfer);
             }
             var provision = Optional.<ActorContainerItemOrder>empty(); var receiving = Optional.<ShipmentEndpoint>empty();
             if (state.resource().isEmpty()) {
@@ -288,15 +307,18 @@ final class FrontierV3OwnedTransport {
             if (TransportReview.currentProvision(job, stock.state().orElseThrow(), order) && !unavailableSupplies.containsKey(order.station())) { supplies.clear(); return Optional.empty(); }
             var member = input.members().get(order.actorId()); var person = actors.get(order.actorId());
             if (!member.authority().permitsActuation(job.grant(order.actorId()).execution()) || member.body().travel().isPresent()) return Optional.empty();
-            var facts = person.actuationFacts().orElseThrow(); var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
-            var attached = order.actorSlot() instanceof ActorItemSlot.AttachedStorage value ? Optional.of(value) : Optional.<ActorItemSlot.AttachedStorage>empty();
+            var facts = person.actuationFacts().orElseThrow();
+            var target = ActorResourceLoadTarget.of(job.declaredSupplies().get(job.item()));
+            var remaining = target.remaining(stock.state().orElseThrow().resources(), owner.owner.subject());
+            if (remaining.isEmpty() || remaining.getAsInt() == 0) { supplies.clear(); return Optional.empty(); }
+            var attached = target.slot() instanceof ActorItemSlot.AttachedStorage value ? Optional.of(value) : Optional.<ActorItemSlot.AttachedStorage>empty();
             var result = supplies.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(environment.geometry(), owner.owner.subject(), job.grant(order.actorId()).execution(),
-                    job.transition(), 1, portion.destinationAccountId(), portion.itemKind(), facts, stock.read().orElseThrow(), stock.sources, geometry -> {
+                    job.transition(), 1, target.account(), target.item(), facts, stock.read().orElseThrow(), stock.sources, geometry -> {
                         var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, owner.owner.subject(), facts.location().supportingSurface()));
                         stock.sources.values().forEach(source -> source.container().storage().ifPresent(storage -> passages.addAll(ShipmentEndpointComposition.passages(geometry, storage.endpoint()))));
                         return member.authority().profile().map(profile -> PedestrianLocalDeparture.forOwnedResident(geometry, profile, facts, passages))
                                 .orElseGet(() -> PedestrianLocalDeparture.departure(geometry, facts.location().supportingSurface(), passages).forOwnedActor(facts));
-                    }, portion.quantity(), portion.quantity(), unavailableSupplies.keySet(), Optional.empty(), attached), level.getGameTime());
+                    }, remaining.getAsInt(), 1, unavailableSupplies.keySet(), List.of(), attached, Map.of(), Optional.of(target)), level.getGameTime());
             return result.selected().map(FrontierV3OwnedSupplyPlanning.Selection::order);
         }
         void trace(ServerLevel level, TransportOwnerState state) {
