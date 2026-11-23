@@ -12,6 +12,8 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     private record Completed(PedestrianRouteResult result, PedestrianRegionDependencies dependencies,
                              java.util.Optional<PedestrianCalculationMemory.Read> read) { }
     private final Map<PedestrianRouteRequest, PedestrianSearchTask> pending = new LinkedHashMap<>();
+    private final java.util.concurrent.atomic.LongAdder immediateEdges = new java.util.concurrent.atomic.LongAdder();
+    private final java.util.concurrent.atomic.LongAdder immediateLocations = new java.util.concurrent.atomic.LongAdder();
     private final Map<PedestrianRouteRequest, PedestrianSearchTask> suspended = new LinkedHashMap<>();
     private final PedestrianPlanningFairness fairness = new PedestrianPlanningFairness();
     private final java.util.concurrent.Executor executor;
@@ -465,7 +467,15 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             }
             @Override public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                     PedestrianRouteExtent extent) {
-                return peek(geometry, start, target, extent).orElseGet(() -> waiting("PLANNING_NOT_REQUESTED"));
+                var retained = peek(geometry, start, target, extent);
+                if (retained.isPresent()) return retained.orElseThrow();
+                // Immutable advice may prove this bounded case on its worker.
+                // Owner queries and passive read-fact delivery never inspect terrain.
+                if (PedestrianRoutePlanning.preparing()) {
+                    var immediate = immediateRoute(geometry, start, target, extent);
+                    if (immediate != null) { recordImmediate(start, target); return immediate; }
+                }
+                return waiting("PLANNING_NOT_REQUESTED");
             }
             @Override public java.util.Optional<PedestrianCalculationMemory.Read> readFact(PedestrianRouteRequest request) {
                 var estimated = PedestrianEstimateAtlas.find(estimatedFacts, request); if (estimated.isPresent()) return estimated;
@@ -594,6 +604,27 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     public synchronized Map<String, Long> estimateAtlasDiagnostic() { return estimates.diagnostic(); }
     public synchronized Map<String, Long> goalFieldDiagnostic() { return regions.goalFieldDiagnostic(); }
     public synchronized PedestrianRegionCacheDiagnostic regionCacheDiagnostic() { return regions.diagnostic(); }
+    /** Observational counters include real query calls, not read-fact validation. */
+    public Map<String, Long> immediateDiagnostics() {
+        return Map.of("edges", immediateEdges.sum(), "locations", immediateLocations.sum());
+    }
+    private void recordImmediate(SurfaceAnchor start, SurfaceAnchor target) {
+        if (start.equals(target)) immediateLocations.increment(); else immediateEdges.increment();
+    }
+
+    private static PedestrianRouteResult immediateRoute(PedestrianRouteGeometry geometry, SurfaceAnchor start,
+            SurfaceAnchor target, PedestrianRouteExtent extent) {
+        boolean same = start.equals(target);
+        if (extent.estimateOnly() || extent.maximumSurfaces() < (same ? 1 : 2)
+                || !same && (start.y() != target.y() || !PedestrianEdge.adjacent(start, target))) return null;
+        for (var point : same ? java.util.List.of(start) : java.util.List.of(start, target))
+            if (!geometry.bounds().contains(point.support()) || !geometry.knowsSupport(point)
+                    || !geometry.clearanceKnown(point) || geometry.supportExcluded(point) || geometry.blocked(point)) return null;
+        if (!same && (!geometry.canTraverse(start, target) || geometry.traversalCost(start, target) != 1)) return null;
+        return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND,
+                same ? java.util.List.of(start) : java.util.List.of(start, target), 1, 0, "KNOWN_IMMEDIATE_ROUTE");
+    }
+
     private static PedestrianRouteResult waiting(String reason) {
         return new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, java.util.List.of(), 0L, 0, reason);
     }

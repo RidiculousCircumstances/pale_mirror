@@ -130,6 +130,7 @@ final class FrontierV3ResidentNavigation {
     static synchronized Map<String, Object> diagnostic() {
         if (planner == null) return Map.of("ready", false);
         return Map.ofEntries(Map.entry("ready", true), Map.entry("tick", tick), Map.entry("workUnits", planner.workUnits()),
+                Map.entry("immediateRoutes", planner.immediateDiagnostics()),
                 Map.entry("pending", planner.pendingCount()), Map.entry("inFlight", planner.inFlightCount()), Map.entry("deferred", planner.deferredCount()),
                 Map.entry("subscribedDemands", waits.retainedKeys().size()), Map.entry("unobservedCalculations", planner.unobservedCalculationCount(waits.retainedKeys())),
                 Map.entry("awaitingPublication", planner.awaitingPublicationCount()), Map.entry("retainedResults", planner.retainedResultCount()),
