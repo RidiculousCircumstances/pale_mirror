@@ -19,6 +19,7 @@ final class FrontierV3OwnedBodyConfirmation implements FrontierV3OperationConfir
     private final FrontierV3ResidentOwners.ResidentHandle resident;
     private final ActorSystem<?> system;
     private final Runnable ready;
+    private final Runnable observationReady;
     private ActorBodyOwnerEvent request;
     private CompletableFuture<PersistentBodyOwner.Receipt> reply;
     private ActorBodyOwnerState acknowledged;
@@ -26,8 +27,9 @@ final class FrontierV3OwnedBodyConfirmation implements FrontierV3OperationConfir
     private Throwable failure;
     private long retryAfter;
 
-    FrontierV3OwnedBodyConfirmation(FrontierV3ResidentOwners.ResidentHandle resident, ActorSystem<?> system, Runnable ready) {
+    FrontierV3OwnedBodyConfirmation(FrontierV3ResidentOwners.ResidentHandle resident, ActorSystem<?> system, Runnable ready, Runnable observationReady) {
         this.resident = Objects.requireNonNull(resident); this.system = Objects.requireNonNull(system); this.ready = Objects.requireNonNull(ready);
+        this.observationReady = Objects.requireNonNull(observationReady);
     }
     Optional<ActorBodyOwnerState> current() {
         poll();
@@ -91,7 +93,14 @@ final class FrontierV3OwnedBodyConfirmation implements FrontierV3OperationConfir
         reply = Patterns.retry(() -> AskPattern.<PersistentBodyOwner.Command, PersistentBodyOwner.Receipt>ask(resident.body(),
                 response -> new PersistentBodyOwner.Change(retained, response), Duration.ofSeconds(3), system.scheduler()),
                 2, Duration.ofMillis(100), system).toCompletableFuture();
-        reply.whenComplete((ignored, error) -> ready.run());
+        // A finite transition resumes its exact body. Passive HOT position
+        // observations retain the ordinary audit cadence: an acknowledgement
+        // must not immediately inspect and write the next moving position.
+        var notify = retained.change() instanceof ActorBodyOwnerEvent.Observed observed
+                && observed.observation() instanceof io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected inspected
+                && inspected.source() == io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.INDEXED_LIVING
+                ? observationReady : ready;
+        reply.whenComplete((ignored, error) -> notify.run());
     }
     private void poll() {
         if (request == null) return;

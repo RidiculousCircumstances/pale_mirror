@@ -67,14 +67,17 @@ final class FrontierV3OwnedBodyTravel {
     private final FrontierV3OwnedBodyConfirmation confirmation;
     private final Source source;
     private final Runnable ready;
+    private final java.util.function.LongConsumer travelDue;
     private PedestrianPreparationWaitIndex.Key key;
     private CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Route>>> preparation;
     private Goal retained;
     private Blocked blocked;
     private boolean waiting;
     private String gate = "IDLE";
-    FrontierV3OwnedBodyTravel(FrontierV3ResidentOwners.ResidentHandle resident, FrontierV3OwnedBodyConfirmation confirmation, Source source, Runnable ready) {
+    FrontierV3OwnedBodyTravel(FrontierV3ResidentOwners.ResidentHandle resident, FrontierV3OwnedBodyConfirmation confirmation, Source source, Runnable ready,
+            java.util.function.LongConsumer travelDue) {
         this.resident = resident; this.confirmation = confirmation; this.source = source; this.ready = ready;
+        this.travelDue = java.util.Objects.requireNonNull(travelDue);
     }
     String diagnostic() { return gate; }
     /** True means a COLD intention owns the next transition; physical birth must wait. */
@@ -110,6 +113,10 @@ final class FrontierV3OwnedBodyTravel {
                 confirmation.change(command("cold-checkpoint", state.sequence()), new ActorBodyOwnerEvent.TravelCheckpointed(travel, now, index));
                 gate = "CHECKPOINTING_COLD_POSITION"; return true;
             }
+            // The same bounded game-time queue used by other adapters wakes
+            // this exact body. Stale deadlines only trigger current-state
+            // validation above; they cannot checkpoint an obsolete journey.
+            travelDue.accept(travel.journey().arrivalTick());
             gate = "COLD_TRAVEL"; return true;
         }
         if (vacancy.isPresent()) {

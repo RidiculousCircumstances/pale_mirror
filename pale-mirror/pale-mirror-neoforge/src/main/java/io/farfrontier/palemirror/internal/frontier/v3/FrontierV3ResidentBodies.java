@@ -37,6 +37,10 @@ final class FrontierV3ResidentBodies {
     private int cursor;
     private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> continuations=new java.util.concurrent.ConcurrentLinkedQueue<>();
     private final Set<SubjectId> continuationQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> fatalities = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final Set<SubjectId> fatalityQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final FrontierV3DueQueue<SubjectId> travelDeadlines = new FrontierV3DueQueue<>(Comparator.naturalOrder());
+    private int continuationTurn;
     private static final class Body {
         final FrontierV3ResidentOwners.ResidentHandle resident;
         final FrontierV3OwnedBodyConfirmation confirmation;
@@ -46,10 +50,11 @@ final class FrontierV3ResidentBodies {
         final FrontierV3OwnedActorHandoff handoff;
         Throwable conflict;
         volatile boolean fatality;
-        Body(FrontierV3ResidentOwners.ResidentHandle resident, ActorSystem<?> system, Runnable ready, FrontierV3OwnedBodyTravel.Source motion) {
-            this.resident = resident; confirmation = new FrontierV3OwnedBodyConfirmation(resident, system, ready);
+        Body(FrontierV3ResidentOwners.ResidentHandle resident, ActorSystem<?> system, Runnable ready,
+                Runnable observationReady, java.util.function.LongConsumer travelDue, FrontierV3OwnedBodyTravel.Source motion) {
+            this.resident = resident; confirmation = new FrontierV3OwnedBodyConfirmation(resident, system, ready, observationReady);
             vitality = new FrontierV3OwnedVitality(resident, confirmation, motion);
-            travel = new FrontierV3OwnedBodyTravel(resident, confirmation, motion, ready);
+            travel = new FrontierV3OwnedBodyTravel(resident, confirmation, motion, ready, travelDue);
             placement = new FrontierV3OwnedBodyPlacement(resident, ready);
             handoff = new FrontierV3OwnedActorHandoff(resident.bodyId(), resident.authority(), system, new FrontierV3OwnedActorHandoff.Source() {
                 public Optional<FrontierV3OwnedActorHandoff.Access> current() {
@@ -68,18 +73,17 @@ final class FrontierV3ResidentBodies {
         this.resources = Objects.requireNonNull(resources); this.bootstrap = Objects.requireNonNull(bootstrap); this.ready = Objects.requireNonNull(ready);
         var entries = new LinkedHashMap<SubjectId, Body>();
         residents.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry ->
-                entries.put(entry.getKey(), new Body(entry.getValue(), system, ()->completed(entry.getKey()), motion)));
+                entries.put(entry.getKey(), new Body(entry.getValue(), system, () -> wake(entry.getKey()), ready,
+                        tick -> travelDeadlines.schedule(entry.getKey(), tick), motion)));
         byActor = Map.copyOf(entries); ordered = List.copyOf(entries.values());
         resources.bindReady(this::wake);
     }
-    private void completed(SubjectId actor) {
-        // Normal position inspections retain their existing audit cadence.
-        // A completed request must not create a new20Hz inspection/write loop.
-        var body=byActor.get(actor);if(body!=null && body.fatality)wake(actor);else ready.run();
-    }
     private void wake(SubjectId actor) {
-        if(!byActor.containsKey(actor))throw new IllegalArgumentException("foreign body continuation address");
-        if(continuationQueued.add(actor))continuations.offer(actor);ready.run();
+        var body = byActor.get(actor);
+        if(body == null)throw new IllegalArgumentException("foreign body continuation address");
+        if (body.fatality) { if (fatalityQueued.add(actor)) fatalities.offer(actor); }
+        else if(continuationQueued.add(actor))continuations.offer(actor);
+        ready.run();
     }
     Optional<ActorBodyState> state(SubjectId actor) {
         var body = byActor.get(actor);
@@ -171,6 +175,8 @@ final class FrontierV3ResidentBodies {
             FrontierV3PhysicalTransitionBudget budget, int maximum) {
         FrontierV3BodyStoredRecovery.progressIndependent(level, environment);
         if(maximum<1 || ordered.isEmpty())return 0;
+        for (int i = 0; i < maximum && travelDeadlines.ready(level.getGameTime()); i++)
+            wake(travelDeadlines.poll(level.getGameTime()).orElseThrow());
         for(int i=0;i<maximum;i++) {var actor=resources.pollReadyActor();if(actor==null)break;wake(actor);}
         int count=0,audits=0;var served=new HashSet<SubjectId>();
         // Retain background progress even during sustained fatality work.
@@ -178,16 +184,39 @@ final class FrontierV3ResidentBodies {
             var body=ordered.get(cursor);cursor=(cursor+1)%ordered.size();audits++;count++;
             served.add(body.resident.declaration().id());advanceOne(level,environment,body);
         }
-        int readyCount=Math.min(Math.min(8,maximum-count),continuationQueued.size());
-        for(int i=0;i<readyCount && budget.tryStart();i++) {
-            var actor=continuations.poll();if(actor==null)break;continuationQueued.remove(actor);
-            var body=byActor.get(actor);if(!body.fatality)continue;
-            if(!served.add(actor)){wake(actor);continue;}
-            count++;advanceOne(level,environment,body);
-        }
+        count += resumeReady(level, environment, budget, maximum - count, served);
         while(count<maximum && audits<ordered.size() && budget.tryStart()) {
             var body=ordered.get(cursor);cursor=(cursor+1)%ordered.size();audits++;
             if(!served.add(body.resident.declaration().id()))continue;
+            count++;advanceOne(level,environment,body);
+        }
+        return count;
+    }
+    /** Ready callbacks may resume finite operations within the existing native
+     * turn budget. They never start another census or passive position audit. */
+    void resumeReady(ServerLevel level, FrontierV3ResidentEnvironment environment,
+            FrontierV3PhysicalTransitionBudget budget) {
+        resumeReady(level, environment, budget, 8, new HashSet<>());
+    }
+    private int resumeReady(ServerLevel level, FrontierV3ResidentEnvironment environment,
+            FrontierV3PhysicalTransitionBudget budget, int maximum, Set<SubjectId> served) {
+        int count = 0;
+        int readyCount=Math.min(Math.min(8,maximum),continuationQueued.size() + fatalityQueued.size());
+        for(int i=0;i<readyCount && budget.tryStart();i++) {
+            // Keep the ordinary share across callbacks: a time budget may end
+            // before the final slot of a batch, even on every successive pass.
+            boolean ordinaryTurn = continuationTurn == 7;
+            continuationTurn = (continuationTurn + 1) % 8;
+            var actor = ordinaryTurn ? null : fatalities.poll();
+            if (actor != null) fatalityQueued.remove(actor);
+            else {
+                actor = continuations.poll();
+                if (actor != null) continuationQueued.remove(actor);
+                else { actor = fatalities.poll(); if (actor != null) fatalityQueued.remove(actor); }
+            }
+            if(actor==null)break;
+            var body=byActor.get(actor);
+            if(!served.add(actor)){wake(actor);continue;}
             count++;advanceOne(level,environment,body);
         }
         return count;
@@ -215,7 +244,7 @@ final class FrontierV3ResidentBodies {
             operations.find(FrontierV3OperationReceipt.Protocol.BODY_DEPARTURE,actor,key).filter(FrontierV3OperationReceipt::ownerClosed).ifPresent(closed->{
                 operations.retire(closed.ticket());operations.setDirty();
             });
-            if(FrontierV3OperationConfirmation.resumeBound(level,body.confirmation,FrontierV3OperationReceipt.Protocol.BODY_DEPARTURE,actor,key,ready))return;
+            if(FrontierV3OperationConfirmation.resumeBound(level,body.confirmation,FrontierV3OperationReceipt.Protocol.BODY_DEPARTURE,actor,key,() -> wake(actor)))return;
         }
         if (state.recovery().current().isEmpty() && state.recovery().tombstones().isEmpty() && state.recovery().retiredEpochFloor()==0
                 && ledger.firstAdmission(actor).filter(permission -> permission.attemptGeneration() > 0).isPresent())
@@ -231,7 +260,7 @@ final class FrontierV3ResidentBodies {
             if (operations.find(admission.operation().ticket()).isEmpty()) return;
             var retained = operations.ownerCommand(admission.operation().ticket()).orElse(null);
             if (retained != null && retained.consequence() instanceof ActorBodyPresent) {
-                FrontierV3OperationConfirmation.submitRecovery(level, body.confirmation, admission.operation().ticket(), retained.consequence(), ready);
+                FrontierV3OperationConfirmation.submitRecovery(level, body.confirmation, admission.operation().ticket(), retained.consequence(), () -> wake(actor));
                 return;
             }
         }
@@ -292,7 +321,7 @@ final class FrontierV3ResidentBodies {
                         () -> ledger.savedBodyDeparture(departure) && ledger.currentBodyResidence(actor, departure.residenceGeneration())
                             && departure.current(body.confirmation.published().orElseThrow())
                             && !FrontierV3ActorBodyController.departureReadPending(level, departure)
-                            && level.getEntity(departure.identity().entityId()) == null, ready);
+                            && level.getEntity(departure.identity().entityId()) == null, () -> wake(actor));
                 return;
             }
         }
@@ -318,6 +347,7 @@ final class FrontierV3ResidentBodies {
                 () -> KnownPedestrianRouteKnowledge.forFrontier(environment.geometry())
                     .forProfile(state.location().navigationProfile()).geometry(), nativeBody -> resources.prepareBirth(level, nativeBody, actor));
         var placement = body.placement.read(level, environment, state, id);
+        var priorInsertion = FrontierV3BodyInsertionPermit.get(level, bootstrap.worldId(), actor);
         var result = FrontierV3ActorBodyController.materialize(level, facts,
                 new FrontierV3ActorBodyController.BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry.RESIDENT_BODY,
                     FrontierV3ActorOwnerBinding.body(declaration), placement.surfaces(), placement.scope(),
@@ -325,6 +355,9 @@ final class FrontierV3ResidentBodies {
                         nativeBody.setCustomName(Component.literal(ResidentNames.create(bootstrap.seed(), actor)));
                         nativeBody.setCustomNameVisible(true); return true;
                     }, Optional.of(state.location().body())));
+        if (result == FrontierV3ActorBodyController.Result.DEFERRED && priorInsertion == null
+                && FrontierV3BodyInsertionPermit.get(level, bootstrap.worldId(), actor) != null)
+            wake(actor); // One new finite preparation; unchanged refusal waits for its own producer.
         if (result == FrontierV3ActorBodyController.Result.CONFLICT)
             throw new IllegalStateException("independent body admission conflicts with retained native history");
         if (result == FrontierV3ActorBodyController.Result.APPLIED
@@ -483,11 +516,11 @@ final class FrontierV3ResidentBodies {
                         || nativeBody.getPersistentData().getLong(FrontierV3ActorBodyController.RESIDENCE_KEY) != link.residence()
                         || nativeBody.getPersistentData().getLong(FrontierV3NativeObjectIdentity.LIFETIME) != link.participant().incarnation()) return;
                 var consequence = new ActorBodyPresent(id, before.body(), before.condition().health(), observed, health, before.departurePose(), pose);
-                FrontierV3OperationConfirmation.submitRecovery(level, body.confirmation, link.operation().ticket(), consequence, ready);
+                FrontierV3OperationConfirmation.submitRecovery(level, body.confirmation, link.operation().ticket(), consequence, () -> wake(actor));
             } else {
                 var retained = FrontierV3OperationLedger.get(level).ownerCommand(link.operation().ticket()).orElse(null);
                 if (retained != null && retained.consequence() instanceof ActorBodyPresent present && present.body().equals(id))
-                    FrontierV3OperationConfirmation.submitRecovery(level, body.confirmation, link.operation().ticket(), present, ready);
+                    FrontierV3OperationConfirmation.submitRecovery(level, body.confirmation, link.operation().ticket(), present, () -> wake(actor));
             }
             return; // Native owner closure must precede a later body receipt.
         }

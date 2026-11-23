@@ -124,7 +124,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         ready = nativeReady::signal;
         nativeServices = List.of(
             new NativeService("bodies", () -> { FrontierV3NativeBodyResidence.restore(level);
-                bodies.advance(level, environment, nativeBudget(), 16); }),
+                bodies.advance(level, environment, nativeBudget(), 16); },
+                Optional.of(() -> bodies.resumeReady(level, environment, nativeBudget()))),
             new NativeService("source-headers", () -> { equipmentIngress.admitSourceHeaders(level, nativeBudget()); exactMenuMove.admitSourceHeaders(level, nativeBudget(), 8); }),
             new NativeService("initial-content", () -> initialContent.advance(level, nativeBudget(), 8)),
             new NativeService("player-inputs", () -> FrontierV3PlayerNativeInputs.tick(level)),
