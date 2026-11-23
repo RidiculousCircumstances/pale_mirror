@@ -149,9 +149,27 @@ final class FrontierV3OwnedMiningWork {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.ExtractionHandle owner) {
-        var state = owner.state().orElse(null); var economy = bindings.economies().get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
-        if (state == null || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;
+        var economy = bindings.economies().get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
+        if (owner.state().isEmpty() || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;
         var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> new Home(owner.owner, bindings.economicContinuation(owner.owner, ready)));
+        // A changed reply can prepare one successor in this visit. An unchanged
+        // reply still sleeps; its callback must not drive empty-review asks.
+        boolean replyOnly = home.delivery != null;
+        if (home.delivery != null && home.delivery.isDone()) {
+            if (home.delivery.isCompletedExceptionally()) {
+                send(home, owner, Objects.requireNonNull(home.retry));
+            } else {
+                var result = home.delivery.join(); owner.published(new PersistentExtraction.Projection(result.state().revision(), result.state()));
+                if (home.cancelledIntent != null && result.state().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.execution().filter(value -> value.intent().equals(home.cancelledIntent)).isPresent())) {
+                    home.cancelledTicket.ifPresent(ticket -> FrontierV3OwnedMiningEffect.acknowledge(level, ticket)); home.cancelledTicket = Optional.empty(); home.cancelledIntent = null;
+                }
+                home.delivery = null; home.retry = null; retireColdTools(home, result.state()); retireColdStock(home, result.state(), resources, level.getGameTime());
+                home.coldWork.forEach(owner::completeColdPreparation); home.coldWork.clear();
+                replyOnly = !result.accepted();
+                if (result.accepted()) home.ready.run();
+            }
+        }
+        var state = owner.state().orElseThrow();
         if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(owner.owner,
                 () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
                 request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actorId())))
@@ -171,19 +189,7 @@ final class FrontierV3OwnedMiningWork {
                 home.navigation.computeIfAbsent(job.actor(), ignored -> new FrontierV3OwnedActivityNavigation(resident, state.owner(),
                     new FrontierV3ResidentBodyActivities(() -> bindings), home.ready)).advance(level, environment);
         }
-        if (home.delivery != null) {
-            if (!home.delivery.isDone()) return;
-            if (home.delivery.isCompletedExceptionally()) {
-                send(home, owner, Objects.requireNonNull(home.retry)); return;
-            }
-            var result = home.delivery.join(); owner.published(new PersistentExtraction.Projection(result.state().revision(), result.state()));
-            if (home.cancelledIntent != null && result.state().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.execution().filter(value -> value.intent().equals(home.cancelledIntent)).isPresent())) {
-                home.cancelledTicket.ifPresent(ticket -> FrontierV3OwnedMiningEffect.acknowledge(level, ticket)); home.cancelledTicket = Optional.empty(); home.cancelledIntent = null;
-            }
-            home.delivery = null; home.retry = null; retireColdTools(home, result.state()); retireColdStock(home, result.state(), resources, level.getGameTime());
-            home.coldWork.forEach(owner::completeColdPreparation); home.coldWork.clear();
-            if (result.accepted()) home.ready.run(); return;
-        }
+        if (replyOnly) return;
         retireColdTools(home, state); retireColdStock(home, state, resources, level.getGameTime());
         boolean admissionOpen = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime())
                 == SettlementDailySchedule.Window.WORK;

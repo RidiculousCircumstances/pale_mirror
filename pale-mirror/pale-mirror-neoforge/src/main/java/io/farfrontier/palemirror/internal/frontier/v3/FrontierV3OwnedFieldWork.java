@@ -218,8 +218,8 @@ final class FrontierV3OwnedFieldWork {
         return next == Long.MAX_VALUE ? OptionalLong.empty() : OptionalLong.of(next);
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.CultivationHandle owner) {
-        var state = owner.state().orElse(null); var economy = bindings.economies().get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
-        if (state == null || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;
+        var economy = bindings.economies().get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
+        if (owner.state().isEmpty() || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;
         var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> {
             Runnable signal = () -> { bindings.economyReady(owner.owner); ready.run(); };
             var created = new Home(owner.owner, signal);
@@ -232,6 +232,27 @@ final class FrontierV3OwnedFieldWork {
             });
             return created;
         });
+        // A changed reply can prepare one successor in this visit. An unchanged
+        // reply still sleeps; its callback must not drive empty-review asks.
+        boolean replyOnly = home.delivery != null;
+        if (home.delivery != null && home.delivery.isDone()) {
+            if (home.delivery.isCompletedExceptionally()) {
+                send(home, owner, Objects.requireNonNull(home.retry));
+            } else {
+                var result = home.delivery.join(); owner.published(new PersistentCultivation.Projection(result.state().revision(), result.state()));
+                if (home.cancelledIntent != null && result.state().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.intent().equals(home.cancelledIntent))) {
+                    home.cancelledTicket.ifPresent(ticket -> FrontierV3OwnedFieldEffect.acknowledge(level, ticket)); home.cancelledTicket = Optional.empty(); home.cancelledIntent = null;
+                }
+                home.delivery = null; home.retry = null; retireColdTools(home, result.state()); retireColdStock(home, result.state(), resources, level.getGameTime());
+                retainSourceLeases(level,home,result.state());
+                home.coldWork.forEach(owner::completeColdPreparation); home.coldWork.clear();
+                // A changed phase has a successor; NO_CHANGE only consumes its reply.
+                // Otherwise an acknowledgement could create an empty-review spin.
+                replyOnly = !result.accepted();
+                if (result.accepted()) home.ready.run();
+            }
+        }
+        var state = owner.state().orElseThrow();
         home.sync(state, level.getGameTime());
         if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(owner.owner,
                 () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
@@ -255,23 +276,7 @@ final class FrontierV3OwnedFieldWork {
                 home.navigation.computeIfAbsent(job.actor(), ignored -> new FrontierV3OwnedActivityNavigation(resident, state.owner(),
                     new FrontierV3ResidentBodyActivities(() -> bindings), home.ready)).advance(level, environment);
         }
-        if (home.delivery != null) {
-            if (!home.delivery.isDone()) return;
-            if (home.delivery.isCompletedExceptionally()) {
-                send(home, owner, Objects.requireNonNull(home.retry)); return;
-            }
-            var result = home.delivery.join(); owner.published(new PersistentCultivation.Projection(result.state().revision(), result.state()));
-            if (home.cancelledIntent != null && result.state().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.intent().equals(home.cancelledIntent))) {
-                home.cancelledTicket.ifPresent(ticket -> FrontierV3OwnedFieldEffect.acknowledge(level, ticket)); home.cancelledTicket = Optional.empty(); home.cancelledIntent = null;
-            }
-            home.delivery = null; home.retry = null; retireColdTools(home, result.state()); retireColdStock(home, result.state(), resources, level.getGameTime());
-            retainSourceLeases(level,home,result.state());
-            home.coldWork.forEach(owner::completeColdPreparation); home.coldWork.clear();
-            // A changed phase has a successor; NO_CHANGE only consumes its reply.
-            // Otherwise an acknowledgement could create an empty-review spin.
-            if (result.accepted()) home.ready.run();
-            return;
-        }
+        if (replyOnly) return;
         retireColdTools(home, state); retireColdStock(home, state, resources, level.getGameTime());
         var resourceActor = state.jobs().values().stream().filter(value -> value.stock().isPresent())
                 .map(CultivationJob::actor).min(Comparator.naturalOrder());
