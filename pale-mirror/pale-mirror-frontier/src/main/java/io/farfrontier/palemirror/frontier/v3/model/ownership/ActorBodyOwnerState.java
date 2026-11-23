@@ -21,6 +21,16 @@ public record ActorBodyOwnerState(ActorBodyState body, Optional<ActorBodyOwnerEv
                 || lastAccepted.filter(previous -> previous.operation().equals(event.operation())).isPresent())
             throw new IllegalArgumentException("body operation has a stale predecessor or reused identity");
         if (!body.owner().equals(event.owner())) throw new IllegalArgumentException("foreign body recovery operation");
+        if (event.change() instanceof ActorBodyOwnerEvent.ColdSettled settled) {
+            settled.vacancy().require(body);
+            long rise = (long) settled.landing().y() - body.location().supportingSurface().y();
+            var profile = body.location().navigationProfile();
+            if (travel.isPresent() || !body.location().body().equals(settled.from()) || body.location().departurePose().isPresent()
+                    || !bounds.contains(settled.landing().support()) || rise > profile.stepUpBlocks() || -rise > profile.dropBlocks())
+                throw new IllegalArgumentException("COLD settling lost its vacant pose or bounded vertical contact");
+            var moved = new ActorBodyState(body.owner(), body.location().withBody(settled.landing().standingBody()), body.recovery());
+            return new ActorBodyOwnerState(moved, Optional.of(event), Optional.empty());
+        }
         if (event.change() instanceof ActorBodyOwnerEvent.SeatExited exited) {
             var contact = exited.contact(); contact.require(this);
             if (!bounds.contains(contact.destination().support())) throw new IllegalArgumentException("seat exit leaves world bounds");

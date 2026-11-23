@@ -8,7 +8,17 @@ import java.util.Objects;
 
 /** Body-only canonical facts. Native operation witnesses remain with the physical executor. */
 public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operation, long predecessorSequence, Change change) {
-    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited { }
+    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited, ColdSettled { }
+    /** A geometry-confirmed local contact, independent of any work or destination arrival. */
+    public record ColdSettled(ActorColdTravel.Vacancy vacancy,
+            io.farfrontier.palemirror.frontier.v3.model.BodyPosition from,
+            io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor landing) implements Change {
+        public ColdSettled {
+            Objects.requireNonNull(vacancy); Objects.requireNonNull(from); Objects.requireNonNull(landing);
+            if (from.x() != landing.x() || from.z() != landing.z() || from.equals(landing.standingBody()))
+                throw new IllegalArgumentException("COLD settling must refine contact in the same column");
+        }
+    }
     public record SeatExited(ActorSeatExit contact) implements Change {
         public SeatExited { Objects.requireNonNull(contact); }
     }

@@ -32,6 +32,45 @@ class ActorColdTravelTest {
         var order = new MovementOrder(DUTY, ACTOR, 1, 1, List.of(ROUTE.getLast()), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
         return new ActorColdTravel(grant, new TimedKnownRoute(order, ROUTE, 100, 4, grant.execution().generation()), vacancy);
     }
+    @Test void unsupportedNativeDepartureSettlesBeforeResumingItsRetainedTask() {
+        var state = fresh(); var id = new ActorBodyId(ACTOR, 1);
+        state = state.apply(event(state, new ActorBodyOwnerEvent.Prepared(id)), BOUNDS);
+        var at = state.body().location();
+        state = state.apply(event(state, new ActorBodyOwnerEvent.Observed(new ActorBodyPresent(id, at.body(), at.condition().health(),
+                at.body(), at.condition().health(), Optional.empty(), Optional.empty()))), BOUNDS);
+        var live = state; var airborne = at.body().offset(0, 1, 0);
+        state = state.apply(event(state, new ActorBodyOwnerEvent.Observed(new ActorBodyUnloaded(id, at.body(), at.condition().health(),
+                airborne, at.condition().health(), Optional.empty(), Optional.empty(), Optional.empty()))), BOUNDS);
+        var vacancy = new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1);
+        var settle = event(state, new ActorBodyOwnerEvent.ColdSettled(vacancy, airborne, ROUTE.getFirst()));
+        var landed = state.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(settle)), BOUNDS);
+        var restored = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(landed));
+        assertEquals(at.body(), restored.body().location().body());
+        assertEquals(at.condition(), restored.body().location().condition());
+        assertEquals(state.body().recovery(), restored.body().recovery());
+        assertTrue(restored.travel().isEmpty(), "settling is not travel or task arrival");
+        assertSame(restored, restored.apply(settle, BOUNDS));
+        assertThrows(IllegalArgumentException.class, () -> restored.apply(event(restored, settle.change()), BOUNDS),
+                "a stale airborne pose cannot settle twice after the original receipt");
+        assertThrows(IllegalArgumentException.class, () -> live.apply(event(live, settle.change()), BOUNDS),
+                "native custody cannot be moved by COLD settling");
+        var journey = travel(vacancy);
+        var moving = restored.apply(event(restored, new ActorBodyOwnerEvent.TravelStarted(journey)), BOUNDS);
+        assertFalse(journey.journey().order().arrivedAt(moving.body().location().supportingSurface()));
+        var arrived = moving.apply(event(moving, new ActorBodyOwnerEvent.TravelCheckpointed(journey,
+                journey.journey().arrivalTick(), ROUTE.size() - 1)), BOUNDS);
+        assertEquals(ROUTE.getLast(), arrived.body().location().supportingSurface());
+    }
+    @Test void settlingCannotInterruptTravelOrJumpToAnotherColumnOrBeyondTheDropProfile() {
+        var initial = fresh(); var vacancy = new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var pose = initial.body().location().body();
+        assertThrows(IllegalArgumentException.class, () -> new ActorBodyOwnerEvent.ColdSettled(vacancy, pose, SurfaceAnchor.at(1, 72, 0)));
+        assertThrows(IllegalArgumentException.class, () -> initial.apply(event(initial,
+                new ActorBodyOwnerEvent.ColdSettled(vacancy, pose, SurfaceAnchor.at(0, 68, 0))), BOUNDS));
+        var moving = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(travel(vacancy))), BOUNDS);
+        assertThrows(IllegalArgumentException.class, () -> moving.apply(event(moving,
+                new ActorBodyOwnerEvent.ColdSettled(vacancy, pose, SurfaceAnchor.at(0, 72, 0))), BOUNDS));
+    }
     @Test void recoveredSlopedTravelMustCheckpointElapsedPositionBeforePhysicalBirth() {
         var initial = fresh(); var travel = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var started = event(initial, new ActorBodyOwnerEvent.TravelStarted(travel));

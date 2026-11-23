@@ -46,12 +46,17 @@ final class FrontierV3OwnedBodyTravel {
         Optional<Goal> goal(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry);
     }
     private record Route(Goal goal, List<SurfaceAnchor> path, UnitNavigationProfile profile,
-            Set<PedestrianGeometryRevision.Region> regions, Optional<PedestrianRouteResult.Status> failure, String reason) {
+            Set<PedestrianGeometryRevision.Region> regions, Optional<PedestrianRouteResult.Status> failure, String reason,
+            Optional<ActorBodyOwnerEvent.ColdSettled> settling) {
         Route(Goal goal, List<SurfaceAnchor> path, UnitNavigationProfile profile) {
-            this(goal, List.copyOf(path), profile, regions(path, profile.footprintRadius() + 3), Optional.empty(), "");
+            this(goal, List.copyOf(path), profile, regions(path, profile.footprintRadius() + 3), Optional.empty(), "", Optional.empty());
         }
         Route(Goal goal, UnitNavigationProfile profile, PedestrianRouteResult.Status failure, String reason) {
-            this(goal, List.of(), profile, Set.of(), Optional.of(failure), reason);
+            this(goal, List.of(), profile, Set.of(), Optional.of(failure), reason, Optional.empty());
+        }
+        Route(Goal goal, ActorBodyOwnerEvent.ColdSettled settling, UnitNavigationProfile profile) {
+            this(goal, List.of(), profile, regions(List.of(settling.from().supportingSurface(), settling.landing()),
+                    profile.footprintRadius() + 3), Optional.empty(), "", Optional.of(settling));
         }
         private static Set<PedestrianGeometryRevision.Region> regions(List<SurfaceAnchor> path, int halo) {
             var result = new HashSet<PedestrianGeometryRevision.Region>();
@@ -171,12 +176,19 @@ final class FrontierV3OwnedBodyTravel {
                 waiting = FrontierV3ResidentNavigation.awaitNative(key, step, ready); gate = "WAITING_KNOWN_ROUTE"; return true;
             }
             var route = step.observation().result().orElseThrow();
-            boolean currentGeometry = route.path().isEmpty()
+            boolean currentGeometry = route.regions().isEmpty()
                     ? KnownPedestrianRouteKnowledge.sameGeometryInputs(route.goal().geometry(), geometry)
                     : KnownPedestrianRouteKnowledge.sameGeometryInputs(route.goal().geometry(), geometry, route.regions());
             if (!currentGeometry || !route.profile().equals(body.location().navigationProfile())
                     || !route.path().isEmpty() && !route.path().getFirst().equals(body.location().supportingSurface())) {
                 clear(); gate = "REVALIDATING_COLD_ROUTE"; return true;
+            }
+            if (route.settling().isPresent()) {
+                var settling = route.settling().orElseThrow();
+                if (!settling.from().equals(body.location().body()) || !settling.vacancy().equals(vacancy.orElseThrow())
+                        || body.location().departurePose().isPresent()) { clear(); gate = "REVALIDATING_COLD_CONTACT"; return true; }
+                confirmation.change(command("cold-settle", state.sequence()), settling);
+                clear(); gate = "SETTLING_COLD_CONTACT"; return true;
             }
             if (route.path().isEmpty()) {
                 clear(); var failure = route.failure().orElseThrow();
@@ -195,6 +207,14 @@ final class FrontierV3OwnedBodyTravel {
         environment.<PedestrianRoutePlanning.Prepared<Optional<Route>>>prepareOwnerSlices(key.owner(), selected.urgency(), () -> {
             var step = PedestrianRoutePlanning.forMovementExecution(() -> PedestrianRoutePlanning.prepare(view, reads, () -> {
                 try { var knowledge = selected.knowledge().get();
+                    // A saved airborne spatial cell is not a supporting block.
+                    // Reuse the same swept contact proof as legacy COLD movement
+                    // and native reconstruction before requesting a route from it.
+                    var landing = body.location().departurePose().isEmpty()
+                            ? PedestrianVerticalSettlement.confirmed(body.location().body(), knowledge.geometry(), body.location().navigationProfile())
+                            : Optional.<SurfaceAnchor>empty();
+                    if (landing.isPresent()) return Optional.of(new Route(selected, new ActorBodyOwnerEvent.ColdSettled(
+                            vacancy.orElseThrow(), body.location().body(), landing.orElseThrow()), body.location().navigationProfile()));
                     var path = selected.routeHint().isEmpty() ? knowledge.plannedSegment(origin, selected.order())
                             : KnownRouteJoining.path(knowledge, origin, selected.order(), selected.routeHint(), true);
                     // Only this bounded prefix becomes a body trajectory. The activity
