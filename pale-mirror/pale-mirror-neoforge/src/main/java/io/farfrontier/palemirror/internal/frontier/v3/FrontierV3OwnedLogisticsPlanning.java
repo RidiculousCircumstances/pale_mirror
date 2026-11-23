@@ -33,6 +33,15 @@ final class FrontierV3OwnedLogisticsPlanning {
         }
     }
     private record Step(Optional<LogisticsJob> job) { }
+    private record PickupEffort(int quantity, long distance) { }
+    /** Discovery order only; geometry, custody and the actual manifest are
+     * still validated separately. Compare fractions without rounding. */
+    static int comparePickupEffort(long leftDistance, int leftQuantity, long rightDistance, int rightQuantity) {
+        if (leftDistance < 0 || rightDistance < 0 || leftQuantity < 1 || rightQuantity < 1 || leftQuantity > 64 || rightQuantity > 64)
+            throw new IllegalArgumentException("invalid bounded pickup offer");
+        return Long.compare(Math.multiplyExact(Math.max(1L, leftDistance), rightQuantity),
+                Math.multiplyExact(Math.max(1L, rightDistance), leftQuantity));
+    }
     private record Observation(int need, int source, int contact, int receiver, int receiverContact, String gate,
             long geometryRefreshes, Optional<PedestrianRouteCandidates.Progress> sourceProgress, Optional<PedestrianRouteCandidates.Progress> receiverProgress) { }
     private final class Planning {
@@ -83,19 +92,40 @@ final class FrontierV3OwnedLogisticsPlanning {
             // Receiving follows pickup, not the courier's earlier departure.
             var origin = !source && need.route() instanceof CargoDeliveryNeed.Collect collect ? collect.pickup().station().support()
                     : input.body().location().supportingSurface().support();
+            var pickups = new HashMap<SubjectId, PickupEffort>();
+            if (source && need.payload() instanceof CargoDeliveryNeed.Material material) {
+                for (var value : input.sources().values()) {
+                    if (!ResourceStorageSelection.permitsWithdrawal(value.container(), input.owner().owner().subject(), roles)) continue;
+                    // TAKE chooses one account, not the sum of a container's
+                    // accounts. Rank exactly the load that this trip can carry.
+                    int available = FungibleResourceCustodySupport.accountsAt(input.stock().resources(), value.container().storage().orElseThrow().endpoint().custody()).stream()
+                            .mapToInt(account -> input.stock().resources().unclaimedQuantity(account.id(), input.owner().owner().subject(), kind)).max().orElse(0);
+                    if (available == 0) continue;
+                    var pickup = value.container().storage().orElseThrow().endpoint().station().support();
+                    long distance = origin.manhattanDistance(pickup);
+                    if (need.route() instanceof CargoDeliveryNeed.Supply supply) distance += pickup.manhattanDistance(supply.receiving().station().support());
+                    pickups.put(value.container().id(), new PickupEffort(Math.min(material.quantity(), available), distance));
+                }
+            }
             return input.sources().values().stream().filter(value -> source ? ResourceStorageSelection.permitsWithdrawal(value.container(), input.owner().owner().subject(), roles)
                         : ResourceStorageSelection.permits(value.container(), input.owner().owner().subject(), kind, roles))
                     // Empty/claimed stores cannot supply this immutable offer. Exclude them
                     // before constructing passage geometry or spending route-selection turns.
                     // The selected portion is checked again against current stock at admission.
                     .filter(value -> !source || !(need.payload() instanceof CargoDeliveryNeed.Material)
-                        || FungibleResourceCustodySupport.accountsAt(input.stock().resources(), value.container().storage().orElseThrow().endpoint().custody()).stream()
-                            .anyMatch(account -> input.stock().resources().unclaimedQuantity(account.id(), input.owner().owner().subject(), kind) > 0))
+                        || pickups.containsKey(value.container().id()))
                     .filter(value -> !source || input.owner().jobs().values().stream().noneMatch(job -> job.cargo() instanceof LogisticsJob.Materials material
                         && material.trip().take().portion().itemKind().equals(kind) && material.trip().take().containerEndpoint().containerId().equals(value.container().id())
                         && (job.phase() == LogisticsJob.Phase.ADMITTING || job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TAKE)))
-                    .sorted(Comparator.comparingLong((ResourceStockGenesis.Source value) -> value.surface().position().manhattanDistance(origin))
-                        .thenComparing(value -> value.container().id())).map(value -> value.container().storage().orElseThrow().endpoint()).toList();
+                    .sorted((left, right) -> {
+                        if (source && need.payload() instanceof CargoDeliveryNeed.Material && need.route() instanceof CargoDeliveryNeed.Supply) {
+                            var a = pickups.get(left.container().id()); var b = pickups.get(right.container().id());
+                            int effort = comparePickupEffort(a.distance(), a.quantity(), b.distance(), b.quantity());
+                            if (effort != 0) return effort;
+                        }
+                        int distance = Long.compare(left.surface().position().manhattanDistance(origin), right.surface().position().manhattanDistance(origin));
+                        return distance != 0 ? distance : left.container().id().compareTo(right.container().id());
+                    }).map(value -> value.container().storage().orElseThrow().endpoint()).toList();
         }
         private List<SurfaceAnchor> contacts(ShipmentEndpoint endpoint) {
             if (endpoint instanceof ShipmentEndpoint.ProductionPort station)
@@ -169,7 +199,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                 return supported(point) ? Optional.of(knowledge.routeRequest(pickupContact, point, PedestrianRouteExtent.COMPLETE)) : Optional.empty();
             }, budget);
             if (chosen.isEmpty()) return Optional.empty();
-            if (chosen.orElseThrow().isEmpty()) { next(); return Optional.of(new Step(Optional.empty())); }
+            if (chosen.orElseThrow().isEmpty()) { nextSource(); return Optional.of(new Step(Optional.empty())); }
             var selectedContact = chosen.orElseThrow().orElseThrow().value();
             var receiving = selectedContact.alternative(); var receivingContact = selectedContact.station(); LogisticsJob.Cargo cargo;
             if (selected.payload() instanceof CargoDeliveryNeed.Material material) {
@@ -186,6 +216,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         }
         private void nextSource() {
             sourceIndex++; sourceContact = 0; sourceContacts = null; sourceApproaches = null; portion = null;
+            pickup = null; pickupContact = null; receiverIndex = 0; receiverContact = 0; receiverApproaches = null;
         }
         private void next() { need++; sources = null; receivers = null; pickup = null; portion = null; knowledge = null; sourceApproaches = null; receiverApproaches = null; }
     }

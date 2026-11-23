@@ -9,6 +9,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3LogisticsPlanningDemandTest {
+    @org.junit.jupiter.api.Test
+    void aNearbyCrumbDoesNotBeatAUsefulLoadButAFullStackCannotJustifyAnyDetour() {
+        assertTrue(FrontierV3OwnedLogisticsPlanning.comparePickupEffort(86, 2, 160, 63) > 0,
+                "the observed two-grain trip must not outrank a useful larger delivery");
+        assertTrue(FrontierV3OwnedLogisticsPlanning.comparePickupEffort(10, 2, 1_000, 63) < 0,
+                "quantity alone must not force a disproportionate detour");
+        assertTrue(FrontierV3OwnedLogisticsPlanning.comparePickupEffort(12, 3, 60, 3) < 0,
+                "both offers are capped by today's three-unit need before ranking");
+    }
+
+    @org.junit.jupiter.api.Test
+    void pickupRankingKeepsFractionPrecisionAndRejectsAnEmptyInventedLoad() {
+        assertTrue(FrontierV3OwnedLogisticsPlanning.comparePickupEffort(10, 3, 11, 3) < 0);
+        assertEquals(0, FrontierV3OwnedLogisticsPlanning.comparePickupEffort(12, 3, 20, 5));
+        assertTrue(FrontierV3OwnedLogisticsPlanning.comparePickupEffort(0, 2, 0, 1) < 0);
+        assertThrows(IllegalArgumentException.class, () -> FrontierV3OwnedLogisticsPlanning.comparePickupEffort(10, 0, 20, 3));
+    }
     @Test void anotherDeliveryMayReduceDemandWithoutDiscardingAStillUsefulOfferOrOverfillingIt() {
         var planned = need(63); var current = need(53); var small = offer(10);
         assertSame(small, FrontierV3OwnedLogisticsPlanning.forCurrentNeed(planned, current, small).orElseThrow());
