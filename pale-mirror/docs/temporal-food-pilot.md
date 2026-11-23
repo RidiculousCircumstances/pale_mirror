@@ -1,0 +1,66 @@
+# Temporal food pilot — one settlement
+
+## Outcome and scope
+One economically selected bread order in Redwillow travels through actual input delivery,
+attended baking, and delivery of the resulting bread to a usable store. The ordinary
+meal consumer then obtains/eats bread. This is not a claim of agricultural self-sufficiency
+or sustainable nutrition of all twelve settlements. Existing economic policy, inventory,
+worker authority, HOT/COLD physical writers and recipe quantities remain authoritative.
+
+## Current executable map
+- `FrontierV3OwnedProductionStations.Entry.advance` captures current economic demand;
+  `StationSupplyPlanning.prepare` selects a finite `StationSupplyOrder`; currently the
+  adapter directly sends `PersistentProductionStation.Prepare`.
+- `StationDeliveryNeeds.read` turns that supply into material/fuel delivery needs.
+  `FrontierV3OwnedLogistics.Home.updateDemands` publishes them; existing logistics owners
+  select and execute actual TAKE/PLACE, retaining custody and interruption continuations.
+- `FrontierV3ResidentEconomy.Home.reviewProduction` / `OwnedProductionPlanning` select
+  an eligible worker against a supplied station. `PersistentSettlementActivity` sends
+  Start. The station owner alone validates input and starts its machine.
+- `FrontierV3OwnedProductionStations` supplies attendance/time; `ProductionStationReview`
+  emits the fuel/recipe effect through the existing resource owner and native adapter.
+- Transformed output creates a Collect need; logistics moves the actual output lot to
+  storage. Clearing a machine OUTPUT port alone is NOT completed warehouse delivery.
+- Meal admission and consumption remain household/resident owners. Correlate the new
+  output lot through receipt/trace, not aggregate stock coincidence.
+
+## Pilot boundary
+An explicit configured home selects only bread orders for Temporal. Each order keeps
+one immutable identity (world, station, selected sequence/output) for its entire lifetime.
+Other homes/recipes retain their existing path. Pre-existing orders drain normally.
+Temporal owns SUPPLY -> BAKE -> STORE -> DONE; native adapters report actual facts and
+cannot independently advance that sequence. Existing station/logistics/worker owners
+retain execution and resource checks. No new resource ledger or duplicate worker owner.
+A standalone Java SDK Worker avoids introducing Temporal/gRPC dependencies into the
+NeoForge module layer. A bounded asynchronous HTTP bridge carries opaque plan bytes and
+confirmed stage evidence. Workflow code receives no ActorRef, live world, native object,
+wall-clock polling or direct inventory mutation. Game-thread code never waits on network.
+
+Stage grants gate (1) new Prepare, (2) available station work/processing, (3) input/output
+logistics need publication. Already admitted transfers and interrupted jobs must retain
+safe closing/recovery. STORE completion needs an actual lot/PLACE receipt at declared
+storage, not output pickup. Attempts repeat with the same order identity.
+
+## Recovery first
+Use the existing stopped-world joint checkpoint mechanism, extended with a dedicated
+Temporal persistence/visibility DB pair. Stop game/native effects, then stop Worker and
+Temporal server before exporting DBs; include all archives and their identities/hashes
+in the immutable checkpoint. Restore the entire set before starting Temporal/Worker/game.
+An interrupted restore keeps the existing startup fence. An old checkpoint with no
+Temporal component cannot silently restore an active pilot. The SDK's persisted history
+is internal execution state, not a replacement for the Minecraft save.
+
+## Checks that decide adoption
+- Static single-controller map and meaningful order duplicate/out-of-order evidence tests.
+- Real Temporal workflow execution and service restart/replay; no mocked success claim.
+- Stopped joint checkpoint: advance, restore all stores, continue the same actual order.
+- Geographic one-home native order to delivered bread and ordinary meal, with correlated
+  evidence and timing/load. Prepare wheat/fuel only if needed; never manufacture the
+  delivery, worker assignment or tested completion. Acceleration must preserve async I/O.
+- Existing trace resolves an observed blocking prerequisite; do not wait out a known stall.
+- Preserve a clean unaffected home as a routing/control check, not a whole-world campaign.
+
+## Current work
+Mapping complete enough to implement; actual protocol/deployment/recovery/native result
+are not yet proven. Prior R326 WIP retained at checkpoint/provision-refill-r326 (5896a38b9)
+and excluded from branch temporal-food-pilot, which starts at R325/doc ref4acf33d5e.

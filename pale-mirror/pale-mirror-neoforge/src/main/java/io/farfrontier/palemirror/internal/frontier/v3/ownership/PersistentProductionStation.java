@@ -60,6 +60,9 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                     return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
                 })
                 .onCommand(Start.class, (state, command) -> {
+                    // Includes recovered/retained household jobs, not only new offers.
+                    if (!io.farfrontier.palemirror.internal.frontier.v3.FrontierV3TemporalBakery.allowsStart(state, command.operation(), command.worker()))
+                        return Effect().reply(command.reply(), new Receipt(false, state));
                     var prior = state.machine().operation().orElse(null);
                     if (prior != null && prior.samePlan(command.operation())) {
                         if (state.worker().equals(Optional.of(command.worker()))) return Effect().reply(command.reply(), new Receipt(true, state));

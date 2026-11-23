@@ -122,6 +122,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         nativeReady = new FrontierV3ReadyTurn(genesis.bootstrap().worldId().value(),
                 task -> level.getServer().tell(new net.minecraft.server.TickTask(level.getServer().getTickCount(), task)), this::tickNative);
         ready = nativeReady::signal;
+        foodPilot = new FrontierV3TemporalBakery(level, genesis.bootstrap(), ready);
         nativeServices = List.of(
             new NativeService("bodies", () -> { FrontierV3NativeBodyResidence.restore(level);
                 bodies.advance(level, environment, nativeBudget(), 16); },
@@ -405,7 +406,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     exactMenuMove=new FrontierV3OwnedExactMenuMove(securityBindings.join(),system,()->ready.run());
                     security = new FrontierV3ResidentSecurity(genesis.bootstrap(), residents, securityBindings.join(), system,
                             level::getGameTime, () -> ready.run());
-                    economy = new FrontierV3ResidentEconomy(genesis.bootstrap(), securityBindings.join(), residents, actors, system, () -> ready.run(), this::admitManufactured);
+                    economy = new FrontierV3ResidentEconomy(genesis.bootstrap(), securityBindings.join(), residents, actors, system, () -> ready.run(), this::admitManufactured, foodPilot);
                     courtesy = new FrontierV3OwnedCourtesy(residents, bodies, bodyActivities, securityBindings.join(), () -> ready.run());
                     var fieldSources = economy.fieldSources();
                     securityBindings.join().fieldsRecovered().whenComplete((ignored, error) -> {
@@ -486,7 +487,9 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             return Behaviors.same();
         }).onAnyMessage(ignored -> Behaviors.same()).build();
     }
+    private final FrontierV3TemporalBakery foodPilot;
     @Override public void close() {
+        if(economy!=null)economy.finishTemporalEvidence();
         if(economy!=null)economy.releaseNativeSources(level);
         if(stockNative!=null)stockNative.releaseNativeSources(level);
         nativeReady.close(); if (content != null) content.close(); if (environment != null) environment.close();
@@ -500,6 +503,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             system.getWhenTerminated().toCompletableFuture().get(30, TimeUnit.SECONDS);
             if (!ownersStopped.isDone()) throw new IllegalStateException("actor system stopped without its owner persistence boundary");
             ownersStopped.join();
+            foodPilot.close();
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt(); throw new IllegalStateException("persistent owner stop interrupted", interrupted);
         } catch (ExecutionException | TimeoutException failed) {

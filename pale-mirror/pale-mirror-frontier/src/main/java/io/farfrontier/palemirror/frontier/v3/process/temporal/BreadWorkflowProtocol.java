@@ -1,0 +1,26 @@
+package io.farfrontier.palemirror.frontier.v3.process.temporal;
+
+import java.util.*;
+
+/** Value-only external execution protocol. No actor references or live world state. */
+public final class BreadWorkflowProtocol {
+    private BreadWorkflowProtocol() { }
+    public enum Stage { SUPPLY, BAKE, STORE, DONE }
+    public record Order(String world, String home, String station, long sequence, String output, String plan) {
+        public Order {
+            for (var value : List.of(world, home, station, output, plan)) if (value.isBlank()) throw new IllegalArgumentException("empty bread order identity");
+            if (sequence < 1 || plan.length() > 65536) throw new IllegalArgumentException("invalid bread plan");
+        }
+        public String workflowId() { return "bread/" + world + "/" + home + "/" + station + "/" + sequence; }
+    }
+    public record Observation(String workflowId, Stage stage, long tick, int quantity, String evidence) {
+        public Observation {
+            Objects.requireNonNull(workflowId); Objects.requireNonNull(stage); Objects.requireNonNull(evidence);
+            if (workflowId.isBlank() || stage == Stage.DONE || tick < 0 || quantity < 1 || quantity > 64 || evidence.isBlank() || evidence.length() > 4096)
+                throw new IllegalArgumentException("invalid bread stage evidence");
+        }
+    }
+    public record State(Order order, Stage stage, List<Observation> evidence) {
+        public State { Objects.requireNonNull(order); Objects.requireNonNull(stage); evidence = List.copyOf(evidence); }
+    }
+}
