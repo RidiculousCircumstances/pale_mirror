@@ -544,10 +544,11 @@ final class FrontierV3ResidentEconomy {
                     if (meal.activity().phase() == ResidentMeal.Phase.TAKE) {
                         var source = resources.sources().containers().get(meal.activity().depotId());
                         if (source != null && !source.permitsCold()) {
-                            sourceAction=this.resources.prepareSourceTransfer(level,bindings,stock,access,meal.supply(),coldActor.orElseThrow(),
+                            var preparation=this.resources.prepareSourceTransfer(level,bindings,stock,access,meal.supply(),coldActor.orElseThrow(),
                                     () -> meal(actor).filter(current -> current.stage() == SettlementActivityState.Stage.ACTIVE
                                         && current.activity().executionId().equals(access.activity().execution()) && current.activity().phase() == ResidentMeal.Phase.TAKE
                                         && current.supply().equals(meal.supply())).isPresent());
+                            sourceAction=preparation.request(); unavailable=preparation.unavailable();
                             sourceAction.ifPresent(request -> {stock.prepareSourceTransfer(request);sourcePins.put(actor,request);});
                         }
                         if (source != null && source.permitsCold()) coldAction = Optional.of(new ResourceStockColdChange.Transfer(resources.owner(),

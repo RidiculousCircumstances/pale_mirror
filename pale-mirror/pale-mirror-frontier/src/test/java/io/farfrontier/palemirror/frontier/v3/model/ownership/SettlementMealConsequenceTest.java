@@ -56,6 +56,12 @@ class SettlementMealConsequenceTest {
             var access = assertInstanceOf(ResourceStockChange.Borrow.class, waiting.stock().orElseThrow().request()); stock = stock.apply(access);
             var pending = new SettlementMealReview.Input(waiting.revision(), waiting.people().get(actor), f.authority(), body, stock, Optional.empty(), Optional.empty(), Optional.of(absent), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW + 1);
             assertTrue(SettlementMealReview.review(waiting, pending, LIFE).isEmpty(), "source readiness must retain its exact loan instead of repeatedly releasing/reborrowing");
+            var refused = new SettlementMealReview.Input(waiting.revision(), waiting.people().get(actor), f.authority(), body, stock,
+                    Optional.empty(), Optional.empty(), Optional.of(absent), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), true, NOW + 2);
+            var released = SettlementMealReview.review(waiting, refused, LIFE).orElseThrow().apply(waiting);
+            assertInstanceOf(ResourceStockChange.Release.class, released.stock().orElseThrow().request(), "a rejected native plan must not inherit the loading continuation");
+            assertEquals(SettlementActivityState.Stage.CLEARING, released.people().get(actor).meal().orElseThrow().stage());
+            assertEquals(0, released.people().get(actor).mealsConsumed());
             assertEquals(PORTION, stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
             assertEquals(0, waiting.people().get(actor).mealsConsumed());
         }

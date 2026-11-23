@@ -122,6 +122,11 @@ public final class SettlementMealReview {
                 if (!arrived(input, meal.station()))
                     return changed(state, actor, before.withMeal(Optional.of(reapproach(meal, input))), Optional.of(new SettlementActivityState.StockUse(actor,
                             new ResourceStockChange.Release(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access))));
+                if (meal.activity().phase() == ResidentMeal.Phase.TAKE && input.transferUnavailable()) {
+                    var cancelled = before.withMeal(Optional.of(meal.clearing(input.tick())));
+                    return changed(state, actor, cancelled, Optional.of(new SettlementActivityState.StockUse(actor, new ResourceStockChange.Release(stock.owner(),
+                            new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access))));
+                }
                 if (input.actuation().isEmpty()) {
                     var nativeSource=input.sourceAction().filter(value -> value.access().equals(access) && value.target().equals(stock.owner())
                             && meal.activity().phase()==ResidentMeal.Phase.TAKE && value.order().equals(meal.supply())).orElse(null);
@@ -148,11 +153,6 @@ public final class SettlementMealReview {
                 }
                 ResourceStockChange.Prepared prepared;
                 if (meal.activity().phase() == ResidentMeal.Phase.TAKE) {
-                    if (input.transferUnavailable()) {
-                        var cancelled = before.withMeal(Optional.of(meal.clearing(input.tick())));
-                        return changed(state, actor, cancelled, Optional.of(new SettlementActivityState.StockUse(actor, new ResourceStockChange.Release(stock.owner(),
-                                new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access))));
-                    }
                     if (input.transfer().isEmpty()) return Optional.empty();
                     var step = input.transfer().orElseThrow(); var order = meal.supply();
                     if (!step.observation().actuation().equals(input.actuation().orElseThrow())) return Optional.empty();

@@ -128,13 +128,13 @@ final class FrontierV3OwnedResourceExecutor {
         }
     }
     private SourceDemand sourceDemand;
-    Optional<ResourceStockSourceTransfer> prepareSourceTransfer(ServerLevel level, FrontierV3SecurityOwners.Bindings bindings,
+    ResourceStockSourcePreparation prepareSourceTransfer(ServerLevel level, FrontierV3SecurityOwners.Bindings bindings,
             FrontierV3SecurityOwners.ResourceHandle resource, ResourceStockChange.Borrow access, ActorContainerItemOrder order,
             ResourceStockColdChange.Actor actor, java.util.function.BooleanSupplier visitCurrent) {
         if (!resource.owner.equals(owner) || !access.client().equals(client)) throw new IllegalArgumentException("foreign source readiness client");
         var state = resource.state().orElse(null); var installed = source.fixedSource(order.containerEndpoint().containerId()).orElse(null);
         var demand = new SourceDemand(access, order, actor, visitCurrent);
-        if (state == null || installed == null || !demand.retainedBy(state, source.sourceActorCurrent(level, access, actor))) return Optional.empty();
+        if (state == null || installed == null || !demand.retainedBy(state, source.sourceActorCurrent(level, access, actor))) return ResourceStockSourcePreparation.waiting();
         sourceDemand = demand;
         var at = installed.surface().position();
         boolean available = sourceLeases.request(level, demand.lease(), List.of(new net.minecraft.core.BlockPos(at.x(), at.y(), at.z())));
@@ -144,7 +144,11 @@ final class FrontierV3OwnedResourceExecutor {
                 io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION,
                 available ? "AVAILABLE" : "PENDING", "CURRENT_CONTAINER_VISIT", order.containerEndpoint().containerId().value(), level.getGameTime(), state.revision(), "NATIVE_SOURCE",
                 Map.of("sourcePhase", state.sources().containers().get(order.containerEndpoint().containerId()).phase().name(), "direction", order.direction().name()));
-        return FrontierV3SourceStockOperation.request(level, bindings, resource, client, access, order, actor);
+        var preparation = FrontierV3SourceStockOperation.request(level, bindings, resource, client, access, order, actor);
+        if (preparation.unavailable()) {
+            sourceDemand = null;
+        }
+        return preparation;
     }
 
     FrontierV3OwnedResourceExecutor(CanonicalOwnerId owner, CanonicalOwnerId client, ActorRef<PersistentResourceStock.Command> resource,

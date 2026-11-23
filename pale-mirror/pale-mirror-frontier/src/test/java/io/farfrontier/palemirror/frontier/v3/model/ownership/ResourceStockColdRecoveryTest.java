@@ -11,6 +11,41 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Conservation and return of a finite COLD source, including a depleted source. */
 class ResourceStockColdRecoveryTest {
+    @Test void nativeCapacityRefusalIsNotReadinessAndPreviewDoesNotSpendEitherPortion() {
+        var loaded = loaded(begin(initial()));
+        var workOwner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.CULTIVATION, HOME);
+        var work = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.ACTOR_EXECUTION, ACTOR),
+                new OwnerOperationId(workOwner, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.FIELD_HARVEST, new SubjectId("field:capacity"),
+                        ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.FIELD_HARVEST).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var access = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(workOwner, OwnerOperationId.Kind.RESOURCE_BORROW, 1), workOwner,
+                new ResidentAuthorityState.Grant(work, work.successor()));
+        var lease = new PhysicalCustodyLease(new SubjectId("scope:food"), SOURCE, new SubjectId("provider:food"), 1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
+        var authority = new ResourceStockLayout.Container(STOCK, new ResourceCustody.Container(SOURCE), lease);
+        var occupied = new HashSet<Integer>(); for (int i = 0; i < 27; i++) if (i != 5) occupied.add(i);
+        for (String incoming : List.of("minecraft:wheat", FoodCatalog.BREAD)) {
+            var cargoLot = new SubjectId("lot:cargo");
+            var lots = new HashMap<>(loaded.resources().lots()); lots.put(cargoLot, new ResourceLot(cargoLot, HOME, incoming, 1, "actual-cargo", List.of()));
+            var accounts = new HashMap<>(loaded.resources().accounts()); accounts.put(CARRIED,
+                    new CustodyAccount(CARRIED, new ResourceCustody.Actor(ACTOR), Map.of(cargoLot, 1), Map.of(), Optional.of(new ActorItemSlot.Pocket(0))));
+            var resources = new FungibleResourceLedger(lots, loaded.resources().claims(), accounts, loaded.resources().bindings());
+            var state = ResourceStockState.fresh(STOCK, resources, Map.of(workOwner, Set.of(ActorActivityKind.FIELD_HARVEST)), loaded.sources()).apply(access);
+            var order = new ActorContainerItemOrder(work.successor().activityOwnerId(), ACTOR, ActorContainerItemOrder.Direction.PLACE,
+                    new ActorContainerItemOrder.Portion.Fungible(CARRIED, new ResourceCustody.Actor(ACTOR), ACCOUNT, new ResourceCustody.Container(SOURCE), Optional.empty(), incoming, Map.of(cargoLot, 1)),
+                    new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(SOURCE), STATION, new ActorItemSlot.Pocket(0), 1, 1);
+            var result = ResourceStockSourcePreparation.preview(() -> {
+                var request = new ResourceStockSourceTransfer(STOCK, new OwnerOperationId(workOwner, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1), access, actor(), order,
+                        state.sources().containers().get(SOURCE), authority, ContainerCompartmentLayout.stock(27), occupied,
+                        Optional.of(resources.accounts().get(ACCOUNT)), Optional.of(resources.accounts().get(CARRIED)), resources.bindingsAtAccount(ACCOUNT));
+                request.requirePreimage(resources); return request;
+            });
+            assertEquals(incoming.equals(FoodCatalog.BREAD) ? ResourceStockSourcePreparation.Status.PREPARED : ResourceStockSourcePreparation.Status.CAPACITY_UNAVAILABLE, result.status());
+            assertEquals(16, resources.accounts().get(ACCOUNT).lotQuantities().get(LOT));
+            assertEquals(Map.of(cargoLot, 1), resources.accounts().get(CARRIED).lotQuantities());
+            assertTrue(state.pending().isEmpty());
+        }
+        assertThrows(IllegalArgumentException.class, () -> ResourceStockSourcePreparation.preview(() -> { throw new IllegalArgumentException("invalid owner"); }));
+    }
     @Test void absentActorCanTakeAndReturnNativeStockAcrossRecoveryWithoutDuplicatingEitherSide() {
         var fieldOwner=new CanonicalOwnerId(WORLD,CanonicalOwnerId.Kind.CULTIVATION,HOME);
         var base=initial();

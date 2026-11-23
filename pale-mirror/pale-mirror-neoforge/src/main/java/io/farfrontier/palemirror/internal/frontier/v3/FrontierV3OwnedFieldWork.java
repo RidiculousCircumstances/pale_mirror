@@ -463,15 +463,19 @@ final class FrontierV3OwnedFieldWork {
                     ? home.cargo.step(level, job.delivery().orElseThrow(), hot.orElseThrow(), body.sequence()) : Optional.<ActorItemTransferStep>empty();
         var coldTransfer = Optional.<ResourceStockColdChange.Transfer>empty();
         var sourceTransfer = Optional.<ResourceStockSourceTransfer>empty();
+        boolean sourceUnavailable = false;
         if (job != null && job.phase() == CultivationJob.Phase.DEPOSIT && grant != null && coldActor.isPresent() && body.body().location().supportingSurface().equals(job.delivery().orElseThrow().station())
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent()) {
             var order = job.delivery().orElseThrow(); var source = resources.state().orElseThrow().sources().containers().get(order.containerEndpoint().containerId());
             var access = job.stock().orElseThrow().access();
-            if (source != null && !source.permitsCold()) sourceTransfer=home.cargo.sourceTransfer(level,access,order,
+            if (source != null && !source.permitsCold()) {
+                var preparation=home.cargo.sourceTransfer(level,access,order,
                     new ResourceStockColdChange.Actor(body,coldActor.orElseThrow().vacancy()),
                     () -> owner.state().flatMap(current -> Optional.ofNullable(current.jobs().get(actor)))
                         .filter(current -> current.phase() == CultivationJob.Phase.DEPOSIT && current.admission().successor().equals(access.activity().execution())
                             && current.delivery().equals(Optional.of(order)) && current.stock().map(CultivationJob.Stock::access).equals(Optional.of(access))).isPresent());
+                sourceTransfer=preparation.request(); sourceUnavailable=preparation.unavailable();
+            }
             if (source != null && source.permitsCold()) {
                 var capacity = FrontierV3ColdStorageCapacity.capture(bindings, resources, source, order.portion().itemKind());
                 if (capacity.isPresent()) coldTransfer = Optional.of(new ResourceStockColdChange.Transfer(resources.owner, new OwnerOperationId(owner.owner, OwnerOperationId.Kind.RESOURCE_TRANSFER,
@@ -479,8 +483,9 @@ final class FrontierV3OwnedFieldWork {
                         job.stock().orElseThrow().access(), new ResourceStockColdChange.Actor(body, coldActor.orElseThrow().vacancy()), order, source, capacity));
             }
         }
-        boolean unavailable = job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
+        boolean unavailable = sourceUnavailable || job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent() && transfer.isEmpty();
+        if (sourceUnavailable) home.cargo.rejected(job.delivery().orElseThrow(), level.getGameTime(), bootstrap.ruleset());
         var cropKind = state.fields().declarations().get(retained.site()).kind();
         int consumerBatch = home.deliveryQuantities.getOrDefault(cropKind, 64);
         int dispatchBatch = consumerBatch;

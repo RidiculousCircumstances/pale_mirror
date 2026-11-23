@@ -296,7 +296,7 @@ final class FrontierV3OwnedCargo {
         var step = new ActorItemTransferStep(new ActorHotObservation(recipient, bodySequence), slices, recipient.body().physicalEpoch());
         mobile.require(resource.state().orElseThrow().access().get(owner), order, step); return Optional.of(step);
     }
-    Optional<ResourceStockSourceTransfer> sourceTransfer(ServerLevel level, ResourceStockChange.Borrow access, ActorContainerItemOrder order,
+    ResourceStockSourcePreparation sourceTransfer(ServerLevel level, ResourceStockChange.Borrow access, ActorContainerItemOrder order,
             ResourceStockColdChange.Actor actor, java.util.function.BooleanSupplier visitCurrent) {
         return executor.prepareSourceTransfer(level, bindings, resource, access, order, actor, visitCurrent);
     }
