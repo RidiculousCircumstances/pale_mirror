@@ -32,8 +32,21 @@ final class FrontierV3SourceStockOperation {
                     Optional.ofNullable(ledger.accounts().get(ResourceStockSourceTransfer.containerAccount(order))),Optional.ofNullable(ledger.accounts().get(ResourceStockSourceTransfer.actorAccount(order))),
                     ledger.bindingsAtAccount(ResourceStockSourceTransfer.containerAccount(order)));
             request.requirePreimage(ledger);
-            return FrontierV3SourceStockOperation.prepare(level,installed,request,request.after(ledger)).isPresent()?Optional.of(request):Optional.empty();
-        } catch(IllegalArgumentException unavailable) { return Optional.empty(); }
+            if (FrontierV3SourceStockOperation.prepare(level,installed,request,request.after(ledger)).isPresent()) return Optional.of(request);
+            return preparationWait(level, resource, access, order, "PHYSICAL_TARGET_NOT_READY", "");
+        } catch(IllegalArgumentException unavailable) {
+            return preparationWait(level, resource, access, order, "PLAN_REJECTED", Objects.toString(unavailable.getMessage(), ""));
+        }
+    }
+    private static Optional<ResourceStockSourceTransfer> preparationWait(ServerLevel level, FrontierV3SecurityOwners.ResourceHandle resource,
+            ResourceStockChange.Borrow access, ActorContainerItemOrder order, String reason, String detail) {
+        var scope = FrontierV3ActivityTrace.scope(level, resource.owner.subject());
+        if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope))
+            io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, access.activity().execution(), "stock-source-preparation",
+                    io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION, "WAITING", reason,
+                    order.containerEndpoint().containerId().value(), level.getGameTime(), resource.state().orElseThrow().revision(), "NATIVE_SOURCE",
+                    Map.of("direction", order.direction().name(), "item", order.portion().itemKind(), "detail", detail.substring(0, Math.min(240, detail.length()))));
+        return Optional.empty();
     }
     static Optional<FrontierV3OwnedStockOperation.Attempt> prepare(ServerLevel level, ResourceStockGenesis.Source source,
             ResourceStockSourceTransfer request, List<FungiblePhysicalObservation.Stack> after) {
