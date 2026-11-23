@@ -49,7 +49,7 @@ class OwnedProductionDemandTest {
         return OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, stock, List.of(store), List.of(need), equipment, household,
                 List.of(station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION),
                         station("wood", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING),
-                        station("smelt", ProductionEquipment.SMELTER, ProductionStationSpec.Capability.SMELTING)), List.of(worker), Map.of(), sources, 0));
+                        station("smelt", ProductionEquipment.SMELTER, ProductionStationSpec.Capability.SMELTING)), List.of(worker), Map.of(), sources, 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
     }
     @Test void exhaustedFarmingCanRenewFromTimberWithoutStoneIronOrFuel() {
         var selected = demand(Map.of("minecraft:oak_log", 2, "minecraft:stick", 2), new ResourceCustody.Container(STORE));
@@ -95,7 +95,7 @@ class OwnedProductionDemandTest {
         return OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, input.stock(), input.stores(), guardNeeds(2), equipment,
                 SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife()),
                 List.of(station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION),
-                        station("wood", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING)), List.of(worker), Map.of(), List.of(), 0));
+                        station("wood", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING)), List.of(worker), Map.of(), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
     }
     private static ExactEquipmentState weapon(String kind, int damage, InventoryCustody custody) {
         var id = new SubjectId("item:test-" + kind.replace(':', '-'));
@@ -215,7 +215,7 @@ class OwnedProductionDemandTest {
         var oven = station("bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var result = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, input.stock(), input.stores(), List.of(), List.of(),
                 SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife()), List.of(oven), List.of(worker),
-                Map.of(FoodCatalog.BREAD, 2L, GuardAmmunition.ARROW, 128L), List.of(future), 0));
+                Map.of(FoodCatalog.BREAD, 2L, GuardAmmunition.ARROW, 128L), List.of(future), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
         assertTrue(result.requests().stream().anyMatch(value -> value.recipe().id().equals(BakeryRecipes.BREAD) && value.inputsReady()),
                 () -> "a known nutritional deadline must reach the shared allocator: " + diagnostic(result));
         assertEquals(3, input.stock().resources().totalQuantity(HOME, "minecraft:wheat"), "planning grants no consumption or output");
@@ -229,7 +229,7 @@ class OwnedProductionDemandTest {
         var production = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, input.stock(), input.stores(), List.of(), List.of(), household,
                 List.of(station("bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING),
                         station("spinning", ProductionEquipment.SPINNING, ProductionStationSpec.Capability.SPINNING)), List.of(worker),
-                Map.of(FoodCatalog.BREAD, food.breadTarget(), "minecraft:string", 10L), List.of(), 0));
+                Map.of(FoodCatalog.BREAD, food.breadTarget(), "minecraft:string", 10L), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
         var missing = OwnedCropDemand.read(RULES, food, production.rawShortfalls());
         assertTrue(missing.get(ResourceSiteKind.WHEAT_FIELD) > 0); assertTrue(missing.get(ResourceSiteKind.COTTON_FIELD) > 0);
         var deadlines = OwnedCropDemand.deadlines(RULES, food, production);
@@ -257,7 +257,7 @@ class OwnedProductionDemandTest {
                 SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife()),
                 List.of(station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION),
                         station("spin", ProductionEquipment.SPINNING, ProductionStationSpec.Capability.SPINNING),
-                        station("weave", ProductionEquipment.WEAVING, ProductionStationSpec.Capability.WEAVING)), List.of(worker), targets, List.of(), 0));
+                        station("weave", ProductionEquipment.WEAVING, ProductionStationSpec.Capability.WEAVING)), List.of(worker), targets, List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
     }
     @Test void storedAndCarriedMagazineCoverOneReserveAndActualConsumptionReopensManufacturing() {
         var input = batchStock(Map.of(GuardAmmunition.ARROW, 64, "pale_mirror:iron_arrowhead", 4, "minecraft:stick", 4, "pale_mirror:cloth", 1));
@@ -265,7 +265,7 @@ class OwnedProductionDemandTest {
         var lot = ledger.lots().values().stream().filter(value -> value.itemKind().equals(GuardAmmunition.ARROW)).findFirst().orElseThrow().id();
         var accounts = new HashMap<>(ledger.accounts()); var stored = new TreeMap<>(accounts.get(source).lotQuantities()); stored.put(lot, 32);
         accounts.put(source, accounts.get(source).withQuantities(stored, Map.of()));
-        accounts.put(pocket, new CustodyAccount(pocket, new ResourceCustody.Actor(new SubjectId("resident:archer")), Map.of(lot, 32), Map.of()));
+        accounts.put(pocket, new CustodyAccount(pocket, new ResourceCustody.Actor(BOOTSTRAP.settlements().getFirst().residents().getFirst().id()), Map.of(lot, 32), Map.of()));
         ledger = new FungibleResourceLedger(ledger.lots(), ledger.claims(), accounts, Map.of());
         var carried = new BatchStock(OwnedStockFixtures.fresh(STOCK, ledger, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))), input.stores());
         assertTrue(ammunition(carried, Map.of()).requests().isEmpty(), "32 stored plus 32 carried must cover 64 once, without demanding another magazine");
@@ -295,7 +295,7 @@ class OwnedProductionDemandTest {
         assertTrue(result.rawShortfalls().isEmpty());
     }
     @Test void carriedIntermediatesCoverDemandButCannotBackAReadyRecipe() {
-        var result = demand(Map.of("minecraft:spruce_planks", 4, "minecraft:iron_ingot", 2, "minecraft:coal", 4), new ResourceCustody.Actor(new SubjectId("resident:carrier")));
+        var result = demand(Map.of("minecraft:spruce_planks", 4, "minecraft:iron_ingot", 2, "minecraft:coal", 4), new ResourceCustody.Actor(BOOTSTRAP.settlements().getFirst().residents().getFirst().id()));
         assertFalse(result.requests().stream().anyMatch(request -> request.recipe().product().itemKind().endsWith("_planks")), () -> diagnostic(result));
         assertTrue(result.requests().stream().noneMatch(OwnedProductionDemand.Request::inputsReady), "a carrier is not a withdrawable warehouse");
         assertTrue(result.rawShortfalls().isEmpty());

@@ -7,12 +7,15 @@ public final class ProductionChainAllocation {
     public record Selection(ProductionChainAllocation next, long quantity, long existingStock) { }
     private final List<SupplyPlanner.Process> processes;
     private final Map<String, Long> prices;
+    private FiniteProductionCapacity.Budget finite;
     private final Map<String, Long> existing, used, labour, heat, produced;
     private final Map<String, NavigableMap<Long, Long>> buffered;
 
     public ProductionChainAllocation(List<SupplyPlanner.Process> processes, Map<String, Long> stock,
             Map<String, Long> usedRecipes, Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices) {
         this.processes = List.copyOf(processes); this.prices = Map.copyOf(prices);
+        finite = new FiniteProductionCapacity.Budget(processes);
+        processes.forEach(process -> finite.consume(process, 0, usedRecipes.getOrDefault(process.id(), 0L)));
         this.existing = new TreeMap<>(stock); this.buffered = new TreeMap<>(); this.used = new HashMap<>(usedRecipes);
         this.labour = new TreeMap<>(labour); this.heat = new HashMap<>(heat); this.produced = new TreeMap<>();
         if (processes.size() > 256 || stock.size() > 256 || !stock.keySet().equals(prices.keySet())
@@ -21,7 +24,7 @@ public final class ProductionChainAllocation {
             throw new IllegalArgumentException("invalid local production allocation");
     }
     private ProductionChainAllocation(ProductionChainAllocation source) {
-        processes = source.processes; prices = source.prices;
+        processes = source.processes; prices = source.prices; finite = new FiniteProductionCapacity.Budget(source.finite);
         existing = new TreeMap<>(source.existing); buffered = copyBuffer(source.buffered); used = new HashMap<>(source.used);
         labour = new TreeMap<>(source.labour); heat = new HashMap<>(source.heat); produced = new TreeMap<>(source.produced);
     }
@@ -59,7 +62,7 @@ public final class ProductionChainAllocation {
     }
     private boolean produce(SupplyPlanner.Process process, long batches, long deadline, Set<String> ancestors) {
         long prior = used.getOrDefault(process.id(), 0L), total = Math.addExact(prior, batches);
-        if (total > process.recipesAvailableBy(deadline)) return false;
+        if (total > process.recipesAvailableBy(deadline) || !finite.permits(process, prior, batches)) return false;
         // Inputs must precede this operation. A future harvest at the horizon cannot feed an earlier bake.
         long ownDuration = Math.addExact(process.firstOutputDelayTicks(),
                 Math.multiplyExact(Math.ceilDiv(batches, process.recipesPerOperation()) - 1, process.operationTicks()));
@@ -87,6 +90,9 @@ public final class ProductionChainAllocation {
                 long take = Math.min(work, labour.get(id)); labour.merge(id, -take, Math::addExact); work -= take;
             }
         }
+        // Recursive inputs may have consumed the same finite tool pool.
+        if (!finite.permits(process, prior, batches)) return false;
+        finite.consume(process, prior, batches);
         heat.put(process.id(), storedHeat - neededHeat); used.put(process.id(), total);
         long output = Math.multiplyExact(batches, process.outputPerBatch());
         // A future surplus is not present stock. Keep its accepted latest release
@@ -112,6 +118,7 @@ public final class ProductionChainAllocation {
     }
     private void copy(ProductionChainAllocation source) {
         existing.clear(); existing.putAll(source.existing); buffered.clear(); buffered.putAll(copyBuffer(source.buffered));
+        finite = new FiniteProductionCapacity.Budget(source.finite);
         used.clear(); used.putAll(source.used); labour.clear(); labour.putAll(source.labour);
         heat.clear(); heat.putAll(source.heat); produced.clear(); produced.putAll(source.produced);
     }

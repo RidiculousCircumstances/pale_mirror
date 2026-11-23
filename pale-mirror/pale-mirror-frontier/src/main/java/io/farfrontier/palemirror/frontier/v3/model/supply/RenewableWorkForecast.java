@@ -6,13 +6,21 @@ import java.util.*;
  * Preparation occupies workers, biological waiting does not. No assignment or stock authority. */
 public final class RenewableWorkForecast {
     public record Source(int yield, long preparation, long harvest, long remainingGrowth, long fullGrowth,
-                         long repeatPreparation, boolean planted, boolean renew) {
+                         long repeatPreparation, boolean planted, boolean renew, long preparationWear, long harvestWear) {
+        public Source(int yield, long preparation, long harvest, long remainingGrowth, long fullGrowth,
+                long repeatPreparation, boolean planted, boolean renew) {
+            this(yield, preparation, harvest, remainingGrowth, fullGrowth, repeatPreparation, planted, renew, 0, 0);
+        }
         public Source {
             if (yield < 1 || preparation < 0 || harvest < 1 || remainingGrowth < 0 || fullGrowth < 1
-                    || repeatPreparation < 1) throw new IllegalArgumentException("invalid renewable source forecast");
+                    || repeatPreparation < 1 || preparationWear < 0 || harvestWear < 0) throw new IllegalArgumentException("invalid renewable source forecast");
         }
     }
     private record Task(int source, boolean harvest, long readyAt, long work) { }
+    public record Forecast(List<SupplyPlanner.OutputRelease> releases, List<FiniteProductionCapacity.Limit> wear) {
+        public Forecast { releases = List.copyOf(releases); wear = List.copyOf(wear); }
+    }
+    private record Harvest(long completed, int source, int yield, long wear) { }
     private record Input(List<Source> sources, int workers, long day, long dailyWork, long horizon) {
         Input { sources = List.copyOf(sources); }
     }
@@ -20,10 +28,13 @@ public final class RenewableWorkForecast {
      * other owner's independent sources. Complete value inputs still fence hits. */
     public static final class Memo {
         private final io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<Input,
-                List<SupplyPlanner.OutputRelease>> forecasts;
+                Forecast> forecasts;
         public Memo(int capacity) { forecasts = new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(capacity); }
         public List<SupplyPlanner.OutputRelease> assess(List<Source> sources, int workers, long day,
                 long workPerDay, long horizon) {
+            return forecast(sources, workers, day, workPerDay, horizon).releases();
+        }
+        public Forecast forecast(List<Source> sources, int workers, long day, long workPerDay, long horizon) {
             if (sources.size() > 4096 || workers < 1 || workers > 256 || day < 1 || workPerDay < 1
                     || workPerDay > day || horizon < 1) throw new IllegalArgumentException("invalid renewable work calendar");
             var input = new Input(sources, workers, day, workPerDay, horizon);
@@ -35,7 +46,7 @@ public final class RenewableWorkForecast {
             long workPerDay, long horizon) {
         return FORECASTS.assess(sources, workers, day, workPerDay, horizon);
     }
-    private static List<SupplyPlanner.OutputRelease> calculate(List<Source> sources, int workers, long day,
+    private static Forecast calculate(List<Source> sources, int workers, long day,
             long workPerDay, long horizon) {
         var waiting = new PriorityQueue<Task>(Comparator.comparingLong(Task::readyAt)
                 .thenComparing(Task::harvest, Comparator.reverseOrder()).thenComparingInt(Task::source));
@@ -48,7 +59,8 @@ public final class RenewableWorkForecast {
             waiting.add(new Task(i, source.planted(), source.planted() ? source.remainingGrowth() : 0,
                     source.planted() ? source.harvest() : source.preparation()));
         }
-        var output = new TreeMap<Long, Integer>();
+        var output = new TreeMap<Long, Integer>(); var harvested = new ArrayList<Harvest>();
+        var firstHarvest = new boolean[sources.size()];
         // A truncated forecast is less capacity, never invented supply or an unbounded planning turn.
         for (int operation = 0; operation < 32768 && (!waiting.isEmpty() || !ready.isEmpty()); operation++) {
             long at = free.remove();
@@ -61,16 +73,27 @@ public final class RenewableWorkForecast {
             if (completed > horizon) continue;
             if (task.harvest()) {
                 output.merge(completed, source.yield(), Math::addExact);
-                if (output.size() >= 4096) break;
+                harvested.add(new Harvest(completed, task.source(), source.yield(), Math.addExact(source.harvestWear(),
+                        firstHarvest[task.source()] ? 0 : source.preparationWear())));
+                firstHarvest[task.source()] = true;
+                if (harvested.size() >= 4096) break;
                 if (source.renew()) waiting.add(new Task(task.source(), false, completed, source.repeatPreparation()));
             } else waiting.add(new Task(task.source(), true, Math.addExact(completed, source.fullGrowth()), source.harvest()));
         }
-        var result = new ArrayList<SupplyPlanner.OutputRelease>(); int total = 0;
+        var result = new ArrayList<SupplyPlanner.OutputRelease>(); var limits = new ArrayList<FiniteProductionCapacity.Limit>();
+        int total = 0; long worn = 0;
+        // Keep each completed harvest prefix even when several workers finish
+        // together. A one-item request must not spend both workers' tools.
+        for (var harvest : harvested.stream().sorted(Comparator.comparingLong(Harvest::completed).thenComparingInt(Harvest::source)).toList()) {
+            total = Math.addExact(total, harvest.yield()); worn = Math.addExact(worn, harvest.wear());
+            limits.add(new FiniteProductionCapacity.Limit(total, worn));
+        }
+        total = 0;
         for (var release : output.entrySet()) {
             total = Math.addExact(total, release.getValue());
             result.add(new SupplyPlanner.OutputRelease(release.getKey(), total));
         }
-        return List.copyOf(result);
+        return new Forecast(result, limits);
     }
     /** Pessimistic unknown phase: day's non-work time precedes its work window. */
     private static long finish(long at, long work, long day, long dailyWork) {

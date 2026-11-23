@@ -31,6 +31,13 @@ class RenewableWorkForecastTest {
         assertEquals(List.of(new SupplyPlanner.OutputRelease(10, 1), new SupplyPlanner.OutputRelease(20, 2)),
                 RenewableWorkForecast.assess(List.of(RIPE, RIPE), 1, 1000, 1000, 100));
     }
+    @Test void firstMatureHarvestDoesNotPrepayAllBareSoilAndRenewalDoesNotRetillIt() {
+        var ripe = new RenewableWorkForecast.Source(1, 0, 10, 0, 100, 5, true, false, 0, 1);
+        var bare = new RenewableWorkForecast.Source(1, 15, 10, 100, 100, 5, false, true, 1, 1);
+        var forecast = new RenewableWorkForecast.Memo(1).forecast(List.of(ripe, bare), 1, 1000, 1000, 260);
+        assertEquals(new FiniteProductionCapacity.Limit(1, 1), forecast.wear().getFirst(), "first harvest needs only its own wear");
+        assertEquals(new FiniteProductionCapacity.Limit(3, 4), forecast.wear().getLast(), "two bare-cell harvests share one initial till, not two");
+    }
     @Test void growthDoesNotOccupyWorkersAndRenewalNeedsNewSowingAndGrowth() {
         var forecast = RenewableWorkForecast.assess(List.of(BARE, BARE), 1, 1000, 1000, 260);
         assertEquals(List.of(new SupplyPlanner.OutputRelease(125, 1), new SupplyPlanner.OutputRelease(140, 2),

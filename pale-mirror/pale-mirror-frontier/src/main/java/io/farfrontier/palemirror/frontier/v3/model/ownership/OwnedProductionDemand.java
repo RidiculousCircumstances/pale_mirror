@@ -13,8 +13,9 @@ public final class OwnedProductionDemand {
     public record Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
             List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
             List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
-            List<SupplyPlanner.Process> sources, long tick) {
+            List<SupplyPlanner.Process> sources, long tick, SupplyPlanningWindow window) {
         public Input {
+            Objects.requireNonNull(window);
             stores = List.copyOf(stores); equipmentNeeds = List.copyOf(equipmentNeeds); equipment = List.copyOf(equipment);
             stations = List.copyOf(stations); workers = List.copyOf(workers); consumableTargets = Map.copyOf(consumableTargets); sources = List.copyOf(sources);
             if (tick < 0 || !stock.owner().subject().equals(home) || !activities.owner().equals(new CanonicalOwnerId(stock.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home))
@@ -143,7 +144,7 @@ public final class OwnedProductionDemand {
         boolean automatic = recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC;
         long duration = work.workUnits(); var labour = new TreeMap<String, Long>();
         if (!automatic) input.workers().stream().filter(worker -> worker.capability(HumanCapability.INDUSTRY) > 0)
-                .forEach(worker -> labour.put(worker.id().value(), (long) input.rules().residentLife().workTicks()));
+                .forEach(worker -> labour.put(worker.id().value(), input.window().workTicks(SettlementDailySchedule.from(input.rules().residentLife()))));
         var fuels = new TreeMap<String, Long>();
         if (recipe.requiresCombustion()) input.rules().production().fuels().forEach(fuel -> fuels.put(fuel.itemKind(), fuel.burnTicks()));
         if (fuels.keySet().stream().anyMatch(reachable::contains)) fuels.keySet().removeIf(kind -> !reachable.contains(kind));

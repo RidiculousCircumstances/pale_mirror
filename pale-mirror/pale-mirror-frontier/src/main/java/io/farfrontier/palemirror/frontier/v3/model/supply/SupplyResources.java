@@ -12,6 +12,7 @@ final class SupplyResources {
     private final Map<String, Long> directUses;
     private final Map<String, Long> urgentInputRequirements = new HashMap<>();
     private final Map<String, Long> labour = new TreeMap<>();
+    private final FiniteProductionCapacity.Budget finite;
     private final Map<String, Map<String, Long>> restartInputs = new TreeMap<>();
     void protect(String product, String resource, long quantity) {
         restartInputs.computeIfAbsent(product, ignored -> new TreeMap<>()).merge(resource, quantity, Math::addExact);
@@ -43,7 +44,7 @@ final class SupplyResources {
 
     SupplyResources(Map<String, SupplyPlanner.Stock> stocks, List<SupplyPlanner.Process> processes,
                     Map<String, Long> directUses) {
-        this.directUses = Map.copyOf(directUses);
+        this.directUses = Map.copyOf(directUses); finite = new FiniteProductionCapacity.Budget(processes);
         for (var process : processes) process.labourCapacity().forEach((worker, ticks) -> {
             var previous = labour.putIfAbsent(worker, ticks);
             if (previous != null && !previous.equals(ticks)) throw new IllegalArgumentException("inconsistent shared labour horizon");
@@ -59,11 +60,13 @@ final class SupplyResources {
         });
     }
 
-    long labourBatches(SupplyPlanner.Process process) {
-        if (process.labourCapacity().isEmpty()) return Long.MAX_VALUE;
-        return process.recipesForLabour(process.labourCapacity().keySet().stream().mapToLong(labour::get).reduce(0L, Math::addExact));
+    long labourBatches(SupplyPlanner.Process process, long allocated) {
+        long work = process.labourCapacity().isEmpty() ? process.maximumBatches()
+                : process.recipesForLabour(process.labourCapacity().keySet().stream().mapToLong(labour::get).reduce(0L, Math::addExact));
+        return finite.maximum(process, allocated, Math.min(work, process.maximumBatches() - allocated));
     }
-    void allocateLabour(SupplyPlanner.Process process, long batches) {
+    void allocateLabour(SupplyPlanner.Process process, long batches, long allocated) {
+        finite.consume(process, allocated, batches);
         if (process.labourCapacity().isEmpty()) return;
         long needed = process.labourTicks(batches);
         for (var worker : process.labourCapacity().keySet().stream().sorted().toList()) {

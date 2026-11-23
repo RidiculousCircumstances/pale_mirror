@@ -13,6 +13,33 @@ import static org.junit.jupiter.api.Assertions.*;
 /** A viable crop may mature after the demand stability period. That period
  * cannot prevent all development while the declared economic horizon covers it. */
 class OwnedFieldLandPlanningTest {
+    @Test void independentFieldCapacityUsesTheActualToolHolderAndNoFutureLandOrEquipment() {
+        var geometry = NaturalFirstFieldTest.world(new SurfaceClimate("test:field-capacity", 700, 700, true, false));
+        var boot = geometry.bootstrap(); var home = boot.settlements().getFirst(); var rules = boot.ruleset();
+        var workers = home.residents().stream().map(value -> HumanPopulation.initialProfile(boot, value, 0)).limit(2).toList();
+        var registration = new WorldRegistration(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:capacity")), UUID.randomUUID(), boot.seed(), "a".repeat(64));
+        var empty = CultivationOwnerState.fresh(registration, home.id());
+        var stores = List.of(home.structures().getFirst().anchor()); var crop = ResourceSiteKind.WHEAT_FIELD;
+        var candidate = finish(new CultivationLandPlanning(FieldDevelopmentLand.Input.owned(geometry, empty.fields(), geometry.siteUses(), Map.of()), empty,
+                crop, 10, Rate.ZERO, workers, SettlementDailySchedule.from(rules.residentLife()), stores));
+        var mature = candidate.fields();
+        for (var entry : candidate.fields().cycles().entrySet()) {
+            var cycle = ResourceFieldCycle.seeded(entry.getKey(), entry.getValue().layout(), entry.getValue().epoch());
+            for (int stage = 0; stage < ResourceSiteLifecycle.MATURE_STAGE; stage++) cycle = cycle.advanceGrowthStage();
+            mature = mature.replace(mature.site(entry.getKey()), cycle);
+        }
+        var tool = rules.tools().require("minecraft:wooden_hoe");
+        var held = new ExactItemStack(new SubjectId("item:sole-hoe"), home.id(), tool.itemKind(), 1,
+                new InventoryCustody.Actor(workers.getLast().id()), tool.pristine());
+        var window = new SupplyPlanningWindow(rules.residentLife().dayTicks()); var ports = Map.of(crop, stores);
+        assertTrue(FieldSupplyCapacity.read(boot, home.id(), empty.fields(), workers, List.of(held), ports, Map.of(), window).isEmpty(), "survey options are not admitted land");
+        assertTrue(FieldSupplyCapacity.read(boot, home.id(), mature, workers, List.of(), ports, Map.of(), window).isEmpty(), "planned manufacture is not a usable hoe");
+        var processes = FieldSupplyCapacity.read(boot, home.id(), mature, workers, List.of(held), ports, Map.of(), window);
+        assertFalse(processes.isEmpty());
+        assertEquals(Set.of(workers.getLast().id().value()), processes.getFirst().labourCapacity().keySet(), "do not attribute a held tool to a different worker");
+        assertFalse(processes.getFirst().releases().isEmpty());
+    }
+
     @Test void coldWetLandMaintainsItsFoodPipelineAfterImmediateInventoryIsCovered() {
         var geometry = NaturalFirstFieldTest.world(new SurfaceClimate("test:slow-crop", 300, 200, true, false));
         var bootstrap = geometry.bootstrap(); var home = bootstrap.settlements().getFirst(); var rules = bootstrap.ruleset();

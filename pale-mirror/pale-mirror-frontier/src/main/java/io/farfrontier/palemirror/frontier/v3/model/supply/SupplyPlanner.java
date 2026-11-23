@@ -66,7 +66,15 @@ public final class SupplyPlanner {
     public record Process(String id, String product, int outputPerBatch, Map<String, Integer> inputs,
                           long burnTicksPerBatch, Map<String, Long> fuels, long availableFuelTicks,
                           long firstOutputDelayTicks, long operationTicks, int maximumBatches, long labourTicksPerOperation,
-                          Map<String, Long> labourCapacity, int recipesPerOperation, List<OutputRelease> releases) {
+                          Map<String, Long> labourCapacity, int recipesPerOperation, List<OutputRelease> releases,
+                          Optional<FiniteProductionCapacity> finite) {
+        public Process(String id, String product, int outputPerBatch, Map<String, Integer> inputs,
+                long burnTicksPerBatch, Map<String, Long> fuels, long availableFuelTicks, long firstOutputDelayTicks,
+                long operationTicks, int maximumBatches, long labourTicksPerOperation,
+                Map<String, Long> labourCapacity, int recipesPerOperation, List<OutputRelease> releases) {
+            this(id, product, outputPerBatch, inputs, burnTicksPerBatch, fuels, availableFuelTicks, firstOutputDelayTicks,
+                    operationTicks, maximumBatches, labourTicksPerOperation, labourCapacity, recipesPerOperation, releases, Optional.empty());
+        }
         public Process(String id, String product, int outputPerBatch, Map<String, Integer> inputs,
                 long burnTicksPerBatch, Map<String, Long> fuels, long availableFuelTicks, long firstOutputDelayTicks,
                 long operationTicks, int maximumBatches, long labourTicksPerOperation,
@@ -96,7 +104,9 @@ public final class SupplyPlanner {
             Objects.requireNonNull(id); Objects.requireNonNull(product);
             inputs = Map.copyOf(inputs); fuels = Map.copyOf(fuels);
             labourCapacity = Map.copyOf(labourCapacity);
-            releases = List.copyOf(releases);
+            releases = List.copyOf(releases); Objects.requireNonNull(finite);
+            if (finite.isPresent() && finite.orElseThrow().cumulative().getLast().recipes() != maximumBatches)
+                throw new IllegalArgumentException("finite capacity lost its process extent");
             if (id.isBlank() || product.isBlank() || outputPerBatch < 1 || recipesPerOperation < 1
                     || inputs.entrySet().stream().anyMatch(e -> e.getKey().isBlank() || e.getValue() < 1)
                     || burnTicksPerBatch < 0 || availableFuelTicks < 0 || firstOutputDelayTicks < 0
@@ -382,7 +392,7 @@ public final class SupplyPlanner {
                 protectedFuel.ifPresent(fuelInput -> resources.protect(item, fuelInput.item(), fuelInput.quantity()));
             }
             resources.allocate(process, backed, allocated);
-            resources.allocateLabour(process, batches);
+            resources.allocateLabour(process, batches, allocated);
             allocatedBatches.put(process.id(), Math.addExact(allocated, batches));
             produced = Math.multiplyExact(secured, process.outputPerBatch());
             recovery = Math.multiplyExact(batches - secured, process.outputPerBatch());
@@ -456,7 +466,7 @@ public final class SupplyPlanner {
         return Math.addExact(demand.production(), Math.max(demand.purchase(), demand.recoveryProduction()));
     }
     private static long potentialBatches(Process process, long allocated, long amount, SupplyResources resources) {
-        return Math.min(resources.labourBatches(process), Math.min(process.maximumBatches() - allocated, Math.ceilDiv(amount, process.outputPerBatch())));
+        return Math.min(resources.labourBatches(process, allocated), Math.min(process.maximumBatches() - allocated, Math.ceilDiv(amount, process.outputPerBatch())));
     }
     /** Only logistics-timed inputs may fund forecast output; normative lead time ranks intent only. */
     private static long feasibleBatches(Process process, SupplyResources resources, long allocated, long amount, long deadline) {

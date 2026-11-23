@@ -14,6 +14,43 @@ class ProductionChainAllocationTest {
         assertEquals(Set.of("metal"), ProductionReachability.consumers(processes, "metal"));
     }
 
+    @Test void exactWearIsSharedBetweenProductsAndAFailedDownstreamBranchReturnsIt() {
+        var finite = new FiniteProductionCapacity(Map.of("hoe:one", 1L), List.of(new FiniteProductionCapacity.Limit(1, 1)));
+        var wheat = new SupplyPlanner.Process("wheat-field", "wheat", 1, Map.of(), 0, Map.of(), 0, 1, 1, 1, 0,
+                Map.of(), 1, List.of(), Optional.of(finite));
+        var cotton = new SupplyPlanner.Process("cotton-field", "cotton", 1, Map.of(), 0, Map.of(), 0, 1, 1, 1, 0,
+                Map.of(), 1, List.of(), Optional.of(finite));
+        var bread = new SupplyPlanner.Process("oven", "bread", 1, Map.of("wheat", 1, "fuel", 1), 0, Map.of(), 0, 1, 1, 1);
+        var processes = List.of(wheat, cotton, bread);
+        var quantities = Map.of("wheat", 0L, "cotton", 0L, "bread", 0L, "fuel", 0L);
+        var values = Map.of("wheat", 1L, "cotton", 1L, "bread", 1L, "fuel", 1L);
+        var original = new ProductionChainAllocation(processes, quantities, Map.of(), Map.of(), Map.of(), values);
+        var failed = original.allocate("bread", 1, 10, Set.of("oven"));
+        assertEquals(0, failed.quantity());
+        var first = failed.next().allocate("wheat", 1, 10, Set.of("wheat-field")); assertEquals(1, first.quantity());
+        assertEquals(0, first.next().allocate("cotton", 1, 10, Set.of("cotton-field")).quantity(), "the same exact hoe cannot harvest twice");
+        assertEquals(1, original.allocate("cotton", 1, 10, Set.of("cotton-field")).quantity(), "a rejected branch leaves no wear debt");
+        var policy = new SupplyPolicy(1000, 1, 1, 10, 100, false);
+        var stock = new SupplyPlanner.Stock(0, 0, 0, 1, 0, 0, 1, policy);
+        var plan = new SupplyPlanner().plan(Map.of("wheat", stock, "cotton", stock), List.of(wheat, cotton));
+        assertEquals(1L, plan.backedRecipes().values().stream().mapToLong(Long::longValue).sum(), "supply and chain advice share the finite constraint");
+    }
+
+    @Test void simultaneousHarvestsKeepPartialWearForAnotherCrop() {
+        var source = new RenewableWorkForecast.Source(1, 0, 1, 0, 100, 1, true, false, 0, 1);
+        var forecast = new RenewableWorkForecast.Memo(1).forecast(List.of(source, source), 2, 100, 100, 10);
+        assertEquals(List.of(new SupplyPlanner.OutputRelease(1, 2)), forecast.releases());
+        var finite = new FiniteProductionCapacity(Map.of("hoe:a", 1L, "hoe:b", 1L), forecast.wear());
+        var wheat = new SupplyPlanner.Process("wheat-field", "wheat", 1, Map.of(), 0, Map.of(), 0, 1, 1, 2, 0,
+                Map.of(), 1, forecast.releases(), Optional.of(finite));
+        var cotton = new SupplyPlanner.Process("cotton-field", "cotton", 1, Map.of(), 0, Map.of(), 0, 1, 1, 2, 0,
+                Map.of(), 1, forecast.releases(), Optional.of(finite));
+        var original = new ProductionChainAllocation(List.of(wheat, cotton), Map.of("wheat", 0L, "cotton", 0L),
+                Map.of(), Map.of(), Map.of(), Map.of("wheat", 1L, "cotton", 1L));
+        var first = original.allocate("wheat", 1, 10, Set.of("wheat-field")); assertEquals(1, first.quantity());
+        var second = first.next().allocate("cotton", 1, 10, Set.of("cotton-field")); assertEquals(1, second.quantity());
+        assertEquals(0, second.next().allocate("wheat", 1, 10, Set.of("wheat-field")).quantity());
+    }
     private static ProductionChainAllocation allocation(long labour, long fuel) {
         var field = new SupplyPlanner.Process("field", "grain", 2, Map.of(), 0, Map.of(), 0, 10, 1, 20, 2, Map.of("person", labour));
         var oven = new SupplyPlanner.Process("oven", "food", 1, Map.of("grain", 2), 1, Map.of("fuel", 10L), 0,

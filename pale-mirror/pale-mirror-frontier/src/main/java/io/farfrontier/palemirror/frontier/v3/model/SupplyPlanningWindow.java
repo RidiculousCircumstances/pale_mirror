@@ -18,7 +18,7 @@ public record SupplyPlanningWindow(long ticks) {
                 reserves.stream().mapToLong(SupplyReservePlanner.Target::horizonTicks).max().orElse(day)));
     }
     /** Conservative available work when the caller has no exact calendar phase. */
-    long workTicks(SettlementDailySchedule schedule) {
+    public long workTicks(SettlementDailySchedule schedule) {
         long work = dailyWork(schedule);
         long completeDays = ticks / schedule.dayTicks();
         long remainder = ticks % schedule.dayTicks();

@@ -30,14 +30,19 @@ final class FieldWorkForecast {
     }
     FieldWorkForecast(FrontierWorldState state, SubjectId home, List<ResidentProfile> workers,
             ResourceSiteKind kind, boolean equipmentBacked, List<BlockPosition> storagePositions) {
-        this(state.bootstrap(), state.humanPopulation().schedule(home), workers, kind, equipmentBacked ? Optional.of(state) : Optional.empty(), storagePositions);
+        this(state.bootstrap(), state.humanPopulation().schedule(home), workers, kind, equipmentBacked ? Optional.of(EquipmentProductiveCapacity.items(state, home, workers.stream().map(ResidentProfile::id)
+                .collect(java.util.stream.Collectors.toSet()), FieldEquipment.requirements(kind))) : Optional.empty(), storagePositions);
     }
     FieldWorkForecast(FrontierBootstrap bootstrap, SettlementDailySchedule schedule, List<ResidentProfile> workers,
             ResourceSiteKind kind, List<BlockPosition> storagePositions) {
         this(bootstrap, schedule, workers, kind, Optional.empty(), storagePositions);
     }
+    FieldWorkForecast(FrontierBootstrap bootstrap, SettlementDailySchedule schedule, List<ResidentProfile> workers,
+            ResourceSiteKind kind, List<ExactItemStack> equipment, List<BlockPosition> storagePositions) {
+        this(bootstrap, schedule, workers, kind, Optional.of(List.copyOf(equipment)), storagePositions);
+    }
     private FieldWorkForecast(FrontierBootstrap bootstrap, SettlementDailySchedule schedule, List<ResidentProfile> workers,
-            ResourceSiteKind kind, Optional<FrontierWorldState> equipmentState, List<BlockPosition> storagePositions) {
+            ResourceSiteKind kind, Optional<List<ExactItemStack>> equipmentState, List<BlockPosition> storagePositions) {
         this.kind = Objects.requireNonNull(kind); this.bootstrap = Objects.requireNonNull(bootstrap); this.schedule = Objects.requireNonNull(schedule);
         sowTicks = duration(bootstrap, equipmentState, kind, workers, WorkOperation.SOW, null, 1000);
         harvestTicks = duration(bootstrap, equipmentState, kind, workers, WorkOperation.HARVEST, kind.crop().harvestTool(), 1000);
@@ -122,7 +127,9 @@ final class FieldWorkForecast {
                 planted ? 0 : Math.addExact(sow, preparationTicks.getOrDefault(condition.soil(), 0L)),
                 Math.addExact(harvestTicks, travel),
                 Math.multiplyExact(ResourceSiteLifecycle.MATURE_STAGE - condition.growthStage(), growthStage),
-                Math.multiplyExact(ResourceSiteLifecycle.MATURE_STAGE, growthStage), sow, planted, cell.renew());
+                Math.multiplyExact(ResourceSiteLifecycle.MATURE_STAGE, growthStage), sow, planted, cell.renew(),
+                planted || !condition.soil().untilled() ? 0 : ResourceFieldCycle.Soil.catalog().path(condition.soil()).stream()
+                        .mapToLong(step -> step.tool().wear()).reduce(0, Math::addExact), kind.crop().harvestTool().wear());
     }
     /** Potential recurring output, independent of current growth stage.
      * This is not a dated release or a reservation of shared workers. */
@@ -152,7 +159,7 @@ final class FieldWorkForecast {
         return Math.addExact(source.remainingGrowth(), SupplyPlanningWindow.completionDelay(schedule,
                 Math.addExact(source.preparation(), source.harvest())));
     }
-    private static long duration(FrontierBootstrap bootstrap, Optional<FrontierWorldState> equipmentState, ResourceSiteKind kind, List<ResidentProfile> workers, WorkOperation operation,
+    private static long duration(FrontierBootstrap bootstrap, Optional<List<ExactItemStack>> equipmentState, ResourceSiteKind kind, List<ResidentProfile> workers, WorkOperation operation,
             io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement requirement, int effortPermille) {
         var catalog = bootstrap.ruleset().workCatalog(); var definition = catalog.require(kind.resourceKind(), operation);
         int speed = workers.stream().mapToInt(r -> ResidentWorkStatistics.speedPermille(r, definition, catalog))
@@ -160,8 +167,7 @@ final class FieldWorkForecast {
         if (requirement != null && !workers.isEmpty()) {
             final int workerSpeed = speed;
             if (equipmentState.isPresent()) {
-                var equipment = EquipmentProductiveCapacity.items(equipmentState.orElseThrow(), workers.getFirst().settlementId(), workers.stream().map(ResidentProfile::id)
-                        .collect(java.util.stream.Collectors.toSet()), FieldEquipment.requirements(kind));
+                var equipment = equipmentState.orElseThrow();
                 speed = equipment.stream().mapToInt(item -> io.farfrontier.palemirror.frontier.v3.model.tooling.ToolWorkRate.speedPermille(
                         workerSpeed, bootstrap.ruleset().tools(), item, requirement)).min().orElse(speed);
             } else speed = bootstrap.ruleset().tools().definitions().values().stream().filter(tool -> tool.supports(requirement))
