@@ -11,6 +11,53 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Quantity closure, nutrition and interruption meet at this changed ownership boundary. */
 class SettlementMealConsequenceTest {
+    @Test void staleConcurrentOfferCannotSendASecondDinerForTheSameLastPortion() {
+        var f = fixture(ResidentMeal.Phase.TAKE); var firstActor = f.authority().owner().subject();
+        var resident = HOME.residents().get(1); var actor = resident.id();
+        var authorityOwner = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor);
+        var authority = ResidentAuthorityState.vacant(authorityOwner, Map.of(HOUSEHOLD, Set.of(ActorActivityKind.MEAL)))
+                .withInitialProfile(HumanPopulation.initialProfile(BOOTSTRAP, resident, 0));
+        var claim = new SubjectId("claim:second-diner");
+        var admission = new ResidentAuthorityChange.Acquire(authorityOwner, new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                0, Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, claim,
+                    ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var first = f.home().people().get(firstActor); var previous = first.meal().orElseThrow();
+        var point = SurfaceAnchor.at(previous.dining().x() + 2, previous.dining().y(), previous.dining().z());
+        var body = new ActorBodyOwnerState(new ActorBodyState(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor),
+                ActorLocation.standingOn(point, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var portion = (ActorContainerItemOrder.Portion.Fungible) previous.supply().portion();
+        var account = new SubjectId("custody:second-diner"); var slot = new ActorItemSlot.Pocket(0);
+        var supply = new ActorContainerItemOrder(claim, actor, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(portion.sourceAccountId(), portion.sourceCustody(), account, new ResourceCustody.Actor(actor),
+                    Optional.empty(), portion.itemKind(), portion.lotQuantities()), previous.supply().containerEndpoint(), previous.supply().station(), slot, 1, 1);
+        var meal = new ResidentMeal(actor, HOME.id(), new ResidentFoodSource.Storage(HOME.id(), supply.containerEndpoint().containerId(), portion.sourceAccountId(), slot),
+                point, previous.activity().destination(), account, previous.activity().portion(), claim, Optional.empty(), ResidentMeal.Phase.MOVE, NOW,
+                Optional.empty(), Optional.empty(), Optional.empty(), admission.successor());
+        var person = new SettlementActivityState.Person(first.nutrition(), Optional.empty(), 0);
+        var state = new SettlementActivityState(HOUSEHOLD, f.home().revision(), Map.of(firstActor, first, actor, person), Optional.empty());
+        var offer = Optional.of(new SettlementMealReview.Offer(admission, meal, supply, point, point));
+        var input = new SettlementMealReview.Input(state.revision(), person, authority, body, f.stock(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), offer, Optional.empty(), false, NOW);
+        assertTrue(SettlementMealReview.review(state, input, LIFE).isEmpty(), "unchanged stock cannot back two accepted walking meals");
+        assertTrue(state.people().get(actor).meal().isEmpty());
+        // A player may shrink stock after both intentions were validly admitted.
+        // The later diner must yield without taking food promised to the earlier one.
+        var activeSecond = new SettlementActivityState.Meal(admission, meal, supply, SettlementActivityState.Stage.ACTIVE, NOW, point, point, Optional.empty());
+        var secondPerson = person.withMeal(Optional.of(activeSecond));
+        var overbooked = new SettlementActivityState(HOUSEHOLD, state.revision(), Map.of(firstActor, first, actor, secondPerson), Optional.empty());
+        var secondInput = new SettlementMealReview.Input(overbooked.revision(), secondPerson, authority.opened(admission).completed(), body, f.stock(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW);
+        var yielding = SettlementMealReview.review(overbooked, secondInput, LIFE).orElseThrow().apply(overbooked);
+        assertEquals(SettlementActivityState.Stage.CLEARING, yielding.people().get(actor).meal().orElseThrow().stage());
+        assertEquals(first, yielding.people().get(firstActor));
+        var cancelled = new SettlementActivityState(HOUSEHOLD, state.revision() + 1,
+                Map.of(firstActor, first.withMeal(Optional.of(previous.clearing(NOW))), actor, person), Optional.empty());
+        var admitted = SettlementMealReview.review(cancelled, input, LIFE).orElseThrow().apply(cancelled);
+        assertEquals(SettlementActivityState.Stage.ADMITTING, admitted.people().get(actor).meal().orElseThrow().stage(),
+                "cancellation releases only the intent allowance, without waiting for a stock revision");
+        assertEquals(PORTION, f.stock().resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
+        assertEquals(0, admitted.people().get(actor).mealsConsumed());
+    }
     @Test void absentDinerNativePickupAdvancesToEatingWithoutCreditingNutritionAtPickup() {
         var f=fixture(ResidentMeal.Phase.TAKE);var actor=f.authority().owner().subject();var before=f.home().people().get(actor);var meal=before.meal().orElseThrow();
         var body=new ActorBodyOwnerState(new ActorBodyState(f.body().body().owner(),f.body().body().location(),FencedRecoveryState.empty()),Optional.empty());

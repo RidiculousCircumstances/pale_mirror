@@ -492,7 +492,8 @@ final class FrontierV3ResidentEconomy {
                     // Eligible retained work can be suspended for a storage meal,
                     // just as for carried food. The planner carries the exact predecessor.
                     if (offer.isEmpty()) offer = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor))).advance(environment,
-                            new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, nutrition, occupied), level.getGameTime());
+                            new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, nutrition, occupied,
+                                    SettlementMealReview.pendingStoragePortions(state)), level.getGameTime());
                     if (offer.isPresent() && offer.orElseThrow().meal().source() instanceof ResidentFoodSource.Storage && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident) {
                         var selected = offer.orElseThrow(); var planner = plans.get(actor);
                         boolean sourceLoaded = loadedContact(level, selected.supply().station()), diningLoaded = loadedContact(level, selected.dining());

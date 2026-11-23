@@ -11,6 +11,24 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FungibleResourceCustodySupportTest {
+    @Test void pendingConsumerPortionsAndCanonicalClaimsLeaveOnlyTheOtherLotsAvailable() {
+        var owner = new SubjectId("settlement:allowance"); var account = new SubjectId("custody:allowance");
+        var a = new SubjectId("lot:a"); var b = new SubjectId("lot:b");
+        var resources = new FungibleResourceLedger(Map.of(a, new ResourceLot(a, owner, FoodCatalog.BREAD, 3, "test:a", List.of()),
+                b, new ResourceLot(b, owner, FoodCatalog.BREAD, 3, "test:b", List.of())), Map.of(), Map.of(account,
+                new CustodyAccount(account, new ResourceCustody.Container(new SubjectId("container:allowance")), Map.of(a, 3, b, 3), Map.of())), Map.of());
+        resources = resources.reserve(new ClaimAllocation(new SubjectId("claim:actual"), new SubjectId("work:actual"), owner,
+                FoodCatalog.BREAD, 1, Map.of(a, 1), ClaimPurpose.EXTERNAL_RESERVATION), account);
+        var promises = Map.of(a, 2);
+        assertEquals(3, FungibleResourceCustodySupport.unclaimedQuantity(resources, account, owner, FoodCatalog.BREAD, promises));
+        var selected = FungibleResourceCustodySupport.selectAtAccount(resources, account, owner, FoodCatalog.BREAD, 3, promises).orElseThrow();
+        assertEquals(Map.of(b, 3), selected.lotQuantities());
+        assertTrue(FungibleResourceCustodySupport.canUseUnclaimed(resources, selected, promises));
+        assertFalse(FungibleResourceCustodySupport.canUseUnclaimed(resources, new FungibleResourceCustodySupport.LotSelection(account, Map.of(a, 1)), promises));
+        assertEquals(3, FungibleResourceCustodySupport.unclaimedQuantity(resources, account, owner, FoodCatalog.BREAD, Map.of(a, 50)),
+                "a stale promise cannot subtract stock belonging to a different lot");
+        assertEquals(5, resources.unclaimedQuantity(account, owner, FoodCatalog.BREAD), "planning does not reserve or debit actual stock");
+    }
     @Test
     void partialFieldYieldCombinesWithNextLotAndCannotIgnoreExistingClaims() {
         FrontierWorldState state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:lot-selection"), 91L));

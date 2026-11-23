@@ -49,6 +49,10 @@ public final class FungibleResourceCustodySupport {
         return canUseUnclaimed(state.inventory().fungibleResources(),input);
     }
     public static boolean canUseUnclaimed(FungibleResourceLedger resources,LotSelection input){
+        return canUseUnclaimed(resources, input, Map.of());
+    }
+    /** Consumer-owned pending allocations are a planning restriction, never a second stock ledger. */
+    public static boolean canUseUnclaimed(FungibleResourceLedger resources, LotSelection input, Map<SubjectId, Integer> unavailable) {
         var account=resources.accounts().get(input.accountId());if(account==null)return false;
         ResourceLot first = resources.lots().get(input.firstLotId());
         if (first == null || resources.unclaimedQuantity(input.accountId(), first.economicOwnerId(), first.itemKind()) < input.quantity()) return false;
@@ -57,7 +61,7 @@ public final class FungibleResourceCustodySupport {
             if (lot == null || !lot.economicOwnerId().equals(first.economicOwnerId()) || !lot.itemKind().equals(first.itemKind())) return false;
             int pinned = account.claimQuantities().keySet().stream().map(resources.claims()::get)
                     .mapToInt(claim -> claim.lotQuantities().getOrDefault(entry.getKey(), 0)).sum();
-            if (entry.getValue() > account.lotQuantities().getOrDefault(entry.getKey(), 0) - pinned) return false;
+            if (entry.getValue() > account.lotQuantities().getOrDefault(entry.getKey(), 0) - (long) pinned - unavailable.getOrDefault(entry.getKey(), 0)) return false;
         }
         return true;
     }
@@ -124,13 +128,17 @@ public final class FungibleResourceCustodySupport {
     /** Source-neutral allocation query; eligibility and physical access belong to the caller's port. */
     public static Optional<LotSelection> selectAtAccount(FungibleResourceLedger resources, SubjectId accountId,
                                                         SubjectId economicOwnerId, String itemKind, int quantity) {
+        return selectAtAccount(resources, accountId, economicOwnerId, itemKind, quantity, Map.of());
+    }
+    public static Optional<LotSelection> selectAtAccount(FungibleResourceLedger resources, SubjectId accountId,
+            SubjectId economicOwnerId, String itemKind, int quantity, Map<SubjectId, Integer> unavailable) {
         Objects.requireNonNull(resources); Objects.requireNonNull(accountId); Objects.requireNonNull(economicOwnerId);
         if (itemKind == null || itemKind.isBlank() || quantity < 1 || quantity > 64)
             throw new IllegalArgumentException("resource lot selection is invalid");
         var account = resources.accounts().get(accountId);
         if (account == null) return Optional.empty();
         if (resources.unclaimedQuantity(account.id(), economicOwnerId, itemKind) < quantity) return Optional.empty();
-        Map<SubjectId, Integer> pinned = new java.util.HashMap<>();
+        Map<SubjectId, Integer> pinned = new java.util.HashMap<>(unavailable);
         account.claimQuantities().keySet().forEach(claimId -> {
             ClaimAllocation claim = resources.claims().get(claimId);
             claim.lotQuantities().forEach((lotId, count) -> pinned.merge(lotId, count, Integer::sum));
@@ -140,12 +148,26 @@ public final class FungibleResourceCustodySupport {
         for (var entry : account.lotQuantities().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
             ResourceLot lot = resources.lots().get(entry.getKey());
             if (!lot.economicOwnerId().equals(economicOwnerId) || !lot.itemKind().equals(itemKind)) continue;
-            int take = Math.min(remaining, entry.getValue() - pinned.getOrDefault(lot.id(), 0));
+            int take = Math.min(remaining, Math.max(0, entry.getValue() - pinned.getOrDefault(lot.id(), 0)));
             if (take > 0) selected.put(lot.id(), take);
             remaining -= take;
             if (remaining == 0) break;
         }
         return remaining == 0 ? Optional.of(new LotSelection(account.id(), selected)) : Optional.empty();
+    }
+
+    public static int unclaimedQuantity(FungibleResourceLedger resources, SubjectId accountId,
+            SubjectId economicOwner, String kind, Map<SubjectId, Integer> unavailable) {
+        var account = resources.accounts().get(accountId); if (account == null) return 0;
+        int available = resources.unclaimedQuantity(accountId, economicOwner, kind);
+        for (var entry : unavailable.entrySet()) {
+            var lot = resources.lots().get(entry.getKey());
+            if (lot == null || !lot.economicOwnerId().equals(economicOwner) || !lot.itemKind().equals(kind)) continue;
+            int claimed = account.claimQuantities().keySet().stream().map(resources.claims()::get)
+                    .mapToInt(claim -> claim.lotQuantities().getOrDefault(entry.getKey(), 0)).sum();
+            available -= Math.min(entry.getValue(), Math.max(0, account.lotQuantities().getOrDefault(entry.getKey(), 0) - claimed));
+        }
+        return Math.max(0, available);
     }
 
     public record LotSelection(SubjectId accountId, Map<SubjectId, Integer> lotQuantities) {

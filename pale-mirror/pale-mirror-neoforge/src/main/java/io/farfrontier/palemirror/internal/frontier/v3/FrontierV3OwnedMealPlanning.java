@@ -14,7 +14,8 @@ import java.util.concurrent.CompletableFuture;
 final class FrontierV3OwnedMealPlanning {
     private static final com.google.gson.Gson JSON = new com.google.gson.Gson();
     record Input(FrontierWorldState geometry, CanonicalOwnerId controller, ResidentAuthorityState authority, ActorActuationFacts body,
-            PersistentResourceStock.Indexed stock, Map<SubjectId,ResourceStockGenesis.Source> sources, ResidentNutrition nutrition, Set<SurfaceAnchor> occupied) { }
+            PersistentResourceStock.Indexed stock, Map<SubjectId,ResourceStockGenesis.Source> sources, ResidentNutrition nutrition, Set<SurfaceAnchor> occupied,
+            Map<SubjectId, Map<SubjectId, Integer>> pendingPortions) { }
     private final FrontierV3OwnedSupplyPlanning supply;
     private final Runnable ready;
     private record Result(Optional<SettlementMealReview.Offer> offer) { }
@@ -119,7 +120,7 @@ final class FrontierV3OwnedMealPlanning {
         }
         rejectionBasis = input;
         if (task != null && !matches(task.basis, input)) { lastReset = "INTENT_CHANGED"; clear(); }
-        if (negative != null && matches(negative, input) && negative.stock().supply().equals(input.stock().supply())
+        if (negative != null && matches(negative, input) && negative.pendingPortions().equals(input.pendingPortions()) && negative.stock().supply().equals(input.stock().supply())
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(negative.geometry(), input.geometry()) && tick < retryAfter) return Optional.empty();
         if (task == null) task = new Planning(input, rejectedDining);
         var cursor = task;
@@ -135,7 +136,7 @@ final class FrontierV3OwnedMealPlanning {
             var found = supply.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(input.geometry(), controller.subject(), execution,
                     FrontierWireTags.tag(ResidentMeal.Phase.TAKE), 1, new SubjectId("custody:household-food-" + actor.value().replace(':', '-')), FoodCatalog.BREAD,
                     cursor.basis.body(), input.stock(), input.sources(), current -> PedestrianLocalDeparture.forOwnedResident(current, cursor.basis.authority().profile().orElseThrow(),
-                            cursor.basis.body(), sourcePassages(cursor.basis, current)), food.portionFor(input.nutrition().nutritionWanted(life), 64), 1, rejectedSources, Optional.empty()), tick);
+                            cursor.basis.body(), sourcePassages(cursor.basis, current)), food.portionFor(input.nutrition().nutritionWanted(life), 64), 1, rejectedSources, List.of(), Optional.empty(), input.pendingPortions()), tick);
             gate = found.gate();
             if (found.selected().isEmpty()) return Optional.empty();
             cursor.selected = found.selected().orElseThrow();
@@ -151,13 +152,16 @@ final class FrontierV3OwnedMealPlanning {
             if (!cursor.future.isDone()) return Optional.empty(); var step = cursor.future.join(); cursor.future = null;
             if (step.observation().result().isPresent()) {
                 var result = step.observation().result().orElseThrow();
+                if (result.offer().filter(offer -> !SettlementMealReview.portionUnpromised(input.stock().state().resources(), offer.supply(), input.pendingPortions())).isPresent()) {
+                    clear(); gate = "FOOD_PORTION_PROMISED"; return Optional.empty();
+                }
                 if (result.offer().filter(offer -> input.occupied().contains(offer.dining())).isPresent()) {
                     // Another diner claimed only this contact. Retain the selected
                     // food source and cursor; unrelated diners cannot restart it.
                     gate = "DINING_CONTACT_TAKEN"; return Optional.empty();
                 }
                 clear(); gate = result.offer().isPresent() ? "OFFERED" : "NO_DINING_CONTACT";
-                if (result.offer().isEmpty()) { negative = input; retryAfter = tick + 40; }
+                if (result.offer().isEmpty()) { negative = cursor.basis; retryAfter = tick + 40; }
                 return result.offer();
             }
             cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, step, ready); return Optional.empty();

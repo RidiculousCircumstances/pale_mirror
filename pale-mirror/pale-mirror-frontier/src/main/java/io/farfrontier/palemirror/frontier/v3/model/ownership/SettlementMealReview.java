@@ -192,7 +192,8 @@ public final class SettlementMealReview {
                             || !FungibleResourceCustodySupport.canUseUnclaimed(input.resources().resources(), new FungibleResourceCustodySupport.LotSelection(account.id(), offer.meal().portion().lotQuantities())))
                         return Optional.empty();
                 }
-                if (offer.storageSupply().isPresent() && !sourcePortionAvailable(input.resources().resources(), offer.supply())) return Optional.empty();
+                if (offer.storageSupply().isPresent() && (!sourcePortionAvailable(input.resources().resources(), offer.supply())
+                        || !portionUnpromised(input.resources().resources(), offer.supply(), pendingStoragePortions(state)))) return Optional.empty();
                 var admitted = new SettlementActivityState.Meal(offer.admission(), offer.meal(), offer.storageSupply(), SettlementActivityState.Stage.ADMITTING, input.tick(), offer.dining(), offer.returnTo(), Optional.empty());
                 return changed(state, actor, new SettlementActivityState.Person(nutrition, Optional.of(admitted), before.mealsConsumed()), state.stock());
             }
@@ -243,7 +244,11 @@ public final class SettlementMealReview {
         // consume the selected lots before arrival. With no retained effect,
         // stop this attempt and let the ordinary authority handoff resume work.
         if ((phase == ResidentMeal.Phase.MOVE || phase == ResidentMeal.Phase.TAKE)
-                && !sourcePortionAvailable(input.resources().resources(), meal.supply()))
+                && (!sourcePortionAvailable(input.resources().resources(), meal.supply())
+                    || !portionUnpromised(input.resources().resources(), meal.supply(), pendingStoragePortions(state, earlier ->
+                        earlier.activity().startedAtTick() < meal.activity().startedAtTick()
+                            || earlier.activity().startedAtTick() == meal.activity().startedAtTick()
+                                && earlier.activity().residentId().compareTo(meal.activity().residentId()) < 0))))
             return changed(state, actor, before.withMeal(Optional.of(meal.clearing(input.tick()))), state.stock());
         if (phase == ResidentMeal.Phase.MOVE && arrived(input, meal.supply().station()))
             return changed(state, actor, before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.TAKE), input.tick()))), state.stock());
@@ -278,6 +283,29 @@ public final class SettlementMealReview {
     private static boolean sourcePortionAvailable(FungibleResourceLedger resources, ActorContainerItemOrder order) {
         try { resources.requireActorOrderSource(order); return true; }
         catch (IllegalArgumentException unavailable) { return false; }
+    }
+    /** Derived from current household intentions only; no reservation or physical stock mutation. */
+    public static Map<SubjectId, Map<SubjectId, Integer>> pendingStoragePortions(SettlementActivityState state) {
+        return pendingStoragePortions(state, ignored -> true);
+    }
+    private static Map<SubjectId, Map<SubjectId, Integer>> pendingStoragePortions(SettlementActivityState state,
+            java.util.function.Predicate<SettlementActivityState.Meal> include) {
+        var totals = new HashMap<SubjectId, Map<SubjectId, Integer>>();
+        for (var person : state.people().values()) person.meal().filter(include).filter(meal -> meal.storageSupply().isPresent()
+                && (meal.stage() == SettlementActivityState.Stage.ADMITTING || meal.stage() == SettlementActivityState.Stage.ACTIVE)
+                && (meal.activity().phase() == ResidentMeal.Phase.MOVE || meal.activity().phase() == ResidentMeal.Phase.TAKE)).ifPresent(meal -> {
+            var portion = (ActorContainerItemOrder.Portion.Fungible) meal.supply().portion();
+            var lots = totals.computeIfAbsent(portion.sourceAccountId(), ignored -> new HashMap<>());
+            portion.lotQuantities().forEach((lot, count) -> lots.merge(lot, count, Math::addExact));
+        });
+        var result = new HashMap<SubjectId, Map<SubjectId, Integer>>(); totals.forEach((account, lots) -> result.put(account, Map.copyOf(lots)));
+        return Map.copyOf(result);
+    }
+    public static boolean portionUnpromised(FungibleResourceLedger resources, ActorContainerItemOrder order,
+            Map<SubjectId, Map<SubjectId, Integer>> pending) {
+        var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
+        return FungibleResourceCustodySupport.canUseUnclaimed(resources,
+                new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities()), pending.getOrDefault(portion.sourceAccountId(), Map.of()));
     }
     private static boolean arrived(Input input, SurfaceAnchor station) {
         if (!input.body().body().location().supportingSurface().equals(station) || input.body().travel().isPresent()) return false;

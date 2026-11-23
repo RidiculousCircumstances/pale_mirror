@@ -16,7 +16,14 @@ import java.util.concurrent.CompletableFuture;
 final class FrontierV3OwnedSupplyPlanning {
     record Input(FrontierWorldState geometry, SubjectId home, ActorExecutionId execution, long goalOrdinal, long goalRevision, SubjectId account, String itemKind, ActorActuationFacts body, PersistentResourceStock.Indexed read,
             Map<SubjectId,ResourceStockGenesis.Source> sources, java.util.function.Function<FrontierWorldState, KnownPedestrianRouteKnowledge> knowledge,
-            int loadSize, int minimumLoad, Set<SurfaceAnchor> excludedStations, List<SurfaceAnchor> onward, Optional<ActorItemSlot.AttachedStorage> attached) {
+            int loadSize, int minimumLoad, Set<SurfaceAnchor> excludedStations, List<SurfaceAnchor> onward, Optional<ActorItemSlot.AttachedStorage> attached,
+            Map<SubjectId, Map<SubjectId, Integer>> unavailable) {
+        Input(FrontierWorldState geometry, SubjectId home, ActorExecutionId execution, long goalOrdinal, long goalRevision, SubjectId account, String itemKind,
+                ActorActuationFacts body, PersistentResourceStock.Indexed read, Map<SubjectId, ResourceStockGenesis.Source> sources,
+                java.util.function.Function<FrontierWorldState, KnownPedestrianRouteKnowledge> knowledge, int loadSize, int minimumLoad,
+                Set<SurfaceAnchor> excludedStations, List<SurfaceAnchor> onward, Optional<ActorItemSlot.AttachedStorage> attached) {
+            this(geometry, home, execution, goalOrdinal, goalRevision, account, itemKind, body, read, sources, knowledge, loadSize, minimumLoad, excludedStations, onward, attached, Map.of());
+        }
         Input(FrontierWorldState geometry, SubjectId home, ActorExecutionId execution, long goalOrdinal, long goalRevision, SubjectId account, String itemKind,
                 ActorActuationFacts body, PersistentResourceStock.Indexed read, Map<SubjectId, ResourceStockGenesis.Source> sources,
                 java.util.function.Function<FrontierWorldState, KnownPedestrianRouteKnowledge> knowledge, int loadSize, int minimumLoad,
@@ -31,9 +38,11 @@ final class FrontierV3OwnedSupplyPlanning {
         }
         Input {
             Objects.requireNonNull(attached); excludedStations = Set.copyOf(excludedStations); onward = List.copyOf(onward);
+            var immutable = new HashMap<SubjectId, Map<SubjectId, Integer>>(); unavailable.forEach((id, lots) -> immutable.put(id, Map.copyOf(lots))); unavailable = Map.copyOf(immutable);
             if (minimumLoad < 1 || minimumLoad > loadSize) throw new IllegalArgumentException("supply minimum exceeds its declared load");
         }
         ResourceStockState stock() { return read.state(); }
+        int available(SubjectId source) { return FungibleResourceCustodySupport.unclaimedQuantity(stock().resources(), source, home, itemKind, unavailable.getOrDefault(source, Map.of())); }
     }
     record Selection(ActorContainerItemOrder order, ShipmentEndpoint endpoint, long onwardEdges) { }
     record Result(Optional<Selection> selected, String gate, boolean complete) { }
@@ -102,7 +111,7 @@ final class FrontierV3OwnedSupplyPlanning {
                 if (declared != null && !input.read().supply().busy().contains(candidate.id())
                         && declared.surface().status() == ContainerSurfaceStatus.ACTIVE
                         && withdrawable(declared.container(), input.home(), candidate.custody())
-                        && resources.unclaimedQuantity(candidate.id(), input.home(), input.itemKind()) >= input.minimumLoad()) accounts.add(candidate);
+                        && input.available(candidate.id()) >= input.minimumLoad()) accounts.add(candidate);
             }
             initializing = null;
             while (currentAccount != null || !accounts.isEmpty()) {
@@ -115,9 +124,9 @@ final class FrontierV3OwnedSupplyPlanning {
                             || !withdrawable(source.container(), input.home(), custody)) {
                         currentAccount = null; continue;
                     }
-                    int count = Math.min(input.loadSize(), resources.unclaimedQuantity(candidate.id(), input.home(), input.itemKind()));
+                    int count = Math.min(input.loadSize(), input.available(candidate.id()));
                     if (count < input.minimumLoad()) { currentAccount = null; continue; }
-                    load = FungibleResourceCustodySupport.selectAtAccount(resources, candidate.id(), input.home(), input.itemKind(), count).orElse(null);
+                    load = FungibleResourceCustodySupport.selectAtAccount(resources, candidate.id(), input.home(), input.itemKind(), count, input.unavailable().getOrDefault(candidate.id(), Map.of())).orElse(null);
                     if (load == null || !FungibleResourceCustodySupport.canUseUnclaimed(resources, load)) { load = null; currentAccount = null; continue; }
                     contacts = StorageInteractionStations.potential(source.surface().position(), source.container().storage().orElseThrow().endpoint().station());
                     contact = 0; alternatives = new PedestrianRouteCandidates<>(contacts.size(), 8); chosenContact = null;
@@ -177,8 +186,8 @@ final class FrontierV3OwnedSupplyPlanning {
                 "route", FrontierV3ResidentNavigation.diagnostic(selected.key));
     }
     Result advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
-        if (task != null && !sameIntent(task.input, input)) clear();
-        if (negative != null && sameIntent(negative, input) && negative.read().supply().equals(input.read().supply())
+        if (task != null && (!sameIntent(task.input, input) || releasedAllowance(task.input, input))) clear();
+        if (negative != null && sameIntent(negative, input) && negative.unavailable().equals(input.unavailable()) && negative.read().supply().equals(input.read().supply())
                 && negative.sources().equals(input.sources()) && KnownPedestrianRouteKnowledge.sameGeometryInputs(negative.geometry(), input.geometry())
                 && tick < retryAfter) return new Result(Optional.empty(), "WAITING_STOCK_SOURCE_CHANGE", true);
         if (task == null) task = new Planning(input);
@@ -202,7 +211,7 @@ final class FrontierV3OwnedSupplyPlanning {
                 clear(); return new Result(Optional.empty(), "STOCK_SELECTION_CHANGED", false);
             }
             clear();
-            if (result.selected().isEmpty()) { negative = input; retryAfter = Math.addExact(tick, 40); }
+            if (result.selected().isEmpty()) { negative = selected.input; retryAfter = Math.addExact(tick, 40); }
             return result;
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(selected.key);
@@ -227,7 +236,7 @@ final class FrontierV3OwnedSupplyPlanning {
         var portion = (ActorContainerItemOrder.Portion.Fungible) selection.order().portion();
         var account = current.stock().resources().accounts().get(portion.sourceAccountId());
         return account != null && account.custody().equals(portion.sourceCustody()) && !current.read().supply().busy().contains(account.id())
-                && FungibleResourceCustodySupport.canUseUnclaimed(current.stock().resources(), new FungibleResourceCustodySupport.LotSelection(account.id(), portion.lotQuantities()))
+                && FungibleResourceCustodySupport.canUseUnclaimed(current.stock().resources(), new FungibleResourceCustodySupport.LotSelection(account.id(), portion.lotQuantities()), current.unavailable().getOrDefault(account.id(), Map.of()))
                 && (current.attached().isPresent() ? current.attached().orElseThrow().equals(selection.order().actorSlot())
                     && current.stock().mobile().get(current.attached().orElseThrow().containerId()) != null
                     && current.stock().mobile().get(current.attached().orElseThrow().containerId()).actorId().equals(current.body().actorId())
@@ -239,6 +248,16 @@ final class FrontierV3OwnedSupplyPlanning {
                 && a.geometry().bootstrap() == b.geometry().bootstrap() && a.itemKind().equals(b.itemKind()) && a.body().equals(b.body())
                 && a.read().actors().getOrDefault(a.body().actorId(),List.of()).equals(b.read().actors().getOrDefault(b.body().actorId(),List.of()))
                 && a.attached().equals(b.attached()) && a.onward().equals(b.onward()) && a.loadSize() == b.loadSize() && a.minimumLoad() == b.minimumLoad() && a.excludedStations().equals(b.excludedStations());
+    }
+    /** A previously excluded source can become usable while another route waits.
+     * New promises are checked on adoption; unrelated intent changes do not reset the cursor. */
+    private static boolean releasedAllowance(Input before, Input now) {
+        for (var account : before.unavailable().entrySet()) {
+            if (!now.read().supply().accounts().containsKey(account.getKey())) continue;
+            var next = now.unavailable().getOrDefault(account.getKey(), Map.of());
+            if (account.getValue().entrySet().stream().anyMatch(lot -> next.getOrDefault(lot.getKey(), 0) < lot.getValue())) return true;
+        }
+        return false;
     }
     void clear() {
         if (task != null) { if (task.future != null) task.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(task.key); task = null; }
