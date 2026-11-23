@@ -196,6 +196,7 @@ final class FrontierV3ResidentBodies {
      * turn budget. They never start another census or passive position audit. */
     void resumeReady(ServerLevel level, FrontierV3ResidentEnvironment environment,
             FrontierV3PhysicalTransitionBudget budget) {
+        for (int i = 0; i < 8; i++) { var actor = resources.pollReadyActor(); if (actor == null) break; wake(actor); }
         resumeReady(level, environment, budget, 8, new HashSet<>());
     }
     private int resumeReady(ServerLevel level, FrontierV3ResidentEnvironment environment,

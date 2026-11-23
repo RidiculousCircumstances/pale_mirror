@@ -118,7 +118,10 @@ final class FrontierV3OwnedTransport {
             if (!route.equals(indexing)) {
                 if (routeIndex != null) routeIndex.cancel(false); routeIndex = null; indexing = route; owner.routeGeometry = null; owner.route = List.of(); owner.spacing.clear();
             }
-            if (routeIndex != null && routeIndex.isDone()) { owner.routeGeometry = routeIndex.join(); owner.route = indexing; routeIndex = null; }
+            if (routeIndex != null && routeIndex.isDone()) {
+                owner.routeGeometry = routeIndex.join(); owner.route = indexing; routeIndex = null;
+                job.admissions().keySet().forEach(bindings::nativeBodyReady);
+            }
             if (!route.isEmpty() && owner.routeGeometry == null && routeIndex == null) {
                 environment.<io.farfrontier.palemirror.frontier.v3.model.navigation.RouteSpatialIndex>prepareOwnerSlices(
                         new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()),

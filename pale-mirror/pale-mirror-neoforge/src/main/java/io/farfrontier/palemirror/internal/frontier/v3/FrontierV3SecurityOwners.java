@@ -571,6 +571,25 @@ final class FrontierV3SecurityOwners {
         private final Set<SubjectId> nativeBodyQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
         void nativeBodyReady(SubjectId actor){if(nativeBodyQueued.add(actor))nativeBodyReady.offer(actor);}
         SubjectId pollNativeBodyReady(){var actor=nativeBodyReady.poll();if(actor!=null)nativeBodyQueued.remove(actor);return actor;}
+        /** Derived readiness only: each domain retains its own jobs. Removals
+         * matter too, because a body may still be pursuing the former goal. */
+        <T> void nativeBodyChanges(Map<SubjectId, T> before, Map<SubjectId, T> after) {
+            nativeBodyChanges(before, after, Objects::equals);
+        }
+        <T> void nativeBodyChanges(Map<SubjectId, T> before, Map<SubjectId, T> after,
+                java.util.function.BiPredicate<T, T> sameIntent) {
+            before.forEach((actor, prior) -> {
+                var next = after.get(actor);
+                if (next == null || !sameIntent.test(prior, next)) nativeBodyReady(actor);
+            });
+            after.keySet().stream().filter(actor -> !before.containsKey(actor)).forEach(this::nativeBodyReady);
+        }
+        <T> void nativeBodyChange(Optional<T> before, Optional<T> after,
+                java.util.function.Function<T, ? extends Collection<SubjectId>> participants) {
+            if (before.equals(after)) return;
+            before.ifPresent(value -> participants.apply(value).forEach(this::nativeBodyReady));
+            after.ifPresent(value -> participants.apply(value).forEach(this::nativeBodyReady));
+        }
         private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> nativeTossReady=new java.util.concurrent.ConcurrentLinkedQueue<>();
         private final Set<SubjectId> nativeTossQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
         void nativeTossReady(SubjectId item){if(nativeTossQueued.add(item))nativeTossReady.offer(item);}
@@ -823,7 +842,11 @@ final class FrontierV3SecurityOwners {
             }).onMessage(EquipmentStopped.class,message->{
                 throw new IllegalStateException("persistent equipment owner stopped: "+message.address().persistenceId());
             }).onMessage(Published.class, message -> {
-                var publication = message.projection(); homes.get(publication.state().owner().subject()).published(publication); bindings.responseReady(publication.state().owner().subject());
+                var publication = message.projection(); var handle = homes.get(publication.state().owner().subject());
+                var priorMotion = handle.view().map(value -> FrontierV3ResidentBodyActivities.guardMotions(value.state())).orElse(Map.of());
+                handle.published(publication);
+                bindings.nativeBodyChanges(priorMotion, FrontierV3ResidentBodyActivities.guardMotions(handle.view().orElseThrow().state()));
+                bindings.responseReady(publication.state().owner().subject());
                 wakeDeadBodies(publication.state().appointments().values().stream().map(appointment->appointment.duty().execution().actorId()).collect(java.util.stream.Collectors.toSet()));
                 economies.get(publication.state().owner().subject()).actor.tell(new PersistentSettlementEconomy.SecurityChanged(publication.state()));
                 encounters.get(publication.state().owner().subject()).actor.tell(new PersistentEncounter.HomeChanged(publication.state()));
@@ -845,7 +868,10 @@ final class FrontierV3SecurityOwners {
             }).onMessage(LandPublished.class, message -> {
                 land.published(message.projection()); ready.run(); return this;
             }).onMessage(ForestryPublished.class, message -> {
-                var handle = forestries.get(message.projection().state().owner().subject()); handle.published(message.projection());
+                var handle = forestries.get(message.projection().state().owner().subject());
+                var priorJobs = handle.state().map(ForestryOwnerState::jobs).orElse(Map.of());
+                handle.published(message.projection());
+                bindings.nativeBodyChanges(priorJobs, handle.state().orElseThrow().jobs());
                 bindings.economyReady(handle.owner);
                 var state = handle.state().orElseThrow();
                 // Sources are retained permanently. Footprint membership changes
@@ -863,7 +889,10 @@ final class FrontierV3SecurityOwners {
                 if (opened && forestries.values().stream().allMatch(value -> value.state().isPresent())) bindings.forestsRecovered.complete(null);
                 ready.run(); return this;
             }).onMessage(ExtractionPublished.class, message -> {
-                var handle = extractions.get(message.projection().state().owner().subject()); handle.published(message.projection());
+                var handle = extractions.get(message.projection().state().owner().subject());
+                var priorJobs = handle.state().map(ExtractionOwnerState::jobs).orElse(Map.of());
+                handle.published(message.projection());
+                bindings.nativeBodyChanges(priorJobs, handle.state().orElseThrow().jobs());
                 var state = handle.state().orElseThrow();
                 if (indexedMiningSources.get(handle.owner.subject()) != state.sources()) {
                     // Admission/face extension changes source-column membership;
@@ -886,20 +915,40 @@ final class FrontierV3SecurityOwners {
             }).onMessage(FinancePublished.class, message -> {
                 finance.published(message.projection()); ready.run(); return this;
             }).onMessage(TradePublished.class, message -> {
-                var home = message.projection().state().owner().subject(); trades.get(home).published(message.projection());
+                var home = message.projection().state().owner().subject(); var handle = trades.get(home);
+                var priorJob = handle.state().flatMap(TradeOwnerState::job);
+                handle.published(message.projection());
+                bindings.nativeBodyChange(priorJob, handle.state().orElseThrow().job(), job -> List.of(job.actor()));
                 bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(TransportPublished.class, message -> {
-                transports.get(message.projection().state().owner().subject()).published(message.projection()); bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
+                var handle = transports.get(message.projection().state().owner().subject());
+                var priorJob = handle.state().flatMap(TransportOwnerState::job);
+                handle.published(message.projection());
+                bindings.nativeBodyChange(priorJob, handle.state().orElseThrow().job(), job -> job.admissions().keySet());
+                bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(LogisticsPublished.class, message -> {
-                logistics.get(message.projection().state().owner().subject()).published(message.projection()); bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
+                var handle = logistics.get(message.projection().state().owner().subject());
+                var priorJobs = handle.state().map(LogisticsOwnerState::jobs).orElse(Map.of());
+                handle.published(message.projection());
+                bindings.nativeBodyChanges(priorJobs, handle.state().orElseThrow().jobs());
+                bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(BehaviourPublished.class, message -> {
-                var publication = message.projection(); behaviours.get(publication.state().owner().subject()).published(publication); ready.run(); return this;
+                var publication = message.projection(); var handle = behaviours.get(publication.state().owner().subject());
+                var priorJobs = handle.state().map(ResidentBehaviourState::jobs).orElse(Map.of());
+                handle.published(publication);
+                bindings.nativeBodyChanges(priorJobs, handle.state().orElseThrow().jobs()); ready.run(); return this;
             }).onMessage(ClinicalPublished.class, message -> {
-                var handle = clinicals.get(message.projection().state().owner().subject()); handle.published(message.projection());
+                var handle = clinicals.get(message.projection().state().owner().subject());
+                var priorSession = handle.state().flatMap(ClinicalOwnerState::session);
+                handle.published(message.projection());
+                bindings.nativeBodyChange(priorSession, handle.state().orElseThrow().session(), session -> session.participants().keySet());
                 message.projection().state().recovery().keySet().forEach(bindings::nativeBodyReady);
                 bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(CultivationPublished.class, message -> {
-                var handle = cultivations.get(message.projection().state().owner().subject()); handle.published(message.projection());
+                var handle = cultivations.get(message.projection().state().owner().subject());
+                var priorJobs = handle.state().map(CultivationOwnerState::jobs).orElse(Map.of());
+                handle.published(message.projection());
+                bindings.nativeBodyChanges(priorJobs, handle.state().orElseThrow().jobs());
                 bindings.economyReady(handle.owner);
                 var state = handle.state().orElseThrow();
                 var layouts = state.fields().cycles().entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().layout()));
@@ -922,7 +971,12 @@ final class FrontierV3SecurityOwners {
                 var home = activities.get(state.home()); if (home != null) home.actor.tell(new PersistentSettlementActivity.StationChanged(state));
                 bindings.nativeStockReady(state.home()); bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(ActivityPublished.class, message -> {
-                var handle = activities.get(message.projection().state().owner().subject()); handle.published(message.projection()); bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
+                var handle = activities.get(message.projection().state().owner().subject());
+                var priorPeople = handle.state().map(SettlementActivityState::people).orElse(Map.of());
+                handle.published(message.projection());
+                bindings.nativeBodyChanges(priorPeople, handle.state().orElseThrow().people(),
+                        (before, after) -> before.meal().equals(after.meal()) && before.production().equals(after.production()));
+                bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(EconomyPublished.class, message -> {
                 var state = message.projection().state(); var owner = state.owner();
                 var prior = economies.get(owner.subject()).state();
@@ -958,7 +1012,7 @@ final class FrontierV3SecurityOwners {
                     var clinical = clinicals.get(person.declaration().settlementId()); if (clinical != null) clinical.actor.tell(new PersistentClinical.AuthorityChanged(publication));
                     var forest = forestries.get(person.declaration().settlementId()); if (forest != null) forest.actor.tell(new PersistentForestry.AuthorityChanged(publication));
                 }
-                if(publication.state().death().isPresent())bindings.nativeBodyReady(publication.state().owner().subject());
+                bindings.nativeBodyReady(publication.state().owner().subject());
                 publication.state().current().map(ResidentAuthorityState.Grant::controller).ifPresent(bindings::economicClientReady);
                 publication.state().pending().map(value -> value.change().operation().producer()).ifPresent(bindings::economicClientReady);
                 publication.state().lastCompleted().map(value -> value.operation().producer()).ifPresent(bindings::economicClientReady);
