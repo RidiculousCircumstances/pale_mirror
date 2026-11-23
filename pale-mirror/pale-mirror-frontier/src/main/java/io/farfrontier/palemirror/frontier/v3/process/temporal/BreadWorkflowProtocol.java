@@ -5,7 +5,7 @@ import java.util.*;
 /** Value-only external execution protocol. No actor references or live world state. */
 public final class BreadWorkflowProtocol {
     private BreadWorkflowProtocol() { }
-    public enum Stage { SUPPLY, BAKE, STORE, DONE }
+    public enum Stage { SUPPLY, BAKE, STORE, DONE, NO_DELIVERY }
     public record Order(String world, String home, String station, long sequence, String output, String plan) {
         public Order {
             for (var value : List.of(world, home, station, output, plan)) if (value.isBlank()) throw new IllegalArgumentException("empty bread order identity");
@@ -16,7 +16,7 @@ public final class BreadWorkflowProtocol {
     public record Observation(String workflowId, Stage stage, long tick, int quantity, String evidence) {
         public Observation {
             Objects.requireNonNull(workflowId); Objects.requireNonNull(stage); Objects.requireNonNull(evidence);
-            if (workflowId.isBlank() || stage == Stage.DONE || tick < 0 || quantity < 1 || quantity > 64 || evidence.isBlank() || evidence.length() > 4096)
+            if (workflowId.isBlank() || (stage == Stage.DONE || stage == Stage.NO_DELIVERY) || tick < 0 || quantity < 0 || quantity == 0 && stage != Stage.STORE || quantity > 64 || evidence.isBlank() || evidence.length() > 4096)
                 throw new IllegalArgumentException("invalid bread stage evidence");
         }
     }

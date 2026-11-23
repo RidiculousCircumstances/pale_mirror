@@ -45,8 +45,8 @@ public final class FrontierV3TemporalBakery {
                 for (var saved : JSON.fromJson(Files.readString(path), Saved[].class)) {
                     if (!saved.order().world().startsWith(bootstrap.worldId().value() + "@") || !saved.order().home().equals(home))
                         throw new IllegalStateException("food checkpoint needs the same world and pilot home");
-                    var entry = new Entry(saved.order()); entry.remote = saved.remote() == Stage.DONE ? Stage.DONE : null;
-                    if (entry.remote == Stage.DONE) GRANTS.put(new Key(bootstrap.worldId().value(), entry.order.station()), new Grant(entry.order.output(), Stage.DONE));
+                    var entry = new Entry(saved.order()); entry.remote = terminal(saved.remote()) ? saved.remote() : null;
+                    if (terminal(entry.remote)) GRANTS.put(new Key(bootstrap.worldId().value(), entry.order.station()), new Grant(entry.order.output(), entry.remote));
                     saved.evidence().forEach(value -> entry.evidence.put(value.stage(), value));
                     entry.baked = saved.baked(); entry.stored = saved.stored(); entry.receipts.addAll(saved.receipts());
                     orders.put(new SubjectId(saved.order().station()), entry);
@@ -59,15 +59,23 @@ public final class FrontierV3TemporalBakery {
         var grant = GRANTS.get(new Key(state.owner().world().value(), state.station().id().value()));
         return grant == null || grant.output().equals(operation.outputId().value()) && grant.stage() == Stage.BAKE;
     }
+    private static boolean terminal(Stage stage) { return stage == Stage.DONE || stage == Stage.NO_DELIVERY; }
     boolean enabled() { return !home.isEmpty(); }
-    boolean manages(ProductionStationOwnerState state) { return orders.containsKey(state.station().id()) && orders.get(state.station().id()).remote != Stage.DONE; }
+    boolean manages(ProductionStationOwnerState state) { return orders.containsKey(state.station().id()) && !terminal(orders.get(state.station().id()).remote); }
     private boolean pilot(ProductionStationOwnerState state, StationSupplyOrder order) {
         return !home.isEmpty() && state.home().value().equals(home) && bootstrap.ruleset().production().require(order.recipe()).product().itemKind().equals("minecraft:bread");
     }
     boolean submit(ProductionStationOwnerState state, StationSupplyOrder order) {
-        if (!pilot(state, order)) return false;
+        if (!pilot(state, order)) {
+            // A completed bread pilot must not fence a later different recipe.
+            var previous = orders.get(state.station().id());
+            if (previous != null && terminal(previous.remote)) {
+                orders.remove(state.station().id()); GRANTS.remove(new Key(bootstrap.worldId().value(), state.station().id().value()));
+            }
+            return false;
+        }
         var prior = orders.get(state.station().id());
-        if (prior != null && prior.remote != Stage.DONE) return true;
+        if (prior != null && !terminal(prior.remote)) return true;
         var plan = Base64.getEncoder().encodeToString(ProductionStationOwnerCodec.event(state.prepared(order)));
         orders.put(state.station().id(), new Entry(new Order(bootstrap.worldId().value() + "@" + incarnation.get(), state.home().value(), state.station().id().value(), order.sequence(), order.output().value(), plan)));
         ready.run(); return true;
@@ -93,7 +101,7 @@ public final class FrontierV3TemporalBakery {
                 : stage == Stage.SUPPLY || stage == Stage.BAKE && need.payload() instanceof CargoDeliveryNeed.Material material
                     && bootstrap.ruleset().production().fuels().stream().anyMatch(fuel -> fuel.itemKind().equals(material.kind()));
     }
-    void advance(ServerLevel level, FrontierV3SecurityOwners.Bindings bindings) {
+    void advance(ServerLevel level, FrontierV3SecurityOwners.Bindings bindings, java.util.function.Predicate<SubjectId> evidencePending) {
         if (closed || home.isEmpty()) return;
         for (var entry : orders.values()) {
             if (!entry.order.world().equals(bootstrap.worldId().value() + "@" + incarnation.get())) throw new IllegalStateException("food order belongs to another world incarnation");
@@ -117,8 +125,20 @@ public final class FrontierV3TemporalBakery {
                         entry.baked = operation.outputQuantity();
                         entry.observe(Stage.BAKE, level.getGameTime(), entry.baked, "confirmed recipe output lot " + entry.order.output() + "; stock revision " + stock.revision());
                     });
-            if (entry.remote == Stage.STORE && entry.baked > 0 && entry.stored >= entry.baked)
-                entry.observe(Stage.STORE, level.getGameTime(), entry.baked, "accepted PLACE receipts " + String.join(",", entry.receipts));
+            if (entry.remote == Stage.STORE && entry.baked > 0 && state.machine().operation().isEmpty() && !evidencePending.test(state.home())) {
+                var couriers = bindings.logistics().get(state.home());
+                if (couriers != null && couriers.state().isPresent()) {
+                    boolean unfinished = couriers.state().orElseThrow().jobs().values().stream().anyMatch(job ->
+                            job.requester().equals(state.owner()) && job.cargo() instanceof LogisticsJob.Materials material
+                                && ((ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion()).lotQuantities().containsKey(new SubjectId(entry.order.output()))
+                                && job.phase() != LogisticsJob.Phase.CLEARING && job.phase() != LogisticsJob.Phase.RELEASING);
+                    // Domestic couriers may legitimately eat their own carried food.
+                    // Record actual storage admission, not the original upper load,
+                    // and wait for remaining output/courier work to close.
+                    if (!unfinished) entry.observe(Stage.STORE, level.getGameTime(), entry.stored,
+                            "produced=" + entry.baked + "; placed=" + entry.stored + "; output/cargo dispatch closed; receipts=" + String.join(",", entry.receipts));
+                }
+            }
         }
     }
     /** Capture the actual successful PLACE before a later request overwrites the
@@ -140,7 +160,10 @@ public final class FrontierV3TemporalBakery {
             var portion = (ActorContainerItemOrder.Portion.Fungible) place.portion();
             for (var entry : orders.values()) {
                 int count = portion.lotQuantities().getOrDefault(new SubjectId(entry.order.output()), 0);
-                if (count > 0 && job.requester().subject().value().equals(entry.order.station()) && entry.receipts.add(job.id().value())) entry.stored = Math.addExact(entry.stored, count);
+                if (count > 0 && job.requester().subject().value().equals(entry.order.station()) && entry.receipts.add(job.id().value())) {
+                    entry.stored = Math.addExact(entry.stored, count);
+                    LOG.info("PM_TEMPORAL_BREAD placed={} produced={} workflow={} receipt={}", entry.stored, entry.baked, entry.order.workflowId(), job.id().value());
+                }
             }
         }
     }
@@ -181,7 +204,7 @@ public final class FrontierV3TemporalBakery {
                 } catch (CompletionException unavailable) { /* transport failure retains the exact order; no legacy fallback */ }
                 finally { request = null; nextRequest = System.nanoTime() + 500_000_000L; }
             }
-            if (System.nanoTime() < nextRequest || remote == Stage.DONE) return;
+            if (System.nanoTime() < nextRequest || terminal(remote)) return;
             var observation = remote == null ? null : evidence.get(remote);
             observing = observation != null;
             var message = HttpRequest.newBuilder(endpoint.resolve(observing ? "/observed" : started ? "/state" : "/order"))

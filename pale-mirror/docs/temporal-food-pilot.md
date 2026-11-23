@@ -76,3 +76,28 @@ At startup Redwillow resident:4-27 Nora Fox has a pre-existing bakery WORK; whea
 coal0. Do not wait indefinitely for that prior order to drain; prepare fuel through the
 existing owner-mediated prepare_stock tool, documenting intervention. It is not a claim
 of autonomous fuel supply. No Temporal game order/meal acceptance yet.
+
+### Domestic cargo consumption and terminal outcome
+First real order6374 made6 bread, checkpointed/restored at STORE (baked6/stored0).
+In the restored run, resident:4-27 took6 from the bakery, ate1 during the existing ordinary
+meal interruption, and placed5 in container:authored-54ab805e-3a91-3ed6-b751-e604d91a6417.
+Residents4-2 and4-11 subsequently took bread from that same store. Trace
+activity-b61c3bc9-a06e-4138-821f-f1ebbf75a55a.jfr (4822events/errors0), parsed under
+build/temporal-food-pilot/post-restore-events.json. No resources or assignments gifted.
+The initial terminal predicate `stored >= baked` wrongly required replacing the consumed
+loaf before the domestic batch could finish. A supply order is an upper production promise,
+not a paid exact-quantity freight contract. The pilot must preserve existing cargo meal
+semantics: report actual placed quantity, require station output released and all remaining
+matching courier trips beyond PLACE, then finish with explicit produced/placed evidence.
+It must not call5 placed6, finish at mere pickup, or finish while another portion remains
+at the station/in delivery. Trade fulfillment semantics are unchanged.
+A completed pilot entry also releases its derived station grant if later ordinary selection
+chooses a non-bread recipe; no permanent fence may leak to another recipe.
+If produced output is exhausted without any confirmed deposit (e.g. a one-loaf batch
+consumed during transit), close explicitly as NO_DELIVERY with stored0, not DONE and
+not an infinite wait. Zero evidence is legal only for the completed STORE dispatch.
+This outcome permits current economics to reconsider unmet stock demand.
+Before testing terminal dispatch, native composition adopts completed exact logistics
+replies without blocking and treats an unadopted reply as pending evidence. An owner's
+published CLEARING alone cannot race ahead of its actual PLACE receipt. Clean-stop
+uses the same adoption path after waiting only already outstanding replies.

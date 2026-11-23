@@ -35,6 +35,25 @@ class BreadWorkflowTest {
             WorkflowReplayer.replayWorkflowExecution(environment.getWorkflowClient().fetchHistory(order.workflowId()), BreadWorkflowImpl.class);
         }
     }
+    @Test void exhaustedDomesticCargoClosesWithoutInventingAWarehouseDelivery() throws Exception {
+        try (var environment = TestWorkflowEnvironment.newInstance()) {
+            environment.newWorker("food").registerWorkflowImplementationTypes(BreadWorkflowImpl.class);
+            environment.start();
+            var order = new Order("world", "settlement:1", "station:1", 2, "lot:single-loaf", "opaque-plan");
+            var workflow = environment.getWorkflowClient().newWorkflowStub(BreadWorkflow.class,
+                    WorkflowOptions.newBuilder().setWorkflowId(order.workflowId()).setTaskQueue("food").build());
+            WorkflowClient.start(workflow::fulfill, order);
+            awaitStage(workflow, Stage.SUPPLY);
+            workflow.observed(new Observation(order.workflowId(), Stage.SUPPLY, 1, 1, "actual input"));
+            awaitStage(workflow, Stage.BAKE);
+            workflow.observed(new Observation(order.workflowId(), Stage.BAKE, 2, 1, "one loaf produced"));
+            awaitStage(workflow, Stage.STORE);
+            workflow.observed(new Observation(order.workflowId(), Stage.STORE, 3, 0, "no remaining output or courier; placed=0"));
+            var result = WorkflowStub.fromTyped(workflow).getResult(10, java.util.concurrent.TimeUnit.SECONDS, State.class);
+            assertEquals(Stage.NO_DELIVERY, result.stage());
+            assertEquals(0, result.evidence().getLast().quantity());
+        }
+    }
     private static void awaitStage(BreadWorkflow workflow, Stage expected) {
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
         while (System.nanoTime() < deadline) { if (workflow.state().stage() == expected) return; Thread.yield(); }

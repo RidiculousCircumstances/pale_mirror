@@ -31,12 +31,20 @@ final class FrontierV3OwnedLogistics {
         homes = bindings.logistics().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
+    void adoptTemporalEvidence() {
+        for (var home : homes) if (home.reply != null && home.reply.isDone() && !home.temporalReplyAdopted && home.replyBasis != null) {
+            foodPilot.delivered(home.replyBasis, home.reply.join().state(), home.replyStock, home.stock.sources);
+            home.temporalReplyAdopted = true;
+        }
+    }
+    boolean temporalEvidencePending(SubjectId home) {
+        return homes.stream().anyMatch(value -> value.owner.owner.subject().equals(home) && value.reply != null && !value.temporalReplyAdopted);
+    }
     void finishTemporalEvidence() {
         var pending = homes.stream().map(home -> home.reply).filter(Objects::nonNull).toArray(CompletableFuture[]::new);
         try { CompletableFuture.allOf(pending).get(10, java.util.concurrent.TimeUnit.SECONDS); }
         catch (Exception failure) { throw new IllegalStateException("cannot capture unresolved logistics evidence", failure); }
-        for (var home : homes) if (home.reply != null && home.replyBasis != null)
-            foodPilot.delivered(home.replyBasis, home.reply.join().state(), home.replyStock, home.stock.sources);
+        adoptTemporalEvidence();
     }
     void releaseNativeSources(ServerLevel level) { homes.forEach(home -> home.cargo.releaseNativeSources(level)); }
     private final class Home {
@@ -57,6 +65,7 @@ final class FrontierV3OwnedLogistics {
         CompletableFuture<PersistentLogistics.Receipt> reply;
         LogisticsOwnerState replyBasis;
         ResourceStockState replyStock;
+        boolean temporalReplyAdopted;
         CompletableFuture<List<CargoDeliveryNeed>> demands;
         long nextDemands;
         final FrontierV3FairTurn<SubjectId> turns = new FrontierV3FairTurn<>();
@@ -282,7 +291,7 @@ final class FrontierV3OwnedLogistics {
                 ActivityTrace.record(traceScope, job.admission().successor(), "logistics-review", ActivityTrace.Kind.DECISION,
                         job.phase().name(), "ACTUAL_REVIEW_INPUT", job.id().value(), level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : "COLD", diagnostic);
             }
-            replyBasis = state; replyStock = input.resources();
+            replyBasis = state; replyStock = input.resources(); temporalReplyAdopted = false;
             reply = FrontierV3RetainedOwnerAsk.<PersistentLogistics.Command, PersistentLogistics.Receipt>ask(owner.actor,
                     answer -> new PersistentLogistics.Review(state.revision(), input, answer), system, FrontierV3StoredTerrainInspection.loadExecutor(level),
                     owner::failed, error -> io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_LOGISTICS_REPLY_WAIT owner={} result=UNKNOWN retaining=true", owner.owner), Duration.ofSeconds(3));

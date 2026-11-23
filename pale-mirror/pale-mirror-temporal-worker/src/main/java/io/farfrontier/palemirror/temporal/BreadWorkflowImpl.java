@@ -19,7 +19,7 @@ public final class BreadWorkflowImpl implements BreadWorkflow {
             Workflow.await(() -> completion != null);
             evidence.add(completion);
         }
-        stage = Stage.DONE;
+        stage = evidence.getLast().quantity() == 0 ? Stage.NO_DELIVERY : Stage.DONE;
         Workflow.upsertMemo(Map.of("stage", stage.name()));
         return state();
     }

@@ -130,7 +130,8 @@ final class FrontierV3ResidentEconomy {
                     || bindings.homes().values().stream().anyMatch(value -> value.view().isEmpty())) return;
             demandOwnersRecovered = true;
         }
-        foodPilot.advance(level, bindings);
+        logistics.adoptTemporalEvidence();
+        foodPilot.advance(level, bindings, logistics::temporalEvidencePending);
         if (steps.isEmpty()) return;
         int count = audit ? steps.size() : 0;
         var budget = new FrontierV3PhysicalTransitionBudget(500_000L, System::nanoTime);
