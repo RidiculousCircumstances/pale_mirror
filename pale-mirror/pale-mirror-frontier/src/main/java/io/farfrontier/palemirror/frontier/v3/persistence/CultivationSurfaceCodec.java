@@ -19,17 +19,21 @@ final class CultivationSurfaceCodec {
         return result;
     }
     static void write(DataOutputStream out, CultivationSurface value) throws IOException {
-        out.writeLong(value.generation());out.writeLong(value.layoutRevision());image(out,value.saved());columns(out,value.pending());
+        out.writeLong(value.generation());out.writeLong(value.layoutRevision());image(out,value.saved());
+        for(var cell:value.saved().keySet().stream().sorted(Comparator.comparingLong(ResourceFieldLayout.CellId::value)).toList())out.writeLong(value.savedGenerations().get(cell));
+        columns(out,value.pending());
         out.writeInt(value.columns().size());
         for(var entry:value.columns().entrySet().stream().sorted(Comparator.comparingInt((Map.Entry<ResourceFieldLayout.ChunkColumn,CultivationSurface.Column> valueEntry)->valueEntry.getKey().x()).thenComparingInt(valueEntry->valueEntry.getKey().z())).toList()) {
             column(out,entry.getKey());out.writeLong(entry.getValue().generation());out.writeByte(entry.getValue().residence().wireTag());
         }
     }
     static CultivationSurface read(DataInputStream in) throws IOException {
-        long generation=in.readLong(),layout=in.readLong();var image=image(in);var pending=columns(in);
+        long generation=in.readLong(),layout=in.readLong();var image=image(in);var plants=new HashMap<ResourceFieldLayout.CellId,Long>();
+        for(var cell:image.keySet().stream().sorted(Comparator.comparingLong(ResourceFieldLayout.CellId::value)).toList())plants.put(cell,in.readLong());
+        var pending=columns(in);
         int size=UnitGroupStateCodec.count(in,ResourceFieldLayout.MAX_CELLS);var parts=new HashMap<ResourceFieldLayout.ChunkColumn,CultivationSurface.Column>();
         for(int i=0;i<size;i++)if(parts.putIfAbsent(column(in),new CultivationSurface.Column(in.readLong(),CultivationSurface.Residence.require(in.readUnsignedByte())))!=null)throw new IOException("duplicate field source partition");
-        return new CultivationSurface(generation,layout,image,pending,parts);
+        return new CultivationSurface(generation,layout,image,pending,parts,plants);
     }
     static void column(DataOutputStream out, ResourceFieldLayout.ChunkColumn value) throws IOException { out.writeInt(value.x()); out.writeInt(value.z()); }
     static ResourceFieldLayout.ChunkColumn column(DataInputStream in) throws IOException { return new ResourceFieldLayout.ChunkColumn(in.readInt(), in.readInt()); }

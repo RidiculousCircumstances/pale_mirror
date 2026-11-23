@@ -30,11 +30,16 @@ final class FrontierV3StoredFieldImage {
             var before = frozen.saved().get(cell.id()); if (before == null) continue;
             var next = ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cell.id()));
             var actual = read(kind, cell);
-            // Native growth may have reached disk after the last observation.
-            // Import it only when this cell has no virtual consequence to project;
-            // a COLD sow/harvest still requires its exact saved preimage.
+            // Native and canonical age can both advance during a handoff.
+            // Merge only successors of the same witnessed plant; a COLD
+            // sow/harvest still requires its exact saved preimage.
             if (!actual.equals(Optional.of(before))) {
-                if (next.equals(before) && actual.filter(value -> value.equalsOrGrowsFrom(before)).isPresent()) presented.put(cell.id(), actual.orElseThrow());
+                var growth = actual.flatMap(value -> frozen.mergeGrowth(cycle, cell.id(), value));
+                if (growth.isPresent()) {
+                    var accepted = growth.orElseThrow();
+                    if (!accepted.equals(actual.orElseThrow())) blocks.set(cell.crop(), FrontierV3FieldBlocks.crop(kind, accepted.growthStage()));
+                    presented.put(cell.id(), accepted);
+                }
                 else {
                     if (conflicts.isEmpty()) io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn(
                             "PMV3_FIELD_PREIMAGE_CONFLICT column={} cell={} saved={} desired={} actual={}", column, cell.id(), before, next, actual);

@@ -30,6 +30,13 @@ public final class ResourceFieldPhysicalSurface {
                     && (crop == ResourceFieldCycle.Crop.GROWING || crop == ResourceFieldCycle.Crop.MATURE)
                     && growthStage > predecessor.growthStage;
         }
+        /** Combine compatible ages after the caller has correlated the plant's
+         * generation. Conditions alone do not identify a plant after re-sowing. */
+        public java.util.Optional<Condition> mergeGrowth(Condition observed, Condition predecessor) {
+            Objects.requireNonNull(observed, "observed plant");
+            if (!equalsOrGrowsFrom(predecessor) || !observed.equalsOrGrowsFrom(predecessor)) return java.util.Optional.empty();
+            return java.util.Optional.of(growthStage >= observed.growthStage ? this : observed);
+        }
     }
 
     private final ResourceFieldLayout layout;

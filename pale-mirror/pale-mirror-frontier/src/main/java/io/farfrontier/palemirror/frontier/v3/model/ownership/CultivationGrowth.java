@@ -21,7 +21,7 @@ public final class CultivationGrowth {
             for (var cell : cells) {
                 var site = cell.target().siteId(); var cycle = fields.cycle(site); var surface = surfaces.get(site);
                 if (!seen.add(ResourceSiteState.mutationKey(site, cell.target().cellId())) || !cell.target().current(cycle) || !cell.before().equals(cycle.cell(cell.target().cellId()))
-                        || surface == null || !surface.saved().containsKey(cell.target().cellId()) || surface.loading().contains(ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(cell.target().cellId())))
+                        || surface == null || !surface.saved().containsKey(cell.target().cellId())
                         || protectedCell(state, cell.target()) || !cell.after().equals(cycle.observedGrowth(cell.target().cellId(), ResourceFieldPhysicalSurface.Condition.of(cell.after())).cell(cell.target().cellId())))
                     throw new IllegalArgumentException("field growth lost its current unoccupied plant");
                 cycle = cycle.observedGrowth(cell.target().cellId(), ResourceFieldPhysicalSurface.Condition.of(cell.after()));
@@ -61,7 +61,10 @@ public final class CultivationGrowth {
             for (var cell : cycle.layout().cells()) {
                 var before = cycle.cell(cell.id()); var target = cycle.target(cell.id());
                 if (before.soil() != ResourceFieldCycle.Soil.FARMLAND || before.crop() != ResourceFieldCycle.Crop.GROWING || protectedCell(state, target)
-                        || !source.saved().containsKey(cell.id()) || source.loading().contains(ResourceFieldPhysicalSurface.chunkOf(cell))) continue;
+                        || !source.saved().containsKey(cell.id())) continue;
+                // Loading freezes the physical predecessor, not biological time.
+                // SurfacePresented rejects an overtaken age and the source loader
+                // reprojects from the same saved preimage using the current plant.
                 long stages = FieldAgronomy.growthStagesBetween(bootstrap, cell.crop(), state.plantTick(), tick);
                 var grown = cycle;
                 for (long n = 0; n < Math.min(stages, ResourceSiteLifecycle.MATURE_STAGE - before.growthStage()); n++) grown = grown.advanceGrowth(cell.id());

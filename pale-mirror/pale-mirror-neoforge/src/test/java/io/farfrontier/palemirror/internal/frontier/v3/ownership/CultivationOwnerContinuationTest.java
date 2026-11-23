@@ -44,7 +44,7 @@ class CultivationOwnerContinuationTest {
         var job=f.job().transition(CultivationJob.Phase.EFFECT,Optional.empty(),Optional.of(work.finish(completion)),f.job().stock(),Optional.empty(),Optional.empty(),2);
         var state=new CultivationOwnerState(f.fields().owner(),f.fields().revision(),f.fields().landRevision(),f.fields().fields(),f.fields().grants(),f.fields().pending(),
                 f.fields().nextReviewTick(),f.fields().workSequence(),Map.of(job.actor(),job),Map.of(job.site(),new CultivationSurface(1,source.layoutRevision(),
-                    f.fields().surfaces().get(job.site()).saved(),Set.of(),Map.of(source.column(),new CultivationSurface.Column(1,CultivationSurface.Residence.NATIVE)))),0);
+                    f.fields().surfaces().get(job.site()).saved(),Set.of(),Map.of(source.column(),new CultivationSurface.Column(1,CultivationSurface.Residence.NATIVE)),f.fields().surfaces().get(job.site()).savedGenerations())),0);
         var next=new CultivationOwnerState.CellApplied(job,2).apply(state);var cycle=next.fields().cycle(job.site());
         assertEquals(ResourceFieldCycle.Crop.ABSENT,cycle.cell(work.target().cellId()).crop());
         assertEquals(ResourceFieldPhysicalSurface.Condition.of(cycle.cell(work.target().cellId())),next.surfaces().get(job.site()).saved().get(work.target().cellId()));
@@ -77,7 +77,7 @@ class CultivationOwnerContinuationTest {
         assertFalse(unseen.permitsNative(cycle, unpaid.target().cellId()), "observation demand is not permission to change unseen soil");
         var coldColumns = new HashMap<>(unseen.columns());
         coldColumns.replaceAll((column, value) -> new CultivationSurface.Column(value.generation(), CultivationSurface.Residence.DETACHED));
-        var partial = new CultivationSurface(unseen.generation(), unseen.layoutRevision(), Map.of(), Set.of(), coldColumns);
+        var partial = new CultivationSurface(unseen.generation(), unseen.layoutRevision(), Map.of(), Set.of(), coldColumns, Map.of());
         var missingCell = new CultivationOwnerState(unobserved.owner(), unobserved.revision(), unobserved.landRevision(), unobserved.fields(), unobserved.grants(),
                 unobserved.pending(), unobserved.nextReviewTick(), unobserved.workSequence(), unobserved.jobs(), Map.of(arriving.site(), partial), unobserved.plantTick());
         assertTrue(OwnedFieldColdWork.retainsNativeSource(missingCell, arriving, Optional.of(f.resources().grant()), Optional.of(f.resources().body())),
@@ -103,7 +103,7 @@ class CultivationOwnerContinuationTest {
         var surface = original.surfaces().get(job.site()); var work = original.fields().cycle(job.site()).layout().cells().getFirst();
         var column = ResourceFieldPhysicalSurface.chunkOf(work);
         var nativeSurface = new CultivationSurface(surface.generation(), surface.layoutRevision(), surface.saved(), Set.of(),
-                Map.of(column, new CultivationSurface.Column(surface.generation(), CultivationSurface.Residence.NATIVE)));
+                Map.of(column, new CultivationSurface.Column(surface.generation(), CultivationSurface.Residence.NATIVE)), surface.savedGenerations());
         return new CultivationOwnerState(original.owner(), original.revision(), original.landRevision(), original.fields(), original.grants(), original.pending(),
                 original.nextReviewTick(), original.workSequence(), Map.of(job.actor(), job), Map.of(job.site(), nativeSurface), original.plantTick());
     }
@@ -138,7 +138,7 @@ class CultivationOwnerContinuationTest {
                 Optional.empty(), Optional.of(work), Optional.of(new CultivationJob.Stock(loan)), Optional.empty(), support, Optional.empty(), 1);
         var grant = new SiteUseState.Grant(new SubjectId("land:field"), SiteUseState.Kind.CULTIVATION, controller.subject(), 1);
         var state = new CultivationOwnerState(controller, 1, 1, fields, Map.of(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, site), Set.of(grant)), Optional.empty(), 0, 1, Map.of(job.actor(), job), Map.of(site,
-                new CultivationSurface(1,layout.revision(),Map.of(cellId,ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cellId))),Set.of(),Map.of(ResourceFieldPhysicalSurface.chunkOf(cell),new CultivationSurface.Column(1,CultivationSurface.Residence.DETACHED)))), 0);
+                new CultivationSurface(1,layout.revision(),Map.of(cellId,ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cellId))),Set.of(),Map.of(ResourceFieldPhysicalSurface.chunkOf(cell),new CultivationSurface.Column(1,CultivationSurface.Residence.DETACHED)),Map.of(cellId,cycle.generation(cellId)))), 0);
         var completed = new CultivationJob.Completion(effect, Optional.of(new ExactEquipmentChange.WorkUsed(f.tool().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 3),
                 f.claim().operation(), tool, effect)), Optional.of(new ResourceExtractionAccrued(stock.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED, 1),
                     loan, effect, extraction.output().getFirst(), part, account, new ActorItemSlot.Pocket(0), Optional.empty())));

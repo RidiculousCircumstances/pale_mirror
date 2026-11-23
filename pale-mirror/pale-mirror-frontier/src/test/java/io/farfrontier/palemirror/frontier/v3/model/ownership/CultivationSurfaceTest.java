@@ -55,7 +55,8 @@ class CultivationSurfaceTest {
             Set<ResourceFieldLayout.ChunkColumn> pending,CultivationSurface.Residence residence) {
         var columns=new HashMap<ResourceFieldLayout.ChunkColumn,CultivationSurface.Column>();
         cycle.layout().occupiedChunks().forEach(column->columns.put(column,new CultivationSurface.Column(generation,residence)));
-        return new CultivationSurface(generation,cycle.layout().revision(),saved,pending,columns);
+        var plants=new HashMap<ResourceFieldLayout.CellId,Long>();saved.keySet().forEach(cell -> plants.put(cell,cycle.generation(cell)));
+        return new CultivationSurface(generation,cycle.layout().revision(),saved,pending,columns,plants);
     }
     private static CultivationOwnerState capture(CultivationOwnerState state,Map<ResourceFieldLayout.CellId,ResourceFieldCycle.CellState> raw) {
         var cycle=state.fields().cycle(SITE);
@@ -113,7 +114,7 @@ class CultivationSurfaceTest {
         assertTrue(done.surfaces().get(SITE).pending().isEmpty()); assertTrue(done.surfaces().get(SITE).loading().isEmpty());
         assertEquals(ResourceFieldCycle.Soil.OBSTRUCTED, done.fields().cycle(SITE).cell(A).soil());
     }
-    @Test void savedNativeGrowthIsImportedButCannotReplaceAnUnprojectedVirtualConsequence() {
+    @Test void nativeAndVirtualAgeMergeWithoutReplacingUnprojectedSowingOrHarvest() {
         var initial = fixture(); var cycle = initial.fields().cycle(SITE).tilled(A).planted(A);
         var planted = new CultivationOwnerState(initial.owner(), initial.revision(), initial.landRevision(), initial.fields().replace(initial.fields().site(SITE), cycle),
                 initial.grants(), initial.pending(), initial.nextReviewTick(), initial.workSequence(), initial.jobs(), Map.of(), 0);
@@ -126,8 +127,47 @@ class CultivationSurfaceTest {
         assertEquals(cycle.target(A).generation(), exposed.fields().cycle(SITE).target(A).generation());
         assertEquals(actual, exposed.surfaces().get(SITE).saved().get(A));
         var virtual = cycle.advanceGrowth(A); var pending = captured.surfaces().get(SITE).changed(virtual, A, false).beginLoad(virtual, column);
-        assertThrows(IllegalArgumentException.class, () -> pending.loaded(virtual, column, Map.of(A, actual), Set.of()),
-                "native age cannot substitute for the exact preimage of an unprojected virtual change");
+        assertEquals(actual, pending.loaded(virtual, column, Map.of(A, actual), Set.of()).saved().get(A),
+                "the later native age of the same witnessed plant is not a foreign change");
+        var virtualState = new CultivationOwnerState(captured.owner(), captured.revision() + 1, captured.landRevision(),
+                captured.fields().replace(captured.fields().site(SITE), virtual), captured.grants(), captured.pending(), captured.nextReviewTick(),
+                captured.workSequence(), captured.jobs(), Map.of(SITE, captured.surfaces().get(SITE).changed(virtual, A, false)), captured.plantTick());
+        var imported = capture(virtualState, grown.cellStates());
+        assertEquals(grown.cell(A), imported.fields().cycle(SITE).cell(A), "unloaded recapture must accept the same plant's later native age too");
+        var ahead = grown.advanceGrowth(A);
+        var aheadState = new CultivationOwnerState(imported.owner(), imported.revision() + 1, imported.landRevision(),
+                imported.fields().replace(imported.fields().site(SITE), ahead), imported.grants(), imported.pending(), imported.nextReviewTick(),
+                imported.workSequence(), imported.jobs(), Map.of(SITE, imported.surfaces().get(SITE).changed(ahead, A, false)), imported.plantTick());
+        var stillVirtual = capture(aheadState, grown.cellStates());
+        assertEquals(ahead.cell(A), stillVirtual.fields().cycle(SITE).cell(A));
+        assertEquals(actual, stillVirtual.surfaces().get(SITE).saved().get(A), "recapture cannot acknowledge age which was not written to disk");
+        assertTrue(stillVirtual.surfaces().get(SITE).pending().contains(column));
+        var before = ResourceFieldPhysicalSurface.Condition.of(cycle.cell(A));
+        var desired = ResourceFieldPhysicalSurface.Condition.of(virtual.cell(A));
+        assertEquals(actual, desired.mergeGrowth(actual, before).orElseThrow());
+        assertEquals(actual, actual.mergeGrowth(desired, before).orElseThrow(), "projection must not rewind a later canonical age either");
+        var bare = new ResourceFieldPhysicalSurface.Condition(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.ABSENT, 0);
+        assertTrue(desired.mergeGrowth(actual, bare).isEmpty(), "an unprojected sow is not growth of the saved plant");
+        var ripe = new ResourceFieldPhysicalSurface.Condition(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.MATURE, ResourceSiteLifecycle.MATURE_STAGE);
+        assertTrue(bare.mergeGrowth(actual, ripe).isEmpty(), "a harvest cannot be replaced by another growing crop");
+        var oldPlant = cycle;
+        for (int stage = 0; stage < ResourceSiteLifecycle.MATURE_STAGE; stage++) oldPlant = oldPlant.advanceGrowth(A);
+        var replacement = oldPlant.harvested(A).planted(A).advanceGrowth(A).advanceGrowth(A).advanceGrowth(A);
+        var replacementSurface = captured.surfaces().get(SITE).changed(replacement, A, false);
+        var replaced = new CultivationOwnerState(captured.owner(), captured.revision() + 1, captured.landRevision(),
+                captured.fields().replace(captured.fields().site(SITE), replacement), captured.grants(), captured.pending(), captured.nextReviewTick(),
+                captured.workSequence(), captured.jobs(), Map.of(SITE, replacementSurface), captured.plantTick());
+        var recaptured = capture(replaced, cycle.cellStates());
+        var retained = recaptured.surfaces().get(SITE);
+        assertEquals(replacement, recaptured.fields().cycle(SITE), "reading the old disk preimage cannot undo a paid harvest and new sowing");
+        assertEquals(cycle.generation(A), retained.savedGenerations().get(A).longValue(), "recapture and recovery retain the disk plant's generation");
+        var oldNativeAge = cycle.advanceGrowth(A).advanceGrowth(A).advanceGrowth(A).advanceGrowth(A);
+        var staleAge = ResourceFieldPhysicalSurface.Condition.of(oldNativeAge.cell(A));
+        assertTrue(retained.mergeGrowth(replacement, A, staleAge).isEmpty(), "older plant's native age cannot accelerate a re-sown plant");
+        var reloading = retained.beginLoad(replacement, column);
+        assertThrows(IllegalArgumentException.class, () -> reloading.loaded(replacement, column, Map.of(A, staleAge), Set.of()));
+        var projected = reloading.loaded(replacement, column, Map.of(A, ResourceFieldPhysicalSurface.Condition.of(replacement.cell(A))), Set.of());
+        assertTrue(projected.samePlant(replacement, A), "successful projection establishes the replacement generation's physical witness");
         var lost = new ResourceFieldPhysicalSurface.Condition(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.ABSENT, 0);
         assertThrows(IllegalArgumentException.class, () -> loading.surfaces().get(SITE).loaded(cycle, column, Map.of(A, lost), Set.of()), "crop loss is not monotonic growth");
     }
@@ -151,8 +191,22 @@ class CultivationSurfaceTest {
         var column = ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(A));
         var loading = event(cold, new CultivationOwnerState.SurfaceLoading(SITE, column));
         var advancing = event(loading, CultivationGrowth.advance(bootstrap, loading, 5 * interval).orElseThrow());
-        assertEquals(cycle.cell(A), advancing.fields().cycle(SITE).cell(A), "a loading column keeps its frozen crop while other columns advance");
-        assertNotEquals(cycle.cell(B), advancing.fields().cycle(SITE).cell(B));
+        assertEquals(coalesced.fields(), advancing.fields(), "physical loading cannot discard a living plant's elapsed growth time");
+        assertEquals(cold.surfaces().get(SITE).saved(), advancing.surfaces().get(SITE).saved(), "growth must retain the actual disk preimage during loading");
+        var outdated = new CultivationOwnerState.SurfacePresented(SITE, loading.surfaces().get(SITE), column,
+                Map.of(A, ResourceFieldPhysicalSurface.Condition.of(cycle.cell(A))), Set.of());
+        assertThrows(IllegalArgumentException.class, () -> outdated.apply(advancing), "an older load cannot rewind accepted plant age");
+        var prepared = new CultivationOwnerState.SurfacePresented(SITE, advancing.surfaces().get(SITE), column,
+                Map.of(A, ResourceFieldPhysicalSurface.Condition.of(advancing.fields().cycle(SITE).cell(A))), Set.of());
+        var later = event(advancing, CultivationGrowth.advance(bootstrap, advancing, 6 * interval).orElseThrow());
+        assertThrows(IllegalArgumentException.class, () -> prepared.apply(later), "an already pending column must also reject an overtaken projection");
+        var latest = ResourceFieldPhysicalSurface.Condition.of(later.fields().cycle(SITE).cell(A));
+        var exposed = event(later, new CultivationOwnerState.SurfacePresented(SITE, later.surfaces().get(SITE), column, Map.of(A, latest), Set.of()));
+        assertEquals(later.fields(), exposed.fields(), "retry presents the latest accepted age without another biological step");
+        assertEquals(latest, exposed.surfaces().get(SITE).saved().get(A));
+        assertTrue(exposed.surfaces().get(SITE).permitsNative(exposed.fields().cycle(SITE), A));
+        assertTrue(exposed.surfaces().get(SITE).pending().contains(ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(B))), "another column keeps its unapplied growth");
+        assertTrue(CultivationGrowth.advance(bootstrap, exposed, 6 * interval).isEmpty(), "loading and recovery cannot count the interval twice");
         var fresh = event(initial, CultivationGrowth.advance(bootstrap, initial, 5 * interval).orElseThrow());
         var latePlant = new CultivationOwnerState(fresh.owner(), fresh.revision(), fresh.landRevision(), planted.fields(), fresh.grants(), fresh.pending(), fresh.nextReviewTick(),
                 fresh.workSequence(), fresh.jobs(), Map.of(), fresh.plantTick());

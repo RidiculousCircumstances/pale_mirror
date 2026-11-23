@@ -176,16 +176,26 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
                     || state.jobs().values().stream().filter(job -> job.site().equals(site)).flatMap(job -> job.work().stream())
                         .anyMatch(work -> ResourceFieldPhysicalSurface.chunkOf(work.cell()).equals(column) && (work.execution().isPresent() || work.progress().running())))
                 throw new IllegalArgumentException("saved field column lost its current predecessor");
-            var saved=new HashMap<>(prior.saved());
+            var saved=new HashMap<>(prior.saved());var savedGenerations=new HashMap<>(prior.savedGenerations());
             for (var cell : cycle.layout().cellsIn(column)) {
-                saved.remove(cell.id());
+                saved.remove(cell.id());savedGenerations.remove(cell.id());
                 var actual = Objects.requireNonNull(observed.get(cell.id()), "saved field cell"); var before = cycle.cell(cell.id());
                 if (actual.accounted() != before.accounted() || actual.yielded() != before.yielded() || actual.workAccessBlocked() != before.workAccessBlocked())
                     throw new IllegalArgumentException("saved field observation changed work accounting");
                 boolean owned = actual.soil() != ResourceFieldCycle.Soil.OBSTRUCTED && actual.crop() != ResourceFieldCycle.Crop.OBSTRUCTED;
                 var predecessor = prior == null ? null : prior.saved().get(cell.id());
-                if (predecessor != null && prior.pending().contains(ResourceFieldPhysicalSurface.chunkOf(cell)) && !predecessor.equals(ResourceFieldPhysicalSurface.Condition.of(before))) {
-                    if (owned && predecessor.equals(ResourceFieldPhysicalSurface.Condition.of(actual))) { saved.put(cell.id(), predecessor); continue; }
+                var acceptedGrowth = owned ? prior.mergeGrowth(cycle,cell.id(),ResourceFieldPhysicalSurface.Condition.of(actual)) : Optional.<ResourceFieldPhysicalSurface.Condition>empty();
+                if (acceptedGrowth.isPresent()) {
+                    if (!acceptedGrowth.orElseThrow().equals(ResourceFieldPhysicalSurface.Condition.of(before))) cycle=cycle.observedGrowth(cell.id(),acceptedGrowth.orElseThrow());
+                    // A capture observes blocks; it does not project the remaining
+                    // virtual age. Keep that actual image as the next predecessor.
+                    saved.put(cell.id(),ResourceFieldPhysicalSurface.Condition.of(actual));savedGenerations.put(cell.id(),cycle.generation(cell.id()));continue;
+                }
+                if (predecessor != null && prior.pending().contains(ResourceFieldPhysicalSurface.chunkOf(cell))
+                        && (!predecessor.equals(ResourceFieldPhysicalSurface.Condition.of(before)) || !prior.samePlant(cycle,cell.id()))) {
+                    if (owned && predecessor.equals(ResourceFieldPhysicalSurface.Condition.of(actual))) {
+                        saved.put(cell.id(), predecessor);savedGenerations.put(cell.id(),prior.savedGenerations().get(cell.id()));continue;
+                    }
                     // This column still contains the saved preimage, not the virtual
                     // crop. A mismatch is foreign drift, never a replayed harvest.
                     actual = new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.OBSTRUCTED, ResourceFieldCycle.Crop.OBSTRUCTED, 0, before.accounted(), before.yielded(), before.workAccessBlocked());
@@ -196,9 +206,9 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
                             && (actual.crop() == ResourceFieldCycle.Crop.GROWING || actual.crop() == ResourceFieldCycle.Crop.MATURE) && actual.growthStage() > before.growthStage();
                     cycle = growth ? cycle.observedGrowth(cell.id(), ResourceFieldPhysicalSurface.Condition.of(actual)) : cycle.observedInterference(cell.id(), actual);
                 }
-                if (owned) saved.put(cell.id(), ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cell.id())));
+                if (owned) { saved.put(cell.id(), ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cell.id())));savedGenerations.put(cell.id(),cycle.generation(cell.id())); }
             }
-            var surfaces=new HashMap<>(state.surfaces());surfaces.put(site,prior.captured(cycle,column,saved,residence));
+            var surfaces=new HashMap<>(state.surfaces());surfaces.put(site,prior.captured(cycle,column,saved,savedGenerations,residence));
             return new CultivationOwnerState(state.owner(),Math.incrementExact(state.revision()),state.landRevision(),state.fields().replace(state.fields().site(site),cycle),
                     state.grants(),state.pending(),state.nextReviewTick(),state.workSequence(),state.jobs(),surfaces,state.plantTick());
         }
