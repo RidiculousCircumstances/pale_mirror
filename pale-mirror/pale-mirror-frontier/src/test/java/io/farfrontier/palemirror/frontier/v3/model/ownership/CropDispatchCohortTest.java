@@ -11,8 +11,10 @@ class CropDispatchCohortTest {
                 "one actual missing item restarts the recipe without recalling three farmers");
         assertTrue(OwnedCropDemand.dispatchProducers(batch, 2, 1, Map.of(a, 1, b, 1, c, 1)).isEmpty(),
                 "the admitted delivery covers restart; partial pockets can keep cultivating");
-        assertEquals(Set.of(b), OwnedCropDemand.dispatchProducers(batch, 3, 0, Map.of(a, 1, b, 3, c, 1)),
-                "a useful replenishment load can depart while other farmers keep working");
+        assertTrue(OwnedCropDemand.dispatchProducers(batch, 3, 0, Map.of(a, 1, b, 3, c, 1)).isEmpty(),
+                "a covered recipe must not recall another farmer with only the recipe's three items");
+        assertEquals(Set.of(b), OwnedCropDemand.dispatchProducers(batch, 3, 0, Map.of(a, 3, b, 9, c, 3)),
+                "one substantial load covers the remaining buffer while other farmers keep working");
         assertEquals(Set.of(a, b), OwnedCropDemand.dispatchProducers(batch, 0, 0, Map.of(a, 1, b, 2)),
                 "an empty consumer can still restart from several incomplete pockets");
         assertTrue(OwnedCropDemand.dispatchProducers(batch, 9, 3, Map.of(a, 3, b, 3)).isEmpty());

@@ -80,14 +80,15 @@ public final class OwnedCropDemand {
                 ? minimum : urgent.contains(actor) ? 1 : full;
         return new Dispatch(batch.minimum(), batch.buffer(), stored, committed, cargo, quantity);
     }
-    /** Only the first restart may combine undersized pockets. Once that recipe
-     * is covered, replenishment should not turn every single harvested item
-     * into another farmer's round trip. Existing departures still cover once. */
+    /** Only a recipe restart combines undersized pockets. Covered consumers
+     * replenish with useful transport loads, rather than another minimum-recipe
+     * trip for every farmer. Existing departures still cover once. */
     static Set<SubjectId> dispatchProducers(DeliveryBatch batch, int stored, int committed, Map<SubjectId, Integer> ready) {
         int restart = Math.max(0, batch.minimum() - stored - committed);
         if (restart > 0) return urgentProducers(restart, ready);
         int remaining = Math.max(0, batch.buffer() - stored - committed);
-        int minimum = Math.min(batch.minimum(), remaining);
+        int full = 64 / batch.minimum() * batch.minimum();
+        int minimum = Math.min(full, remaining);
         var loads = new TreeMap<SubjectId, Integer>();
         ready.forEach((actor, quantity) -> { if (quantity >= minimum) loads.put(actor, quantity); });
         return urgentProducers(Math.min(remaining, loads.values().stream().mapToInt(Integer::intValue).sum()), loads);
