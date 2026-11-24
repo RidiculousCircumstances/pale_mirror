@@ -306,6 +306,9 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(() -> {
                 // Route delivery can wake another response. This shares the same per-tick budget.
                 nativeStage("urgent-ready", () -> economy.resumeUrgent(level, environment));
+                long adoptionAllowance = Math.max(1L, allowance / 4);
+                nativePass.completeReady(() -> nativePass.elapsed() < adoptionAllowance,
+                        () -> nativeStage("economy/completed", () -> economy.resumeCompleted(level, adoptionAllowance)));
                 nativePass.run(nativeServices.size(), () -> nativePass.elapsed() < allowance, index -> {
                     var service = nativeServices.get(index); nativeStage(service.name(), service.action());
                 });

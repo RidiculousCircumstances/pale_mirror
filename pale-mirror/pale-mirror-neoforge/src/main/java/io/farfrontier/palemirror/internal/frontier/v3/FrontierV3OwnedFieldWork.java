@@ -175,7 +175,7 @@ final class FrontierV3OwnedFieldWork {
         Preparation preparation;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> planning;
         final PedestrianPreparationWaitIndex.Key key;
-        boolean waiting, admissionRetired;
+        boolean waiting, admissionRetired, suppressSelection;
         Map<ResourceSiteKind, Long> cropDemand;
         Map<ResourceSiteKind, Integer> deliveryQuantities = Map.of();
         final Runnable ready;
@@ -237,25 +237,10 @@ final class FrontierV3OwnedFieldWork {
         }
         return next == Long.MAX_VALUE ? OptionalLong.empty() : OptionalLong.of(next);
     }
-    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.CultivationHandle owner) {
-        var economy = bindings.economies().get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
-        if (owner.state().isEmpty() || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;
-        var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> {
-            Runnable signal = () -> { bindings.economyReady(owner.owner); ready.run(); };
-            var created = new Home(owner.owner, signal);
-            residents.values().stream().filter(person -> person.declaration().settlementId().equals(owner.owner.subject())).forEach(person -> {
-                Runnable addressed = () -> { created.readyActors.add(person.declaration().id()); signal.run(); };
-                person.onAuthorityChange(owner.owner, addressed);
-                person.onBodyChange(owner.owner, () -> {
-                    if (owner.state().filter(value -> value.jobs().containsKey(person.declaration().id())).isPresent()) addressed.run();
-                });
-            });
-            return created;
-        });
+    void adoptCompleted(ServerLevel level, FrontierV3SecurityOwners.CultivationHandle owner) {
+        var home = homes.get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
+        if (home == null || resources == null || resources.state().isEmpty()) return;
         home.visitTick = level.getGameTime(); home.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
-        // A changed reply can prepare one successor in this visit. An unchanged
-        // reply still sleeps; its callback must not drive empty-review asks.
-        boolean replyOnly = home.delivery != null;
         if (home.delivery != null && home.delivery.isDone()) {
             if (home.delivery.isCompletedExceptionally()) {
                 send(home, owner, Objects.requireNonNull(home.retry));
@@ -280,10 +265,32 @@ final class FrontierV3OwnedFieldWork {
                 home.coldWork.forEach(owner::completeColdPreparation); home.coldWork.clear();
                 // A changed phase has a successor; NO_CHANGE only consumes its reply.
                 // Otherwise an acknowledgement could create an empty-review spin.
-                replyOnly = !result.accepted();
+                home.suppressSelection = !result.accepted();
                 if (result.accepted()) home.ready.run();
             }
         }
+    }
+    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.CultivationHandle owner) {
+        var economy = bindings.economies().get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
+        if (owner.state().isEmpty() || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;
+        var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> {
+            Runnable signal = () -> { bindings.economyReady(owner.owner); ready.run(); };
+            var created = new Home(owner.owner, signal);
+            residents.values().stream().filter(person -> person.declaration().settlementId().equals(owner.owner.subject())).forEach(person -> {
+                Runnable addressed = () -> { created.readyActors.add(person.declaration().id()); signal.run(); };
+                person.onAuthorityChange(owner.owner, addressed);
+                person.onBodyChange(owner.owner, () -> {
+                    if (owner.state().filter(value -> value.jobs().containsKey(person.declaration().id())).isPresent()) addressed.run();
+                });
+            });
+            return created;
+        });
+        home.visitTick = level.getGameTime(); home.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+        // A changed reply can prepare one successor in this visit. An unchanged
+        // reply still sleeps; its callback must not drive empty-review asks.
+        adoptCompleted(level, owner);
+        boolean replyOnly = home.delivery != null || home.suppressSelection;
+        home.suppressSelection = false;
         var state = owner.state().orElseThrow();
         home.sync(state, level.getGameTime());
         if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(owner.owner,
@@ -533,14 +540,14 @@ final class FrontierV3OwnedFieldWork {
                 long cancelledAt = level.getGameTime();
                 send(home, owner, reply -> new PersistentCultivation.WorkCancelled(job, cancelledAt, reply));
             }
-            if (home.delivery != null) home.delivery.whenComplete((ignored, failure) -> home.ready.run());
+            if (home.delivery != null) home.delivery.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(owner.owner); home.ready.run(); });
             return;
         }
         if (job != null && job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().source().access()==CultivationJob.Source.Access.NATIVE) {
             job.work().orElseThrow().completed().orElseThrow().effect().nativeResult().ifPresent(value -> FrontierV3OwnedFieldEffect.acknowledge(level, value.ticket()));
             long acknowledgedAt = level.getGameTime();
             send(home, owner, reply -> new PersistentCultivation.NativeAcknowledged(job, acknowledgedAt, reply));
-            home.delivery.whenComplete((ignored, failure) -> home.ready.run()); return;
+            home.delivery.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(owner.owner); home.ready.run(); }); return;
         }
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
         var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
@@ -796,7 +803,7 @@ final class FrontierV3OwnedFieldWork {
         home.sentTick = home.visitTick; long sentTick = home.sentTick, sentNanos = System.nanoTime();
         home.delivery = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(owner.actor, request::apply, Duration.ofSeconds(3), system.scheduler()).toCompletableFuture()
                 .thenApply(receipt -> new Home.Delivery(receipt, sentTick, sentNanos, System.nanoTime()));
-        home.delivery.whenComplete((ignored, failure) -> home.ready.run());
+        home.delivery.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(owner.owner); home.ready.run(); });
     }
 
 }

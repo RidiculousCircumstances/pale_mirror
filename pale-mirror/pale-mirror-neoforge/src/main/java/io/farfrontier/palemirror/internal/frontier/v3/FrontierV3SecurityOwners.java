@@ -609,6 +609,14 @@ final class FrontierV3SecurityOwners {
         private final Set<SubjectId> nativeStockQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
         void nativeStockReady(SubjectId owner){if(nativeStockQueued.add(owner))nativeStockReady.offer(owner);}
         SubjectId pollNativeStockReady(){var owner=nativeStockReady.poll();if(owner!=null)nativeStockQueued.remove(owner);return owner;}
+        // Completed replies are short owner adoptions, not permission to prepare another decision.
+        private final java.util.concurrent.ConcurrentLinkedQueue<CanonicalOwnerId> economicCompleted = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private final Set<CanonicalOwnerId> economicCompletionQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        void economicCompletionReady(CanonicalOwnerId owner) { if (economicCompletionQueued.add(owner)) economicCompleted.offer(owner); }
+        int economicCompletionCount() { return economicCompletionQueued.size(); }
+        CanonicalOwnerId pollEconomicCompletion() {
+            var owner = economicCompleted.poll(); if (owner != null) economicCompletionQueued.remove(owner); return owner;
+        }
         record EconomicReady(CanonicalOwnerId owner, long enqueuedNanos) { }
         private final java.util.concurrent.ConcurrentLinkedQueue<EconomicReady> economyReady = new java.util.concurrent.ConcurrentLinkedQueue<>();
         private long economicReadyTaken, economicReadyWaitNanos, economicReadyMaxWaitNanos;
@@ -854,6 +862,7 @@ final class FrontierV3SecurityOwners {
                 handle.published(publication);
                 bindings.nativeBodyChanges(priorMotion, FrontierV3ResidentBodyActivities.guardMotions(handle.view().orElseThrow().state()));
                 bindings.responseReady(publication.state().owner().subject());
+                bindings.staffingReady(publication.state().owner().subject());
                 wakeDeadBodies(publication.state().appointments().values().stream().map(appointment->appointment.duty().execution().actorId()).collect(java.util.stream.Collectors.toSet()));
                 economies.get(publication.state().owner().subject()).actor.tell(new PersistentSettlementEconomy.SecurityChanged(publication.state()));
                 encounters.get(publication.state().owner().subject()).actor.tell(new PersistentEncounter.HomeChanged(publication.state()));
@@ -1056,6 +1065,7 @@ final class FrontierV3SecurityOwners {
                         home.actor().tell(new PersistentSettlementSecurity.RegisterEquipment(recovered.declaration(),item.actor,publication));
                     else home.actor().tell(new PersistentSettlementSecurity.EquipmentChanged(publication)); bindings.responseReady(home.owner().subject());
                 }
+                bindings.staffingReady(publication.state().lastItem().economicOwnerId());
                 publication.state().meleeUse().lastClosed().ifPresent(closed -> {
                     var fight = fights.get(closed.observed().request().operation().producer().subject());
                     if (fight != null) fight.actor.tell(new PersistentCombat.EquipmentChanged(publication, closed.observed().atTick()));

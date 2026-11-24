@@ -85,10 +85,12 @@ class OwnedProductionDemandTest {
     }
     private record BatchStock(ResourceStockState stock, List<ContainerRecord> stores) { }
     private static List<EquipmentDemand> guardNeeds(int count) {
-        var people = BOOTSTRAP.settlements().getFirst().residents().stream().limit(count).map(Resident::id).collect(java.util.stream.Collectors.toSet());
-        return OwnedGuardEquipmentDemand.read(SettlementEconomyState.fresh(
-                new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(ResidentWorkKind.GUARD, people))),
+        return OwnedGuardEquipmentDemand.read(guardEconomy(count),
                 GuardRecruitmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME), RULES));
+    }
+    private static SettlementEconomyState guardEconomy(int count) {
+        return new SettlementEconomyState(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                0, ResidentWorkPermissions.none(), count, 0, Optional.empty(), Optional.empty());
     }
     private static OwnedProductionDemand.Result weapons(BatchStock input, List<ExactEquipmentState> equipment) {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
@@ -276,9 +278,7 @@ class OwnedProductionDemandTest {
     }
     private static OwnedProductionDemand.Result ammunition(BatchStock input, Map<String, Long> additional) {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
-        var assigned = BOOTSTRAP.settlements().getFirst().residents().stream().limit(3).map(Resident::id).collect(java.util.stream.Collectors.toSet());
-        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
-                new ResidentWorkPermissions(Map.of(ResidentWorkKind.GUARD, assigned)));
+        var economy = guardEconomy(3);
         var security = GuardRecruitmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME), RULES);
         var targets = new TreeMap<>(additional); targets.put(GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(RULES, economy, security).target());
         return OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, input.stock(), input.stores(), List.of(), List.of(),

@@ -20,7 +20,7 @@ final class FrontierV3ResidentStaffing {
     private record Production(SettlementActivityState household, ResourceStockState stock, int bakeries,
             List<ProductionStationOwnerState> stations, List<ContainerRecord> containers, FrontierV3OwnedManufacturing.Input manufacturing) { }
     private record Input(FrontierWorldState geometry, SettlementEconomyState economy, GuardRecruitmentState security,
-            List<Person> people, Optional<Production> production, Optional<CultivationOwnerState> cultivation, Optional<ForestryOwnerState> forestry, Optional<ExtractionOwnerState> extraction, LogisticsOwnerState logistics, int
+            List<Person> people, List<GuardStaffingAvailability.Weapon> weapons, Optional<Production> production, Optional<CultivationOwnerState> cultivation, Optional<ForestryOwnerState> forestry, Optional<ExtractionOwnerState> extraction, LogisticsOwnerState logistics, int
                     deliveries, TradeOwnerState trade, boolean tradeOpportunity, TransportOwnerState transport, int proposedCrew, long tick) { }
     private static final class Preparation {
         private final Input input;
@@ -43,7 +43,8 @@ final class FrontierV3ResidentStaffing {
                     var town = FrontierWorldStateSupport.settlement(input.geometry().bootstrap(), home);
                     guardTarget = GuardEquipment.target(rules, SecurityCoverage.required(rules.security(), rules.resourceHarvestColdTravelTicksPerEdge(), true,
                             new SurfaceAnchor(town.anchor()), coverage.result().targets().stream().map(ProtectedTarget::observationAnchor).toList()));
-                    demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.GUARD, HumanCapability.SECURITY, guardTarget, guardTarget,
+                    int staffable = GuardStaffingAvailability.staffable(guardTarget, input.security(), input.economy().pending(), input.weapons());
+                    demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.GUARD, HumanCapability.SECURITY, staffable, staffable,
                             rules.labour().entries().get(ResidentWorkKind.GUARD).priority(), Set.copyOf(guards)));
                 }
                 phase++; return Optional.empty();
@@ -158,7 +159,7 @@ final class FrontierV3ResidentStaffing {
     }
     /** Executable work and vacant workers, not every stock/body clock revision. */
     private record DeliveryKey(CanonicalOwnerId requester, SubjectId id) { }
-    private record Readiness(Set<SubjectId> suppliedStations, Set<SubjectId> vacantResidents, Set<DeliveryKey> deliveries) { }
+    private record Readiness(Set<SubjectId> suppliedStations, Set<SubjectId> vacantResidents, Set<DeliveryKey> deliveries, Set<GuardStaffingAvailability.Weapon> weapons) { }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
@@ -234,7 +235,10 @@ final class FrontierV3ResidentStaffing {
                 .map(person -> person.authority().owner().subject()).collect(java.util.stream.Collectors.toUnmodifiableSet());
         var deliveryNeeds = bindings.logistics().get(home.id()).demands.stream().map(need -> new DeliveryKey(need.requester(), need.id()))
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
-        var readiness = new Readiness(supplied, vacant, deliveryNeeds);
+        var weapons = FrontierV3GuardEquipmentAvailability.capture(level, bootstrap.ruleset(), bindings, state, protection);
+        if (weapons.isEmpty()) return;
+        var armament = weapons.orElseThrow().stream().map(FrontierV3GuardEquipmentAvailability.Stock::weapon).toList();
+        var readiness = new Readiness(supplied, vacant, deliveryNeeds, Set.copyOf(armament));
         if (level.getGameTime() < nextReview.getOrDefault(home.id(), 0L) && readiness.equals(reviewedReadiness.get(home.id()))) return;
         var scope = FrontierV3ActivityTrace.scope(level, home.id());
         if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope))
@@ -254,7 +258,7 @@ final class FrontierV3ResidentStaffing {
                     FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.id(), resource.state().orElseThrow(), stores,
                         household.state().orElseThrow(), machines, living, level.getGameTime())));
         }
-        plans.put(home.id(), new Planning(new Input(environment.geometry(), state, protection, List.copyOf(people), production,
+        plans.put(home.id(), new Planning(new Input(environment.geometry(), state, protection, List.copyOf(people), armament, production,
                 Optional.ofNullable(bindings.cultivations().get(home.id())).flatMap(FrontierV3SecurityOwners.CultivationHandle::state),
                 Optional.ofNullable(bindings.forestries().get(home.id())).flatMap(FrontierV3SecurityOwners.ForestryHandle::state),
                 Optional.ofNullable(bindings.extractions().get(home.id())).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state),

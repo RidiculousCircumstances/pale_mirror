@@ -58,6 +58,7 @@ final class FrontierV3OwnedCultivation {
     int size() { return homes.size(); }
     void releaseNativeSources(ServerLevel level) { work.releaseNativeSources(level); }
     void finishTemporalEvidence() { work.finishTemporalEvidence(); }
+    void adoptCompleted(ServerLevel level, int index) { work.adoptCompleted(level, homes.get(index)); }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         advanceHome(level, environment, index);
         var home = homes.get(index); var state = home.state().orElse(null); if (state == null) return;

@@ -12,7 +12,7 @@ public final class OwnedGuardEquipmentDemand {
     public static List<EquipmentDemand> read(SettlementEconomyState economy, GuardRecruitmentState security) {
         if (!economy.owner().world().equals(security.owner().world()) || !economy.owner().subject().equals(security.owner().subject()))
             throw new IllegalArgumentException("weapon demand has another settlement's security");
-        int funded = Math.min(security.policy().staffingLimit(), economy.permissions().workers(ResidentWorkKind.GUARD).size());
+        int funded = Math.min(security.policy().staffingLimit(), economy.guardTarget());
         int ranged = security.policy().rangedTarget(funded);
         var result = new ArrayList<EquipmentDemand>();
         for (var method : CombatMethod.values()) {

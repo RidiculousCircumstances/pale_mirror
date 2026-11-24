@@ -39,6 +39,7 @@ final class FrontierV3ResidentEconomy {
     List<Binding> bindings() { return bindingsView; }
     private final List<ReadyStep> steps;
     private final Map<CanonicalOwnerId, ReadyStep> stepsByOwner;
+    private final Map<CanonicalOwnerId, java.util.function.Consumer<ServerLevel>> completionSteps;
     private boolean ownerContinuationTurn;
     private final FrontierV3DueQueue<CanonicalOwnerId> ownerDeadlines = new FrontierV3DueQueue<>(Comparator
             .comparing((CanonicalOwnerId owner) -> owner.world().value()).thenComparing(owner -> owner.kind().name()).thenComparing(CanonicalOwnerId::subject));
@@ -106,6 +107,11 @@ final class FrontierV3ResidentEconomy {
             register(registered, bindings.economies().get(bootstrap.settlements().get(i).id()).owner, (level, environment, budget) -> staffing.advance(level, environment, index)); }
         steps = registered.values().stream().map(RegisteredStep::step).toList();
         stepsByOwner = registered.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().step()));
+        var completed = new HashMap<CanonicalOwnerId, java.util.function.Consumer<ServerLevel>>();
+        for (int i = 0; i < fieldOwners.size(); i++) {
+            int index = i; completed.put(bindings.cultivations().get(fieldOwners.get(i)).owner, level -> cultivation.adoptCompleted(level, index));
+        }
+        completionSteps = Map.copyOf(completed);
         bindings.registerEconomicAdapters(stepsByOwner.keySet());
         bindingsView = registered.values().stream().map(RegisteredStep::binding).toList();
     }
@@ -114,6 +120,16 @@ final class FrontierV3ResidentEconomy {
     }
     private static void register(Map<CanonicalOwnerId, RegisteredStep> registered, CanonicalOwnerId owner, ReadyStep step, Set<ProductionRecipe.Id> plannedRecipes) {
         if (registered.putIfAbsent(owner, new RegisteredStep(new Binding(owner, plannedRecipes), step)) != null) throw new IllegalArgumentException("duplicate resident economy owner adapter");
+    }
+    void resumeCompleted(ServerLevel level, long allowanceNanos) {
+        var budget = new FrontierV3PhysicalTransitionBudget(allowanceNanos, System::nanoTime);
+        int count = bindings.economicCompletionCount();
+        while (count-- > 0 && budget.tryStart()) {
+            var owner = bindings.pollEconomicCompletion(); if (owner == null) return;
+            var step = completionSteps.get(owner);
+            if (step == null) throw new IllegalStateException("completed reply names an unregistered adoption: " + owner);
+            step.accept(level);
+        }
     }
     void resumeUrgent(ServerLevel level, FrontierV3ResidentEnvironment environment) { behaviours.resumeUrgent(level, environment); }
     void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) { advance(level, environment, true); }

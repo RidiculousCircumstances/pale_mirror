@@ -8,6 +8,24 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3PhysicalPassTest {
+    @Test void completedReplyDoesNotWaitForOrdinarySuffixAndCannotRenewItsShareOnEveryWake() {
+        var clock = new AtomicLong(); var pass = new FrontierV3PhysicalPass(clock::get);
+        var ordinary = new ArrayList<Integer>(); var replies = new ArrayList<String>();
+        pass.begin(50);
+        pass.run(3, () -> ordinary.isEmpty(), stage -> { ordinary.add(stage); clock.incrementAndGet(); });
+        pass.completeReady(() -> pass.elapsed() < 3, () -> { replies.add("adopted"); clock.addAndGet(2); });
+        assertEquals(List.of("adopted"), replies, "a finished answer must not wait for all ordinary services");
+        for (int wake = 0; wake < 10; wake++) {
+            assertFalse(pass.begin(50));
+            pass.completeReady(() -> true, () -> fail("callbacks cannot renew the reserved adoption turn"));
+        }
+        pass.run(3, () -> pass.elapsed() < 5, stage -> { ordinary.add(stage); clock.incrementAndGet(); });
+        assertEquals(List.of(0, 1, 2), ordinary, "ordinary progress keeps the remainder of the same budget");
+        assertEquals(5, pass.elapsed());
+        pass.begin(51);
+        pass.completeReady(() -> true, () -> replies.add("next tick"));
+        assertEquals(List.of("adopted", "next tick"), replies);
+    }
     @Test void addressedContinuationsUseHeadroomAcrossWakesWithoutOvertakingTheOrdinaryRoundOrRenewingItsBudget() {
         var clock = new AtomicLong(); var pass = new FrontierV3PhysicalPass(clock::get);
         var seen = new ArrayList<Integer>(); pass.begin(40);

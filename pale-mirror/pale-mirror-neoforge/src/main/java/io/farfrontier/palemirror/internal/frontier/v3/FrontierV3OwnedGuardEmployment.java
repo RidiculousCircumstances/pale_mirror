@@ -20,9 +20,8 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
  * resident, equipment and security owners independently validate admission. */
 final class FrontierV3OwnedGuardEmployment {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body) { }
-    private record Stock(EquipmentContainerMove.Storage storage, ExactEquipmentState state, boolean nativePresent) { }
     private record Input(FrontierWorldState sources, SettlementEconomyState economy, GuardRecruitmentState security,
-            List<Person> people, List<Stock> stock,Optional<CanonicalOwnerId> stockOwner, long tick) { }
+            List<Person> people, List<FrontierV3GuardEquipmentAvailability.Stock> stock,Optional<CanonicalOwnerId> stockOwner, long tick) { }
     private record Result(SettlementEconomyEvent.Reviewed decision) { }
     private static final class Preparation {
         private final Input input;
@@ -31,7 +30,7 @@ final class FrontierV3OwnedGuardEmployment {
         private List<Person> candidates;
         private ResidentWorkPermissions permissions;
         private ResidentWorkSelection.PreferencePreparation preference;
-        private record Choice(Stock stock, CombatMethod method) { }
+        private record Choice(FrontierV3GuardEquipmentAvailability.Stock stock, CombatMethod method) { }
         private List<Choice> choices;
         private int candidate, choice;
         private KnownPedestrianRouteKnowledge knowledge;
@@ -69,10 +68,7 @@ final class FrontierV3OwnedGuardEmployment {
                     if (current >= desired) continue;
                     for (var stock : input.stock()) {
                         var item = stock.state();
-                        if (item.retired() || item.groundLoss().active() || item.containerMove().pending().isPresent()
-                                || !stock.nativePresent() || item.reservation().isPresent() || item.transfer().isPresent() || item.combatPending() || item.death().pending().isPresent()
-                                || input.security().appointments().values().stream().anyMatch(value -> value.duty().weapon().equals(item.item().id()))
-                                || !GuardEquipment.requirements(method).serviceable(rules.tools(), item.item())) continue;
+                        if (!stock.weapon().methods().contains(method)) continue;
                         options.add(new Choice(stock, method));
                     }
                 }
@@ -129,7 +125,7 @@ final class FrontierV3OwnedGuardEmployment {
     private final Map<SubjectId, Planning> plans = new LinkedHashMap<>();
     private record Delivery(SettlementEconomyEvent.Reviewed decision, CompletableFuture<PersistentSettlementEconomy.Receipt> receipt) { }
     private final Map<SubjectId, Delivery> deliveries = new LinkedHashMap<>();
-    private final Map<SubjectId, List<Boolean>> stockReadiness = new LinkedHashMap<>();
+    private final Map<SubjectId, Set<GuardStaffingAvailability.Weapon>> stockReadiness = new LinkedHashMap<>();
     private record Staffing(ResidentWorkPermissions permissions, int guardTarget) { }
     private final Map<SubjectId, Staffing> staffing = new LinkedHashMap<>();
     private final Map<SubjectId, Long> nextReview = new LinkedHashMap<>();
@@ -194,20 +190,10 @@ final class FrontierV3OwnedGuardEmployment {
             var person = residents.get(declaration.id()); if (person == null || person.failed() || person.authorityView().isEmpty() || person.bodyView().isEmpty()) return;
             people.add(new Person(person.authorityView().orElseThrow().state(), person.bodyView().orElseThrow().state()));
         }
-        var stock = new ArrayList<Stock>();
-        for (var item : bindings.equipment().values()) if (item.seed.item().economicOwnerId().equals(home.id())) {
-            if(item.failed() || item.state().isEmpty())return;var current=item.state().orElseThrow();
-            if(current.retired())continue;var source=item.warehouse().orElse(null);if(source==null)continue;var position=source.surface().position();
-            if(current.retired())continue;
-            var block = new net.minecraft.core.BlockPos(position.x(), position.y(), position.z());
-            var container = FrontierV3FixedContainerProviders.inspect(level, block, source.container()).filter(FrontierV3PhysicalContainer::declared).orElse(null);
-            if (!(current.item().custody() instanceof InventoryCustody.ContainerSlot slot)) continue;
-            boolean present = container != null && slot.slot() < container.inventory().getContainerSize()
-                    && FrontierV3ExactItemPresentation.exactMatch(container.inventory().getItem(slot.slot()), current.item());
-            stock.add(new Stock(source,current,present));
-        }
-        stock.sort(Comparator.comparing(value -> value.state().item().id()));
-        var readiness = stock.stream().map(value -> value.nativePresent() && value.state().reservation().isEmpty()).toList();
+        var available = FrontierV3GuardEquipmentAvailability.capture(level, bootstrap.ruleset(), bindings, state, security.view().orElseThrow().state());
+        if (available.isEmpty()) return;
+        var stock = available.orElseThrow();
+        var readiness = stock.stream().map(FrontierV3GuardEquipmentAvailability.Stock::weapon).collect(java.util.stream.Collectors.toUnmodifiableSet());
         var priorReadiness = stockReadiness.put(home.id(), readiness);
         var policy = new Staffing(state.permissions(), state.guardTarget()); var previousPolicy = staffing.put(home.id(), policy);
         if (readiness.equals(priorReadiness) && policy.equals(previousPolicy) && level.getGameTime() < nextReview.getOrDefault(home.id(), 0L)) return;

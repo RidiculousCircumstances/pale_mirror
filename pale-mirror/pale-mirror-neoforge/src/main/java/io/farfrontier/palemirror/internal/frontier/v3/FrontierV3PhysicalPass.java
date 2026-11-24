@@ -12,16 +12,26 @@ final class FrontierV3PhysicalPass {
     private final LongSupplier clock;
     private long tick = Long.MIN_VALUE, spent, activeStarted;
     private int next, visited;
-    private boolean running;
+    private boolean running, completedTurn;
     FrontierV3PhysicalPass(LongSupplier clock) { this.clock = java.util.Objects.requireNonNull(clock); }
     boolean begin(long nativeTick) {
         if (tick == nativeTick) return false;
         if (running) throw new IllegalStateException("physical tick changed inside its pass");
-        tick = nativeTick; spent = 0; visited = 0;
+        tick = nativeTick; spent = 0; visited = 0; completedTurn = false;
         return true;
     }
     boolean current(long nativeTick) { return tick == nativeTick; }
     long elapsed() { return spent + (running ? clock.getAsLong() - activeStarted : 0); }
+    /** One reserved, bounded adoption pass per native tick. It may precede the
+     * ordinary round, but its cost is charged to the same tick and cannot be
+     * renewed by callbacks. The caller admits only already completed replies. */
+    void completeReady(BooleanSupplier admitted, Runnable execute) {
+        if (completedTurn || !admitted.getAsBoolean()) return;
+        if (running) throw new IllegalStateException("reentrant reply adoption");
+        completedTurn = true; activeStarted = clock.getAsLong(); running = true;
+        try { execute.run(); }
+        finally { spent = elapsed(); running = false; }
+    }
     /** Addressed completions may spend headroom only after every ordinary stage
      * had its visit. They share this tick's measured cost across all callbacks. */
     void continueReady(int stages, BooleanSupplier admitted, Runnable execute) {
