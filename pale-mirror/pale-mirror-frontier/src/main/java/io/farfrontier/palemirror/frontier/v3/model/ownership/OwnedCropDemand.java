@@ -80,18 +80,18 @@ public final class OwnedCropDemand {
                 ? minimum : urgent.contains(actor) ? 1 : full;
         return new Dispatch(batch.minimum(), batch.buffer(), stored, committed, cargo, quantity);
     }
-    /** Only a recipe restart combines undersized pockets. Covered consumers
-     * replenish with useful transport loads, rather than another minimum-recipe
-     * trip for every farmer. Existing departures still cover once. */
+    /** A consumer buffer is aggregate lead coverage, not one worker's load.
+     * Restart may combine undersized pockets; replenishment sends the largest
+     * ready load while the previous ordinary departure is not still in flight. */
     static Set<SubjectId> dispatchProducers(DeliveryBatch batch, int stored, int committed, Map<SubjectId, Integer> ready) {
         int restart = Math.max(0, batch.minimum() - stored - committed);
         if (restart > 0) return urgentProducers(restart, ready);
         int remaining = Math.max(0, batch.buffer() - stored - committed);
-        int full = 64 / batch.minimum() * batch.minimum();
-        int minimum = Math.min(full, remaining);
-        var loads = new TreeMap<SubjectId, Integer>();
-        ready.forEach((actor, quantity) -> { if (quantity >= minimum) loads.put(actor, quantity); });
-        return urgentProducers(Math.min(remaining, loads.values().stream().mapToInt(Integer::intValue).sum()), loads);
+        if (remaining == 0 || committed > 0) return Set.of();
+        int minimum = Math.min(batch.minimum(), remaining);
+        return ready.entrySet().stream().filter(offer -> offer.getValue() >= minimum)
+                .sorted(Map.Entry.<SubjectId, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .findFirst().map(offer -> Set.of(offer.getKey())).orElseGet(Set::of);
     }
     /** Send only enough current pockets to cover the requested gap. A large
      * pocket is preferable to several trips; ties are stable, not blanket recall. */

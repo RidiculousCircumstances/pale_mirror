@@ -11,8 +11,13 @@ class CropDispatchCohortTest {
                 "one actual missing item restarts the recipe without recalling three farmers");
         assertTrue(OwnedCropDemand.dispatchProducers(batch, 2, 1, Map.of(a, 1, b, 1, c, 1)).isEmpty(),
                 "the admitted delivery covers restart; partial pockets can keep cultivating");
-        assertTrue(OwnedCropDemand.dispatchProducers(batch, 3, 0, Map.of(a, 1, b, 3, c, 1)).isEmpty(),
-                "a covered recipe must not recall another farmer with only the recipe's three items");
+        assertEquals(Set.of(b), OwnedCropDemand.dispatchProducers(batch, 3, 0, Map.of(a, 1, b, 3, c, 1)),
+                "one covered recipe is not the consumer's declared lead reserve");
+        var leadReserve = new OwnedCropDemand.DeliveryBatch(3, 64);
+        assertEquals(Set.of(b), OwnedCropDemand.dispatchProducers(leadReserve, 5, 0, Map.of(a, 5, b, 12, c, 4)),
+                "distributed stock must not wait for one farmer to accumulate the entire uncovered reserve");
+        assertTrue(OwnedCropDemand.dispatchProducers(leadReserve, 5, 12, Map.of(a, 5, c, 4)).isEmpty(),
+                "ordinary replenishment waits for its committed load instead of recalling every partial pocket");
         assertEquals(Set.of(b), OwnedCropDemand.dispatchProducers(batch, 3, 0, Map.of(a, 3, b, 9, c, 3)),
                 "one substantial load covers the remaining buffer while other farmers keep working");
         assertEquals(Set.of(a, b), OwnedCropDemand.dispatchProducers(batch, 0, 0, Map.of(a, 1, b, 2)),
