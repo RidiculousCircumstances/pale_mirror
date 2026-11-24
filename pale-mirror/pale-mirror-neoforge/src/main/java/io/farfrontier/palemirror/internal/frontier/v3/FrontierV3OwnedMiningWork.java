@@ -219,7 +219,7 @@ final class FrontierV3OwnedMiningWork {
             } else {
                 offer = step.observation().result().orElseThrow().job().filter(job -> economy.state().orElseThrow().permissions().permits(ResidentWorkKind.EXTRACTION, job.actor()));
                 home.preparation = null; FrontierV3ResidentNavigation.releaseNative(home.key);
-                home.nextPlan = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
+                home.nextPlan = level.getGameTime() + (offer.isPresent() ? 0 : Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()));
             }
         }
         // Retire only speculative admission. Existing jobs must still deposit,

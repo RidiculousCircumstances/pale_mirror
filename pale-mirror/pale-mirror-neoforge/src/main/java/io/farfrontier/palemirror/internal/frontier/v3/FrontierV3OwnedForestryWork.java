@@ -279,7 +279,7 @@ final class FrontierV3OwnedForestryWork {
                 home.discovery = result.failedSources().isEmpty() ? null
                         : new Discovery(home.preparation.input.forest().sources(), result.failedSources());
                 home.preparation = null; FrontierV3ResidentNavigation.releaseNative(home.key);
-                home.nextPlan = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
+                home.nextPlan = level.getGameTime() + (offer.isPresent() ? 0 : Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()));
             }
         }
         // Retire only speculative admission. Existing jobs must still deposit,

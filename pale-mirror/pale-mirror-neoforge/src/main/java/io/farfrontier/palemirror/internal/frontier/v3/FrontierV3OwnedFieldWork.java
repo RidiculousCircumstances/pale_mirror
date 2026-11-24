@@ -700,7 +700,9 @@ final class FrontierV3OwnedFieldWork {
         // admission result until its own actor is actually submitted or retired.
         if (job == null && offered != null && offered.actor().equals(actor)) {
             home.planning = null; home.preparation = null; FrontierV3ResidentNavigation.releaseNative(home.key);
-            home.nextPlan = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
+            // Successful admission leaves other economically eligible workers.
+            // Only an exhausted/refused search uses the retry backoff.
+            home.nextPlan = level.getGameTime();
         }
         // Selection alone is not service: missing peer/body/tool inputs can
         // return above. Consume this exact interval only after its review left.
