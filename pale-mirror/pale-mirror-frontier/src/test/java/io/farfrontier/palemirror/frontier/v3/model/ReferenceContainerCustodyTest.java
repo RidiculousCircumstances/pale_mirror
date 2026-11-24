@@ -28,6 +28,12 @@ class ReferenceContainerCustodyTest {
         var lease=state.replicaCustody().custodyByScope().get(ReferenceContainerCustody.scopeId(container));
         var source=new EquipmentContainerMove.Storage(record,state.inventory().surfaces().get(container),lease,EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER);
         var item=new ExactItemStack(id,home,"minecraft:iron_sword",1,new InventoryCustody.Player(player),new ItemCondition(250,0));
+        var stored = new ExactItemStack(id, home, item.itemKind(), 1, slot, item.condition());
+        var addressed = new AbstractMap<SubjectId, EquipmentContainerMove.Source>() {
+            @Override public EquipmentContainerMove.Source get(Object key) { return container.equals(key) ? source : null; }
+            @Override public Set<Entry<SubjectId, EquipmentContainerMove.Source>> entrySet() { throw new AssertionError("known valid source must not enumerate the world's providers"); }
+        };
+        assertSame(source, EquipmentSourceAccess.returning(addressed, stored).orElseThrow());
         var request=new EquipmentContainerMove.Prepared(receiver,operation,0,item,EquipmentContainerMove.Direction.RETURN,source,1,player,1,
                 1,1,new EquipmentContainerMove.PlayerSlot(27,0),new EquipmentContainerMove.ContainerSlot(0,0),0);
         var resource=ExactEquipmentState.fresh(receiver,item,Map.of(new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,home),

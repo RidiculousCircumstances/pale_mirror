@@ -306,7 +306,7 @@ final class FrontierV3OwnedForestryWork {
                 for (var item : bindings.homeEquipment(owner.owner.subject())) item.state().ifPresent(value -> {
                     if (!(value.lastItem().custody() instanceof InventoryCustody.ContainerSlot slot)) return;
                     var storage = bindings.equipmentSources().get(slot.containerId());
-                    var returning = EquipmentSourceAccess.returning(bindings.equipmentSources().values(), value.lastItem());
+                    var returning = EquipmentSourceAccess.returning(bindings.equipmentSources(), value.lastItem());
                     if (storage != null && returning.isPresent()) tools.add(new Tool(value, storage, returning.orElseThrow(), resources.state().orElseThrow().sources().hot(slot.containerId()),
                             Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId())).filter(ResourceStockSource::permitsCold).isPresent()));
                 });

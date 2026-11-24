@@ -19,6 +19,10 @@ public final class FungibleResourceLedger {
     public java.util.List<PhysicalStackBinding> bindingsAtAccount(SubjectId account) {
         return BINDINGS_BY_ACCOUNT.rows(FungibleResourceLedger.class, bindings, row -> java.util.Set.of(row.accountId()), account);
     }
+    // Disposable indexing scope shared only by trusted successors. It is neither
+    // serialized nor compared as economic state; hydration starts a fresh scope.
+    private final transient Object readEpoch;
+    Object readEpoch() { return readEpoch; }
     private final Map<SubjectId, ResourceLot> lots;
     private final Map<SubjectId, ClaimAllocation> claims;
     private final Map<SubjectId, CustodyAccount> accounts;
@@ -45,6 +49,7 @@ public final class FungibleResourceLedger {
     /** External/bootstrap/hydration input always receives a complete conservation audit. */
     public FungibleResourceLedger(Map<SubjectId, ResourceLot> lots, Map<SubjectId, ClaimAllocation> claims,
                                   Map<SubjectId, CustodyAccount> accounts, Map<SubjectId, PhysicalStackBinding> bindings) {
+        readEpoch = new Object();
         this.lots = ImmutableLookupMap.copyOf(lots); this.claims = ImmutableLookupMap.copyOf(claims);
         this.accounts = ImmutableLookupMap.copyOf(accounts); this.bindings = ImmutableLookupMap.copyOf(bindings);
         validateComplete();
@@ -53,6 +58,7 @@ public final class FungibleResourceLedger {
     private FungibleResourceLedger(FungibleResourceLedger before, Map<SubjectId, ResourceLot> lots,
                                   Map<SubjectId, ClaimAllocation> claims, Map<SubjectId, CustodyAccount> accounts,
                                   Map<SubjectId, PhysicalStackBinding> bindings) {
+        readEpoch = before.readEpoch;
         this.lots = ImmutableLookupMap.copyOf(lots); this.claims = ImmutableLookupMap.copyOf(claims);
         this.accounts = ImmutableLookupMap.copyOf(accounts); this.bindings = ImmutableLookupMap.copyOf(bindings);
         FungibleResourceDeltaValidation.validate(before, this.lots, this.claims, this.accounts, this.bindings);
@@ -67,6 +73,7 @@ public final class FungibleResourceLedger {
      * existing unbound account, whose complete backing/pinning rules are rechecked.
      * These facts preserve every global total without re-summing unrelated accounts. */
     private FungibleResourceLedger(FungibleResourceLedger before, ClaimAllocation claim, SubjectId accountId) {
+        readEpoch = before.readEpoch;
         Objects.requireNonNull(claim, "claim allocation");
         var account = before.requireAccount(accountId);
         before.requireNoPhysicalBinding(account.id(), "reserve");
@@ -81,6 +88,7 @@ public final class FungibleResourceLedger {
 
     /** The resource owner alone applies a closed proof tied to its exact predecessor. */
     private FungibleResourceLedger(FungibleResourceAccrual.Prepared delta) {
+        readEpoch = delta.before().readEpoch;
         lots = delta.lots(); accounts = delta.accounts();
         claims = delta.before().claims; bindings = delta.before().bindings;
         if (ImmutableInvariantCheck.fullAudit()) validateComplete();

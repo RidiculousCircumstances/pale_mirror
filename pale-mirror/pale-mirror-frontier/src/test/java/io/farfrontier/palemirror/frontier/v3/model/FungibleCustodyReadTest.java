@@ -19,6 +19,19 @@ class FungibleCustodyReadTest {
         return new FungibleResourceLedger(Map.of(LOT_A, new ResourceLot(LOT_A, OWNER, "minecraft:bread", firstQuantity, "fixture:read", List.of()),
                 LOT_B, new ResourceLot(LOT_B, OWNER, "minecraft:bread", 3, "fixture:read", List.of())), Map.of(), accounts, Map.of());
     }
+    @Test void independentRegistriesDoNotEvictEachOthersCurrentCustodyRows() {
+        var first = ledger(4, false); var second = ledger(2, false);
+        var original = FungibleResourceReadIndex.accountsAt(first, HOLDER);
+        assertEquals(4, first.unclaimedQuantity(FIRST, OWNER, "minecraft:bread"));
+        assertEquals(2, second.unclaimedQuantity(FIRST, OWNER, "minecraft:bread"));
+        assertEquals(2, FungibleResourceReadIndex.accountsAt(second, HOLDER).getFirst().lotQuantities().get(LOT_A));
+        assertSame(original, FungibleResourceReadIndex.accountsAt(first, HOLDER), "another owner's read cannot discard the unchanged published group");
+        var lot = new ResourceLot(new SubjectId("lot:foreign-group"), OWNER, "minecraft:coal", 1, "fixture:read", List.of());
+        var successor = first.issue(lot, new CustodyAccount(new SubjectId("custody:foreign-group"), new ResourceCustody.Container(new SubjectId("container:foreign-group")), Map.of(lot.id(), 1), Map.of()));
+        assertEquals(original, FungibleResourceReadIndex.accountsAt(successor, HOLDER), "an unrelated update cannot alter that registry's holder");
+        assertEquals(2, FungibleResourceReadIndex.accountsAt(second, HOLDER).getFirst().lotQuantities().get(LOT_A));
+        assertEquals(4, first.unclaimedQuantity(FIRST, OWNER, "minecraft:bread"));
+    }
     @Test void unchangedMembershipStillReadsCurrentQuantitiesAndKeepsExactRegistryOrder() {
         var original = ledger(4, true);
         var held = FungibleResourceReadIndex.actorAccounts(original, ACTOR);

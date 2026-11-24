@@ -57,9 +57,12 @@ final class FungibleResourceReadIndex {
     private record ContainerQuery(SubjectId container) implements Query { }
     private record ActorQuery(SubjectId actor) implements Query { }
     private enum GroundQuery implements Query { INSTANCE }
-    private static final ImmutableGroupView<SubjectId, CustodyAccount, Query> CUSTODIES = new ImmutableGroupView<>();
-    // Retain one immutable image per owner thread, not accumulated world revisions.
-    private static final ThreadLocal<Image> CURRENT = new ThreadLocal<>();
+    // A computing thread serves many independent resource owners. Retain one
+    // current image per live registry, not one image that thrashes between homes.
+    // Values contain raw rows only, never their ledger/weak scope key.
+    private static final ThreadLocal<Map<Object, ImmutableGroupView<SubjectId, CustodyAccount, Query>>> CUSTODIES =
+            ThreadLocal.withInitial(WeakHashMap::new);
+    private static final ThreadLocal<Map<Object, Image>> CURRENT = ThreadLocal.withInitial(WeakHashMap::new);
     private FungibleResourceReadIndex() { }
 
     static int available(FungibleResourceLedger ledger, SubjectId account, SubjectId owner, String kind) {
@@ -124,7 +127,7 @@ final class FungibleResourceReadIndex {
     }
 
     private static Image image(FungibleResourceLedger ledger) {
-        var current = CURRENT.get();
+        var current = CURRENT.get().get(ledger.readEpoch());
         if (current != null && current.lots() == ledger.lots() && current.claims() == ledger.claims()
                 && current.accounts() == ledger.accounts()) return current;
         // Only queried rows of the current active registry are retained. A local
@@ -141,7 +144,7 @@ final class FungibleResourceReadIndex {
                     FungibleAccountReferences.claimHolders(ledger.accounts(), id).forEach(row -> available.remove(row.id())));
         }
         current = new Image(ledger.lots(), ledger.claims(), ledger.accounts(), available);
-        CURRENT.set(current);
+        CURRENT.get().put(ledger.readEpoch(), current);
         return current;
     }
 
@@ -154,9 +157,10 @@ final class FungibleResourceReadIndex {
         // A compartment can hold independent cargo/provision accounts. These
         // read-only groups retain each account; singular callers reject ambiguity.
         // accountsAt alone promises the producer's order.
+        var view = CUSTODIES.get().computeIfAbsent(ledger.readEpoch(), ignored -> new ImmutableGroupView<>());
         return producerOrder
-                ? CUSTODIES.rows(FungibleResourceReadIndex.class, ledger.accounts(), FungibleResourceReadIndex::memberships, query)
-                : CUSTODIES.unorderedRows(FungibleResourceReadIndex.class, ledger.accounts(), FungibleResourceReadIndex::memberships, query);
+                ? view.rows(FungibleResourceReadIndex.class, ledger.accounts(), FungibleResourceReadIndex::memberships, query)
+                : view.unorderedRows(FungibleResourceReadIndex.class, ledger.accounts(), FungibleResourceReadIndex::memberships, query);
     }
     private static Set<Query> memberships(CustodyAccount account) {
         var groups = new HashSet<Query>(); groups.add(new HolderQuery(account.custody()));

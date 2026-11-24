@@ -14,7 +14,7 @@ final class FrontierV3GuardEquipmentAvailability {
             SettlementEconomyState economy, GuardRecruitmentState security) {
         SubjectId home = economy.owner().subject();
         var stock = new ArrayList<Stock>();
-        for (var item : bindings.equipment().values()) if (item.seed.item().economicOwnerId().equals(home)) {
+        for (var item : bindings.homeEquipment(home)) {
             if (rules.tools().find(item.seed.item().itemKind()).filter(GuardEquipment.RECRUITMENT_REQUIREMENTS::supports).isEmpty()) continue;
             if (item.failed()) throw new IllegalStateException("guard equipment owner stopped: " + item.owner);
             if (item.state().isEmpty()) return Optional.empty();

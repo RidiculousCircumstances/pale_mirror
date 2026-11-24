@@ -34,10 +34,19 @@ public final class EquipmentSourceAccess {
             default -> false;
         };
     }
+    /** The declared source is already addressed by custody; do not enumerate
+     * every settlement's providers just to recover that same preferred row. */
+    public static Optional<EquipmentContainerMove.Storage> returning(Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, EquipmentContainerMove.Source> sources, ExactItemStack item) {
+        if (item.custody() instanceof InventoryCustody.ContainerSlot slot
+                && sources.get(slot.containerId()) instanceof EquipmentContainerMove.Storage storage
+                && ResourceStorageSelection.permits(storage.container(), item.economicOwnerId(), item.itemKind(), Set.of(ResourceStorageRole.WAREHOUSE)))
+            return Optional.of(storage);
+        return returning(sources.values(), item);
+    }
     public static Optional<EquipmentContainerMove.Storage> returning(Collection<EquipmentContainerMove.Source> sources, ExactItemStack item) {
         return sources.stream().filter(EquipmentContainerMove.Storage.class::isInstance).map(EquipmentContainerMove.Storage.class::cast)
                 .filter(value -> ResourceStorageSelection.permits(value.container(), item.economicOwnerId(), item.itemKind(), Set.of(ResourceStorageRole.WAREHOUSE)))
-                .sorted(Comparator.comparing((EquipmentContainerMove.Storage value) -> !(item.custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(value.container().id())))
-                        .thenComparing(value -> value.container().id())).findFirst();
+                .min(Comparator.comparing((EquipmentContainerMove.Storage value) -> !(item.custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(value.container().id())))
+                        .thenComparing(value -> value.container().id()));
     }
 }

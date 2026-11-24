@@ -382,6 +382,7 @@ class ProductionStationOwnerTest {
                 ActorContainerItemOrder.StationPort.OUTPUT, spec.workerStation()), spec.outputSlot(), true));
         var source = new EquipmentContainerMove.StationOutput(f.installed().container(), f.installed().surface(), f.installed().custody());
         assertTrue(EquipmentSourceAccess.returning(List.of(source), item).isEmpty(), "a workshop output is never a warehouse return");
+        assertTrue(EquipmentSourceAccess.returning(Map.of(spec.containerId(), source), item).isEmpty(), "addressing a station cannot turn it into a warehouse return");
     }
     private static ResourceStockSourceChange.ColdHeld outputLease(Fixture f, ExactItemStack item, ShipmentEndpoint endpoint, int slot, boolean taking) {
         var source = f.stock().sources().containers().get(f.installed().container().id());
