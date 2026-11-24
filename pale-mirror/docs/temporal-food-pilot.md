@@ -58,11 +58,13 @@ admission's limit. Otherwise the small backlog hides the larger renewal requirem
 from both land development and the workforce/tool demand calculation. The common
 total-area limit, suitability, actual labour and crop growth remain authoritative.
 
-Owner-driven cell selection shares the field's existing harvest-first spatial
-ranking. An eligible mature cell with current demand wins over nearby new soil
-preparation/sowing; otherwise a constantly expanding bare area can starve ready
-grain indefinitely. Occupied/blocked/ineligible mature cells remain excluded
-individually and do not create a whole-field barrier for sowing.
+Owner-driven cell selection applies the existing spatial ranking to all
+independently admitted actions. A global harvest-first pass was removed: it
+prevented every eligible sow/prepare action while any unoccupied ripe cell
+remained. Nearby renewal and new admitted soil can now progress alongside
+harvest. Growing, occupied, blocked and economically unrequested actions remain
+excluded. This removes the selection barrier; spatial ranking alone does not
+prove adequate harvest and renewal capacity for the settlement.
 
 ## Production appointments and dispatch (2026-11-24)
 

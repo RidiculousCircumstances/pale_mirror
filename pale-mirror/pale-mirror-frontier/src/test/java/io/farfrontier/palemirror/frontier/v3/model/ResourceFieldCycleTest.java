@@ -12,25 +12,30 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResourceFieldCycleTest {
-    @Test void matureFoodWinsBeforeResowingTheWorkersCurrentCell() {
+    @Test void admittedResowingProgressesWhileOtherCellsRemainMature() {
         var geometry = layout(2);
+        var first = geometry.cells().getFirst();
+        var second = geometry.cells().getLast();
         var cycle = ResourceFieldCycle.seeded(SITE, geometry, 1);
         for (int stage = 0; stage < 7; stage++) cycle = cycle.advanceGrowthStage();
-        cycle = cycle.harvested(geometry.cells().getFirst().id());
-        assertEquals(1, cycle.nextWorkSlot(geometry.cells().getFirst().workstation()).orElseThrow(),
-                "owner-driven work must share harvest priority instead of endlessly preparing nearby empty cells");
-        assertEquals(0, cycle.nextWorkSlot(geometry.cells().getFirst().workstation(), index -> index != 1).orElseThrow(),
-                "a reserved or otherwise unavailable ripe cell does not block admitted sowing");
-        assertEquals(1, cycle.spatialWorkSlot(geometry.cells().getFirst().workstation(), index -> true,
-                List.of(), AreaWorkSelection.SpatialPolicy.LOCAL_CONTINUATION).orElseThrow());
-        assertEquals(0, cycle.spatialWorkSlot(geometry.cells().getFirst().workstation(), index -> index != 1,
-                List.of(), AreaWorkSelection.SpatialPolicy.LOCAL_CONTINUATION).orElseThrow(),
-                "an unavailable ripe cell does not impose a whole-field barrier on sowing");
+        cycle = cycle.harvested(first.id());
+        assertEquals(0, cycle.nextWorkSlot(first.workstation()).orElseThrow(),
+                "outstanding ripe grain must not hide admitted renewal at this worker's position");
+        assertEquals(ResourceFieldCycle.WorkOutcome.PLANTED, cycle.expectedWorkOutcome(first.id()));
+        assertEquals(1, cycle.nextWorkSlot(first.workstation(), index -> index != 0).orElseThrow(),
+                "another worker's sowing reservation still leaves the harvest selectable");
+        cycle = cycle.planted(first.id());
+        assertEquals(ResourceFieldCycle.Crop.MATURE, cycle.cell(second.id()).crop());
+        assertEquals(1, cycle.spatialWorkSlot(first.workstation(), index -> true, List.of(),
+                AreaWorkSelection.SpatialPolicy.LOCAL_CONTINUATION).orElseThrow(),
+                "a growing replacement no longer competes with the remaining ripe crop");
+        assertEquals(ResourceFieldCycle.WorkOutcome.HARVESTED, cycle.expectedWorkOutcome(second.id()));
     }
 
     @Test void extendingPreservesOldPlantsAndRequiresAnExactGeometryAndGroundAdmission() {
         var geometry = layout(2);
-        var cycle = ResourceFieldCycle.seeded(SITE, geometry, 1).advanceGrowthStage();
+        var cycle = ResourceFieldCycle.seeded(SITE, geometry, 1);
+        for (int stage = 0; stage < 7; stage++) cycle = cycle.advanceGrowthStage();
         var support = SurfaceAnchor.at(8, 65, 3);
         var cell = new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(3),
                 support.support().offset(0, 1, 0), support, support);
@@ -44,9 +49,13 @@ class ResourceFieldCycleTest {
         var selected = new java.util.HashSet<>(next.sowing().cells()); selected.add(cell.id());
         next = next.withSowing(next.sowing().revise(selected));
         assertEquals(ResourceFieldCycle.WorkOutcome.TILLED, next.expectedWorkOutcome(cell.id()));
+        assertEquals(2, next.nextWorkSlot(support).orElseThrow(), "admitted new land can be prepared while old crops remain ripe");
         next = next.tilled(cell.id());
         assertEquals(ResourceFieldCycle.Crop.ABSENT, next.cell(cell.id()).crop());
         assertEquals(ResourceFieldCycle.WorkOutcome.PLANTED, next.expectedWorkOutcome(cell.id()));
+        assertEquals(2, next.nextWorkSlot(support).orElseThrow());
+        next = next.planted(cell.id());
+        assertEquals(ResourceFieldCycle.Crop.MATURE, next.cell(geometry.cells().get(next.nextWorkSlot(support).orElseThrow()).id()).crop());
         var old = cycle;
         assertThrows(IllegalArgumentException.class, () -> old.extended(
                 new ResourceFieldLayout(2, 4, expanded.cells(), List.of()), ground));

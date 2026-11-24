@@ -318,18 +318,12 @@ public final class ResourceFieldCycle {
     /** Shared area ranking, with field eligibility kept in its domain owner. */
     public java.util.OptionalInt spatialWorkSlot(SurfaceAnchor from, java.util.function.IntPredicate available,
                                                 List<SurfaceAnchor> peers, AreaWorkSelection.SpatialPolicy policy) {
-        // Ready food outranks investment in the next crop. In particular the
-        // newly bare cell under this worker must not win merely by distance.
-        // Availability is still per-cell: no whole-field completion barrier.
-        for (boolean harvestOnly : new boolean[]{true, false}) {
-            var selected = AreaWorkSelection.spatiallySeparated(layout.cells().size(), index -> {
-                var id = layout.cells().get(index).id();
-                return workAvailable(id) && (!harvestOnly || cell(id).crop() == Crop.MATURE)
-                        && available.test(index);
-            }, from, index -> layout.cells().get(index).workstation(), peers, policy);
-            if (selected.isPresent()) return selected;
-        }
-        return java.util.OptionalInt.empty();
+        // The owner has already admitted harvest and renewal independently.
+        // A global ripe-only pass would suppress every nearby sowing action
+        // until the whole outstanding harvest had drained.
+        return AreaWorkSelection.spatiallySeparated(layout.cells().size(), index ->
+                workAvailable(layout.cells().get(index).id()) && available.test(index),
+                from, index -> layout.cells().get(index).workstation(), peers, policy);
     }
     /** Continuation starts after the last CellId slot and does not rescore the whole area by distance. */
     public java.util.OptionalInt nextWorkSlotAfter(int previousIndex) {
