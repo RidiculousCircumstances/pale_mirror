@@ -298,6 +298,40 @@ class CultivationOwnerContinuationTest {
         assertThrows(IllegalArgumentException.class, () -> CultivationWorkReview.batch(f.fields(), rules, List.of(first, first),
                 ignored -> CultivationProcessControl.Operation.LOCAL), "one worker cannot advance twice on the same prepared body");
     }
+    @Test void aConfirmedStockReleaseContinuesWithoutAnotherBodyPollButAnUnconfirmedOneRetainsItsBarrier() {
+        var f = fixture(); var access = f.job().stock().orElseThrow().access();
+        var release = new ResourceStockChange.Release(f.stock().owner(),
+                new OwnerOperationId(f.fields().owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access);
+        var job = f.job().transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(),
+                Optional.of(new CultivationJob.Stock(release)), Optional.empty(), Optional.empty(), 3);
+        var state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(f.job()), Optional.of(job)).apply(f.fields());
+        var authority = ResidentAuthorityState.vacant(job.admission().target(), Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)));
+        assertTrue(CultivationWorkReview.settlePeers(state, job, authority, f.resources().tool(), f.stock(), 3).isEmpty());
+        var released = f.stock().apply(release);
+        var next = CultivationWorkReview.settlePeers(state, job, authority, f.resources().tool(), released, 3).orElseThrow().apply(state);
+        assertTrue(next.jobs().get(job.actor()).stock().isEmpty());
+        assertEquals(CultivationJob.Phase.SELECT_CELL, next.jobs().get(job.actor()).phase());
+        assertEquals(state.fields(), next.fields(), "a resource receipt cannot sow, harvest or manufacture labour");
+        assertTrue(CultivationWorkReview.settlePeers(next, job, authority, f.resources().tool(), released, 3).isEmpty(),
+                "a repeated predecessor cannot clear a later worker state");
+    }
+    @Test void anOldEmptyToolSnapshotCannotCompleteReleaseButItsExactConfirmationIgnoresWithdrawnAuthority() {
+        var f = fixture(); var owner = f.fields().owner(); var held = f.resources().tool();
+        var beforeReserve = ExactEquipmentState.fresh(held.owner(), f.resources().claim().expectedItem(), held.permittedUses());
+        var reserved = beforeReserve.apply(f.resources().claim());
+        var release = new ExactEquipmentChange.Release(held.owner(),
+                new OwnerOperationId(owner, OwnerOperationId.Kind.EQUIPMENT_RELEASE, reserved.acceptedSequences().get(owner) + 1), f.resources().claim().operation());
+        var job = f.job().transition(CultivationJob.Phase.RELEASE_TOOL, Optional.of(release), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 3);
+        var state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(f.job()), Optional.of(job)).apply(f.fields());
+        var authority = ResidentAuthorityState.vacant(job.admission().target(), Map.of(owner, Set.of(ActorActivityKind.FIELD_HARVEST)));
+        assertTrue(authority.current().isEmpty());
+        assertTrue(CultivationWorkReview.settlePeers(state, job, authority, beforeReserve, f.stock(), 3).isEmpty(),
+                "absence of a reservation before issue is not release confirmation");
+        assertTrue(CultivationWorkReview.settlePeers(state, job, authority, reserved, f.stock(), 3).isEmpty());
+        var next = CultivationWorkReview.settlePeers(state, job, authority, reserved.apply(release), f.stock(), 3).orElseThrow().apply(state).jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.CLEARING, next.phase());
+        assertTrue(next.toolRequest().isEmpty());
+    }
     private static ExactEquipmentState spareTool(Fixture f, String id, int slot) {
         var original = f.resources().claim().expectedItem();
         var item = new ExactItemStack(new SubjectId("item:" + id), original.economicOwnerId(), original.itemKind(), 1,

@@ -72,8 +72,8 @@ public final class CultivationWorkReview {
         if (job.phase() == CultivationJob.Phase.EFFECT || job.phase() == CultivationJob.Phase.ACKNOWLEDGE) return Optional.empty();
         if (job.stock().isPresent()) {
             var use = job.stock().orElseThrow(); var stock = input.stock(); var request = use.request();
-            if (request instanceof ResourceStockChange.Release released && stock.accepted(released))
-                return change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), job.work(), Optional.empty(), job.delivery(), job.release(), tick)));
+            if (request instanceof ResourceStockChange.Release)
+                return settlePeers(state, job, authority, tool, stock, tick);
             if (request instanceof ResourceStockChange.Transfer transferred) {
                 var closed = Optional.ofNullable(stock.closed().get(state.owner())).filter(value -> value.observed().request().equals(transferred)).orElse(null);
                 var unused = Optional.ofNullable(stock.unattempted().get(state.owner())).filter(value -> value.request().equals(transferred)).orElse(null);
@@ -123,39 +123,9 @@ public final class CultivationWorkReview {
             }
             if (!(request instanceof ResourceStockChange.Borrow loan) || !stock.accepted(loan)) return Optional.empty();
         }
-        // Reference adoption is part of the resume handoff, before actuation
-        // becomes available; settle old physical/stock work first.
-        var successor = authority.resumptionSuccessor(state.owner(), job.admission().successor());
-        if (successor.isPresent() && job.stock().isEmpty() && job.toolRequest().isEmpty()
-                && job.work().filter(value -> value.execution().isPresent() || value.progress().running()).isEmpty())
-            return change(input, Optional.of(job.resumed(successor.orElseThrow(), tick)));
-        if (job.phase() == CultivationJob.Phase.RELEASING) {
-            return job.release().filter(authority::released).isPresent() || !authority.alive() ? change(input, Optional.empty()) : Optional.empty();
-        }
-        // A revoked grant does not prevent an already submitted item operation
-        // from reaching its terminal/unused result and releasing the checkpoint.
-        if (job.toolRequest().orElse(null) instanceof ExactEquipmentChange.TransferRequest transfer && !tool.nativePending()) {
-            var outcome = tool.transferOutcome(transfer);
-            if (outcome.isPresent()) {
-                boolean applied = outcome.orElseThrow() == ExactEquipmentChange.Outcome.APPLIED;
-                var next = transfer.visit().direction() == ActorContainerItemOrder.Direction.TAKE
-                        ? applied ? CultivationJob.Phase.SELECT_CELL : CultivationJob.Phase.TO_TOOL
-                        : applied ? CultivationJob.Phase.RETURN_TOOL : CultivationJob.Phase.TO_RETURN_TOOL;
-                return change(input, Optional.of(job.transition(next, Optional.empty(), job.work(), job.stock(), job.delivery(), job.release(), tick)));
-            }
-        }
-        if (job.toolRequest().orElse(null) instanceof ColdEquipmentUse.Prepared request && !tool.nativePending()) {
-            var closed = tool.coldUse().last().filter(value -> value.request().equals(request)).orElse(null);
-            if (closed == null) return Optional.empty();
-            var next = request.source().direction() == ActorContainerItemOrder.Direction.TAKE
-                    ? closed.applied() ? CultivationJob.Phase.SELECT_CELL : CultivationJob.Phase.TO_TOOL
-                    : closed.applied() ? CultivationJob.Phase.RETURN_TOOL : CultivationJob.Phase.TO_RETURN_TOOL;
-            return change(input, Optional.of(job.transition(next, Optional.empty(), job.work(), job.stock(), job.delivery(), job.release(), tick)));
-        }
-        if (job.phase() == CultivationJob.Phase.RESERVING_TOOL && tool.reservation().equals(Optional.of(job.toolClaim())))
-            return change(input, Optional.of(job.transition(CultivationJob.Phase.TO_TOOL, Optional.empty(), job.work(), job.stock(), job.delivery(), Optional.empty(), tick)));
-        if (job.phase() == CultivationJob.Phase.RELEASE_TOOL && tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isEmpty())
-            return change(input, Optional.of(job.transition(CultivationJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick)));
+        var settled = settlePeers(state, job, authority, tool, input.stock(), tick);
+        if (settled.isPresent() || job.phase() == CultivationJob.Phase.RELEASING || job.phase() == CultivationJob.Phase.RELEASE_TOOL
+                || job.toolRequest().orElse(null) instanceof ColdEquipmentUse.Prepared && !tool.nativePending()) return settled;
         if (!authority.alive()) {
             if (!tool.nativePending() && tool.bodyCustodyReleased(input.actor()) && job.stock().isEmpty()) {
                 if (tool.reservation().equals(Optional.of(job.toolClaim()))) {
@@ -246,10 +216,6 @@ public final class CultivationWorkReview {
                     && arrived(input, action.source().endpoint().station()))
                 return change(input, Optional.of(job.transition(job.phase(), Optional.of(action), job.work(), job.stock(), job.delivery(), job.release(), tick)));
             return Optional.empty();
-        }
-        if (job.phase() == CultivationJob.Phase.RELEASE_TOOL) {
-            if (tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isPresent()) return Optional.empty();
-            return change(input, Optional.of(job.transition(CultivationJob.Phase.CLEARING, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), tick)));
         }
         if (job.phase() == CultivationJob.Phase.TO_STORE) {
             return arrived(input, job.delivery().orElseThrow().station()) ? change(input, Optional.of(job.phase(CultivationJob.Phase.DEPOSIT, tick))) : Optional.empty();
@@ -342,6 +308,61 @@ public final class CultivationWorkReview {
             return change(input, Optional.of(job.transition(CultivationJob.Phase.WORK, job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick)));
         }
         return Optional.empty();
+    }
+    /** Confirmed peer consequences progress without a Minecraft/body poll.
+     * Transfer adoption remains in ordinary review for its exact deposit evidence. */
+    public static Optional<CultivationOwnerState.JobChanged> settlePeers(CultivationOwnerState state, CultivationJob job,
+            ResidentAuthorityState authority, ExactEquipmentState tool, ResourceStockState stock, long tick) {
+        if (!job.equals(state.jobs().get(job.actor())) || !authority.owner().subject().equals(job.actor())
+                || !authority.owner().world().equals(state.owner().world()) || !job.toolClaim().target().equals(tool.owner())
+                || !stock.owner().subject().equals(state.owner().subject()) || !stock.owner().world().equals(state.owner().world())
+                || tick < job.changedAt() || job.phase() == CultivationJob.Phase.EFFECT || job.phase() == CultivationJob.Phase.ACKNOWLEDGE) return Optional.empty();
+        if (job.stock().isPresent()) {
+            var request = job.stock().orElseThrow().request();
+            if (request instanceof ResourceStockChange.Release released && stock.accepted(released))
+                return peerChange(job, Optional.of(job.transition(job.phase(), job.toolRequest(), job.work(), Optional.empty(), job.delivery(), job.release(), tick)));
+            // No fallthrough past an unresolved or not-yet-adopted transfer.
+            if (!(request instanceof ResourceStockChange.Borrow loan) || !stock.accepted(loan)) return Optional.empty();
+        }
+        // Reference adoption is part of the resume handoff, before actuation
+        // becomes available; settle old physical/stock work first.
+        var successor = authority.resumptionSuccessor(state.owner(), job.admission().successor());
+        if (successor.isPresent() && job.stock().isEmpty() && job.toolRequest().isEmpty()
+                && job.work().filter(value -> value.execution().isPresent() || value.progress().running()).isEmpty())
+            return peerChange(job, Optional.of(job.resumed(successor.orElseThrow(), tick)));
+        if (job.phase() == CultivationJob.Phase.RELEASING) {
+            return job.release().filter(authority::released).isPresent() || !authority.alive() ? peerChange(job, Optional.empty()) : Optional.empty();
+        }
+        // A revoked grant does not prevent an already submitted item operation
+        // from reaching its terminal/unused result and releasing the checkpoint.
+        if (job.toolRequest().orElse(null) instanceof ExactEquipmentChange.TransferRequest transfer && !tool.nativePending()) {
+            var outcome = tool.transferOutcome(transfer);
+            if (outcome.isPresent()) {
+                boolean applied = outcome.orElseThrow() == ExactEquipmentChange.Outcome.APPLIED;
+                var next = transfer.visit().direction() == ActorContainerItemOrder.Direction.TAKE
+                        ? applied ? CultivationJob.Phase.SELECT_CELL : CultivationJob.Phase.TO_TOOL
+                        : applied ? CultivationJob.Phase.RETURN_TOOL : CultivationJob.Phase.TO_RETURN_TOOL;
+                return peerChange(job, Optional.of(job.transition(next, Optional.empty(), job.work(), job.stock(), job.delivery(), job.release(), tick)));
+            }
+        }
+        if (job.toolRequest().orElse(null) instanceof ColdEquipmentUse.Prepared request && !tool.nativePending()) {
+            var closed = tool.coldUse().last().filter(value -> value.request().equals(request)).orElse(null);
+            if (closed == null) return Optional.empty();
+            var next = request.source().direction() == ActorContainerItemOrder.Direction.TAKE
+                    ? closed.applied() ? CultivationJob.Phase.SELECT_CELL : CultivationJob.Phase.TO_TOOL
+                    : closed.applied() ? CultivationJob.Phase.RETURN_TOOL : CultivationJob.Phase.TO_RETURN_TOOL;
+            return peerChange(job, Optional.of(job.transition(next, Optional.empty(), job.work(), job.stock(), job.delivery(), job.release(), tick)));
+        }
+        if (job.phase() == CultivationJob.Phase.RESERVING_TOOL && tool.reservation().equals(Optional.of(job.toolClaim())))
+            return peerChange(job, Optional.of(job.transition(CultivationJob.Phase.TO_TOOL, Optional.empty(), job.work(), job.stock(), job.delivery(), Optional.empty(), tick)));
+        if (job.phase() == CultivationJob.Phase.RELEASE_TOOL && job.toolRequest().orElse(null) instanceof ExactEquipmentChange.Release released
+                && tool.acceptedSequences().getOrDefault(state.owner(), 0L) >= released.operation().sequence()
+                && tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isEmpty())
+            return peerChange(job, Optional.of(job.transition(CultivationJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick)));
+        return Optional.empty();
+    }
+    private static Optional<CultivationOwnerState.JobChanged> peerChange(CultivationJob job, Optional<CultivationJob> next) {
+        return Optional.of(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), next));
     }
     private static boolean sourceAvailable(CultivationOwnerState state, CultivationJob job) {
         var work=job.work().orElseThrow(); var cycle=state.fields().cycle(job.site());var source=state.surfaces().get(job.site());

@@ -63,6 +63,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     private final ActorContext<Command> context;
     private final ActivityTrace.Scope traceScope;
     private long traceTick = -1;
+    private boolean workRetryQueued;
     private final UUID lifetime = UUID.randomUUID();
     private final CultivationOwnerState initial;
     private final ActorRef<PersistentLandUse.Command> land;
@@ -242,9 +243,10 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                     resume(state); return Effect().none();
                 })
                 .onCommand(WorkRetry.class, (state, command) -> {
+                    workRetryQueued = false;
                     for (var job : state.jobs().values()) if (readyToAdopt(job)) {
                         var growth = CultivationGrowth.advance(bootstrap, state, job.changedAt());
-                        if (growth.isPresent()) return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume).thenRun(next -> context.getSelf().tell(WorkRetry.INSTANCE));
+                        if (growth.isPresent()) return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume).thenRun(next -> queueWorkRetry());
                         return Effect().persist(new CultivationOwnerState.CellApplied(job, job.changedAt())).thenRun(next -> { CultivationActivityTrace.applied(traceScope,job,next.revision()); publishAndResume(next); });
                     }
                     for (var job : state.jobs().values()) if (job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().source().access()==CultivationJob.Source.Access.DETACHED) {
@@ -253,6 +255,16 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                         var next = job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), stock, Optional.empty(), Optional.empty(), job.changedAt());
                         return Effect().persist(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next))).thenRun(this::publishAndResume);
                     }
+                    var settlements = peerSettlements(state);
+                    if (!settlements.isEmpty()) return Effect().persist(settlements).thenRun(next -> {
+                        for (var change : settlements) {
+                            var job = change.expected().orElseThrow();
+                            ActivityTrace.record(traceScope, job.admission().successor(), "field-peer", ActivityTrace.Kind.EVENT,
+                                    "SETTLED", job.phase().name(), job.id().value(), Math.max(traceTick, job.changedAt()), next.revision(), "",
+                                    Map.of("nextPhase", change.next().map(value -> value.phase().name()).orElse("CLOSED")));
+                        }
+                        publishAndResume(next);
+                    });
                     resume(state); return Effect().none();
                 })
                 .onCommand(Select.class, (state, command) -> {
@@ -306,10 +318,26 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                 reply -> new PersistentLandUse.Admit(pending.request(), reply), Duration.ofSeconds(3), context.getSystem().scheduler()),
                 (receipt, failure) -> new Delivered(lifetime, pending, receipt, failure));
     }
+    private void queueWorkRetry() {
+        if (!workRetryQueued) { workRetryQueued = true; context.getSelf().tell(WorkRetry.INSTANCE); }
+    }
+    private Optional<CultivationOwnerState.JobChanged> peerSettlement(CultivationOwnerState state, CultivationJob job) {
+        var authority = authorities.get(job.actor()); var tool = equipment.get(job.toolClaim().target().subject());
+        if (authority == null || tool == null || stock == null) return Optional.empty();
+        return CultivationWorkReview.settlePeers(state, job, authority.state(), tool, stock, Math.max(traceTick, job.changedAt()));
+    }
+    private List<CultivationOwnerState.JobChanged> peerSettlements(CultivationOwnerState state) {
+        var changes = new ArrayList<CultivationOwnerState.JobChanged>();
+        for (var job : state.jobs().values().stream().sorted(Comparator.comparing(CultivationJob::actor)).toList()) {
+            var changed = peerSettlement(state, job);
+            if (changed.isPresent()) { state = changed.orElseThrow().apply(state); changes.add(changed.orElseThrow()); }
+        }
+        return List.copyOf(changes);
+    }
     private void resumeWork(CultivationOwnerState state) {
         var retained = new HashSet<Object>();
         for (var job : state.jobs().values()) {
-            if (job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().source().access()==CultivationJob.Source.Access.DETACHED) context.getSelf().tell(WorkRetry.INSTANCE);
+            if (job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().source().access()==CultivationJob.Source.Access.DETACHED) queueWorkRetry();
             var view = authorities.get(job.actor());
             ResidentAuthorityChange resuming = view == null || job.toolRequest().isPresent() || job.stock().isPresent()
                     || job.work().filter(value -> value.execution().isPresent() || value.progress().running()).isPresent() ? null
@@ -328,7 +356,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
             }
             var work = job.work().flatMap(CultivationJob.CellWork::completed).orElse(null);
             if (job.phase() == CultivationJob.Phase.EFFECT && work != null) {
-                if (readyToAdopt(job)) context.getSelf().tell(WorkRetry.INSTANCE);
+                if (readyToAdopt(job)) queueWorkRetry();
             }
             var stockDelivery = job.phase() == CultivationJob.Phase.EFFECT && work != null && work.output().isPresent()
                     ? work.output().map(value -> (ResourceStockChange) value) : job.stock().map(CultivationJob.Stock::request);
@@ -376,6 +404,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
             }
         }
         sent.retainAll(retained);
+        if (state.jobs().values().stream().anyMatch(job -> peerSettlement(state, job).isPresent())) queueWorkRetry();
     }
     private boolean readyToAdopt(CultivationJob job) {
         if (job.phase() != CultivationJob.Phase.EFFECT) return false;
