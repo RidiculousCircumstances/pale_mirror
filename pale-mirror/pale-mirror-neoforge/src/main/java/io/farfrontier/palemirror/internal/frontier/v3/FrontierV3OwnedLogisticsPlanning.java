@@ -99,7 +99,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                     // TAKE chooses one account, not the sum of a container's
                     // accounts. Rank exactly the load that this trip can carry.
                     int available = FungibleResourceCustodySupport.accountsAt(input.stock().resources(), value.container().storage().orElseThrow().endpoint().custody()).stream()
-                            .mapToInt(account -> input.stock().resources().unclaimedQuantity(account.id(), input.owner().owner().subject(), kind)).max().orElse(0);
+                            .mapToInt(account -> pickupQuantity(account, kind)).max().orElse(0);
                     if (available == 0) continue;
                     var pickup = value.container().storage().orElseThrow().endpoint().station().support();
                     long distance = origin.manhattanDistance(pickup);
@@ -114,9 +114,6 @@ final class FrontierV3OwnedLogisticsPlanning {
                     // The selected portion is checked again against current stock at admission.
                     .filter(value -> !source || !(need.payload() instanceof CargoDeliveryNeed.Material)
                         || pickups.containsKey(value.container().id()))
-                    .filter(value -> !source || input.owner().jobs().values().stream().noneMatch(job -> job.cargo() instanceof LogisticsJob.Materials material
-                        && material.trip().take().portion().itemKind().equals(kind) && material.trip().take().containerEndpoint().containerId().equals(value.container().id())
-                        && (job.phase() == LogisticsJob.Phase.ADMITTING || job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TAKE)))
                     .sorted((left, right) -> {
                         if (source && need.payload() instanceof CargoDeliveryNeed.Material && need.route() instanceof CargoDeliveryNeed.Supply) {
                             var a = pickups.get(left.container().id()); var b = pickups.get(right.container().id());
@@ -126,6 +123,10 @@ final class FrontierV3OwnedLogisticsPlanning {
                         int distance = Long.compare(left.surface().position().manhattanDistance(origin), right.surface().position().manhattanDistance(origin));
                         return distance != 0 ? distance : left.container().id().compareTo(right.container().id());
                     }).map(value -> value.container().storage().orElseThrow().endpoint()).toList();
+        }
+        private int pickupQuantity(CustodyAccount account, String kind) {
+            return FungibleResourceCustodySupport.unclaimedQuantity(input.stock().resources(), account.id(), input.owner().owner().subject(), kind,
+                    input.owner().unavailablePickupLots(account));
         }
         private List<SurfaceAnchor> contacts(ShipmentEndpoint endpoint) {
             if (endpoint instanceof ShipmentEndpoint.ProductionPort station)
@@ -170,11 +171,12 @@ final class FrontierV3OwnedLogisticsPlanning {
                 if (selected.payload() instanceof CargoDeliveryNeed.Material material && portion == null) {
                     var resources = input.stock().resources();
                     var account = FungibleResourceCustodySupport.accountsAt(resources, source.custody()).stream()
-                            .filter(value -> resources.unclaimedQuantity(value.id(), input.owner().owner().subject(), material.kind()) > 0)
-                            .max(Comparator.comparingInt(value -> resources.unclaimedQuantity(value.id(), input.owner().owner().subject(), material.kind()))).orElse(null);
+                            .filter(value -> pickupQuantity(value, material.kind()) > 0)
+                            .max(Comparator.comparingInt(value -> pickupQuantity(value, material.kind()))).orElse(null);
                     if (account == null) { nextSource(); return Optional.of(new Step(Optional.empty())); }
-                    int count = Math.min(material.quantity(), resources.unclaimedQuantity(account.id(), input.owner().owner().subject(), material.kind()));
-                    portion = FungibleResourceCustodySupport.selectAtAccount(resources, account.id(), input.owner().owner().subject(), material.kind(), count).orElse(null);
+                    int count = Math.min(material.quantity(), pickupQuantity(account, material.kind()));
+                    portion = FungibleResourceCustodySupport.selectAtAccount(resources, account.id(), input.owner().owner().subject(), material.kind(), count,
+                            input.owner().unavailablePickupLots(account)).orElse(null);
                     if (portion == null) { nextSource(); return Optional.of(new Step(Optional.empty())); }
                 }
                 if (selected.payload() instanceof CargoDeliveryNeed.Equipment equipment) {

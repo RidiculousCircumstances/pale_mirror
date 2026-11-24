@@ -2,6 +2,8 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity;
+import io.farfrontier.palemirror.frontier.v3.model.CustodyAccount;
+import io.farfrontier.palemirror.frontier.v3.model.ActorContainerItemOrder;
 import java.util.*;
 
 /** One settlement's deliveries, independent from recipe selection and guards. */
@@ -30,6 +32,20 @@ public record LogisticsOwnerState(CanonicalOwnerId owner, long revision, Set<Sub
         };
     }
     public static LogisticsOwnerState fresh(CanonicalOwnerId owner, Collection<SubjectId> residents) { return new LogisticsOwnerState(owner, 0, Set.copyOf(residents), Map.of(), Optional.empty(), 0); }
+    /** Conservative planning exclusions, not stock reservations. A pending
+     * pickup excludes its lots, leaving unrelated lots in the same box usable. */
+    public Map<SubjectId, Integer> unavailablePickupLots(CustodyAccount account) {
+        var unavailable = new HashMap<SubjectId, Integer>();
+        for (var job : jobs.values()) if (job.pendingPickup() && job.cargo() instanceof LogisticsJob.Materials material) {
+            var take = (ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion();
+            if (!take.sourceAccountId().equals(account.id())) continue;
+            for (var lot : take.lotQuantities().keySet()) {
+                int present = account.lotQuantities().getOrDefault(lot, 0);
+                if (present > 0) unavailable.put(lot, present);
+            }
+        }
+        return Map.copyOf(unavailable);
+    }
     public LogisticsOwnerState changed(LogisticsJob job, Optional<ResourceStockChange> use) {
         var next = new HashMap<>(jobs); next.put(job.actor(), job);
         return new LogisticsOwnerState(owner, revision + 1, residents, next, use, sequence + (jobs.containsKey(job.actor()) ? 0 : 1));

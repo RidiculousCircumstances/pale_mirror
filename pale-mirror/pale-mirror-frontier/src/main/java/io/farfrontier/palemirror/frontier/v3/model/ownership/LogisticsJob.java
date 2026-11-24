@@ -52,6 +52,9 @@ public record LogisticsJob(ResidentAuthorityChange.Acquire admission, CanonicalO
     }
     public SubjectId actor() { return admission.target().subject(); }
     public SubjectId id() { return admission.successor().activityOwnerId(); }
+    /** Once TAKE settles, current stock owns the remaining source balance;
+     * the retained delivery manifest no longer promises a future withdrawal. */
+    public boolean pendingPickup() { return phase == Phase.ADMITTING || phase == Phase.TO_SOURCE || phase == Phase.TAKE; }
     public ResidentAuthorityState.Grant grant() { return new ResidentAuthorityState.Grant(admission, admission.successor()); }
     public SurfaceAnchor target() { return switch (phase) {
         case ADMITTING, TO_SOURCE, TAKE -> cargo.source(); case TO_DESTINATION, PLACE -> cargo.destination(); case CLEARING, RELEASING -> returnTo;

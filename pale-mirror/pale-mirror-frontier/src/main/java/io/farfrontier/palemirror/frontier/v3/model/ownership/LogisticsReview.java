@@ -194,7 +194,8 @@ public final class LogisticsReview {
                 var a = (ActorContainerItemOrder.Portion.Fungible) current.trip().take().portion(); var b = (ActorContainerItemOrder.Portion.Fungible) next.trip().take().portion();
                 var destination = (ActorContainerItemOrder.Portion.Fungible) next.trip().place().portion();
                 if (!quantityChecked && job.pendingDestination(offered.requester(), destination.destinationCustody(), destination.itemKind())) return true;
-                return a.sourceAccountId().equals(b.sourceAccountId()) && !Collections.disjoint(a.lotQuantities().keySet(), b.lotQuantities().keySet());
+                return job.pendingPickup() && a.sourceAccountId().equals(b.sourceAccountId())
+                        && !Collections.disjoint(a.lotQuantities().keySet(), b.lotQuantities().keySet());
             }
             return false;
         });
