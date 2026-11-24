@@ -110,3 +110,20 @@ The previous88.7second delivery spent most of its time with travel active. Its
 old trace did not retain path timing, so do not claim it had this exact route.
 These findings support investigating distance/pace and service admission
 separately; moving travel into Temporal would not remove its declared duration.
+
+Final compatible game/Worker candidate 9a0a45700 was installed into the same world
+through normal joint checkpoint stop-1795492708-50115fd6; pack d836f75 stayed
+unchanged. Fresh deployment verification passed for the installed SHA512, port,
+process and world. All 330 resident owners recovered with 0 failures; target ticking
+was 20 TPS with no players. The production bridge retried completed visit 214 after
+this restart: before/retry/after all returned DONE5 and the same FINISHED evidence
+at 992390. It did not start another workflow run. Evidence:
+build/temporal-fields-20261124/{deployment-start,completed-visit-retry,
+final-native-process}.json, deploy-verify.log and final-status.txt.
+
+There were no active pilot visits at the final stop. Native recovery in the
+middle of a deposit was therefore not exercised; pending-round replay and stale
+observation handling have component coverage. This is a diagnostic deployment,
+not full-pack, HOT, scale or whole-economy acceptance. Focused checks passed 21 tests
+with 1 existing conditional database test skipped; the recovery follow-up also
+passed the Worker tests and packaged-JAR verification.
