@@ -141,17 +141,30 @@ final class FrontierV3OwnedFieldWork {
     }
     private static final class Home {
         private record WorkBoundary(UUID intent, WorkProgress progress) { }
+        private record Delivery(PersistentCultivation.Receipt receipt, long sentTick, long sentNanos, long answeredNanos) { }
         final FrontierV3FairTurn<SubjectId> turns = new FrontierV3FairTurn<>();
         final Set<SubjectId> readyActors = java.util.concurrent.ConcurrentHashMap.newKeySet();
         final Map<SubjectId, WorkBoundary> dispatchedWork = new HashMap<>();
+        final Map<SubjectId, WorkBoundary> tracedDue = new HashMap<>();
+        ActivityTrace.Scope traceScope;
+        long visitTick, sentTick;
         Map<SubjectId, CultivationJob> previousJobs = Map.of();
         void sync(CultivationOwnerState state, long tick) {
             readyActors.removeIf(actor -> !state.jobs().containsKey(actor));
             dispatchedWork.keySet().retainAll(state.jobs().keySet());
+            tracedDue.keySet().retainAll(state.jobs().keySet());
             for (var job : state.jobs().values()) {
                 if (!job.equals(previousJobs.get(job.actor()))) readyActors.add(job.actor());
                 var boundary = boundary(job);
-                if (boundary != null && boundary.progress().activeUntilTick() <= tick && !boundary.equals(dispatchedWork.get(job.actor()))) readyActors.add(job.actor());
+                if (boundary != null && boundary.progress().activeUntilTick() <= tick && !boundary.equals(dispatchedWork.get(job.actor()))) {
+                    readyActors.add(job.actor());
+                    if (traceScope != null && ActivityTrace.enabled(traceScope) && !boundary.equals(tracedDue.get(job.actor()))) {
+                        tracedDue.put(job.actor(), boundary);
+                        ActivityTrace.record(traceScope, job.admission().successor(), "field-service", ActivityTrace.Kind.EVENT, "DUE", "LABOUR_DEADLINE", boundary.intent().toString(), tick, state.revision(), "",
+                                Map.of("deadline", boundary.progress().activeUntilTick(), "replyPending", delivery != null, "replyDone", delivery != null && delivery.isDone(),
+                                        "pendingTicks", delivery == null ? 0 : Math.max(0, tick - sentTick), "jobs", state.jobs().size()));
+                    }
+                }
             }
             previousJobs = state.jobs();
         }
@@ -172,7 +185,7 @@ final class FrontierV3OwnedFieldWork {
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()),
                     new CommandId("executor:field-selection/" + owner.subject().value().replace(':', '/')));
         }
-        CompletableFuture<PersistentCultivation.Receipt> delivery;
+        CompletableFuture<Delivery> delivery;
         CultivationWorkReview.Input reviewInput;
         final Map<SubjectId, FieldWorkRules> fieldRules = new HashMap<>();
         final Map<SubjectId, Long> tracedFieldRules = new HashMap<>();
@@ -239,6 +252,7 @@ final class FrontierV3OwnedFieldWork {
             });
             return created;
         });
+        home.visitTick = level.getGameTime(); home.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
         // A changed reply can prepare one successor in this visit. An unchanged
         // reply still sleeps; its callback must not drive empty-review asks.
         boolean replyOnly = home.delivery != null;
@@ -246,7 +260,15 @@ final class FrontierV3OwnedFieldWork {
             if (home.delivery.isCompletedExceptionally()) {
                 send(home, owner, Objects.requireNonNull(home.retry));
             } else {
-                var result = home.delivery.join();
+                var delivered = home.delivery.join(); var result = delivered.receipt();
+                if (home.reviewInput != null) home.reviewInput.expected().flatMap(CultivationJob::work).ifPresent(work -> {
+                    var input = home.reviewInput;
+                    if (input.expected().orElseThrow().phase() == CultivationJob.Phase.WORK && work.progress().activeUntilTick() <= input.tick()) ActivityTrace.record(home.traceScope, input.expected().orElseThrow().admission().successor(),
+                            "field-service", ActivityTrace.Kind.EVENT, "ADOPTED", result.accepted() ? "ACCEPTED" : "NO_CHANGE", work.intent().toString(), level.getGameTime(), result.state().revision(), "",
+                            Map.of("sentTick", delivered.sentTick(), "inputTick", input.tick(), "responseMillis", Math.max(0, delivered.answeredNanos() - delivered.sentNanos()) / 1_000_000L,
+                                    "adoptionMillis", Math.max(0, System.nanoTime() - delivered.answeredNanos()) / 1_000_000L,
+                                    "expectedJobCurrent", input.expected().equals(Optional.ofNullable(result.state().jobs().get(input.actor())))));
+                });
                 if (result.accepted() && home.reviewInput != null) fieldPilot.deposited(home.reviewInput, result.state());
                 home.reviewInput = null;
                 owner.published(new PersistentCultivation.Projection(result.state().revision(), result.state()));
@@ -402,7 +424,15 @@ final class FrontierV3OwnedFieldWork {
         home.resourceContinuationTurn = !resourceTurn;
         var admissionCandidate = !workDue && resourceActor.isEmpty() ? offer.map(CultivationJob::actor) : Optional.<SubjectId>empty();
         var actor = preferredActor.orElseGet(() -> {
-            var actors = new ArrayList<>(state.jobs().keySet()); admissionCandidate.filter(candidate -> !actors.contains(candidate)).ifPresent(actors::add);
+            // Paid labour whose clock is finished precedes ordinary reviews.
+            // Keep the resource-holder and interruption turns above: they can
+            // be prerequisites of this very completion. Fair turns still apply
+            // among due workers; a submitted boundary cannot busy-poll itself.
+            var actors = state.jobs().values().stream().filter(value -> {
+                var due = Home.boundary(value);
+                return due != null && due.progress().activeUntilTick() <= level.getGameTime() && !due.equals(home.dispatchedWork.get(value.actor()));
+            }).map(CultivationJob::actor).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+            if (actors.isEmpty()) { actors.addAll(state.jobs().keySet()); admissionCandidate.filter(candidate -> !actors.contains(candidate)).ifPresent(actors::add); }
             return home.turns.nextReady(actors, java.util.function.Function.identity(), home.readyActors::contains).orElseThrow();
         });
         home.readyActors.remove(actor);
@@ -620,6 +650,10 @@ final class FrontierV3OwnedFieldWork {
             tool.prepareCold(prepared); home.coldTools.put(actor, prepared);
         }
         home.reviewInput = input;
+        if (job != null && job.phase() == CultivationJob.Phase.WORK && job.work().isPresent() && job.work().orElseThrow().progress().activeUntilTick() <= level.getGameTime())
+            ActivityTrace.record(home.traceScope, job.admission().successor(), "field-service", ActivityTrace.Kind.EVENT, "SENT", "REVIEW_WORK", job.work().orElseThrow().intent().toString(), level.getGameTime(), state.revision(), "",
+                    Map.of("deadline", job.work().orElseThrow().progress().activeUntilTick(), "effectPrepared", input.effect().isPresent(), "toolPending", item.nativePending(),
+                            "toolReserved", item.reservation().equals(Optional.of(job.toolClaim())), "bodyTravelling", body.travel().isPresent()));
         send(home, owner, reply -> new PersistentCultivation.ReviewWork(input, reply));
         // A ready existing worker may take this turn. Keep a completed pure
         // admission result until its own actor is actually submitted or retired.
@@ -642,7 +676,7 @@ final class FrontierV3OwnedFieldWork {
         try { CompletableFuture.allOf(pending).get(10, java.util.concurrent.TimeUnit.SECONDS); }
         catch (Exception failure) { throw new IllegalStateException("cannot capture unresolved field transfer evidence", failure); }
         for (var home : selected) if (home.delivery != null && home.reviewInput != null) {
-            var reply = home.delivery.join();
+            var reply = home.delivery.join().receipt();
             if (reply.accepted()) fieldPilot.deposited(home.reviewInput, reply.state());
         }
     }
@@ -759,7 +793,9 @@ final class FrontierV3OwnedFieldWork {
     private void send(Home home, FrontierV3SecurityOwners.CultivationHandle owner,
             java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentCultivation.Receipt>, PersistentCultivation.Command> request) {
         home.retry = request;
-        home.delivery = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(owner.actor, request::apply, Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+        home.sentTick = home.visitTick; long sentTick = home.sentTick, sentNanos = System.nanoTime();
+        home.delivery = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(owner.actor, request::apply, Duration.ofSeconds(3), system.scheduler()).toCompletableFuture()
+                .thenApply(receipt -> new Home.Delivery(receipt, sentTick, sentNanos, System.nanoTime()));
         home.delivery.whenComplete((ignored, failure) -> home.ready.run());
     }
 
