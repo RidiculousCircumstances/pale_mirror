@@ -346,7 +346,9 @@ final class FrontierV3OwnedGroupTradePlanning {
             long freightCash = collection ? 0 : expense.resourceExpense().raw();
             // Retain physical capacity before testing the current price. An
             // unaffordable ask can still be lowered in response to this demand.
-            var market = new TradeMarketPricing.Offer(new SubjectId("price:" + key.command().value()), input.buyer().owner().subject(),
+            // The command already has a validated namespace and identifies this
+            // candidate. Reuse it without nesting namespaces or extending its path.
+            var market = new TradeMarketPricing.Offer(new SubjectId(key.command().value()), input.buyer().owner().subject(),
                     choice.seller().trade().owner().subject(), choice.home().transport().owner().subject(), choice.ask().itemKind(), quantity,
                     choice.ask().limit(), expense, collection, forecast.durationTicks(), input.tick(), Math.min(input.buyer().quoteExpires(), choice.seller().trade().quoteExpires()));
             advice = new Priced(market, choice.ask(), choice.bid(), choice.crew().stream().map(person -> person.authority().owner().subject()).toList(),
