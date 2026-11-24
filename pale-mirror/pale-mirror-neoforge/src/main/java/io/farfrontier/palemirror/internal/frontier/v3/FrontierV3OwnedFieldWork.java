@@ -276,6 +276,7 @@ final class FrontierV3OwnedFieldWork {
         var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> {
             Runnable signal = () -> { bindings.economyReady(owner.owner); ready.run(); };
             var created = new Home(owner.owner, signal);
+            fieldPilot.onReady(owner.owner.subject(), created::wake);
             bindings.onEquipmentContainerChange(owner.owner, container -> owner.state().stream().flatMap(current -> current.jobs().values().stream())
                     .filter(job -> job.toolReturn().endpoint().containerId().equals(container)
                         && (job.phase() == CultivationJob.Phase.RETURN_TOOL || job.phase() == CultivationJob.Phase.TO_RETURN_TOOL))
@@ -308,7 +309,7 @@ final class FrontierV3OwnedFieldWork {
                 request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actorId())))
                     .filter(job -> job.phase() == CultivationJob.Phase.DEPOSIT && job.admission().successor().equals(request.access().activity().execution())
                         && job.stock().filter(use -> use.request().equals(request)).isPresent()).isPresent(),
-                resources, bindings, residents, system, home.ready);
+                resources, bindings, residents, system, home.ready, home::wake);
         home.cargo.advance(level);
         if (home.delivery==null) retainSourceLeases(level,home,state);
         if (home.preparation != null) { if (home.planning == null) home.preparation.latestGeometry = environment.geometry(); home.preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject()); }

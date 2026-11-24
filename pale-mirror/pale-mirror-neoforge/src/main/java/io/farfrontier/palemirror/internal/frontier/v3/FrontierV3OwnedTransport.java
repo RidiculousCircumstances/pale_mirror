@@ -57,7 +57,7 @@ final class FrontierV3OwnedTransport {
             var stock = bindings.resources().get(resource.subject());
             return cargo.computeIfAbsent(resource, ignored -> new FrontierV3OwnedCargo(owner.owner,
                     () -> owner.state().flatMap(TransportOwnerState::job).map(value -> value.admissions().keySet()).orElse(Set.of()),
-                    this::admitted, stock, bindings, actors, system, ready));
+                    this::admitted, stock, bindings, actors, system, ready, actor -> ready.run()));
         }
         boolean admitted(ResourceStockChange.Prepared request) {
             var job = owner.state().flatMap(TransportOwnerState::job).orElse(null); var input = owner.input;

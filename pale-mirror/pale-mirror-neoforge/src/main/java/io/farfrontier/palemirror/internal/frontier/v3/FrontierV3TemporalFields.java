@@ -30,7 +30,12 @@ final class FrontierV3TemporalFields implements AutoCloseable {
     private final java.util.function.Supplier<UUID> incarnation;
     private final Runnable ready;
     private final Map<SubjectId, Entry> visits = new HashMap<>();
-    private boolean closed;
+    private volatile boolean closed;
+    private final Map<SubjectId, java.util.function.Consumer<SubjectId>> actorWakeups = new java.util.concurrent.ConcurrentHashMap<>();
+    void onReady(SubjectId home, java.util.function.Consumer<SubjectId> wake) {
+        if (manages(home) && actorWakeups.putIfAbsent(home, Objects.requireNonNull(wake)) != null)
+            throw new IllegalStateException("duplicate field continuation receiver");
+    }
     FrontierV3TemporalFields(ServerLevel level, String world, java.util.function.Supplier<UUID> incarnation, Runnable ready) {
         this.world = world; this.incarnation = incarnation; this.ready = ready;
         path = level.getServer().getWorldPath(LevelResource.ROOT).resolve("frontier-v3/temporal-fields.json");
@@ -68,9 +73,14 @@ final class FrontierV3TemporalFields implements AutoCloseable {
                 job.id().value(), job.actor().value(), job.site().value(), initial(job))));
         var active = state.jobs().values().stream().map(CultivationJob::id).collect(java.util.stream.Collectors.toSet());
         for (var entry : visits.values()) {
-            entry.wake = () -> { if (!closed) { bindings.economyReady(handle.owner); ready.run(); } };
+            var addressed = actorWakeups.get(handle.owner.subject());
+            entry.wake = () -> { if (!closed) {
+                bindings.economyReady(handle.owner);
+                if (addressed != null) addressed.accept(new SubjectId(entry.order.actor()));
+                ready.run();
+            } };
             if (!entry.order.world().equals(world + "@" + incarnation.get())) throw new IllegalStateException("field process incarnation changed");
-            entry.exchange(() -> { bindings.economyReady(handle.owner); ready.run(); });
+            entry.exchange(entry.wake);
             var job = state.jobs().get(new SubjectId(entry.order.actor()));
             if (job != null && !job.id().value().equals(entry.order.visit())) job = null;
             if (entry.remote == null || entry.remote.stage() == Stage.DONE) continue;
@@ -80,7 +90,7 @@ final class FrontierV3TemporalFields implements AutoCloseable {
             } else if (closing(job) && entry.remote.stage() != Stage.CLOSE) {
                 entry.observe(Kind.ABORTING, level.getGameTime(), new Boundary(false, false, 0, 0, 0, 1), "owner completing interruption/cleanup; phase=" + job.phase());
             }
-            if (job != null) entry.install(handle, system, () -> { bindings.economyReady(handle.owner); ready.run(); });
+            if (job != null) entry.install(handle, system, entry.wake);
         }
         visits.values().removeIf(entry -> !active.contains(new SubjectId(entry.order.visit())) && entry.remote != null && entry.remote.stage() == Stage.DONE && entry.request == null);
     }
@@ -194,6 +204,7 @@ final class FrontierV3TemporalFields implements AutoCloseable {
     @Override public void close() {
         if (closed) return; closed = true;
         if (home.isEmpty()) return;
+        actorWakeups.clear();
         http.close();
         var saved = visits.values().stream().map(entry -> new Saved(entry.order, entry.pending, entry.depositedStep, entry.knownStep)).toList();
         try {

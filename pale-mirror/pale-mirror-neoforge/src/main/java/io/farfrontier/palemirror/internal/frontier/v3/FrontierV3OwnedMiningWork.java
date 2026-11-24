@@ -187,7 +187,7 @@ final class FrontierV3OwnedMiningWork {
                 request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actorId())))
                     .filter(job -> job.phase() == MiningJob.Phase.DEPOSIT && job.admission().successor().equals(request.access().activity().execution())
                         && job.stock().filter(use -> use.equals(request)).isPresent()).isPresent(),
-                resources, bindings, residents, system, home.ready);
+                resources, bindings, residents, system, home.ready, actor -> home.ready.run());
         home.cargo.advance(level);
         if (home.preparation != null) { if (home.planning == null) home.preparation.latestGeometry = environment.geometry(); home.preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject()); }
         var nativeJobs = state.jobs().values().stream().sorted(Comparator.comparing(MiningJob::actor)).toList();

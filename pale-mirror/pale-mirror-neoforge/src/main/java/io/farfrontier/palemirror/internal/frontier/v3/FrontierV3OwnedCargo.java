@@ -104,6 +104,7 @@ final class FrontierV3OwnedCargo {
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
     private final FrontierV3OwnedResourceExecutor executor;
     private final Runnable ready;
+    private final java.util.function.Consumer<SubjectId> actorReady;
     private ServerLevel nativeLevel;
     private static final class Choice {
         Plan plan;
@@ -121,8 +122,8 @@ final class FrontierV3OwnedCargo {
     private final Map<SurfaceAnchor, FrontierWorldState> unavailableContacts = new HashMap<>();
     FrontierV3OwnedCargo(CanonicalOwnerId owner, java.util.function.Supplier<Set<SubjectId>> activeActors, java.util.function.Predicate<ResourceStockChange.Prepared> admitted,
             FrontierV3SecurityOwners.ResourceHandle resource,
-            FrontierV3SecurityOwners.Bindings bindings, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
-        this.owner = owner; this.activeActors = activeActors; this.admitted = admitted; this.resource = resource; this.residents = residents; this.ready = ready; this.bindings=bindings;
+            FrontierV3SecurityOwners.Bindings bindings, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready, java.util.function.Consumer<SubjectId> actorReady) {
+        this.owner = owner; this.activeActors = activeActors; this.admitted = admitted; this.resource = resource; this.residents = residents; this.ready = ready; this.actorReady = Objects.requireNonNull(actorReady); this.bindings=bindings;
         executor = new FrontierV3OwnedResourceExecutor(resource.owner, owner, resource.actor, system, new FrontierV3OwnedResourceExecutor.Source() {
             public Optional<FrontierV3OwnedResourceExecutor.Access> current() {
                 return resource.read().map(read -> {
@@ -263,7 +264,7 @@ final class FrontierV3OwnedCargo {
         if (choice.preparing != null && choice.preparing.isDone()) {
             var step = choice.preparing.join(); choice.preparing = null;
             if (step.observation().result().isEmpty()) {
-                choice.waiting = FrontierV3ResidentNavigation.awaitNative(choice.key, step, ready);
+                choice.waiting = FrontierV3ResidentNavigation.awaitNative(choice.key, step, () -> actorReady.accept(job.actor()));
             } else {
                 choice.selected = step.observation().result().orElseThrow();
                 var progress = choice.plan.approaches == null ? null : choice.plan.approaches.progress();
@@ -316,7 +317,7 @@ final class FrontierV3OwnedCargo {
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(choice.key);
         environment.prepareOwnerSlices(choice.key.owner(), ScheduledExecutionUrgency.ORDINARY,
                 () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(retained::advance)))
-                .ifPresent(value -> { choice.preparing = value; value.whenComplete((ignored, failure) -> ready.run()); });
+                .ifPresent(value -> { choice.preparing = value; value.whenComplete((ignored, failure) -> actorReady.accept(job.actor())); });
         return Optional.empty();
     }
     /** A route may use only an execution mode the requesting adapter actually supports. */
