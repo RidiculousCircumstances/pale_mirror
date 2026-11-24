@@ -186,7 +186,7 @@ final class FrontierV3OwnedCargo {
         return result;
     }
     record RetainedReceiving(CargoReceivingRules.Action action,
-                             Optional<ActorContainerItemOrder> refreshed) { }
+                             Optional<ActorContainerItemOrder> refreshed, boolean capacityPending) { }
     /** Quantity-only changes have their own derived facts; they do not enter the
      * all-store route selector. The existing movement provider owns route validity,
      * and the resource executor still admits the actual capacity/physical effect. */
@@ -200,7 +200,7 @@ final class FrontierV3OwnedCargo {
                 .map(capacity -> capacity.remaining(read.resources(), destination, portion.itemKind()) < CargoManifestRefresh.read(read, place).remaining().values().stream().mapToInt(Integer::intValue).sum()).orElse(false);
     }
     RetainedReceiving retainedContact(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job,
-            ActorContainerItemOrder place, boolean cold, boolean rejected) {
+            ActorContainerItemOrder place, boolean cold, boolean rejected, boolean capacityPending) {
         var choice = choices.computeIfAbsent(job.actor(), ignored -> new Choice());
         if (choice.receivingRules == null || !job.admission().successor().equals(choice.receivingVisit)) {
             if (choice.receivingRules != null) choice.receivingRules.close();
@@ -217,15 +217,17 @@ final class FrontierV3OwnedCargo {
                     Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)));
         // LOADING, a cold lease or the visitor's HOT/COLD residence changes the
         // physical admission, not the identity of a still-declared receiver.
-        boolean usable = declared && source != null && !stationReceiverFull(place, cold)
+        boolean present = declared && source != null && source.phase() != ResourceStockSource.Phase.CONFLICT
                 && unavailable.getOrDefault(target, 0L) <= level.getGameTime();
+        boolean pendingCapacity = present && capacityPending;
+        boolean usable = present && !pendingCapacity && !stationReceiverFull(place, cold);
         var rejectedGeometry = unavailableContacts.get(place.station());
         boolean contact = !rejected && (rejectedGeometry == null
                 || !KnownPedestrianRouteKnowledge.sameGeometryInputs(rejectedGeometry, environment.geometry()));
         long before = choice.receivingRules.updates();
         var action = choice.receivingRules.update(
                 new CargoReceivingRules.Cargo(manifest.remaining(), manifest.unchanged(), manifest.refreshable()),
-                new CargoReceivingRules.Receiver(target, source != null || installed == null, usable),
+                new CargoReceivingRules.Receiver(target, source != null || installed == null, usable, pendingCapacity),
                 new CargoReceivingRules.Approach(target, place.station(), contact));
         var result = action == CargoReceivingRules.Action.REFRESH_MANIFEST
                 ? Optional.of(manifest.apply(place)) : Optional.<ActorContainerItemOrder>empty();
@@ -238,7 +240,7 @@ final class FrontierV3OwnedCargo {
                         "manifestRefreshable", manifest.refreshable(), "manifestUnchanged", manifest.unchanged(),
                         "receiverSelectionRequired", action == CargoReceivingRules.Action.SELECT_RECEIVER));
         }
-        return new RetainedReceiving(action, result);
+        return new RetainedReceiving(action, result, pendingCapacity);
     }
     Optional<ActorContainerItemOrder> fixedContact(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, ActorContainerItemOrder template, boolean cold) {
         if (!(template.portion() instanceof ActorContainerItemOrder.Portion.Fungible))

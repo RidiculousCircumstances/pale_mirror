@@ -43,6 +43,50 @@ class StationSupplyOrderTest {
                 Map.of(owner(CanonicalOwnerId.Kind.LOGISTICS, HOME), Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.COURIER)),
                 ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(stockOwner, STORE), ResourceStockSource.fresh(stockOwner, station.station().containerId()))));
     }
+    @Test void alternativeFuelCanBePreparedBeforeTheOldKindRunsOutButOnlyAnActiveNeedMayWaitForItsSlot() {
+        var station = station(); var stock = stock(station, 1); var spare = new SubjectId("lot:spare-planks");
+        var lots = new HashMap<>(stock.resources().lots());
+        lots.put(spare, new ResourceLot(spare, HOME, "minecraft:birch_log", 32, "finite-alternative-fuel", List.of()));
+        var ledger = new FungibleResourceLedger(lots, stock.resources().claims(), stock.resources().accounts(), stock.resources().bindings());
+        var alternative = ProductionFuelPolicy.nextDelivery(RULES.production(), RULES.workCatalog(), RECIPE, station.machine(), station.station(), ledger,
+                HOME, List.of(store()), 1, 100, 0).orElseThrow();
+        assertEquals("minecraft:birch_log", alternative.item()); assertTrue(alternative.quantity() > 0);
+        var port = new ShipmentEndpoint.ProductionPort(HOME, station.station(), ActorContainerItemOrder.StationPort.FUEL, FLOOR);
+        var actor = new SubjectId("resident:prefetch"); var carried = new ResourceCustody.Actor(actor);
+        var place = new ActorContainerItemOrder(new SubjectId("work:prefetch"), actor, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(new SubjectId("custody:prefetch"), carried, ContainerResourceAccounts.id(port.custody()), port.custody(),
+                    Optional.empty(), alternative.item(), Map.of(spare, Math.toIntExact(alternative.quantity()))),
+                port.receivingPort(), FLOOR, new ActorItemSlot.Pocket(0), 4, 1);
+        var requirement = new StationFuelReceiving.Requirement(StationFuelReceiving.Plan.read(station), ProductionFuelPolicy.requiredBurnTicks(RULES.workCatalog(), RECIPE, station.machine(), 1, 100, 0, 0), 0);
+        assertTrue(StationFuelReceiving.pending(station, ledger, place, Optional.of(requirement), RULES.production(), 0));
+        assertTrue(StationFuelReceiving.pending(station, ledger, place, Optional.empty(), RULES.production(), 0),
+                "a restored active receiver awaits its first requirement publication rather than interpreting missing observation as cancellation");
+        var accountsAfterTake = new HashMap<>(ledger.accounts());
+        var depotAccount = ContainerResourceAccounts.id(new ResourceCustody.Container(STORE));
+        var departed = accountsAfterTake.remove(depotAccount); var carry = new SubjectId("custody:all-alternative-fuel");
+        accountsAfterTake.put(carry, new CustodyAccount(carry, carried, departed.lotQuantities(), departed.claimQuantities()));
+        var afterLastSourceTake = new FungibleResourceLedger(ledger.lots(), ledger.claims(), accountsAfterTake, ledger.bindings());
+        assertTrue(StationFuelReceiving.pending(station, afterLastSourceTake, place, Optional.of(requirement), RULES.production(), 0),
+                "taking the last warehouse fuel does not withdraw the real producer obligation");
+        assertFalse(StationFuelReceiving.pending(station, ledger, place, Optional.of(new StationFuelReceiving.Requirement(StationFuelReceiving.Plan.read(station), 0, 0)), RULES.production(), 0), "withdrawn need retains ordinary fallback");
+        var emptyFuel = new HashMap<>(ledger.accounts());
+        var fuelAccount = ContainerResourceAccounts.id(port.custody()); var removed = emptyFuel.remove(fuelAccount);
+        var withoutOldFuel = new HashMap<>(ledger.lots()); removed.lotQuantities().keySet().forEach(withoutOldFuel::remove);
+        assertFalse(StationFuelReceiving.pending(station, new FungibleResourceLedger(withoutOldFuel, ledger.claims(), emptyFuel, ledger.bindings()), place, Optional.of(requirement), RULES.production(), 0),
+                "the actual empty port ends waiting rather than retaining an old incompatibility");
+        var oldZero = new StationFuelReceiving.Requirement(StationFuelReceiving.Plan.read(station), 0, 0);
+        var order = station.supply().orElseThrow();
+        var successor = new StationSupplyOrder(station.owner(), station.revision() + 1, order.recipe(), order.batches(), order.materials(), order.maintenance(), new SubjectId("item:new-supplied-order"));
+        var nextStation = new ProductionStationOwnerState(station.owner(), HOME, station.station(), station.revision() + 1, station.machine(), Optional.empty(), Optional.empty(),
+                Long.MAX_VALUE, Optional.of(successor));
+        assertTrue(StationFuelReceiving.pending(nextStation, ledger, place, Optional.of(oldZero), RULES.production(), 0),
+                "a completed predecessor's zero is unknown for the new supplied order, not its cancellation");
+        assertFalse(StationFuelReceiving.pending(nextStation, ledger, place,
+                Optional.of(new StationFuelReceiving.Requirement(StationFuelReceiving.Plan.read(nextStation), 0, 0)), RULES.production(), 0),
+                "only the new order's own zero withdraws its capacity wait");
+        var noWork = new ProductionStationOwnerState(station.owner(), HOME, station.station(), station.revision(), station.machine(), Optional.empty(), Optional.empty(), Long.MAX_VALUE);
+        assertFalse(StationFuelReceiving.pending(noWork, ledger, place, Optional.of(requirement), RULES.production(), 0), "absent manufacture cannot promise eventual consumption");
+    }
     @Test void suppliedStationAddsAWorkerWhileAnotherAppointmentIsStillActive() {
         var station = station(); var stock = stock(station, 1);
         var worker = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);

@@ -18,14 +18,14 @@ public final class CargoReceivingRules implements AutoCloseable {
     public record Cargo(Map<SubjectId,Integer> remaining, boolean unchanged, boolean refreshable) {
         public Cargo { remaining = Map.copyOf(remaining); }
     }
-    public record Receiver(SubjectId container, boolean known, boolean usable) {
+    public record Receiver(SubjectId container, boolean known, boolean usable, boolean capacityPending) {
         public Receiver { Objects.requireNonNull(container); }
     }
     /** Retained movement intent, not a newly minted reachability certificate. */
     public record Approach(SubjectId container, SurfaceAnchor station, boolean retained) {
         public Approach { Objects.requireNonNull(container); Objects.requireNonNull(station); }
     }
-    public enum Action { KEEP, REFRESH_MANIFEST, SELECT_RECEIVER, WAIT }
+    public enum Action { KEEP, REFRESH_MANIFEST, SELECT_RECEIVER, WAIT_FOR_CAPACITY, WAIT }
     private record Advice(Action action) { }
     private static final class Model {
         static final KieBase BASE = create();
@@ -46,11 +46,17 @@ public final class CargoReceivingRules implements AutoCloseable {
                     PatternDSL.pattern(approach).expr("retained receiver contact", receiver,
                         (route, target) -> route.retained() && route.container().equals(target.container())),
                     DSL.execute(drools -> drools.logicalInsert(new Advice(Action.REFRESH_MANIFEST)))))
+                .addRule(PatternDSL.rule("retain a consuming receiver through temporary capacity backpressure").build(
+                    PatternDSL.pattern(receiver).expr("declared capacity wait", value -> value.known() && !value.usable() && value.capacityPending()),
+                    PatternDSL.pattern(cargo).expr("retained or refreshable load", value -> value.unchanged() || value.refreshable()),
+                    PatternDSL.pattern(approach).expr("retained capacity contact", receiver,
+                        (route, target) -> route.retained() && route.container().equals(target.container())),
+                    DSL.execute(drools -> drools.logicalInsert(new Advice(Action.WAIT_FOR_CAPACITY)))))
                 .addRule(PatternDSL.rule("reselect a known unusable receiver").build(
-                    PatternDSL.pattern(receiver).expr("known receiver refused", value -> value.known() && !value.usable()),
+                    PatternDSL.pattern(receiver).expr("known receiver refused", value -> value.known() && !value.usable() && !value.capacityPending()),
                     DSL.execute(drools -> drools.logicalInsert(new Advice(Action.SELECT_RECEIVER)))))
                 .addRule(PatternDSL.rule("reselect an invalidated contact or incompatible manifest").build(
-                    PatternDSL.pattern(receiver).expr("usable known receiver", value -> value.known() && value.usable()),
+                    PatternDSL.pattern(receiver).expr("known receiving target", value -> value.known() && (value.usable() || value.capacityPending())),
                     PatternDSL.pattern(cargo),
                     PatternDSL.pattern(approach).expr("actual receiving dependency changed", cargo, receiver,
                         (route, load, target) -> !route.retained() || !route.container().equals(target.container())

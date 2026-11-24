@@ -14,7 +14,7 @@ public final class LogisticsReview {
             Optional<ResourceStockColdChange.Transfer> coldAction, Optional<ResourceStockSourceTransfer> sourceAction, Optional<ActorItemTransferStep> transfer,
             Optional<ResourceStockChange> rejectedStock, Optional<LogisticsJob> offer, Optional<LogisticsJob.Cargo> rerouting,
             Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
-            Optional<SurfaceAnchor> publicClearance, boolean unavailable, Optional<CargoDeliveryNeed> materialNeed, long tick) { }
+            Optional<SurfaceAnchor> publicClearance, boolean unavailable, Optional<CargoDeliveryNeed> materialNeed, long tick, boolean receivingPending) { }
     /** Persist the exact new reference before acknowledging RESUMING_ACTIVITY. */
     public static Optional<LogisticsOwnerState.Changed> adoptResumption(LogisticsOwnerState state, ResidentAuthorityState authority) {
         if (!state.owner().world().equals(authority.owner().world())) return Optional.empty();
@@ -158,6 +158,9 @@ public final class LogisticsReview {
             return change(state, state.changed(job.releasing(request), state.stock()));
         }
         if (!(job.cargo() instanceof LogisticsJob.Materials)) return Optional.empty();
+        // Movement remains owned by the body. A declared capacity wait cannot
+        // acquire a stock loan or turn physical arrival into permission to place.
+        if (input.receivingPending() && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)) return Optional.empty();
         if (job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TO_DESTINATION) {
             if (arrived(input, job.target())) return change(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TO_SOURCE ? LogisticsJob.Phase.TAKE : LogisticsJob.Phase.PLACE), state.stock()));
             return Optional.empty();

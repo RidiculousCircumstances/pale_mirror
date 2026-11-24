@@ -26,12 +26,12 @@ class LogisticsOwnerWorkTest {
                 courier.grant().execution().generation()), at.coldActor().orElseThrow().vacancy());
         var started = at.body().apply(new ActorBodyOwnerEvent(at.body().body().owner(), new UUID(0, 1), at.body().sequence(), new ActorBodyOwnerEvent.TravelStarted(travel)), BOOT.bounds());
         var moving = new LogisticsReview.Input(at.authority(), started, at.resources(), at.economy(), Optional.empty(), Optional.empty(), Optional.empty(),
-                at.coldAction(), Optional.empty(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(route.get(1)), false, Optional.empty(), 11);
+                at.coldAction(), Optional.empty(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(route.get(1)), false, Optional.empty(), 11, false);
         assertEquals(state, review(state, moving), "a due route index alone is not an observed body position");
         var checkpointed = started.apply(new ActorBodyOwnerEvent(started.body().owner(), new UUID(0, 2), started.sequence(), new ActorBodyOwnerEvent.TravelCheckpointed(travel, 11, 1)), BOOT.bounds());
         var stopped = new LogisticsReview.Input(at.authority(), checkpointed, at.resources(), at.economy(), Optional.empty(), Optional.empty(),
                 Optional.of(new ResourceStockColdChange.Actor(checkpointed, travel.vacancy())), at.coldAction(), Optional.empty(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(),
-                at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(route.get(1)), false, Optional.empty(), 11);
+                at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(route.get(1)), false, Optional.empty(), 11, false);
         assertFalse(order.arrivedAt(checkpointed.body().location().supportingSurface()), "the old home leg has not been awarded arrival");
         assertTrue(review(state, stopped).jobs().get(ACTOR).release().isPresent());
     }
@@ -55,11 +55,11 @@ class LogisticsOwnerWorkTest {
         var actuation = new ActorActuationId(id, courier.grant().execution());
         var witness = new ActorStationArrival(new ActorHotObservation(actuation, body.sequence()), TO);
         var current = new LogisticsReview.Input(at.authority(), body, at.resources(), at.economy(), Optional.of(actuation), Optional.of(witness), Optional.empty(),
-                at.coldAction(), Optional.empty(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(TO), at.unavailable(), Optional.empty(), at.tick());
+                at.coldAction(), Optional.empty(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(TO), at.unavailable(), Optional.empty(), at.tick(), false);
         assertTrue(review(state, current).jobs().get(ACTOR).release().isPresent());
         var stale = new ActorStationArrival(new ActorHotObservation(actuation, body.sequence() + 1), TO);
         var wrong = new LogisticsReview.Input(at.authority(), body, at.resources(), at.economy(), Optional.of(actuation), Optional.of(stale), Optional.empty(),
-                at.coldAction(), Optional.empty(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(TO), at.unavailable(), Optional.empty(), at.tick());
+                at.coldAction(), Optional.empty(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(TO), at.unavailable(), Optional.empty(), at.tick(), false);
         assertEquals(state, review(state, wrong));
         var access = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_BORROW, 1), LOGISTICS, courier.grant());
         var outstanding = state.changed(courier, Optional.of(access));
@@ -67,7 +67,7 @@ class LogisticsOwnerWorkTest {
     }
     private static LogisticsReview.Input withClearance(LogisticsReview.Input input, Optional<SurfaceAnchor> clearance) {
         return new LogisticsReview.Input(input.authority(), input.body(), input.resources(), input.economy(), input.actuation(), input.arrival(), input.coldActor(),
-                input.coldAction(), Optional.empty(), input.transfer(), input.rejectedStock(), input.offer(), input.rerouting(), input.equipment(), input.equipmentAction(), input.equipmentRejected(), clearance, input.unavailable(), input.materialNeed(), input.tick());
+                input.coldAction(), Optional.empty(), input.transfer(), input.rejectedStock(), input.offer(), input.rerouting(), input.equipment(), input.equipmentAction(), input.equipmentRejected(), clearance, input.unavailable(), input.materialNeed(), input.tick(), false);
     }
     @Test void machineOutputTripUsesCanonicalStockWhileNativeSlotsAreCheckedAtExecution() {
         var original = job(ACTOR, LogisticsJob.Phase.ADMITTING, new SubjectId("delivery:cold-machine-output"));
@@ -189,7 +189,7 @@ class LogisticsOwnerWorkTest {
         var vacancy = new ActorColdTravel.Vacancy(bodyOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
         return new LogisticsReview.Input(authority, body, stock, SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(ResidentWorkKind.LOGISTICS, Set.of(ACTOR, OTHER)))),
                 Optional.empty(), Optional.empty(), Optional.of(new ResourceStockColdChange.Actor(body, vacancy)), cold, Optional.empty(), Optional.empty(), refused, offer, receiving,
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), unavailable, Optional.empty(), 1);
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), unavailable, Optional.empty(), 1, false);
     }
     private static LogisticsOwnerState review(LogisticsOwnerState state, LogisticsReview.Input input) {
         return LogisticsReview.review(state, input).map(change -> LogisticsOwnerCodec.event(LogisticsOwnerCodec.event(change)).apply(state)).orElse(state);
@@ -230,7 +230,7 @@ class LogisticsOwnerWorkTest {
     private static LogisticsReview.Input withNeed(LogisticsReview.Input input, CargoDeliveryNeed need) {
         return new LogisticsReview.Input(input.authority(), input.body(), input.resources(), input.economy(), input.actuation(), input.arrival(), input.coldActor(),
                 input.coldAction(), input.sourceAction(), input.transfer(), input.rejectedStock(), input.offer(), input.rerouting(), input.equipment(), input.equipmentAction(), input.equipmentRejected(),
-                input.publicClearance(), input.unavailable(), Optional.of(need), input.tick());
+                input.publicClearance(), input.unavailable(), Optional.of(need), input.tick(), false);
     }
     private static LogisticsJob forProducer(LogisticsJob job) {
         var spec = new ProductionStationSpec(new SubjectId("station:forge"), new SubjectId("facility:forge"), RECEIVER, ProductionEquipment.BENCH,
@@ -497,6 +497,35 @@ class LogisticsOwnerWorkTest {
         assertEquals(4, stock.resources().totalQuantity(HOME, "minecraft:iron_ingot"));
         var wrong = LogisticsOwnerCodec.snapshot(state); wrong[0] = 0;
         assertThrows(IllegalArgumentException.class, () -> LogisticsOwnerCodec.snapshot(wrong));
+    }
+    @Test void retainedCapacityWaitAtArrivalDoesNotAcquireALoanAndReleasesOneOpenedBeforeCapacityChanged() {
+        var job = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:capacity-wait")); var stock = stock();
+        var atSource = input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        var pickup = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_BORROW, 1), LOGISTICS, job.grant());
+        stock = stock.apply(pickup).apply(new ResourceStockColdChange.Transfer(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1),
+                pickup, atSource.coldActor().orElseThrow(), job.interaction(), stock.sources().containers().get(SOURCE)));
+        stock = stock.apply(new ResourceStockChange.Release(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), pickup));
+        job = job.advance(LogisticsJob.Phase.TO_DESTINATION);
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);
+        var at = input(ACTOR, authority(ACTOR, true), stock, TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), true);
+        assertEquals(state, review(state, withCapacityPending(at)), "physical arrival keeps its route and cargo without acquiring stock access");
+        at = input(ACTOR, authority(ACTOR, true), stock, TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        state = review(state, at); assertEquals(LogisticsJob.Phase.PLACE, state.jobs().get(ACTOR).phase());
+        state = review(state, at); var access = assertInstanceOf(ResourceStockChange.Borrow.class, state.stock().orElseThrow()); stock = stock.apply(access);
+        var pending = withCapacityPending(input(ACTOR, authority(ACTOR, true), stock, TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), true));
+        state = review(state, pending);
+        var release = assertInstanceOf(ResourceStockChange.Release.class, state.stock().orElseThrow()); stock = stock.apply(release);
+        state = review(state, withCapacityPending(input(ACTOR, authority(ACTOR, true), stock, TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), true)));
+        assertTrue(state.stock().isEmpty()); assertTrue(stock.access().isEmpty());
+        assertEquals(Map.of(LOT, 2), stock.resources().accounts().get(((ActorContainerItemOrder.Portion.Fungible) ((LogisticsJob.Materials) job.cargo()).trip().place().portion()).sourceAccountId()).lotQuantities());
+        at = input(ACTOR, authority(ACTOR, true), stock, TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        state = review(state, at); state = review(state, at);
+        assertInstanceOf(ResourceStockChange.Borrow.class, state.stock().orElseThrow(), "new actual room resumes the same ordinary receiving protocol");
+    }
+    private static LogisticsReview.Input withCapacityPending(LogisticsReview.Input input) {
+        return new LogisticsReview.Input(input.authority(), input.body(), input.resources(), input.economy(), input.actuation(), input.arrival(), input.coldActor(),
+                input.coldAction(), input.sourceAction(), input.transfer(), input.rejectedStock(), input.offer(), input.rerouting(), input.equipment(), input.equipmentAction(), input.equipmentRejected(),
+                input.publicClearance(), input.unavailable(), input.materialNeed(), input.tick(), true);
     }
     @Test void carriedSupplyCanReturnFromAnUnavailableMachinePortWithoutInventingDelivery() {
         var job = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:return-supply")); var stock = stock();

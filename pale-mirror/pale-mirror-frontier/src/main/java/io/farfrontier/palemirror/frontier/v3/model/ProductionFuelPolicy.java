@@ -31,13 +31,7 @@ public final class ProductionFuelPolicy {
         if (batches < 1 || batches > 64) throw new IllegalArgumentException("invalid bounded production batch");
         if (!recipe.requiresCombustion()) return java.util.Optional.empty();
         if (speedPermille < 1 || speedPermille > 100_000 || tick < 0) throw new IllegalArgumentException("invalid fuel work interval");
-        boolean processing = machine.operation().filter(operation -> !operation.transformed()).isPresent();
-        long required = processing ? remainingBurnTicks(work, recipe, machine, speedPermille, tick)
-                : Math.multiplyExact(Math.ceilDiv(Math.multiplyExact(work.require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), 1000L), speedPermille), batches);
-        // Running INPUT already backs its own remaining work. Warehouse-backed
-        // next-load heat is additional, otherwise it appears only as this load
-        // runs out and the courier is dispatched too late for continuous work.
-        required = processing ? Math.addExact(required, backedHeatFloor) : Math.max(required, backedHeatFloor);
+        long required = requiredBurnTicks(work, recipe, machine, batches, speedPermille, tick, backedHeatFloor);
         long backed = machine.burnRemaining(tick);
         var port = resources.accounts().get(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.FUEL)));
         if (port != null) for (var fuel : catalog.fuels()) backed = Math.addExact(backed, Math.multiplyExact(resources.unclaimedQuantity(port.id(), home, fuel.itemKind()), fuel.burnTicks()));
@@ -56,10 +50,32 @@ public final class ProductionFuelPolicy {
         var presentKinds = port == null ? java.util.Set.<String>of() : port.lotQuantities().keySet().stream()
                 .map(id -> resources.lots().get(id).itemKind()).collect(java.util.stream.Collectors.toSet());
         if (occupied >= 64) return java.util.Optional.empty();
-        if (!presentKinds.isEmpty()) durations.keySet().removeIf(kind -> !presentKinds.contains(kind));
         if (durations.isEmpty()) return java.util.Optional.empty();
-        var selected = io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement.select(missing, durations, item -> available.getOrDefault(item, 0L));
-        return java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement(selected.item(), Math.min(64L - occupied, Math.min(selected.quantity(), oneSource.get(selected.item())))));
+        var compatible = new java.util.HashMap<>(durations);
+        if (!presentKinds.isEmpty()) compatible.keySet().removeIf(kind -> !presentKinds.contains(kind));
+        boolean replacing = !presentKinds.isEmpty() && compatible.isEmpty();
+        // Preparing a delivery is not mixing fuel. If the old kind cannot be
+        // replenished, the exact new load waits for the consuming slot to empty.
+        var selected = io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement.select(missing,
+                compatible.isEmpty() ? durations : compatible, item -> available.getOrDefault(item, 0L));
+        long room = replacing ? 64L : 64L - occupied;
+        return java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement(selected.item(), Math.min(room, Math.min(selected.quantity(), oneSource.get(selected.item())))));
+    }
+    /** Independent of warehouse availability: a courier taking the last fuel
+     * source does not erase the station's current heat obligation. */
+    public static long requiredBurnTicks(WorkCatalog work, ProductionRecipe recipe, ProductionStations.Machine machine,
+            int batches, int speedPermille, long tick, long backedHeatFloor) {
+        if (batches < 1 || batches > 64 || speedPermille < 1 || speedPermille > 100000 || tick < 0 || backedHeatFloor < 0)
+            throw new IllegalArgumentException("invalid fuel obligation");
+        if (!recipe.requiresCombustion()) return 0;
+        boolean processing = machine.operation().filter(operation -> !operation.transformed()).isPresent();
+        long required = processing ? remainingBurnTicks(work, recipe, machine, speedPermille, tick)
+                : Math.multiplyExact(Math.ceilDiv(Math.multiplyExact(work.require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), 1000L), speedPermille), batches);
+        // Running INPUT already backs its own remaining work. Warehouse-backed
+        // next-load heat is additional, otherwise it appears only as this load
+        // runs out and the courier is dispatched too late for continuous work.
+        required = processing ? Math.addExact(required, backedHeatFloor) : Math.max(required, backedHeatFloor);
+        return required;
     }
     /** Heat obligation alone, before choosing a source or deducting existing fuel. */
     public static long remainingBurnTicks(WorkCatalog work, ProductionRecipe recipe, ProductionStations.Machine machine, int speedPermille, long tick) {
