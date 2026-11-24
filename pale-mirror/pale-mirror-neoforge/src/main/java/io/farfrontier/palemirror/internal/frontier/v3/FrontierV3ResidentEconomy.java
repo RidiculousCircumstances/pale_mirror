@@ -89,7 +89,7 @@ final class FrontierV3ResidentEconomy {
         var stationOwners = bindings.stations().keySet().stream().sorted().toList();
         for (int i = 0; i < stationOwners.size(); i++) { int index = i; register(registered, bindings.stations().get(stationOwners.get(i)).owner, (level, environment, budget) -> stations.advance(level, environment, index)); }
         var fieldOwners = bindings.cultivations().keySet().stream().sorted().toList();
-        for (int i = 0; i < fieldOwners.size(); i++) { int index = i; register(registered, bindings.cultivations().get(fieldOwners.get(i)).owner, (level, environment, budget) -> cultivation.advance(level, environment, index)); }
+        for (int i = 0; i < fieldOwners.size(); i++) { int index = i; register(registered, bindings.cultivations().get(fieldOwners.get(i)).owner, (level, environment, budget) -> cultivation.advance(level, environment, index, budget)); }
         var forestOwners = bindings.forestries().keySet().stream().sorted().toList();
         for (int i = 0; i < forestOwners.size(); i++) { int index = i; register(registered, bindings.forestries().get(forestOwners.get(i)).owner, (level, environment, budget) -> forestry.advance(level, environment, index)); }
         var clinicalOwners = bindings.clinicals().keySet().stream().sorted().toList();

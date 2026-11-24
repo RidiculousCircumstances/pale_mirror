@@ -59,8 +59,8 @@ final class FrontierV3OwnedCultivation {
     void releaseNativeSources(ServerLevel level) { work.releaseNativeSources(level); }
     void finishTemporalEvidence() { work.finishTemporalEvidence(); }
     void adoptCompleted(ServerLevel level, int index) { work.adoptCompleted(level, homes.get(index)); }
-    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
-        advanceHome(level, environment, index);
+    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index, FrontierV3PhysicalTransitionBudget budget) {
+        advanceHome(level, environment, index, budget);
         var home = homes.get(index); var state = home.state().orElse(null); if (state == null) return;
         long tick = level.getGameTime(), next = work.nextDeadline(home, tick).orElse(Long.MAX_VALUE);
         var clock = growth.get(home.owner.subject());
@@ -71,7 +71,7 @@ final class FrontierV3OwnedCultivation {
         if (state.nextReviewTick() > tick) next = Math.min(next, state.nextReviewTick());
         if (next < Long.MAX_VALUE) deadline.accept(home.owner, next);
     }
-    private void advanceHome(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
+    private void advanceHome(ServerLevel level, FrontierV3ResidentEnvironment environment, int index, FrontierV3PhysicalTransitionBudget budget) {
         var home = homes.get(index); var current = home.state().orElse(null); var land = bindings.land().orElse(null);
         if (home.failed() || land != null && land.failed()) throw new IllegalStateException("cultivation/land owner stopped");
         if (current == null) return;
@@ -87,7 +87,7 @@ final class FrontierV3OwnedCultivation {
             growth.put(home.owner.subject(), future); future.whenComplete((ignored, error) -> bindings.signalEconomicReady(home.owner, ready));
         }
         sources.advance(level, home);
-        work.advance(level, environment, home);
+        work.advance(level, environment, home, budget);
         if (land == null || land.state().isEmpty()) return;
         var id = home.owner.subject(); var task = tasks.get(id);
         if (task != null) {

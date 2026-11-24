@@ -21,6 +21,29 @@ public final class CultivationWorkReview {
             if (harvestDeliveryQuantity < 1 || harvestDeliveryQuantity > 64) throw new IllegalArgumentException("invalid harvest delivery batch");
         }
     }
+    public enum Disposition { ACCEPTED, NO_CHANGE, OVERTAKEN }
+    public record Decision(Input input, CultivationProcessControl.Operation control, CultivationOwnerState before,
+            Optional<CultivationOwnerState.JobChanged> change, Disposition disposition) { }
+    /** Different workers share preparation cost, never an obsolete predecessor.
+     * A rejected input cannot discard another worker's independent progress. */
+    public static List<Decision> batch(CultivationOwnerState state, FrontierRuleset rules, List<Input> inputs,
+            java.util.function.Function<Input, CultivationProcessControl.Operation> controls) {
+        inputs = List.copyOf(inputs);
+        if (inputs.isEmpty() || inputs.stream().map(Input::actor).distinct().count() != inputs.size())
+            throw new IllegalArgumentException("field review cohort requires distinct current workers");
+        var decisions = new ArrayList<Decision>();
+        for (var input : inputs) {
+            var control = Objects.requireNonNull(controls.apply(input)); var before = state;
+            try {
+                var changed = review(before, rules, input, control);
+                if (changed.isPresent()) state = changed.orElseThrow().apply(before);
+                decisions.add(new Decision(input, control, before, changed, changed.isPresent() ? Disposition.ACCEPTED : Disposition.NO_CHANGE));
+            } catch (IllegalArgumentException overtaken) {
+                decisions.add(new Decision(input, control, before, Optional.empty(), Disposition.OVERTAKEN));
+            }
+        }
+        return List.copyOf(decisions);
+    }
     public static Optional<CultivationOwnerState.JobChanged> review(CultivationOwnerState state, FrontierRuleset rules, Input input) {
         return review(state, rules, input, CultivationProcessControl.Operation.LOCAL);
     }

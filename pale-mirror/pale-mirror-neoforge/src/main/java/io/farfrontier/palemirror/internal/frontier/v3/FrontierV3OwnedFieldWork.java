@@ -176,7 +176,7 @@ final class FrontierV3OwnedFieldWork {
         Preparation preparation;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> planning;
         final PedestrianPreparationWaitIndex.Key key;
-        boolean waiting, admissionRetired, suppressSelection;
+        boolean waiting, admissionRetired;
         final FrontierV3OwnedCropDemand demand = new FrontierV3OwnedCropDemand();
         final Runnable ready;
         Home(CanonicalOwnerId owner, Runnable ready) {
@@ -186,7 +186,7 @@ final class FrontierV3OwnedFieldWork {
                     new CommandId("executor:field-selection/" + owner.subject().value().replace(':', '/')));
         }
         CompletableFuture<Delivery> delivery;
-        CultivationWorkReview.Input reviewInput;
+        List<CultivationWorkReview.Input> reviewInputs = List.of();
         final Map<SubjectId, FieldWorkRules> fieldRules = new HashMap<>();
         final Map<SubjectId, Long> tracedFieldRules = new HashMap<>();
         final FrontierV3NativeSourceLease sourceLeases;
@@ -245,16 +245,17 @@ final class FrontierV3OwnedFieldWork {
                 send(home, owner, Objects.requireNonNull(home.retry));
             } else {
                 var delivered = home.delivery.join(); var result = delivered.receipt();
-                if (home.reviewInput != null) home.reviewInput.expected().flatMap(CultivationJob::work).ifPresent(work -> {
-                    var input = home.reviewInput;
+                for (var input : home.reviewInputs) input.expected().flatMap(CultivationJob::work).ifPresent(work -> {
                     if (input.expected().orElseThrow().phase() == CultivationJob.Phase.WORK && work.progress().activeUntilTick() <= input.tick()) ActivityTrace.record(home.traceScope, input.expected().orElseThrow().admission().successor(),
-                            "field-service", ActivityTrace.Kind.EVENT, "ADOPTED", result.accepted() ? "ACCEPTED" : "NO_CHANGE", work.intent().toString(), level.getGameTime(), result.state().revision(), "",
+                            "field-service", ActivityTrace.Kind.EVENT, "ADOPTED", result.accepted(input.actor()) ? "ACCEPTED" : "NO_CHANGE", work.intent().toString(), level.getGameTime(), result.state().revision(), "",
                             Map.of("sentTick", delivered.sentTick(), "inputTick", input.tick(), "responseMillis", Math.max(0, delivered.answeredNanos() - delivered.sentNanos()) / 1_000_000L,
                                     "adoptionMillis", Math.max(0, System.nanoTime() - delivered.answeredNanos()) / 1_000_000L,
                                     "expectedJobCurrent", input.expected().equals(Optional.ofNullable(result.state().jobs().get(input.actor())))));
                 });
-                if (result.accepted() && home.reviewInput != null) fieldPilot.deposited(home.reviewInput, result.state());
-                home.reviewInput = null;
+                for (var input : home.reviewInputs) if (result.accepted(input.actor())) fieldPilot.deposited(input, result.state());
+                ActivityTrace.record(home.traceScope, null, "field-batch", ActivityTrace.Kind.EVENT, "ADOPTED", "BOUNDED_READY_COHORT", owner.owner.subject().value(),
+                        level.getGameTime(), result.state().revision(), "", Map.of("inputs", home.reviewInputs.size(), "accepted", result.reviews().values().stream().filter(Boolean::booleanValue).count()));
+                home.reviewInputs = List.of();
                 owner.published(new PersistentCultivation.Projection(result.state().revision(), result.state()));
                 if (home.cancelledIntent != null && result.state().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.intent().equals(home.cancelledIntent))) {
                     home.cancelledTicket.ifPresent(ticket -> FrontierV3OwnedFieldEffect.acknowledge(level, ticket)); home.cancelledTicket = Optional.empty(); home.cancelledIntent = null;
@@ -262,14 +263,14 @@ final class FrontierV3OwnedFieldWork {
                 home.delivery = null; home.retry = null; retireColdTools(home, result.state()); retireColdStock(home, result.state(), resources, level.getGameTime());
                 retainSourceLeases(level,home,result.state());
                 home.coldWork.forEach(owner::completeColdPreparation); home.coldWork.clear();
-                // A changed phase has a successor; NO_CHANGE only consumes its reply.
-                // Otherwise an acknowledgement could create an empty-review spin.
-                home.suppressSelection = !result.accepted();
-                if (result.accepted()) home.ready.run();
+                // Requeue changed successors and the unserved remainder of a
+                // budget-limited cohort. The reviewed NO_CHANGE worker was
+                // removed already, so it cannot create an empty-review spin.
+                if (result.accepted() || !home.readyActors.isEmpty()) home.ready.run();
             }
         }
     }
-    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.CultivationHandle owner) {
+    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.CultivationHandle owner, FrontierV3PhysicalTransitionBudget budget) {
         var economy = bindings.economies().get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
         if (owner.state().isEmpty() || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;
         var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> {
@@ -290,11 +291,10 @@ final class FrontierV3OwnedFieldWork {
             return created;
         });
         home.visitTick = level.getGameTime(); home.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
-        // A changed reply can prepare one successor in this visit. An unchanged
-        // reply still sleeps; its callback must not drive empty-review asks.
+        // Adopt the reply once before preparing this finite ready cohort.
+        // Completion callbacks themselves do not enqueue an ordinary poll.
         adoptCompleted(level, owner);
-        boolean replyOnly = home.delivery != null || home.suppressSelection;
-        home.suppressSelection = false;
+        boolean replyOnly = home.delivery != null;
         var state = owner.state().orElseThrow();
         home.sync(state, level.getGameTime());
         home.returning.entrySet().removeIf(entry -> {
@@ -320,20 +320,10 @@ final class FrontierV3OwnedFieldWork {
                 owner.state().stream().flatMap(current -> current.jobs().values().stream())
                     .filter(current -> current.toolClaim().target().equals(item.owner)).forEach(current -> home.wake(current.actor())));
         }
+        var nativeVisited = new HashSet<SubjectId>();
         if (!nativeJobs.isEmpty()) {
             var job = home.nativeTurns.nextReady(nativeJobs, CultivationJob::actor, value -> home.readyNativeActors.contains(value.actor())).orElseThrow();
-            home.readyNativeActors.remove(job.actor());
-            Runnable addressed = () -> home.wake(job.actor());
-            var item = bindings.equipment().get(job.toolClaim().target().subject()); if (item == null) return;
-            Runnable equipmentReady = () -> owner.state().stream().flatMap(current -> current.jobs().values().stream())
-                    .filter(current -> current.toolClaim().target().equals(item.owner)).forEach(current -> home.wake(current.actor()));
-            home.equipment.computeIfAbsent(item.owner.subject(), ignored -> new FrontierV3OwnedEquipmentExecutor(item.owner, item.actor, system,
-                    FrontierV3OwnedEquipmentSources.source(bindings, item, actor -> Optional.ofNullable(residents.get(actor)).flatMap(FrontierV3ResidentOwners.ResidentHandle::actuationFacts),
-                        actor -> FrontierV3OwnedEquipmentSources.canonicalActor(residents.get(actor))), equipmentReady, Duration.ofSeconds(3))).advance(level);
-            var resident = residents.get(job.actor());
-            if (resident != null && resident.authorityView().flatMap(value -> value.state().current()).filter(value -> value.controller().equals(owner.owner) && value.execution().activityOwnerId().equals(job.id())).isPresent())
-                home.navigation.computeIfAbsent(job.actor(), ignored -> new FrontierV3OwnedActivityNavigation(resident, state.owner(),
-                    new FrontierV3ResidentBodyActivities(() -> bindings), addressed)).advance(level, environment);
+            advanceNative(level, environment, owner, home, state, job); nativeVisited.add(job.actor());
         }
         if (replyOnly) return;
         retireColdTools(home, state); retireColdStock(home, state, resources, level.getGameTime());
@@ -454,9 +444,58 @@ final class FrontierV3OwnedFieldWork {
             if (actors.isEmpty()) { actors.addAll(state.jobs().keySet()); admissionCandidate.filter(candidate -> !actors.contains(candidate)).ifPresent(actors::add); }
             return home.turns.nextReady(actors, java.util.function.Function.identity(), candidate -> home.readyActors.contains(candidate) || admissionCandidate.filter(candidate::equals).isPresent()).orElseThrow();
         });
+        // Snapshot a finite cohort. New callbacks cannot enlarge this pass.
+        var remaining = state.jobs().values().stream().filter(value -> home.readyActors.contains(value.actor())
+                || Home.boundary(value) != null && Home.boundary(value).progress().activeUntilTick() <= level.getGameTime()
+                    && !Home.boundary(value).equals(home.dispatchedWork.get(value.actor())))
+                .map(CultivationJob::actor).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        admissionCandidate.filter(value -> !remaining.contains(value)).ifPresent(remaining::add);
+        if (!remaining.contains(actor)) remaining.add(actor);
+        var inputs = new ArrayList<CultivationWorkReview.Input>();
+        var tentative = new HashMap<SubjectId, Set<ResourceFieldLayout.CellId>>();
+        var selectedActor = actor;
+        do {
+            remaining.remove(selectedActor);
+            var selectedJob = state.jobs().get(selectedActor);
+            if (selectedJob != null && nativeVisited.add(selectedActor)) advanceNative(level, environment, owner, home, state, selectedJob);
+            prepareWorker(level, environment, owner, home, state, resources, economy, selectedActor, offer, admissionOpen, inputs, tentative);
+            if (home.delivery != null || remaining.isEmpty() || !budget.tryStart()) break;
+            selectedActor = home.turns.nextReady(remaining, java.util.function.Function.identity(), home.readyActors::contains).orElseThrow();
+        } while (true);
+        if (!inputs.isEmpty()) {
+            home.reviewInputs = List.copyOf(inputs);
+            ActivityTrace.record(home.traceScope, null, "field-batch", ActivityTrace.Kind.EVENT, "PREPARED", "BOUNDED_READY_COHORT", owner.owner.subject().value(),
+                    level.getGameTime(), state.revision(), "", Map.of("inputs", home.reviewInputs.size()));
+            var reviews = home.reviewInputs;
+            send(home, owner, reply -> new PersistentCultivation.ReviewWorks(reviews, reply));
+        }
+    }
+    private void advanceNative(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.CultivationHandle owner,
+            Home home, CultivationOwnerState state, CultivationJob job) {
+            home.readyNativeActors.remove(job.actor());
+            Runnable addressed = () -> home.wake(job.actor());
+            var item = bindings.equipment().get(job.toolClaim().target().subject()); if (item == null) return;
+            Runnable equipmentReady = () -> owner.state().stream().flatMap(current -> current.jobs().values().stream())
+                    .filter(current -> current.toolClaim().target().equals(item.owner)).forEach(current -> home.wake(current.actor()));
+            home.equipment.computeIfAbsent(item.owner.subject(), ignored -> new FrontierV3OwnedEquipmentExecutor(item.owner, item.actor, system,
+                    FrontierV3OwnedEquipmentSources.source(bindings, item, actor -> Optional.ofNullable(residents.get(actor)).flatMap(FrontierV3ResidentOwners.ResidentHandle::actuationFacts),
+                        actor -> FrontierV3OwnedEquipmentSources.canonicalActor(residents.get(actor))), equipmentReady, Duration.ofSeconds(3))).advance(level);
+            var resident = residents.get(job.actor());
+            if (resident != null && resident.authorityView().flatMap(value -> value.state().current()).filter(value -> value.controller().equals(owner.owner) && value.execution().activityOwnerId().equals(job.id())).isPresent())
+                home.navigation.computeIfAbsent(job.actor(), ignored -> new FrontierV3OwnedActivityNavigation(resident, state.owner(),
+                    new FrontierV3ResidentBodyActivities(() -> bindings), addressed)).advance(level, environment);
+    }
+    private void prepareWorker(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.CultivationHandle owner,
+            Home home, CultivationOwnerState state, FrontierV3SecurityOwners.ResourceHandle resources, FrontierV3SecurityOwners.EconomyHandle economy,
+            SubjectId actor, Optional<CultivationJob> offer, boolean admissionOpen, List<CultivationWorkReview.Input> inputs,
+            Map<SubjectId, Set<ResourceFieldLayout.CellId>> tentative) {
         home.readyActors.remove(actor);
         var job = state.jobs().get(actor); var offered = offer.orElse(null); var retained = job == null ? offered : job;
         var boundary = job == null ? null : Home.boundary(job);
+        if (!inputs.isEmpty() && job != null && (job.phase() == CultivationJob.Phase.EFFECT && job.work().orElseThrow().completed().isEmpty()
+                || job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().source().access() == CultivationJob.Source.Access.NATIVE)) {
+            home.wake(actor); return; // A direct native consequence keeps its exclusive owner reply.
+        }
         var person = residents.get(actor); if (person == null || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
         var authority = person.authorityView().orElseThrow().state(); var body = person.bodyView().orElseThrow().state(); var facts = person.actuationFacts().orElseThrow();
         var tool = bindings.equipment().get(retained.toolClaim().target().subject()); if (tool == null || tool.state().isEmpty()) return;
@@ -488,6 +527,7 @@ final class FrontierV3OwnedFieldWork {
             if (demandAdvice.isEmpty()) return;
             var cycle = state.fields().cycle(job.site()); var occupied = state.jobs().values().stream().filter(value -> !value.actor().equals(actor)).flatMap(value -> value.work().stream())
                     .filter(value -> value.target().siteId().equals(job.site())).map(value -> value.target().cellId()).collect(java.util.stream.Collectors.toSet());
+            occupied.addAll(tentative.getOrDefault(job.site(), Set.of()));
             var allowed = new HashSet<ResourceFieldLayout.CellId>();
             var projected = cycle.layout().cells().stream().map(cell -> {
                 var condition = cycle.cell(cell.id());
@@ -578,14 +618,13 @@ final class FrontierV3OwnedFieldWork {
                 long cancelledAt = level.getGameTime();
                 send(home, owner, reply -> new PersistentCultivation.WorkCancelled(job, cancelledAt, reply));
             }
-            if (home.delivery != null) home.delivery.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(owner.owner); home.ready.run(); });
             return;
         }
         if (job != null && job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().source().access()==CultivationJob.Source.Access.NATIVE) {
             job.work().orElseThrow().completed().orElseThrow().effect().nativeResult().ifPresent(value -> FrontierV3OwnedFieldEffect.acknowledge(level, value.ticket()));
             long acknowledgedAt = level.getGameTime();
             send(home, owner, reply -> new PersistentCultivation.NativeAcknowledged(job, acknowledgedAt, reply));
-            home.delivery.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(owner.owner); home.ready.run(); }); return;
+            return;
         }
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
         var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
@@ -689,12 +728,12 @@ final class FrontierV3OwnedFieldWork {
         if (action.orElse(null) instanceof ColdEquipmentUse.Prepared prepared) {
             tool.prepareCold(prepared); home.coldTools.put(actor, prepared);
         }
-        home.reviewInput = input;
+        inputs.add(input);
+        selection.ifPresent(value -> tentative.computeIfAbsent(value.siteId(), ignored -> new HashSet<>()).add(value.cellId()));
         if (job != null && job.phase() == CultivationJob.Phase.WORK && job.work().isPresent() && job.work().orElseThrow().progress().activeUntilTick() <= level.getGameTime())
             ActivityTrace.record(home.traceScope, job.admission().successor(), "field-service", ActivityTrace.Kind.EVENT, "SENT", "REVIEW_WORK", job.work().orElseThrow().intent().toString(), level.getGameTime(), state.revision(), "",
                     Map.of("deadline", job.work().orElseThrow().progress().activeUntilTick(), "effectPrepared", input.effect().isPresent(), "toolPending", item.nativePending(),
                             "toolReserved", item.reservation().equals(Optional.of(job.toolClaim())), "bodyTravelling", body.travel().isPresent()));
-        send(home, owner, reply -> new PersistentCultivation.ReviewWork(input, reply));
         // A ready existing worker may take this turn. Keep a completed pure
         // admission result until its own actor is actually submitted or retired.
         if (job == null && offered != null && offered.actor().equals(actor)) {
@@ -740,9 +779,9 @@ final class FrontierV3OwnedFieldWork {
         var pending = selected.stream().map(home -> home.delivery).filter(Objects::nonNull).toArray(CompletableFuture[]::new);
         try { CompletableFuture.allOf(pending).get(10, java.util.concurrent.TimeUnit.SECONDS); }
         catch (Exception failure) { throw new IllegalStateException("cannot capture unresolved field transfer evidence", failure); }
-        for (var home : selected) if (home.delivery != null && home.reviewInput != null) {
+        for (var home : selected) if (home.delivery != null && !home.reviewInputs.isEmpty()) {
             var reply = home.delivery.join().receipt();
-            if (reply.accepted()) fieldPilot.deposited(home.reviewInput, reply.state());
+            for (var input : home.reviewInputs) if (reply.accepted(input.actor())) fieldPilot.deposited(input, reply.state());
         }
     }
     private void retainSourceLeases(ServerLevel level, Home home, CultivationOwnerState current) {
@@ -861,7 +900,7 @@ final class FrontierV3OwnedFieldWork {
         home.sentTick = home.visitTick; long sentTick = home.sentTick, sentNanos = System.nanoTime();
         home.delivery = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(owner.actor, request::apply, Duration.ofSeconds(3), system.scheduler()).toCompletableFuture()
                 .thenApply(receipt -> new Home.Delivery(receipt, sentTick, sentNanos, System.nanoTime()));
-        home.delivery.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(owner.owner); home.ready.run(); });
+        home.delivery.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(owner.owner); ready.run(); });
     }
 
 }

@@ -263,6 +263,48 @@ class CultivationOwnerContinuationTest {
                 Optional.of(prior.phase(CultivationJob.Phase.CLEARING, 3))).apply(accepted);
         assertTrue(CultivationWorkReview.review(cleared, rules, competing).isPresent(), "a clearing walk cannot keep already released equipment unavailable");
     }
+    @Test void aFieldCohortKeepsIndependentProgressWhenAnotherAdmissionIsOvertaken() {
+        var f = fixture(); var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var tool = spareTool(f, "batch-hoe", 2);
+        var valid = admission(f, f.fields(), new SubjectId("resident:valid-farmer"), tool);
+        var afterValid = CultivationWorkReview.review(f.fields(), rules, valid).orElseThrow().apply(f.fields());
+        // Its job sequence belongs to a different predecessor. This input must
+        // neither be persisted nor abort the other worker's valid admission.
+        var overtaken = admission(f, afterValid, new SubjectId("resident:overtaken-farmer"), tool);
+        var decisions = CultivationWorkReview.batch(f.fields(), rules, List.of(overtaken, valid),
+                ignored -> CultivationProcessControl.Operation.LOCAL);
+        assertEquals(List.of(CultivationWorkReview.Disposition.OVERTAKEN, CultivationWorkReview.Disposition.ACCEPTED),
+                decisions.stream().map(CultivationWorkReview.Decision::disposition).toList());
+        var result = f.fields();
+        for (var decision : decisions) if (decision.change().isPresent()) result = decision.change().orElseThrow().apply(result);
+        assertEquals(afterValid, result);
+        assertEquals(f.job().stock(), result.jobs().get(f.job().actor()).stock());
+    }
+    @Test void aFieldCohortSharesUpdatedToolClaimsWithoutBlockingAnIndependentWorker() {
+        var f = fixture(); var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var shared = spareTool(f, "shared-hoe", 2); var other = spareTool(f, "independent-hoe", 3);
+        var first = admission(f, f.fields(), new SubjectId("resident:first-farmer"), shared);
+        var afterFirst = CultivationWorkReview.review(f.fields(), rules, first).orElseThrow().apply(f.fields());
+        var conflicting = admission(f, afterFirst, new SubjectId("resident:conflicting-farmer"), shared);
+        var independent = admission(f, afterFirst, new SubjectId("resident:independent-farmer"), other);
+        var decisions = CultivationWorkReview.batch(f.fields(), rules, List.of(first, conflicting, independent),
+                ignored -> CultivationProcessControl.Operation.LOCAL);
+        assertEquals(List.of(CultivationWorkReview.Disposition.ACCEPTED, CultivationWorkReview.Disposition.NO_CHANGE,
+                CultivationWorkReview.Disposition.ACCEPTED), decisions.stream().map(CultivationWorkReview.Decision::disposition).toList());
+        var result = f.fields();
+        for (var decision : decisions) if (decision.change().isPresent()) result = decision.change().orElseThrow().apply(result);
+        assertEquals(Set.of(f.job().actor(), first.actor(), independent.actor()), result.jobs().keySet());
+        assertEquals(f.job().stock(), result.jobs().get(f.job().actor()).stock(), "a batch cannot replace the current stock borrower");
+        assertThrows(IllegalArgumentException.class, () -> CultivationWorkReview.batch(f.fields(), rules, List.of(first, first),
+                ignored -> CultivationProcessControl.Operation.LOCAL), "one worker cannot advance twice on the same prepared body");
+    }
+    private static ExactEquipmentState spareTool(Fixture f, String id, int slot) {
+        var original = f.resources().claim().expectedItem();
+        var item = new ExactItemStack(new SubjectId("item:" + id), original.economicOwnerId(), original.itemKind(), 1,
+                new InventoryCustody.ContainerSlot(f.resources().claim().source().containerId(), slot), original.condition());
+        return ExactEquipmentState.fresh(new CanonicalOwnerId(f.fields().owner().world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()),
+                item, f.resources().tool().permittedUses());
+    }
     private static CultivationWorkReview.Input admission(Fixture f, CultivationOwnerState state, SubjectId actor, ExactEquipmentState tool) {
         var controller = f.fields().owner();
         var authority = ResidentAuthorityState.vacant(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),

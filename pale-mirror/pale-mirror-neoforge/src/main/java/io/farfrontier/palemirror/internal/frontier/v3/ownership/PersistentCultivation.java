@@ -15,7 +15,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** One independent home's field continuation. No mailbox waits for another owner. */
 public final class PersistentCultivation extends EventSourcedBehavior<PersistentCultivation.Command, CultivationOwnerState.Change, CultivationOwnerState> {
-    public sealed interface Command permits OwnerStop, Offer, Select, Read, Delivered, Retry, ReviewWork, ToolRegistered, AuthorityChanged, ToolChanged, AuthorityDelivered, ToolDelivered, CheckpointDelivered, WorkRetry, WorkCompleted,
+    public sealed interface Command permits OwnerStop, Offer, Select, Read, Delivered, Retry, ReviewWork, ReviewWorks, ToolRegistered, AuthorityChanged, ToolChanged, AuthorityDelivered, ToolDelivered, CheckpointDelivered, WorkRetry, WorkCompleted,
             WorkCancelled, NativeAcknowledged, StockChanged, StockDelivered, ObserveCell, ObserveSurface, BeginSurfaceLoad, SurfacePresented, Grow, GrowthPresented, ProcessGrant { }
     public record ProcessGrant(SubjectId actor, CultivationProcessControl.Grant grant, ActorRef<Receipt> reply) implements Command { }
     public record Grow(long tick, ActorRef<Receipt> reply) implements Command { }
@@ -30,6 +30,9 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     public record WorkCancelled(CultivationJob expected, long tick, ActorRef<Receipt> reply) implements Command { }
     public record NativeAcknowledged(CultivationJob expected, long tick, ActorRef<Receipt> reply) implements Command { }
     public record ReviewWork(CultivationWorkReview.Input input, ActorRef<Receipt> reply) implements Command { }
+    public record ReviewWorks(List<CultivationWorkReview.Input> inputs, ActorRef<Receipt> reply) implements Command {
+        public ReviewWorks { inputs = List.copyOf(inputs); if (inputs.isEmpty()) throw new IllegalArgumentException("empty field review cohort"); }
+    }
     public record StockChanged(ResourceStockState publication) implements Command { }
     private record StockDelivered(UUID lifetime, ResourceStockChange request, PersistentResourceStock.Receipt receipt, Throwable failure) implements Command { }
     public record ToolRegistered(CanonicalOwnerId owner, ActorRef<PersistentExactEquipment.Command> actor) implements Command { }
@@ -49,7 +52,11 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     public record Read(ActorRef<Receipt> reply) implements Command { }
     private record Delivered(UUID lifetime, CultivationOwnerState.PendingLand request, PersistentLandUse.Receipt receipt, Throwable failure) implements Command { }
     private enum Retry implements Command { INSTANCE }
-    public record Receipt(boolean accepted, CultivationOwnerState state) { }
+    public record Receipt(boolean accepted, CultivationOwnerState state, Map<SubjectId, Boolean> reviews) {
+        public Receipt(boolean accepted, CultivationOwnerState state) { this(accepted, state, Map.of()); }
+        public Receipt { reviews = Map.copyOf(reviews); }
+        public boolean accepted(SubjectId actor) { return reviews.getOrDefault(actor, accepted); }
+    }
     public record Projection(long sequence, CultivationOwnerState state, UUID processEpoch) {
         public Projection(long sequence, CultivationOwnerState state) { this(sequence, state, null); }
     }
@@ -156,21 +163,8 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                     processGrants.put(command.actor(), command.grant());
                     return Effect().reply(command.reply(), new Receipt(true, state));
                 })
-                .onCommand(ReviewWork.class, (state, command) -> {
-                    traceTick = Math.max(traceTick, command.input().tick());
-                    var growth = CultivationGrowth.advance(bootstrap, state, command.input().tick());
-                    if (growth.isPresent()) return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume).thenRun(next -> context.getSelf().tell(command));
-                    Optional<CultivationOwnerState.JobChanged> changed;
-                    var job = state.jobs().get(command.input().actor());
-                    var grant = processGrants.get(command.input().actor());
-                    var operation = !processControlled ? CultivationProcessControl.Operation.LOCAL
-                            : job != null && grant != null && grant.visit().equals(job.id()) ? grant.operation() : CultivationProcessControl.Operation.WAIT;
-                    try { changed = CultivationWorkReview.review(state, rules, command.input(), operation); if (changed.isPresent()) changed.orElseThrow().apply(state); }
-                    catch (IllegalArgumentException overtaken) { CultivationActivityTrace.decision(traceScope,state,command.input(),operation,"OVERTAKEN"); return Effect().reply(command.reply(), new Receipt(false, state)); }
-                    if (changed.isEmpty()) { CultivationActivityTrace.decision(traceScope,state,command.input(),operation,"NO_CHANGE"); resume(state); return Effect().reply(command.reply(), new Receipt(false, state)); }
-                    return Effect().persist(changed.orElseThrow()).thenRun(next -> { CultivationActivityTrace.decision(traceScope,state,command.input(),operation,"ACCEPTED"); publishAndResume(next); })
-                            .thenReply(command.reply(), next -> new Receipt(true, next));
-                })
+                .onCommand(ReviewWork.class, (state, command) -> reviewWorks(state, List.of(command.input()), command.reply()))
+                .onCommand(ReviewWorks.class, (state, command) -> reviewWorks(state, command.inputs(), command.reply()))
                 .onCommand(StockChanged.class, (state, command) -> {
                     var next = command.publication();
                     if (!next.owner().subject().equals(state.owner().subject()) || !next.owner().world().equals(state.owner().world())) throw new IllegalArgumentException("foreign farmer stock publication");
@@ -389,6 +383,25 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
         if (completed == null || completed.output().filter(request -> stock == null || !stock.accepted(request)).isPresent()) return false;
         return completed.tool().map(request -> Optional.ofNullable(equipment.get(request.target().subject()))
                 .flatMap(ExactEquipmentState::lastWork).equals(Optional.of(request))).orElse(true);
+    }
+    private Effect<CultivationOwnerState.Change, CultivationOwnerState> reviewWorks(CultivationOwnerState state,
+            List<CultivationWorkReview.Input> inputs, ActorRef<Receipt> reply) {
+        long tick = inputs.stream().mapToLong(CultivationWorkReview.Input::tick).max().orElseThrow(); traceTick = Math.max(traceTick, tick);
+        var growth = CultivationGrowth.advance(bootstrap, state, tick);
+        if (growth.isPresent()) return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume)
+                .thenRun(next -> context.getSelf().tell(new ReviewWorks(inputs, reply)));
+        var decisions = CultivationWorkReview.batch(state, rules, inputs, input -> {
+            var job = state.jobs().get(input.actor()); var grant = processGrants.get(input.actor());
+            return !processControlled ? CultivationProcessControl.Operation.LOCAL
+                    : job != null && grant != null && grant.visit().equals(job.id()) ? grant.operation() : CultivationProcessControl.Operation.WAIT;
+        });
+        var accepted = new HashMap<SubjectId, Boolean>();
+        decisions.forEach(value -> accepted.put(value.input().actor(), value.disposition() == CultivationWorkReview.Disposition.ACCEPTED));
+        var changes = decisions.stream().flatMap(value -> value.change().stream()).map(value -> (CultivationOwnerState.Change) value).toList();
+        Runnable trace = () -> decisions.forEach(value -> CultivationActivityTrace.decision(traceScope, value.before(), value.input(), value.control(), value.disposition().name()));
+        if (changes.isEmpty()) { trace.run(); resume(state); return Effect().reply(reply, new Receipt(false, state, accepted)); }
+        return Effect().persist(changes).thenRun(next -> { trace.run(); publishAndResume(next); })
+                .thenReply(reply, next -> new Receipt(true, next, accepted));
     }
     @Override public EventHandler<CultivationOwnerState, CultivationOwnerState.Change> eventHandler() {
         return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state));
