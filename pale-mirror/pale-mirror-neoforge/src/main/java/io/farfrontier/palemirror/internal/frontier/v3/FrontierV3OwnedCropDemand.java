@@ -1,0 +1,55 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+/** One coalesced economic projection per home. Route continuations never own it. */
+final class FrontierV3OwnedCropDemand {
+    record Advice(Map<ResourceSiteKind, Long> missing, Map<ResourceSiteKind, Long> deadlines,
+            Map<ResourceSiteKind, OwnedCropDemand.DeliveryBatch> batches, long atTick) {
+        Advice { missing = Map.copyOf(missing); deadlines = Map.copyOf(deadlines); batches = Map.copyOf(batches); }
+        static Advice calculate(FrontierV3OwnedManufacturing.Input input) {
+            var food = HouseholdFoodDemand.calculate(input.rules(), input.living(), input.activities(), input.stock(), input.stations().size(), input.tick());
+            var production = input.calculate();
+            return new Advice(OwnedCropDemand.read(input.rules(), food, production.rawShortfalls()),
+                    OwnedCropDemand.deadlines(input.rules(), food, production), OwnedCropDemand.deliveryBatches(input.rules(), production, food), input.tick());
+        }
+    }
+    private CompletableFuture<Advice> pending;
+    private FrontierV3OwnedManufacturing.Input basis;
+    private Advice current;
+    private long nextRefresh;
+    Optional<Advice> current() { return Optional.ofNullable(current); }
+    long nextRefresh() { return nextRefresh; }
+    boolean ready() { return pending != null && pending.isDone(); }
+    boolean pending() { return pending != null; }
+    void advance(FrontierV3OwnedManufacturing.Input latest,
+            Function<Supplier<Optional<Advice>>, Optional<CompletableFuture<Advice>>> schedule, Runnable wake) {
+        // Advice is not a reservation/commit. Accept progress even if another
+        // publication arrived, then coalesce a refresh; exact revision rejection
+        // would starve this projection while residents continuously consume/work.
+        if (ready()) { current = pending.join(); pending = null; }
+        if (pending != null || basis != null && sameInputs(basis, latest) && latest.tick() < nextRefresh) return;
+        schedule.apply(() -> Optional.of(Advice.calculate(latest))).ifPresent(future -> {
+            basis = latest;
+            nextRefresh = latest.tick() + Math.max(1, latest.rules().cadence().resourceHarvestRetryInterval());
+            pending = future; future.whenComplete((ignored, error) -> wake.run());
+        });
+    }
+    private static boolean sameInputs(FrontierV3OwnedManufacturing.Input a, FrontierV3OwnedManufacturing.Input b) {
+        return a.bootstrap() == b.bootstrap() && a.home().equals(b.home())
+                && a.stock().resources() == b.stock().resources() && a.stock().sources() == b.stock().sources()
+                && a.activities().people() == b.activities().people() && a.stores().equals(b.stores())
+                && a.equipment().equals(b.equipment()) && a.stations().equals(b.stations()) && a.living().equals(b.living())
+                && a.clinical() == b.clinical() && a.economy().permissions().equals(b.economy().permissions())
+                && a.economy().guardTarget() == b.economy().guardTarget()
+                && a.security() == b.security() && a.incoming().equals(b.incoming())
+                && a.field().map(CultivationOwnerState::fields).orElse(null) == b.field().map(CultivationOwnerState::fields).orElse(null)
+                && a.forest().map(ForestryOwnerState::sources).orElse(null) == b.forest().map(ForestryOwnerState::sources).orElse(null)
+                && a.mining().map(ExtractionOwnerState::sources).orElse(null) == b.mining().map(ExtractionOwnerState::sources).orElse(null);
+    }
+}

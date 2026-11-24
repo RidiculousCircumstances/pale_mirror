@@ -25,13 +25,30 @@ EQUIP also gates the first tool reservation and a new pickup. Already submitted
 equipment requests still close. A resident with an unclosed process cannot admit
 another visit, bounding retained processes during a bridge outage.
 
-`FieldWorkRules` holds a serial derived session per observed pilot field. Scalar
+`FieldWorkRules` holds a serial derived session per observed field, independently
+of whether Temporal manages that settlement. Scalar
 cell facts contain soil/crop, accounted state, blocked access, pending player
-break and admitted sowing. Harvest demand and another worker's occupancy are
-separate facts. Logical eligibility for preparing/sowing a free cell does not
+break and admitted sowing. Consumer shortfall, deadline, recipe/buffer coverage,
+worker position and another worker's occupancy are separate facts.
+Logical eligibility for preparing/sowing a free cell does not
 depend on ripe cells elsewhere. Current owner validation still rejects stale
 cells, duplicate work and invalid resources. Scope facts update only on change;
 sessions close on host release. No new world graph or route cache is introduced.
+
+Crop demand has its own coalesced owner-worker calculation, independent of
+worker/tool route admission. Finished advisory projections are accepted despite
+ordinary publication churn, then refreshed from the newest inputs; changes and
+the existing harvest-retry cadence also refresh accrued metabolism. The bundle
+has its source tick and feeds both action selection and dispatch. It does not
+reserve resources, and committed/carried grain does not make a recipe executable.
+
+An uncovered recipe or near-term replenishment buffer gives harvesting a derived
+preference before spatial ranking. Already reached admitted seedbeds retain a
+local continuation, including immediate resowing after harvest, even under
+sustained consumer shortage. This prevents the preference from becoming a global
+ripe-field drain. Once the buffer is covered or no preferred target is available,
+ordinary spatial ranking chooses among all eligible work. Native diagnostics
+record the projection age, coverage and actual selection reason.
 
 ## Waits, effects and recovery
 

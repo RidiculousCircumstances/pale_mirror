@@ -22,7 +22,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedFieldWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold, boolean canonicalNative) { }
-    private record Input(FrontierWorldState geometry, CultivationOwnerState field, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, FungibleResourceLedger stock, List<ContainerRecord> stores, FrontierV3OwnedManufacturing.Input manufacturing, Set<SubjectId> pendingProcesses, long tick) { }
+    private record Input(FrontierWorldState geometry, CultivationOwnerState field, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, FungibleResourceLedger stock, List<ContainerRecord> stores, FrontierV3OwnedCropDemand.Advice demand, Set<SubjectId> pendingProcesses, long tick) { }
     private record ObservedCell(SubjectId site, ResourceFieldLayout.Cell cell) { }
     private record Result(Optional<CultivationJob> job) { }
     private record Choice(Person worker, SubjectId site, Tool source, ShipmentEndpoint endpoint) { }
@@ -32,7 +32,6 @@ final class FrontierV3OwnedFieldWork {
         List<SubjectId> fields;
         Map<ResourceSiteKind, Long> cropDemand;
         Map<ResourceSiteKind, Long> cropDeadlines;
-        Map<ResourceSiteKind, OwnedCropDemand.DeliveryBatch> deliveryBatches;
         int person, tool, field;
         KnownPedestrianRouteKnowledge knowledge;
         volatile FrontierWorldState latestGeometry;
@@ -65,12 +64,8 @@ final class FrontierV3OwnedFieldWork {
             }
             var home = input.field().owner().subject(); var rules = input.geometry().bootstrap().ruleset();
             if (people == null) {
-                var manufacturing = input.manufacturing();
-                var food = HouseholdFoodDemand.calculate(rules, manufacturing.living(), input.household(), manufacturing.stock(), manufacturing.stations().size(), input.tick());
-                var production = manufacturing.calculate();
-                cropDemand = OwnedCropDemand.read(rules, food, production.rawShortfalls());
-                cropDeadlines = OwnedCropDemand.deadlines(rules, food, production);
-                deliveryBatches = OwnedCropDemand.deliveryBatches(rules, production, food);
+                cropDemand = input.demand().missing();
+                cropDeadlines = input.demand().deadlines();
                 people = input.people().stream().filter(value -> (value.hot() || value.cold().isPresent()) && value.authority().alive()
                         && !input.pendingProcesses().contains(value.authority().owner().subject())
                         && input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, value.authority().owner().subject())
@@ -176,8 +171,7 @@ final class FrontierV3OwnedFieldWork {
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> planning;
         final PedestrianPreparationWaitIndex.Key key;
         boolean waiting, admissionRetired, suppressSelection;
-        Map<ResourceSiteKind, Long> cropDemand;
-        Map<ResourceSiteKind, OwnedCropDemand.DeliveryBatch> deliveryBatches = Map.of();
+        final FrontierV3OwnedCropDemand demand = new FrontierV3OwnedCropDemand();
         final Runnable ready;
         Home(CanonicalOwnerId owner, Runnable ready) {
             this.ready = ready;
@@ -216,7 +210,7 @@ final class FrontierV3OwnedFieldWork {
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready, FrontierV3TemporalFields fieldPilot) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         this.fieldPilot = fieldPilot;
-        if (fieldPilot.enabled()) FieldWorkRules.prepare();
+        FieldWorkRules.prepare();
     }
     OptionalLong nextDeadline(FrontierV3SecurityOwners.CultivationHandle owner, long tick) {
         var home = homes.get(owner.owner.subject()); var state = owner.state().orElse(null);
@@ -230,7 +224,8 @@ final class FrontierV3OwnedFieldWork {
         if (home.planning != null && home.planning.isDone()
                 && state.jobs().values().stream().noneMatch(job -> job.stock().isPresent())) return OptionalLong.of(tick);
         if (!home.readyActors.isEmpty()) return OptionalLong.of(tick);
-        long next = Long.MAX_VALUE;
+        long next = home.demand.pending() ? Long.MAX_VALUE : home.demand.nextRefresh();
+        if (home.demand.ready()) next = tick;
         for (var job : state.jobs().values()) {
             var boundary = Home.boundary(job);
             if (boundary != null && !boundary.equals(home.dispatchedWork.get(job.actor()))) next = Math.min(next, boundary.progress().activeUntilTick());
@@ -293,6 +288,7 @@ final class FrontierV3OwnedFieldWork {
         home.suppressSelection = false;
         var state = owner.state().orElseThrow();
         home.sync(state, level.getGameTime());
+        refreshDemand(level, environment, owner, home, resources);
         if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(owner.owner,
                 () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
                 request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actorId())))
@@ -358,10 +354,6 @@ final class FrontierV3OwnedFieldWork {
         if (home.waiting && FrontierV3ResidentNavigation.nativeReady(home.key)) home.waiting = false;
         if (home.planning != null && home.planning.isDone()) {
             var step = home.planning.join();
-            if (home.preparation.cropDemand != null) {
-                home.cropDemand = home.preparation.cropDemand;
-                home.deliveryBatches = home.preparation.deliveryBatches;
-            }
             if (!admissionOpen || home.admissionRetired) {
                 home.planning = null; home.preparation = null; home.waiting = false;
                 FrontierV3ResidentNavigation.releaseNative(home.key);
@@ -385,7 +377,7 @@ final class FrontierV3OwnedFieldWork {
             FrontierV3ResidentNavigation.releaseNative(home.key);
             home.nextPlan = level.getGameTime();
         }
-        if (!workDue && admissionOpen && offer.isEmpty() && home.planning == null && !home.waiting && level.getGameTime() >= home.nextPlan) {
+        if (home.demand.current().isPresent() && !workDue && admissionOpen && offer.isEmpty() && home.planning == null && !home.waiting && level.getGameTime() >= home.nextPlan) {
             if (home.preparation == null) {
                 home.admissionRetired = false;
                 var people = new ArrayList<Person>();
@@ -408,11 +400,7 @@ final class FrontierV3OwnedFieldWork {
                             Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId()))
                                 .filter(source -> source.phase() == ResourceStockSource.Phase.HOT || source.phase() == ResourceStockSource.Phase.LOADING).isPresent()));
                 });
-                var living = people.stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
-                        .map(person -> person.authority().profile().orElseThrow()).toList();
-                var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(resources.owner)).flatMap(value -> value.state().stream()).toList();
-                var manufacturing = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, owner.owner.subject(), resources.state().orElseThrow(), storageContainers, householdState, stations, living, level.getGameTime());
-                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, resources.state().orElseThrow().resources(), storageContainers, manufacturing, fieldPilot.pendingActors(owner.owner.subject()), level.getGameTime()));
+                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, resources.state().orElseThrow().resources(), storageContainers, home.demand.current().orElseThrow(), fieldPilot.pendingActors(owner.owner.subject()), level.getGameTime()));
             }
             var preparation = home.preparation; preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(home.key);
@@ -460,36 +448,47 @@ final class FrontierV3OwnedFieldWork {
             arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), job.goal().orElseThrow()));
         var selection = Optional.<ResourceFieldWorkTarget>empty();
         int eligibleCells = 0, waitingCells = 0;
-        var harvestDemand = home.cropDemand != null && home.cropDemand.getOrDefault(state.fields().declarations().get(retained.site()).kind(), 0L) > 0;
+        var demandAdvice = home.demand.current();
+        var harvestDemand = demandAdvice.map(value -> value.missing().getOrDefault(state.fields().declarations().get(retained.site()).kind(), 0L) > 0).orElse(false);
+        var cropKind = state.fields().declarations().get(retained.site()).kind();
+        var consumerBatch = demandAdvice.map(value -> value.batches().get(cropKind)).orElse(new OwnedCropDemand.DeliveryBatch(64, 64));
+        OwnedCropDemand.Dispatch dispatch = null;
         if (job != null && job.phase() == CultivationJob.Phase.SELECT_CELL) {
+            var departures = state.jobs().values().stream().filter(value -> fieldPilot.operation(value) == CultivationProcessControl.Operation.DEPOSIT)
+                    .map(CultivationJob::actor).collect(java.util.stream.Collectors.toSet());
+            dispatch = OwnedCropDemand.dispatch(state, resources.state().orElseThrow(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), cropKind, consumerBatch, actor, departures);
+        }
+        if (job != null && job.phase() == CultivationJob.Phase.SELECT_CELL && admissionOpen) {
             // Existing effects and transfers settle without this advice. Only
             // starting the next cell waits for the first ordinary demand slice.
-            if (home.cropDemand == null && admissionOpen) return;
+            if (demandAdvice.isEmpty()) return;
             var cycle = state.fields().cycle(job.site()); var occupied = state.jobs().values().stream().filter(value -> !value.actor().equals(actor)).flatMap(value -> value.work().stream())
                     .filter(value -> value.target().siteId().equals(job.site())).map(value -> value.target().cellId()).collect(java.util.stream.Collectors.toSet());
             var allowed = new HashSet<ResourceFieldLayout.CellId>();
-            if (fieldPilot.manages(owner.owner.subject())) {
-                var projected = cycle.layout().cells().stream().map(cell -> {
-                    var condition = cycle.cell(cell.id());
-                    return new FieldWorkRules.Cell(cell.id(), condition.soil(), condition.crop(), condition.accounted(), condition.workAccessBlocked(),
-                            cycle.pendingPlayerBreaks().containsKey(cell.id()), cycle.sowing().cells().contains(cell.id()));
-                }).toList();
-                var rules = home.fieldRules.computeIfAbsent(job.site(), ignored -> new FieldWorkRules());
-                var eligibility = rules.update(projected, new FieldWorkRules.HarvestDemand(harvestDemand), occupied);
-                allowed.addAll(eligibility.keySet());
-                var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
-                if (ActivityTrace.enabled(scope) && !Objects.equals(home.tracedFieldRules.get(job.site()), rules.updates())) {
-                    ActivityTrace.record(scope, job.admission().successor(), "field-rules", ActivityTrace.Kind.DECISION, "ELIGIBLE", "INDEPENDENT_CELL_FACTS", job.site().value(),
-                            level.getGameTime(), state.revision(), "", Map.of("sowEligible", eligibility.values().stream().filter(kind -> kind == FieldWorkRules.Kind.PREPARE_OR_SOW).count(),
-                                "harvestEligible", eligibility.values().stream().filter(kind -> kind == FieldWorkRules.Kind.HARVEST).count(), "occupied", occupied.size(),
-                                "matureRemaining", projected.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.MATURE && !cell.accounted()).count()));
-                    home.tracedFieldRules.put(job.site(), rules.updates());
-                }
-            } else for (var cell : cycle.layout().cells())
-                if (!occupied.contains(cell.id()) && FieldWorkDemand.allowed(cycle, cell.id(), harvestDemand)) allowed.add(cell.id());
+            var projected = cycle.layout().cells().stream().map(cell -> {
+                var condition = cycle.cell(cell.id());
+                return new FieldWorkRules.Cell(cell.id(), condition.soil(), condition.crop(), condition.accounted(), condition.workAccessBlocked(),
+                        cycle.pendingPlayerBreaks().containsKey(cell.id()), cycle.sowing().cells().contains(cell.id()));
+            }).toList();
+            var rules = home.fieldRules.computeIfAbsent(job.site(), ignored -> new FieldWorkRules());
+            var advice = demandAdvice.orElseThrow();
+            long remainingDeadline = Math.max(0, advice.deadlines().get(cropKind) - Math.max(0, level.getGameTime() - advice.atTick()));
+            long lead = bootstrap.ruleset().goodsTrade().supplyPlanning().require(cropKind == ResourceSiteKind.WHEAT_FIELD ? FoodCatalog.BREAD : cropKind.resourceKind()).leadTicks();
+            var demand = FieldWorkRules.Demand.from(advice.missing().get(cropKind), remainingDeadline, lead, dispatch);
+            var eligibility = rules.update(projected, demand, occupied);
+            allowed.addAll(eligibility.keySet());
+            selection = rules.select(cycle, body.body().location().supportingSurface());
+            var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+            if (ActivityTrace.enabled(scope) && !Objects.equals(home.tracedFieldRules.get(job.site()), rules.updates())) {
+                ActivityTrace.record(scope, job.admission().successor(), "field-rules", ActivityTrace.Kind.DECISION, "ELIGIBLE", "INDEPENDENT_CELL_FACTS", job.site().value(),
+                        level.getGameTime(), state.revision(), "", Map.of("sowEligible", eligibility.values().stream().filter(kind -> kind == FieldWorkRules.Kind.PREPARE_OR_SOW).count(),
+                            "harvestEligible", eligibility.values().stream().filter(kind -> kind == FieldWorkRules.Kind.HARVEST).count(), "occupied", occupied.size(),
+                            "matureRemaining", projected.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.MATURE && !cell.accounted()).count(),
+                            "preferred", rules.selectionReason(), "missing", demand.missing(), "deadlineTicks", demand.deadlineTicks(),
+                            "adviceTick", advice.atTick(), "covered", (long) demand.stored() + demand.committed() + demand.carried()));
+                home.tracedFieldRules.put(job.site(), rules.updates());
+            }
             eligibleCells = allowed.size(); waitingCells = occupied.size();
-            var slot = cycle.nextWorkSlot(body.body().location().supportingSurface(), index -> allowed.contains(cycle.layout().cells().get(index).id()));
-            if (slot.isPresent()) selection = Optional.of(cycle.target(cycle.layout().cells().get(slot.getAsInt()).id()));
         }
         var action = Optional.<ExactEquipmentChange>empty(); var item = tool.state().orElseThrow();
         boolean mayTakeTool = job == null || job.phase() != CultivationJob.Phase.TAKE_TOOL
@@ -623,14 +622,9 @@ final class FrontierV3OwnedFieldWork {
         boolean unavailable = sourceUnavailable || job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent() && transfer.isEmpty();
         if (sourceUnavailable) home.cargo.rejected(job.delivery().orElseThrow(), level.getGameTime(), bootstrap.ruleset());
-        var cropKind = state.fields().declarations().get(retained.site()).kind();
-        var consumerBatch = home.deliveryBatches.getOrDefault(cropKind, new OwnedCropDemand.DeliveryBatch(64, 64));
         int dispatchBatch = consumerBatch.minimum();
         if (job != null && job.phase() == CultivationJob.Phase.SELECT_CELL) {
             var stock = resources.state().orElseThrow();
-            var departures = state.jobs().values().stream().filter(value -> fieldPilot.operation(value) == CultivationProcessControl.Operation.DEPOSIT)
-                    .map(CultivationJob::actor).collect(java.util.stream.Collectors.toSet());
-            var dispatch = OwnedCropDemand.dispatch(state, stock, resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), cropKind, consumerBatch, actor, departures);
             dispatchBatch = dispatch.quantity();
             var held = stock.resources().accounts().get(job.cargoAccount());
             int quantity = held == null ? 0 : held.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
@@ -671,6 +665,29 @@ final class FrontierV3OwnedFieldWork {
         // Selection alone is not service: missing peer/body/tool inputs can
         // return above. Consume this exact interval only after its review left.
         if (boundary != null && boundary.progress().activeUntilTick() <= level.getGameTime()) home.dispatchedWork.put(actor, boundary);
+    }
+    private void refreshDemand(ServerLevel level, FrontierV3ResidentEnvironment environment,
+            FrontierV3SecurityOwners.CultivationHandle owner, Home home, FrontierV3SecurityOwners.ResourceHandle resources) {
+        var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
+        if (household == null) return;
+        var living = new ArrayList<ResidentProfile>();
+        for (var actor : household.people().keySet()) {
+            var resident = residents.get(actor);
+            if (resident == null || resident.authorityView().isEmpty() || resident.bodyView().isEmpty()) return;
+            var authority = resident.authorityView().orElseThrow().state();
+            if (authority.alive() && resident.bodyView().orElseThrow().state().body().location().condition().status() == ActorLifeStatus.ALIVE)
+                living.add(authority.profile().orElseThrow());
+        }
+        var stores = resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
+        var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(resources.owner)).flatMap(value -> value.state().stream()).toList();
+        var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, owner.owner.subject(), resources.state().orElseThrow(), stores, household, stations, living, level.getGameTime());
+        var previous = home.demand.current();
+        home.demand.advance(input, slice -> environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.ORDINARY, slice), home.ready);
+        if (ActivityTrace.enabled(home.traceScope) && !home.demand.current().equals(previous)) home.demand.current().ifPresent(advice ->
+                ActivityTrace.record(home.traceScope, null, "field-demand", ActivityTrace.Kind.DECISION, "PUBLISHED", "ECONOMIC_PROJECTION_INDEPENDENT_OF_ROUTES",
+                        owner.owner.subject().value(), level.getGameTime(), owner.state().orElseThrow().revision(), "",
+                        Map.of("adviceTick", advice.atTick(), "ageTicks", Math.max(0, level.getGameTime() - advice.atTick()),
+                                "missing", advice.missing(), "deadlines", advice.deadlines(), "batches", advice.batches())));
     }
     void releaseNativeSources(ServerLevel level) {
         homes.values().forEach(home -> {home.sourceLeases.retain(level,Set.of()); home.equipment.values().forEach(executor -> executor.releaseNativeSources(level)); if(home.cargo!=null)home.cargo.releaseNativeSources(level);
