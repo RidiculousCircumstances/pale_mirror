@@ -296,7 +296,10 @@ class CultivationOwnerContinuationTest {
                 new ResourceStoragePolicy(new ShipmentEndpoint.Storage(state.owner().subject(), warehouseId, warehouseAt, Optional.empty(), warehouseAt),
                         ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
         // Repeated current stock images, rather than a first-delivery flag.
-        for (int buffer : List.of(2, 3, 0, 2)) {
+        record BufferCase(int stored, int target, boolean leaving) { }
+        for (var sample : List.of(new BufferCase(2, 3, true), new BufferCase(3, 3, false), new BufferCase(0, 3, false),
+                new BufferCase(2, 12, true), new BufferCase(11, 12, true), new BufferCase(12, 12, false))) {
+            int buffer = sample.stored();
             var ledger = stock.resources();
             if (buffer > 0) {
                 var lot = new ResourceLot(new SubjectId("lot:dispatch-buffer"), state.owner().subject(), "minecraft:wheat", buffer, "test:finite-buffer", List.of());
@@ -305,7 +308,7 @@ class CultivationOwnerContinuationTest {
             }
             var sources = new ArrayList<>(stock.sources().containers().values()); sources.add(ResourceStockSource.fresh(stock.owner(), warehouseId));
             var currentStock = ResourceStockState.fresh(stock.owner(), ledger, stock.controllers(), ResourceStockSources.fresh(sources));
-            var dispatch = OwnedCropDemand.dispatch(state, currentStock, List.of(warehouse), fields.declarations().get(job.site()).kind(), 3, job.actor());
+            var dispatch = OwnedCropDemand.dispatch(state, currentStock, List.of(warehouse), fields.declarations().get(job.site()).kind(), new OwnedCropDemand.DeliveryBatch(3, sample.target()), job.actor());
             int threshold = dispatch.quantity();
             var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, f.resources().tool().apply(f.completion().tool().orElseThrow()), currentStock, Optional.empty(),
                     Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.of(fields.cycle(job.site()).target(work.target().cellId())),
@@ -316,10 +319,10 @@ class CultivationOwnerContinuationTest {
             assertTrue(CultivationWorkReview.review(state, rules, input, CultivationProcessControl.Operation.CLOSE).isEmpty(), "closure cannot abandon held crop");
             assertEquals(CultivationJob.Phase.TO_STORE, CultivationWorkReview.review(state, rules, input,
                     CultivationProcessControl.Operation.DEPOSIT).orElseThrow().next().orElseThrow().phase());
-            assertEquals(buffer != 2, CultivationWorkReview.review(state, rules, input, CultivationProcessControl.Operation.CULTIVATE).isPresent(),
+            assertEquals(!sample.leaving(), CultivationWorkReview.review(state, rules, input, CultivationProcessControl.Operation.CULTIVATE).isPresent(),
                     "continue cannot start another cell after the consumer batch boundary");
-            assertEquals(buffer == 2 ? CultivationJob.Phase.TO_STORE : CultivationJob.Phase.TO_CELL, next.phase());
-            assertEquals(buffer == 2 ? Optional.of(order) : Optional.empty(), next.delivery());
+            assertEquals(sample.leaving() ? CultivationJob.Phase.TO_STORE : CultivationJob.Phase.TO_CELL, next.phase());
+            assertEquals(sample.leaving() ? Optional.of(order) : Optional.empty(), next.delivery());
             assertEquals(1, stock.resources().accounts().get(job.cargoAccount()).lotQuantities().values().stream().mapToInt(Integer::intValue).sum(), "travel advice is not a resource transfer");
         }
     }

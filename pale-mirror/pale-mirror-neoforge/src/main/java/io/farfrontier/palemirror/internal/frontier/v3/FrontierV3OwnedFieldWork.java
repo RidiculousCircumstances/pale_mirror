@@ -32,7 +32,7 @@ final class FrontierV3OwnedFieldWork {
         List<SubjectId> fields;
         Map<ResourceSiteKind, Long> cropDemand;
         Map<ResourceSiteKind, Long> cropDeadlines;
-        Map<ResourceSiteKind, Integer> deliveryQuantities;
+        Map<ResourceSiteKind, OwnedCropDemand.DeliveryBatch> deliveryBatches;
         int person, tool, field;
         KnownPedestrianRouteKnowledge knowledge;
         volatile FrontierWorldState latestGeometry;
@@ -70,7 +70,7 @@ final class FrontierV3OwnedFieldWork {
                 var production = manufacturing.calculate();
                 cropDemand = OwnedCropDemand.read(rules, food, production.rawShortfalls());
                 cropDeadlines = OwnedCropDemand.deadlines(rules, food, production);
-                deliveryQuantities = OwnedCropDemand.deliveryQuantities(rules, production);
+                deliveryBatches = OwnedCropDemand.deliveryBatches(rules, production, food);
                 people = input.people().stream().filter(value -> (value.hot() || value.cold().isPresent()) && value.authority().alive()
                         && !input.pendingProcesses().contains(value.authority().owner().subject())
                         && input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, value.authority().owner().subject())
@@ -177,7 +177,7 @@ final class FrontierV3OwnedFieldWork {
         final PedestrianPreparationWaitIndex.Key key;
         boolean waiting, admissionRetired, suppressSelection;
         Map<ResourceSiteKind, Long> cropDemand;
-        Map<ResourceSiteKind, Integer> deliveryQuantities = Map.of();
+        Map<ResourceSiteKind, OwnedCropDemand.DeliveryBatch> deliveryBatches = Map.of();
         final Runnable ready;
         Home(CanonicalOwnerId owner, Runnable ready) {
             this.ready = ready;
@@ -360,7 +360,7 @@ final class FrontierV3OwnedFieldWork {
             var step = home.planning.join();
             if (home.preparation.cropDemand != null) {
                 home.cropDemand = home.preparation.cropDemand;
-                home.deliveryQuantities = home.preparation.deliveryQuantities;
+                home.deliveryBatches = home.preparation.deliveryBatches;
             }
             if (!admissionOpen || home.admissionRetired) {
                 home.planning = null; home.preparation = null; home.waiting = false;
@@ -624,8 +624,8 @@ final class FrontierV3OwnedFieldWork {
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent() && transfer.isEmpty();
         if (sourceUnavailable) home.cargo.rejected(job.delivery().orElseThrow(), level.getGameTime(), bootstrap.ruleset());
         var cropKind = state.fields().declarations().get(retained.site()).kind();
-        int consumerBatch = home.deliveryQuantities.getOrDefault(cropKind, 64);
-        int dispatchBatch = consumerBatch;
+        var consumerBatch = home.deliveryBatches.getOrDefault(cropKind, new OwnedCropDemand.DeliveryBatch(64, 64));
+        int dispatchBatch = consumerBatch.minimum();
         if (job != null && job.phase() == CultivationJob.Phase.SELECT_CELL) {
             var stock = resources.state().orElseThrow();
             var departures = state.jobs().values().stream().filter(value -> fieldPilot.operation(value) == CultivationProcessControl.Operation.DEPOSIT)
@@ -640,7 +640,7 @@ final class FrontierV3OwnedFieldWork {
                     eligibleCells, waitingCells, quantity, dispatchBatch), level.getGameTime());
             if (traceScope != null) ActivityTrace.record(traceScope, retained.admission().successor(), "field-dispatch", ActivityTrace.Kind.DECISION,
                     "SELECT_CELL", "CURRENT_CONSUMER_BUFFER", retained.id().value(), level.getGameTime(), state.revision(), "",
-                    Map.of("crop", cropKind.name(), "consumerBatch", consumerBatch, "stored", dispatch.stored(), "producerCargo", dispatch.producerCargo(), "dispatchBatch", dispatchBatch));
+                    Map.of("crop", cropKind.name(), "consumerBatch", consumerBatch.minimum(), "desiredBuffer", dispatch.desiredBuffer(), "committed", dispatch.committed(), "stored", dispatch.stored(), "producerCargo", dispatch.producerCargo(), "dispatchBatch", dispatchBatch));
         }
         var input = new CultivationWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), item, resources.state().orElseThrow(), arrival, coldActor,
                 offer, selection, action, effect, deposit, transfer, coldTransfer, sourceTransfer, unavailable, ordinary, harvestDemand,

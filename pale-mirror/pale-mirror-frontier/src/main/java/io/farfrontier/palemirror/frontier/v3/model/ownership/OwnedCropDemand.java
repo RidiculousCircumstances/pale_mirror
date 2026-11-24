@@ -38,17 +38,22 @@ public final class OwnedCropDemand {
     }
     /** Dispatch against the consumer's current buffer, not whether this worker
      * delivered once earlier. Several producers may together complete a batch. */
-    public record Dispatch(int consumerBatch, int stored, int producerCargo, int quantity) { }
+    public record DeliveryBatch(int minimum, int buffer) {
+        public DeliveryBatch {
+            if (minimum < 1 || buffer < minimum || buffer > 64)
+                throw new IllegalArgumentException("invalid crop replenishment batch");
+        }
+    }
+    public record Dispatch(int consumerBatch, int desiredBuffer, int stored, int committed, int producerCargo, int quantity) { }
     public static Dispatch dispatch(CultivationOwnerState field, ResourceStockState stock,
-            Collection<ContainerRecord> containers, ResourceSiteKind crop, int consumerBatch, SubjectId actor) {
-        return dispatch(field, stock, containers, crop, consumerBatch, actor, Set.of());
+            Collection<ContainerRecord> containers, ResourceSiteKind crop, DeliveryBatch batch, SubjectId actor) {
+        return dispatch(field, stock, containers, crop, batch, actor, Set.of());
     }
     /** Admitted macro departures count before the native walk starts; their
      * retained grant must close normally rather than being revoked as stale. */
     public static Dispatch dispatch(CultivationOwnerState field, ResourceStockState stock,
-            Collection<ContainerRecord> containers, ResourceSiteKind crop, int consumerBatch, SubjectId actor, Set<SubjectId> admittedDepartures) {
-        if (!field.owner().world().equals(stock.owner().world()) || !field.owner().subject().equals(stock.owner().subject())
-                || consumerBatch < 1 || consumerBatch > 64)
+            Collection<ContainerRecord> containers, ResourceSiteKind crop, DeliveryBatch batch, SubjectId actor, Set<SubjectId> admittedDepartures) {
+        if (!field.owner().world().equals(stock.owner().world()) || !field.owner().subject().equals(stock.owner().subject()))
             throw new IllegalArgumentException("crop dispatch lost its owner or consumer batch");
         int stored = OwnedStockAvailability.stored(stock, containers).getOrDefault(crop.resourceKind(), 0);
         int cargo = field.jobs().values().stream().map(CultivationJob::cargoAccount)
@@ -62,14 +67,20 @@ public final class OwnedCropDemand {
             if (job.phase() == CultivationJob.Phase.TO_STORE || job.phase() == CultivationJob.Phase.DEPOSIT || admittedDepartures.contains(job.actor())) committed = Math.addExact(committed, held);
             else if (job.phase() == CultivationJob.Phase.SELECT_CELL && held > 0) ready.put(job.actor(), held);
         }
-        int remaining = Math.max(0, consumerBatch - stored - committed);
-        int full = 64 / consumerBatch * consumerBatch;
-        var urgent = urgentProducers(remaining, ready);
-        int quantity = admittedDepartures.contains(actor) ? 1 : remaining == 0 ? full : ready.values().stream().mapToInt(Integer::intValue).sum() < remaining
-                ? remaining : urgent.contains(actor) ? 1 : full;
-        return new Dispatch(consumerBatch, stored, cargo, quantity);
+        int remaining = Math.max(0, batch.buffer() - stored - committed);
+        int restart = Math.max(0, batch.minimum() - stored - committed);
+        int minimum = Math.min(remaining, restart > 0 ? restart : batch.minimum());
+        int available = ready.values().stream().mapToInt(Integer::intValue).sum();
+        // A larger replenishment target must not hold the first useful recipe
+        // until a whole buffer is harvested. Dispatch the available cohort,
+        // bounded by the still-uncovered target; current departures cover it once.
+        var urgent = urgentProducers(available >= minimum ? Math.min(remaining, available) : 0, ready);
+        int full = 64 / batch.minimum() * batch.minimum();
+        int quantity = admittedDepartures.contains(actor) ? 1 : remaining == 0 ? full : available < minimum
+                ? minimum : urgent.contains(actor) ? 1 : full;
+        return new Dispatch(batch.minimum(), batch.buffer(), stored, committed, cargo, quantity);
     }
-    /** Send only enough current pockets to restart the consumer. A large
+    /** Send only enough current pockets to cover the requested gap. A large
      * pocket is preferable to several trips; ties are stable, not blanket recall. */
     static Set<SubjectId> urgentProducers(int missing, Map<SubjectId, Integer> ready) {
         if (missing < 0 || ready.values().stream().anyMatch(count -> count < 1 || count > 64)) throw new IllegalArgumentException("invalid crop dispatch offers");
@@ -80,20 +91,27 @@ public final class OwnedCropDemand {
         }
         return remaining == 0 ? Set.copyOf(selected) : Set.of();
     }
-    /** Minimum material batch requested by the current consumer plan. Actual
-     * dispatch compares this with the fresh available buffer and producer cargo.
-     * This advice grants no
-     * stock and never marks an in-transit input ready for manufacturing. */
-    public static Map<ResourceSiteKind, Integer> deliveryQuantities(FrontierRuleset rules, OwnedProductionDemand.Result production) {
-        var result = new EnumMap<ResourceSiteKind, Integer>(ResourceSiteKind.class);
+    /** Keep recipe indivisibility separate from replenishment coverage. The
+     * food owner's metabolic flow and registered lead time size its buffer;
+     * neither this advice nor producer cargo makes manufacturing inputs ready. */
+    public static Map<ResourceSiteKind, DeliveryBatch> deliveryBatches(FrontierRuleset rules, OwnedProductionDemand.Result production,
+            HouseholdFoodDemand.Demand food) {
+        var result = new EnumMap<ResourceSiteKind, DeliveryBatch>(ResourceSiteKind.class);
         for (var crop : rules.fields().cultivationCrops()) {
             int quantity = 64;
+            if (crop == ResourceSiteKind.WHEAT_FIELD && food.breadMissing() > 0)
+                quantity = Math.min(quantity, rules.production().require(BakeryRecipes.BREAD).inputUnitsPerBatch());
             for (var request : production.requests()) {
                 int input = request.recipe().ingredients().stream().filter(group -> group.acceptedItems().contains(crop.resourceKind()))
                         .mapToInt(group -> group.quantity()).sum();
                 if (input > 0) quantity = Math.min(quantity, input);
             }
-            result.put(crop, quantity);
+            long target = quantity;
+            if (crop == ResourceSiteKind.WHEAT_FIELD) {
+                long lead = rules.goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks();
+                target = Math.max(target, Math.min(food.wheatTarget(), food.wheatConsumption().over(lead)));
+            }
+            result.put(crop, new DeliveryBatch(quantity, (int) Math.min(64L, target)));
         }
         return Map.copyOf(result);
     }
