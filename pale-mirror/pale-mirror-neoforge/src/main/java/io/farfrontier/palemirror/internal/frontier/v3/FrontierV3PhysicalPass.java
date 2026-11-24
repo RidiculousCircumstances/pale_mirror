@@ -24,7 +24,8 @@ final class FrontierV3PhysicalPass {
     long elapsed() { return spent + (running ? clock.getAsLong() - activeStarted : 0); }
     /** One reserved, bounded adoption pass per native tick. It may precede the
      * ordinary round, but its cost is charged to the same tick and cannot be
-     * renewed by callbacks. The caller admits only already completed replies. */
+     * renewed by callbacks. The caller admits only completed replies and short due contact reviews;
+     * economic preparation stays in the ordinary stages. */
     void completeReady(BooleanSupplier admitted, Runnable execute) {
         if (completedTurn || !admitted.getAsBoolean()) return;
         if (running) throw new IllegalStateException("reentrant reply adoption");

@@ -128,15 +128,21 @@ final class FrontierV3ResidentEconomy {
     private static void register(Map<CanonicalOwnerId, RegisteredStep> registered, CanonicalOwnerId owner, ReadyStep step, Set<ProductionRecipe.Id> plannedRecipes) {
         if (registered.putIfAbsent(owner, new RegisteredStep(new Binding(owner, plannedRecipes), step)) != null) throw new IllegalArgumentException("duplicate resident economy owner adapter");
     }
+    private boolean currentReviewsFirst;
     void resumeCompleted(ServerLevel level, long allowanceNanos) {
         var budget = new FrontierV3PhysicalTransitionBudget(allowanceNanos, System::nanoTime);
+        // Both services share the already reserved readiness allowance. A
+        // continuous stream of replies cannot starve short contact renewals.
+        boolean reviewsFirst = currentReviewsFirst; currentReviewsFirst = !currentReviewsFirst;
+        if (reviewsFirst) stations.resumeCurrentReviews(level, budget);
         int count = bindings.economicCompletionCount();
         while (count-- > 0 && budget.tryStart()) {
-            var owner = bindings.pollEconomicCompletion(); if (owner == null) return;
+            var owner = bindings.pollEconomicCompletion(); if (owner == null) break;
             var step = completionSteps.get(owner);
             if (step == null) throw new IllegalStateException("completed reply names an unregistered adoption: " + owner);
             step.accept(level);
         }
+        if (!reviewsFirst) stations.resumeCurrentReviews(level, budget);
     }
     void resumeUrgent(ServerLevel level, FrontierV3ResidentEnvironment environment) { behaviours.resumeUrgent(level, environment); }
     void tick(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) { advance(level, environment, true, budget); }
