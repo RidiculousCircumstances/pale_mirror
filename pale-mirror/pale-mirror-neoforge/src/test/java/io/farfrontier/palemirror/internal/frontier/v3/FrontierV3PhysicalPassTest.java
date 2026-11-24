@@ -8,6 +8,22 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3PhysicalPassTest {
+    @Test void nestedOwnerWorkUsesRemainingParentTimeWithoutRenewingItAcrossCallbacks() {
+        var clock = new AtomicLong(); var pass = new FrontierV3PhysicalPass(clock::get); pass.begin(60);
+        var owners = new ArrayList<Integer>();
+        pass.run(1, () -> pass.elapsed() < 10, stage -> {
+            clock.addAndGet(3); // Other work in the same native pass.
+            var budget = FrontierV3PhysicalTransitionBudget.shared(10, pass::elapsed);
+            for (int owner = 0; owner < 20 && budget.tryStart(); owner++) { owners.add(owner); clock.addAndGet(2); }
+        });
+        assertEquals(List.of(0, 1, 2, 3), owners, "all remaining headroom is useful; only a started transition can overrun");
+        assertEquals(11, pass.elapsed());
+        pass.continueReady(1, () -> true, () -> assertFalse(FrontierV3PhysicalTransitionBudget.shared(10, pass::elapsed).tryStart(),
+                "a new child view cannot reset the exhausted parent clock"));
+        pass.begin(61);
+        pass.run(1, () -> true, stage -> assertTrue(FrontierV3PhysicalTransitionBudget.shared(10, pass::elapsed).tryStart()));
+    }
+
     @Test void completedReplyDoesNotWaitForOrdinarySuffixAndCannotRenewItsShareOnEveryWake() {
         var clock = new AtomicLong(); var pass = new FrontierV3PhysicalPass(clock::get);
         var ordinary = new ArrayList<Integer>(); var replies = new ArrayList<String>();

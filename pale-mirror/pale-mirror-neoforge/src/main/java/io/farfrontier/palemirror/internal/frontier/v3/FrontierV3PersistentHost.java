@@ -89,6 +89,11 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         return new FrontierV3PhysicalTransitionBudget(1_000_000L, System::nanoTime);
     }
 
+    private FrontierV3PhysicalTransitionBudget remainingNativeBudget() {
+        long allowance = (long) (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D);
+        return FrontierV3PhysicalTransitionBudget.shared(allowance, nativePass::elapsed);
+    }
+
     private Phase phase = Phase.HASHING_GENESIS;
     private FrontierV3WorldNamespace namespace;
     private FrontierV3WorldNamespace.Stamp stamp;
@@ -138,7 +143,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             new NativeService("ground-loss", () -> exactLoss.advance(level, nativeBudget(), 8)),
             new NativeService("pickup", () -> exactPickup.advance(level, nativeBudget(), 8)),
             new NativeService("security", () -> { FrontierV3ConfirmedNativeEvent.tickIndependent(level); security.tick(level, environment); }),
-            new NativeService("economy", () -> economy.tick(level, environment), Optional.of(() -> economy.resumeReady(level, environment))),
+            new NativeService("economy", () -> economy.tick(level, environment, remainingNativeBudget()), Optional.of(() -> economy.resumeReady(level, environment, remainingNativeBudget()))),
             new NativeService("courtesy", () -> courtesy.tick(level, environment, nativeBudget())),
             new NativeService("observatory", () -> { if (observatory != null) observatory.tick(level.getGameTime()); }));
 

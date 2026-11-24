@@ -139,13 +139,13 @@ final class FrontierV3ResidentEconomy {
         }
     }
     void resumeUrgent(ServerLevel level, FrontierV3ResidentEnvironment environment) { behaviours.resumeUrgent(level, environment); }
-    void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) { advance(level, environment, true); }
-    void resumeReady(ServerLevel level, FrontierV3ResidentEnvironment environment) {
+    void tick(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) { advance(level, environment, true, budget); }
+    void resumeReady(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) {
         if (continuationQueued.isEmpty() && bindings.economyReadyCount() == 0 && !ownerDeadlines.ready(level.getGameTime())) return;
-        advance(level, environment, false);
+        advance(level, environment, false, budget);
         if (!continuationQueued.isEmpty() || bindings.economyReadyCount() > 0 || ownerDeadlines.ready(level.getGameTime())) ready.run();
     }
-    private void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, boolean audit) {
+    private void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, boolean audit, FrontierV3PhysicalTransitionBudget budget) {
         if (!demandOwnersRecovered) {
             if (bindings.finance().state().isEmpty() || bindings.trades().values().stream().anyMatch(value -> value.state().isEmpty())
                     || bindings.transports().values().stream().anyMatch(value -> value.state().isEmpty())
@@ -160,7 +160,6 @@ final class FrontierV3ResidentEconomy {
         fieldPilot.advance(level, bindings, system);
         if (steps.isEmpty()) return;
         int count = audit ? steps.size() : 0;
-        var budget = new FrontierV3PhysicalTransitionBudget(500_000L, System::nanoTime);
         // Future readiness is derived from current owner clocks. Completion callbacks
         // may arrive before a deadline; the short ready pass must also service game time.
         while (ownerDeadlines.ready(level.getGameTime()) && budget.tryStart())
