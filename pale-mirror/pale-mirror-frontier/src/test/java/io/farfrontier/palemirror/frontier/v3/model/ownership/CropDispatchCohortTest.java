@@ -14,10 +14,12 @@ class CropDispatchCohortTest {
         assertEquals(Set.of(b), OwnedCropDemand.dispatchProducers(batch, 3, 0, Map.of(a, 1, b, 3, c, 1)),
                 "one covered recipe is not the consumer's declared lead reserve");
         var leadReserve = new OwnedCropDemand.DeliveryBatch(3, 64);
-        assertEquals(Set.of(b), OwnedCropDemand.dispatchProducers(leadReserve, 5, 0, Map.of(a, 5, b, 12, c, 4)),
+        assertEquals(Set.of(a, b, c), OwnedCropDemand.dispatchProducers(leadReserve, 5, 0, Map.of(a, 5, b, 12, c, 4)),
                 "distributed stock must not wait for one farmer to accumulate the entire uncovered reserve");
-        assertTrue(OwnedCropDemand.dispatchProducers(leadReserve, 5, 12, Map.of(a, 5, c, 4)).isEmpty(),
-                "ordinary replenishment waits for its committed load instead of recalling every partial pocket");
+        assertEquals(Set.of(a, c), OwnedCropDemand.dispatchProducers(leadReserve, 5, 12, Map.of(a, 5, c, 4)),
+                "an in-flight load covers only its quantity, not the whole remaining lead reserve");
+        assertTrue(OwnedCropDemand.dispatchProducers(leadReserve, 5, 59, Map.of(a, 5, c, 4)).isEmpty(),
+                "stored and committed crop together cover the buffer without further departures");
         assertEquals(Set.of(b), OwnedCropDemand.dispatchProducers(batch, 3, 0, Map.of(a, 3, b, 9, c, 3)),
                 "one substantial load covers the remaining buffer while other farmers keep working");
         assertEquals(Set.of(a, b), OwnedCropDemand.dispatchProducers(batch, 0, 0, Map.of(a, 1, b, 2)),

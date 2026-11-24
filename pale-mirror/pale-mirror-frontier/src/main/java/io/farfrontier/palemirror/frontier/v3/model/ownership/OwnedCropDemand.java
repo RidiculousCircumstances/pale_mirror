@@ -82,16 +82,17 @@ public final class OwnedCropDemand {
     }
     /** A consumer buffer is aggregate lead coverage, not one worker's load.
      * Restart may combine undersized pockets; replenishment sends the largest
-     * ready load while the previous ordinary departure is not still in flight. */
+     * ready loads needed to cover the buffer not already stored or in flight. */
     static Set<SubjectId> dispatchProducers(DeliveryBatch batch, int stored, int committed, Map<SubjectId, Integer> ready) {
         int restart = Math.max(0, batch.minimum() - stored - committed);
         if (restart > 0) return urgentProducers(restart, ready);
         int remaining = Math.max(0, batch.buffer() - stored - committed);
-        if (remaining == 0 || committed > 0) return Set.of();
+        if (remaining == 0) return Set.of();
         int minimum = Math.min(batch.minimum(), remaining);
-        return ready.entrySet().stream().filter(offer -> offer.getValue() >= minimum)
-                .sorted(Map.Entry.<SubjectId, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
-                .findFirst().map(offer -> Set.of(offer.getKey())).orElseGet(Set::of);
+        var eligible = ready.entrySet().stream().filter(offer -> offer.getValue() >= minimum)
+                .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        int available = Math.toIntExact(Math.min(remaining, eligible.values().stream().mapToLong(Integer::longValue).sum()));
+        return urgentProducers(available, eligible);
     }
     /** Send only enough current pockets to cover the requested gap. A large
      * pocket is preferable to several trips; ties are stable, not blanket recall. */
