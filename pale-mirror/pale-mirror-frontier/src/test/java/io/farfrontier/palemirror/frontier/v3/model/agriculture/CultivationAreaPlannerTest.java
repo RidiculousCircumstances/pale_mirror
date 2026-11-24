@@ -39,14 +39,20 @@ class CultivationAreaPlannerTest {
         assertEquals(CultivationAreaPlanner.Reason.SAFE_FALLOW, stopped.reason());
         assertEquals(CultivationAreaPlanner.Land.PLANTED, planted.land());
     }
-    @Test void outstandingPreparationCountsAgainstOneDevelopmentBudget() {
+    @Test void admittedPreparationDoesNotHideTheNextBoundedInvestmentOrItsLabourDemand() {
         var cells = new ArrayList<CultivationAreaPlanner.Cell>();
         for (int i = 0; i < 32; i++) cells.add(cell(i, CultivationAreaPlanner.Land.RESERVE, true, true));
         for (int i = 32; i < 132; i++) cells.add(cell(i, CultivationAreaPlanner.Land.NEW, false, false));
         var decision = planner.plan(new CultivationAreaPlanner.Request(264, 0, 2000, false, true, RULES, cells));
-        assertEquals(64, decision.sow().size());
+        assertEquals(96, decision.sow().size(), "32 already admitted cells do not spend the next64-cell admission");
         assertEquals(32, decision.outstandingPreparations());
         assertEquals(CultivationAreaPlanner.Reason.DEVELOPMENT_LIMIT, decision.reason());
+        var nextCells = cells.stream().map(cell -> new CultivationAreaPlanner.Cell(cell.position(),
+                decision.sow().contains(cell.position()) ? CultivationAreaPlanner.Land.RESERVE : cell.land(), cell.yield(),
+                cell.harvestAfterTicks(), decision.sow().contains(cell.position()), decision.sow().contains(cell.position()), cell.renewal())).toList();
+        var next = planner.plan(new CultivationAreaPlanner.Request(264, 0, 2000, false, true, RULES, nextCells));
+        assertEquals(132, next.sow().size(), "a backlog above64 must not permanently suppress the remaining required area");
+        assertEquals(264, next.expectedOutput());
     }
     @Test void unsafeImportsCannotJustifyZeroSowingOrPromiseLateHarvest() {
         var cell = cell(0, CultivationAreaPlanner.Land.RESERVE, false, false);

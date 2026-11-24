@@ -52,6 +52,12 @@ world/owner database; no old-world migration or mixed-rules recovery is provided
 Two-loaf demand requires a new field/fuel/capacity assessment. A successful order
 or a short window of stocked food is not proof of sustainable self-sufficiency.
 
+Cultivation's64-cell development limit bounds each new admission. Existing bare
+but selected cells remain real pending till/sow work; they do not consume the next
+admission's limit. Otherwise the small backlog hides the larger renewal requirement
+from both land development and the workforce/tool demand calculation. The common
+total-area limit, suitability, actual labour and crop growth remain authoritative.
+
 ## Pilot boundary
 An explicit configured home selects only bread orders for Temporal. Each order keeps
 one immutable identity (world, station, selected sequence/output) for its entire lifetime.

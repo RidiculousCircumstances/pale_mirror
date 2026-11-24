@@ -54,7 +54,10 @@ public final class CultivationAreaPlanner {
         for (var cell : ordered) {
             if (output >= target && renewal.compareTo(request.minimumRenewal()) >= 0) break;
             if (cell.harvestAfterTicks() > request.horizonTicks()) continue;
-            if (!cell.selected() && added + pending >= request.maximumNewSelections()) { limited = true; continue; }
+            // Bound this admission, not the existing queue of real till/sow work.
+            // Counting that queue here hides long-term renewal demand and prevents
+            // its labour/tool demand from ever reaching the staffing allocator.
+            if (!cell.selected() && added >= request.maximumNewSelections()) { limited = true; continue; }
             chosen.add(cell.position()); output = Math.addExact(output, cell.yield()); renewal = renewal.plus(cell.renewal());
             first = Math.min(first, cell.harvestAfterTicks());
             if (!cell.selected()) added++;
