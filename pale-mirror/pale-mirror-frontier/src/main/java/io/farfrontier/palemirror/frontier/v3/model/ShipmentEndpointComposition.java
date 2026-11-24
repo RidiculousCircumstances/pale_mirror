@@ -19,6 +19,19 @@ public final class ShipmentEndpointComposition {
         if (port == null) throw new IllegalArgumentException("unregistered shipment endpoint provider");
         return port;
     }
+    /** Explicit consumer access to finished output; INPUT/FUEL remain producer-owned. */
+    public static Optional<ShipmentEndpoint> withdrawal(FrontierBootstrap bootstrap, ContainerRecord container,
+            io.farfrontier.palemirror.frontier.v3.api.SubjectId home, ResourceCustody custody, boolean productionOutput) {
+        if (ResourceStorageSelection.permitsWithdrawal(container, home, Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+            return container.storage().map(ResourceStoragePolicy::endpoint).filter(endpoint -> endpoint.custody().equals(custody)).map(value -> value);
+        if (!productionOutput || container == null || !container.ownerId().equals(home)) return Optional.empty();
+        return container.productionStation().filter(spec -> spec.custody(ActorContainerItemOrder.StationPort.OUTPUT).equals(custody)).map(spec -> {
+            var facility = FrontierWorldStateSupport.settlement(bootstrap, home).structures().stream()
+                    .filter(value -> value.id().equals(spec.facilityId())).findFirst().orElseThrow();
+            return new ShipmentEndpoint.ProductionPort(home, spec, ActorContainerItemOrder.StationPort.OUTPUT,
+                    SettlementWorkshopServicePort.forWorkplace(facility, spec.workplaceId()).exteriorApproach());
+        });
+    }
     public static Object[] validationInputs(FrontierWorldState state, ShipmentEndpoint endpoint) {
         return port(endpoint).validationInputs(state, endpoint);
     }

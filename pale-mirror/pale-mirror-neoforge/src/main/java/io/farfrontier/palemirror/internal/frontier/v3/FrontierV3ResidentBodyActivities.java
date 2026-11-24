@@ -216,7 +216,9 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                     passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, meal.settlementId(), job.returnTo()));
                     if (meal.source() instanceof ResidentFoodSource.Storage storage) {
                         var source = addresses.resources().get(grant.controller().subject()).sources.get(storage.containerId());
-                        passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));
+                        ShipmentEndpointComposition.withdrawal(geometry.bootstrap(), source.container(), meal.settlementId(),
+                                ((ActorContainerItemOrder.Portion.Fungible) job.supply().portion()).sourceCustody(), true)
+                                .ifPresent(endpoint -> passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint)));
                     }
                     return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
                             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts.owned(body.owner(), body.location(),

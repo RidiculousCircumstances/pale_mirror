@@ -140,7 +140,7 @@ final class FrontierV3OwnedMealPlanning {
             var found = supply.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(input.geometry(), controller.subject(), execution,
                     FrontierWireTags.tag(ResidentMeal.Phase.TAKE), 1, new SubjectId("custody:household-food-" + actor.value().replace(':', '-')), FoodCatalog.BREAD,
                     cursor.basis.body(), input.stock(), input.sources(), current -> PedestrianLocalDeparture.forOwnedResident(current, cursor.basis.authority().profile().orElseThrow(),
-                            cursor.basis.body(), sourcePassages(cursor.basis, current)), food.portionFor(input.nutrition().nutritionWanted(life), 64), 1, rejectedSources, List.of(), Optional.empty(), input.pendingPortions()), tick);
+                            cursor.basis.body(), sourcePassages(cursor.basis, current)), food.portionFor(input.nutrition().nutritionWanted(life), 64), 1, rejectedSources, List.of(), Optional.empty(), input.pendingPortions(), true), tick);
             gate = found.gate();
             if (found.selected().isEmpty()) { preparing = !found.complete(); return Optional.empty(); }
             cursor.selected = found.selected().orElseThrow();
@@ -179,8 +179,13 @@ final class FrontierV3OwnedMealPlanning {
         return Optional.empty();
     }
     private static List<KnownPedestrianRouteKnowledge.SettlementPassage> sourcePassages(Input input, FrontierWorldState current) {
-        return input.sources().values().stream().filter(value -> ResourceStorageSelection.permitsWithdrawal(value.container(), input.controller().subject(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
-                .flatMap(value -> ShipmentEndpointComposition.passages(current, value.container().storage().orElseThrow().endpoint()).stream()).distinct().toList();
+        return input.stock().state().resources().accounts().values().stream()
+                .filter(account -> account.custody() instanceof ResourceCustody.Container)
+                .flatMap(account -> {
+                    var custody = (ResourceCustody.Container) account.custody(); var source = input.sources().get(custody.containerId());
+                    return source == null ? java.util.stream.Stream.<ShipmentEndpoint>empty()
+                            : ShipmentEndpointComposition.withdrawal(current.bootstrap(), source.container(), input.controller().subject(), custody, true).stream();
+                }).distinct().flatMap(endpoint -> ShipmentEndpointComposition.passages(current, endpoint).stream()).distinct().toList();
     }
     private static boolean matches(Input left, Input right) {
         return left.controller().equals(right.controller()) && left.authority().equals(right.authority())

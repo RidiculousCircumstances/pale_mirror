@@ -5,6 +5,8 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.persistence.SettlementActivityCodec;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -27,14 +29,52 @@ class FrontierV3SupplyWaitIdentityTest {
     @Test void stockEntriesWithoutWarehouseCapabilityCannotBecomeSupplySources() {
         var home = new SubjectId("settlement:supply-capability"); var container = new SubjectId("container:supply-capability");
         var custody = new ResourceCustody.Container(container);
-        assertFalse(FrontierV3OwnedSupplyPlanning.withdrawable(new ContainerRecord(container, home, 9), home, custody),
+        var bootstrap = FrontierBootstrapper.create(new WorldId("test:warehouse-capability"), 140);
+        assertFalse(ShipmentEndpointComposition.withdrawal(bootstrap, new ContainerRecord(container, home, 9), home, custody, false).isPresent(),
                 "an ordinary stock entry without storage policy must be rejected before reading its endpoint");
         var endpoint = new ShipmentEndpoint.Storage(home, container, new SurfaceAnchor(new BlockPosition(2, 74, 0)), Optional.empty(), new SurfaceAnchor(new BlockPosition(2, 74, 0)));
         var warehouse = ContainerRecord.storage(container, home, 27, StorageBlockKind.BARREL,
                 new ResourceStoragePolicy(endpoint, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
-        assertTrue(FrontierV3OwnedSupplyPlanning.withdrawable(warehouse, home, custody));
-        assertFalse(FrontierV3OwnedSupplyPlanning.withdrawable(warehouse, new SubjectId("settlement:foreign"), custody));
-        assertFalse(FrontierV3OwnedSupplyPlanning.withdrawable(warehouse, home, new ResourceCustody.Container(new SubjectId("container:other"))));
+        assertTrue(ShipmentEndpointComposition.withdrawal(bootstrap, warehouse, home, custody, false).isPresent());
+        assertFalse(ShipmentEndpointComposition.withdrawal(bootstrap, warehouse, new SubjectId("settlement:foreign"), custody, false).isPresent());
+        assertFalse(ShipmentEndpointComposition.withdrawal(bootstrap, warehouse, home, new ResourceCustody.Container(new SubjectId("container:other")), false).isPresent());
+    }
+    @Test void finishedOutputRequiresExplicitConsumerAccessAndNeverExposesInputOrFuel() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("test:output-withdrawal"), 140);
+        var state = FrontierWorldState.initial(bootstrap);
+        var container = state.inventory().containers().values().stream().filter(value -> value.productionStation().isPresent()).findFirst().orElseThrow();
+        var spec = container.productionStation().orElseThrow(); var home = container.ownerId();
+        var output = spec.custody(ActorContainerItemOrder.StationPort.OUTPUT);
+        assertTrue(ShipmentEndpointComposition.withdrawal(bootstrap, container, home, output, false).isEmpty());
+        var selected = ShipmentEndpointComposition.withdrawal(bootstrap, container, home, output, true).orElseThrow();
+        assertEquals(new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(spec, ActorContainerItemOrder.StationPort.OUTPUT), selected.pickupPort());
+        assertTrue(ShipmentEndpointComposition.withdrawal(bootstrap, container, home, spec.custody(ActorContainerItemOrder.StationPort.INPUT), true).isEmpty());
+        if (spec.fuelSlot().isPresent()) assertTrue(ShipmentEndpointComposition.withdrawal(bootstrap, container, home, spec.custody(ActorContainerItemOrder.StationPort.FUEL), true).isEmpty());
+        assertTrue(ShipmentEndpointComposition.withdrawal(bootstrap, container, new SubjectId("settlement:foreign"), output, true).isEmpty());
+        var actor = new SubjectId("resident:diner"); var claim = new SubjectId("claim:output-meal"); var account = new SubjectId("custody:diner");
+        var household = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home);
+        var authority = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor);
+        var admission = new ResidentAuthorityChange.Acquire(authority, new OwnerOperationId(household, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0,
+                Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, claim, ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var lot = new SubjectId("lot:finished-bread"); var lots = Map.of(lot, 2); var point = spec.workerStation();
+        var supply = new ActorContainerItemOrder(claim, actor, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(output), output, account, new ResourceCustody.Actor(actor), Optional.empty(), FoodCatalog.BREAD, lots),
+                selected.pickupPort(), point, new ActorItemSlot.Pocket(0), 1, 1);
+        var meal = new ResidentMeal(actor, home, new ResidentFoodSource.Storage(home, container.id(), ContainerResourceAccounts.id(output), supply.actorSlot()), point,
+                new MealDestination.DiningArea(spec.facilityId(), "dining"), account, new FoodPortion(FoodCatalog.BREAD, 500, lots), claim, Optional.empty(), ResidentMeal.Phase.MOVE, 0,
+                Optional.empty(), Optional.empty(), Optional.empty(), admission.successor());
+        var retained = new SettlementActivityState.Meal(admission, meal, supply, SettlementActivityState.Stage.ADMITTING, 0, point, point, Optional.empty());
+        var householdState = new SettlementActivityState(household, 1, Map.of(actor, new SettlementActivityState.Person(
+                ResidentNutrition.nourishedAtTick(0, bootstrap.ruleset().residentLife()), Optional.of(retained), 0)), Optional.empty());
+        assertEquals(householdState, SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(householdState)));
+        var grant = new ResidentAuthorityState.Grant(admission, admission.successor());
+        var borrow = new ResourceStockChange.Borrow(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home),
+                new OwnerOperationId(household, OwnerOperationId.Kind.RESOURCE_BORROW, 1), household, grant);
+        assertDoesNotThrow(() -> ResourceStockTransferScope.require(borrow, supply), "the admitted meal must reach the common HOT/COLD transfer scope");
+        assertThrows(IllegalArgumentException.class, () -> new ActorSupplyVisit(new ActorExecutionId(actor, ActorActivityKind.GUARD, claim, 1), home, supply, Optional.empty()),
+                "the meal opt-in must not change another consumer's port policy");
+
     }
     @Test void anUnavailableOriginClosesItsProposalWithoutFailingTheSharedNativeTurn() {
         var refused = java.util.concurrent.CompletableFuture.supplyAsync(() -> FrontierV3OwnedSupplyPlanning.prepareSelection(() -> {

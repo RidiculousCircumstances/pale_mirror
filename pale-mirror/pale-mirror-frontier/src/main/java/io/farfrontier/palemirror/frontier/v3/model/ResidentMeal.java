@@ -87,6 +87,7 @@ public record ResidentMeal(SubjectId residentId, SubjectId settlementId, Residen
         if (source instanceof ResidentFoodSource.Storage depot) {
             if (!depot.settlementId().equals(settlementId)
                     || !depot.accountId().equals(ReferenceContainerCustody.scopeId(depot.containerId()))
+                        && !depot.accountId().equals(ContainerResourceAccounts.id(new ResourceCustody.Container(depot.containerId(), ContainerSectionId.OUTPUT)))
                     || depot.accountId().equals(actorAccountId))
                 throw new IllegalArgumentException("depot meal needs its exact household source and distinct portion account");
         } else if (source instanceof ResidentFoodSource.Personal personal) {
