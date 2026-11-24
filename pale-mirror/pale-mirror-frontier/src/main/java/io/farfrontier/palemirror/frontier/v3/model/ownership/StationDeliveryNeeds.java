@@ -20,6 +20,8 @@ public final class StationDeliveryNeeds {
             List<ContainerRecord> stores, Collection<ExactEquipmentState> equipment, SurfaceAnchor exterior, int speed, long tick,
             long backedHeatFloor, Map<String, Integer> successorInputs) {
         var result = new ArrayList<CargoDeliveryNeed>(); var operation = state.machine().operation().orElse(null); var order = state.supply().orElse(null);
+        if (operation != null && !operation.transformed() && operation.inputCustody().materials().isPresent() && !operation.materialsPresent(stock.resources()))
+            return List.of(); // Wait for the matching station publication; admitted couriers continue independently.
         var targets = new TreeMap<String, Integer>();
         if (order != null) targets.putAll(order.materials());
         else if (!successorInputs.isEmpty() && operation != null && !operation.transformed()) operation.inputCustody().materials().ifPresent(materials ->

@@ -16,7 +16,7 @@ public final class HouseholdFoodBuffer {
         if (bakeries.isEmpty() || !bakeries.getFirst().owner().equals(recipient.owner())) return 0;
         boolean active = recipient.supply().filter(value -> value.recipe().equals(recipe.id())).isPresent()
                 || recipient.machine().operation().filter(value -> value.recipeId().equals(recipe.id()) && !value.transformed()).isPresent();
-        if (!active) return 0;
+        if (!active || recipient.machine().operation().filter(value -> !value.transformed() && !value.materialsPresent(stock.resources())).isPresent()) return 0;
         var stores = containers.stream().filter(container -> ResourceStorageSelection.permitsWithdrawal(container, stock.owner().subject(),
                 Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet());
         long available = stock.resources().accounts().values().stream().filter(account -> account.custody() instanceof ResourceCustody.Container source

@@ -99,6 +99,15 @@ public record ProductionOperation(Id id, SubjectId stationId, SubjectId orderId,
         return new ProductionOperation(id, stationId, orderId, recipeId, inputCustody, outputId, inputQuantity,
                 outputQuantity, Optional.of(value), false, initiator, present);
     }
+    /** Independent stock publication may already contain this operation's
+     * consumption while the station projection still precedes transformation. */
+    public boolean materialsPresent(FungibleResourceLedger resources) {
+        return inputCustody.materials().filter(input -> {
+            var account = resources.accounts().get(input.accountId());
+            return account != null && input.lots().entrySet().stream().allMatch(entry -> resources.lots().containsKey(entry.getKey())
+                    && account.lotQuantities().getOrDefault(entry.getKey(), 0) >= entry.getValue());
+        }).isPresent();
+    }
     public boolean complete() { return progress.filter(WorkProgress::complete).isPresent(); }
     public ProductionOperation withPlayerAttendanceIntent(PlayerAttendanceIntent intent) {
         if (!(initiator instanceof PlayerInitiator player) || transformed)

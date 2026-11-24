@@ -250,6 +250,10 @@ class OwnedProductionDemandTest {
                     .mapToInt(value -> ((CargoDeliveryNeed.Material) value.payload()).quantity()).sum());
             assertEquals(example[0], stock.resources().totalQuantity(HOME, "minecraft:wheat"));
             assertFalse(oven.machine().operation().orElseThrow().transformed(), "buffering cannot produce bread");
+            var consumed = OwnedStockFixtures.fresh(STOCK, new FungibleResourceLedger(Map.of(), Map.of(), Map.of(), Map.of()), f.stock().controllers());
+            assertEquals(0, HouseholdFoodBuffer.nextBatches(RULES, food, consumed, List.of(oven), oven, f.stores()));
+            assertTrue(StationDeliveryNeeds.read(RULES, oven, consumed, f.stores(), List.of(), FLOOR, 1000, 0, 1000,
+                    Map.of("minecraft:wheat", 3)).isEmpty(), "stock may publish consumption before the station publishes transformation");
         }
     }
     private static int fuelQuantity(List<CargoDeliveryNeed> needs) {
