@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpServer;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.process.temporal.BreadWorkflowProtocol.*;
 import java.net.*;
 import java.nio.file.Path;
@@ -16,6 +17,39 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3TemporalBakeryTest {
+    @Test void nextSupplyDoesNotHideThePreviousOutputGrant(@TempDir Path directory) throws Exception {
+        try (var bridge = new Bridge()) {
+            var pilot = pilot(directory.resolve("prefetch.json"), bridge);
+            try {
+                var first = station(0); var a = order(first, "lot:dispatching");
+                pilot.submit(first, a); bridge.stages.put(a.output().value(), Stage.STORE);
+                await(pilot, () -> !pilot.manages(first));
+                var house = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME);
+                var authority = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, new SubjectId("resident:old-baker"));
+                var acquire = new ResidentAuthorityChange.Acquire(authority, new OwnerOperationId(house, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                        new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, new SubjectId("work:old-baking"), ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.PRODUCTION).interruption()),
+                        ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+                var grant = ResidentAuthorityState.vacant(authority, Map.of(house, Set.of(ActorActivityKind.PRODUCTION))).opened(acquire).completed().current().orElseThrow();
+                var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("production:old")), first.station().id(), grant.execution().activityOwnerId(), BakeryRecipes.BREAD,
+                        new ProductionOperation.FungibleInput(new SubjectId("custody:input"), Map.of(new SubjectId("lot:wheat"), 6), Map.of()), a.output(), 6, 2,
+                        Optional.of(WorkProgress.pending(640, 0).resume(0, 1000, 640).pause(640)), false, new ProductionOperation.SettlementInitiator(HOME), Optional.empty());
+                var machine = first.machine().start(operation).completeRecipe(operation);
+                var dispatch = new ProductionStationOwnerState(first.owner(), HOME, first.station(), 10, machine, Optional.of(grant), Optional.empty(), Long.MAX_VALUE);
+                var b = order(dispatch, "lot:prefetched"); pilot.submit(dispatch, b);
+                await(pilot, () -> pilot.prepare(dispatch).filter(b::equals).isPresent());
+                var staged = dispatch.prepared(b).apply(dispatch);
+                assertTrue(pilot.allowsNeed(staged, collect(staged)), "new SUPPLY cannot withhold old STORE pickup");
+                assertFalse(pilot.allowsWork(staged), "old STORE cannot authorize new baking");
+                var port = new ShipmentEndpoint.ProductionPort(HOME, staged.station(), ActorContainerItemOrder.StationPort.INPUT, staged.station().workerStation());
+                var delivery = new CargoDeliveryNeed(staged.owner(), new SubjectId("delivery:next-input"), new CargoDeliveryNeed.Supply(port), new CargoDeliveryNeed.Material("minecraft:wheat", 6));
+                assertTrue(pilot.allowsNeed(staged, delivery));
+                bridge.stages.put(b.output().value(), Stage.BAKE);
+                await(pilot, () -> pilot.allowsWork(staged));
+                assertTrue(pilot.allowsNeed(staged, collect(staged)), "independent grants must survive asynchronous next-stage publication");
+                assertFalse(pilot.allowsNeed(staged, delivery), "the next order retains its own stage restrictions");
+            } finally { pilot.close(); }
+        }
+    }
     private static final Gson JSON = new Gson();
     private static final FrontierBootstrap BOOT = FrontierBootstrapper.create(new WorldId("test:bread-pipeline"), 140);
     private static final SubjectId HOME = BOOT.settlements().getFirst().id();

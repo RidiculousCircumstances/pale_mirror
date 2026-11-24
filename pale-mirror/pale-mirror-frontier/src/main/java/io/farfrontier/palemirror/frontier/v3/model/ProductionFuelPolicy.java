@@ -21,7 +21,9 @@ public final class ProductionFuelPolicy {
         if (batches < 1 || batches > 64) throw new IllegalArgumentException("invalid bounded production batch");
         if (!recipe.requiresCombustion()) return java.util.Optional.empty();
         if (speedPermille < 1 || speedPermille > 100_000 || tick < 0) throw new IllegalArgumentException("invalid fuel work interval");
-        long required = Math.multiplyExact(remainingBurnTicks(work, recipe, machine, speedPermille, tick), machine.operation().isEmpty() ? batches : 1);
+        boolean processing = machine.operation().filter(operation -> !operation.transformed()).isPresent();
+        long required = processing ? remainingBurnTicks(work, recipe, machine, speedPermille, tick)
+                : Math.multiplyExact(Math.ceilDiv(Math.multiplyExact(work.require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), 1000L), speedPermille), batches);
         long backed = machine.burnRemaining(tick);
         var port = resources.accounts().get(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.FUEL)));
         if (port != null) for (var fuel : catalog.fuels()) backed = Math.addExact(backed, Math.multiplyExact(resources.unclaimedQuantity(port.id(), home, fuel.itemKind()), fuel.burnTicks()));

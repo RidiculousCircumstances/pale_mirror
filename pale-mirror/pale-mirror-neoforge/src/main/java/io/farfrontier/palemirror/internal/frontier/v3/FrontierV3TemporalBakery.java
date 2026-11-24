@@ -77,20 +77,32 @@ public final class FrontierV3TemporalBakery {
     boolean submit(ProductionStationOwnerState state, StationSupplyOrder order) {
         if (!pilot(state, order)) return false;
         if (manages(state)) return true;
-        var plan = Base64.getEncoder().encodeToString(ProductionStationOwnerCodec.event(state.prepared(order)));
+        return submit(state, order, state.prepared(order));
+    }
+    boolean submit(ProductionStationOwnerState state, StationSupplyOrder order, ProductionStationOwnerState.Changed preparation) {
+        if (!pilot(state, order)) return false;
+        if (manages(state)) return true;
+        state.prepared(order, Optional.of(preparation));
+        var plan = Base64.getEncoder().encodeToString(ProductionStationOwnerCodec.event(preparation));
         orders.put(order.output(), new Entry(new Order(bootstrap.worldId().value() + "@" + incarnation.get(), state.home().value(), state.station().id().value(), order.sequence(), order.output().value(), plan)));
         LOG.info("PM_TEMPORAL_BREAD planned={} batches={} materials={} workflow={}", order.output().value(), order.batches(), order.materials(),
                 orders.get(order.output()).order.workflowId());
         ready.run(); return true;
     }
     Optional<StationSupplyOrder> prepare(ProductionStationOwnerState state) {
-        if (state.supply().isPresent() || state.machine().operation().isPresent()) return Optional.empty();
+        if (!state.canPrepare()) return Optional.empty();
         var entry = orders.values().stream().filter(value -> value.order.station().equals(state.station().id().value()) && value.remote == Stage.SUPPLY).findFirst().orElse(null);
         if (entry == null) return Optional.empty();
         return ProductionStationOwnerCodec.event(Base64.getDecoder().decode(entry.order.plan())).supply();
     }
-    private static Stage grant(ProductionStationOwnerState state) {
-        var output = state.supply().map(StationSupplyOrder::output).or(() -> state.machine().operation().map(ProductionOperation::outputId));
+    Optional<ProductionStationOwnerState.Changed> preparationBasis(StationSupplyOrder order) {
+        var entry = orders.get(order.output());
+        return entry == null ? Optional.empty() : Optional.of(ProductionStationOwnerCodec.event(Base64.getDecoder().decode(entry.order.plan())));
+    }
+    private static Stage grant(ProductionStationOwnerState state) { return grant(state, false); }
+    private static Stage grant(ProductionStationOwnerState state, boolean collecting) {
+        var output = collecting ? state.machine().operation().map(ProductionOperation::outputId).or(() -> state.supply().map(StationSupplyOrder::output))
+                : state.supply().map(StationSupplyOrder::output).or(() -> state.machine().operation().map(ProductionOperation::outputId));
         var grant = GRANTS.get(new Key(state.owner().world().value(), state.station().id().value()));
         if (grant == null) return null;
         return output.map(value -> grant.get(value.value())).orElse(null);
@@ -99,7 +111,7 @@ public final class FrontierV3TemporalBakery {
         var stage = grant(state); return stage == null || stage == Stage.BAKE;
     }
     boolean allowsNeed(ProductionStationOwnerState station, CargoDeliveryNeed need) {
-        var stage = grant(station);
+        var stage = grant(station, need.route() instanceof CargoDeliveryNeed.Collect);
         if (stage == null) return true;
         return need.route() instanceof CargoDeliveryNeed.Collect ? stage == Stage.STORE
                 : stage == Stage.SUPPLY || stage == Stage.BAKE && need.payload() instanceof CargoDeliveryNeed.Material material

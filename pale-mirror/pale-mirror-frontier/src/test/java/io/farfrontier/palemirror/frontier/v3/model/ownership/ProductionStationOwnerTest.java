@@ -12,6 +12,48 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Material conservation and interrupted attendance; no synthetic native result
  * is used as game evidence. */
 class ProductionStationOwnerTest {
+    @Test void completedOutputAndOneSuccessorSupplyRecoverIndependentlyWithoutStartingOverOccupiedOutput() {
+        var f = fixture(); var state = f.station(); var stock = f.stock();
+        long tick = 0;
+        for (; tick < 1000; tick += 10) {
+            state = review(f, state, stock, tick, true);
+            if (state.pending().isPresent()) stock = stock.apply(state.pending().orElseThrow().cold().orElseThrow());
+            state = review(f, state, stock, tick + 1, true);
+            if (state.machine().operation().orElseThrow().transformed() && state.pending().isEmpty()) break;
+        }
+        assertTrue(tick < 1000);
+        var old = state.machine().operation().orElseThrow();
+        var next = new StationSupplyOrder(state.owner(), state.revision() + 1, old.recipeId(), 2,
+                Map.of("minecraft:wheat", 6), Optional.empty(), new SubjectId("lot:successor-bread"));
+        var dispatch = state; var preparation = state.prepared(next);
+        assertTrue(state.canPrepare());
+        state = state.prepared(next).apply(state);
+        state = ProductionStationOwnerCodec.snapshot(ProductionStationOwnerCodec.snapshot(state));
+        assertEquals(old, state.machine().operation().orElseThrow());
+        assertFalse(StationSupplyPlanning.ready(RULES, state, stock, List.of(), 1000, tick), "prefetch cannot hire a master over occupied OUTPUT");
+        var needs = StationDeliveryNeeds.read(RULES, state, stock, List.of(), List.of(), state.station().workerStation(), 1000, tick);
+        assertTrue(needs.stream().anyMatch(need -> need.route() instanceof CargoDeliveryNeed.Collect));
+        assertTrue(needs.stream().anyMatch(need -> need.route() instanceof CargoDeliveryNeed.Supply supply
+                && ((ShipmentEndpoint.ProductionPort) supply.receiving()).port() == ActorContainerItemOrder.StationPort.INPUT));
+        var retained = state;
+        assertThrows(IllegalArgumentException.class, () -> retained.prepared(next), "only one bounded successor may be staged");
+        assertThrows(IllegalArgumentException.class, () -> retained.started(old, retained.worker().orElseThrow(), 1000), "OUTPUT still belongs to the completed batch");
+        assertEquals(retained, review(f, retained, stock, 1000, true), "preparation cannot release an output which has not departed");
+        var accounts = new HashMap<>(stock.resources().accounts());
+        var output = accounts.remove(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)));
+        var cargo = new SubjectId("custody:departed-output");
+        accounts.put(cargo, new CustodyAccount(cargo, new ResourceCustody.Actor(new SubjectId("resident:courier")), output.lotQuantities(), Map.of()));
+        var departed = OwnedStockFixtures.fresh(stock.owner(), new FungibleResourceLedger(stock.resources().lots(), stock.resources().claims(), accounts, stock.resources().bindings()), stock.controllers());
+        var released = review(f, state, departed, 1001, true);
+        assertTrue(released.machine().operation().isEmpty());
+        assertEquals(next, released.supply().orElseThrow(), "old dispatch release must preserve the next order and its INPUT");
+        assertEquals(1, departed.resources().totalQuantity(HOME, FoodCatalog.BREAD), "dispatch preserves physical cargo rather than inventing a warehouse receipt");
+        var releasedBeforePrepare = review(f, dispatch, departed, 1001, true);
+        assertEquals(next, releasedBeforePrepare.prepared(next, Optional.of(preparation)).apply(releasedBeforePrepare).supply().orElseThrow(),
+                "an asynchronous output release cannot strand the pinned successor workflow");
+        assertThrows(IllegalArgumentException.class, () -> f.station().prepared(next, Optional.of(preparation)),
+                "a dispatch basis cannot bypass a different active manufacture");
+    }
     @Test void attendanceRenewalToleratesAnAsyncRoundTripWithoutPayingAfterAbsence() {
         var f = fixture(); var state = f.station(); var stock = f.stock();
         long started = -1, finished = -1;
@@ -31,8 +73,12 @@ class ProductionStationOwnerTest {
         }
         assertTrue(finished > started);
         assertTrue(finished - started <= 325, "320 units of continuous labour must not grow with each lease round trip");
-        var working = review(f, f.station(), f.stock(), 0, true);
-        var absent = review(f, working, f.stock(), 100, false);
+        var igniting = review(f, f.station(), f.stock(), 0, true);
+        var supplied = f.stock().apply(igniting.pending().orElseThrow().cold().orElseThrow());
+        var ignited = review(f, igniting, supplied, 1, true);
+        var working = review(f, ignited, supplied, 2, true);
+        assertTrue(working.machine().operation().orElseThrow().progress().orElseThrow().running());
+        var absent = review(f, working, supplied, 100, false);
         assertEquals(0, absent.machine().operation().orElseThrow().progress().orElseThrow().ratePermille());
         assertTrue(absent.machine().operation().orElseThrow().progress().orElseThrow().completedMilliWork() <= 20_000,
                 "late observation cannot grant unobserved presence after the original expiry");

@@ -308,7 +308,7 @@ public final class OwnedProductionDemand {
     }
     private static boolean ready(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores, ProductionStationOwnerState station,
             ProductionRecipe recipe, int batches, int speed, long tick) {
-        if (station.machine().operation().isPresent() || station.machine().outputAdmission().isPresent() || !supports(rules.production(), station.station(), recipe)) return false;
+        if (!station.canPrepare() || station.machine().outputAdmission().isPresent() || !supports(rules.production(), station.station(), recipe)) return false;
         var materials = recipe.allocate(materialsAt(stock, stores, station.station()), batches); if (materials.isEmpty()) return false;
         if (!recipe.requiresCombustion()) return true;
         var available = new TreeMap<>(OwnedStockAvailability.stored(stock, stores)); var resources = stock.resources(); var home = stock.owner().subject();
@@ -324,7 +324,8 @@ public final class OwnedProductionDemand {
             if (resources.accounts().containsKey(fuel)) quantity = Math.addExact(quantity, resources.unclaimedQuantity(fuel, home, definition.itemKind()));
             heat = Math.addExact(heat, Math.multiplyExact(quantity, definition.burnTicks()));
         }
-        return heat >= Math.multiplyExact(ProductionFuelPolicy.remainingBurnTicks(rules.workCatalog(), recipe, station.machine(), speed, tick), batches);
+        long perBatch = Math.ceilDiv(Math.multiplyExact(rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), 1000L), speed);
+        return heat >= Math.multiplyExact(perBatch, batches);
     }
     public static boolean supports(ProductionCatalog catalog, ProductionStationSpec station, ProductionRecipe recipe) {
         var equipment = catalog.requireEquipment(station.equipmentType());

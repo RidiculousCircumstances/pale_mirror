@@ -35,7 +35,8 @@ public final class StationSupplyPlanning {
     public static boolean ready(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             Collection<ExactEquipmentState> equipment, int speed, long tick) {
         var order = station.supply().orElse(null);
-        if (order == null || order.readyBatch(rules.production().require(order.recipe()), stock, station.station(), station.home()).isEmpty()) return false;
+        if (order == null || station.machine().operation().isPresent() || station.pending().isPresent()
+                || order.readyBatch(rules.production().require(order.recipe()), stock, station.station(), station.home()).isEmpty()) return false;
         if (order.maintenance().isPresent()) {
             var target = order.maintenance().orElseThrow();
             if (equipment.stream().noneMatch(value -> value.owner().subject().equals(target.id()) && !value.nativePending() && value.reservation().isEmpty()
@@ -53,9 +54,10 @@ public final class StationSupplyPlanning {
     }
     public static Optional<StationSupplyOrder> prepare(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             List<ContainerRecord> stores, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers, OwnedProductionDemand.Result demand, long tick) {
-        if (station.supply().isPresent() || station.machine().operation().isPresent() || station.pending().isPresent()) return Optional.empty();
+        if (!station.canPrepare()) return Optional.empty();
         for (var request : demand.requests()) {
             if (!request.inputsReady() || !OwnedProductionDemand.supports(rules.production(), station.station(), request.recipe())) continue;
+            if (station.machine().operation().isPresent() && !(request.recipe().outcome() instanceof ProductionRecipeOutcome.Fungible)) continue;
             if (request.maintenance().filter(item -> !OwnedProductionDemand.maintenanceStationAvailable(equipment, station.station(), item)).isPresent()) continue;
             int speed = provisioningSpeed(rules, request.recipe(), workers); if (speed == 0) continue;
             int batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, request.recipe(), request.batches(), speed, tick);

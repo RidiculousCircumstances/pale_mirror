@@ -14,7 +14,9 @@ import org.apache.pekko.persistence.typed.javadsl.*;
  * native work or persistence completes; no worker thread waits for a peer. */
 public final class PersistentProductionStation extends EventSourcedBehavior<PersistentProductionStation.Command, ProductionStationOwnerState.Changed, ProductionStationOwnerState> {
     public sealed interface Command permits OwnerStop, Prepare, Start, Review, Read, StockChanged, Delivered, OutputCreated, OutputDeparted { }
-    public record Prepare(StationSupplyOrder order, ActorRef<Receipt> reply) implements Command { }
+    public record Prepare(StationSupplyOrder order, Optional<ProductionStationOwnerState.Changed> basis, ActorRef<Receipt> reply) implements Command {
+        public Prepare(StationSupplyOrder order, ActorRef<Receipt> reply) { this(order, Optional.empty(), reply); }
+    }
     public record Start(ProductionOperation operation, ResidentAuthorityState.Grant worker, long tick, ActorRef<Receipt> reply) implements Command { }
     public record Review(long tick, Optional<ProductionStationReview.Attendance> attendance, Optional<ExactEquipmentState> target, ActorRef<Receipt> reply) implements Command {
         public Review(long tick, Optional<ProductionStationReview.Attendance> attendance, ActorRef<Receipt> reply) { this(tick, attendance, Optional.empty(), reply); }
@@ -55,7 +57,7 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                 .onCommand(Prepare.class, (state, command) -> {
                     if (state.supply().equals(Optional.of(command.order()))) return Effect().reply(command.reply(), new Receipt(true, state));
                     ProductionStationOwnerState.Changed change;
-                    try { command.order().require(recipes, state.station()); change = state.prepared(command.order()); change.apply(state); }
+                    try { command.order().require(recipes, state.station()); change = state.prepared(command.order(), command.basis()); change.apply(state); }
                     catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
                 })
@@ -68,7 +70,7 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                         if (state.worker().equals(Optional.of(command.worker()))) return Effect().reply(command.reply(), new Receipt(true, state));
                         var next = prior.transformed() || prior.progress().isEmpty() ? prior : prior.withAttendance(prior.progress().orElseThrow().pause(Math.max(command.tick(), prior.progress().orElseThrow().evaluatedAtTick())), Optional.empty());
                         var machine = prior.equals(next) ? state.machine() : state.machine().suspendAttendance(prior, next.progress().orElseThrow());
-                        var change = new ProductionStationOwnerState.Changed(state.revision(), machine, Optional.of(command.worker()), state.pending(), command.tick());
+                        var change = new ProductionStationOwnerState.Changed(state.revision(), machine, Optional.of(command.worker()), state.pending(), command.tick(), state.supply());
                         try { change.apply(state); } catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                         return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
                     }

@@ -589,7 +589,8 @@ final class FrontierV3ResidentEconomy {
                 var living = state.people().keySet().stream().map(residents::get).flatMap(value -> value.authorityView().stream()).map(PersistentResidentAuthority.Projection::state)
                         .filter(ResidentAuthorityState::alive).map(value -> value.profile().orElseThrow()).toList();
                 var stations = machines.stream().flatMap(value -> value.state().stream()).filter(foodPilot::allowsWork).toList();
-                var busy = state.people().values().stream().flatMap(value -> value.production().stream()).map(value -> value.station().id()).collect(java.util.stream.Collectors.toSet());
+                var busy = state.people().values().stream().flatMap(value -> value.production().stream()).filter(HouseholdProductionJob::occupiesStation)
+                        .map(value -> value.station().id()).collect(java.util.stream.Collectors.toSet());
                 offer = producers.computeIfAbsent(actor, ignored -> new FrontierV3OwnedProductionPlanning(() -> wake(actor))).advance(environment,
                         new FrontierV3OwnedProductionPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, stations, living, state, busy,
                             FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.owner.subject(), stock.state().orElseThrow(),

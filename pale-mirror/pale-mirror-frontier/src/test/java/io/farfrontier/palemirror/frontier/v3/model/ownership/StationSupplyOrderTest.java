@@ -64,7 +64,7 @@ class StationSupplyOrderTest {
         int speed = StationSupplyPlanning.provisioningSpeed(RULES, RECIPE, List.of(slow)); assertTrue(speed < 1000);
         var station = station(); var stock = stock(station, 1);
         assertTrue(StationSupplyPlanning.ready(RULES, station, stock, List.of(), 1000, 0));
-        assertFalse(StationSupplyPlanning.ready(RULES, station, stock, List.of(), speed, 0));
+        assertTrue(StationSupplyPlanning.ready(RULES, station, stock, List.of(), speed, 0), "a real first fuel unit permits work while the rest is replenished");
         var needs = StationDeliveryNeeds.read(RULES, station, stock, List.of(store()), List.of(), FLOOR, speed, 0);
         var fuel = needs.stream().filter(value -> value.route() instanceof CargoDeliveryNeed.Supply supply && supply.receiving() instanceof ShipmentEndpoint.ProductionPort port
                 && port.port() == ActorContainerItemOrder.StationPort.FUEL).findFirst().orElseThrow();

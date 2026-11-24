@@ -43,7 +43,7 @@ public final class ProductionStationReview {
                 return Optional.empty();
             var output = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT));
             if (stock.resources().accounts().containsKey(output)) return Optional.empty();
-            return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine.release(operation.id()), Optional.empty(), Optional.empty(), Long.MAX_VALUE));
+            return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine.release(operation.id()), Optional.empty(), Optional.empty(), Long.MAX_VALUE, state.supply()));
         }
         var present = automatic ? Optional.<ProductionStationClock.Attendance>empty() : attendance.filter(value -> value.permits(state)).map(value -> new ProductionStationClock.Attendance(value.speedPermille(), Math.addExact(tick, 20)));
         long poweredUntil = recipe.requiresCombustion() ? machine.combustion().filter(value -> value.burningAt(tick)).map(FuelCombustion::endsAtTick).orElse(tick) : Long.MAX_VALUE;

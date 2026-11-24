@@ -37,7 +37,9 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
                 || !(machine.outputAuthority() instanceof ProductionOutputAuthority.Independent independent) || !independent.producer().equals(owner)
                 || machine.operation().isPresent() != worker.isPresent()) throw new IllegalArgumentException("station state has a foreign machine, producer or worker relationship");
         supply.ifPresent(value -> {
-            if (!value.producer().equals(owner) || value.maintenance().filter(item -> !item.economicOwnerId().equals(home)).isPresent() || machine.operation().isPresent() || worker.isPresent() || pending.isPresent())
+            if (!value.producer().equals(owner) || value.maintenance().filter(item -> !item.economicOwnerId().equals(home)).isPresent() || pending.isPresent()
+                    || machine.operation().filter(operation -> !dispatchOnly(machine) || value.maintenance().isPresent()
+                        || operation.outputId().equals(value.output())).isPresent())
                 throw new IllegalArgumentException("station supply overlaps active manufacture");
         });
         worker.ifPresent(value -> {
@@ -57,9 +59,26 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
                 .assignOutput(new ProductionOutputAuthority.Independent(registration, owner)), Optional.empty(), Optional.empty(), Long.MAX_VALUE);
     }
     public Changed prepared(StationSupplyOrder order) {
-        if (supply.isPresent() || machine.operation().isPresent() || pending.isPresent() || !order.producer().equals(owner)
-                || order.sequence() != revision + 1) throw new IllegalArgumentException("station cannot replace its supply order");
+        return prepared(order, Optional.empty());
+    }
+    /** Releasing the exact completed output commutes with staging its successor.
+     * A different manufacture, active work or already staged order never does. */
+    public Changed prepared(StationSupplyOrder order, Optional<Changed> basis) {
+        boolean sameDispatch = basis.filter(plan -> plan.supply().equals(Optional.of(order)) && order.sequence() == plan.expectedRevision() + 1)
+                .filter(plan -> dispatchOnly(plan.machine()) && (machine.equals(plan.machine())
+                    || machine.equals(plan.machine().release(plan.machine().operation().orElseThrow().id())))).isPresent();
+        if (!canPrepare() || machine.operation().isPresent() && order.maintenance().isPresent() || !order.producer().equals(owner)
+                || order.sequence() != revision + 1 && !sameDispatch) throw new IllegalArgumentException("station cannot replace its supply order");
         return new Changed(revision, machine, worker, pending, nextReviewTick, Optional.of(order));
+    }
+    /** A completed fungible batch occupies OUTPUT only. INPUT may stage one
+     * successor while dispatch keeps ownership of the previous output. */
+    public boolean canPrepare() {
+        return supply.isEmpty() && pending.isEmpty() && (machine.operation().isEmpty() || dispatchOnly(machine));
+    }
+    private static boolean dispatchOnly(ProductionStations.Machine machine) {
+        return machine.outputAdmission().isEmpty() && machine.operation().filter(operation -> operation.transformed()
+                && !(operation.inputCustody() instanceof ProductionOperation.RepairInput)).isPresent();
     }
     public Changed started(ProductionOperation operation, ResidentAuthorityState.Grant grant, long tick) {
         if (pending.isPresent() || machine.operation().isPresent()) throw new IllegalArgumentException("station already has retained work");

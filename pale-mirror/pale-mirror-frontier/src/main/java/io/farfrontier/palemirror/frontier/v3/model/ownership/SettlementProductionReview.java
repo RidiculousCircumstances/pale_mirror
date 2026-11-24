@@ -71,7 +71,8 @@ public final class SettlementProductionReview {
                     || !offered.returnTo().equals(input.body().body().location().supportingSurface()) || input.station().isEmpty()
                     || !input.station().orElseThrow().station().equals(offered.station())
                     || input.station().orElseThrow().machine().operation().filter(value -> !value.transformed() || !value.equals(offered.operation()) || !offered.materials().isEmpty()).isPresent()
-                    || state.people().values().stream().flatMap(value -> value.production().stream()).anyMatch(value -> value.station().id().equals(offered.station().id()))) return Optional.empty();
+                    || state.people().values().stream().flatMap(value -> value.production().stream()).filter(HouseholdProductionJob::occupiesStation)
+                        .anyMatch(value -> value.station().id().equals(offered.station().id()))) return Optional.empty();
             return changed(state, actor, person.withProduction(Optional.of(offered)), state.stock());
         }
         var successor = input.authority().resumptionSuccessor(state.owner(), job.admission().successor());

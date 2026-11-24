@@ -72,9 +72,11 @@ storage, not output pickup. Attempts repeat with the same order identity.
 ## Bounded overlapping batches (2026-11-24)
 
 The bakery has one active preparation/production position and one prior dispatch
-position. Once the existing station owner confirms its OUTPUT port is cleared
-(the machine operation is released), an order already at STORE does not block
-planning the next economically needed batch. Two unfinished dispatches may coexist
+position. Once a fungible batch is transformed and its material effect is closed,
+an order at STORE does not block planning and supplying the next economically
+needed batch into the separate INPUT/FUEL ports. The completed output remains
+owned by its original operation; the next worker/start waits until OUTPUT clears.
+Two unfinished dispatches may coexist
 when the next batch finishes first; a third admission then waits for delivery
 capacity. This is backpressure, not an unbounded queue of retained workflows.
 
@@ -83,7 +85,13 @@ PLACE receipts and actual produced/stored quantities. An old STORE closes agains
 its own output/remaining courier work even while the next lot occupies the machine.
 An old reply cannot revoke the next lot's work or authorize its pickup prematurely.
 Completed entries/grants are removed; common snapshots retain both unfinished
-orders and re-query their same Temporal identities on recovery. The per-order
+orders and re-query their same Temporal identities on recovery. Native station
+snapshots retain one completed operation plus at most one successor supply.
+Output release preserves that supply. If release wins the asynchronous preparation
+race, the exact captured completed-machine basis also admits the successor; a
+different manufacture or an occupied supply cannot be bypassed. Collect grants
+use the old operation, while input/fuel grants use the new supply. Returning workers
+retain their own activity but no longer reserve the released machine. The per-order
 Workflow protocol/implementation and canonical owner codecs remain unchanged.
 
 Do not equate a small observed output with a defective batch-size policy. Current

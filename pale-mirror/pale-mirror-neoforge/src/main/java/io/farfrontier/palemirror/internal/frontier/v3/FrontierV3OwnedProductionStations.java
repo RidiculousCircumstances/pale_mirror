@@ -49,6 +49,7 @@ final class FrontierV3OwnedProductionStations {
         CompletableFuture<PersistentProductionStation.Receipt> reply;
         CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> creation;
         CompletableFuture<Optional<StationSupplyOrder>> supply;
+        ProductionStationOwnerState supplyBasis;
         long nextSupply;
         long stockRevision = -1, authorityRevision = -1, bodyRevision = -1, reviewed = -1;
         Entry(FrontierV3SecurityOwners.StationHandle handle) {
@@ -67,55 +68,15 @@ final class FrontierV3OwnedProductionStations {
             var authorizedSupply = foodPilot.prepare(state);
             if (authorizedSupply.isPresent()) {
                 reply = AskPattern.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
-                        answer -> new PersistentProductionStation.Prepare(authorizedSupply.orElseThrow(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+                        answer -> new PersistentProductionStation.Prepare(authorizedSupply.orElseThrow(), foodPilot.preparationBasis(authorizedSupply.orElseThrow()), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
                 reply.whenComplete((ignored, failure) -> ready.run()); return;
             }
             // A pending material effect needs a stock publication, not repeated
             // unchanged review asks triggered by their own ready callbacks.
             if (reviewed >= 0 && state.pending().isPresent() && stockRevision == stock.revision()) return;
-            if (state.machine().operation().isEmpty()) {
-                if (state.supply().isPresent()) return;
-                if (supply != null) {
-                    if (!supply.isDone()) return; var selected = supply.join(); supply = null;
-                    if (selected.filter(value -> value.sequence() == state.revision() + 1).isPresent()) {
-                        if (foodPilot.submit(state, selected.orElseThrow())) return;
-                        reply = AskPattern.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
-                                answer -> new PersistentProductionStation.Prepare(selected.orElseThrow(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-                        reply.whenComplete((ignored, failure) -> ready.run());
-                    } else nextSupply = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
-                    return;
-                }
-                if (foodPilot.manages(state) || level.getGameTime() < nextSupply) return;
-                var household = bindings.activities().get(state.home()); if (household == null || household.state().isEmpty()) return;
-                var living = household.state().orElseThrow().people().keySet().stream().map(residents::get).flatMap(person -> person.authorityView().stream())
-                        .map(PersistentResidentAuthority.Projection::state).filter(ResidentAuthorityState::alive).map(value -> value.profile().orElseThrow()).toList();
-                var stations = bindings.homeStations(state.home()).stream().flatMap(value -> value.state().stream()).toList();
-                var stores = handle.stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
-                var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, state.home(), stock, stores, household.state().orElseThrow(), stations, living, level.getGameTime());
-                long tick = level.getGameTime(); var traceScope = FrontierV3ActivityTrace.scope(level, state.home());
-                environment.<Optional<StationSupplyOrder>>prepareOwnerSlices(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
-                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, state.home()), io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY,
-                        () -> {
-                            var demand = input.calculate();
-                            var selected = StationSupplyPlanning.prepare(bootstrap.ruleset(), state, stock, stores, input.equipment(), input.living(), demand, tick);
-                            if (ActivityTrace.enabled(traceScope)) {
-                                var requests = demand.requests().stream().filter(value -> OwnedProductionDemand.supports(bootstrap.ruleset().production(), state.station(), value.recipe()))
-                                        .map(value -> Map.<String, Object>of("recipe", value.recipe().id().value(), "batches", value.batches(), "inputsReady", value.inputsReady())).toList();
-                                var facts = new TreeMap<String, Object>(); facts.put("requests", requests); facts.put("stockRevision", stock.revision());
-                                var products = new TreeMap<String, Object>();
-                                for (var recipe : bootstrap.ruleset().production().recipes()) if (OwnedProductionDemand.supports(bootstrap.ruleset().production(), state.station(), recipe)) {
-                                    var planned = demand.supply().demands().get(recipe.product().itemKind());
-                                    if (planned != null) products.put(recipe.product().itemKind(), Map.of("process", planned.process().orElse(""),
-                                            "production", planned.production(), "recovery", planned.recoveryProduction(), "purchase", planned.purchase(), "deadline", planned.deadlineTicks()));
-                                }
-                                facts.put("products", products);
-                                ActivityTrace.record(traceScope, null, "station-supply-selection", ActivityTrace.Kind.DECISION,
-                                        selected.isPresent() ? "SELECTED" : "NO_ORDER", "ACTUAL_PREPARATION_RESULT", state.station().id().value(), tick, state.revision(), "", facts);
-                            }
-                            return Optional.of(selected);
-                        })
-                        .ifPresent(future -> { supply = future; future.whenComplete((ignored, failure) -> ready.run()); });
-                return;
+            if (state.canPrepare() || state.machine().operation().isEmpty()) {
+                if (prepareSupply(level, environment, state, stock)) return;
+                if (state.machine().operation().isEmpty()) return;
             }
             var output = state.machine().outputAdmission().orElse(null);
             if (output != null && (!output.acknowledged() || state.pending().isEmpty())) {
@@ -184,6 +145,54 @@ final class FrontierV3OwnedProductionStations {
                             Optional.ofNullable(bindings.equipment().get(state.machine().operation().orElseThrow().outputId()))
                                 .flatMap(FrontierV3SecurityOwners.EquipmentHandle::state), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             reply.whenComplete((ignored, error) -> ready.run());
+        }
+        private boolean prepareSupply(ServerLevel level, FrontierV3ResidentEnvironment environment, ProductionStationOwnerState state, ResourceStockState stock) {
+            if (state.supply().isPresent()) return false;
+            if (supply != null) {
+                if (!supply.isDone()) return false; var selected = supply.join(); supply = null;
+                var preparation = selected.map(supplyBasis::prepared); supplyBasis = null;
+                boolean current = false;
+                if (selected.isPresent()) try { state.prepared(selected.orElseThrow(), preparation); current = true; }
+                catch (IllegalArgumentException changed) { /* A different manufacture needs a new economic preparation. */ }
+                if (current) {
+                    if (foodPilot.submit(state, selected.orElseThrow(), preparation.orElseThrow())) return true;
+                    reply = AskPattern.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
+                            answer -> new PersistentProductionStation.Prepare(selected.orElseThrow(), preparation, answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+                    reply.whenComplete((ignored, failure) -> ready.run());
+                } else nextSupply = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
+                return reply != null;
+            }
+            if (foodPilot.manages(state) || level.getGameTime() < nextSupply) return false;
+            var household = bindings.activities().get(state.home()); if (household == null || household.state().isEmpty()) return false;
+            var living = household.state().orElseThrow().people().keySet().stream().map(residents::get).flatMap(person -> person.authorityView().stream())
+                    .map(PersistentResidentAuthority.Projection::state).filter(ResidentAuthorityState::alive).map(value -> value.profile().orElseThrow()).toList();
+            var stations = bindings.homeStations(state.home()).stream().flatMap(value -> value.state().stream()).toList();
+            var stores = handle.stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
+            var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, state.home(), stock, stores, household.state().orElseThrow(), stations, living, level.getGameTime());
+            long tick = level.getGameTime(); var traceScope = FrontierV3ActivityTrace.scope(level, state.home());
+            environment.<Optional<StationSupplyOrder>>prepareOwnerSlices(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                    io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, state.home()), io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY,
+                    () -> {
+                        var demand = input.calculate();
+                        var selected = StationSupplyPlanning.prepare(bootstrap.ruleset(), state, stock, stores, input.equipment(), input.living(), demand, tick);
+                        if (ActivityTrace.enabled(traceScope)) {
+                            var requests = demand.requests().stream().filter(value -> OwnedProductionDemand.supports(bootstrap.ruleset().production(), state.station(), value.recipe()))
+                                    .map(value -> Map.<String, Object>of("recipe", value.recipe().id().value(), "batches", value.batches(), "inputsReady", value.inputsReady())).toList();
+                            var facts = new TreeMap<String, Object>(); facts.put("requests", requests); facts.put("stockRevision", stock.revision());
+                            var products = new TreeMap<String, Object>();
+                            for (var recipe : bootstrap.ruleset().production().recipes()) if (OwnedProductionDemand.supports(bootstrap.ruleset().production(), state.station(), recipe)) {
+                                var planned = demand.supply().demands().get(recipe.product().itemKind());
+                                if (planned != null) products.put(recipe.product().itemKind(), Map.of("process", planned.process().orElse(""),
+                                        "production", planned.production(), "recovery", planned.recoveryProduction(), "purchase", planned.purchase(), "deadline", planned.deadlineTicks()));
+                            }
+                            facts.put("products", products);
+                            ActivityTrace.record(traceScope, null, "station-supply-selection", ActivityTrace.Kind.DECISION,
+                                    selected.isPresent() ? "SELECTED" : "NO_ORDER", "ACTUAL_PREPARATION_RESULT", state.station().id().value(), tick, state.revision(), "", facts);
+                        }
+                        return Optional.of(selected);
+                    })
+                    .ifPresent(future -> { supplyBasis = state; supply = future; future.whenComplete((ignored, failure) -> ready.run()); });
+            return false;
         }
     }
 }

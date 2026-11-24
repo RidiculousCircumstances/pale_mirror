@@ -59,7 +59,7 @@ final class FrontierV3ResidentStaffing {
                             .collect(java.util.stream.Collectors.toSet());
                     int target = StationSupplyPlanning.workerTarget(rules, production.stations(), production.stock(),
                             production.manufacturing().equipment(), living, production.household().people().values().stream()
-                                    .flatMap(person -> person.production().stream()).map(job -> job.station().id())
+                                    .flatMap(person -> person.production().stream()).filter(HouseholdProductionJob::occupiesStation).map(job -> job.station().id())
                                     .collect(java.util.stream.Collectors.toSet()), retained.size(), input.tick());
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, target, target,
                             rules.labour().entries().get(ResidentWorkKind.PRODUCTION).priority(), retained));

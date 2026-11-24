@@ -325,7 +325,7 @@ final class FrontierV3OwnedLogistics {
                 int speed = StationSupplyPlanning.provisioningSpeed(bootstrap.ruleset(), bootstrap.ruleset().production().require(order.recipe()), living);
                 if (speed > 0) speeds.put(station.station().id(), speed);
             }));
-            stations.forEach(station -> station.worker().ifPresent(worker -> {
+            stations.stream().filter(station -> station.supply().isEmpty()).forEach(station -> station.worker().ifPresent(worker -> {
                 var authority = residents.get(worker.execution().actorId()).authorityView().orElseThrow().state(); var recipe = bootstrap.ruleset().production().require(station.machine().operation().orElseThrow().recipeId());
                 speeds.put(station.station().id(), ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), bootstrap.ruleset().workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE),
                         bootstrap.ruleset().workCatalog()));

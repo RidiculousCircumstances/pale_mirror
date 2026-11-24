@@ -11,6 +11,8 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
         Optional<ResidentAuthorityChange.Release> release, long changedAt, long transitionSequence, Optional<Trip> refuelling, Optional<Maintenance> maintenance) {
     public sealed interface Output permits Delivery, EquipmentDelivery, StationOutput { }
     public record StationOutput(io.farfrontier.palemirror.frontier.v3.api.SubjectId item) implements Output { public StationOutput { Objects.requireNonNull(item); } }
+    /** Returning home retains the worker, not the released machine. */
+    public boolean occupiesStation() { return stage != SettlementActivityState.Stage.CLEARING && stage != SettlementActivityState.Stage.RELEASING; }
     public record Delivery(Trip trip) implements Output { public Delivery { Objects.requireNonNull(trip); } }
     public record EquipmentDelivery(CanonicalOwnerId target, ShipmentEndpoint source, ShipmentEndpoint destination,
             Optional<ExactEquipmentChange.Reserve> reservation, Optional<ExactEquipmentChange> request) implements Output {
