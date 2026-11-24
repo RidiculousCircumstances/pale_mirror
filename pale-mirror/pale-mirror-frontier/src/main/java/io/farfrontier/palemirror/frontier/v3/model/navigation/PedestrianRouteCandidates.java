@@ -43,6 +43,12 @@ public final class PedestrianRouteCandidates<T> {
     /** Empty outer result means a CPU yield or an explicitly declared route wait;
      * a present empty result means every candidate was conclusively exhausted. */
     public Optional<Optional<Selected<T>>> advance(LongFunction<Optional<Choice<T>>> describe, PreparationSliceBudget budget) {
+        // A completed acquired contact must not wait for a huge metadata tail.
+        // Peek only the bounded retained window; describe/recheck the candidate
+        // normally before accepting it, never grant a route from this probe.
+        if (inspected == pending.size() && waiting.values().stream().anyMatch(request ->
+                PedestrianRoutePlanning.peek(request.geometry(), request.start(), request.target(), request.extent())
+                        .filter(result -> !result.awaitable()).isPresent())) inspected = 0;
         while (budget.tryAcquire()) {
             boolean retry = inspected < pending.size();
             boolean discover = !retry && pending.size() == window && discovered < size;
@@ -102,7 +108,10 @@ public final class PedestrianRouteCandidates<T> {
         // While discovery has CPU work left, retain this cursor and continue
         // cooperatively. Publishing an empty replacement wait would cancel
         // existing searches; parking now would hide the unvisited choices.
-        if (!pending.isEmpty() && inspected == pending.size() && (next == size || pending.size() == window && discovered == size)) awaitRound();
+        if (!pending.isEmpty() && inspected == pending.size()) {
+            if (next == size || pending.size() == window && discovered == size) awaitRound();
+            else waiting.values().forEach(PedestrianRoutePlanning::prefetch);
+        }
         return Optional.empty();
     }
 }

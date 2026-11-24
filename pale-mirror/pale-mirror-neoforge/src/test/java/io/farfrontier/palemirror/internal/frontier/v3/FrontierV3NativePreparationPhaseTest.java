@@ -35,12 +35,18 @@ class FrontierV3NativePreparationPhaseTest {
                 java.util.stream.IntStream.rangeClosed(from.x(), to.x()).mapToObj(x -> SurfaceAnchor.at(x, 63, 1)).toList(), 1, 1, "ready") : pending;
         var yields = new AtomicInteger();
         try (var runtime = new FrontierV3ResidentCalculations("late-contact", 1)) {
-            var completed = runtime.prepareOwnerSlices(owner, ScheduledExecutionUrgency.ORDINARY, () -> {
-                var step = FrontierV3ResidentNavigation.captureStep(fresh, waits.reads(key),
-                        () -> candidates.advance(describe, PreparationSliceBudget.bounded(1)));
-                if (step.isEmpty()) yields.incrementAndGet();
-                return step;
-            }).orElseThrow().get(3, TimeUnit.SECONDS);
+            PedestrianRoutePlanning.Prepared<Optional<Optional<PedestrianRouteCandidates.Selected<Long>>>> completed = null;
+            for (int turn = 0; turn < 12; turn++) {
+                completed = runtime.prepareOwnerSlices(owner, ScheduledExecutionUrgency.ORDINARY, () -> {
+                    var step = FrontierV3ResidentNavigation.captureStep(fresh, waits.reads(key),
+                            () -> candidates.advance(describe, PreparationSliceBudget.bounded(1)));
+                    if (step.isEmpty()) yields.incrementAndGet();
+                    return step;
+                }).orElseThrow().get(3, TimeUnit.SECONDS);
+                if (completed.observation().result().isPresent()) break;
+                assertFalse(completed.observation().awaitsDependency(), "publication cannot park unfinished discovery");
+                assertTrue(waits.retain(key, completed).isEmpty(), "the current acquired window stays subscribed");
+            }
             assertEquals(4L, completed.observation().result().orElseThrow().orElseThrow().value());
             assertTrue(yields.get() > 0, "discovery cooperatively resumes rather than parking on the original searches");
             assertEquals(initial.observation().requests(), waits.requests(key), "no intermediate envelope cancels retained searches");

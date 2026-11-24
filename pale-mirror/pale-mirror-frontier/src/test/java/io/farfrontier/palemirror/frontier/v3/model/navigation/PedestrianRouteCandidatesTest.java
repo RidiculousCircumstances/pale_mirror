@@ -83,6 +83,36 @@ class PedestrianRouteCandidatesTest {
         assertEquals(8L, result.orElseThrow().orElseThrow().value());
         assertTrue(candidates.pendingCount() <= 2, "discovery does not enlarge retained search demand");
     }
+    @Test void aLargeMetadataTailCannotDelayAcquisitionOrHideAnAlreadyDeliveredFirstRoute() throws Exception {
+        var candidates = new PedestrianRouteCandidates<Long>(1_000_000, 2);
+        var key = new PedestrianPreparationWaitIndex.Key(
+                new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT,
+                        new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:cursor")),
+                new io.farfrontier.palemirror.frontier.v3.api.CommandId("test:cursor"));
+        var waits = new PedestrianPreparationWaitIndex();
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
+            var first = PedestrianRoutePlanning.prepareCursor(planner.readView(), waits.reads(key),
+                    () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(2)));
+            assertEquals(2, first.observation().requests().size());
+            assertFalse(first.observation().awaitsDependency(), "unvisited metadata keeps the CPU cursor runnable");
+            waits.retain(key, first); first.acquire();
+            assertEquals(2, planner.pendingCount(), "first routes start before the million candidates are described");
+            var partial = PedestrianRoutePlanning.prepareCursor(planner.readView(), waits.reads(key),
+                    () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(1)));
+            assertEquals(first.observation().requests(), partial.observation().requests());
+            assertTrue(waits.retain(key, partial).isEmpty(), "partial publication cannot abandon unfinished searches");
+            planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            waits.changed(planner.drainChanges(), planner::readFact);
+            assertTrue(waits.ready(key));
+            waits.retain(key, partial).forEach(planner::discardUnobserved);
+            assertFalse(waits.reads(key).completedReads().isEmpty(), "late delivery survives an older CPU slice publication");
+            var result = PedestrianRoutePlanning.prepareCursor(planner.readView(), waits.reads(key),
+                    () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(2)));
+            assertEquals(0L, result.observation().result().orElseThrow().orElseThrow().value());
+            assertTrue(candidates.progress().discovered() < 10, "a completed first route bypasses the unvisited metadata tail");
+        }
+    }
     @Test void terminalUnknownAndSafetyLimitAdvanceAcrossCpuYieldsInsteadOfBecomingPermanentWaits() {
         var candidates = new PedestrianRouteCandidates<Long>(3, 2);
         PedestrianRoutePlanner results = (g, a, b) -> switch (b.x()) {

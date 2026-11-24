@@ -166,9 +166,9 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                     var operation = !processControlled ? CultivationProcessControl.Operation.LOCAL
                             : job != null && grant != null && grant.visit().equals(job.id()) ? grant.operation() : CultivationProcessControl.Operation.WAIT;
                     try { changed = CultivationWorkReview.review(state, rules, command.input(), operation); if (changed.isPresent()) changed.orElseThrow().apply(state); }
-                    catch (IllegalArgumentException overtaken) { CultivationActivityTrace.decision(traceScope,state,command.input(),"OVERTAKEN"); return Effect().reply(command.reply(), new Receipt(false, state)); }
-                    if (changed.isEmpty()) { CultivationActivityTrace.decision(traceScope,state,command.input(),"NO_CHANGE"); resume(state); return Effect().reply(command.reply(), new Receipt(false, state)); }
-                    return Effect().persist(changed.orElseThrow()).thenRun(next -> { CultivationActivityTrace.decision(traceScope,state,command.input(),"ACCEPTED"); publishAndResume(next); })
+                    catch (IllegalArgumentException overtaken) { CultivationActivityTrace.decision(traceScope,state,command.input(),operation,"OVERTAKEN"); return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    if (changed.isEmpty()) { CultivationActivityTrace.decision(traceScope,state,command.input(),operation,"NO_CHANGE"); resume(state); return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    return Effect().persist(changed.orElseThrow()).thenRun(next -> { CultivationActivityTrace.decision(traceScope,state,command.input(),operation,"ACCEPTED"); publishAndResume(next); })
                             .thenReply(command.reply(), next -> new Receipt(true, next));
                 })
                 .onCommand(StockChanged.class, (state, command) -> {

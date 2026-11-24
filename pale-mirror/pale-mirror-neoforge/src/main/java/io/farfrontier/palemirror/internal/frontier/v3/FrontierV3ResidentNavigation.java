@@ -99,7 +99,7 @@ final class FrontierV3ResidentNavigation {
     /** A cursor's completed phase is a publication even without a final result or new route wait. */
     static <T> Optional<PedestrianRoutePlanning.Prepared<Optional<T>>> captureStep(PedestrianRoutePlanner view, PedestrianCalculationMemory reads,
             java.util.function.Supplier<Optional<T>> slice) {
-        var step = PedestrianRoutePlanning.prepare(view, reads, slice);
+        var step = PedestrianRoutePlanning.prepareCursor(view, reads, slice);
         return PedestrianRoutePlanning.completedStep(step);
     }
     /** Adopt an advanced CPU cursor's facts without manufacturing an external wait. */
@@ -116,9 +116,9 @@ final class FrontierV3ResidentNavigation {
         }
         wakes.put(key, Objects.requireNonNull(wake)); waits.retain(key, step).forEach(planner::discardUnobserved);
         waits.changed(step.acquire(waits.reads(key)), PedestrianRoutePlanning::readFact);
-        if (waits.ready(key)) wake.run();
+        if (waits.ready(key) || !step.observation().awaitsDependency()) wake.run();
         calculationReady.set(true); ready.run();
-        return true;
+        return step.observation().awaitsDependency();
     }
     static synchronized void releaseNative(PedestrianPreparationWaitIndex.Key key) {
         wakes.remove(key); var requests = waits.remove(key);

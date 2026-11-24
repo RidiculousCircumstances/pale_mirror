@@ -12,6 +12,7 @@ final class FrontierV3FairTurn<Key extends Comparable<? super Key>> {
     private Key previous;
     private Key readyPrevious;
     private boolean ordinaryNext;
+    private final java.util.Set<Key> readyRound = new java.util.HashSet<>();
     private boolean admissionNext;
 
     /** Advances on an attempt, including a waiting/unknown item, not only on successful work. */
@@ -19,16 +20,22 @@ final class FrontierV3FairTurn<Key extends Comparable<? super Key>> {
         return next(candidates, identity, false);
     }
 
-    /** A completed continuation gets an addressed turn without making discovery
-     * depend on the completion stream becoming quiet. Each lane keeps its cursor. */
+    /** Service one finite snapshot of addressed completions, then ordinary
+     * discovery. Repeated wakes cannot enlarge this round or reset either cursor. */
     <Value> Optional<Value> nextReady(Collection<Value> candidates, Function<Value, Key> identity,
                                      Predicate<Value> ready) {
+        var currentKeys = candidates.stream().map(identity).collect(java.util.stream.Collectors.toSet());
+        readyRound.retainAll(currentKeys);
         if (!ordinaryNext) {
-            var completed = candidates.stream().filter(ready).toList();
+            if (readyRound.isEmpty()) candidates.stream().filter(ready).map(identity).forEach(readyRound::add);
+            var completed = candidates.stream().filter(value -> readyRound.contains(identity.apply(value)) && ready.test(value)).toList();
             if (!completed.isEmpty()) {
-                ordinaryNext = true;
-                return next(completed, identity, true);
+                var selected = next(completed, identity, true);
+                readyRound.remove(identity.apply(selected.orElseThrow()));
+                ordinaryNext = readyRound.isEmpty();
+                return selected;
             }
+            readyRound.clear();
         }
         ordinaryNext = false;
         return next(candidates, identity);

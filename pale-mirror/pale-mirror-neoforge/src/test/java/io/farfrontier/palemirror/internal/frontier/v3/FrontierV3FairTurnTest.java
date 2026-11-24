@@ -26,6 +26,17 @@ class FrontierV3FairTurnTest {
     }
 
     @Test
+    void aCompletionCohortDoesNotPayAnIdlePollBetweenEveryReadyWorker() {
+        var turns = new FrontierV3FairTurn<String>();
+        var all = List.of("a-idle", "b-ready", "c-ready", "d-ready");
+        var serviced = new java.util.HashSet<String>();
+        for (int i = 0; i < 3; i++) serviced.add(turns.nextReady(all, Function.identity(), value -> !value.equals("a-idle")).orElseThrow());
+        assertEquals(java.util.Set.of("b-ready", "c-ready", "d-ready"), serviced);
+        assertEquals("a-idle", turns.nextReady(all, Function.identity(), value -> !value.equals("a-idle")).orElseThrow(),
+                "repeated completion wakes cannot hide ordinary dependency discovery");
+    }
+
+    @Test
     void withdrawnCompletionAndRemovedSubjectCannotReceiveAnInventedTurn() {
         var turns = new FrontierV3FairTurn<String>();
         assertEquals("c", turns.nextReady(List.of("a", "c"), Function.identity(), "c"::equals).orElseThrow());

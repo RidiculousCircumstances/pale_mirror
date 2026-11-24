@@ -19,6 +19,7 @@ public final class PedestrianRoutePlanning {
         PedestrianCalculationMemory.Builder completedReads;
         Inspection inspection;
         PedestrianPlanningService service;
+        boolean cursorPublication, dependencyBlocks;
     }
     private static final class Inspection {
         private boolean unresolved;
@@ -125,9 +126,18 @@ public final class PedestrianRoutePlanning {
         try {
             var observed = observe(calculation);
             return new Prepared<>(new Observation<>(observed.result(), observed.requests(), observed.update().basedOn(memory),
-                    observed.unresolvedInspections()), Map.copyOf(demands));
+                    observed.unresolvedInspections(), observed.awaitsDependency()), Map.copyOf(demands));
         }
         finally { context.readBinding = previous; }
+    }
+    /** A native cursor can publish bounded search work and remain runnable.
+     * Root-replayed/scheduled advice keeps its ordinary external-wait contract. */
+    public static <T> Prepared<T> prepareCursor(PedestrianRoutePlanner view, PedestrianCalculationMemory memory,
+            java.util.function.Supplier<T> calculation) {
+        var context = CONTEXT.get(); boolean previous = context.cursorPublication;
+        context.cursorPublication = true;
+        try { return prepare(view, memory, calculation); }
+        finally { context.cursorPublication = previous; }
     }
     public record Prepared<T>(Observation<T> observation, Map<PedestrianRouteRequest, PedestrianPlanningService> demands) {
         public Prepared { Objects.requireNonNull(observation); demands = Map.copyOf(demands); }
@@ -148,7 +158,7 @@ public final class PedestrianRoutePlanning {
                 requests.add(next); services.put(next,demands.getOrDefault(prior,PedestrianPlanningService.ORDINARY));
             }
             var inspections = observation.unresolvedInspections().readdress(current);
-            return new Prepared<>(new Observation<>(observation.result(),java.util.List.copyOf(requests),observation.update(),inspections),services);
+            return new Prepared<>(new Observation<>(observation.result(),java.util.List.copyOf(requests),observation.update(),inspections,observation.awaitsDependency()),services);
         }
         /** Owner-side delivery may have advanced since this detached view was captured. */
         public java.util.List<PedestrianPlanningChange> acquire(PedestrianCalculationMemory delivered) {
@@ -208,13 +218,20 @@ public final class PedestrianRoutePlanning {
         var context = CONTEXT.get();
         if (context.inspection != null) return; // Inspection owns no calculation or continuation.
         var observation = context.observations;
-        if (observation != null) observation.add(Objects.requireNonNull(request));
+        if (observation != null) { observation.add(Objects.requireNonNull(request)); context.dependencyBlocks = true; }
     }
 
+    /** Keep a bounded cursor window running while this caller still has CPU work.
+     * Only consumers with an intermediate-publication port may use this mode. */
+    public static void prefetch(PedestrianRouteRequest request) {
+        var context = CONTEXT.get();
+        if (context.cursorPublication && context.inspection == null && context.observations != null)
+            context.observations.add(Objects.requireNonNull(request));
+    }
     /** Only actual dependencies observed in this slice may suspend its CPU continuation. */
     public static boolean awaitingDependency() {
         var observed=CONTEXT.get().observations;
-        return observed!=null && !observed.isEmpty();
+        return observed!=null && !observed.isEmpty() && CONTEXT.get().dependencyBlocks;
     }
 
     /** Explicit cursor checkpoint for a resumable calculation: the caller has
@@ -257,7 +274,7 @@ public final class PedestrianRoutePlanning {
      * capability. Missing facts cannot be supplied by calculation memory. */
     public static <T> Observation<T> observe(PedestrianCalculationMemory memory, java.util.function.Supplier<T> calculation) {
         var observed = withReadMemory(memory, () -> observe(calculation));
-        return new Observation<>(observed.result(), observed.requests(), observed.update().basedOn(memory), observed.unresolvedInspections());
+        return new Observation<>(observed.result(), observed.requests(), observed.update().basedOn(memory), observed.unresolvedInspections(), observed.awaitsDependency());
     }
     /** Does not establish an observation/acquisition scope: delivery must not
      * accidentally abandon a newly acquired, still required dependency. */
@@ -303,13 +320,15 @@ public final class PedestrianRoutePlanning {
         var previousAcquired = context.acquired;
         var previousReads = context.completedReads;
         var previousInspections = context.unresolvedInspections;
+        boolean previousBlocking = context.dependencyBlocks; context.dependencyBlocks = false;
         var inspections = new PedestrianInspectionReads.Capture(); context.unresolvedInspections = inspections;
         var reads = new PedestrianCalculationMemory.Builder(); context.completedReads = reads;
         var created = new java.util.LinkedHashSet<PedestrianRouteRequest>(); context.acquired = created;
         var requests = new java.util.LinkedHashSet<PedestrianRouteRequest>();
         context.observations = requests;
-        try { var result = calculation.get(); return new Observation<>(result, java.util.List.copyOf(requests), reads.update(PedestrianCalculationMemory.empty()), inspections.snapshot()); }
+        try { var result = calculation.get(); return new Observation<>(result, java.util.List.copyOf(requests), reads.update(PedestrianCalculationMemory.empty()), inspections.snapshot(), context.dependencyBlocks); }
         finally {
+            context.dependencyBlocks = previousBlocking || previous != null && context.dependencyBlocks;
             context.unresolvedInspections = previousInspections;
             if (previousInspections != null) previousInspections.add(inspections);
             context.completedReads = previousReads;
@@ -326,7 +345,11 @@ public final class PedestrianRoutePlanning {
         }
     }
     public record Observation<T>(T result, java.util.List<PedestrianRouteRequest> requests, PedestrianCalculationMemory.Update update,
-                                 PedestrianInspectionReads unresolvedInspections) {
+                                 PedestrianInspectionReads unresolvedInspections, boolean awaitsDependency) {
+        public Observation(T result, java.util.List<PedestrianRouteRequest> requests, PedestrianCalculationMemory.Update update,
+                PedestrianInspectionReads unresolvedInspections) {
+            this(result, requests, update, unresolvedInspections, !requests.isEmpty());
+        }
         public Observation(T result, java.util.List<PedestrianRouteRequest> requests, PedestrianCalculationMemory.Update update) {
             this(result, requests, update, PedestrianInspectionReads.empty());
         }
