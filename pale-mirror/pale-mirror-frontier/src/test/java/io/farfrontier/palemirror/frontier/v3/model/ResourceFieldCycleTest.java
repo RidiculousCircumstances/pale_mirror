@@ -17,6 +17,10 @@ class ResourceFieldCycleTest {
         var cycle = ResourceFieldCycle.seeded(SITE, geometry, 1);
         for (int stage = 0; stage < 7; stage++) cycle = cycle.advanceGrowthStage();
         cycle = cycle.harvested(geometry.cells().getFirst().id());
+        assertEquals(1, cycle.nextWorkSlot(geometry.cells().getFirst().workstation()).orElseThrow(),
+                "owner-driven work must share harvest priority instead of endlessly preparing nearby empty cells");
+        assertEquals(0, cycle.nextWorkSlot(geometry.cells().getFirst().workstation(), index -> index != 1).orElseThrow(),
+                "a reserved or otherwise unavailable ripe cell does not block admitted sowing");
         assertEquals(1, cycle.spatialWorkSlot(geometry.cells().getFirst().workstation(), index -> true,
                 List.of(), AreaWorkSelection.SpatialPolicy.LOCAL_CONTINUATION).orElseThrow());
         assertEquals(0, cycle.spatialWorkSlot(geometry.cells().getFirst().workstation(), index -> index != 1,

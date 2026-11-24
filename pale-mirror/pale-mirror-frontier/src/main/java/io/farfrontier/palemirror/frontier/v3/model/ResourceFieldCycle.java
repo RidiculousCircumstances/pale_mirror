@@ -313,22 +313,7 @@ public final class ResourceFieldCycle {
         return nextWorkSlot(from, index -> true);
     }
     public java.util.OptionalInt nextWorkSlot(SurfaceAnchor from, java.util.function.IntPredicate available) {
-        Objects.requireNonNull(from, "field work selection origin");
-        Objects.requireNonNull(available, "field target availability");
-        return AreaWorkSelection.choose(layout.cells().size(), index -> {
-            ResourceFieldLayout.Cell cell = layout.cells().get(index);
-            return workAvailable(cell.id()) && available.test(index);
-        }, index -> {
-            SurfaceAnchor station = layout.cells().get(index).workstation();
-            long distance = Math.abs((long) station.x() - from.x())
-                    + Math.abs((long) station.y() - from.y())
-                    + Math.abs((long) station.z() - from.z());
-            CellState condition = cell(layout.cells().get(index).id());
-            if (pendingPlayerBreaks.containsKey(layout.cells().get(index).id()))
-                return distance + (Long.MAX_VALUE >>> 2);
-            return condition.workAccessBlocked() || condition.crop() == Crop.OBSTRUCTED || condition.crop() == Crop.GROWING
-                    ? distance + (Long.MAX_VALUE >>> 3) : distance;
-        });
+        return spatialWorkSlot(from, available, List.of(), AreaWorkSelection.SpatialPolicy.LOCAL_CONTINUATION);
     }
     /** Shared area ranking, with field eligibility kept in its domain owner. */
     public java.util.OptionalInt spatialWorkSlot(SurfaceAnchor from, java.util.function.IntPredicate available,

@@ -58,6 +58,12 @@ admission's limit. Otherwise the small backlog hides the larger renewal requirem
 from both land development and the workforce/tool demand calculation. The common
 total-area limit, suitability, actual labour and crop growth remain authoritative.
 
+Owner-driven cell selection shares the field's existing harvest-first spatial
+ranking. An eligible mature cell with current demand wins over nearby new soil
+preparation/sowing; otherwise a constantly expanding bare area can starve ready
+grain indefinitely. Occupied/blocked/ineligible mature cells remain excluded
+individually and do not create a whole-field barrier for sowing.
+
 ## Pilot boundary
 An explicit configured home selects only bread orders for Temporal. Each order keeps
 one immutable identity (world, station, selected sequence/output) for its entire lifetime.
