@@ -76,7 +76,7 @@ final class FrontierV3OwnedTransportPlanning {
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
             var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance)));
-            return result.observation().result().isPresent() || !result.observation().requests().isEmpty() ? Optional.of(result) : Optional.empty();
+            return PedestrianRoutePlanning.completedStep(result);
         }).ifPresent(value -> { cursor.future = value; value.whenComplete((ignored, failure) -> ready.run()); }); return Optional.empty();
     }
     boolean unavailable(TransportJob job, Map<SubjectId, TransportReview.Member> members, FrontierWorldState geometry) {

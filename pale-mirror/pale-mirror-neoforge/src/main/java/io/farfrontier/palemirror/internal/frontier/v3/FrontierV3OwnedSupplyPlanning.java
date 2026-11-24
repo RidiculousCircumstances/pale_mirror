@@ -232,7 +232,7 @@ final class FrontierV3OwnedSupplyPlanning {
         environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
             var step = PedestrianRoutePlanning.forLocalActivityPreparation(() ->
                     PedestrianRoutePlanning.prepare(view, reads, () -> prepareSelection(selected::advance)));
-            return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();
+            return PedestrianRoutePlanning.completedStep(step);
         }).ifPresent(future -> { selected.future = future; future.whenComplete((ignored, error) -> ready.run()); });
         return new Result(Optional.empty(), "PREPARING_STOCK_SOURCE", false);
     }

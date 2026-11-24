@@ -575,7 +575,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
             var admitted = environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
                 var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance)));
-                return result.observation().result().isPresent() || !result.observation().requests().isEmpty() ? Optional.of(result) : Optional.empty();
+                return PedestrianRoutePlanning.completedStep(result);
             });
             if (admitted.isPresent()) {
                 cursor.future = admitted.orElseThrow(); cursor.future.whenComplete((ignored, failure) -> ready.run());

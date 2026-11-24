@@ -106,7 +106,7 @@ final class FrontierV3OwnedProductionPlanning {
         environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
             var result = PedestrianRoutePlanning.forLocalActivityPreparation(() -> PedestrianRoutePlanning.prepare(view, reads,
                     () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance))));
-            return result.observation().result().isPresent() || !result.observation().requests().isEmpty() ? Optional.of(result) : Optional.empty();
+            return PedestrianRoutePlanning.completedStep(result);
         }).ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, failure) -> ready.run()); });
         return Optional.empty();
     }

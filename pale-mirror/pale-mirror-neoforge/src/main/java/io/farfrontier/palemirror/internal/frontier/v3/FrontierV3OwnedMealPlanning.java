@@ -174,7 +174,7 @@ final class FrontierV3OwnedMealPlanning {
         environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
             var step = PedestrianRoutePlanning.forLocalActivityPreparation(() -> PedestrianRoutePlanning.prepare(view, reads,
                     () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() -> cursor.plan(claim, execution, sequence, tick)))));
-            return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();
+            return PedestrianRoutePlanning.completedStep(step);
         }).ifPresent(value -> { cursor.future = value; value.whenComplete((ignored, error) -> ready.run()); });
         return Optional.empty();
     }

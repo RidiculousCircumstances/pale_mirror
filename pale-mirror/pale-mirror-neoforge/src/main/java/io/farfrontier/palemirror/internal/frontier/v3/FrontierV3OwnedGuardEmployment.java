@@ -208,7 +208,7 @@ final class FrontierV3OwnedGuardEmployment {
         environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(task.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads,
                     () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(task.preparation::advance)));
-            return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();
+            return PedestrianRoutePlanning.completedStep(step);
         }).ifPresent(future -> { task.future = future; future.whenComplete((ignored, failure) -> ready.run()); });
     }
     private void send(SubjectId home, FrontierV3SecurityOwners.EconomyHandle economy, SettlementEconomyEvent.Reviewed decision) {

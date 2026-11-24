@@ -58,7 +58,7 @@ final class FrontierV3OwnedEquipmentReceiving {
         if (cursor.future != null) {
             if (!cursor.future.isDone()) return Optional.empty(); var result = cursor.future.join(); cursor.future = null;
             if (result.observation().result().isPresent()) { var selected = result.observation().result(); clear(); return selected; }
-            if (!result.observation().requests().isEmpty()) { cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); }
+            if (result.hasDependencyChanges()) { cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); }
             return Optional.empty();
         }
         if (cursor.approaches != null && cursor.approaches.exhausted()) {

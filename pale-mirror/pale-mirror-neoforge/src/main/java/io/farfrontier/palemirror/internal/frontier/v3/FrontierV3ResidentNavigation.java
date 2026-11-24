@@ -100,7 +100,7 @@ final class FrontierV3ResidentNavigation {
     static <T> Optional<PedestrianRoutePlanning.Prepared<Optional<T>>> captureStep(PedestrianRoutePlanner view, PedestrianCalculationMemory reads,
             java.util.function.Supplier<Optional<T>> slice) {
         var step = PedestrianRoutePlanning.prepare(view, reads, slice);
-        return step.observation().result().isPresent() || !step.observation().requests().isEmpty() || step.update().retiresPrefix() ? Optional.of(step) : Optional.empty();
+        return PedestrianRoutePlanning.completedStep(step);
     }
     /** Adopt an advanced CPU cursor's facts without manufacturing an external wait. */
     static synchronized void retainNativeReads(PedestrianPreparationWaitIndex.Key key, PedestrianRoutePlanning.Prepared<?> step) {

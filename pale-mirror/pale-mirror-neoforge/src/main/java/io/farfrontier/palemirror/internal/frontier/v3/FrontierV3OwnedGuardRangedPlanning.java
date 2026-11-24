@@ -141,7 +141,7 @@ final class FrontierV3OwnedGuardRangedPlanning {
                     return Optional.<Result>empty();
                 }
             });
-            return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();
+            return PedestrianRoutePlanning.completedStep(step);
         }).ifPresent(future -> { selected.future = future; future.whenComplete((ignored, error) -> ready.run()); });
         return Optional.empty();
     }

@@ -65,9 +65,9 @@ class FrontierV3NativePreparationPhaseTest {
                     () -> PedestrianRoutePlanning.query(ground, first.start(), first.target())));
             var basis = waits.reads(key);
             var phase = runtime.prepareOwnerSlices(owner, ScheduledExecutionUrgency.ORDINARY,
-                    () -> FrontierV3ResidentNavigation.<Integer>captureStep(view, basis, () -> {
-                        cursor.incrementAndGet(); PedestrianRoutePlanning.retireCompletedReadPhase(); return Optional.empty();
-                    })).orElseThrow().get(3, TimeUnit.SECONDS);
+                    () -> PedestrianRoutePlanning.completedStep(PedestrianRoutePlanning.prepare(view, basis, () -> {
+                        cursor.incrementAndGet(); PedestrianRoutePlanning.retireCompletedReadPhase(); return Optional.<Integer>empty();
+                    }))).orElseThrow().get(3, TimeUnit.SECONDS);
             assertTrue(phase.observation().result().isEmpty()); assertTrue(phase.observation().requests().isEmpty());
             assertEquals(1, cursor.get(), "the intermediate future must complete before replaying this advanced cursor");
             // Delivery after capture must survive the retirement of the older prefix.

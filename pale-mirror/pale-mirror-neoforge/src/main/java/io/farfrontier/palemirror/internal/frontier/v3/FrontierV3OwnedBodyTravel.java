@@ -224,7 +224,7 @@ final class FrontierV3OwnedBodyTravel {
                     return !unavailable.awaitable() ? Optional.of(new Route(selected, body.location().navigationProfile(), unavailable.status(), unavailable.getMessage())) : Optional.<Route>empty();
                 }
             }));
-            return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();
+            return PedestrianRoutePlanning.completedStep(step);
         }).ifPresent(future -> { preparation = future; future.whenComplete((ignored, failure) -> ready.run()); });
         gate = "PREPARING_KNOWN_ROUTE"; return true;
     }

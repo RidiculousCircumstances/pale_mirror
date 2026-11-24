@@ -158,7 +158,7 @@ final class FrontierV3OwnedGuardSearch {
         environment.<PedestrianRoutePlanning.Prepared<Optional<GuardSearchSelection.Result>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.COMBAT, () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads,
                     () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(selected::advance)));
-            return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();
+            return PedestrianRoutePlanning.completedStep(step);
         }).ifPresent(future -> { selected.future = future; future.whenComplete((ignored, error) -> ready.run()); });
         return result(home, duty, contact, Optional.empty(), false, "PREPARING_SEARCH");
     }

@@ -176,7 +176,7 @@ final class FrontierV3OwnedRoutePatrol {
                 var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(work.key);
                 environment.<PedestrianRoutePlanning.Prepared<Optional<PatrolAssemblyPreparation.Outcome>>>prepareOwnerSlices(work.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
                     var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(work::advance)));
-                    return result.observation().result().isPresent() || !result.observation().requests().isEmpty() ? Optional.of(result) : Optional.empty();
+                    return PedestrianRoutePlanning.completedStep(result);
                 }).ifPresent(value -> { work.future = value; value.whenComplete((ignored, failure) -> ready.run()); });
                 gate = "PREPARING_EXACT_ASSEMBLY"; return;
             }

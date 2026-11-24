@@ -133,6 +133,7 @@ public final class PedestrianRoutePlanning {
         public Prepared { Objects.requireNonNull(observation); demands = Map.copyOf(demands); }
         public PedestrianCalculationMemory reads() { return observation.reads(); }
         public PedestrianCalculationMemory.Update update() { return observation.update(); }
+        public boolean hasDependencyChanges() { return !observation.requests().isEmpty() || update().retiresPrefix(); }
         /** Operational negative reads are not completed route evidence. Another
          * admitted consumer can complete one without any canonical world change.
          * This check neither starts work nor replays the business predicate. */
@@ -167,6 +168,13 @@ public final class PedestrianRoutePlanning {
             }
             return java.util.List.copyOf(ready);
         }
+    }
+
+    /** A completed cursor phase must reach its owner even when its only result
+     * is retiring earlier reads. Replaying that phase against the old memory
+     * can otherwise strand both candidate progress and route acquisition. */
+    public static <T> java.util.Optional<Prepared<java.util.Optional<T>>> completedStep(Prepared<java.util.Optional<T>> step) {
+        return step.observation().result().isPresent() || step.hasDependencyChanges() ? java.util.Optional.of(step) : java.util.Optional.empty();
     }
 
     /** Lexically scoped operational requirement. Does not alter the calculation/cache identity. */

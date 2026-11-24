@@ -89,7 +89,7 @@ final class FrontierV3OwnedTransportSupplies {
                     return pending.status() == PedestrianRouteResult.Status.NO_PATH ? Optional.of(new Contact(Optional.empty())) : Optional.empty();
                 }
             });
-            return prepared.observation().result().isPresent() || !prepared.observation().requests().isEmpty() ? Optional.of(prepared) : Optional.empty();
+            return PedestrianRoutePlanning.completedStep(prepared);
         }).ifPresent(value -> { future = value; value.whenComplete((ignored, failure) -> ready.run()); });
         return new Result(Optional.empty(), false);
     }
