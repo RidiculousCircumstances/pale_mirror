@@ -299,9 +299,8 @@ final class FrontierV3OwnedLogisticsPlanning {
         environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
             if (!cursor.needs.getFirst().route().home().equals(cursor.input.owner().owner().subject()))
                 throw new IllegalArgumentException("internal delivery declares another settlement");
-            var result = PedestrianRoutePlanning.forLocalActivityPreparation(() -> PedestrianRoutePlanning.prepare(view, reads,
+            return PedestrianRoutePlanning.forLocalActivityPreparation(() -> FrontierV3ResidentNavigation.captureStep(view, reads,
                     () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance))));
-            return PedestrianRoutePlanning.completedStep(result);
         }).ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, error) -> ready.run()); });
         return Optional.empty();
     }

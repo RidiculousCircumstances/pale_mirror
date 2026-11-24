@@ -172,9 +172,8 @@ final class FrontierV3OwnedMealPlanning {
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
-            var step = PedestrianRoutePlanning.forLocalActivityPreparation(() -> PedestrianRoutePlanning.prepare(view, reads,
+            return PedestrianRoutePlanning.forLocalActivityPreparation(() -> FrontierV3ResidentNavigation.captureStep(view, reads,
                     () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() -> cursor.plan(claim, execution, sequence, tick)))));
-            return PedestrianRoutePlanning.completedStep(step);
         }).ifPresent(value -> { cursor.future = value; value.whenComplete((ignored, error) -> ready.run()); });
         return Optional.empty();
     }
