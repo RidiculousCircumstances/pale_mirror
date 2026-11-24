@@ -1,0 +1,123 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import com.google.gson.Gson;
+import com.sun.net.httpserver.HttpServer;
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.process.temporal.BreadWorkflowProtocol.*;
+import java.net.*;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+class FrontierV3TemporalBakeryTest {
+    private static final Gson JSON = new Gson();
+    private static final FrontierBootstrap BOOT = FrontierBootstrapper.create(new WorldId("test:bread-pipeline"), 140);
+    private static final SubjectId HOME = BOOT.settlements().getFirst().id();
+    private static final UUID INCARNATION = UUID.randomUUID();
+    private static ProductionStationOwnerState station(long revision) {
+        var at = SurfaceAnchor.at(0, 70, 0);
+        var spec = new ProductionStationSpec(new SubjectId("station:bakery"), new SubjectId("facility:bakery"), new SubjectId("container:bakery"), ProductionEquipment.BENCH,
+                ProductionStationSpec.Capability.BAKING, new ProductionStationSpec.WorkplaceId("bakery"), at, SurfaceAnchor.at(0, 70, 1), FacilityFacing.NORTH, 0, 1, 2);
+        var registration = new WorldRegistration(new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:pipeline")), INCARNATION, 140, "a".repeat(64));
+        var state = ProductionStationOwnerState.fresh(registration, HOME, spec);
+        return new ProductionStationOwnerState(state.owner(), HOME, spec, revision, state.machine(), Optional.empty(), Optional.empty(), Long.MAX_VALUE);
+    }
+    private static StationSupplyOrder order(ProductionStationOwnerState state, String lot) {
+        return new StationSupplyOrder(state.owner(), state.revision() + 1, BakeryRecipes.BREAD, 2, Map.of("minecraft:wheat", 6), Optional.empty(), new SubjectId(lot));
+    }
+    /** Controlled peer models only stage publications. Real Temporal workflow
+     * ordering/replay is checked in BreadWorkflowTest, not fabricated here. */
+    private static final class Bridge implements AutoCloseable {
+        final Map<String, Stage> stages = new ConcurrentHashMap<>();
+        final HttpServer server;
+        Bridge() throws Exception {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/", request -> {
+                var order = JSON.fromJson(new String(request.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8), Order.class);
+                var body = JSON.toJson(new State(order, stages.getOrDefault(order.output(), Stage.SUPPLY), List.of())).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                request.sendResponseHeaders(200, body.length);
+                try (var output = request.getResponseBody()) { output.write(body); }
+            });
+            server.start();
+        }
+        URI endpoint() { return URI.create("http://127.0.0.1:" + server.getAddress().getPort()); }
+        public void close() { server.stop(0); }
+    }
+    private static void await(FrontierV3TemporalBakery pilot, BooleanSupplier condition) throws Exception {
+        var bindings = new FrontierV3SecurityOwners.Bindings(BOOT.worldId());
+        long deadline = System.nanoTime() + java.time.Duration.ofSeconds(10).toNanos();
+        do {
+            pilot.advance(100, bindings, ignored -> false);
+            if (condition.getAsBoolean()) return;
+            Thread.sleep(10);
+        } while (System.nanoTime() < deadline);
+        fail("bridge publication did not enable the expected production boundary");
+    }
+    private static CargoDeliveryNeed collect(ProductionStationOwnerState state) {
+        var port = new ShipmentEndpoint.ProductionPort(HOME, state.station(), ActorContainerItemOrder.StationPort.OUTPUT, state.station().workerStation());
+        return new CargoDeliveryNeed(state.owner(), new SubjectId("delivery:output"), new CargoDeliveryNeed.Collect(port), new CargoDeliveryNeed.Material("minecraft:bread", 2));
+    }
+    private static FrontierV3TemporalBakery pilot(Path path, Bridge bridge) {
+        return new FrontierV3TemporalBakery(path, BOOT, () -> { }, () -> INCARNATION, HOME.value(), bridge.endpoint());
+    }
+    @Test void nextBatchStartsBeforePriorWarehouseDeliveryAndOldPublicationCannotRevokeItsGrant(@TempDir Path directory) throws Exception {
+        try (var bridge = new Bridge()) {
+            var pilot = pilot(directory.resolve("food.json"), bridge);
+            try {
+                var first = station(0); var a = order(first, "lot:first");
+                assertTrue(pilot.submit(first, a));
+                await(pilot, () -> pilot.prepare(first).isPresent());
+                assertFalse(pilot.allowsWork(first.prepared(a).apply(first)));
+                bridge.stages.put(a.output().value(), Stage.STORE);
+                await(pilot, () -> !pilot.manages(first));
+                var second = station(10); var b = order(second, "lot:second");
+                assertTrue(pilot.submit(second, b));
+                await(pilot, () -> pilot.prepare(second).filter(b::equals).isPresent());
+                var supplied = second.prepared(b).apply(second);
+                assertFalse(pilot.allowsWork(supplied), "prior STORE must not authorize a new SUPPLY");
+                bridge.stages.put(b.output().value(), Stage.BAKE);
+                await(pilot, () -> pilot.allowsWork(supplied));
+                bridge.stages.put(b.output().value(), Stage.STORE);
+                await(pilot, () -> pilot.allowsNeed(supplied, collect(supplied)));
+                bridge.stages.put(a.output().value(), Stage.DONE);
+                await(pilot, () -> !pilot.manages(second));
+                assertTrue(pilot.allowsNeed(supplied, collect(supplied)), "old completion must not erase the newer dispatch grant");
+                pilot.close();
+                var checkpoint = java.nio.file.Files.readString(directory.resolve("food.json"));
+                assertTrue(checkpoint.contains("lot:second"));
+                assertFalse(checkpoint.contains("lot:first"), "completed entries must not grow the checkpoint indefinitely");
+            } finally { pilot.close(); }
+        }
+    }
+    @Test void twoUnfinishedDispatchesApplyBackpressureAndBothIdentitiesRecover(@TempDir Path directory) throws Exception {
+        try (var bridge = new Bridge()) {
+            var path = directory.resolve("food.json"); var initial = pilot(path, bridge); FrontierV3TemporalBakery restored = null;
+            try {
+                var first = station(0); var a = order(first, "lot:old-dispatch");
+                initial.submit(first, a); bridge.stages.put(a.output().value(), Stage.STORE);
+                await(initial, () -> !initial.manages(first));
+                var second = station(10); var b = order(second, "lot:new-dispatch");
+                initial.submit(second, b); bridge.stages.put(b.output().value(), Stage.STORE);
+                await(initial, () -> initial.allowsNeed(second.prepared(b).apply(second), collect(second)));
+                assertTrue(initial.manages(station(20)), "third order must wait while two dispatches are unfinished");
+                initial.close();
+                var checkpoint = java.nio.file.Files.readString(path);
+                assertTrue(checkpoint.contains(a.output().value()) && checkpoint.contains(b.output().value()));
+                restored = pilot(path, bridge);
+                var recovered = restored;
+                await(recovered, () -> recovered.allowsNeed(first.prepared(a).apply(first), collect(first))
+                        && recovered.allowsNeed(second.prepared(b).apply(second), collect(second)));
+                assertTrue(recovered.manages(station(20)));
+                bridge.stages.put(a.output().value(), Stage.DONE);
+                await(recovered, () -> !recovered.manages(station(20)));
+                assertTrue(restored.submit(station(20), order(station(20), "lot:third")));
+            } finally { initial.close(); if (restored != null) restored.close(); }
+        }
+    }
+}

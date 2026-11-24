@@ -41,6 +41,31 @@ logistics need publication. Already admitted transfers and interrupted jobs must
 safe closing/recovery. STORE completion needs an actual lot/PLACE receipt at declared
 storage, not output pickup. Attempts repeat with the same order identity.
 
+## Bounded overlapping batches (2026-11-24)
+
+The bakery has one active preparation/production position and one prior dispatch
+position. Once the existing station owner confirms its OUTPUT port is cleared
+(the machine operation is released), an order already at STORE does not block
+planning the next economically needed batch. Two unfinished dispatches may coexist
+when the next batch finishes first; a third admission then waits for delivery
+capacity. This is backpressure, not an unbounded queue of retained workflows.
+
+Each immutable output lot retains its own workflow, stage grant, observations,
+PLACE receipts and actual produced/stored quantities. An old STORE closes against
+its own output/remaining courier work even while the next lot occupies the machine.
+An old reply cannot revoke the next lot's work or authorize its pickup prematurely.
+Completed entries/grants are removed; common snapshots retain both unfinished
+orders and re-query their same Temporal identities on recovery. The per-order
+Workflow protocol/implementation and canonical owner codecs remain unchanged.
+
+Do not equate a small observed output with a defective batch-size policy. Current
+readyBatch permits complete recipes from actual partially delivered input, rather
+than waiting for an entire promise. Planning already chooses the largest bounded
+backed batch. Plan admission now records planned batches/materials, and SUPPLY
+records the currently ready batches; compare these to actual BAKE quantity before
+changing this policy. Full-supply waiting or arbitrary work-speed changes would
+not repair the proven dispatch serialization.
+
 ## Recovery first
 Use the existing stopped-world joint checkpoint mechanism, extended with a dedicated
 Temporal persistence/visibility DB pair. Stop game/native effects, then stop Worker and
