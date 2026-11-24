@@ -16,10 +16,10 @@ class FieldWorkflowTest {
     }
     @Test void repeatedDepositsNeedTheirOwnEvidenceAndCompletedHistoryReplays() throws Exception {
         try (var environment = TestWorkflowEnvironment.newInstance()) {
-            environment.newWorker("fields").registerWorkflowImplementationTypes(FieldWorkflowImpl.class); environment.start();
+            environment.newWorker(FoodWorker.TASK_QUEUE).registerWorkflowImplementationTypes(FieldWorkflowImpl.class); environment.start();
             var order = new Order("world@one", "settlement:4", "field-work:one", "resident:one", "site:one", Stage.EQUIP);
             var workflow = environment.getWorkflowClient().newWorkflowStub(FieldWorkflow.class,
-                    WorkflowOptions.newBuilder().setWorkflowId(order.workflowId()).setTaskQueue("fields").build());
+                    FoodWorker.orderOptions(order.workflowId()));
             WorkflowClient.start(workflow::cultivate, order);
             var state = await(workflow, Stage.EQUIP, 1);
             workflow.observed(observation(order, state, Kind.EQUIPPED, WORK));
@@ -41,6 +41,10 @@ class FieldWorkflowTest {
             state = await(workflow, Stage.CLOSE, 7);
             workflow.observed(observation(order, state, Kind.FINISHED, new Boundary(false, true, 0, 0, 0, 8)));
             assertEquals(Stage.DONE, WorkflowStub.fromTyped(workflow).getResult(10, TimeUnit.SECONDS, State.class).stage());
+            var retry = environment.getWorkflowClient().newWorkflowStub(FieldWorkflow.class, FoodWorker.orderOptions(order.workflowId()));
+            assertThrows(WorkflowExecutionAlreadyStarted.class, () -> WorkflowClient.start(retry::cultivate, order),
+                    "recovery retry of an already completed visit must query its history, not start another run");
+            assertEquals(Stage.DONE, environment.getWorkflowClient().newWorkflowStub(FieldWorkflow.class, order.workflowId()).state().stage());
             WorkflowReplayer.replayWorkflowExecution(environment.getWorkflowClient().fetchHistory(order.workflowId()), FieldWorkflowImpl.class);
         }
     }

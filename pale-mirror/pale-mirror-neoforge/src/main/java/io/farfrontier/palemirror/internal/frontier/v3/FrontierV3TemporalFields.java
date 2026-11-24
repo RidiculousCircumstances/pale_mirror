@@ -167,7 +167,7 @@ final class FrontierV3TemporalFields implements AutoCloseable {
                     if (response.statusCode() == 200 && !observing) {
                         var value = JSON.fromJson(response.body(), State.class);
                         if (!order.equals(value.order())) throw new IllegalStateException("foreign field process reply");
-                        if (remote != null && value.step() < remote.step()) throw new IllegalStateException("field coordinator regressed");
+                        if (value.step() < knownStep) throw new IllegalStateException("field coordinator regressed");
                         if (remote == null || remote.step() != value.step()) {
                             LOG.info("PM_TEMPORAL_FIELD stage={} step={} workflow={}", value.stage(), value.step(), order.workflowId());
                         }

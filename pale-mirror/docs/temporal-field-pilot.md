@@ -54,6 +54,10 @@ The stopped-world snapshot adds `frontier-v3/temporal-fields.json` with active
 visit identities, last known macro-step and pending observations, inside the
 existing world archive. A restored in-flight deposit keeps its actual step even
 before the first bridge query replies; it must never substitute step1.
+Order creation uses Temporal's REJECT_DUPLICATE workflow-ID policy, including
+already completed histories: a restart retries/querying the same process, rather
+than creating another run of a completed visit. Incoming state cannot regress
+behind the saved known macro-step.
 The joint checkpoint still captures world, owner DB and both Temporal DBs. Worker
 release and explicit `fieldsHome` configuration are part of deployment identity.
 No per-effect native journal or second agricultural resource ledger is added.
@@ -72,3 +76,37 @@ No per-effect native journal or second agricultural resource ledger is added.
   not establish HOT execution or sustainable nutrition of all twelve homes.
 - The separate delivery-latency investigation splits selection/route waiting,
   physical travel and stock admission before choosing another transfer boundary.
+
+## Native observation, 2026-11-24
+
+Game/Worker candidate e83ddc86e, packd836f75, same geographic world/owner DB and
+incarnation9b7ddd97-6ede-415e-8ffd-03b554878e37. No player, forced worker, route or
+resource injection. Ordinary ticking was accelerated to100TPS for the functional
+window and restored to20TPS afterwards. In the retained21second capture, native
+owners applied17PLANTED and2HARVESTED effects. Resident4-19/visit211 planted at
+tick986881 while its field facts still contained97mature crops,97harvest-eligible
+and122sowing-eligible cells. Actual Temporal state for that visit confirmed
+EQUIP1→CULTIVATE2, with equipment completion supplied by the native owner.
+
+Visit214/resident4-3 later reached actual DEPOSIT_CLOSED at tick990564, then
+CLOSE4→DONE5 at992390. Its tool was no longer serviceable; the workflow selected
+unloading/closure while other cells remained, and the owner released the visit.
+This is one observed native COLD lifecycle; repeated unload/continue, stale
+observations and history replay are covered by the real Temporal test service.
+It does not establish HOT navigation or sustainable nutrition of the whole world.
+
+Evidence: ignored build/temporal-fields-20261124/{native-result,deposit-workflow-state,
+completed-visit,journeys,travel-completions}.json and stopped native recording
+activity-3994c64e-6e6a-444c-b1c8-db1743277edb.jfr (1351events/errors0/evictions0).
+The first diagnostic parser attempt failed and restored20TPS/stopped its trace;
+it was corrected without resetting or changing simulation outcomes.
+
+New travel samples distinguish the retained canonical departure point from
+`travelAsOf`, departure/arrival ticks, path edges and ticks per edge. A courier
+trajectory in this capture had169edges×10ticks=1690ticks (84.5seconds at20TPS).
+Nine observed trajectory transitions occurred within the100tick sampling window
+after their planned arrival; this sampling cannot measure precise overrun.
+The previous88.7second delivery spent most of its time with travel active. Its
+old trace did not retain path timing, so do not claim it had this exact route.
+These findings support investigating distance/pace and service admission
+separately; moving travel into Temporal would not remove its declared duration.

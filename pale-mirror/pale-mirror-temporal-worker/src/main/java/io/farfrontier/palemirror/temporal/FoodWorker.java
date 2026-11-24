@@ -41,7 +41,7 @@ public final class FoodWorker {
             try {
                 if (!exchange.getRequestMethod().equals("POST")) { respond(exchange, 405, "POST required"); return; }
                 var order = read(exchange, Order.class);
-                var workflow = client.newWorkflowStub(BreadWorkflow.class, WorkflowOptions.newBuilder().setWorkflowId(order.workflowId()).setTaskQueue(TASK_QUEUE).build());
+                var workflow = client.newWorkflowStub(BreadWorkflow.class, orderOptions(order.workflowId()));
                 if (exchange.getRequestURI().getPath().equals("/order"))
                     try { WorkflowClient.start(workflow::fulfill, order); } catch (WorkflowExecutionAlreadyStarted alreadyRunning) { /* exact input checked below */ }
                 var state = client.newWorkflowStub(BreadWorkflow.class, order.workflowId()).state();
@@ -72,7 +72,7 @@ public final class FoodWorker {
             try {
                 if (!exchange.getRequestMethod().equals("POST")) { respond(exchange, 405, "POST required"); return; }
                 var order = read(exchange, io.farfrontier.palemirror.frontier.v3.process.temporal.FieldWorkflowProtocol.Order.class);
-                var workflow = client.newWorkflowStub(FieldWorkflow.class, WorkflowOptions.newBuilder().setWorkflowId(order.workflowId()).setTaskQueue(TASK_QUEUE).build());
+                var workflow = client.newWorkflowStub(FieldWorkflow.class, orderOptions(order.workflowId()));
                 if (exchange.getRequestURI().getPath().equals("/field-order"))
                     try { WorkflowClient.start(workflow::cultivate, order); } catch (WorkflowExecutionAlreadyStarted alreadyRunning) { /* query checks immutable input */ }
                 var state = client.newWorkflowStub(FieldWorkflow.class, order.workflowId()).state();
@@ -91,6 +91,10 @@ public final class FoodWorker {
                 respond(exchange, 202, java.util.Map.of("accepted", true));
             } catch (Exception failure) { respond(exchange, 503, failure.getClass().getSimpleName()); }
         });
+    }
+    static WorkflowOptions orderOptions(String id) {
+        return WorkflowOptions.newBuilder().setWorkflowId(id).setTaskQueue(TASK_QUEUE)
+                .setWorkflowIdReusePolicy(io.temporal.api.enums.v1.WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE).build();
     }
     private static <T> T read(HttpExchange exchange, Class<T> type) throws IOException {
         byte[] body = exchange.getRequestBody().readNBytes(131073);
