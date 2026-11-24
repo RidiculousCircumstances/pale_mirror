@@ -74,11 +74,23 @@ public final class OwnedCropDemand {
         // A larger replenishment target must not hold the first useful recipe
         // until a whole buffer is harvested. Dispatch the available cohort,
         // bounded by the still-uncovered target; current departures cover it once.
-        var urgent = urgentProducers(available >= minimum ? Math.min(remaining, available) : 0, ready);
+        var urgent = dispatchProducers(batch, stored, committed, ready);
         int full = 64 / batch.minimum() * batch.minimum();
         int quantity = admittedDepartures.contains(actor) ? 1 : remaining == 0 ? full : available < minimum
                 ? minimum : urgent.contains(actor) ? 1 : full;
         return new Dispatch(batch.minimum(), batch.buffer(), stored, committed, cargo, quantity);
+    }
+    /** Only the first restart may combine undersized pockets. Once that recipe
+     * is covered, replenishment should not turn every single harvested item
+     * into another farmer's round trip. Existing departures still cover once. */
+    static Set<SubjectId> dispatchProducers(DeliveryBatch batch, int stored, int committed, Map<SubjectId, Integer> ready) {
+        int restart = Math.max(0, batch.minimum() - stored - committed);
+        if (restart > 0) return urgentProducers(restart, ready);
+        int remaining = Math.max(0, batch.buffer() - stored - committed);
+        int minimum = Math.min(batch.minimum(), remaining);
+        var loads = new TreeMap<SubjectId, Integer>();
+        ready.forEach((actor, quantity) -> { if (quantity >= minimum) loads.put(actor, quantity); });
+        return urgentProducers(Math.min(remaining, loads.values().stream().mapToInt(Integer::intValue).sum()), loads);
     }
     /** Send only enough current pockets to cover the requested gap. A large
      * pocket is preferable to several trips; ties are stable, not blanket recall. */

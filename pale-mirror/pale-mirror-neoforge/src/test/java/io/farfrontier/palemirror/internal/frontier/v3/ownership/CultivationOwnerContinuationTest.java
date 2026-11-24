@@ -298,7 +298,7 @@ class CultivationOwnerContinuationTest {
         // Repeated current stock images, rather than a first-delivery flag.
         record BufferCase(int stored, int target, boolean leaving) { }
         for (var sample : List.of(new BufferCase(2, 3, true), new BufferCase(3, 3, false), new BufferCase(0, 3, false),
-                new BufferCase(2, 12, true), new BufferCase(11, 12, true), new BufferCase(12, 12, false))) {
+                new BufferCase(2, 12, true), new BufferCase(3, 12, false), new BufferCase(11, 12, true), new BufferCase(12, 12, false))) {
             int buffer = sample.stored();
             var ledger = stock.resources();
             if (buffer > 0) {

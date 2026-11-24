@@ -95,8 +95,13 @@ Urgent crop dispatch selects enough ready producer pockets to cover the consumer
 shortfall, preferring fewer trips, rather than recalling all producers when their
 combined cargo reaches one recipe. Already admitted macro departures and native
 TO_STORE/DEPOSIT cargo count as incoming; their grants complete normally. Other
-farmers continue toward full useful loads. This closes the blanket small-trip
-behavior that contradicted the agriculture forecast's amortized transport cost.
+farmers continue toward useful loads. The minimum recipe and replenishment buffer
+are separate: wheat consumption over the registered food lead time sizes the
+buffer, bounded by the food target and physical load limit. The first missing
+recipe can use several partial pockets immediately; once it is covered, ordinary
+top-up selects pockets holding at least a recipe's input (or the final smaller
+buffer gap). This avoids recalling several one-item pockets for every top-up,
+without waiting for a complete buffer before restarting the bakery.
 
 The food owner also retains the former ingredient-backed next-load fuel floor.
 For one deterministic bakery it bounds the next load by unmet food demand,

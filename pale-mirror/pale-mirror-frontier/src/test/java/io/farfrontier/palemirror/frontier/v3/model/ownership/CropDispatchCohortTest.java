@@ -4,6 +4,19 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class CropDispatchCohortTest {
+    @Test void replenishmentDoesNotRecallEveryPartialPocketAfterTheFirstRecipeIsCovered() {
+        var a = new SubjectId("resident:one"); var b = new SubjectId("resident:two"); var c = new SubjectId("resident:three");
+        var batch = new OwnedCropDemand.DeliveryBatch(3, 12);
+        assertEquals(Set.of(a), OwnedCropDemand.dispatchProducers(batch, 2, 0, Map.of(a, 1, b, 1, c, 1)),
+                "one actual missing item restarts the recipe without recalling three farmers");
+        assertTrue(OwnedCropDemand.dispatchProducers(batch, 2, 1, Map.of(a, 1, b, 1, c, 1)).isEmpty(),
+                "the admitted delivery covers restart; partial pockets can keep cultivating");
+        assertEquals(Set.of(b), OwnedCropDemand.dispatchProducers(batch, 3, 0, Map.of(a, 1, b, 3, c, 1)),
+                "a useful replenishment load can depart while other farmers keep working");
+        assertEquals(Set.of(a, b), OwnedCropDemand.dispatchProducers(batch, 0, 0, Map.of(a, 1, b, 2)),
+                "an empty consumer can still restart from several incomplete pockets");
+        assertTrue(OwnedCropDemand.dispatchProducers(batch, 9, 3, Map.of(a, 3, b, 3)).isEmpty());
+    }
     @Test void aSingleConsumerBatchDoesNotRecallEveryFarmer() {
         var a = new SubjectId("resident:one"); var b = new SubjectId("resident:two"); var c = new SubjectId("resident:three");
         assertEquals(Set.of(b), OwnedCropDemand.urgentProducers(3, Map.of(a, 1, b, 3, c, 1)));
