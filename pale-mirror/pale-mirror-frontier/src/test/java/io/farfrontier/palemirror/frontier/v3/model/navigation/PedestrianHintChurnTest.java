@@ -7,6 +7,40 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianHintChurnTest {
+    @Test void aNearbySearchUsesAValidatedTrunkEvenWhenItIsPublishedAfterTheFirstSlice() {
+        var revision = PedestrianGeometryRevision.initial();
+        PedestrianRouteGeometry geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 96, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        var origin = SurfaceAnchor.at(1, 63, 1); var target = SurfaceAnchor.at(81, 63, 2);
+        var trunk = java.util.stream.IntStream.rangeClosed(1, 80).mapToObj(x -> SurfaceAnchor.at(x, 63, 1)).toList();
+        var proof = new LinkedHashMap<PedestrianRegion.Tile, Object>();
+        for (var point : trunk) { var tile = PedestrianRegion.Tile.at(point); proof.put(tile, revision.at(tile.x(), tile.z())); }
+        for (boolean late : List.of(false, true)) {
+            var corridors = new PedestrianCorridorCache();
+            var search = new HierarchicalPedestrianSearch(geometry, origin, target, new PedestrianRegionCache(), corridors);
+            if (late) {
+                search.prepareReuse(); var slice = new AtomicInteger(16);
+                assertEquals(PedestrianRouteResult.Status.PLANNING,
+                        search.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK, () -> slice.getAndDecrement() > 0).status());
+            }
+            corridors.remember(geometry, new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, trunk, 0, 0, "known neighbouring visit"),
+                    new PedestrianRegionDependencies(geometry.bounds(), revision.scope(), revision.geometryScope(), proof));
+            PedestrianRouteResult result = null;
+            for (int turn = 0; turn < 64; turn++) {
+                search.prepareReuse(); result = search.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+                if (!result.awaitable()) break;
+            }
+            assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+            assertEquals("SHARED_KNOWN_CORRIDOR", result.reason());
+            assertEquals(origin, result.route().getFirst()); assertEquals(target, result.route().getLast());
+            KnownPedestrianNavigation.requireRoute(geometry, result.route());
+        }
+    }
     @Test void publishingUnrelatedHintsCannotRepeatedlyPreemptAnAdmittedSearch() {
         var revision = PedestrianGeometryRevision.initial();
         PedestrianRouteGeometry geometry = new PedestrianRouteGeometry() {

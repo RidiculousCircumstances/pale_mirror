@@ -50,6 +50,22 @@ final class FrontierV3OwnedEquipmentReceiving {
     }
     private final Runnable ready; private Planning task; private long retryAfter;
     FrontierV3OwnedEquipmentReceiving(Runnable ready) { this.ready = ready; }
+    /** Capacity is read from current physical/exact/fungible owners before
+     * searching. A full or unknown source is not a usable replacement visit. */
+    Optional<ShipmentEndpoint> advanceAvailable(net.minecraft.server.level.ServerLevel level, FrontierV3ResidentEnvironment environment,
+            FrontierV3SecurityOwners.Bindings bindings, FrontierV3SecurityOwners.ResourceHandle resources,
+            ResidentAuthorityState.Grant grant, ResidentProfile profile, ActorActuationFacts actor, ExactEquipmentState item, boolean hot, long tick) {
+        var stores = new ArrayList<ResourceStockGenesis.Source>(); var full = new HashSet<io.farfrontier.palemirror.frontier.v3.api.SubjectId>();
+        for (var store : resources.sources.values()) {
+            if (store.container().storage().isEmpty() || !ResourceStorageSelection.permits(store.container(), item.item().economicOwnerId(),
+                    item.item().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE))) continue;
+            var available = FrontierV3OwnedEquipmentTransactions.receiverAvailable(level, bindings, resources, item, store.container().storage().orElseThrow().endpoint(), hot);
+            if (available.equals(Optional.of(true))) stores.add(store);
+            else if (available.equals(Optional.of(false))) full.add(store.container().id());
+        }
+        stores.sort(Comparator.comparingLong(value -> value.container().storage().orElseThrow().endpoint().station().manhattanDistance(actor.location().supportingSurface())));
+        return advance(environment, new Input(environment.geometry(), grant, profile, actor, item, List.copyOf(stores), Set.copyOf(full)), tick);
+    }
     Optional<ShipmentEndpoint> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         if (task != null && (!task.input.grant().equals(input.grant()) || !task.input.item().owner().equals(input.item().owner())
                 || !task.input.excluded().equals(input.excluded()) || !task.input.stores().equals(input.stores()))) clear();

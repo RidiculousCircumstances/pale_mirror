@@ -133,4 +133,11 @@ public record ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase
                 next == phase ? movementRevision : Math.incrementExact(movementRevision), tick);
     }
     public ForestryJob phase(Phase next, long tick) { return transition(next, toolRequest, work, stock, delivery, release, tick); }
+    public ForestryJob returning(ShipmentEndpoint destination, long tick) {
+        if ((phase != Phase.TO_RETURN_TOOL && phase != Phase.RETURN_TOOL) || toolRequest.isPresent() || stock.isPresent())
+            throw new IllegalArgumentException("submitted tool return cannot be redirected");
+        return new ForestryJob(admission, Phase.TO_RETURN_TOOL, toolClaim, destination, new InventoryCustody.ContainerSlot(destination.containerId(), 0),
+                Optional.empty(), work, stock, delivery, returnTo, release, Math.incrementExact(movementRevision), tick);
+    }
+
 }

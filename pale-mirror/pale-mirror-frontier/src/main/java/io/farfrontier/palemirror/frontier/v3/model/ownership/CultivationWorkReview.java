@@ -274,7 +274,7 @@ public final class CultivationWorkReview {
                 return change(input, Optional.of(job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick)));
             boolean attending = arrived(input, work.cell().workstation()) && input.ordinaryWork()
                     && sourceAvailable(state, job);
-            if (job.phase() == CultivationJob.Phase.TO_CELL) return attending ? change(input, Optional.of(job.phase(CultivationJob.Phase.WORK, tick))) : Optional.empty();
+            if (job.phase() == CultivationJob.Phase.TO_CELL && !attending) return Optional.empty();
             var progress = work.progress();
             if (!attending) return progress.running() ? change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), Optional.of(work.labour(progress.pause(tick))), job.stock(), job.delivery(), job.release(), tick))) : Optional.empty();
             var profile = authority.profile().orElseThrow(); var kind = state.fields().declarations().get(job.site()).kind();
@@ -314,7 +314,7 @@ public final class CultivationWorkReview {
             if (requirement.isPresent()) speed = ToolWorkRate.speedPermille(speed, rules.tools(), tool.item(), requirement.orElseThrow());
             long until = SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(tick);
             progress = progress.resume(tick, speed, until);
-            return change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick)));
+            return change(input, Optional.of(job.transition(CultivationJob.Phase.WORK, job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick)));
         }
         return Optional.empty();
     }

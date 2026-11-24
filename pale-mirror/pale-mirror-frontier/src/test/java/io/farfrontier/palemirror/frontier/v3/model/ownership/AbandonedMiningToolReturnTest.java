@@ -50,7 +50,7 @@ class AbandonedMiningToolReturnTest {
             var stock = ResourceStockState.fresh(owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME), FungibleResourceLedger.empty(),
                     Map.of(mine, Set.of(ActorActivityKind.EXTRACTION)), ResourceStockSources.fresh(List.of()));
             return MiningWorkReview.review(state, RULES, new MiningWorkReview.Input(ACTOR, Optional.of(job), authority, body, economy, current, stock,
-                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, 10));
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, 10, Optional.empty()));
         }
     }
     @ParameterizedTest @EnumSource(value = MiningJob.Phase.class, names = {"TO_RETURN_TOOL", "RETURN_TOOL"})

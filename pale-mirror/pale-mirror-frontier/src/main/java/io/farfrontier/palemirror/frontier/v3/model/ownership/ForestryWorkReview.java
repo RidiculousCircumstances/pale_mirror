@@ -14,7 +14,7 @@ public final class ForestryWorkReview {
             SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
             Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<ForestryJob> offer, Optional<ExactEquipmentChange> toolAction,
             Optional<ForestryJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer,
-            Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick) { }
+            Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn) { }
     public static Optional<ForestryOwnerState.JobChanged> review(ForestryOwnerState state, FrontierRuleset rules, Input input) {
         var job = state.jobs().get(input.actor()); var authority = input.authority(); var tool = input.tool(); long tick = input.tick();
         if (!Optional.ofNullable(job).equals(input.expected()) || !authority.owner().subject().equals(input.actor()) || !authority.owner().world().equals(state.owner().world())
@@ -114,6 +114,14 @@ public final class ForestryWorkReview {
         // above, and an owned reservation must still be released normally.
         if ((job.phase() == ForestryJob.Phase.TO_RETURN_TOOL || job.phase() == ForestryJob.Phase.RETURN_TOOL)
                 && job.toolRequest().isEmpty() && job.stock().isEmpty() && !tool.nativePending()
+                && tool.item().custody().equals(new InventoryCustody.Actor(input.actor())) && input.toolReturn().isPresent()) {
+            var destination = input.toolReturn().orElseThrow();
+            if (!destination.equals(job.toolReturn()) && destination instanceof ShipmentEndpoint.Storage
+                    && destination.settlementId().equals(state.owner().subject()) && input.stock().sources().containers().containsKey(destination.containerId()))
+                return change(input, job.returning(destination, tick));
+        }
+        if ((job.phase() == ForestryJob.Phase.TO_RETURN_TOOL || job.phase() == ForestryJob.Phase.RETURN_TOOL)
+                && job.toolRequest().isEmpty() && job.stock().isEmpty() && !tool.nativePending()
                 && tool.bodyCustodyReleased(input.actor())
                 && tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isEmpty())
             return change(input, job.transition(ForestryJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick));
@@ -162,7 +170,7 @@ public final class ForestryWorkReview {
         boolean attending = arrived(input, work.felling().batch().workStation())
                 && (input.arrival().isPresent() && source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isEmpty()
                     || input.coldActor().isPresent() && source.surface().filter(value -> value.permitsCold(source.tree())).isPresent());
-        if (job.phase() == ForestryJob.Phase.TO_TREE) return attending ? change(input, job.phase(ForestryJob.Phase.WORK, tick)) : Optional.empty();
+        if (job.phase() == ForestryJob.Phase.TO_TREE && !attending) return Optional.empty();
         var progress = work.progress();
         if (!attending) return progress.running() ? change(input, job.transition(job.phase(), job.toolRequest(), Optional.of(work.labour(progress.pause(tick))), job.stock(), job.delivery(), job.release(), tick)) : Optional.empty();
         if (!tool.reservation().equals(Optional.of(job.toolClaim())) || tool.nativePending() || !tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))) return Optional.empty();
@@ -183,7 +191,7 @@ public final class ForestryWorkReview {
         var definition = rules.workCatalog().require(work.felling().batch().effects().getFirst().definition().before().kind(), WorkOperation.EXTRACT);
         int rate = ToolWorkRate.speedPermille(ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), definition, rules.workCatalog()), rules.tools(), tool.item(), rules.forestry().tool());
         progress = progress.resume(tick, rate, SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(tick));
-        return change(input, job.transition(job.phase(), job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick));
+        return change(input, job.transition(ForestryJob.Phase.WORK, job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick));
     }
     private static Optional<ForestryOwnerState.JobChanged> resumed(ForestryOwnerState state, FrontierRuleset rules, Input input, ForestryJob job, ResidentAuthorityState.Grant grant) {
         if (job.stock().isPresent() || job.toolRequest().isPresent()) return Optional.empty();

@@ -523,18 +523,8 @@ final class FrontierV3OwnedFieldWork {
                     available.map(space -> space ? "READY" : "RESELECTING").orElse("WAITING"), "RECEIVER_CAPACITY", job.toolReturn().endpoint().containerId().value(),
                     level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : "COLD", Map.of("item", item.owner().subject().value()));
             if (available.equals(Optional.of(false))) {
-                boolean nativeWorker = hot.isPresent();
-                var stores = resources.sources.values().stream().filter(value -> value.container().storage().isPresent()
-                        && ResourceStorageSelection.permits(value.container(), owner.owner.subject(), item.item().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE))).toList();
-                var full = stores.stream().filter(value -> FrontierV3OwnedEquipmentTransactions.receiverAvailable(level, bindings, resources, item,
-                        value.container().storage().orElseThrow().endpoint(), nativeWorker).equals(Optional.of(false)))
-                        .map(value -> value.container().id()).collect(java.util.stream.Collectors.toSet());
-                stores = stores.stream().filter(value -> FrontierV3OwnedEquipmentTransactions.receiverAvailable(level, bindings, resources, item,
-                        value.container().storage().orElseThrow().endpoint(), nativeWorker).equals(Optional.of(true)))
-                        .sorted(Comparator.comparingLong(value -> value.container().storage().orElseThrow().endpoint().station().manhattanDistance(body.body().location().supportingSurface())))
-                        .toList();
                 var replacement = home.returning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedEquipmentReceiving(() -> home.wake(actor)))
-                        .advance(environment, new FrontierV3OwnedEquipmentReceiving.Input(environment.geometry(), grant, authority.profile().orElseThrow(), facts, item, stores, full), level.getGameTime());
+                        .advanceAvailable(level, environment, bindings, resources, grant, authority.profile().orElseThrow(), facts, item, hot.isPresent(), level.getGameTime());
                 returnDestination = replacement.map(endpoint -> new CultivationJob.ToolReturn(endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0)));
             } else {
                 var prior = home.returning.remove(actor); if (prior != null) prior.clear();

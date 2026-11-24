@@ -157,4 +157,11 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
                 next == phase ? movementRevision : Math.incrementExact(movementRevision), tick);
     }
     public MiningJob phase(Phase next, long tick) { return transition(next, toolRequest, work, stock, delivery, release, tick); }
+    public MiningJob returning(ShipmentEndpoint destination, long tick) {
+        if ((phase != Phase.TO_RETURN_TOOL && phase != Phase.RETURN_TOOL) || toolRequest.isPresent() || stock.isPresent())
+            throw new IllegalArgumentException("submitted tool return cannot be redirected");
+        return new MiningJob(admission, Phase.TO_RETURN_TOOL, toolClaim, destination, new InventoryCustody.ContainerSlot(destination.containerId(), 0),
+                Optional.empty(), work, stock, delivery, returnTo, release, Math.incrementExact(movementRevision), tick);
+    }
+
 }

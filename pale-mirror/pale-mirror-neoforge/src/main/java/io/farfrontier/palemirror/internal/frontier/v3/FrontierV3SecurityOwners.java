@@ -385,6 +385,8 @@ final class FrontierV3SecurityOwners {
             // Wake after the new view is visible, retaining the removed incoming edge.
             bindings.wakeDeadEquipmentBodies(before,after);
             bindings.equipmentCapacityChanged(prior, next.state());
+            if (prior != null) prior.reservation().map(value -> value.operation().producer()).ifPresent(bindings::economicClientReady);
+            next.state().reservation().map(value -> value.operation().producer()).ifPresent(bindings::economicClientReady);
             listeners.values().forEach(Runnable::run);
         }
     }

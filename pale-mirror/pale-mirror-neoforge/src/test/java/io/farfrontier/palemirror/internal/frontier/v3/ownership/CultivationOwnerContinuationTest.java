@@ -109,6 +109,32 @@ class CultivationOwnerContinuationTest {
     }
     private record Fixture(CompletedWorkConsequenceTest.Fixture resources, CultivationOwnerState fields,
             CultivationJob job, CultivationJob.Completion completion, ResourceStockState stock) { }
+    @Test void confirmedArrivalStartsTheWorkClockWithoutAnotherResidentRound() {
+        var f = fixture(); var before = f.job().work().orElseThrow();
+        var work = new CultivationJob.CellWork(before.intent(), before.target(), before.cell(), before.before(), before.outcome(),
+                WorkProgress.pending(200, 0), Optional.empty(), Optional.empty());
+        var job = f.job().transition(CultivationJob.Phase.TO_CELL, Optional.empty(), Optional.of(work), Optional.empty(), Optional.empty(), Optional.empty(), 0);
+        var access = f.job().stock().orElseThrow().access();
+        var stock = f.stock().apply(new ResourceStockChange.Release(f.stock().owner(),
+                new OwnerOperationId(f.fields().owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access));
+        var state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(f.job()), Optional.of(job)).apply(f.fields());
+        var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var boot = FrontierBootstrapper.create(state.owner().world(), 140, rules);
+        var sample = HumanPopulation.initialProfile(boot, boot.settlements().getFirst().residents().getFirst(), 0);
+        var profile = new ResidentProfile(job.actor(), sample.householdId(), state.owner().subject(), sample.role(), sample.name(), 0,
+                sample.skills(), sample.capabilities(), sample.combatStyle(), sample.combatProfile());
+        var authority = ResidentAuthorityState.vacant(job.admission().target(), Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)))
+                .withInitialProfile(profile).opened(job.admission()).completed();
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, state.owner().subject()),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(job.actor()))));
+        var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, f.resources().tool(), stock, Optional.empty(),
+                Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 0, Optional.empty());
+        var started = CultivationWorkReview.review(state, rules, input).orElseThrow().apply(state).jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.WORK, started.phase());
+        assertTrue(started.work().orElseThrow().progress().running(), "actual arrival must start paid work without another fair-turn wait");
+        assertEquals(0, started.work().orElseThrow().progress().completedAt(0), "arrival cannot manufacture past labour");
+    }
     @Test void aBlockedToolReturnCanUseAnotherDeclaredStoreWithoutReplacingItsLoan() {
         var f = fixture(); var held = f.resources().tool(); var grant = f.resources().grant();
         var job = f.job().transition(CultivationJob.Phase.RETURN_TOOL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 2);

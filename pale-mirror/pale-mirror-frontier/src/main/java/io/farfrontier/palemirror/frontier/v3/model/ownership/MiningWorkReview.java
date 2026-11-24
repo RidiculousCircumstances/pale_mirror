@@ -14,7 +14,7 @@ public final class MiningWorkReview {
             SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
             Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<MiningJob> offer, Optional<ExactEquipmentChange> toolAction,
             Optional<MiningJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer,
-            Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick) { }
+            Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn) { }
     public static Optional<ExtractionOwnerState.JobChanged> review(ExtractionOwnerState state, FrontierRuleset rules, Input input) {
         var job = state.jobs().get(input.actor()); var authority = input.authority(); var tool = input.tool(); long tick = input.tick();
         if (!Optional.ofNullable(job).equals(input.expected()) || !authority.owner().subject().equals(input.actor()) || !authority.owner().world().equals(state.owner().world())
@@ -121,6 +121,14 @@ public final class MiningWorkReview {
         // above, and an owned reservation must still be released normally.
         if ((job.phase() == MiningJob.Phase.TO_RETURN_TOOL || job.phase() == MiningJob.Phase.RETURN_TOOL)
                 && job.toolRequest().isEmpty() && job.stock().isEmpty() && !tool.nativePending()
+                && tool.item().custody().equals(new InventoryCustody.Actor(input.actor())) && input.toolReturn().isPresent()) {
+            var destination = input.toolReturn().orElseThrow();
+            if (!destination.equals(job.toolReturn()) && destination instanceof ShipmentEndpoint.Storage
+                    && destination.settlementId().equals(state.owner().subject()) && input.stock().sources().containers().containsKey(destination.containerId()))
+                return change(input, job.returning(destination, tick));
+        }
+        if ((job.phase() == MiningJob.Phase.TO_RETURN_TOOL || job.phase() == MiningJob.Phase.RETURN_TOOL)
+                && job.toolRequest().isEmpty() && job.stock().isEmpty() && !tool.nativePending()
                 && tool.bodyCustodyReleased(input.actor())
                 && tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isEmpty())
             return change(input, job.transition(MiningJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick));
@@ -170,7 +178,7 @@ public final class MiningWorkReview {
         boolean attending = arrived(input, work.station())
                 && (input.arrival().isPresent() && source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isEmpty()
                     || input.coldActor().isPresent() && source.surface().filter(value -> value.permitsCold(source.deposit())).isPresent());
-        if (job.phase() == MiningJob.Phase.TO_FACE) return attending ? change(input, job.phase(MiningJob.Phase.WORK, tick)) : Optional.empty();
+        if (job.phase() == MiningJob.Phase.TO_FACE && !attending) return Optional.empty();
         var progress = work.progress();
         if (!attending) return progress.running() ? change(input, job.transition(job.phase(), job.toolRequest(), Optional.of(work.labour(progress.pause(tick))), job.stock(), job.delivery(), job.release(), tick)) : Optional.empty();
         if (!tool.reservation().equals(Optional.of(job.toolClaim())) || tool.nativePending() || !tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))) return Optional.empty();
@@ -192,7 +200,7 @@ public final class MiningWorkReview {
         var definition = rules.workCatalog().require(work.extraction().definition().before().kind(), WorkOperation.EXTRACT);
         int rate = ToolWorkRate.speedPermille(ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), definition, rules.workCatalog()), rules.tools(), tool.item(), job.work().orElseThrow().extraction().definition().toolRequirement());
         progress = progress.resume(tick, rate, SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(tick));
-        return change(input, job.transition(job.phase(), job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick));
+        return change(input, job.transition(MiningJob.Phase.WORK, job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick));
     }
     private static Optional<ExtractionOwnerState.JobChanged> resumed(ExtractionOwnerState state, FrontierRuleset rules, Input input, MiningJob job, ResidentAuthorityState.Grant grant) {
         if (job.stock().isPresent() || job.toolRequest().isPresent()) return Optional.empty();

@@ -179,6 +179,7 @@ final class FrontierV3OwnedForestryWork {
         FrontierV3OwnedCargo cargo;
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentExecutor> equipment = new HashMap<>();
+        final Map<SubjectId, FrontierV3OwnedEquipmentReceiving> returning = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange.Transfer> coldStock = new HashMap<>();
         final Map<SubjectId, UUID> coldWork = new HashMap<>();
         final Map<SubjectId, ColdEquipmentUse.Prepared> coldTools = new HashMap<>();
@@ -208,7 +209,13 @@ final class FrontierV3OwnedForestryWork {
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.ForestryHandle owner) {
         var economy = bindings.economies().get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
         if (owner.state().isEmpty() || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;
-        var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> new Home(owner.owner, () -> { bindings.economyReady(owner.owner); ready.run(); }));
+        var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> {
+            var created = new Home(owner.owner, () -> { bindings.economyReady(owner.owner); ready.run(); });
+            bindings.onEquipmentContainerChange(owner.owner, container -> owner.state().stream().flatMap(current -> current.jobs().values().stream())
+                    .filter(job -> job.toolReturn().containerId().equals(container)
+                        && (job.phase() == ForestryJob.Phase.RETURN_TOOL || job.phase() == ForestryJob.Phase.TO_RETURN_TOOL)).forEach(job -> created.ready.run()));
+            return created;
+        });
         // A changed reply can prepare one successor in this visit. An unchanged
         // reply still sleeps; its callback must not drive empty-review asks.
         boolean replyOnly = home.delivery != null;
@@ -227,6 +234,11 @@ final class FrontierV3OwnedForestryWork {
             }
         }
         var state = owner.state().orElseThrow();
+        home.returning.entrySet().removeIf(entry -> {
+            var retained = state.jobs().get(entry.getKey());
+            if (retained != null && (retained.phase() == ForestryJob.Phase.RETURN_TOOL || retained.phase() == ForestryJob.Phase.TO_RETURN_TOOL)) return false;
+            entry.getValue().clear(); return true;
+        });
         if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(owner.owner,
                 () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
                 request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actorId())))
@@ -341,6 +353,14 @@ final class FrontierV3OwnedForestryWork {
             }
         }
         var action = Optional.<ExactEquipmentChange>empty(); var item = tool.state().orElseThrow();
+        var returnDestination = Optional.<ShipmentEndpoint>empty();
+        if (job != null && grant != null && (job.phase() == ForestryJob.Phase.RETURN_TOOL || job.phase() == ForestryJob.Phase.TO_RETURN_TOOL)
+                && job.toolRequest().isEmpty() && !item.nativePending() && item.item().custody().equals(new InventoryCustody.Actor(actor))) {
+            var available = FrontierV3OwnedEquipmentTransactions.receiverAvailable(level, bindings, resources, item, job.toolReturn(), hot.isPresent());
+            if (available.equals(Optional.of(false))) returnDestination = home.returning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedEquipmentReceiving(home.ready))
+                    .advanceAvailable(level, environment, bindings, resources, grant, authority.profile().orElseThrow(), facts, item, hot.isPresent(), level.getGameTime());
+            else { var prior = home.returning.remove(actor); if (prior != null) prior.clear(); }
+        }
         if (job != null && requiresTransfer(job, item) && arrival.isPresent() && hot.isPresent()) {
             boolean taking = job.phase() == ForestryJob.Phase.TAKE_TOOL;
             var endpoint = taking ? job.toolClaim().source() : job.toolReturn(); var storage = bindings.equipmentSources().get(endpoint.containerId());
@@ -416,7 +436,7 @@ final class FrontierV3OwnedForestryWork {
         boolean unavailable = job != null && job.phase() == ForestryJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value)).isPresent() && transfer.isEmpty();
         var input = new ForestryWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), item, resources.state().orElseThrow(), arrival, coldActor,
-                offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime());
+                offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime(), returnDestination);
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {
             owner.prepareColdWork(job, effect.orElseThrow()); home.coldWork.put(actor, effect.orElseThrow().intent());

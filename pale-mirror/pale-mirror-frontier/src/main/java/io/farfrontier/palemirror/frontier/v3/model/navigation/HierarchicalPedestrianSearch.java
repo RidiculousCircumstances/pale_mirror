@@ -66,6 +66,7 @@ public final class HierarchicalPedestrianSearch {
     private final PedestrianItineraryCache itineraries;
     private PedestrianMacroSearch itineraryJoin;
     private boolean reusePrepared;
+    private boolean corridorPrepared;
     private boolean itineraryPublished, itineraryPrepared;
     private java.util.Optional<PedestrianItineraryCache.Prepared> preparedItinerary = java.util.Optional.empty();
     private Map<PedestrianRegion.Tile, Object> terminalProof, itineraryProof;
@@ -277,6 +278,17 @@ public final class HierarchicalPedestrianSearch {
             route.addAll(sharedLocal.result()); sharedLocal = null;
             return finish(PedestrianRouteResult.Status.FOUND, "SHARED_LOCAL_GOAL_FIELD");
         }
+        if (corridorJoin != null) {
+            work += corridorJoin.advance(Math.toIntExact(limit - work), mayContinue);
+            if (!corridorJoin.finished()) return result(PedestrianRouteResult.Status.PLANNING, "CORRIDOR_CONNECTION_IN_PROGRESS");
+            if (corridorJoin.result() != null) {
+                route.addAll(corridorJoin.result()); corridorJoin = null;
+                return finish(route.getLast().equals(target) ? PedestrianRouteResult.Status.FOUND
+                        : PedestrianRouteResult.Status.SEGMENT_READY, "SHARED_KNOWN_CORRIDOR");
+            }
+            corridorJoin = null; // A stale/incompatible hint is not a negative path proof.
+            if (work >= limit || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
+        }
         if (localSearch != null) {
             work += localSearch.advance(Math.toIntExact(limit - work), mayContinue);
             if (!localSearch.finished()) return result(PedestrianRouteResult.Status.PLANNING, "LOCAL_SEARCH_IN_PROGRESS");
@@ -299,17 +311,6 @@ public final class HierarchicalPedestrianSearch {
             if (reverseLocalSearch.disconnected()) return finish(PedestrianRouteResult.Status.NO_PATH, "KNOWN_ISOLATED_TARGET_COMPONENT");
             if (reverseLocalSearch.knowledgeBlocked()) return knowledgeWait(reverseLocalSearch, "TARGET_COMPONENT_NEEDS_GEOMETRY");
             reverseLocalSearch = null;
-            if (work >= limit || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
-        }
-        if (corridorJoin != null) {
-            work += corridorJoin.advance(Math.toIntExact(limit - work), mayContinue);
-            if (!corridorJoin.finished()) return result(PedestrianRouteResult.Status.PLANNING, "CORRIDOR_CONNECTION_IN_PROGRESS");
-            if (corridorJoin.result() != null) {
-                route.addAll(corridorJoin.result()); corridorJoin = null;
-                return finish(route.getLast().equals(target) ? PedestrianRouteResult.Status.FOUND
-                        : PedestrianRouteResult.Status.SEGMENT_READY, "SHARED_KNOWN_CORRIDOR");
-            }
-            corridorJoin = null; // A stale/incompatible hint is not a negative path proof.
             if (work >= limit || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
         }
         if (itineraryJoin != null) {
@@ -451,16 +452,20 @@ public final class HierarchicalPedestrianSearch {
     /** Called by the planning owner between slices, never against a running worker.
      * Workers receive a fixed candidate, not a race against other workers' publications. */
     synchronized void prepareReuse() {
-        if (reusePrepared || terminal != null || itinerary != null || rewind != null) return;
-        // Capture one bounded hint set for this calculation. Publications by other
-        // searches cannot repeatedly preempt its primary regional exploration.
-        // Hints still validate current dependencies; failure resumes full search.
-        reusePrepared = true;
-        if (!extent.estimateOnly() && corridors != null) {
+        if (terminal != null || itinerary != null || rewind != null) return;
+        // An absent hint is not a permanent snapshot. A neighbour may publish
+        // the first compatible trunk after this search has already begun.
+        // Adopt at most one actual corridor: churn cannot repeatedly restart
+        // validation or discard the primary local/regional search cursor.
+        if (!corridorPrepared && !extent.estimateOnly() && corridors != null) {
             var candidate = corridors.find(geometry, start, target);
-            if (candidate != null)
+            if (candidate != null) {
+                corridorPrepared = true;
                 corridorJoin = new PedestrianCorridorJoin(candidate, geometry, regionCache, start, target, dependencies::put, extent);
+            }
         }
+        if (reusePrepared) return;
+        reusePrepared = true;
         if (itineraries != null) {
             var candidates = itineraries.snapshot(geometry);
             if (!candidates.isEmpty()) itineraryJoin = new PedestrianMacroSearch(candidates, geometry, regionCache, start, target, dependencies::put);
