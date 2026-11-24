@@ -7,6 +7,30 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResidentNutritionNeedTest {
+    @Test void geographicMealReplacesOneDayWithTwoLoavesAndKeepsStarvationRecoveryBounded() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r42").residentLife();
+        var food = rules.foods().require(FoodCatalog.BREAD);
+        var nutrition = ResidentNutrition.nourishedAtTick(0, rules);
+        for (int day = 1; day <= 30; day++) {
+            long tick = day * 24_000L;
+            assertEquals(tick, nutrition.nextThresholdTick(rules, 1000));
+            nutrition = nutrition.accrueThrough(tick, rules);
+            assertTrue(nutrition.wantsFood(rules));
+            int portion = food.portionFor(nutrition.nutritionWanted(rules), 64);
+            assertEquals(2, portion);
+            nutrition = nutrition.consumeNutritionAt(tick, portion * food.nutritionPerItem(), rules, 1000);
+            assertFalse(nutrition.wantsFood(rules));
+            assertEquals(rules.satietyCapacityUnits(), nutrition.satietyUnits());
+        }
+        var empty = nutrition.accrueThrough(24_000L * 10_000, rules);
+        assertEquals(0, empty.satietyUnits());
+        int recovery = food.portionFor(empty.nutritionWanted(rules), 64);
+        assertEquals(2, recovery, "a long shortage cannot create an unlimited serving");
+        var first = empty.consumeNutritionAt(empty.lastEvaluatedTick(), recovery * food.nutritionPerItem(), rules, 1000);
+        assertTrue(first.wantsFood(rules), "a starved resident still needs its finite reserve restored");
+        assertFalse(first.consumeNutritionAt(first.lastEvaluatedTick(), recovery * food.nutritionPerItem(), rules, 1000).wantsFood(rules));
+        assertEquals(new FoodConsumptionForecast.MealYield(2, 1000), FoodConsumptionForecast.atThreshold(food, rules));
+    }
     @Test void consumptionForecastCountsClippedNutritionAndSmallFoodPortions() {
         for (var rules : java.util.List.of(FrontierRuleset.ResidentLife.initial(),
                 new FrontierRuleset.ResidentLife(24_000, 12_000, 100L, 30, 90, 50, 100))) {

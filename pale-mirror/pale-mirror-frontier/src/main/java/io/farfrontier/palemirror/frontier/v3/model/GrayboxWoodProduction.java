@@ -51,9 +51,9 @@ final class GrayboxWoodProduction {
         trade = new GoodsTradeRules(trade.reviewInterval(), trade.orderLifetime(), trade.maximumBatch(), trade.maximumPairReviews(), tradePolicies,
                 new SupplyPlanningRules(policies, previous.maximumOrderItems(), previous.workCargoSlots(), previous.personalFoodItems(), previous.maximumTripCargoStacks(),
                         previous.reserves(), previous.sourcing(), previous.economics()), trade.pricing());
-        // Preserve the prior roughly 1600-tick/21-loaf processing throughput.
-        // The old abstract heat price is not a processing duration; real fuel now burns in elapsed simulation time.
-        var work = base.workCatalog().replaceDefinition(new WorkCatalog.Definition("minecraft:bread", WorkOperation.PRODUCE, HumanCapability.INDUSTRY, 80))
+        // Four times the baseline 80 units of attended baking per loaf.
+        // Fuel burns in elapsed time; it does not replace resident labour.
+        var work = base.workCatalog().replaceDefinition(new WorkCatalog.Definition("minecraft:bread", WorkOperation.PRODUCE, HumanCapability.INDUSTRY, 320))
                 .withDefinition(new WorkCatalog.Definition("minecraft:oak_planks", WorkOperation.PRODUCE, HumanCapability.INDUSTRY, 40))
                 .withDefinition(new WorkCatalog.Definition("minecraft:stick", WorkOperation.PRODUCE, HumanCapability.INDUSTRY, 40));
         return new FrontierRuleset("frontier-v3-wood-production-graybox-r29", base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),

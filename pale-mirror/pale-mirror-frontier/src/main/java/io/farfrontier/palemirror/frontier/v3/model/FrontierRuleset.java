@@ -418,6 +418,15 @@ public record FrontierRuleset(String id, int schemaVersion, Cadence cadence, Spa
         public static ResidentLife initial() {
             return new ResidentLife(24_000, 12_000, 72L, 668, 900, 1_000, 1_000);
         }
+        public static ResidentLife dailyBreadMeals() {
+            // A normal meal replaces one day's metabolism: two 500-unit loaves.
+            // The remaining 1000 units are a reserve, not a debt of missed meals.
+            return new ResidentLife(24_000, 12_000, 24L, 1_001, 2_000,
+                    new FoodCatalog(java.util.Map.of(FoodCatalog.BREAD, new FoodCatalog.Food(FoodCatalog.BREAD, 500, 2))),
+                    2_000, ResidentCharacteristics.DEFAULT_METABOLISM_PERMILLE,
+                    ResidentCharacteristics.MIN_METABOLISM_PERMILLE, ResidentCharacteristics.MAX_METABOLISM_PERMILLE,
+                    100, new StarvationPolicy(240L, 120L, 1_001));
+        }
 
         public io.farfrontier.palemirror.frontier.v3.model.combat.MeleeRules melee(){return io.farfrontier.palemirror.frontier.v3.model.combat.MeleeRules.initial();}
 

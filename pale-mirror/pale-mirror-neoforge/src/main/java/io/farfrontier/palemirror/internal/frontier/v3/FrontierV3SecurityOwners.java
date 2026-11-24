@@ -614,6 +614,10 @@ final class FrontierV3SecurityOwners {
         private volatile Set<CanonicalOwnerId> economicAdapters = Set.of();
         void registerEconomicAdapters(Set<CanonicalOwnerId> owners) { economicAdapters = Set.copyOf(owners); }
         void economicClientReady(CanonicalOwnerId owner) { if (economicAdapters.contains(owner)) economyReady(owner); }
+        void staffingReady(SubjectId home) {
+            var economy = economies.get(home);
+            if (economy != null) economicClientReady(economy.owner);
+        }
         void signalEconomicReady(CanonicalOwnerId owner, Runnable signal) { economyReady(owner); signal.run(); }
         Runnable economicContinuation(CanonicalOwnerId owner, Runnable signal) {
             Objects.requireNonNull(owner); Objects.requireNonNull(signal);
@@ -971,7 +975,8 @@ final class FrontierV3SecurityOwners {
             }).onMessage(StationPublished.class, message -> {
                 var state = message.projection().state(); stations.get(state.owner().subject()).published(message.projection());
                 var home = activities.get(state.home()); if (home != null) home.actor.tell(new PersistentSettlementActivity.StationChanged(state));
-                bindings.nativeStockReady(state.home()); bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
+                bindings.nativeStockReady(state.home()); bindings.economicClientReady(message.projection().state().owner());
+                bindings.staffingReady(state.home()); ready.run(); return this;
             }).onMessage(ActivityPublished.class, message -> {
                 var handle = activities.get(message.projection().state().owner().subject());
                 var priorPeople = handle.state().map(SettlementActivityState::people).orElse(Map.of());
@@ -1015,6 +1020,7 @@ final class FrontierV3SecurityOwners {
                     var forest = forestries.get(person.declaration().settlementId()); if (forest != null) forest.actor.tell(new PersistentForestry.AuthorityChanged(publication));
                 }
                 bindings.nativeBodyReady(publication.state().owner().subject());
+                bindings.staffingReady(person.declaration().settlementId());
                 publication.state().current().map(ResidentAuthorityState.Grant::controller).ifPresent(bindings::economicClientReady);
                 publication.state().pending().map(value -> value.change().operation().producer()).ifPresent(bindings::economicClientReady);
                 publication.state().lastCompleted().map(value -> value.operation().producer()).ifPresent(bindings::economicClientReady);
@@ -1073,6 +1079,7 @@ final class FrontierV3SecurityOwners {
                 var clinical = clinicals.get(handle.owner.subject()); if (clinical != null) { clinical.actor.tell(new PersistentClinical.StockChanged(publication.state())); bindings.economicClientReady(clinical.owner); }
                 var forest = forestries.get(handle.owner.subject()); if (forest != null) { forest.actor.tell(new PersistentForestry.StockChanged(publication.state())); bindings.economicClientReady(forest.owner); }
                 publication.changedClients().forEach(bindings::economicClientReady);
+                bindings.staffingReady(handle.owner.subject());
                 bindings.responseReady(publication.state().owner().subject());ready.run();return this;
             }).onMessage(CombatPublished.class, message -> {
                 var state = message.projection().state(); fights.get(state.owner().subject()).published(message.projection());

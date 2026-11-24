@@ -87,9 +87,20 @@ public final class ProductionStationReview {
                 }
             }
         }
-        long next = progress.running() ? progress.activeUntilTick() : Math.addExact(tick, 20);
+        long next = nextReview(progress, present, poweredUntil, tick);
         if (machine.equals(state.machine()) && next == state.nextReviewTick()) return Optional.empty();
         return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(), Optional.empty(), next));
+    }
+    /** Renew a sampled presence lease before it expires. Completion and fuel
+     * exhaustion retain their exact deadlines; an absent worker earns no work. */
+    private static long nextReview(WorkProgress progress, Optional<ProductionStationClock.Attendance> attendance,
+            long poweredUntil, long tick) {
+        if (!progress.running()) return Math.addExact(tick, 20);
+        long end = progress.activeUntilTick();
+        long finish = Math.addExact(tick, Math.ceilDiv(progress.requiredMilliWork() - progress.completedMilliWork(), progress.ratePermille()));
+        if (attendance.filter(value -> value.permittedUntilTick() == end).isPresent() && end < finish && end < poweredUntil)
+            return Math.addExact(tick, Math.max(1, (end - tick) / 2));
+        return end;
     }
     private static ProductionStationOwnerState.Changed effect(ProductionStationOwnerState state, ResourceStockState stock, ResourceStockSource source,
             ResourceStockGenesis.Source installed, ProductionStations.Machine machine, StationStockUse use, long tick) {

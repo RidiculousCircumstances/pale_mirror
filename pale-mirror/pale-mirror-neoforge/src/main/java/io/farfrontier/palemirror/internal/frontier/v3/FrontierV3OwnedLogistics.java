@@ -306,7 +306,13 @@ final class FrontierV3OwnedLogistics {
             reply.whenComplete((ignored, failure) -> ready.run());
         }
         void updateDemands(ServerLevel level, FrontierV3ResidentEnvironment environment) {
-            if (demands != null) { if (!demands.isDone()) return; owner.demands = demands.join(); demands = null; nextDemands = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()); return; }
+            if (demands != null) {
+                if (!demands.isDone()) return;
+                var selected = demands.join(); demands = null;
+                if (!owner.demands.equals(selected)) bindings.staffingReady(owner.owner.subject());
+                owner.demands = selected;
+                nextDemands = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()); return;
+            }
             if (level.getGameTime() < nextDemands) return;
             var stations = bindings.homeStations(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList();
             var resources = stock.state().orElseThrow(); var stores = stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();

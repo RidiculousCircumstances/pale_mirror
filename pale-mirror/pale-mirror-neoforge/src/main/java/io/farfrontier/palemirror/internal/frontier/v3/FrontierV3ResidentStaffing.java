@@ -152,18 +152,23 @@ final class FrontierV3ResidentStaffing {
     }
     private static final class Planning {
         final Preparation preparation;
+        final Readiness readiness;
         CompletableFuture<SettlementEconomyEvent.Staffed> future;
-        Planning(Input input) { preparation = new Preparation(input); }
+        Planning(Input input, Readiness readiness) { preparation = new Preparation(input); this.readiness = readiness; }
     }
+    /** Executable work and vacant workers, not every stock/body clock revision. */
+    private record DeliveryKey(CanonicalOwnerId requester, SubjectId id) { }
+    private record Readiness(Set<SubjectId> suppliedStations, Set<SubjectId> vacantResidents, Set<DeliveryKey> deliveries) { }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
     private final ActorSystem<?> system;
     private final Runnable ready;
     private final Map<SubjectId, Planning> plans = new HashMap<>();
-    private record Delivery(SettlementEconomyEvent.Staffed decision, CompletableFuture<PersistentSettlementEconomy.Receipt> receipt) { }
+    private record Delivery(SettlementEconomyEvent.Staffed decision, Readiness readiness, CompletableFuture<PersistentSettlementEconomy.Receipt> receipt) { }
     private final Map<SubjectId, Delivery> deliveries = new HashMap<>();
     private final Map<SubjectId, Long> nextReview = new HashMap<>();
+    private final Map<SubjectId, Readiness> reviewedReadiness = new HashMap<>();
     FrontierV3ResidentStaffing(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
@@ -183,12 +188,13 @@ final class FrontierV3ResidentStaffing {
                 // A timeout does not prove refusal: the actor may already have
                 // accepted this predecessor. Retry the exact retained decision;
                 // a newer published policy instead requires fresh preparation.
-                if (delivery.decision().current(state)) send(home.id(), economy, delivery.decision());
+                if (delivery.decision().current(state)) send(home.id(), economy, delivery.decision(), delivery.readiness());
                 else nextReview.remove(home.id());
                 return;
             }
             var receipt = delivery.receipt().join();
             economy.published(new PersistentSettlementEconomy.Projection(receipt.state().revision(), receipt.state()));
+            if (receipt.accepted()) reviewedReadiness.put(home.id(), delivery.readiness());
             nextReview.put(home.id(), receipt.accepted() ? level.getGameTime() + bootstrap.ruleset().cadence().strategicReviewInterval() : level.getGameTime());
             return;
         }
@@ -203,9 +209,8 @@ final class FrontierV3ResidentStaffing {
             }
             if (!plan.future.isDone()) return;
             var decision = plan.future.join(); plans.remove(home.id());
-            send(home.id(), economy, decision); return;
+            send(home.id(), economy, decision, plan.readiness); return;
         }
-        if (level.getGameTime() < nextReview.getOrDefault(home.id(), 0L)) return;
         var people = new ArrayList<Person>();
         for (var declaration : home.residents()) {
             var resident = residents.get(declaration.id());
@@ -217,11 +222,31 @@ final class FrontierV3ResidentStaffing {
         var resource = bindings.resources().get(home.id()); var household = bindings.activities().get(home.id());
         if (resource == null || household == null || resource.state().isEmpty() || household.state().isEmpty()) return;
         if (resource.failed() || household.failed()) throw new IllegalStateException("staffing production owner stopped");
+        var machines = bindings.homeStations(home.id()).stream().flatMap(value -> value.state().stream()).toList();
+        var equipment = machines.stream().flatMap(machine -> machine.supply().stream()).flatMap(order -> order.maintenance().stream())
+                .map(target -> bindings.equipment().get(target.id())).filter(Objects::nonNull)
+                .flatMap(handle -> handle.state().stream()).toList();
+        var supplied = machines.stream().filter(machine -> machine.machine().operation().isEmpty() && machine.pending().isEmpty())
+                .filter(machine -> StationSupplyPlanning.ready(bootstrap.ruleset(), machine, resource.state().orElseThrow(), equipment, 1000, level.getGameTime()))
+                .map(machine -> machine.station().id()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        var vacant = people.stream().filter(person -> person.authority().alive() && person.authority().current().isEmpty()
+                && person.authority().pending().isEmpty() && person.authority().continuations().isEmpty())
+                .map(person -> person.authority().owner().subject()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        var deliveryNeeds = bindings.logistics().get(home.id()).demands.stream().map(need -> new DeliveryKey(need.requester(), need.id()))
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        var readiness = new Readiness(supplied, vacant, deliveryNeeds);
+        if (level.getGameTime() < nextReview.getOrDefault(home.id(), 0L) && readiness.equals(reviewedReadiness.get(home.id()))) return;
+        var scope = FrontierV3ActivityTrace.scope(level, home.id());
+        if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope))
+            io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, null, "staffing-review",
+                    io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION, "PREPARING",
+                    readiness.equals(reviewedReadiness.get(home.id())) ? "REVIEW_DEADLINE" : "EXECUTABLE_INPUT_CHANGED", home.id().value(),
+                    level.getGameTime(), state.revision(), "", Map.of("suppliedStations", supplied.stream().sorted().map(SubjectId::value).toList(),
+                            "vacantResidents", vacant.size(), "deliveryNeeds", deliveryNeeds.size(), "previousDeadline", nextReview.getOrDefault(home.id(), 0L)));
         var production = Optional.<Production>empty();
         if (bootstrap.ruleset().goodsTrade().supplyPlanning().reserves().isPresent()) {
             int bakeries = Math.toIntExact(resource.sources.values().stream().filter(value -> value.container().productionStation()
                     .filter(spec -> spec.capability() == ProductionStationSpec.Capability.BAKING).isPresent()).count());
-            var machines = bindings.homeStations(home.id()).stream().flatMap(value -> value.state().stream()).toList();
             var stores = resource.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
             var living = people.stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
                     .map(person -> person.authority().profile().orElseThrow()).toList();
@@ -235,12 +260,12 @@ final class FrontierV3ResidentStaffing {
                 Optional.ofNullable(bindings.extractions().get(home.id())).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state),
                 bindings.logistics().get(home.id()).state().orElseThrow(), bindings.logistics().get(home.id()).demands.size(), bindings.trades().get(home.id()).state().orElseThrow(), bindings.trades().get(home.id()).opportunity,
                         bindings.transports().get(home.id()).state().orElseThrow(), bindings.transports().get(home.id()).offers.values().stream().mapToInt(Set::size).max().orElse(0),
-                        level.getGameTime())));
+                        level.getGameTime()), readiness));
     }
-    private void send(SubjectId home, FrontierV3SecurityOwners.EconomyHandle economy, SettlementEconomyEvent.Staffed decision) {
+    private void send(SubjectId home, FrontierV3SecurityOwners.EconomyHandle economy, SettlementEconomyEvent.Staffed decision, Readiness readiness) {
         var response = org.apache.pekko.pattern.Patterns.retry(() -> AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,
                 reply -> new PersistentSettlementEconomy.Staff(decision, reply), Duration.ofSeconds(3), system.scheduler()), 2, Duration.ofMillis(50), system).toCompletableFuture();
-        deliveries.put(home, new Delivery(decision, response)); response.whenComplete((ignored, failure) -> bindings.signalEconomicReady(economy.owner, ready));
+        deliveries.put(home, new Delivery(decision, readiness, response)); response.whenComplete((ignored, failure) -> bindings.signalEconomicReady(economy.owner, ready));
     }
 
 }

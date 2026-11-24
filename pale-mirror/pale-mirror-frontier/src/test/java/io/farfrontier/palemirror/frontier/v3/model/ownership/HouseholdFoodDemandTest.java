@@ -60,7 +60,8 @@ class HouseholdFoodDemandTest {
         var grain = new FungibleResourceLedger(Map.of(wheat, new ResourceLot(wheat, HOME, "minecraft:wheat", 6, "harvested", List.of())), Map.of(),
                 Map.of(account, new CustodyAccount(account, new ResourceCustody.Container(depot), Map.of(wheat, 6), Map.of())), Map.of());
         var input = OwnedStockFixtures.fresh(STOCK, grain, stock(0).controllers());
-        assertEquals(160, HouseholdFuelDemand.missingBurnTicks(RULES, food, input, List.of(), List.of(container), Set.of(), Map.of(), 0));
+        assertEquals(640, HouseholdFuelDemand.missingBurnTicks(RULES, food, input, List.of(), List.of(container), Set.of(), Map.of(), 0),
+                "six real wheat back two loaves at the agreed 320 units of baking per loaf");
         assertEquals(0, HouseholdFuelDemand.missingBurnTicks(RULES, food, input, List.of(), List.of(), Set.of(), Map.of(), 0), "an undeclared source cannot back a fuel order");
         var lots = new HashMap<>(grain.lots()); lots.put(coal, new ResourceLot(coal, HOME, "minecraft:coal", 1, "mined", List.of()));
         var supplied = new FungibleResourceLedger(lots, Map.of(), Map.of(account, new CustodyAccount(account, new ResourceCustody.Container(depot), Map.of(wheat, 6, coal, 1), Map.of())), Map.of());

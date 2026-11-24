@@ -24,6 +24,34 @@ worker authority, HOT/COLD physical writers and recipe quantities remain authori
 - Meal admission and consumption remain household/resident owners. Correlate the new
   output lot through receipt/trace, not aggregate stock coincidence.
 
+## Food balance and addressed readiness (2026-11-24)
+
+The active living/geographic profiles use two 500-nutrition loaves per normal
+threshold meal. Capacity/target are 2000, hunger starts below1001, and one
+nutrition unit lasts24ticks at default metabolism: a normal meal replaces one
+24000-tick day. Individual metabolism changes the interval. Starvation restores
+the finite reserve through bounded meals; it does not create debt for missed days.
+The recipe remains3wheat→1bread. Attended baking costs320work per loaf, four times
+the80-unit baseline. Actual fuel still burns in elapsed simulation time.
+
+Staffing's strategic review interval is an audit deadline, not a delay imposed
+on new executable work. Supplied idle stations, vacant residents and delivery
+request identities form its small readiness input. Changed readiness triggers
+preparation through the existing addressed owner queue; unrelated stock quantity
+or clock revisions do not restart that preparation. Its captured readiness stays
+attached to the asynchronous decision/receipt, so a later change is reconsidered.
+
+Station presence remains bounded to20ticks. Attendance-limited intervals request
+renewal before expiry, allowing the asynchronous reply to return while the previous
+interval is still valid. Work completion/fuel exhaustion keep their exact deadlines;
+missing attendance cannot retrospectively earn work. Trace components
+`staffing-review` and `station-attendance` distinguish readiness, approach and work.
+
+This changes the pinned ruleset contents and nutrition units. Adopt it in a fresh
+world/owner database; no old-world migration or mixed-rules recovery is provided.
+Two-loaf demand requires a new field/fuel/capacity assessment. A successful order
+or a short window of stocked food is not proof of sustainable self-sufficiency.
+
 ## Pilot boundary
 An explicit configured home selects only bread orders for Temporal. Each order keeps
 one immutable identity (world, station, selected sequence/output) for its entire lifetime.

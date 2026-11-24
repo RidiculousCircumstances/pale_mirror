@@ -12,6 +12,31 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Material conservation and interrupted attendance; no synthetic native result
  * is used as game evidence. */
 class ProductionStationOwnerTest {
+    @Test void attendanceRenewalToleratesAnAsyncRoundTripWithoutPayingAfterAbsence() {
+        var f = fixture(); var state = f.station(); var stock = f.stock();
+        long started = -1, finished = -1;
+        for (long tick = 0; tick < 1000;) {
+            state = review(f, state, stock, tick, true);
+            if (state.pending().isPresent()) {
+                var effect = state.pending().orElseThrow();
+                if (effect.use() instanceof StationStockUse.Recipe) { finished = tick; break; }
+                stock = stock.apply(effect.cold().orElseThrow());
+                state = review(f, state, stock, ++tick, true);
+            }
+            var clock = state.machine().operation().orElseThrow().progress().orElseThrow();
+            if (clock.running() && started < 0) started = tick;
+            if (clock.running() && clock.requiredMilliWork() - clock.completedMilliWork() > 20_000)
+                assertTrue(state.nextReviewTick() < clock.activeUntilTick(), "request renewal before the sampled presence expires");
+            tick = Math.max(tick + 1, state.nextReviewTick() + 3); // observed actor/persistence round trip
+        }
+        assertTrue(finished > started);
+        assertTrue(finished - started <= 325, "320 units of continuous labour must not grow with each lease round trip");
+        var working = review(f, f.station(), f.stock(), 0, true);
+        var absent = review(f, working, f.stock(), 100, false);
+        assertEquals(0, absent.machine().operation().orElseThrow().progress().orElseThrow().ratePermille());
+        assertTrue(absent.machine().operation().orElseThrow().progress().orElseThrow().completedMilliWork() <= 20_000,
+                "late observation cannot grant unobserved presence after the original expiry");
+    }
     private static final FrontierRuleset RULES = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
     private static final WorldId WORLD = new WorldId("test:owned-bakery");
     private static final SubjectId HOME = new SubjectId("settlement:bakery"), ACTOR = new SubjectId("resident:baker"), WHEAT = new SubjectId("lot:wheat"), COAL = new SubjectId("lot:coal");

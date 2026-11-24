@@ -169,6 +169,15 @@ final class FrontierV3OwnedProductionStations {
             var definition = bootstrap.ruleset().workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE);
             int speed = ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), definition, bootstrap.ruleset().workCatalog());
             var attendance = new ProductionStationReview.Attendance(authority, body, arrived, speed);
+            var scope = FrontierV3ActivityTrace.scope(level, state.home());
+            if (ActivityTrace.enabled(scope)) {
+                var operation = state.machine().operation().orElseThrow();
+                ActivityTrace.record(scope, state.worker().orElseThrow().execution(), "station-attendance", ActivityTrace.Kind.STATE,
+                        arrived ? "AT_STATION" : "AWAY", "", operation.id().value().value(), level.getGameTime(), state.revision(),
+                        entity instanceof Villager ? "HOT" : "COLD", Map.of("arrived", arrived, "nextReviewTick", state.nextReviewTick(),
+                                "completedMilliWork", operation.progress().map(WorkProgress::completedMilliWork).orElse(0L),
+                                "activeUntilTick", operation.progress().map(WorkProgress::activeUntilTick).orElse(-1L)));
+            }
             reviewed = level.getGameTime(); stockRevision = stock.revision(); authorityRevision = authorityView.sequence(); bodyRevision = bodyView.sequence();
             reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
                     answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.of(attendance),

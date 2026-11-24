@@ -85,7 +85,7 @@ public final class FrontierRulesets {
                 new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:1"),
                 new io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingStyleId("pale_mirror:medieval_spruce_leisure")) : base.worldLayout();
         return new FrontierRuleset(seated ? "frontier-v3-leisure-seats-r37" : "frontier-v3-living-residents-r36",base.schemaVersion(),base.cadence(),base.spatial(),base.rates(),base.facilityCapacity(),
-                base.combat(),base.hiveCommand(),base.residentLife().withRoutines(routines),
+                base.combat(),base.hiveCommand(),FrontierRuleset.ResidentLife.dailyBreadMeals().withRoutines(routines),
                 base.resourceHarvestColdTravelTicksPerEdge(),base.workCatalog(),base.goodsTrade(),base.initialSettlementStocks(),base.labour(),base.expedition(),base.extraction(),
                 base.execution(),base.production(),base.fields(),base.tools(),layout,base.forestry(),base.security(),base.ranged(),base.clinical());
     }
