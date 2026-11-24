@@ -591,7 +591,9 @@ final class FrontierV3OwnedFieldWork {
         int dispatchBatch = consumerBatch;
         if (job != null && job.phase() == CultivationJob.Phase.SELECT_CELL) {
             var stock = resources.state().orElseThrow();
-            var dispatch = OwnedCropDemand.dispatch(state, stock, resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), cropKind, consumerBatch);
+            var departures = state.jobs().values().stream().filter(value -> fieldPilot.operation(value) == CultivationProcessControl.Operation.DEPOSIT)
+                    .map(CultivationJob::actor).collect(java.util.stream.Collectors.toSet());
+            var dispatch = OwnedCropDemand.dispatch(state, stock, resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), cropKind, consumerBatch, actor, departures);
             dispatchBatch = dispatch.quantity();
             var held = stock.resources().accounts().get(job.cargoAccount());
             int quantity = held == null ? 0 : held.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();

@@ -226,8 +226,8 @@ final class FrontierV3ResidentStaffing {
         var equipment = machines.stream().flatMap(machine -> machine.supply().stream()).flatMap(order -> order.maintenance().stream())
                 .map(target -> bindings.equipment().get(target.id())).filter(Objects::nonNull)
                 .flatMap(handle -> handle.state().stream()).toList();
-        var supplied = machines.stream().filter(machine -> machine.machine().operation().isEmpty() && machine.pending().isEmpty())
-                .filter(machine -> StationSupplyPlanning.ready(bootstrap.ruleset(), machine, resource.state().orElseThrow(), equipment, 1000, level.getGameTime()))
+        var supplied = machines.stream().filter(machine -> machine.machine().operation().filter(operation -> !operation.transformed()).isEmpty() && machine.pending().isEmpty())
+                .filter(machine -> StationSupplyPlanning.approachable(bootstrap.ruleset(), machine) || StationSupplyPlanning.ready(bootstrap.ruleset(), machine, resource.state().orElseThrow(), equipment, 1000, level.getGameTime()))
                 .map(machine -> machine.station().id()).collect(java.util.stream.Collectors.toUnmodifiableSet());
         var vacant = people.stream().filter(person -> person.authority().alive() && person.authority().current().isEmpty()
                 && person.authority().pending().isEmpty() && person.authority().continuations().isEmpty())

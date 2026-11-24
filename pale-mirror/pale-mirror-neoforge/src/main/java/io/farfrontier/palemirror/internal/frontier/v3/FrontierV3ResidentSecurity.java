@@ -296,6 +296,7 @@ final class FrontierV3ResidentSecurity {
                         + ",\"mealSourcePermitsCold\":" + mealSource.map(ResourceStockSource::permitsCold).orElse(false)
                         + ",\"productionStage\":\"" + person.production().map(value -> value.stage().name()).orElse("NONE")
                         + "\",\"productionPhase\":\"" + person.production().map(value -> value.phase().name()).orElse("NONE")
+                        + "\",\"productionWork\":\"" + person.production().map(value -> value.work().getClass().getSimpleName()).orElse("NONE")
                         + "\",\"productionTrip\":" + person.production().map(value -> value.trip()).orElse(-1)
                         + ",\"productionStation\":\"" + person.production().map(value -> value.station().id().value()).orElse("")
                         + "\",\"householdStockPending\":" + state.stock().isPresent();

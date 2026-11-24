@@ -5,7 +5,8 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.util.*;
 
 /** Production-owned preparation. It promises one finite economically requested
- * batch and hires nobody until the actual station ports are supplied. */
+ * batch. An attendant may approach that promise while logistics supplies it;
+ * binding an executable operation still requires actual input and heat. */
 public final class StationSupplyPlanning {
     private StationSupplyPlanning() { }
     public static int provisioningSpeed(FrontierRuleset rules, ProductionRecipe recipe, Collection<ResidentProfile> workers) {
@@ -22,15 +23,36 @@ public final class StationSupplyPlanning {
         if (retained < 0 || retained > ResidentWorkPermissions.MAX_WORKERS_PER_KIND || occupiedStations.size() > retained)
             throw new IllegalArgumentException("invalid retained production workforce");
         long waiting = stations.stream().filter(station -> !occupiedStations.contains(station.station().id()))
-                .filter(station -> station.machine().operation().isEmpty() && station.pending().isEmpty())
+                .filter(station -> station.pending().isEmpty() && station.machine().operation().filter(operation -> !operation.transformed()).isEmpty())
                 .filter(station -> station.supply().filter(order -> {
                     var recipe = rules.production().require(order.recipe());
                     int speed = provisioningSpeed(rules, recipe, living);
                     return recipe.processingMode() == ProductionRecipe.ProcessingMode.ATTENDED && speed > 0
-                            && ready(rules, station, stock, equipment, speed, tick);
+                            && (approachable(rules, station) || ready(rules, station, stock, equipment, speed, tick));
                 }).isPresent()).count();
         return Math.max(retained, Math.toIntExact(Math.min(Math.addExact(retained, waiting),
                 rules.labour().entries().get(ResidentWorkKind.PRODUCTION).targetWorkers())));
+    }
+    public static boolean approachable(FrontierRuleset rules, ProductionStationOwnerState station) {
+        return station.pending().isEmpty() && station.machine().operation().filter(operation -> !operation.transformed()).isEmpty()
+                && station.supply().filter(order -> order.maintenance().isEmpty()
+                    && rules.production().require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.ATTENDED).isPresent();
+    }
+    /** An arrival binds the current supplied batches, not the earlier promise's
+     * quantities or a warehouse/courier account. Start rechecks this exact plan. */
+    public static ProductionOperation bind(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock, SubjectId work) {
+        var order = state.supply().orElseThrow();
+        if (order.maintenance().isPresent()) throw new IllegalArgumentException("maintenance retains its own target admission");
+        var recipe = rules.production().require(order.recipe());
+        var batch = order.readyBatch(recipe, stock, state.station(), state.home()).orElseThrow();
+        var account = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.INPUT));
+        var lots = new TreeMap<SubjectId, Integer>();
+        batch.materials().forEach((kind, quantity) -> FungibleResourceCustodySupport.selectAtAccount(stock.resources(), account, state.home(), kind, quantity).orElseThrow()
+                .lotQuantities().forEach((id, count) -> lots.merge(id, count, Math::addExact)));
+        return new ProductionOperation(new ProductionOperation.Id(new SubjectId("production:station-" + state.station().id().value().replace(':', '-') + "-" + order.sequence())),
+                state.station().id(), work, recipe.id(), new ProductionOperation.FungibleInput(account, lots, Map.of()), order.output(),
+                Math.multiplyExact(recipe.inputUnitsPerBatch(), batch.batches()), Math.multiplyExact(recipe.product().quantity(), batch.batches()),
+                Optional.empty(), false, new ProductionOperation.SettlementInitiator(state.home()), Optional.empty());
     }
     public static boolean ready(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             Collection<ExactEquipmentState> equipment, int speed, long tick) {

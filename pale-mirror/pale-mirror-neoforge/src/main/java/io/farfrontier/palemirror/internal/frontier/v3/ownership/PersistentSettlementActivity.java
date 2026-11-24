@@ -174,7 +174,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                     if (!receipt.state().station().id().equals(request.operation().stationId())) throw new IllegalStateException("station reply changed its explicit destination");
                     if (!receipt.accepted()) {
                         if (person != null && person.production().filter(job -> job.stage() == SettlementActivityState.Stage.ACTIVE && job.phase() == HouseholdProductionJob.Phase.WORK
-                                && job.operation().id().equals(request.operation().id()) && job.admission().successor().equals(request.worker().execution())).isPresent()) {
+                                && job.processing().isPresent() && job.operation().id().equals(request.operation().id()) && job.admission().successor().equals(request.worker().execution())).isPresent()) {
                             var job = person.production().orElseThrow();
                             return Effect().persist(new SettlementActivityState.Changed(state.revision(), actor, person.withProduction(Optional.of(job.clearing(job.changedAt()))), state.stock()))
                                     .thenRun(this::publishAndResume);
@@ -254,7 +254,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                     }
                 }
                 var currentWorker = authority.get(actor);
-                if (job.stage() == SettlementActivityState.Stage.ACTIVE && job.phase() == HouseholdProductionJob.Phase.WORK && !job.operation().transformed()
+                if (job.stage() == SettlementActivityState.Stage.ACTIVE && job.phase() == HouseholdProductionJob.Phase.WORK && job.processing().isPresent() && !job.operation().transformed()
                         && job.maintenance().filter(value -> !value.delivered() || value.transport().reservation().isEmpty() || value.transport().request().isPresent()).isEmpty()
                         && resources != null && currentWorker != null
                         && currentWorker.permitsActuation(job.admission().successor()) && state.stock().filter(value -> value.resident().equals(actor)).isEmpty()) {

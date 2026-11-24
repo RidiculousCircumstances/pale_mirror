@@ -292,6 +292,7 @@ final class FrontierV3SecurityOwners {
         }
     }
     static final class StationHandle {
+        volatile Optional<ProductionOperation.Id> preparingSuccessorOf = Optional.empty();
         final CanonicalOwnerId owner;
         final ResourceHandle stock;
         final ActorRef<PersistentProductionStation.Command> actor;

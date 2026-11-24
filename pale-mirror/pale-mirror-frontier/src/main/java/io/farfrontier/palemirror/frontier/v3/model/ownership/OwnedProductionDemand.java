@@ -114,8 +114,9 @@ public final class OwnedProductionDemand {
         var operations = new LinkedHashMap<ProductionOperation.Id, ProductionOperation>();
         input.activities().people().values().stream().flatMap(person -> person.production().stream())
                 .filter(job -> job.stage() != SettlementActivityState.Stage.CLEARING && job.stage() != SettlementActivityState.Stage.RELEASING)
-                .forEach(job -> operations.put(job.operation().id(), job.operation()));
+                .flatMap(job -> job.processing().stream()).forEach(operation -> operations.put(operation.id(), operation));
         input.stations().stream().flatMap(station -> station.machine().operation().stream()).forEach(operation -> operations.put(operation.id(), operation));
+        var promisedOutputs = new HashSet<SubjectId>();
         input.stations().stream().flatMap(station -> station.supply().stream()).forEach(order -> {
             var recipe = input.rules().production().require(order.recipe());
             if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) {
@@ -123,7 +124,7 @@ public final class OwnedProductionDemand {
                 equipment.putIfAbsent(order.output(), new EquipmentStockProjection.Unit(order.output(), tool.itemKind(), tool.pristine()));
             } else if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair repair) {
                 var target = order.maintenance().orElseThrow(); equipment.put(target.id(), new EquipmentStockProjection.Unit(target.id(), target.itemKind(), repair.repaired(target.condition())));
-            } else promised.merge(recipe.product().itemKind(), (long) Math.multiplyExact(recipe.product().quantity(), order.batches()), Math::addExact);
+            } else if (promisedOutputs.add(order.output())) promised.merge(recipe.product().itemKind(), (long) Math.multiplyExact(recipe.product().quantity(), order.batches()), Math::addExact);
         });
         for (var operation : operations.values()) {
             var recipe = input.rules().production().require(operation.recipeId());
@@ -135,7 +136,7 @@ public final class OwnedProductionDemand {
                 var current = input.equipment().stream().filter(value -> value.owner().subject().equals(target.id())).findFirst().orElse(null);
                 if (!operation.transformed() || current != null && current.maintenance().isPresent())
                     equipment.put(target.id(), new EquipmentStockProjection.Unit(target.id(), target.itemKind(), repair.repaired(target.condition())));
-            } else if (!operation.transformed()) promised.merge(recipe.product().itemKind(), (long) operation.outputQuantity(), Math::addExact);
+            } else if (!operation.transformed() && promisedOutputs.add(operation.outputId())) promised.merge(recipe.product().itemKind(), (long) operation.outputQuantity(), Math::addExact);
         }
     }
     private SupplyPlanner.Process process(ProductionRecipe recipe, Map<String, Integer> materials) { return process(recipe, materials, Set.of()); }

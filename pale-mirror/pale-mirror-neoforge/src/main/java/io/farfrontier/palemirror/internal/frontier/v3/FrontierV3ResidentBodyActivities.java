@@ -81,6 +81,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         if (job.stage() == SettlementActivityState.Stage.CLEARING) return true;
         if (job.stage() != SettlementActivityState.Stage.ACTIVE) return false;
         if (job.phase() == HouseholdProductionJob.Phase.TO_SOURCE || job.phase() == HouseholdProductionJob.Phase.TO_DESTINATION) return true;
+        if (job.awaitingSupply().isPresent() || job.phase() == HouseholdProductionJob.Phase.WAITING_ORDER) return true;
         if (job.phase() != HouseholdProductionJob.Phase.WORK) return false;
         var handle = addresses.stations().get(job.station().id());
         return handle != null && !handle.failed() && handle.state().filter(state -> state.station().equals(job.station())

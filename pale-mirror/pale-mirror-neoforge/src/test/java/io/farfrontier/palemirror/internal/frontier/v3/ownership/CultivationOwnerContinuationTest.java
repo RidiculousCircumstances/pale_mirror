@@ -305,7 +305,7 @@ class CultivationOwnerContinuationTest {
             }
             var sources = new ArrayList<>(stock.sources().containers().values()); sources.add(ResourceStockSource.fresh(stock.owner(), warehouseId));
             var currentStock = ResourceStockState.fresh(stock.owner(), ledger, stock.controllers(), ResourceStockSources.fresh(sources));
-            var dispatch = OwnedCropDemand.dispatch(state, currentStock, List.of(warehouse), fields.declarations().get(job.site()).kind(), 3);
+            var dispatch = OwnedCropDemand.dispatch(state, currentStock, List.of(warehouse), fields.declarations().get(job.site()).kind(), 3, job.actor());
             int threshold = dispatch.quantity();
             var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, f.resources().tool().apply(f.completion().tool().orElseThrow()), currentStock, Optional.empty(),
                     Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.of(fields.cycle(job.site()).target(work.target().cellId())),

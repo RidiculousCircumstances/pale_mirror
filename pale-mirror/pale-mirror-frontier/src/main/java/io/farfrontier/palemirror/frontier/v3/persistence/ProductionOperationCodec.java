@@ -37,7 +37,10 @@ final class ProductionOperationCodec {
         }
     }
     static ProductionOperation read(DataInputStream in) throws IOException {
-        var operationId = new ProductionOperation.Id(new SubjectId(readString(in))); var station = new SubjectId(readString(in));
+        return read(in, readString(in));
+    }
+    static ProductionOperation read(DataInputStream in, String identity) throws IOException {
+        var operationId = new ProductionOperation.Id(new SubjectId(identity)); var station = new SubjectId(readString(in));
         var order = new SubjectId(readString(in)); var recipeId = new ProductionRecipe.Id(readString(in));
         var inputs = readInput(in); var output = new SubjectId(readString(in));
         int inputQuantity = in.readInt(), outputQuantity = in.readInt(); var progress = WorkStateCodec.readProgress(in);

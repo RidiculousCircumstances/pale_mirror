@@ -42,8 +42,8 @@ final class FrontierV3OwnedProductionPlanning {
             var selected = stations.get(station); var rules = geometry.bootstrap().ruleset(); var order = selected.supply().orElseThrow();
             var recipe = rules.production().require(order.recipe());
             int speed = ResidentWorkStatistics.speedPermille(input.authority().profile().orElseThrow(), rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE), rules.workCatalog());
-            if (!StationSupplyPlanning.ready(rules, selected, input.stock().state(), input.manufacturing().equipment(), speed, tick)) { station++; return Optional.of(new Step(Optional.empty())); }
-            var batch = order.readyBatch(recipe, input.stock().state(), selected.station(), selected.home()).orElseThrow();
+            if (!StationSupplyPlanning.approachable(rules, selected) && !StationSupplyPlanning.ready(rules, selected, input.stock().state(), input.manufacturing().equipment(), speed, tick)) { station++; return Optional.of(new Step(Optional.empty())); }
+
             if (knowledge == null) {
                 var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, input.controller().subject(), input.body().location().supportingSurface()));
                 passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, input.controller().subject(), selected.station().workerStation()));
@@ -51,6 +51,12 @@ final class FrontierV3OwnedProductionPlanning {
             }
             try { knowledge.plannedBetween(input.body().location().supportingSurface(), selected.station().workerStation()); }
             catch (KnownPedestrianNavigation.RouteUnavailable pending) { if (!pending.awaitable()) { station++; return Optional.of(new Step(Optional.empty())); } return Optional.empty(); }
+            var admission = new ResidentAuthorityChange.Acquire(input.authority().owner(), new OwnerOperationId(input.controller(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, sequence),
+                    input.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, claim,
+                        ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.PRODUCTION).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+            if (order.maintenance().isEmpty())
+                return Optional.of(new Step(Optional.of(HouseholdProductionJob.approaching(admission, selected.station(), order, input.body().location().supportingSurface(), tick))));
+            var batch = order.readyBatch(recipe, input.stock().state(), selected.station(), selected.home()).orElseThrow();
             var lots = new TreeMap<SubjectId, Integer>(); var account = ContainerResourceAccounts.id(selected.station().custody(ActorContainerItemOrder.StationPort.INPUT));
             batch.materials().forEach((kind, count) -> FungibleResourceCustodySupport.selectAtAccount(input.stock().state().resources(), account, selected.home(), kind, count).orElseThrow()
                     .lotQuantities().forEach((id, quantity) -> lots.merge(id, quantity, Math::addExact)));
@@ -68,9 +74,6 @@ final class FrontierV3OwnedProductionPlanning {
                     selected.station().id(), claim, recipe.id(), target.<ProductionOperation.InputCustody>map(item -> new ProductionOperation.RepairInput(materials, item)).orElse(materials),
                     order.output(), Math.multiplyExact(recipe.inputUnitsPerBatch(), batch.batches()), Math.multiplyExact(recipe.product().quantity(), batch.batches()),
                     Optional.empty(), false, new ProductionOperation.SettlementInitiator(selected.home()), Optional.empty());
-            var admission = new ResidentAuthorityChange.Acquire(input.authority().owner(), new OwnerOperationId(input.controller(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, sequence),
-                    input.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, claim,
-                        ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.PRODUCTION).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
             return Optional.of(new Step(Optional.of(new HouseholdProductionJob(admission, selected.station(), operation, List.of(), new HouseholdProductionJob.StationOutput(order.output()),
                     SettlementActivityState.Stage.ADMITTING, 0, HouseholdProductionJob.Phase.WORK, input.body().location().supportingSurface(), Optional.empty(), tick, 1, Optional.empty(), maintenance))));
         }
@@ -90,7 +93,7 @@ final class FrontierV3OwnedProductionPlanning {
                 var result = step.observation().result().orElseThrow().job();
                 if (result.isPresent()) {
                     var job = result.orElseThrow();
-                    var station = input.stations().stream().filter(value -> value.station().equals(job.station()) && value.supply().filter(value2 -> value2.output().equals(job.operation().outputId())).isPresent()).findFirst();
+                    var station = input.stations().stream().filter(value -> value.station().equals(job.station()) && value.supply().filter(value2 -> value2.output().equals(job.outputId())).isPresent()).findFirst();
                     clear(); stage = "SUPPLIED_ORDER_READY";
                     return station.isPresent() && !input.busyStations().contains(job.station().id()) ? result : Optional.empty();
                 }

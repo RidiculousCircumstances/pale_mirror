@@ -64,6 +64,38 @@ preparation/sowing; otherwise a constantly expanding bare area can starve ready
 grain indefinitely. Occupied/blocked/ineligible mature cells remain excluded
 individually and do not create a whole-field barrier for sowing.
 
+## Production appointments and dispatch (2026-11-24)
+
+An accepted non-repair station supply can appoint its attendant before INPUT and
+FUEL arrive. `HouseholdProductionJob.Work` distinguishes `AwaitingSupply` from
+`Processing`: approaching/waiting has an order identity and a real worker grant,
+but no operation, input bindings, paid work or consumption. At arrival the
+household binds current INPUT batches only after input/heat readiness; station
+Start independently checks the same current stock and grant. Withdrawal of the
+promise closes the appointment through ordinary release. Repair target admission
+continues to require its own exact custody.
+
+After confirmed output and effect closure an attendant can continue the next
+admitted supply with the same grant. WAITING_ORDER retains only an already
+running successor preparation for that exact completed operation; an empty result
+wakes the household and releases it. There is no unbounded wait for hypothetical
+future demand. Ready meals win at these safe boundaries: the appointment releases
+locally so the ordinary meal path remains reachable. Waiting attendants can give
+courtesy movement to couriers without claiming an active machine clock.
+
+Awaiting appointments do not add another production promise. Supply and pending
+Start coverage are deduplicated by exact output identity. The household codec
+uses a reserved empty operation identity for the waiting variant, while actual
+operation encoding remains unchanged. No save migration or legacy runtime is added.
+`productionWork` diagnostics distinguish the two states.
+
+Urgent crop dispatch selects enough ready producer pockets to cover the consumer
+shortfall, preferring fewer trips, rather than recalling all producers when their
+combined cargo reaches one recipe. Already admitted macro departures and native
+TO_STORE/DEPOSIT cargo count as incoming; their grants complete normally. Other
+farmers continue toward full useful loads. This closes the blanket small-trip
+behavior that contradicted the agriculture forecast's amortized transport cost.
+
 ## Pilot boundary
 An explicit configured home selects only bread orders for Temporal. Each order keeps
 one immutable identity (world, station, selected sequence/output) for its entire lifetime.

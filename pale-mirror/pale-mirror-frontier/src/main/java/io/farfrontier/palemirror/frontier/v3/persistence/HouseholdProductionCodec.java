@@ -8,7 +8,12 @@ import java.util.*;
 final class HouseholdProductionCodec {
     private HouseholdProductionCodec() { }
     static void write(DataOutputStream out, HouseholdProductionJob job) throws IOException {
-        ResidentAuthorityCodec.change(out, job.admission()); ProductionStationSpecCodec.write(out, job.station()); ProductionOperationCodec.write(out, job.operation());
+        ResidentAuthorityCodec.change(out, job.admission()); ProductionStationSpecCodec.write(out, job.station()); switch (job.work()) {
+            case HouseholdProductionJob.Processing value -> ProductionOperationCodec.write(out, value.operation());
+            // An empty operation identity is reserved for an appointment with
+            // no operation; valid operation identities are never empty.
+            case HouseholdProductionJob.AwaitingSupply value -> { FrontierWorldStateCodec.writeString(out, ""); ProductionStationOwnerCodec.supply(out, value.order()); }
+        }
         out.writeByte(job.materials().size()); for (var trip : job.materials()) trip(out, trip); switch (job.output()) {
             case HouseholdProductionJob.StationOutput output -> { out.writeByte(3); CombatWire.id(out, output.item()); }
             case HouseholdProductionJob.Delivery delivery -> { out.writeByte(1); trip(out, delivery.trip()); }
@@ -26,7 +31,9 @@ final class HouseholdProductionCodec {
     }
     static HouseholdProductionJob read(DataInputStream in) throws IOException {
         if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("production has no activity admission");
-        var station = ProductionStationSpecCodec.read(in); var operation = ProductionOperationCodec.read(in); int size = in.readUnsignedByte();
+        var station = ProductionStationSpecCodec.read(in); var identity = FrontierWorldStateCodec.readString(in);
+        HouseholdProductionJob.Work work = identity.isEmpty() ? new HouseholdProductionJob.AwaitingSupply(ProductionStationOwnerCodec.supply(in))
+                : new HouseholdProductionJob.Processing(ProductionOperationCodec.read(in, identity)); int size = in.readUnsignedByte();
         if (size > 10) throw new IOException("production material trip bound");
         var materials = new ArrayList<HouseholdProductionJob.Trip>(); for (int i = 0; i < size; i++) materials.add(trip(in)); HouseholdProductionJob.Output output = switch (in.readUnsignedByte()) {
             case 1 -> new HouseholdProductionJob.Delivery(trip(in));
@@ -39,7 +46,7 @@ final class HouseholdProductionCodec {
         if (in.readBoolean()) { if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release value)) throw new IOException("production lost its activity release"); release = Optional.of(value); }
         long changed = in.readLong(), sequence = in.readLong(); var fuel = in.readBoolean() ? Optional.of(trip(in)) : Optional.<HouseholdProductionJob.Trip>empty();
         var maintenance = in.readBoolean() ? Optional.of(new HouseholdProductionJob.Maintenance(equipment(in), in.readBoolean())) : Optional.<HouseholdProductionJob.Maintenance>empty();
-        return new HouseholdProductionJob(admission, station, operation, materials, output, stage, index, phase, returnTo, release, changed, sequence, fuel, maintenance);
+        return new HouseholdProductionJob(admission, station, work, materials, output, stage, index, phase, returnTo, release, changed, sequence, fuel, maintenance);
     }
     private static void trip(DataOutputStream out, HouseholdProductionJob.Trip trip) throws IOException { ResourceItemOrderCodec.write(out, trip.take()); ResourceItemOrderCodec.write(out, trip.place()); }
     private static void equipment(DataOutputStream out, HouseholdProductionJob.EquipmentDelivery delivery) throws IOException {

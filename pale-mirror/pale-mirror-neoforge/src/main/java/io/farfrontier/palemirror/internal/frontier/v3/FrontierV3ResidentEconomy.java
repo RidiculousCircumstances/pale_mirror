@@ -588,7 +588,7 @@ final class FrontierV3ResidentEconomy {
             if (job == null) {
                 var living = state.people().keySet().stream().map(residents::get).flatMap(value -> value.authorityView().stream()).map(PersistentResidentAuthority.Projection::state)
                         .filter(ResidentAuthorityState::alive).map(value -> value.profile().orElseThrow()).toList();
-                var stations = machines.stream().flatMap(value -> value.state().stream()).filter(foodPilot::allowsWork).toList();
+                var stations = machines.stream().flatMap(value -> value.state().stream()).filter(foodPilot::allowsAppointment).toList();
                 var busy = state.people().values().stream().flatMap(value -> value.production().stream()).filter(HouseholdProductionJob::occupiesStation)
                         .map(value -> value.station().id()).collect(java.util.stream.Collectors.toSet());
                 offer = producers.computeIfAbsent(actor, ignored -> new FrontierV3OwnedProductionPlanning(() -> wake(actor))).advance(environment,
@@ -655,7 +655,7 @@ final class FrontierV3ResidentEconomy {
             var equipment = new FrontierV3OwnedEquipmentTransactions.Facts(Optional.empty(), Optional.empty());
             var equipmentAction = Optional.<ExactEquipmentChange>empty();
             if (job != null && job.output() instanceof HouseholdProductionJob.StationOutput) {
-                var item = bindings.equipment().get(job.operation().outputId());
+                var item = bindings.equipment().get(job.outputId());
                 if (item != null && item.state().isPresent() && item.seed instanceof StationEquipmentOrigin origin) produced = Optional.of(origin);
             }
             if (job != null && (job.output() instanceof HouseholdProductionJob.EquipmentDelivery || job.maintenance().isPresent())) {
@@ -697,8 +697,29 @@ final class FrontierV3ResidentEconomy {
                             item.revision(), item.reservation().orElseThrow(), job.station(), completed, after));
                 }
             }
+            boolean mealReady = false, mealPreparing = false;
+            boolean safeBoundary = job != null && job.output() instanceof HouseholdProductionJob.StationOutput
+                    && (job.awaitingSupply().isPresent() || job.phase() == HouseholdProductionJob.Phase.WAITING_ORDER
+                        || station.flatMap(value -> value.machine().operation()).filter(value -> value.id().equals(job.operation().id()) && value.transformed()).isPresent());
+            if (safeBoundary && authority.pending().isEmpty() && authority.continuations().isEmpty()) {
+                int metabolism = authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(level.getGameTime());
+                var nutrition = activity.nutrition().accrueThrough(level.getGameTime(), bootstrap.ruleset().residentLife(), metabolism);
+                if (nutrition.wantsFood(bootstrap.ruleset().residentLife())) {
+                    var meal = SettlementMealReview.personal(home.owner, authority, stock.state().orElseThrow(), facts.location().supportingSurface(), nutrition,
+                            bootstrap.ruleset().residentLife(), level.getGameTime());
+                    if (meal.isEmpty()) {
+                        var occupied = state.people().values().stream().flatMap(value -> value.meal().stream()).map(SettlementActivityState.Meal::dining).collect(java.util.stream.Collectors.toSet());
+                        var mealPlan = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor)));
+                        meal = mealPlan.advance(environment, new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, nutrition,
+                                        occupied, SettlementMealReview.pendingStoragePortions(state)), level.getGameTime());
+                        mealPreparing = meal.isEmpty() && mealPlan.preparing();
+                    }
+                    mealReady = meal.isPresent();
+                }
+            }
+            var attendance = new SettlementProductionReview.AttendancePlan(bootstrap.ruleset(), machine == null ? Optional.empty() : machine.preparingSuccessorOf, mealReady, mealPreparing);
             var input = new SettlementProductionReview.Input(activity, authority, body, stock.state().orElseThrow(), economy, station, hot, arrival, coldActor, cold, offer, step,
-                    unavailable, level.getGameTime(), fuel, produced, equipment.item(), equipmentAction, equipment.rejected());
+                    unavailable, level.getGameTime(), fuel, produced, equipment.item(), equipmentAction, equipment.rejected(), Optional.of(attendance));
             var future = AskPattern.<PersistentSettlementActivity.Command,PersistentSettlementActivity.Receipt>ask(home.actor,
                     reply -> new PersistentSettlementActivity.ProductionReview(input, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             awaitReview(actor, state, future);

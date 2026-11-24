@@ -40,6 +40,7 @@ class FrontierV3TemporalBakeryTest {
                 var staged = dispatch.prepared(b).apply(dispatch);
                 assertTrue(pilot.allowsNeed(staged, collect(staged)), "new SUPPLY cannot withhold old STORE pickup");
                 assertFalse(pilot.allowsWork(staged), "old STORE cannot authorize new baking");
+                assertTrue(pilot.allowsAppointment(staged), "SUPPLY permits parallel approach, without authorizing Start");
                 var port = new ShipmentEndpoint.ProductionPort(HOME, staged.station(), ActorContainerItemOrder.StationPort.INPUT, staged.station().workerStation());
                 var delivery = new CargoDeliveryNeed(staged.owner(), new SubjectId("delivery:next-input"), new CargoDeliveryNeed.Supply(port), new CargoDeliveryNeed.Material("minecraft:wheat", 6));
                 assertTrue(pilot.allowsNeed(staged, delivery));

@@ -89,6 +89,97 @@ class ProductionStationOwnerTest {
         assertEquals(1, stock.resources().totalQuantity(HOME, FoodCatalog.BREAD), "releasing attendance cannot collect or consume the independent output");
         assertEquals(original, job.clearing(1004).target(), "ordinary cleanup still retains the original return destination");
     }
+    @Test void appointmentApproachesUnsuppliedPortAndBindsOnlyCurrentInputAfterArrival() {
+        var f = fixture(); var station = promisedStation(f, 2);
+        var order = station.supply().orElseThrow();
+        var origin = new SurfaceAnchor(new BlockPosition(100, 64, 0));
+        var appointment = HouseholdProductionJob.approaching(f.attendance().authority().current().orElseThrow().request(), station.station(), order, origin, 0);
+        var home = productionHome(appointment);
+        var empty = ResourceStockState.fresh(f.stock().owner(), FungibleResourceLedger.empty(), f.stock().controllers(), f.stock().sources());
+        var far = new ActorBodyOwnerState(new ActorBodyState(f.attendance().body().body().owner(),
+                ActorLocation.standingOn(origin, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        assertEquals(1, StationSupplyPlanning.workerTarget(RULES, List.of(station), empty, List.of(), List.of(workerProfile()), Set.of(), 0, 1),
+                "a real supply promise can hire an approaching worker before INPUT/fuel arrive");
+        home = productionStep(f, home, station, empty, far, false, Optional.empty(), 1).orElseThrow().apply(home);
+        home = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(home));
+        assertTrue(home.people().get(ACTOR).production().orElseThrow().processing().isEmpty());
+        assertEquals(station.station().workerStation(), home.people().get(ACTOR).production().orElseThrow().target());
+        assertTrue(productionStep(f, home, station, empty, f.attendance().body(), false, Optional.empty(), 2).isEmpty(), "arrival cannot manufacture missing stock");
+        assertTrue(productionStep(f, home, station, f.stock(), far, false, Optional.empty(), 3).isEmpty(), "supplied INPUT cannot replace physical arrival");
+        var fresh = new SubjectId("lot:new-arrival");
+        var input = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.INPUT));
+        var lots = new HashMap<>(f.stock().resources().lots()); lots.remove(WHEAT); lots.put(fresh, new ResourceLot(fresh, HOME, "minecraft:wheat", 3, "current-delivery", List.of()));
+        var accounts = new HashMap<>(f.stock().resources().accounts());
+        accounts.put(input, new CustodyAccount(input, station.station().custody(ActorContainerItemOrder.StationPort.INPUT), Map.of(fresh, 3), Map.of()));
+        var delivered = ResourceStockState.fresh(f.stock().owner(), new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), f.stock().controllers(), f.stock().sources());
+        home = productionStep(f, home, station, delivered, f.attendance().body(), false, Optional.empty(), 4).orElseThrow().apply(home);
+        var bound = home.people().get(ACTOR).production().orElseThrow();
+        assertTrue(bound.awaitingSupply().isEmpty()); assertEquals(1, bound.operation().outputQuantity());
+        assertEquals(Map.of(fresh, 3), bound.operation().inputCustody().materials().orElseThrow().lots());
+        assertEquals(appointment.admission(), bound.admission());
+        assertTrue(station.machine().operation().isEmpty(), "binding a job is not a station Start or a material effect");
+    }
+    @Test void cancelledAppointmentReleasesAndCompletedWorkKeepsOnlyARealSuccessorOrPreparation() {
+        var f = fixture(); var next = promisedStation(f, 1);
+        var job = HouseholdProductionJob.approaching(f.attendance().authority().current().orElseThrow().request(), next.station(), next.supply().orElseThrow(), next.station().workerStation(), 0)
+                .active(HouseholdProductionJob.Phase.WORK, 0, 1);
+        var empty = new ProductionStationOwnerState(next.owner(), HOME, next.station(), next.revision(), next.machine(), Optional.empty(), Optional.empty(), Long.MAX_VALUE);
+        var cancelled = productionStep(f, productionHome(job), empty, f.stock(), f.attendance().body(), false, Optional.empty(), 2).orElseThrow().person().production().orElseThrow();
+        assertEquals(SettlementActivityState.Stage.CLEARING, cancelled.stage());
+        var active = new HouseholdProductionJob(job.admission(), next.station(), f.station().machine().operation().orElseThrow(), List.of(),
+                new HouseholdProductionJob.StationOutput(f.station().machine().operation().orElseThrow().outputId()), SettlementActivityState.Stage.ACTIVE, 0,
+                HouseholdProductionJob.Phase.WORK, next.station().workerStation(), Optional.empty(), 0, 1, Optional.empty());
+        var waiting = active.waitingForOrder(10); var home = productionHome(waiting);
+        assertTrue(productionStep(f, home, empty, f.stock(), f.attendance().body(), false, Optional.of(active.operation().id()), 11).isEmpty());
+        var continued = productionStep(f, home, next, f.stock(), f.attendance().body(), false, Optional.empty(), 12).orElseThrow().person().production().orElseThrow();
+        assertEquals(active.admission(), continued.admission()); assertTrue(continued.awaitingSupply().isPresent());
+        var fedBoundary = productionStep(f, home, next, f.stock(), f.attendance().body(), true, Optional.empty(), 13).orElseThrow().person().production().orElseThrow();
+        assertEquals(SettlementActivityState.Stage.CLEARING, fedBoundary.stage(), "an executable meal must be reachable between batches");
+        assertTrue(productionStep(f, home, empty, f.stock(), f.attendance().body(), false, Optional.empty(), 14, true).isEmpty(),
+                "a real in-flight meal search gets its answer before another work batch starts");
+        var noWork = productionStep(f, home, empty, f.stock(), f.attendance().body(), false, Optional.empty(), 14).orElseThrow().person().production().orElseThrow();
+        assertEquals(SettlementActivityState.Stage.CLEARING, noWork.stage(), "no indefinite worker hold after preparation ends with no order");
+    }
+    @Test void anApproachingWorkerAndItsStationCountTheSamePromiseOnce() {
+        var f = fixture(); var station = promisedStation(f, 2); var worker = workerProfile();
+        var appointment = HouseholdProductionJob.approaching(f.attendance().authority().current().orElseThrow().request(), station.station(), station.supply().orElseThrow(), station.station().workerStation(), 0);
+        var unassigned = SettlementActivityState.fresh(HOUSE, List.of(ACTOR), RULES.residentLife());
+        java.util.function.Function<SettlementActivityState, OwnedProductionDemand.Result> assess = home -> OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(
+                RULES, HOME, f.stock(), List.of(), List.of(), List.of(), home, List.of(station), List.of(worker), Map.of(FoodCatalog.BREAD, 10L), List.of(), 0, new SupplyPlanningWindow(24000)));
+        var baseline = assess.apply(unassigned).supply().require(FoodCatalog.BREAD);
+        assertEquals(baseline, assess.apply(productionHome(appointment)).supply().require(FoodCatalog.BREAD));
+        var bound = appointment.active(HouseholdProductionJob.Phase.WORK, 0, 1).supplied(StationSupplyPlanning.bind(RULES, station, f.stock(), appointment.admission().successor().activityOwnerId()), 2);
+        assertEquals(baseline, assess.apply(productionHome(bound)).supply().require(FoodCatalog.BREAD), "pending Start and station supply cannot promise the same bread twice");
+    }
+    private static ResidentProfile workerProfile() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("test:appointment-profile"), 140);
+        var template = HumanPopulation.initialProfile(bootstrap, bootstrap.settlements().getFirst().residents().getFirst(), 0);
+        return new ResidentProfile(ACTOR, new SubjectId("household:appointment"), HOME, template.role(), template.name(), template.birthTick(), template.skills(),
+                template.capabilities(), template.characteristics(), template.combatStyle(), template.combatProfile());
+    }
+    private static ProductionStationOwnerState promisedStation(Fixture f, int batches) {
+        var station = f.station(); var machine = ProductionStations.Machine.installed(station.station().id()).assignOutput((ProductionOutputAuthority.Independent) station.machine().outputAuthority());
+        var order = new StationSupplyOrder(station.owner(), 1, BakeryRecipes.BREAD, batches, Map.of("minecraft:wheat", 3 * batches), Optional.empty(), new SubjectId("lot:appointed-bread"));
+        return new ProductionStationOwnerState(station.owner(), HOME, station.station(), 1, machine, Optional.empty(), Optional.empty(), Long.MAX_VALUE, Optional.of(order));
+    }
+    private static SettlementActivityState productionHome(HouseholdProductionJob job) {
+        return new SettlementActivityState(HOUSE, 0, Map.of(ACTOR, new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), Optional.empty(), 0, Optional.of(job))), Optional.empty());
+    }
+    private static Optional<SettlementActivityState.Changed> productionStep(Fixture f, SettlementActivityState home, ProductionStationOwnerState station, ResourceStockState stock,
+            ActorBodyOwnerState body, boolean meal, Optional<ProductionOperation.Id> preparing, long tick) {
+        return productionStep(f, home, station, stock, body, meal, preparing, tick, false);
+    }
+    private static Optional<SettlementActivityState.Changed> productionStep(Fixture f, SettlementActivityState home, ProductionStationOwnerState station, ResourceStockState stock,
+            ActorBodyOwnerState body, boolean meal, Optional<ProductionOperation.Id> preparing, long tick, boolean mealPreparing) {
+        var old = f.attendance().authority();
+        var authority = new ResidentAuthorityState(old.owner(), old.death(), old.acceptedSequences(), old.permittedActivities(), old.generation(), old.current(), old.continuations(),
+                old.pending(), old.lastCompleted(), Optional.of(workerProfile()));
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR))));
+        var actor = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        return SettlementProductionReview.review(home, new SettlementProductionReview.Input(home.people().get(ACTOR), authority, body, stock, economy, Optional.of(station),
+                Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, tick, Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new SettlementProductionReview.AttendancePlan(RULES, preparing, meal, mealPreparing))));
+    }
     @Test void attendanceRenewalToleratesAnAsyncRoundTripWithoutPayingAfterAbsence() {
         var f = fixture(); var state = f.station(); var stock = f.stock();
         long started = -1, finished = -1;

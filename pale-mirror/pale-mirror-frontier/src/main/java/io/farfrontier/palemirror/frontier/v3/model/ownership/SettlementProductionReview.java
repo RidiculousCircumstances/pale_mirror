@@ -8,11 +8,24 @@ import java.util.*;
  * meals; waiting for a machine never retains inventory access or a thread. */
 public final class SettlementProductionReview {
     private SettlementProductionReview() { }
+    public record AttendancePlan(FrontierRuleset rules, Optional<ProductionOperation.Id> preparingSuccessor, boolean mealReady, boolean mealPreparing) {
+        public AttendancePlan(FrontierRuleset rules, Optional<ProductionOperation.Id> preparingSuccessor, boolean mealReady) { this(rules, preparingSuccessor, mealReady, false); }
+        public AttendancePlan { Objects.requireNonNull(rules); Objects.requireNonNull(preparingSuccessor); }
+    }
     public record Input(SettlementActivityState.Person expected, ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources,
             SettlementEconomyState economy, Optional<ProductionStationOwnerState> station, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival,
             Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction, Optional<HouseholdProductionJob> offer,
             Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick, Optional<HouseholdProductionJob.Trip> refuel,
-            Optional<StationEquipmentOrigin> produced, Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected) {
+            Optional<StationEquipmentOrigin> produced, Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
+            Optional<AttendancePlan> attendancePlan) {
+        public Input(SettlementActivityState.Person expected, ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources,
+                SettlementEconomyState economy, Optional<ProductionStationOwnerState> station, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival,
+                Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction, Optional<HouseholdProductionJob> offer,
+                Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick, Optional<HouseholdProductionJob.Trip> refuel,
+                Optional<StationEquipmentOrigin> produced, Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected) {
+            this(expected, authority, body, resources, economy, station, actuation, arrival, coldActor, coldAction, offer, transfer, unavailable, tick, refuel,
+                    produced, equipment, equipmentAction, equipmentRejected, Optional.empty());
+        }
         public Input(SettlementActivityState.Person expected, ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources,
                 SettlementEconomyState economy, Optional<ProductionStationOwnerState> station, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival,
                 Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction, Optional<HouseholdProductionJob> offer,
@@ -70,7 +83,10 @@ public final class SettlementProductionReview {
                     || offered.admission().expectedGeneration() != input.authority().generation() || offered.stage() != SettlementActivityState.Stage.ADMITTING
                     || !offered.returnTo().equals(input.body().body().location().supportingSurface()) || input.station().isEmpty()
                     || !input.station().orElseThrow().station().equals(offered.station())
-                    || input.station().orElseThrow().machine().operation().filter(value -> !value.transformed() || !value.equals(offered.operation()) || !offered.materials().isEmpty()).isPresent()
+                    || offered.awaitingSupply().isPresent() && (!input.station().orElseThrow().supply().equals(offered.awaitingSupply())
+                        || input.attendancePlan().filter(plan -> StationSupplyPlanning.approachable(plan.rules(), input.station().orElseThrow())).isEmpty())
+                    || offered.processing().isPresent() && input.station().orElseThrow().machine().operation()
+                        .filter(value -> !value.transformed() || !value.equals(offered.operation()) || !offered.materials().isEmpty()).isPresent()
                     || state.people().values().stream().flatMap(value -> value.production().stream()).filter(HouseholdProductionJob::occupiesStation)
                         .anyMatch(value -> value.station().id().equals(offered.station().id()))) return Optional.empty();
             return changed(state, actor, person.withProduction(Optional.of(offered)), state.stock());
@@ -118,6 +134,22 @@ public final class SettlementProductionReview {
                     input.authority().acceptedSequences().getOrDefault(state.owner(), 0L) + 1), grant.execution().generation(), grant.execution());
             return changed(state, actor, person.withProduction(Optional.of(job.releasing(request, input.tick()))), state.stock());
         }
+        if (job.awaitingSupply().isPresent()) {
+            var station = input.station().filter(value -> value.station().equals(retained.station())).orElse(null);
+            var plan = input.attendancePlan().orElse(null);
+            if (station == null || plan == null || !station.supply().equals(job.awaitingSupply()))
+                return changed(state, actor, person.withProduction(Optional.of(job.clearing(input.tick()))), state.stock());
+            if (plan.mealReady() && arrived(input, job.station().workerStation()))
+                return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
+            if (plan.mealPreparing() && arrived(input, job.station().workerStation())) return Optional.empty();
+            int speed = ResidentWorkStatistics.speedPermille(input.authority().profile().orElseThrow(),
+                    plan.rules().workCatalog().require(plan.rules().production().require(job.recipeId()).product().itemKind(), WorkOperation.PRODUCE), plan.rules().workCatalog());
+            if (!arrived(input, job.station().workerStation()) || !StationSupplyPlanning.ready(plan.rules(), station, stock, List.of(), speed, input.tick())) return Optional.empty();
+            return changed(state, actor, person.withProduction(Optional.of(job.supplied(StationSupplyPlanning.bind(plan.rules(), station, stock,
+                    job.admission().successor().activityOwnerId()), input.tick()))), state.stock());
+        }
+        if (job.phase() == HouseholdProductionJob.Phase.WAITING_ORDER)
+            return nextAttendance(state, actor, person, job, input);
         if (job.phase() == HouseholdProductionJob.Phase.WORK) {
             var machine = input.station().filter(value -> value.station().equals(retained.station())).map(ProductionStationOwnerState::machine).orElse(null);
             if (job.output() instanceof HouseholdProductionJob.StationOutput) {
@@ -125,7 +157,10 @@ public final class SettlementProductionReview {
                         || machine.operation().isEmpty() && (retained.operation().transformed()
                             || stock.resources().lots().containsKey(retained.operation().outputId())
                             || input.produced().filter(value -> value.operation().samePlan(retained.operation())).isPresent()));
-                if (complete && job.maintenance().isEmpty()) return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
+                if (complete && job.maintenance().isEmpty()) {
+                    if (input.station().orElseThrow().pending().isPresent()) return Optional.empty();
+                    return nextAttendance(state, actor, person, job, input);
+                }
                 return Optional.empty();
             }
             if (machine != null && machine.operation().filter(value -> value.id().equals(retained.operation().id()) && !value.transformed() && !value.complete()).isPresent()
@@ -156,6 +191,21 @@ public final class SettlementProductionReview {
             return changed(state, actor, person, Optional.of(new SettlementActivityState.StockUse(actor, loan)));
         }
         return Optional.empty();
+    }
+    private static Optional<SettlementActivityState.Changed> nextAttendance(SettlementActivityState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor,
+            SettlementActivityState.Person person, HouseholdProductionJob job, Input input) {
+        var plan = input.attendancePlan().orElse(null); var station = input.station().orElse(null);
+        if (plan != null && !plan.mealReady() && plan.mealPreparing())
+            return job.phase() == HouseholdProductionJob.Phase.WAITING_ORDER ? Optional.empty()
+                    : changed(state, actor, person.withProduction(Optional.of(job.waitingForOrder(input.tick()))), state.stock());
+        if (plan != null && !plan.mealReady() && input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, actor) && station != null) {
+            if (StationSupplyPlanning.approachable(plan.rules(), station))
+                return changed(state, actor, person.withProduction(Optional.of(job.continuing(station.supply().orElseThrow(), input.tick()))), state.stock());
+            if (plan.preparingSuccessor().filter(job.operation().id()::equals).isPresent())
+                return job.phase() == HouseholdProductionJob.Phase.WAITING_ORDER ? Optional.empty()
+                        : changed(state, actor, person.withProduction(Optional.of(job.waitingForOrder(input.tick()))), state.stock());
+        }
+        return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
     }
     private static HouseholdProductionJob reapproach(HouseholdProductionJob job, long tick) {
         return job.active(job.phase() == HouseholdProductionJob.Phase.TAKE ? HouseholdProductionJob.Phase.TO_SOURCE : HouseholdProductionJob.Phase.TO_DESTINATION, job.trip(), tick);

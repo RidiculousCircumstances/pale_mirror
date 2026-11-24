@@ -107,6 +107,10 @@ public final class FrontierV3TemporalBakery {
         if (grant == null) return null;
         return output.map(value -> grant.get(value.value())).orElse(null);
     }
+    /** Staffing/approach is not permission to execute the recipe. */
+    boolean allowsAppointment(ProductionStationOwnerState state) {
+        var stage = grant(state); return stage == null || stage == Stage.SUPPLY || stage == Stage.BAKE;
+    }
     boolean allowsWork(ProductionStationOwnerState state) {
         var stage = grant(state); return stage == null || stage == Stage.BAKE;
     }

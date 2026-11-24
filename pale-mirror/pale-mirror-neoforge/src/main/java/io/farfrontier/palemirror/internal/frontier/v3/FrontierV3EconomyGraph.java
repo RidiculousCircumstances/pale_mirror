@@ -74,7 +74,7 @@ final class FrontierV3EconomyGraph {
         boolean connected = planner && executor;
         var jobs = new ArrayList<Map<String, Object>>();
         snapshot.household().ifPresent(household -> household.people().forEach((actor, person) -> person.production()
-                .filter(job -> job.operation().recipeId().equals(recipe.id())).ifPresent(job -> jobs.add(row("actor", actor.value(),
+                .filter(job -> job.recipeId().equals(recipe.id())).ifPresent(job -> jobs.add(row("actor", actor.value(),
                         "execution", job.admission().successor().toString(), "phase", job.phase().name(), "stage", job.stage().name(),
                         "changedAt", job.changedAt(), "phaseAgeTicks", Math.max(0, snapshot.tick() - job.changedAt()), "station", job.station().id().value())))));
         var machines = stations.stream().filter(station -> station.machine().operation().filter(value -> value.recipeId().equals(recipe.id())).isPresent())

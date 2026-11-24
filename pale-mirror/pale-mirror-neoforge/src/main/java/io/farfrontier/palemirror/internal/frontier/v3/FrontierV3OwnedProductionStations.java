@@ -65,6 +65,7 @@ final class FrontierV3OwnedProductionStations {
             }
             var state = handle.state().orElse(null); var stock = handle.stock.state().orElse(null);
             if (state == null || stock == null) return;
+            if (state.supply().isPresent()) handle.preparingSuccessorOf = Optional.empty();
             var authorizedSupply = foodPilot.prepare(state);
             if (authorizedSupply.isPresent()) {
                 reply = AskPattern.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
@@ -146,11 +147,17 @@ final class FrontierV3OwnedProductionStations {
                                 .flatMap(FrontierV3SecurityOwners.EquipmentHandle::state), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             reply.whenComplete((ignored, error) -> ready.run());
         }
+        private void preparationFinished() {
+            handle.preparingSuccessorOf = Optional.empty();
+            var home = bindings.activities().get(handle.state().orElseThrow().home());
+            if (home != null) bindings.economicClientReady(home.owner);
+        }
         private boolean prepareSupply(ServerLevel level, FrontierV3ResidentEnvironment environment, ProductionStationOwnerState state, ResourceStockState stock) {
             if (state.supply().isPresent()) return false;
             if (supply != null) {
                 if (!supply.isDone()) return false; var selected = supply.join(); supply = null;
                 var preparation = selected.map(supplyBasis::prepared); supplyBasis = null;
+                if (selected.isEmpty()) preparationFinished();
                 boolean current = false;
                 if (selected.isPresent()) try { state.prepared(selected.orElseThrow(), preparation); current = true; }
                 catch (IllegalArgumentException changed) { /* A different manufacture needs a new economic preparation. */ }
@@ -159,7 +166,7 @@ final class FrontierV3OwnedProductionStations {
                     reply = AskPattern.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
                             answer -> new PersistentProductionStation.Prepare(selected.orElseThrow(), preparation, answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
                     reply.whenComplete((ignored, failure) -> ready.run());
-                } else nextSupply = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
+                } else { preparationFinished(); nextSupply = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()); }
                 return reply != null;
             }
             if (foodPilot.manages(state) || level.getGameTime() < nextSupply) return false;
@@ -191,7 +198,11 @@ final class FrontierV3OwnedProductionStations {
                         }
                         return Optional.of(selected);
                     })
-                    .ifPresent(future -> { supplyBasis = state; supply = future; future.whenComplete((ignored, failure) -> ready.run()); });
+                    .ifPresent(future -> {
+                        supplyBasis = state; supply = future;
+                        handle.preparingSuccessorOf = state.machine().operation().filter(ProductionOperation::transformed).map(ProductionOperation::id);
+                        future.whenComplete((ignored, failure) -> ready.run());
+                    });
             return false;
         }
     }

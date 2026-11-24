@@ -98,6 +98,8 @@ final class FrontierV3OwnedMealPlanning {
     private Input negative;
     private long retryAfter;
     private String gate = "NOT_VISITED";
+    private boolean preparing;
+    boolean preparing() { return preparing; }
     String diagnostic() {
         return ",\"mealPlanningGate\":\"" + gate + "\",\"mealPlanningArea\":" + (task == null ? -1 : task.area)
                 + ",\"mealPlanningStation\":" + (task == null ? -1 : task.station)
@@ -114,6 +116,7 @@ final class FrontierV3OwnedMealPlanning {
     private String lastReset = "NONE";
     FrontierV3OwnedMealPlanning(Runnable ready) { this.ready = ready; supply = new FrontierV3OwnedSupplyPlanning(ready); }
     Optional<SettlementMealReview.Offer> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
+        preparing = true;
         if (rejectionBasis != null && (!KnownPedestrianRouteKnowledge.sameGeometryInputs(rejectionBasis.geometry(), input.geometry())
                 || !rejectionBasis.body().location().navigationProfile().equals(input.body().location().navigationProfile()))) {
             rejectedSources.clear(); rejectedDining.clear(); negative = null;
@@ -121,7 +124,8 @@ final class FrontierV3OwnedMealPlanning {
         rejectionBasis = input;
         if (task != null && !matches(task.basis, input)) { lastReset = "INTENT_CHANGED"; clear(); }
         if (negative != null && matches(negative, input) && negative.pendingPortions().equals(input.pendingPortions()) && negative.stock().supply().equals(input.stock().supply())
-                && KnownPedestrianRouteKnowledge.sameGeometryInputs(negative.geometry(), input.geometry()) && tick < retryAfter) return Optional.empty();
+                && KnownPedestrianRouteKnowledge.sameGeometryInputs(negative.geometry(), input.geometry()) && tick < retryAfter) { preparing = false; return Optional.empty(); }
+        preparing = true;
         if (task == null) task = new Planning(input, rejectedDining);
         var cursor = task;
         if (cursor.future == null) cursor.latestGeometry = input.geometry();
@@ -138,7 +142,7 @@ final class FrontierV3OwnedMealPlanning {
                     cursor.basis.body(), input.stock(), input.sources(), current -> PedestrianLocalDeparture.forOwnedResident(current, cursor.basis.authority().profile().orElseThrow(),
                             cursor.basis.body(), sourcePassages(cursor.basis, current)), food.portionFor(input.nutrition().nutritionWanted(life), 64), 1, rejectedSources, List.of(), Optional.empty(), input.pendingPortions()), tick);
             gate = found.gate();
-            if (found.selected().isEmpty()) return Optional.empty();
+            if (found.selected().isEmpty()) { preparing = !found.complete(); return Optional.empty(); }
             cursor.selected = found.selected().orElseThrow();
             cursor.key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, controller.subject()), new CommandId("executor:meal-dining/" + claim.value().replace(':', '/')));
         }
@@ -185,7 +189,7 @@ final class FrontierV3OwnedMealPlanning {
                 && left.geometry().bootstrap() == right.geometry().bootstrap();
     }
     void clear() {
-        supply.clear(); var previous = task; task = null;
+        preparing = false; supply.clear(); var previous = task; task = null;
         if (previous != null) { if (previous.future != null) previous.future.cancel(false); if (previous.key != null) FrontierV3ResidentNavigation.releaseNative(previous.key); }
     }
     void rejectSource(SurfaceAnchor station) { lastReset = "NATIVE_SOURCE:" + station; rejectedSources.add(station); clear(); negative = null; }
