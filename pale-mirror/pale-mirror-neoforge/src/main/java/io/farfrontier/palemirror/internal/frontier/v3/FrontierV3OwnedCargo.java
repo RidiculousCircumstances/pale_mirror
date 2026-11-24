@@ -338,7 +338,7 @@ final class FrontierV3OwnedCargo {
         facts.put("cargo", plan == null ? 0 : plan.cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
         if (choice != null && !choice.lastSearch.isEmpty()) facts.put("lastSearch", choice.lastSearch);
         if (progress != null) {
-            facts.put("next", progress.next()); facts.put("pending", progress.pending());
+            facts.put("next", progress.next()); facts.put("discovered", progress.discovered()); facts.put("pending", progress.pending());
             facts.put("inspected", progress.inspected()); facts.put("routeStatus", progress.lastStatus()); facts.put("routeReason", progress.lastReason());
         }
         result.ifPresent(order -> facts.put("container", order.containerEndpoint().containerId().value()));

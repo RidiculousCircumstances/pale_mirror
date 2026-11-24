@@ -24,7 +24,7 @@ public final class PedestrianAlternativeRoutes<T> {
     }
     public boolean exhausted() { return exhausted; }
     public PedestrianRouteCandidates.Progress progress() {
-        return routes == null ? new PedestrianRouteCandidates.Progress(0, 0, 0, "PREPARING_CONTACTS", "") : routes.progress();
+        return routes == null ? new PedestrianRouteCandidates.Progress(0, 0, 0, 0, "PREPARING_CONTACTS", "") : routes.progress();
     }
     public void refreshDescriptions() { if (routes != null) routes.refreshDescriptions(); }
 

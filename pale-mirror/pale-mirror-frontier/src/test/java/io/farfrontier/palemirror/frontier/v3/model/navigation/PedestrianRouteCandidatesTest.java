@@ -61,11 +61,27 @@ class PedestrianRouteCandidatesTest {
         var first = PedestrianRoutePlanning.prepare((g, a, b) -> pending(),
                 () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(2)));
         assertTrue(first.observation().result().isEmpty());
-        assertEquals(2, first.observation().requests().size(), "a CPU yield must not lose discovered dependencies");
+        assertTrue(first.observation().requests().isEmpty(), "discovery still has CPU work before an external wait");
+        var discovered = PedestrianRoutePlanning.prepare((g, a, b) -> pending(),
+                () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(1)));
+        assertEquals(2, discovered.observation().requests().size(), "the true wait keeps the original bounded searches");
         var resumed = PedestrianRoutePlanning.prepare((g, a, b) -> b.x() == 2 ? found(a, b) : pending(),
                 () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(2)));
         assertEquals(1L, resumed.observation().result().orElseThrow().orElseThrow().value());
         assertTrue(resumed.observation().requests().isEmpty());
+    }
+    @Test void readyChoiceBeyondTheFullSearchWindowDoesNotWaitForUnrelatedRoutes() {
+        var candidates = new PedestrianRouteCandidates<Long>(10, 2);
+        PedestrianRoutePlanner view = (g, a, b) -> b.x() == 9 ? found(a, b) : pending();
+        Optional<Optional<PedestrianRouteCandidates.Selected<Long>>> result = Optional.empty();
+        for (int turn = 0; turn < 9 && result.isEmpty(); turn++) {
+            var prepared = PedestrianRoutePlanning.prepare(view,
+                    () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(1)));
+            assertTrue(prepared.observation().requests().isEmpty(), "a cheap late choice must not acquire unused searches");
+            result = prepared.observation().result();
+        }
+        assertEquals(8L, result.orElseThrow().orElseThrow().value());
+        assertTrue(candidates.pendingCount() <= 2, "discovery does not enlarge retained search demand");
     }
     @Test void terminalUnknownAndSafetyLimitAdvanceAcrossCpuYieldsInsteadOfBecomingPermanentWaits() {
         var candidates = new PedestrianRouteCandidates<Long>(3, 2);

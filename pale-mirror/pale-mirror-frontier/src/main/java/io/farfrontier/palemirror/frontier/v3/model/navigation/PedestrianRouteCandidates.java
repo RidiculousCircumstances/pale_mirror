@@ -5,8 +5,9 @@ import java.util.*;
 import java.util.function.LongFunction;
 
 /** A bounded lookahead over a caller's stable candidate indices. This calculation
- * owns no activity, clock or route executor. It declares waits only after trying
- * the other candidates in its window; any delivered result can resume it. */
+ * owns no activity, clock or route executor. Before waiting on its bounded
+ * search window it also checks later choices against the immutable preparation
+ * view. A retained or immediate route needs no additional acquired search. */
 public final class PedestrianRouteCandidates<T> {
     public record Choice<T>(T value, PedestrianRouteRequest request) {
         public Choice { Objects.requireNonNull(value); Objects.requireNonNull(request); }
@@ -17,6 +18,7 @@ public final class PedestrianRouteCandidates<T> {
     private final List<Long> pending = new ArrayList<>();
     private final Map<Long, PedestrianRouteRequest> waiting = new LinkedHashMap<>();
     private long next;
+    private long discovered;
     private int inspected;
     private PedestrianRouteResult last;
     public PedestrianRouteCandidates(long size, int window) {
@@ -24,13 +26,13 @@ public final class PedestrianRouteCandidates<T> {
         this.size = size; this.window = window;
     }
     public int pendingCount() { return pending.size(); }
-    public record Progress(long next, int pending, int inspected, String lastStatus, String lastReason) { }
+    public record Progress(long next, long discovered, int pending, int inspected, String lastStatus, String lastReason) { }
     public Progress progress() {
-        return new Progress(next, pending.size(), inspected, last == null ? "NONE" : last.status().name(), last == null ? "" : last.reason());
+        return new Progress(next, discovered, pending.size(), inspected, last == null ? "NONE" : last.status().name(), last == null ? "" : last.reason());
     }
     /** Stable candidate indices survive a geometry refresh. Re-describe every
      * unresolved choice against the new view before declaring its dependency. */
-    public void refreshDescriptions() { inspected = 0; waiting.clear(); }
+    public void refreshDescriptions() { inspected = 0; discovered = next; waiting.clear(); }
     public Optional<PedestrianRouteResult> lastResult() { return Optional.ofNullable(last); }
     private void awaitRound() {
         PedestrianRoutePlanning.retireCompletedReadPhase();
@@ -43,7 +45,8 @@ public final class PedestrianRouteCandidates<T> {
     public Optional<Optional<Selected<T>>> advance(LongFunction<Optional<Choice<T>>> describe, PreparationSliceBudget budget) {
         while (budget.tryAcquire()) {
             boolean retry = inspected < pending.size();
-            if (!retry && (next == size || pending.size() == window)) {
+            boolean discover = !retry && pending.size() == window && discovered < size;
+            if (!retry && !discover && (next == size || pending.size() == window)) {
                 if (pending.isEmpty()) {
                     PedestrianRoutePlanning.retireCompletedReadPhase();
                     return Optional.of(Optional.empty());
@@ -52,14 +55,16 @@ public final class PedestrianRouteCandidates<T> {
                 // Completed negative reads belong to discarded candidates only.
                 awaitRound(); return Optional.empty();
             }
-            long index = retry ? pending.get(inspected) : next++;
+            long index = retry ? pending.get(inspected) : discover ? discovered++ : next++;
+            discovered = Math.max(discovered, next);
             Optional<Choice<T>> choice;
             try { choice = describe.apply(index); }
             catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                 if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) {
                     // Describing a not-yet-known choice must not consume its
                     // stable index. Its owner retains the ordinary wait/error.
-                    if (!retry) next--;
+                    if (discover) discovered--;
+                    else if (!retry) next--;
                     throw unavailable;
                 }
                 // Scope rejection can precede construction of a route request.
@@ -79,8 +84,13 @@ public final class PedestrianRouteCandidates<T> {
                 return Optional.of(Optional.of(new Selected<>(choice.orElseThrow().value(), result)));
             }
             if (result.awaitable()) {
-                if (!retry) pending.add(index);
-                waiting.put(index, request); inspected++;
+                // Later unresolved choices keep their ordinary admission index.
+                // Discovery never acquires additional route/chunk demand and
+                // must not replace the retained primary window's subscriptions.
+                if (!discover) {
+                    if (!retry) pending.add(index);
+                    waiting.put(index, request); inspected++;
+                }
             } else {
                 if (retry) pending.remove(inspected);
                 waiting.remove(index);
@@ -89,7 +99,10 @@ public final class PedestrianRouteCandidates<T> {
         }
         // Publishing an already-discovered dependency is not another search
         // operation. Do it before yielding, even at the exact slice boundary.
-        if (!pending.isEmpty() && inspected == pending.size() && (next == size || pending.size() == window)) awaitRound();
+        // While discovery has CPU work left, retain this cursor and continue
+        // cooperatively. Publishing an empty replacement wait would cancel
+        // existing searches; parking now would hide the unvisited choices.
+        if (!pending.isEmpty() && inspected == pending.size() && (next == size || pending.size() == window && discovered == size)) awaitRound();
         return Optional.empty();
     }
 }
