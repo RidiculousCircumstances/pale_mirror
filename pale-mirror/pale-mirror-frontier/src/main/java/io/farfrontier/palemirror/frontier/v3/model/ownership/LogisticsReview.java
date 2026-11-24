@@ -14,7 +14,7 @@ public final class LogisticsReview {
             Optional<ResourceStockColdChange.Transfer> coldAction, Optional<ResourceStockSourceTransfer> sourceAction, Optional<ActorItemTransferStep> transfer,
             Optional<ResourceStockChange> rejectedStock, Optional<LogisticsJob> offer, Optional<LogisticsJob.Cargo> rerouting,
             Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
-            Optional<SurfaceAnchor> publicClearance, boolean unavailable, long tick) { }
+            Optional<SurfaceAnchor> publicClearance, boolean unavailable, Optional<CargoDeliveryNeed> materialNeed, long tick) { }
     /** Persist the exact new reference before acknowledging RESUMING_ACTIVITY. */
     public static Optional<LogisticsOwnerState.Changed> adoptResumption(LogisticsOwnerState state, ResidentAuthorityState authority) {
         if (!state.owner().world().equals(authority.owner().world())) return Optional.empty();
@@ -35,7 +35,7 @@ public final class LogisticsReview {
                     || !input.authority().continuations().isEmpty() || !input.economy().permissions().permits(ResidentWorkKind.LOGISTICS, actor)
                     || !offered.admission().target().equals(input.authority().owner()) || !offered.admission().operation().producer().equals(state.owner())
                     || offered.admission().expectedGeneration() != input.authority().generation() || offered.phase() != LogisticsJob.Phase.ADMITTING
-                    || !offered.returnTo().equals(input.body().body().location().supportingSurface()) || duplicate(state, offered)) return Optional.empty();
+                    || !offered.returnTo().equals(input.body().body().location().supportingSurface()) || duplicate(state, offered, input.materialNeed())) return Optional.empty();
             if (offered.cargo() instanceof LogisticsJob.Materials material) {
                 try { ResourceStockTransferScope.requireSourcePlanningEvidence(stock, material.trip().take()); } catch (IllegalArgumentException changed) { return Optional.empty(); }
             }
@@ -179,14 +179,21 @@ public final class LogisticsReview {
                 && account.lotQuantities().equals(portion.lotQuantities())
                 && account.actorPresentation().equals(Optional.of(place.actorSlot()));
     }
-    private static boolean duplicate(LogisticsOwnerState state, LogisticsJob offered) {
+    private static boolean duplicate(LogisticsOwnerState state, LogisticsJob offered, Optional<CargoDeliveryNeed> materialNeed) {
+        boolean partitioned = false;
+        if (offered.cargo() instanceof LogisticsJob.Materials cargo) {
+            var portion = (ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion();
+            partitioned = offered.pendingDestination(offered.requester(), portion.destinationCustody(), portion.itemKind());
+        }
+        if (partitioned && materialNeed.flatMap(need -> need.remainingAfter(state.jobs().values())).filter(need -> need.acceptsPart(offered)).isEmpty()) return true;
+        boolean quantityChecked = partitioned;
         return state.jobs().values().stream().anyMatch(job -> {
-            if (job.requester().equals(offered.requester()) && job.request().equals(offered.request())) return true;
+            if (!quantityChecked && job.requester().equals(offered.requester()) && job.request().equals(offered.request())) return true;
             if (job.cargo() instanceof LogisticsJob.Equipment current && offered.cargo() instanceof LogisticsJob.Equipment next) return current.item().equals(next.item());
             if (job.cargo() instanceof LogisticsJob.Materials current && offered.cargo() instanceof LogisticsJob.Materials next) {
                 var a = (ActorContainerItemOrder.Portion.Fungible) current.trip().take().portion(); var b = (ActorContainerItemOrder.Portion.Fungible) next.trip().take().portion();
                 var destination = (ActorContainerItemOrder.Portion.Fungible) next.trip().place().portion();
-                if (job.pendingDestination(offered.requester(), destination.destinationCustody(), destination.itemKind())) return true;
+                if (!quantityChecked && job.pendingDestination(offered.requester(), destination.destinationCustody(), destination.itemKind())) return true;
                 return a.sourceAccountId().equals(b.sourceAccountId()) && !Collections.disjoint(a.lotQuantities().keySet(), b.lotQuantities().keySet());
             }
             return false;

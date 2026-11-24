@@ -59,7 +59,7 @@ class FrontierV3LogisticsPlanningDemandTest {
         var another = new CargoDeliveryNeed(planned.requester(), planned.id(), planned.route(), new CargoDeliveryNeed.Equipment(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, "item:other")));
         assertTrue(FrontierV3OwnedLogisticsPlanning.forCurrentNeed(exactNeed, another, exactOffer).isEmpty());
     }
-    @Test void aRequestRolloverDoesNotLaunchAnotherCourierIntoTheSameMaterialPort() {
+    @Test void aRequestRolloverAccountsForTheActualManifestInsteadOfBlockingTheWholePort() {
         var before = need(6); var original = offer(3); var trip = ((LogisticsJob.Materials) original.cargo()).trip();
         var spec = new ProductionStationSpec(new SubjectId("station:bakery"), new SubjectId("facility:bakery"), DESTINATION, ProductionEquipment.BENCH,
                 ProductionStationSpec.Capability.BAKING, new ProductionStationSpec.WorkplaceId("bakery"), TO, TO.offset(0, 0, 1), FacilityFacing.NORTH, 0, 1, 2);
@@ -74,7 +74,14 @@ class FrontierV3LogisticsPlanningDemandTest {
         var delivery = original.cargo(new LogisticsJob.Materials(new CargoTrip(trip.take(), place)), LogisticsJob.Phase.ADMITTING);
         var next = new CargoDeliveryNeed(before.requester(), new SubjectId("delivery:successor"),
                 new CargoDeliveryNeed.Supply(new ShipmentEndpoint.ProductionPort(HOME, spec, ActorContainerItemOrder.StationPort.INPUT, TO.offset(1, 0, 0))), before.payload());
-        assertTrue(next.coveredBy(delivery), "another exterior approach still addresses the same INPUT custody");
+        var remaining = next.remainingAfter(List.of(delivery)).orElseThrow();
+        assertEquals(3, ((CargoDeliveryNeed.Material) remaining.payload()).quantity(), "the other approach still addresses the same INPUT custody, with three of six committed");
+        assertFalse(remaining.acceptsPart(delivery), "an old prepared request cannot inherit the successor identity");
+        var successor = new LogisticsJob(delivery.admission(), next.requester(), next.id(), delivery.cargo(), delivery.phase(), delivery.returnTo(), delivery.release(), delivery.transition());
+        assertTrue(remaining.acceptsPart(successor), "a fresh three-item manifest fits the remaining deficit");
+        assertTrue(new CargoDeliveryNeed(next.requester(), next.id(), next.route(), new CargoDeliveryNeed.Material("minecraft:wheat", 3))
+                .remainingAfter(List.of(delivery)).isEmpty(), "rollover cannot reissue the quantity already in transit");
+        assertEquals(6, ((CargoDeliveryNeed.Material) next.remainingAfter(List.of(delivery.advance(LogisticsJob.Phase.CLEARING))).orElseThrow().payload()).quantity());
         assertTrue(delivery.pendingDestination(before.requester(), destination, "minecraft:wheat"));
         assertFalse(delivery.advance(LogisticsJob.Phase.CLEARING).pendingDestination(before.requester(), destination, "minecraft:wheat"));
         assertFalse(delivery.pendingDestination(before.requester(), destination, "minecraft:coal"));

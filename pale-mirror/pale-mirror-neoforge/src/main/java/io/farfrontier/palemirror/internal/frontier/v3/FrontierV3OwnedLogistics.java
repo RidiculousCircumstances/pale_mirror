@@ -283,7 +283,9 @@ final class FrontierV3OwnedLogistics {
                 }
             }
             var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy, hot, arrival, coldActor, cold, sourceAction, transfer,
-                    owner.refusedStock(), offer, receiving, exact.item(), exactAction, exact.rejected(), publicClearance, unavailable, level.getGameTime());
+                    owner.refusedStock(), offer, receiving, exact.item(), exactAction, exact.rejected(), publicClearance, unavailable,
+                    offer.flatMap(offered -> owner.demands.stream().filter(need -> need.requester().equals(offered.requester()) && need.id().equals(offered.request())
+                        && need.materialDestination().isPresent()).findFirst()), level.getGameTime());
             var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (job != null && ActivityTrace.enabled(traceScope)) {
                 var diagnostic = new TreeMap<String, Object>();

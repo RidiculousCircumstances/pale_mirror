@@ -7,13 +7,37 @@ import java.util.Objects;
 /** Neutral delivery request. The requesting domain declares the complete route
  * policy and payload; logistics never needs its recipe, station job or role. */
 public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload) {
-    /** Request identity may roll over while a courier still owns the same destination. */
-    public boolean coveredBy(LogisticsJob job) {
-        if (job.requester().equals(requester) && job.request().equals(id)) return true;
-        if (payload instanceof Equipment item && job.cargo() instanceof LogisticsJob.Equipment carried) return item.item().equals(carried.item());
+    /** Current material deficit, less manifests already committed to this port.
+     * Ordinary warehouse collection and exact equipment remain indivisible. */
+    public java.util.Optional<CargoDeliveryNeed> remainingAfter(java.util.Collection<LogisticsJob> jobs) {
+        var destination = materialDestination();
+        if (destination.isEmpty()) return jobs.stream().anyMatch(this::indivisibleCoveredBy) ? java.util.Optional.empty() : java.util.Optional.of(this);
+        var material = (Material) payload;
+        long committed = jobs.stream().filter(job -> job.pendingDestination(requester, destination.orElseThrow(), material.kind()))
+                .map(job -> (LogisticsJob.Materials) job.cargo())
+                .mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
+        return committed >= material.quantity() ? java.util.Optional.empty() : java.util.Optional.of(new CargoDeliveryNeed(requester, id, route,
+                new Material(material.kind(), Math.toIntExact(material.quantity() - committed))));
+    }
+    public java.util.Optional<ResourceCustody> materialDestination() {
         var destination = route instanceof Supply supply ? supply.receiving() : route instanceof Relocate move ? move.receiving() : null;
-        return destination != null && payload instanceof Material material
-                && job.pendingDestination(requester, destination.custody(), material.kind());
+        return payload instanceof Material && destination != null && destination.custody() instanceof ResourceCustody.Container container
+                && !container.section().equals(ContainerSectionId.STOCK) ? java.util.Optional.of(container) : java.util.Optional.empty();
+    }
+    /** An unadmitted partial manifest still belongs to this exact current request. */
+    public boolean acceptsPart(LogisticsJob job) {
+        if (!job.requester().equals(requester) || !job.request().equals(id) || !(payload instanceof Material material)
+                || !(job.cargo() instanceof LogisticsJob.Materials cargo) || materialDestination().isEmpty()) return false;
+        var take = (ActorContainerItemOrder.Portion.Fungible) cargo.trip().take().portion();
+        var place = (ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion();
+        return place.destinationCustody().equals(materialDestination().orElseThrow()) && place.itemKind().equals(material.kind())
+                && take.itemKind().equals(material.kind()) && take.lotQuantities().equals(place.lotQuantities())
+                && place.lotQuantities().values().stream().mapToLong(Integer::longValue).sum() <= material.quantity()
+                && (!(route instanceof Relocate move) || take.sourceCustody().equals(move.pickup().custody()));
+    }
+    private boolean indivisibleCoveredBy(LogisticsJob job) {
+        if (job.requester().equals(requester) && job.request().equals(id)) return true;
+        return payload instanceof Equipment item && job.cargo() instanceof LogisticsJob.Equipment carried && item.item().equals(carried.item());
     }
     public sealed interface Route permits Supply, Collect, Relocate { SubjectId home(); }
     public record Supply(ShipmentEndpoint receiving) implements Route {

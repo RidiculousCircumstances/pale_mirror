@@ -237,7 +237,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         if (witness != null && (witness.stock().revision() != input.stock().revision() || !witness.needs().equals(input.needs())
                 || !KnownPedestrianRouteKnowledge.sameGeometryInputs(witness.geometry(), input.geometry()))) retryAfter.clear();
         witness = input;
-        var needs = input.needs().stream().filter(value -> input.owner().jobs().values().stream().noneMatch(value::coveredBy)).distinct().toList();
+        var needs = input.needs().stream().flatMap(value -> value.remainingAfter(input.owner().jobs().values()).stream()).distinct().toList();
         var keys = needs.stream().map(RequestKey::of).collect(java.util.stream.Collectors.toSet());
         tasks.entrySet().removeIf(entry -> { if (keys.contains(entry.getKey())) return false; retire(entry.getValue()); return true; });
         retryAfter.keySet().retainAll(keys);
@@ -277,12 +277,12 @@ final class FrontierV3OwnedLogisticsPlanning {
                 var job = result.observation().result().orElseThrow().job();
                 if (job.isPresent()) {
                     var selected = job.orElseThrow();
-                    var current = input.needs().stream().filter(value -> RequestKey.of(value).equals(RequestKey.of(cursor.needs.getFirst()))).findFirst();
+                    var current = input.needs().stream().flatMap(value -> value.remainingAfter(input.owner().jobs().values()).stream())
+                            .filter(value -> RequestKey.of(value).equals(RequestKey.of(cursor.needs.getFirst()))).findFirst();
                     var refreshed = current.flatMap(value -> forCurrentNeed(cursor.needs.getFirst(), value, selected));
                     if (refreshed.isEmpty()) { retry(cursor, input, tick); return Optional.empty(); }
                     var offered = refreshed.orElseThrow();
-                    if (input.owner().jobs().values().stream().anyMatch(value -> value.requester().equals(offered.requester()) && value.request().equals(offered.request()))
-                            || !sourceCurrent(offered, input.stock())) {
+                    if (!sourceCurrent(offered, input.stock())) {
                         retry(cursor, input, tick); return Optional.empty();
                     }
                     clear(); return Optional.of(offered);
