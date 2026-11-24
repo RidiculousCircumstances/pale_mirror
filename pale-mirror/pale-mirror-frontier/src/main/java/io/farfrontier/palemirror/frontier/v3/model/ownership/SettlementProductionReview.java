@@ -141,7 +141,6 @@ public final class SettlementProductionReview {
                 return changed(state, actor, person.withProduction(Optional.of(job.clearing(input.tick()))), state.stock());
             if (plan.mealReady() && arrived(input, job.station().workerStation()))
                 return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
-            if (plan.mealPreparing() && arrived(input, job.station().workerStation())) return Optional.empty();
             int speed = ResidentWorkStatistics.speedPermille(input.authority().profile().orElseThrow(),
                     plan.rules().workCatalog().require(plan.rules().production().require(job.recipeId()).product().itemKind(), WorkOperation.PRODUCE), plan.rules().workCatalog());
             if (!arrived(input, job.station().workerStation()) || !StationSupplyPlanning.ready(plan.rules(), station, stock, List.of(), speed, input.tick())) return Optional.empty();
@@ -195,9 +194,6 @@ public final class SettlementProductionReview {
     private static Optional<SettlementActivityState.Changed> nextAttendance(SettlementActivityState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor,
             SettlementActivityState.Person person, HouseholdProductionJob job, Input input) {
         var plan = input.attendancePlan().orElse(null); var station = input.station().orElse(null);
-        if (plan != null && !plan.mealReady() && plan.mealPreparing())
-            return job.phase() == HouseholdProductionJob.Phase.WAITING_ORDER ? Optional.empty()
-                    : changed(state, actor, person.withProduction(Optional.of(job.waitingForOrder(input.tick()))), state.stock());
         if (plan != null && !plan.mealReady() && input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, actor) && station != null) {
             if (StationSupplyPlanning.approachable(plan.rules(), station))
                 return changed(state, actor, person.withProduction(Optional.of(job.continuing(station.supply().orElseThrow(), input.tick()))), state.stock());

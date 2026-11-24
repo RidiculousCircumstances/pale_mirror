@@ -109,6 +109,36 @@ class CultivationOwnerContinuationTest {
     }
     private record Fixture(CompletedWorkConsequenceTest.Fixture resources, CultivationOwnerState fields,
             CultivationJob job, CultivationJob.Completion completion, ResourceStockState stock) { }
+    @Test void aBlockedToolReturnCanUseAnotherDeclaredStoreWithoutReplacingItsLoan() {
+        var f = fixture(); var held = f.resources().tool(); var grant = f.resources().grant();
+        var job = f.job().transition(CultivationJob.Phase.RETURN_TOOL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 2);
+        var state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(f.job()), Optional.of(job)).apply(f.fields());
+        var box = new SubjectId("container:alternate-return"); var point = f.resources().body().body().location().supportingSurface();
+        var endpoint = new ShipmentEndpoint.Storage(state.owner().subject(), box, point, Optional.empty(), point);
+        var source = new ResourceStockSource(f.stock().owner(), box, 1, ResourceStockSource.Phase.DETACHED, List.of(),
+                ContainerExactImage.empty(f.stock().owner(), box), Optional.empty(), 0, Optional.empty());
+        var stock = ResourceStockState.fresh(f.stock().owner(), FungibleResourceLedger.empty(), f.stock().controllers(), ResourceStockSources.fresh(List.of(source)));
+        var authority = new ResidentAuthorityState(grant.request().target(), Optional.empty(), Map.of(state.owner(), grant.request().operation().sequence()),
+                Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)), grant.execution().generation(), Optional.of(grant), List.of(), Optional.empty(), Optional.of(grant.request()));
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, state.owner().subject()), ResidentWorkPermissions.none());
+        var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, held, stock, Optional.empty(),
+                Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, false, 64, 3,
+                Optional.of(new CultivationJob.ToolReturn(endpoint, new InventoryCustody.ContainerSlot(box, 0))));
+        var redirected = CultivationWorkReview.review(state, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), input).orElseThrow().apply(state).jobs().get(job.actor());
+        assertEquals(endpoint, redirected.toolReturn().endpoint());
+        assertEquals(endpoint.station(), redirected.goal().orElseThrow());
+        assertEquals(job.toolClaim(), redirected.toolClaim(), "a different warehouse does not issue another tool or change its original loan");
+        var capacity = new ColdContainerCapacity(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, state.owner().subject()),
+                source, ContainerCompartmentLayout.stock(27), Set.of());
+        var request = OwnedFieldEquipmentVisit.coldTransfer(held, grant, job.toolClaim().operation(), input.coldActor().orElseThrow(), source,
+                source.savedExactImage(), capacity, endpoint, 0, ActorContainerItemOrder.Direction.PLACE, held.acceptedSequences().getOrDefault(state.owner(), 0L) + 1);
+        assertTrue(request.current(held));
+        var placed = held.apply(request).apply(new ColdEquipmentUse.Applied(request, new ContainerColdLease(request.source(), 1))).apply(new ColdEquipmentUse.Closed(request, true));
+        assertEquals(new InventoryCustody.ContainerSlot(box, 0), placed.item().custody());
+        assertEquals(held.reservation(), placed.reservation(), "custody completion must still release the retained loan normally");
+        assertEquals(new InventoryCustody.Actor(job.actor()), held.item().custody(), "receiving advice must not move the item");
+    }
     private static Fixture fixture() {
         var f = CompletedWorkConsequenceTest.fixture(); var controller = f.grant().controller(); var site = new SubjectId("site:owned-field");
         var cellId = new ResourceFieldLayout.CellId(1); var support = f.body().body().location().supportingSurface();
@@ -163,7 +193,7 @@ class CultivationOwnerContinuationTest {
         for (long tick : List.of(0L, 1L)) {
             var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, f.resources().tool(), f.stock(), Optional.empty(),
                     Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(),
-                    before.execution(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, tick);
+                    before.execution(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, tick, Optional.empty());
             var change = CultivationWorkReview.review(state, rules, input);
             if (tick == 0) assertTrue(change.isEmpty(), "prepared output cannot complete unfinished labour");
             else {
@@ -182,7 +212,7 @@ class CultivationOwnerContinuationTest {
         var noLoanState = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(withoutLoan)).apply(state);
         var noLoan = new CultivationWorkReview.Input(job.actor(), Optional.of(withoutLoan), authority, f.resources().body(), economy, f.resources().tool(), f.stock(), Optional.empty(),
                 Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(), before.execution(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 1);
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 1, Optional.empty());
         var waiting = CultivationWorkReview.review(noLoanState, rules, noLoan).orElseThrow().apply(noLoanState).jobs().get(job.actor());
         assertEquals(CultivationJob.Phase.WORK, waiting.phase()); assertTrue(waiting.work().orElseThrow().progress().complete());
         assertTrue(waiting.work().orElseThrow().execution().isEmpty());
@@ -197,7 +227,7 @@ class CultivationOwnerContinuationTest {
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(job.actor()))));
         var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, f.resources().tool(), f.stock(), Optional.empty(),
                 Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 3);
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 3, Optional.empty());
         var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
         assertTrue(CultivationWorkReview.review(state, rules, input, CultivationProcessControl.Operation.WAIT).isEmpty());
         assertTrue(CultivationWorkReview.review(state, rules, input, CultivationProcessControl.Operation.CULTIVATE).isEmpty());
@@ -259,7 +289,7 @@ class CultivationOwnerContinuationTest {
             var economy = permitted ? permittedEconomy : SettlementEconomyState.fresh(permittedEconomy.owner(), ResidentWorkPermissions.none());
             var input = new CultivationWorkReview.Input(prior.actor(), Optional.of(selected), authority, f.resources().body(), economy, f.resources().tool(), f.stock(), Optional.empty(),
                     Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.of(prior.work().orElseThrow().target()),
-                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, demand, 64, 3);
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, demand, 64, 3, Optional.empty());
             var next = CultivationWorkReview.review(state, rules, input).orElseThrow().apply(state).jobs().get(prior.actor());
             assertEquals(demand && permitted ? CultivationJob.Phase.TO_CELL : CultivationJob.Phase.TO_RETURN_TOOL, next.phase());
             assertTrue(CultivationWorkReview.review(state, rules, input, CultivationProcessControl.Operation.WAIT).isEmpty());
@@ -312,7 +342,7 @@ class CultivationOwnerContinuationTest {
             int threshold = dispatch.quantity();
             var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, f.resources().tool().apply(f.completion().tool().orElseThrow()), currentStock, Optional.empty(),
                     Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.of(fields.cycle(job.site()).target(work.target().cellId())),
-                    Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, threshold, 4);
+                    Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, threshold, 4, Optional.empty());
             var next = CultivationWorkReview.review(state, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), input).orElseThrow().apply(state).jobs().get(job.actor());
             var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
             assertTrue(CultivationWorkReview.review(state, rules, input, CultivationProcessControl.Operation.WAIT).isEmpty());
@@ -342,7 +372,7 @@ class CultivationOwnerContinuationTest {
         var tool = f.resources().tool().apply(f.completion().tool().orElseThrow()); var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
         var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, tool, stock, Optional.empty(),
                 Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false,
-                        false, true, 64, 3);
+                        false, true, 64, 3, Optional.empty());
         var cleared = CultivationWorkReview.review(state, rules, input).orElseThrow().apply(state); var retained = cleared.jobs().get(job.actor());
         assertEquals(CultivationJob.Phase.SELECT_CELL, retained.phase()); assertEquals(1, stock.resources().accounts().get(job.cargoAccount()).lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
         var cargo = stock.resources().accounts().get(job.cargoAccount()); var destination = new ResourceCustody.Container(job.toolReturn().endpoint().containerId());
@@ -350,13 +380,13 @@ class CultivationOwnerContinuationTest {
                 new ActorContainerItemOrder.Portion.Fungible(cargo.id(), cargo.custody(), ContainerResourceAccounts.id(destination), destination, Optional.empty(), "minecraft:wheat", cargo.lotQuantities()),
                 new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(destination.containerId()), job.toolReturn().endpoint().station(), cargo.actorPresentation().orElseThrow(), 1, 1);
         var delivery = new CultivationWorkReview.Input(job.actor(), Optional.of(retained), authority, f.resources().body(), economy, tool, stock, Optional.empty(), input.coldActor(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), Optional.empty(), Optional.empty(), false, false, true, 64, 4);
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), Optional.empty(), Optional.empty(), false, false, true, 64, 4, Optional.empty());
         var departing = CultivationWorkReview.review(cleared, rules, delivery).orElseThrow().apply(cleared);
         assertEquals(CultivationJob.Phase.TO_STORE, departing.jobs().get(job.actor()).phase());
         assertEquals(order, departing.jobs().get(job.actor()).delivery().orElseThrow()); assertEquals(Optional.of(f.resources().claim()), tool.reservation());
         var withdrawn = SettlementEconomyState.fresh(economy.owner(), ResidentWorkPermissions.none());
         var yield = new CultivationWorkReview.Input(job.actor(), Optional.of(retained), authority, f.resources().body(), withdrawn, tool, stock, Optional.empty(), input.coldActor(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 4);
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 4, Optional.empty());
         var yielding = CultivationWorkReview.review(cleared, rules, yield).orElseThrow().apply(cleared).jobs().get(job.actor());
         assertEquals(CultivationJob.Phase.TO_STORE, yielding.phase(), "an ordinary-work offer withdrawal must deliver even a partial pocket before returning tools");
         assertEquals(order, yielding.delivery().orElseThrow());
@@ -388,7 +418,7 @@ class CultivationOwnerContinuationTest {
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, controller.subject()), ResidentWorkPermissions.none());
         var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, unused, f.stock(), Optional.empty(),
                 Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, true, 64, 2);
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, true, 64, 2, Optional.empty());
         var next = CultivationWorkReview.review(state, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), input).orElseThrow().apply(state).jobs().get(job.actor());
         assertTrue(next.toolRequest().isEmpty(), "the field checkpoint must not wait for a request whose native attempt never began");
         assertEquals(CultivationJob.Phase.TO_RETURN_TOOL, next.phase());

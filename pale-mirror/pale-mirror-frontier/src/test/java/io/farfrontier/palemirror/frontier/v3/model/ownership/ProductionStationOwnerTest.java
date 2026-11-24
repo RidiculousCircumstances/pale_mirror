@@ -112,7 +112,7 @@ class ProductionStationOwnerTest {
         var accounts = new HashMap<>(f.stock().resources().accounts());
         accounts.put(input, new CustodyAccount(input, station.station().custody(ActorContainerItemOrder.StationPort.INPUT), Map.of(fresh, 3), Map.of()));
         var delivered = ResourceStockState.fresh(f.stock().owner(), new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), f.stock().controllers(), f.stock().sources());
-        home = productionStep(f, home, station, delivered, f.attendance().body(), false, Optional.empty(), 4).orElseThrow().apply(home);
+        home = productionStep(f, home, station, delivered, f.attendance().body(), false, Optional.empty(), 4, true).orElseThrow().apply(home);
         var bound = home.people().get(ACTOR).production().orElseThrow();
         assertTrue(bound.awaitingSupply().isEmpty()); assertEquals(1, bound.operation().outputQuantity());
         assertEquals(Map.of(fresh, 3), bound.operation().inputCustody().materials().orElseThrow().lots());
@@ -131,12 +131,12 @@ class ProductionStationOwnerTest {
                 HouseholdProductionJob.Phase.WORK, next.station().workerStation(), Optional.empty(), 0, 1, Optional.empty());
         var waiting = active.waitingForOrder(10); var home = productionHome(waiting);
         assertTrue(productionStep(f, home, empty, f.stock(), f.attendance().body(), false, Optional.of(active.operation().id()), 11).isEmpty());
-        var continued = productionStep(f, home, next, f.stock(), f.attendance().body(), false, Optional.empty(), 12).orElseThrow().person().production().orElseThrow();
+        var continued = productionStep(f, home, next, f.stock(), f.attendance().body(), false, Optional.empty(), 12, true).orElseThrow().person().production().orElseThrow();
         assertEquals(active.admission(), continued.admission()); assertTrue(continued.awaitingSupply().isPresent());
         var fedBoundary = productionStep(f, home, next, f.stock(), f.attendance().body(), true, Optional.empty(), 13).orElseThrow().person().production().orElseThrow();
         assertEquals(SettlementActivityState.Stage.CLEARING, fedBoundary.stage(), "an executable meal must be reachable between batches");
-        assertTrue(productionStep(f, home, empty, f.stock(), f.attendance().body(), false, Optional.empty(), 14, true).isEmpty(),
-                "a real in-flight meal search gets its answer before another work batch starts");
+        assertEquals(SettlementActivityState.Stage.CLEARING, productionStep(f, home, empty, f.stock(), f.attendance().body(), false, Optional.empty(), 14, true)
+                .orElseThrow().person().production().orElseThrow().stage(), "a speculative meal search cannot retain an idle production appointment");
         var noWork = productionStep(f, home, empty, f.stock(), f.attendance().body(), false, Optional.empty(), 14).orElseThrow().person().production().orElseThrow();
         assertEquals(SettlementActivityState.Stage.CLEARING, noWork.stage(), "no indefinite worker hold after preparation ends with no order");
     }
@@ -611,6 +611,8 @@ class ProductionStationOwnerTest {
         var port = spec.custody(ActorContainerItemOrder.StationPort.FUEL); var portId = ContainerResourceAccounts.id(port);
         var delivered = ledger.transferToNewAccount(account, new CustodyAccount(portId, port, Map.of(COAL, 2), Map.of()));
         assertTrue(ProductionFuelPolicy.nextDelivery(RULES.production(), work, recipe, machine, spec, delivered, HOME, List.of(storage), 1000, 200).isEmpty());
+        var buffered = ProductionFuelPolicy.nextDelivery(RULES.production(), work, recipe, machine, spec, delivered, HOME, List.of(storage), 1, 1000, 200, 640).orElseThrow();
+        assertEquals(2, buffered.quantity(), "the remaining 440 heat and an ingredient-backed 640 next load need replenishment before the current load runs out");
         var allocation = new ClaimAllocation(new SubjectId("claim:foreign-work"), new SubjectId("resident:other"), HOME, "minecraft:oak_log", 6, Map.of(COAL, 6), ClaimPurpose.EXTERNAL_RESERVATION);
         var reserved = ledger.reserve(allocation, account);
         assertTrue(ProductionFuelPolicy.nextDelivery(RULES.production(), work, recipe, machine, spec, reserved, HOME, List.of(storage), 1000, 200).isEmpty());

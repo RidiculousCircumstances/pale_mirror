@@ -330,11 +330,19 @@ final class FrontierV3SecurityOwners {
         private final Bindings bindings;
         private volatile PersistentExactEquipment.Projection view;
         private volatile boolean failed;
+        private final Map<CanonicalOwnerId, Runnable> listeners = new java.util.concurrent.ConcurrentHashMap<>();
         EquipmentHandle(ExactEquipmentOrigin seed, CanonicalOwnerId owner, ActorRef<PersistentExactEquipment.Command> actor,Bindings bindings) {
             this.seed = seed; this.owner = owner; this.actor = actor;this.bindings=Objects.requireNonNull(bindings);
         }
         Optional<ExactEquipmentState> state() { return Optional.ofNullable(view).map(PersistentExactEquipment.Projection::state); }
         boolean failed() { return failed; }
+        /** Rebuildable completion subscriptions. Consumers recheck their own operation;
+         * a publication does not grant custody, a reservation or physical access. */
+        void onChange(CanonicalOwnerId client, Runnable callback) {
+            if (!client.world().equals(owner.world())) throw new IllegalArgumentException("equipment listener belongs to another world");
+            if (listeners.size() >= ResidentAuthorityState.MAX_CONTROLLERS || listeners.putIfAbsent(client, Objects.requireNonNull(callback)) != null)
+                throw new IllegalStateException("duplicate or excessive equipment readiness listener");
+        }
         private volatile ColdEquipmentUse.Prepared preparingCold;
         private volatile ExactEquipmentChange.SourceTransfer preparingSource;
         void prepareSource(ExactEquipmentChange.SourceTransfer request) {
@@ -364,6 +372,7 @@ final class FrontierV3SecurityOwners {
             // its queued event. Update the incoming edges at this single publication
             // boundary, before exposing the new view to another native callback.
             var before=view==null?Set.<SubjectId>of():Bindings.equipmentActors(view.state());var after=Bindings.equipmentActors(next.state());
+            var prior = view == null ? null : view.state();
             bindings.equipmentActors(this,before,after);
             bindings.equipmentContainers(this, view == null ? null : view.state(), next.state());
             view = next;
@@ -375,6 +384,8 @@ final class FrontierV3SecurityOwners {
             // A direct acknowledgement can precede the queued directory message.
             // Wake after the new view is visible, retaining the removed incoming edge.
             bindings.wakeDeadEquipmentBodies(before,after);
+            bindings.equipmentCapacityChanged(prior, next.state());
+            listeners.values().forEach(Runnable::run);
         }
     }
     static final class CombatHandle {
@@ -535,6 +546,22 @@ final class FrontierV3SecurityOwners {
         private final Map<SubjectId,List<EquipmentHandle>> actorEquipment=new java.util.concurrent.ConcurrentHashMap<>();
         List<EquipmentHandle> actorEquipment(SubjectId actor){return actorEquipment.getOrDefault(actor,List.of());}
         private final Map<SubjectId,List<EquipmentHandle>> containerEquipment = new java.util.concurrent.ConcurrentHashMap<>();
+        private final Map<CanonicalOwnerId, java.util.function.Consumer<SubjectId>> equipmentContainerListeners = new java.util.concurrent.ConcurrentHashMap<>();
+        void onEquipmentContainerChange(CanonicalOwnerId client, java.util.function.Consumer<SubjectId> callback) {
+            if (!client.world().equals(world) || equipmentContainerListeners.putIfAbsent(client, Objects.requireNonNull(callback)) != null)
+                throw new IllegalArgumentException("duplicate or foreign equipment container subscription");
+        }
+        private void equipmentCapacityChanged(ExactEquipmentState before, ExactEquipmentState after) {
+            var old = before == null || before.retired() ? null : before.item().custody();
+            var next = after.retired() ? null : after.item().custody();
+            if (Objects.equals(old, next)) return;
+            var containers = new HashSet<SubjectId>();
+            if (old instanceof InventoryCustody.ContainerSlot slot) containers.add(slot.containerId());
+            if (next instanceof InventoryCustody.ContainerSlot slot) containers.add(slot.containerId());
+            equipmentContainerListeners.forEach((client, callback) -> {
+                if (client.subject().equals(after.lastItem().economicOwnerId())) containers.forEach(callback);
+            });
+        }
         List<EquipmentHandle> containerEquipment(SubjectId container) { return containerEquipment.getOrDefault(container, List.of()); }
         private static Optional<SubjectId> itemContainer(ExactEquipmentState state) {
             return state != null && !state.retired() && state.item().custody() instanceof InventoryCustody.ContainerSlot slot ? Optional.of(slot.containerId()) : Optional.empty();

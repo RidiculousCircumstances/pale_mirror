@@ -11,6 +11,28 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Tests publication ordering of a derived address index, not canonical admission or a physical handoff. */
 class FrontierV3EquipmentIncomingEdgesTest {
+    @Test void anotherItemsDepartureWakesTheReceiverAndOwnCompletionPublishesBeforeItsContinuation() {
+        var world = new WorldId("test:equipment-capacity-ready"); var home = new SubjectId("settlement:one");
+        var client = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.CULTIVATION, home);
+        var box = new SubjectId("container:full"); var actor = new SubjectId("resident:other");
+        var owner = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXACT_CUSTODY, new SubjectId("item:other-tool"));
+        var initial = ExactEquipmentState.fresh(owner, new ExactItemStack(owner.subject(), home, "minecraft:wooden_hoe", 1,
+                new InventoryCustody.ContainerSlot(box, 0)), Map.of(client, Set.of(ActorActivityKind.FIELD_HARVEST)));
+        var bindings = new FrontierV3SecurityOwners.Bindings(world);
+        var item = new FrontierV3SecurityOwners.EquipmentHandle(null, owner, null, bindings);
+        item.published(new PersistentExactEquipment.Projection(0, initial));
+        var capacityReady = new ArrayList<SubjectId>(); var ownReady = new ArrayList<InventoryCustody>();
+        bindings.onEquipmentContainerChange(client, capacityReady::add);
+        item.onChange(client, () -> ownReady.add(item.state().orElseThrow().item().custody()));
+        var held = projection(initial, new InventoryCustody.Actor(actor), 1);
+        item.published(new PersistentExactEquipment.Projection(1, held));
+        assertEquals(List.of(box), capacityReady, "a different tool freed space needed by the waiting return");
+        assertEquals(List.of(new InventoryCustody.Actor(actor)), ownReady, "the continuation must see the accepted new custody");
+        item.published(new PersistentExactEquipment.Projection(0, initial));
+        item.published(new PersistentExactEquipment.Projection(1, held));
+        assertEquals(1, capacityReady.size(), "late/duplicate publications cannot create a repeated capacity event");
+        assertEquals(1, ownReady.size());
+    }
     private static ExactEquipmentState projection(ExactEquipmentState basis,InventoryCustody custody,long revision) {
         return new ExactEquipmentState(basis.owner(),basis.item().withCustody(custody),revision,basis.permittedUses(),basis.acceptedSequences(),
                 Optional.empty(),Optional.empty(),Optional.empty(),Optional.empty(),MeleeEquipmentUse.State.empty(),EquipmentDeath.State.empty(),

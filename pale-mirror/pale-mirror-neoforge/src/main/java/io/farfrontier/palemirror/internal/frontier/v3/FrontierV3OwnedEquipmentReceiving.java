@@ -38,7 +38,7 @@ final class FrontierV3OwnedEquipmentReceiving {
             }
             if (approaches == null) approaches = new PedestrianAlternativeRoutes<>(input.stores().stream()
                     .filter(selected -> !input.excluded().contains(selected.container().id()) && ResourceStorageSelection.permits(selected.container(),
-                            input.item().item().economicOwnerId(), input.item().item().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).toList(),
+                            input.item().item().economicOwnerId(), input.item().item().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE))).toList(),
                     selected -> StorageInteractionStations.potential(selected.surface().position()), 8);
             var chosen = approaches.advance(candidate -> {
                 var point = candidate.station();
@@ -51,7 +51,8 @@ final class FrontierV3OwnedEquipmentReceiving {
     private final Runnable ready; private Planning task; private long retryAfter;
     FrontierV3OwnedEquipmentReceiving(Runnable ready) { this.ready = ready; }
     Optional<ShipmentEndpoint> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
-        if (task != null && (!task.input.grant().equals(input.grant()) || !task.input.item().owner().equals(input.item().owner()) || !task.input.excluded().equals(input.excluded()))) clear();
+        if (task != null && (!task.input.grant().equals(input.grant()) || !task.input.item().owner().equals(input.item().owner())
+                || !task.input.excluded().equals(input.excluded()) || !task.input.stores().equals(input.stores()))) clear();
         if (task == null) { if (tick < retryAfter) return Optional.empty(); task = new Planning(input); } var cursor = task; cursor.latest = input.geometry();
         if (cursor.waiting && !FrontierV3ResidentNavigation.nativeReady(cursor.key) && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, cursor.latest)) return Optional.empty();
         cursor.waiting = false;

@@ -197,4 +197,10 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
                 toolClaim, toolReturn, toolRequest, work, stock, delivery, returnTo, Optional.empty(), tick);
     }
     public CultivationJob phase(Phase next, long tick) { return new CultivationJob(admission, site, next, toolClaim, toolReturn, toolRequest, work, stock, delivery, returnTo, release, tick); }
+    /** Changing the receiving visit retains the original tool loan and custody. */
+    public CultivationJob returning(ToolReturn destination, long tick) {
+        if ((phase != Phase.TO_RETURN_TOOL && phase != Phase.RETURN_TOOL) || toolRequest.isPresent() || stock.isPresent())
+            throw new IllegalArgumentException("submitted field tool return cannot be redirected");
+        return new CultivationJob(admission, site, Phase.TO_RETURN_TOOL, toolClaim, destination, Optional.empty(), work, stock, delivery, returnTo, release, tick);
+    }
 }

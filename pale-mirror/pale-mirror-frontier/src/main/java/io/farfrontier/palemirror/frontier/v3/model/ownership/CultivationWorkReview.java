@@ -15,8 +15,9 @@ public final class CultivationWorkReview {
             Optional<CultivationJob> offer, Optional<ResourceFieldWorkTarget> selection, Optional<ExactEquipmentChange> toolAction,
             Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer,
             Optional<ResourceStockSourceTransfer> sourceTransfer, boolean transferUnavailable,
-                    boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity, long tick) {
+                    boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity, long tick, Optional<CultivationJob.ToolReturn> toolReturn) {
         public Input {
+            Objects.requireNonNull(toolReturn);
             if (harvestDeliveryQuantity < 1 || harvestDeliveryQuantity > 64) throw new IllegalArgumentException("invalid harvest delivery batch");
         }
     }
@@ -157,6 +158,15 @@ public final class CultivationWorkReview {
             return Optional.empty();
         }
         if (!grant.execution().equals(job.admission().successor())) return change(input, Optional.of(job.resumed(grant, tick)));
+        if ((job.phase() == CultivationJob.Phase.TO_RETURN_TOOL || job.phase() == CultivationJob.Phase.RETURN_TOOL)
+                && job.toolRequest().isEmpty() && job.stock().isEmpty() && !tool.nativePending()
+                && tool.item().custody().equals(new InventoryCustody.Actor(input.actor())) && input.toolReturn().isPresent()) {
+            var destination = input.toolReturn().orElseThrow();
+            if (!destination.equals(job.toolReturn()) && destination.endpoint() instanceof ShipmentEndpoint.Storage
+                    && destination.endpoint().settlementId().equals(state.owner().subject())
+                    && input.stock().sources().containers().containsKey(destination.endpoint().containerId()))
+                return change(input, Optional.of(job.returning(destination, tick)));
+        }
         if (job.phase() == CultivationJob.Phase.RESERVING_TOOL) {
             if (!tool.reservation().equals(Optional.of(job.toolClaim()))) return Optional.empty();
             return change(input, Optional.of(job.transition(CultivationJob.Phase.TO_TOOL, Optional.empty(), job.work(), job.stock(), job.delivery(), Optional.empty(), tick)));

@@ -34,7 +34,10 @@ public final class ProductionFuelPolicy {
         boolean processing = machine.operation().filter(operation -> !operation.transformed()).isPresent();
         long required = processing ? remainingBurnTicks(work, recipe, machine, speedPermille, tick)
                 : Math.multiplyExact(Math.ceilDiv(Math.multiplyExact(work.require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), 1000L), speedPermille), batches);
-        required = Math.max(required, backedHeatFloor);
+        // Running INPUT already backs its own remaining work. Warehouse-backed
+        // next-load heat is additional, otherwise it appears only as this load
+        // runs out and the courier is dispatched too late for continuous work.
+        required = processing ? Math.addExact(required, backedHeatFloor) : Math.max(required, backedHeatFloor);
         long backed = machine.burnRemaining(tick);
         var port = resources.accounts().get(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.FUEL)));
         if (port != null) for (var fuel : catalog.fuels()) backed = Math.addExact(backed, Math.multiplyExact(resources.unclaimedQuantity(port.id(), home, fuel.itemKind()), fuel.burnTicks()));
