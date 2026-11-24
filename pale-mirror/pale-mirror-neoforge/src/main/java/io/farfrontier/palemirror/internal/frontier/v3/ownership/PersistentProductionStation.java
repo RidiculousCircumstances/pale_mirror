@@ -101,8 +101,10 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                                 throw new IllegalArgumentException("station start differs from its retained supplied order");
                         }
                         recipe.requireTransformation(state.station().capability(), quantities, recipe.product().itemKind(), operation.outputQuantity());
-                        if (resources.resources().accounts().containsKey(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT))))
-                            throw new IllegalArgumentException("station output is still occupied");
+                        boolean outputReady = recipe.outcome() instanceof ProductionRecipeOutcome.Fungible
+                                ? StationOutputCapacity.remaining(resources.resources(), state.station(), state.home(), recipe.product().itemKind()) >= operation.outputQuantity()
+                                : !resources.resources().accounts().containsKey(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)));
+                        if (!outputReady) throw new IllegalArgumentException("station output has no compatible capacity");
                         change = state.started(operation, command.worker(), command.tick()); change.apply(state);
                     } catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));

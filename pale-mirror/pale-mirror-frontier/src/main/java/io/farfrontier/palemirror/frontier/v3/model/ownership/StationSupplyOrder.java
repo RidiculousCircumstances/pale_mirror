@@ -37,6 +37,10 @@ public record StationSupplyOrder(CanonicalOwnerId producer, long sequence, Produ
         var actual = new TreeMap<String, Integer>();
         materials.forEach((kind, quantity) -> actual.put(kind, Math.min(quantity, Math.toIntExact(stock.resources().unclaimedQuantity(account, home, kind)))));
         int maximum = Math.min(batches, actual.values().stream().mapToInt(Integer::intValue).sum() / definition.inputUnitsPerBatch());
+        if (definition.outcome() instanceof ProductionRecipeOutcome.Fungible)
+            maximum = Math.min(maximum, StationOutputCapacity.remaining(stock.resources(), station, home, definition.product().itemKind()) / definition.product().quantity());
+        else if (stock.resources().accounts().containsKey(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.OUTPUT))))
+            return Optional.empty();
         for (int count = maximum; count > 0; count--) {
             var allocation = definition.allocate(actual, count);
             if (allocation.isPresent()) return Optional.of(new ReadyBatch(count, allocation.orElseThrow().quantities()));

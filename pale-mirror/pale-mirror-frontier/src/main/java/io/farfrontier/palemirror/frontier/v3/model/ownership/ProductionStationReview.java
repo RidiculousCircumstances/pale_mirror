@@ -51,7 +51,9 @@ public final class ProductionStationReview {
         var nextOperation = operation.withAttendance(progress, present); if (!operation.equals(nextOperation)) machine = machine.replace(operation, nextOperation);
         var source = stock.sources().containers().get(state.station().containerId());
         boolean usable = source != null && (source.permitsCold() || source.phase() == ResourceStockSource.Phase.HOT);
-        if (usable && nextOperation.complete()) {
+        if (usable && nextOperation.complete()
+                && (!(recipe.outcome() instanceof ProductionRecipeOutcome.Fungible)
+                    || StationOutputCapacity.remaining(stock.resources(), state.station(), state.home(), recipe.product().itemKind()) >= nextOperation.outputQuantity())) {
             var input = nextOperation.inputCustody().materials().orElseThrow();
             if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair && target.flatMap(ExactEquipmentState::maintenance)
                     .filter(value -> value.completed().samePlan(nextOperation) && value.before().equals(target.orElseThrow().item())).isEmpty())
@@ -108,7 +110,8 @@ public final class ProductionStationReview {
         if (source.permitsCold()) cold = Optional.of(new StationStockCold(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_STATION_USE,
                 Math.incrementExact(state.revision())), use, source));
         else {
-            var bindings = stock.resources().bindingsAtAccount(use.expected().id());
+            var bindings = use.accounts().stream().flatMap(account -> stock.resources().bindingsAtAccount(account).stream())
+                    .sorted(Comparator.comparing(PhysicalStackBinding::id)).toList();
             if (bindings.isEmpty()) throw new IllegalArgumentException("HOT station lacks its actual complete source bindings");
             var authority = installed.custody();
             hot = Optional.of(new StationStockNative(use, new ResourceStockLayout.Container(stock.owner(), (ResourceCustody.Container) use.expected().custody(), authority), bindings));

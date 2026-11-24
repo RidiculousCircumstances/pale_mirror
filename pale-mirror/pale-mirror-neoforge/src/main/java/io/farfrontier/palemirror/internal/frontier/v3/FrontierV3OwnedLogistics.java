@@ -130,6 +130,7 @@ final class FrontierV3OwnedLogistics {
         }
         private void submitOffer(ServerLevel level, LogisticsOwnerState state, SettlementEconomyState economy,
                 ResidentAuthorityState authority, ActorBodyOwnerState body, LogisticsJob offer) {
+            if (!foodPilot.allowsPickup(offer)) return;
             var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy,
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                     owner.refusedStock(), Optional.of(offer), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
@@ -393,7 +394,7 @@ final class FrontierV3OwnedLogistics {
                     var nextInput = nextBatches == 0 ? Map.<String, Integer>of() : Map.of("minecraft:wheat", Math.multiplyExact(nextBatches,
                             bootstrap.ruleset().production().require(BakeryRecipes.BREAD).inputUnitsPerBatch()));
                     result.addAll(StationDeliveryNeeds.read(bootstrap.ruleset(), station, resources, stores, items,
-                            SettlementWorkshopServicePort.forWorkplace(facility, station.station().workplaceId()).exteriorApproach(), speed, tick, fuelFloor, nextInput).stream().filter(need -> foodPilot.allowsNeed(station, need)).toList());
+                            SettlementWorkshopServicePort.forWorkplace(facility, station.station().workplaceId()).exteriorApproach(), speed, tick, fuelFloor, nextInput).stream().filter(need -> foodPilot.allowsNeed(station, need, resources.resources())).toList());
                 }
                 return Optional.of(List.copyOf(result));
             }).ifPresent(future -> { demands = future; future.whenComplete((ignored, failure) -> ready.run()); });

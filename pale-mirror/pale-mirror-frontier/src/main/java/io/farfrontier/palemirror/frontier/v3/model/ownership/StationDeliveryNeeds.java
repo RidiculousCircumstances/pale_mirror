@@ -54,14 +54,23 @@ public final class StationDeliveryNeeds {
                 order == null ? 1 : order.batches(), speed, tick, backedHeatFloor).ifPresent(fuel -> result.add(new CargoDeliveryNeed(state.owner(), order == null ? operationId(state, operation, "fuel-" + fuel.item()) : id(state, order.sequence(),
                         "fuel-" + fuel.item()),
                         new CargoDeliveryNeed.Supply(port(state, ActorContainerItemOrder.StationPort.FUEL, exterior)), new CargoDeliveryNeed.Material(fuel.item(), Math.toIntExact(fuel.quantity())))));
-        if (operation != null && operation.transformed()) {
-            var outputPort = port(state, ActorContainerItemOrder.StationPort.OUTPUT, exterior); var output = ContainerResourceAccounts.id(outputPort.custody());
-            var selected = rules.production().require(operation.recipeId());
-            if (selected.outcome() instanceof ProductionRecipeOutcome.Fungible && stock.resources().accounts().containsKey(output)) {
-                int present = stock.resources().unclaimedQuantity(output, state.home(), selected.product().itemKind());
-                if (present > 0) result.add(new CargoDeliveryNeed(state.owner(), operationId(state, operation, "output"), new CargoDeliveryNeed.Collect(outputPort),
-                        new CargoDeliveryNeed.Material(selected.product().itemKind(), Math.min(64, present))));
-            } else equipment.stream().filter(value -> value.owner().subject().equals(operation.outputId()) && !value.nativePending() && value.reservation().isEmpty()
+        var outputPort = port(state, ActorContainerItemOrder.StationPort.OUTPUT, exterior);
+        var output = stock.resources().accounts().get(ContainerResourceAccounts.id(outputPort.custody()));
+        if (output != null) {
+            var kinds = new TreeSet<String>();
+            output.lotQuantities().keySet().forEach(lot -> {
+                var value = stock.resources().lots().get(lot);
+                if (value.economicOwnerId().equals(state.home())) kinds.add(value.itemKind());
+            });
+            for (var kind : kinds) {
+                int present = stock.resources().unclaimedQuantity(output.id(), state.home(), kind);
+                if (present > 0) result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, "output-" + kind),
+                        new CargoDeliveryNeed.Collect(outputPort), new CargoDeliveryNeed.Material(kind, Math.min(64, present))));
+            }
+        }
+        if (operation != null && operation.transformed()
+                && !(rules.production().require(operation.recipeId()).outcome() instanceof ProductionRecipeOutcome.Fungible)) {
+            equipment.stream().filter(value -> value.owner().subject().equals(operation.outputId()) && !value.nativePending() && value.reservation().isEmpty()
                     && value.currentItem().filter(item -> item.custody().equals(new InventoryCustody.ContainerSlot(state.station().containerId(), state.station().outputSlot()))).isPresent())
                     .forEach(value -> result.add(new CargoDeliveryNeed(state.owner(), operationId(state, operation, "exact-output"), new CargoDeliveryNeed.Collect(outputPort), new CargoDeliveryNeed.Equipment(value.owner()))));
         }

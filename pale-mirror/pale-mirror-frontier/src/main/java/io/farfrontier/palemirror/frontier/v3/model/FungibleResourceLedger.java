@@ -109,6 +109,19 @@ public final class FungibleResourceLedger {
     public FungibleResourceLedger issue(ResourceLot lot, CustodyAccount account) {
         return new FungibleResourceLedger(FungibleResourceAccrual.issue(this, lot, account));
     }
+    /** Recipe-only append; the finite account remains the original custody. */
+    FungibleResourceLedger issueInto(ResourceLot lot, SubjectId accountId, ResourceCustody custody) {
+        var account = accounts.get(accountId);
+        if (account == null) return issue(lot, new CustodyAccount(accountId, custody, Map.of(lot.id(), lot.quantity()), Map.of()));
+        requireNoPhysicalBinding(accountId, "recipe output append");
+        if (!account.custody().equals(custody) || lots.containsKey(lot.id())
+                || account.lotQuantities().keySet().stream().anyMatch(id -> !requireLot(id).itemKind().equals(lot.itemKind())
+                    || !requireLot(id).economicOwnerId().equals(lot.economicOwnerId())))
+            throw new IllegalArgumentException("recipe output is incompatible with existing custody");
+        var quantities = new HashMap<>(account.lotQuantities()); quantities.put(lot.id(), lot.quantity());
+        return new FungibleResourceLedger(this, ImmutableLookupMap.withEntry(lots, lot.id(), lot), claims,
+                ImmutableLookupMap.withEntry(accounts, accountId, account.withQuantities(quantities, account.claimQuantities())), bindings);
+    }
 
     /**
      * Accounts confirmed COLD extraction output in the same bounded actor-held part.

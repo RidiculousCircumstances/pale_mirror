@@ -10,12 +10,14 @@ public record StationStockNative(StationStockUse use, ResourceStockLayout.Contai
         List<PhysicalStackBinding> bindings) implements ResourceStockNativeEffect {
     public StationStockNative {
         Objects.requireNonNull(use); Objects.requireNonNull(authority); bindings = List.copyOf(bindings);
-        if (!authority.custody().equals(use.expected().custody()) || bindings.isEmpty() || bindings.size() > 9
+        if (!authority.custody().equals(use.expected().custody()) || bindings.isEmpty() || bindings.size() > 10
                 || bindings.stream().map(PhysicalStackBinding::id).distinct().count() != bindings.size()
                 || bindings.stream().map(PhysicalStackBinding::address).distinct().count() != bindings.size()
-                || bindings.stream().anyMatch(binding -> !binding.accountId().equals(use.expected().id()) || binding.authorityEpoch() != authority.epoch()
+                || bindings.stream().anyMatch(binding -> !use.accounts().contains(binding.accountId()) || binding.authorityEpoch() != authority.epoch()
                     || !(binding.address() instanceof PhysicalStackAddress.ContainerSlot slot) || !slot.slot().containerId().equals(use.station().containerId())
-                    || !use.station().compartmentLayout().slots(authority.custody().section()).contains(slot.slot().slot()))
+                    || !(binding.accountId().equals(use.expected().id())
+                        ? use.station().compartmentLayout().slots(authority.custody().section())
+                        : Set.of(use.station().outputSlot())).contains(slot.slot().slot()))
                 || use instanceof StationStockUse.Fuel fuel && fuel.burn().authorityEpoch() != authority.epoch())
             throw new IllegalArgumentException("native station use lacks its complete declared port/epoch");
     }
@@ -28,10 +30,23 @@ public record StationStockNative(StationStockUse use, ResourceStockLayout.Contai
     }
     @Override public void requirePreimage(CanonicalOwnerId owner, FungibleResourceLedger resources) {
         requireScope(owner);
-        if (!expected().equals(resources.accounts().get(expected().id())) || !new HashSet<>(bindings).equals(new HashSet<>(resources.bindingsAtAccount(expected().id()))))
+        if (!expected().equals(resources.accounts().get(expected().id())) || !new HashSet<>(bindings).equals(new HashSet<>(
+                use.accounts().stream().flatMap(account -> resources.bindingsAtAccount(account).stream()).toList())))
             throw new IllegalArgumentException("station material changed before its native consequence");
+        if (use instanceof StationStockUse.Recipe recipe) {
+            var output = resources.accounts().get(recipe.outputAccount());
+            var captured = bindings.stream().filter(binding -> binding.accountId().equals(recipe.outputAccount())).toList();
+            var lots = new HashMap<SubjectId, Integer>(); var claims = new HashMap<SubjectId, Integer>();
+            captured.forEach(binding -> {
+                binding.lotQuantities().forEach((id, count) -> lots.merge(id, count, Math::addExact));
+                binding.claimQuantities().forEach((id, count) -> claims.merge(id, count, Math::addExact));
+            });
+            if (output == null ? !captured.isEmpty() : captured.isEmpty() || !output.custody().equals(recipe.outputCustody())
+                    || !output.lotQuantities().equals(lots) || !output.claimQuantities().equals(claims))
+                throw new IllegalArgumentException("station output changed from its complete native preimage");
+        }
         // Validate complete quantity arithmetic before allowing any Minecraft write.
-        use.apply(owner, resources.releaseBindings(expected().id(), authority.epoch()));
+        use.apply(owner, unbound(resources));
     }
     public List<FungiblePhysicalObservation.Stack> before() {
         return bindings.stream().map(binding -> new FungiblePhysicalObservation.Stack(binding.address(), binding.itemKind(), binding.quantity())).toList();
@@ -55,13 +70,23 @@ public record StationStockNative(StationStockUse use, ResourceStockLayout.Contai
             int quantity = binding.quantity() - decrements.getOrDefault(binding.address(), 0);
             if (quantity > 0) after.add(new FungiblePhysicalObservation.Stack(binding.address(), binding.itemKind(), quantity));
         }
-        if (use instanceof StationStockUse.Recipe recipe) after.add(new FungiblePhysicalObservation.Stack(
-                new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(use.station().containerId(), use.station().outputSlot())), recipe.output().itemKind(), recipe.output().quantity()));
+        if (use instanceof StationStockUse.Recipe recipe) {
+            var address = new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(use.station().containerId(), use.station().outputSlot()));
+            var prior = after.stream().filter(stack -> stack.address().equals(address)).findFirst();
+            prior.ifPresent(after::remove);
+            after.add(new FungiblePhysicalObservation.Stack(address, recipe.output().itemKind(),
+                    Math.addExact(recipe.output().quantity(), prior.map(FungiblePhysicalObservation.Stack::quantity).orElse(0))));
+        }
         return List.copyOf(after);
+    }
+    private FungibleResourceLedger unbound(FungibleResourceLedger resources) {
+        var result = resources;
+        for (var account : use.accounts()) if (!result.bindingsAtAccount(account).isEmpty()) result = result.releaseBindings(account, authority.epoch());
+        return result;
     }
     @Override public FungibleResourceLedger apply(CanonicalOwnerId owner, FungibleResourceLedger resources) {
         requirePreimage(owner, resources); var after = after();
-        var next = use.apply(owner, resources.releaseBindings(expected().id(), authority.epoch()));
+        var next = use.apply(owner, unbound(resources));
         if (next.accounts().containsKey(expected().id())) next = next.rebind(expected().id(), authority.epoch(), FungiblePhysicalObservation.bind(next, expected().id(), authority.epoch(),
                 after.stream().filter(stack -> stack.address() instanceof PhysicalStackAddress.ContainerSlot slot && use.station().compartmentLayout().slots(authority.custody().section()).contains(slot.slot().slot())).toList()));
         if (use instanceof StationStockUse.Recipe recipe) next = next.rebind(recipe.outputAccount(), authority.epoch(),

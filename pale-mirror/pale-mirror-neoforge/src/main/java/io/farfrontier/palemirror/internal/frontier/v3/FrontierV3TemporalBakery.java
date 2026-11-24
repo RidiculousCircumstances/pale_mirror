@@ -114,7 +114,20 @@ public final class FrontierV3TemporalBakery {
     boolean allowsWork(ProductionStationOwnerState state) {
         var stage = grant(state); return stage == null || stage == Stage.BAKE;
     }
-    boolean allowsNeed(ProductionStationOwnerState station, CargoDeliveryNeed need) {
+    boolean allowsNeed(ProductionStationOwnerState station, CargoDeliveryNeed need, FungibleResourceLedger stock) {
+        if (need.route() instanceof CargoDeliveryNeed.Collect && need.payload() instanceof CargoDeliveryNeed.Material material) {
+            var grants = GRANTS.get(new Key(station.owner().world().value(), station.station().id().value()));
+            if (grants == null || grants.isEmpty()) return true;
+            var output = stock.accounts().get(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)));
+            if (output == null) return false;
+            // Canonical output may be published before the station adopts its
+            // recipe receipt. Check every actually selectable lot, not the
+            // machine's earlier operation or the next supply's stage.
+            return allowsOutputLots(station.owner(), output.lotQuantities().keySet().stream().filter(id -> {
+                var lot = stock.lots().get(id);
+                return lot.economicOwnerId().equals(station.home()) && lot.itemKind().equals(material.kind());
+            }).toList());
+        }
         var stage = grant(station, need.route() instanceof CargoDeliveryNeed.Collect);
         if (stage == null) return true;
         return need.route() instanceof CargoDeliveryNeed.Collect ? stage == Stage.STORE
@@ -122,6 +135,17 @@ public final class FrontierV3TemporalBakery {
                     && (bootstrap.ruleset().production().fuels().stream().anyMatch(fuel -> fuel.itemKind().equals(material.kind()))
                         || need.route() instanceof CargoDeliveryNeed.Supply supply && supply.receiving() instanceof ShipmentEndpoint.ProductionPort port
                             && port.port() == ActorContainerItemOrder.StationPort.INPUT);
+    }
+    boolean allowsPickup(LogisticsJob job) {
+        if (!(job.cargo() instanceof LogisticsJob.Materials material)
+                || !(material.trip().take().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation pickup)
+                || pickup.port() != ActorContainerItemOrder.StationPort.OUTPUT) return true;
+        var producer = new CanonicalOwnerId(job.requester().world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, pickup.spec().id());
+        return allowsOutputLots(producer, ((ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion()).lotQuantities().keySet());
+    }
+    boolean allowsOutputLots(CanonicalOwnerId producer, Collection<SubjectId> lots) {
+        var grants = GRANTS.get(new Key(producer.world().value(), producer.subject().value()));
+        return grants == null || lots.stream().allMatch(id -> !grants.containsKey(id.value()) || grants.get(id.value()) == Stage.STORE);
     }
     void advance(ServerLevel level, FrontierV3SecurityOwners.Bindings bindings, java.util.function.Predicate<SubjectId> evidencePending) {
         advance(level.getGameTime(), bindings, evidencePending);

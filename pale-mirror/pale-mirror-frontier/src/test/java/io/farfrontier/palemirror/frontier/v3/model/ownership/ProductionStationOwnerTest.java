@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Material conservation and interrupted attendance; no synthetic native result
  * is used as game evidence. */
 class ProductionStationOwnerTest {
-    @Test void completedOutputAndOneSuccessorSupplyRecoverIndependentlyWithoutStartingOverOccupiedOutput() {
+    @Test void compatibleOutputDoesNotStopTheNextBatchAndBothLotsRemainCollectibleAcrossRecovery() {
         var f = fixture(); var state = f.station(); var stock = f.stock();
         long tick = 0;
         for (; tick < 1000; tick += 10) {
@@ -25,34 +25,43 @@ class ProductionStationOwnerTest {
         var old = state.machine().operation().orElseThrow();
         var next = new StationSupplyOrder(state.owner(), state.revision() + 1, old.recipeId(), 2,
                 Map.of("minecraft:wheat", 6), Optional.empty(), new SubjectId("lot:successor-bread"));
-        var dispatch = state; var preparation = state.prepared(next);
-        assertTrue(state.canPrepare());
         state = state.prepared(next).apply(state);
         state = ProductionStationOwnerCodec.snapshot(ProductionStationOwnerCodec.snapshot(state));
-        assertEquals(old, state.machine().operation().orElseThrow());
-        assertFalse(StationSupplyPlanning.ready(RULES, state, stock, List.of(), 1000, tick), "prefetch cannot hire a master over occupied OUTPUT");
-        var needs = StationDeliveryNeeds.read(RULES, state, stock, List.of(), List.of(), state.station().workerStation(), 1000, tick);
-        assertTrue(needs.stream().anyMatch(need -> need.route() instanceof CargoDeliveryNeed.Collect));
-        assertTrue(needs.stream().anyMatch(need -> need.route() instanceof CargoDeliveryNeed.Supply supply
-                && ((ShipmentEndpoint.ProductionPort) supply.receiving()).port() == ActorContainerItemOrder.StationPort.INPUT));
+        assertTrue(StationSupplyPlanning.ready(RULES, state, stock, List.of(), 1000, tick));
+        assertEquals(1, next.readyBatch(RULES.production().require(next.recipe()), stock, state.station(), HOME).orElseThrow().batches(),
+                "only the remaining three real wheat count, not the six promised");
         var retained = state;
-        assertThrows(IllegalArgumentException.class, () -> retained.prepared(next), "only one bounded successor may be staged");
-        assertThrows(IllegalArgumentException.class, () -> retained.started(old, retained.worker().orElseThrow(), 1000), "OUTPUT still belongs to the completed batch");
-        assertEquals(retained, review(f, retained, stock, 1000, true), "preparation cannot release an output which has not departed");
-        var accounts = new HashMap<>(stock.resources().accounts());
-        var output = accounts.remove(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)));
-        var cargo = new SubjectId("custody:departed-output");
-        accounts.put(cargo, new CustodyAccount(cargo, new ResourceCustody.Actor(new SubjectId("resident:courier")), output.lotQuantities(), Map.of()));
-        var departed = OwnedStockFixtures.fresh(stock.owner(), new FungibleResourceLedger(stock.resources().lots(), stock.resources().claims(), accounts, stock.resources().bindings()), stock.controllers());
-        var released = review(f, state, departed, 1001, true);
-        assertTrue(released.machine().operation().isEmpty());
-        assertEquals(next, released.supply().orElseThrow(), "old dispatch release must preserve the next order and its INPUT");
-        assertEquals(1, departed.resources().totalQuantity(HOME, FoodCatalog.BREAD), "dispatch preserves physical cargo rather than inventing a warehouse receipt");
-        var releasedBeforePrepare = review(f, dispatch, departed, 1001, true);
-        assertEquals(next, releasedBeforePrepare.prepared(next, Optional.of(preparation)).apply(releasedBeforePrepare).supply().orElseThrow(),
-                "an asynchronous output release cannot strand the pinned successor workflow");
-        assertThrows(IllegalArgumentException.class, () -> f.station().prepared(next, Optional.of(preparation)),
-                "a dispatch basis cannot bypass a different active manufacture");
+        assertThrows(IllegalArgumentException.class, () -> retained.prepared(next));
+        assertThrows(IllegalArgumentException.class, () -> retained.started(old, retained.worker().orElseThrow(), 1000));
+        var occupiedId = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT));
+        var occupied = stock.resources().accounts().get(occupiedId);
+        for (var kind : List.of(FoodCatalog.BREAD, "minecraft:oak_planks")) {
+            var lots = new HashMap<>(stock.resources().lots()); var accounts = new HashMap<>(stock.resources().accounts());
+            int count = kind.equals(FoodCatalog.BREAD) ? 64 : 1;
+            lots.put(old.outputId(), new ResourceLot(old.outputId(), HOME, kind, count, "fixture-output", List.of()));
+            accounts.put(occupiedId, occupied.withQuantities(Map.of(old.outputId(), count), Map.of()));
+            var blocked = OwnedStockFixtures.fresh(stock.owner(), new FungibleResourceLedger(lots, stock.resources().claims(), accounts, Map.of()), stock.controllers());
+            assertFalse(StationSupplyPlanning.ready(RULES, state, blocked, List.of(), 1000, tick), "full or incompatible output waits without consuming more inputs");
+        }
+        var operation = StationSupplyPlanning.bind(RULES, state, stock, old.orderId());
+        state = state.started(operation, state.worker().orElseThrow(), ++tick).apply(state);
+        assertEquals(1, stock.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+        assertTrue(StationDeliveryNeeds.read(RULES, state, stock, List.of(), List.of(), state.station().workerStation(), 1000, tick)
+                .stream().anyMatch(need -> need.route() instanceof CargoDeliveryNeed.Collect), "prior output dispatch survives the new operation");
+        for (; tick < 2000; tick += 10) {
+            state = review(f, state, stock, tick, true);
+            if (state.pending().isPresent()) stock = stock.apply(state.pending().orElseThrow().cold().orElseThrow());
+            state = review(f, state, stock, tick + 1, true);
+            if (state.machine().operation().orElseThrow().transformed() && state.pending().isEmpty()) break;
+        }
+        assertTrue(tick < 2000);
+        assertEquals(0, stock.resources().totalQuantity(HOME, "minecraft:wheat"));
+        assertEquals(2, stock.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+        var output = stock.resources().accounts().get(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)));
+        assertEquals(Map.of(old.outputId(), 1, next.output(), 1), output.lotQuantities(), "both exact lineages survive; no warehouse receipt is fabricated");
+        assertEquals(stock, ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock)));
+        assertEquals(2, StationDeliveryNeeds.read(RULES, state, stock, List.of(), List.of(), state.station().workerStation(), 1000, tick).stream()
+                .filter(need -> need.route() instanceof CargoDeliveryNeed.Collect).map(need -> (CargoDeliveryNeed.Material) need.payload()).findFirst().orElseThrow().quantity());
     }
     @Test void completedAttendanceReleasesAtWorkplaceWithoutAnEmptyReturnJourney() {
         var f = fixture(); var machine = f.station(); var stock = f.stock();
@@ -73,7 +82,7 @@ class ProductionStationOwnerTest {
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR))));
         var body = f.attendance().body();
         var actor = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
-        var unfinished = new SettlementProductionReview.Input(person, f.attendance().authority(), body, stock, economy, Optional.of(f.station()),
+        var unfinished = new SettlementProductionReview.Input(person, f.attendance().authority(), body, f.stock(), economy, Optional.of(f.station()),
                 Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, 1001, Optional.empty());
         assertTrue(SettlementProductionReview.review(home, unfinished).isEmpty(), "unfinished work retains the worker");
         for (long tick = 1002; tick < 1004; tick++) {
@@ -489,11 +498,16 @@ class ProductionStationOwnerTest {
         var use = new StationStockUse.Recipe(f.station().owner(), f.station().station(), input, operation, output);
         var address = new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(f.station().station().containerId(), 0));
         var binding = new PhysicalStackBinding(new SubjectId("binding:input"), input.id(), address, 1, "minecraft:wheat", Map.of(WHEAT, 6), Map.of());
-        var bound = f.stock().resources().rebind(input.id(), 1, List.of(binding));
-        var effect = new StationStockNative(use, new ResourceStockLayout.Container(f.stock().owner(), (ResourceCustody.Container) input.custody(), f.installed().custody()), List.of(binding));
+        var previous = new SubjectId("lot:previous-bread");
+        var outputAccount = new CustodyAccount(use.outputAccount(), use.outputCustody(), Map.of(previous, 2), Map.of());
+        var priorLedger = f.stock().resources().issue(new ResourceLot(previous, HOME, FoodCatalog.BREAD, 2, "earned", List.of()), outputAccount);
+        var outputAddress = new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(f.station().station().containerId(), 1));
+        var outputBinding = new PhysicalStackBinding(new SubjectId("binding:previous-output"), outputAccount.id(), outputAddress, 1, FoodCatalog.BREAD, Map.of(previous, 2), Map.of());
+        var bound = priorLedger.rebind(input.id(), 1, List.of(binding)).rebind(outputAccount.id(), 1, List.of(outputBinding));
+        var effect = new StationStockNative(use, new ResourceStockLayout.Container(f.stock().owner(), (ResourceCustody.Container) input.custody(), f.installed().custody()), List.of(binding, outputBinding));
         use.validate(RULES.production(), RULES.workCatalog(), bound);
         assertEquals(Set.of(new FungiblePhysicalObservation.Stack(address, "minecraft:wheat", 3), new FungiblePhysicalObservation.Stack(
-                new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(f.station().station().containerId(), 1)), FoodCatalog.BREAD, 1)), Set.copyOf(effect.after()));
+                new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(f.station().station().containerId(), 1)), FoodCatalog.BREAD, 3)), Set.copyOf(effect.after()));
         var hot = io.farfrontier.palemirror.frontier.v3.model.OwnedStockFixtures.fresh(f.stock().owner(), bound, f.stock().controllers());
         var prepared = hot.prepareNative(UUID.randomUUID(), effect, "a".repeat(64), hot.nativeEffects().admitted());
         assertEquals(prepared, ResourceStockCodec.event(ResourceStockCodec.event(prepared)), "complete station use survives stock event recovery");
@@ -513,7 +527,9 @@ class ProductionStationOwnerTest {
         var retainedImage = effect.after();
         var next = effect.apply(f.stock().owner(), bound);
         assertEquals(retainedImage, effect.after(), "an APPLIED stock publication cannot rebuild the physical result from consumed inputs");
-        assertEquals(3, next.totalQuantity(HOME, "minecraft:wheat")); assertEquals(1, next.totalQuantity(HOME, FoodCatalog.BREAD));
+        assertEquals(3, next.totalQuantity(HOME, "minecraft:wheat")); assertEquals(3, next.totalQuantity(HOME, FoodCatalog.BREAD));
+        assertEquals(Map.of(previous, 2, output.id(), 1), next.accounts().get(use.outputAccount()).lotQuantities());
+        assertThrows(IllegalArgumentException.class, () -> effect.requirePreimage(f.stock().owner(), bound.releaseBindings(outputAccount.id(), 1)), "an unbound output is not an empty physical slot");
         assertThrows(IllegalArgumentException.class, () -> effect.apply(f.stock().owner(), next));
         assertThrows(IllegalArgumentException.class, () -> effect.requirePreimage(f.stock().owner(), f.stock().resources()));
         assertThrows(IllegalArgumentException.class, () -> new StationStockNative(use, effect.authority(), List.of(

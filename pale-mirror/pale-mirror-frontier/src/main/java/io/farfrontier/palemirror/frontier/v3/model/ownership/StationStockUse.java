@@ -67,6 +67,8 @@ public sealed interface StationStockUse permits StationStockUse.Fuel, StationSto
         @Override public FungibleResourceLedger apply(CanonicalOwnerId stock, FungibleResourceLedger resources) {
             current(this, stock, resources);
             if (!output.economicOwnerId().equals(stock.subject())) throw new IllegalArgumentException("station output changed economic title");
+            if (StationOutputCapacity.remaining(resources, station, output.economicOwnerId(), output.itemKind()) < output.quantity())
+                throw new IllegalArgumentException("station output exceeds its compatible finite slot");
             return resources.transformCold(expected.id(), lots(), Map.of(), output, outputAccount(), outputCustody());
         }
     }

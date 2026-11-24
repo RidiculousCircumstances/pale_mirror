@@ -153,9 +153,9 @@ public final class SettlementProductionReview {
             var machine = input.station().filter(value -> value.station().equals(retained.station())).map(ProductionStationOwnerState::machine).orElse(null);
             if (job.output() instanceof HouseholdProductionJob.StationOutput) {
                 boolean complete = machine != null && (machine.operation().filter(value -> value.id().equals(retained.operation().id()) && value.transformed()).isPresent()
-                        || machine.operation().isEmpty() && (retained.operation().transformed()
-                            || stock.resources().lots().containsKey(retained.operation().outputId())
-                            || input.produced().filter(value -> value.operation().samePlan(retained.operation())).isPresent()));
+                        || machine.operation().isEmpty() && retained.operation().transformed()
+                        || stock.resources().lots().containsKey(retained.operation().outputId())
+                        || input.produced().filter(value -> value.operation().samePlan(retained.operation())).isPresent());
                 if (complete && job.maintenance().isEmpty()) {
                     if (input.station().orElseThrow().pending().isPresent()) return Optional.empty();
                     return nextAttendance(state, actor, person, job, input);

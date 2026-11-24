@@ -81,8 +81,13 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
                 && !(operation.inputCustody() instanceof ProductionOperation.RepairInput)).isPresent();
     }
     public Changed started(ProductionOperation operation, ResidentAuthorityState.Grant grant, long tick) {
-        if (pending.isPresent() || machine.operation().isPresent()) throw new IllegalArgumentException("station already has retained work");
-        return new Changed(revision, machine.start(operation), Optional.of(grant), Optional.empty(), tick);
+        if (pending.isPresent() || machine.operation().isPresent() && (!dispatchOnly(machine) || supply.isEmpty()
+                || !supply.orElseThrow().output().equals(operation.outputId())
+                || machine.operation().orElseThrow().id().equals(operation.id())
+                || machine.operation().orElseThrow().outputId().equals(operation.outputId())))
+            throw new IllegalArgumentException("station already has retained work");
+        var available = machine.operation().isPresent() ? machine.release(machine.operation().orElseThrow().id()) : machine;
+        return new Changed(revision, available.start(operation), Optional.of(grant), Optional.empty(), tick);
     }
     public boolean adopted(UUID intent, StationStockUse use) {
         return pending.filter(value -> value.intent().equals(intent) && value.use().equals(use) && value.adopted()).isPresent()

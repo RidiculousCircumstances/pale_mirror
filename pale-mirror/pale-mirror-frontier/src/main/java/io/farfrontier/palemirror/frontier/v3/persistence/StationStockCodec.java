@@ -61,7 +61,7 @@ final class StationStockCodec {
         var use = use(in); var owner = ResidentAuthorityCodec.owner(in); var custody = FungibleResourceStateCodec.readResourceCustody(in);
         if (!(custody instanceof ResourceCustody.Container container)) throw new IOException("station has no declared container authority");
         var authority = new ResourceStockLayout.Container(owner, container, PhysicalReplicaCustodyPayloadCodecs.readLease(in));
-        int size = in.readUnsignedByte(); if (size < 1 || size > 9) throw new IOException("station binding bound");
+        int size = in.readUnsignedByte(); if (size < 1 || size > 10) throw new IOException("station binding bound");
         var bindings = new ArrayList<PhysicalStackBinding>(); for (int i = 0; i < size; i++) bindings.add(PhysicalStackBindingCodec.read(in));
         return new StationStockNative(use, authority, bindings);
     }

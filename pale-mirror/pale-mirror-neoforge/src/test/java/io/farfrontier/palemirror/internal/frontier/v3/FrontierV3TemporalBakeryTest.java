@@ -38,19 +38,27 @@ class FrontierV3TemporalBakeryTest {
                 var b = order(dispatch, "lot:prefetched"); pilot.submit(dispatch, b);
                 await(pilot, () -> pilot.prepare(dispatch).filter(b::equals).isPresent());
                 var staged = dispatch.prepared(b).apply(dispatch);
-                assertTrue(pilot.allowsNeed(staged, collect(staged)), "new SUPPLY cannot withhold old STORE pickup");
+                assertTrue(allowsNeed(pilot, staged, collect(staged)), "new SUPPLY cannot withhold old STORE pickup");
                 assertFalse(pilot.allowsWork(staged), "old STORE cannot authorize new baking");
                 assertTrue(pilot.allowsAppointment(staged), "SUPPLY permits parallel approach, without authorizing Start");
                 var port = new ShipmentEndpoint.ProductionPort(HOME, staged.station(), ActorContainerItemOrder.StationPort.INPUT, staged.station().workerStation());
                 var delivery = new CargoDeliveryNeed(staged.owner(), new SubjectId("delivery:next-input"), new CargoDeliveryNeed.Supply(port), new CargoDeliveryNeed.Material("minecraft:wheat", 6));
-                assertTrue(pilot.allowsNeed(staged, delivery));
+                assertTrue(allowsNeed(pilot, staged, delivery));
                 bridge.stages.put(b.output().value(), Stage.BAKE);
                 await(pilot, () -> pilot.allowsWork(staged));
-                assertTrue(pilot.allowsNeed(staged, collect(staged)), "independent grants must survive asynchronous next-stage publication");
-                assertTrue(pilot.allowsNeed(staged, delivery), "BAKE permits replenishing INPUT while the current batch runs");
+                assertTrue(allowsNeed(pilot, staged, collect(staged)), "independent grants must survive asynchronous next-stage publication");
+                assertTrue(allowsNeed(pilot, staged, delivery), "BAKE permits replenishing INPUT while the current batch runs");
+                assertTrue(pilot.allowsOutputLots(staged.owner(), Set.of(a.output())), "an old exact manifest is still permitted");
+                assertFalse(pilot.allowsOutputLots(staged.owner(), Set.of(a.output(), b.output())),
+                        "a prepared offer must recheck its manifest after a newer resource publication");
+                assertFalse(pilot.allowsNeed(staged, collect(staged), outputStock(staged, Set.of(a.output(), b.output()))),
+                        "a resource publication ahead of machine adoption must not expose unconfirmed BAKE output");
+                bridge.stages.put(b.output().value(), Stage.STORE);
+                await(pilot, () -> pilot.allowsNeed(staged, collect(staged), outputStock(staged, Set.of(a.output(), b.output()))));
+
                 var wrongPort = new CargoDeliveryNeed(staged.owner(), delivery.id(), new CargoDeliveryNeed.Supply(new ShipmentEndpoint.ProductionPort(
                         HOME, staged.station(), ActorContainerItemOrder.StationPort.OUTPUT, staged.station().workerStation())), delivery.payload());
-                assertFalse(pilot.allowsNeed(staged, wrongPort), "BAKE does not authorize arbitrary non-input supplies");
+                assertFalse(allowsNeed(pilot, staged, wrongPort), "BAKE does not authorize arbitrary non-input supplies");
             } finally { pilot.close(); }
         }
     }
@@ -101,6 +109,17 @@ class FrontierV3TemporalBakeryTest {
         var port = new ShipmentEndpoint.ProductionPort(HOME, state.station(), ActorContainerItemOrder.StationPort.OUTPUT, state.station().workerStation());
         return new CargoDeliveryNeed(state.owner(), new SubjectId("delivery:output"), new CargoDeliveryNeed.Collect(port), new CargoDeliveryNeed.Material("minecraft:bread", 2));
     }
+    private static boolean allowsNeed(FrontierV3TemporalBakery pilot, ProductionStationOwnerState state, CargoDeliveryNeed need) {
+        var output = state.machine().operation().map(ProductionOperation::outputId).or(() -> state.supply().map(StationSupplyOrder::output)).orElse(new SubjectId("lot:fixture-output"));
+        return pilot.allowsNeed(state, need, outputStock(state, Set.of(output)));
+    }
+    private static FungibleResourceLedger outputStock(ProductionStationOwnerState state, Set<SubjectId> outputs) {
+        var lots = new HashMap<SubjectId, ResourceLot>(); var quantities = new HashMap<SubjectId, Integer>();
+        for (var id : outputs) { lots.put(id, new ResourceLot(id, HOME, "minecraft:bread", 1, "fixture", List.of())); quantities.put(id, 1); }
+        var custody = state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT);
+        var account = new CustodyAccount(ContainerResourceAccounts.id(custody), custody, quantities, Map.of());
+        return new FungibleResourceLedger(lots, Map.of(), Map.of(account.id(), account), Map.of());
+    }
     private static FrontierV3TemporalBakery pilot(Path path, Bridge bridge) {
         return new FrontierV3TemporalBakery(path, BOOT, () -> { }, () -> INCARNATION, HOME.value(), bridge.endpoint());
     }
@@ -122,10 +141,10 @@ class FrontierV3TemporalBakeryTest {
                 bridge.stages.put(b.output().value(), Stage.BAKE);
                 await(pilot, () -> pilot.allowsWork(supplied));
                 bridge.stages.put(b.output().value(), Stage.STORE);
-                await(pilot, () -> pilot.allowsNeed(supplied, collect(supplied)));
+                await(pilot, () -> allowsNeed(pilot, supplied, collect(supplied)));
                 bridge.stages.put(a.output().value(), Stage.DONE);
                 await(pilot, () -> !pilot.manages(second));
-                assertTrue(pilot.allowsNeed(supplied, collect(supplied)), "old completion must not erase the newer dispatch grant");
+                assertTrue(allowsNeed(pilot, supplied, collect(supplied)), "old completion must not erase the newer dispatch grant");
                 pilot.close();
                 var checkpoint = java.nio.file.Files.readString(directory.resolve("food.json"));
                 assertTrue(checkpoint.contains("lot:second"));
@@ -142,15 +161,15 @@ class FrontierV3TemporalBakeryTest {
                 await(initial, () -> !initial.manages(first));
                 var second = station(10); var b = order(second, "lot:new-dispatch");
                 initial.submit(second, b); bridge.stages.put(b.output().value(), Stage.STORE);
-                await(initial, () -> initial.allowsNeed(second.prepared(b).apply(second), collect(second)));
+                await(initial, () -> allowsNeed(initial, second.prepared(b).apply(second), collect(second)));
                 assertTrue(initial.manages(station(20)), "third order must wait while two dispatches are unfinished");
                 initial.close();
                 var checkpoint = java.nio.file.Files.readString(path);
                 assertTrue(checkpoint.contains(a.output().value()) && checkpoint.contains(b.output().value()));
                 restored = pilot(path, bridge);
                 var recovered = restored;
-                await(recovered, () -> recovered.allowsNeed(first.prepared(a).apply(first), collect(first))
-                        && recovered.allowsNeed(second.prepared(b).apply(second), collect(second)));
+                await(recovered, () -> allowsNeed(recovered, first.prepared(a).apply(first), collect(first))
+                        && allowsNeed(recovered, second.prepared(b).apply(second), collect(second)));
                 assertTrue(recovered.manages(station(20)));
                 bridge.stages.put(a.output().value(), Stage.DONE);
                 await(recovered, () -> !recovered.manages(station(20)));
