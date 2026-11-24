@@ -19,7 +19,7 @@ final class FrontierV3ObservatoryEvents {
     static List<Map<String, Object>> stock(Stock event) {
         var change = event.change(); var rows = new ArrayList<Map<String, Object>>(); var town = change.target().subject();
         String id = change.target() + "/" + change.operation();
-        if (change instanceof ResourceExtractionAccrued extraction) flow(rows, id, event, town, extraction.part().itemKind(), "EXTRACTION", extraction.part().quantity());
+        if (change instanceof ResourceExtractionAccrued extraction) flow(rows, id, event, town, extraction.output().itemKind(), "EXTRACTION", extraction.output().quantity());
         else if (change instanceof ResourceStockColdChange.Consume consume) inputs(rows, id, event, town, consume.lots(), consumption(consume.access()));
         else if (change instanceof ResourceStockChange.Closed closed && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED
                 && closed.observed().request() instanceof ResourceStockChange.Consume consume) inputs(rows, id, event, town, consume.lots(), consumption(consume.access()));

@@ -62,4 +62,29 @@ class FrontierV3OwnerObservatoryTest {
         var row = FrontierV3ObservatoryEvents.sale(new FrontierV3ObservatoryEvents.Sale(deal, 3, 17, 25));
         assertEquals(3, row.get("quantity")); assertEquals(FixedScalar.whole(2).raw(), row.get("goodsUnitRaw")); assertEquals(0L, row.get("deliveryUnitRaw"));
     }
+    @Test void aRepeatedHarvestCountsTheNewOutputInsteadOfTheAccumulatedCarriedLot() {
+        var producer = owner(CanonicalOwnerId.Kind.CULTIVATION, HOME);
+        var admission = new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, ACTOR),
+                new OwnerOperationId(producer, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.FIELD_HARVEST, new SubjectId("field:owner"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var grant = new ResidentAuthorityState.Grant(admission, admission.successor());
+        var access = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(producer, OwnerOperationId.Kind.RESOURCE_BORROW, 1), producer, grant);
+        var part = new ResourceLot(new SubjectId("lot:harvest"), HOME, "minecraft:wheat", 5, "field-harvest", List.of());
+        var carry = new CustodyAccount(ACCOUNT, new ResourceCustody.Actor(ACTOR), Map.of(part.id(), 5), Map.of(), Optional.of(new ActorItemSlot.Pocket(0)));
+        var before = ResourceStockState.fresh(STOCK, new FungibleResourceLedger(Map.of(part.id(), part), Map.of(), Map.of(ACCOUNT, carry), Map.of()),
+                Map.of(producer, Set.of(ActorActivityKind.FIELD_HARVEST)), ResourceStockSources.fresh(List.of())).apply(access);
+        var physical = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
+        var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(SurfaceAnchor.at(0, 64, 0), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER),
+                FencedRecoveryState.empty()), Optional.empty());
+        var effect = new OwnedWorkEffect(UUID.randomUUID(), grant,
+                new OwnedWorkEffect.ColdResult(body, new ActorColdTravel.Vacancy(physical, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0)), new OwnedWorkEffect.CanonicalResult(producer));
+        var change = new ResourceExtractionAccrued(STOCK, new OwnerOperationId(producer, OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED, 1), access, effect,
+                new io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Output("minecraft:wheat", 2), part.withQuantity(7), ACCOUNT, new ActorItemSlot.Pocket(0), Optional.empty());
+        var next = before.apply(change);
+        assertEquals(7, next.resources().totalQuantity(HOME, "minecraft:wheat"));
+        var rows = FrontierV3ObservatoryEvents.stock(new FrontierV3ObservatoryEvents.Stock(change, before, next.revision(), 25));
+        assertEquals(1, rows.size()); assertEquals("EXTRACTION", rows.getFirst().get("category"));
+        assertEquals(2, rows.getFirst().get("quantity"), "five carried wheat plus two harvested must report two new wheat");
+    }
 }
