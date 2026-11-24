@@ -190,12 +190,15 @@ final class FrontierV3OwnedLogistics {
                     }
                 }
                 if (job.phase() == LogisticsJob.Phase.TO_DESTINATION) {
+                    boolean stationFull = cargo.stationReceiverFull(material.trip().place(), hot.isEmpty());
+                    unavailable = stationFull;
                     var contactJob = new FrontierV3OwnedCargo.Job(job.admission(), declared.sourceAccountId(), List.of(job.returnTo(), job.target()), true);
                     var advice = cargo.retainedContact(level, environment, contactJob, material.trip().place(), hot.isEmpty(),
                             rejectedReceivers.contains(actor) || sharedWorkContact(material.trip().place()));
                     var endpoint = advice.refreshed();
                     if (advice.action() == CargoReceivingRules.Action.SELECT_RECEIVER)
                         endpoint = material.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation
+                                && !stationFull
                                 ? cargo.fixedContact(level, environment, contactJob, material.trip().place(), hot.isEmpty())
                                 : cargo.destination(level, environment, contactJob, hot.isEmpty());
                     if (endpoint.isPresent()) {

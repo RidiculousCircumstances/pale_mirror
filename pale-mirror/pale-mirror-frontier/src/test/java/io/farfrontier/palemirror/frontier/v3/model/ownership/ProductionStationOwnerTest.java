@@ -421,6 +421,35 @@ class ProductionStationOwnerTest {
                 Map.of(), ledger.accounts(), Map.of());
         assertTrue(ProductionFuelPolicy.nextDelivery(RULES.production(), work, recipe, machine, spec, foreign, HOME, List.of(storage), 1000, 200).isEmpty());
     }
+    @Test void replenishmentCannotMixFuelKindsOrPromiseMoreThanTheFuelSlotCanAccept() {
+        var f = fixture(); var spec = f.station().station(); var recipe = RULES.production().require(BakeryRecipes.BREAD);
+        var work = RULES.workCatalog().replaceDefinition(new WorkCatalog.Definition(FoodCatalog.BREAD, WorkOperation.PRODUCE, HumanCapability.INDUSTRY, 640));
+        var depot = new SubjectId("container:mixed-fuel"); var custody = new ResourceCustody.Container(depot); var id = ContainerResourceAccounts.id(custody);
+        var storage = ContainerRecord.storage(depot, HOME, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(
+                new ShipmentEndpoint.Storage(HOME, depot, spec.workerStation(), Optional.empty(), spec.workerStation()), ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        var held = new SubjectId("lot:port-planks"); var spare = new SubjectId("lot:spare-planks"); var log = new SubjectId("lot:birch");
+        var port = spec.custody(ActorContainerItemOrder.StationPort.FUEL); var portId = ContainerResourceAccounts.id(port);
+        var lots = Map.of(held, new ResourceLot(held, HOME, "minecraft:oak_planks", 2, "port", List.of()),
+                spare, new ResourceLot(spare, HOME, "minecraft:oak_planks", 64, "warehouse", List.of()),
+                log, new ResourceLot(log, HOME, "minecraft:birch_log", 1, "warehouse", List.of()));
+        var ledger = new FungibleResourceLedger(lots, Map.of(), Map.of(portId, new CustodyAccount(portId, port, Map.of(held, 2), Map.of()),
+                id, new CustodyAccount(id, custody, Map.of(spare, 64, log, 1), Map.of())), Map.of());
+        var capacity = new ColdContainerCapacity(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME),
+                ResourceStockSource.fresh(f.stock().owner(), spec.containerId()), f.installed().container().compartmentLayout(), Set.of());
+        assertEquals(0, capacity.remaining(ledger, port, "minecraft:birch_log"));
+        assertEquals(62, capacity.remaining(ledger, port, "minecraft:oak_planks"));
+        var delivery = ProductionFuelPolicy.nextDelivery(RULES.production(), work, recipe, ProductionStations.Machine.installed(spec.id()), spec,
+                ledger, HOME, List.of(storage), 10, 0).orElseThrow();
+        assertEquals("minecraft:oak_planks", delivery.item()); assertEquals(62, delivery.quantity());
+        var incompatibleOnly = ledger.destroy(id, Map.of(spare, 64), Map.of());
+        assertTrue(ProductionFuelPolicy.nextDelivery(RULES.production(), work, recipe, ProductionStations.Machine.installed(spec.id()), spec,
+                incompatibleOnly, HOME, List.of(storage), 10, 0).isEmpty(), "another fuel must wait until the occupied slot clears");
+        var full = ledger.transfer(id, portId, Map.of(spare, 62), Map.of());
+        assertTrue(ProductionFuelPolicy.nextDelivery(RULES.production(), work, recipe, ProductionStations.Machine.installed(spec.id()), spec,
+                full, HOME, List.of(storage), 1, 0).isEmpty());
+        assertEquals(0, new ColdContainerCapacity(capacity.publisher(), capacity.source(), capacity.layout(), Set.of(spec.fuelSlot().orElseThrow()))
+                .remaining(ledger, port, "minecraft:oak_planks"));
+    }
     @Test void exhaustedBakeryRefuelsThroughActualStockLoansAndRecoveryWithoutLosingPaidWorkOrCarriedFuel() {
         var f = fixture(); var spec = f.station().station(); var operation = f.station().machine().operation().orElseThrow();
         var progress = WorkProgress.pending(640, 0).resume(0, 1000, 200).pause(200); var partial = operation.withProgress(progress);

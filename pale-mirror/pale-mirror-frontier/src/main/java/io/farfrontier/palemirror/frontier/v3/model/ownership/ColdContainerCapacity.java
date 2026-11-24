@@ -13,6 +13,17 @@ public record ColdContainerCapacity(CanonicalOwnerId publisher, ResourceStockSou
                 || individualSlots.stream().anyMatch(slot -> slot < 0 || slot >= layout.capacity()))
             throw new IllegalArgumentException("COLD capacity lacks its detached source or declared physical publisher");
     }
+    /** Read-only room for one incoming 64-stack kind in its actual section.
+     * Occupied slots of other kinds and independent items cannot be borrowed. */
+    public int remaining(FungibleResourceLedger resources, ResourceCustody.Container destination, String kind) {
+        if (!destination.containerId().equals(source.container())) throw new IllegalArgumentException("capacity belongs to another receiver");
+        var quantities = new HashMap<String, Integer>();
+        for (var account : resources.accounts().values()) if (account.custody().equals(destination))
+            account.lotQuantities().forEach((id, count) -> quantities.merge(resources.lots().get(id).itemKind(), count, Math::addExact));
+        long slots = layout.slots(destination.section()).stream().filter(slot -> !individualSlots.contains(slot)).count();
+        long otherSlots = quantities.entrySet().stream().filter(entry -> !entry.getKey().equals(kind)).mapToLong(entry -> Math.ceilDiv(entry.getValue(), 64)).sum();
+        return Math.toIntExact(Math.max(0, (slots - otherSlots) * 64 - quantities.getOrDefault(kind, 0)));
+    }
     public void requireFits(FungibleResourceLedger resources) {
         var quantities = new TreeMap<ContainerSectionId,Map<String,Integer>>();
         for (var account : resources.accounts().values()) if (account.custody() instanceof ResourceCustody.Container container && container.containerId().equals(source.container())) {

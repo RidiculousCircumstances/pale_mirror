@@ -189,6 +189,15 @@ final class FrontierV3OwnedCargo {
     /** Quantity-only changes have their own derived facts; they do not enter the
      * all-store route selector. The existing movement provider owns route validity,
      * and the resource executor still admits the actual capacity/physical effect. */
+    boolean stationReceiverFull(ActorContainerItemOrder place, boolean cold) {
+        if (!cold || !(place.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation)
+                || !(place.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
+                || !(portion.destinationCustody() instanceof ResourceCustody.Container destination)) return false;
+        var read = resource.state().orElseThrow(); var source = read.sources().containers().get(destination.containerId());
+        if (source == null) return false;
+        return FrontierV3ColdStorageCapacity.capture(bindings, resource, source, portion.itemKind())
+                .map(capacity -> capacity.remaining(read.resources(), destination, portion.itemKind()) < CargoManifestRefresh.read(read, place).remaining().values().stream().mapToInt(Integer::intValue).sum()).orElse(false);
+    }
     RetainedReceiving retainedContact(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job,
             ActorContainerItemOrder place, boolean cold, boolean rejected) {
         var choice = choices.computeIfAbsent(job.actor(), ignored -> new Choice());
@@ -207,7 +216,7 @@ final class FrontierV3OwnedCargo {
                     Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)));
         // LOADING, a cold lease or the visitor's HOT/COLD residence changes the
         // physical admission, not the identity of a still-declared receiver.
-        boolean usable = declared && source != null
+        boolean usable = declared && source != null && !stationReceiverFull(place, cold)
                 && unavailable.getOrDefault(target, 0L) <= level.getGameTime();
         var rejectedGeometry = unavailableContacts.get(place.station());
         boolean contact = !rejected && (rejectedGeometry == null

@@ -34,9 +34,16 @@ public final class ProductionFuelPolicy {
                 available.merge(fuel.itemKind(), count, Math::addExact); oneSource.merge(fuel.itemKind(), count, Math::max); durations.put(fuel.itemKind(), fuel.burnTicks());
             }
         }
+        // The declared fuel port is one stack. Different fuel kinds cannot be
+        // mixed even when both would provide sufficient heat.
+        int occupied = port == null ? 0 : port.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
+        var presentKinds = port == null ? java.util.Set.<String>of() : port.lotQuantities().keySet().stream()
+                .map(id -> resources.lots().get(id).itemKind()).collect(java.util.stream.Collectors.toSet());
+        if (occupied >= 64) return java.util.Optional.empty();
+        if (!presentKinds.isEmpty()) durations.keySet().removeIf(kind -> !presentKinds.contains(kind));
         if (durations.isEmpty()) return java.util.Optional.empty();
         var selected = io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement.select(missing, durations, item -> available.getOrDefault(item, 0L));
-        return java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement(selected.item(), Math.min(64L, Math.min(selected.quantity(), oneSource.get(selected.item())))));
+        return java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement(selected.item(), Math.min(64L - occupied, Math.min(selected.quantity(), oneSource.get(selected.item())))));
     }
     /** Heat obligation alone, before choosing a source or deducting existing fuel. */
     public static long remainingBurnTicks(WorkCatalog work, ProductionRecipe recipe, ProductionStations.Machine machine, int speedPermille, long tick) {

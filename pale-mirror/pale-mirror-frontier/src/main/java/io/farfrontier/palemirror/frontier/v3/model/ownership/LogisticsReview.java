@@ -116,6 +116,7 @@ public final class LogisticsReview {
             boolean same = job.cargo() instanceof LogisticsJob.Materials material && next instanceof LogisticsJob.Materials replacement && material.trip().take().equals(replacement.trip().take())
                         && (material.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation
                             ? material.trip().place().containerEndpoint().equals(replacement.trip().place().containerEndpoint())
+                                || input.unavailable() && replacement.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleContainer
                             : replacement.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleContainer)
                         && carriedMatches(stock, replacement.trip().place())
                     || job.cargo() instanceof LogisticsJob.Equipment exact && next instanceof LogisticsJob.Equipment replacementExact && exact.item().equals(replacementExact.item())

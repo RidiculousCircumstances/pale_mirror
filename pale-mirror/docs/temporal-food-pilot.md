@@ -66,6 +66,24 @@ records the currently ready batches; compare these to actual BAKE quantity befor
 changing this policy. Full-supply waiting or arbitrary work-speed changes would
 not repair the proven dispatch serialization.
 
+### Fuel-port capacity and retained deliveries
+
+The first pipeline observation found a separate upstream refusal loop: real stock
+snapshot130048 held two oak planks in the bakery's single FUEL slot, while
+courier4-30/job338 carried one birch log. The fuel request selected another kind
+without accounting for the occupied slot. COLD capacity correctly refused mixing;
+the courier released/reborrowed and retried the same impossible deposit.
+
+Fuel requests now retain the existing slot kind and cap replenishment by its
+remaining room. The shared COLD capacity model exposes actual room by compartment
+and item kind; the receiving facts treat a known full machine port as unavailable.
+The existing receiver selector may return unchanged cargo to an eligible warehouse.
+The courier reducer permits that station-to-warehouse change only with explicit
+unavailable input; an ordinary fixed delivery still cannot silently change its
+endpoint. Returning supplies is not evidence that the machine was supplied.
+Unknown capacity remains subject to ordinary admission; native slot checks and
+stock-owner validation stay authoritative. No reserved or spent stock is recreated.
+
 ## Recovery first
 Use the existing stopped-world joint checkpoint mechanism, extended with a dedicated
 Temporal persistence/visibility DB pair. Stop game/native effects, then stop Worker and

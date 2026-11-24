@@ -375,4 +375,31 @@ class LogisticsOwnerWorkTest {
         var wrong = LogisticsOwnerCodec.snapshot(state); wrong[0] = 0;
         assertThrows(IllegalArgumentException.class, () -> LogisticsOwnerCodec.snapshot(wrong));
     }
+    @Test void carriedSupplyCanReturnFromAnUnavailableMachinePortWithoutInventingDelivery() {
+        var job = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:return-supply")); var stock = stock();
+        var access = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_BORROW, 1), LOGISTICS, job.grant());
+        stock = stock.apply(access);
+        var input = input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        stock = stock.apply(new ResourceStockColdChange.Transfer(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1), access,
+                input.coldActor().orElseThrow(), job.interaction(), stock.sources().containers().get(SOURCE)));
+        stock = stock.apply(new ResourceStockChange.Release(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), access));
+        var trip = ((LogisticsJob.Materials) job.cargo()).trip(); var carried = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
+        var machine = ProductionFacilityLayout.stations(BOOT.settlements().getFirst().structures().stream().filter(value -> ProductionFacilityLayout.supports(value.kind())).findFirst().orElseThrow()).getFirst();
+        var port = machine.custody(ActorContainerItemOrder.StationPort.INPUT);
+        var refused = new ActorContainerItemOrder(job.id(), ACTOR, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(carried.sourceAccountId(), carried.sourceCustody(), ContainerResourceAccounts.id(port), port,
+                        Optional.empty(), carried.itemKind(), carried.lotQuantities()), new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(machine, ActorContainerItemOrder.StationPort.INPUT), machine.workerStation(), trip.place().actorSlot(), 4, 1);
+        job = job.cargo(new LogisticsJob.Materials(new CargoTrip(trip.take(), refused)), LogisticsJob.Phase.TO_DESTINATION);
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);
+        var destination = new ResourceCustody.Container(SOURCE);
+        var returned = new ActorContainerItemOrder(job.id(), ACTOR, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(carried.sourceAccountId(), carried.sourceCustody(), ContainerResourceAccounts.id(destination), destination,
+                        Optional.empty(), carried.itemKind(), carried.lotQuantities()), new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(SOURCE), FROM, trip.place().actorSlot(), 6, 1);
+        state = review(state, input(ACTOR, authority(ACTOR, true), stock, TO, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new LogisticsJob.Materials(new CargoTrip(trip.take(), returned))), true));
+        assertEquals(FROM, state.jobs().get(ACTOR).target());
+        assertEquals(LogisticsJob.Phase.TO_DESTINATION, state.jobs().get(ACTOR).phase());
+        assertEquals(Map.of(LOT, 2), stock.resources().accounts().get(carried.sourceAccountId()).lotQuantities(), "rerouting must retain actual cargo, not acknowledge a machine deposit");
+    }
+
 }
