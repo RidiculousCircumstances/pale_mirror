@@ -196,6 +196,8 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
         return new CultivationJob(grant.request(), site, phase == Phase.RELEASING ? Phase.CLEARING : phase,
                 toolClaim, toolReturn, toolRequest, work, stock, delivery, returnTo, Optional.empty(), tick);
     }
+    /** Clearing walks retain the visit, but have already released its equipment. */
+    public boolean retainsToolClaim() { return phase != Phase.CLEARING && phase != Phase.RELEASING; }
     public CultivationJob phase(Phase next, long tick) { return new CultivationJob(admission, site, next, toolClaim, toolReturn, toolRequest, work, stock, delivery, returnTo, release, tick); }
     /** Changing the receiving visit retains the original tool loan and custody. */
     public CultivationJob returning(ToolReturn destination, long tick) {

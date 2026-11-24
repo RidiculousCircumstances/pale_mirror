@@ -47,7 +47,10 @@ class FrontierV3TemporalBakeryTest {
                 bridge.stages.put(b.output().value(), Stage.BAKE);
                 await(pilot, () -> pilot.allowsWork(staged));
                 assertTrue(pilot.allowsNeed(staged, collect(staged)), "independent grants must survive asynchronous next-stage publication");
-                assertFalse(pilot.allowsNeed(staged, delivery), "the next order retains its own stage restrictions");
+                assertTrue(pilot.allowsNeed(staged, delivery), "BAKE permits replenishing INPUT while the current batch runs");
+                var wrongPort = new CargoDeliveryNeed(staged.owner(), delivery.id(), new CargoDeliveryNeed.Supply(new ShipmentEndpoint.ProductionPort(
+                        HOME, staged.station(), ActorContainerItemOrder.StationPort.OUTPUT, staged.station().workerStation())), delivery.payload());
+                assertFalse(pilot.allowsNeed(staged, wrongPort), "BAKE does not authorize arbitrary non-input supplies");
             } finally { pilot.close(); }
         }
     }

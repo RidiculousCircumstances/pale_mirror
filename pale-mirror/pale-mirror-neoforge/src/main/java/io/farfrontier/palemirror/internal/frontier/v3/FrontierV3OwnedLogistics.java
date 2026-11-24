@@ -345,8 +345,11 @@ final class FrontierV3OwnedLogistics {
                     var facility = FrontierWorldStateSupport.settlement(bootstrap, station.home()).structures().stream().filter(value -> value.id().equals(station.station().facilityId())).findFirst().orElseThrow();
                     int speed = speeds.getOrDefault(station.station().id(), 1000);
                     long fuelFloor = food.map(value -> HouseholdFuelDemand.nextLoadBurnTicks(bootstrap.ruleset(), value, resources, stations, station, stores, speed)).orElse(0L);
+                    int nextBatches = food.map(value -> HouseholdFoodBuffer.nextBatches(bootstrap.ruleset(), value, resources, stations, station, stores)).orElse(0);
+                    var nextInput = nextBatches == 0 ? Map.<String, Integer>of() : Map.of("minecraft:wheat", Math.multiplyExact(nextBatches,
+                            bootstrap.ruleset().production().require(BakeryRecipes.BREAD).inputUnitsPerBatch()));
                     result.addAll(StationDeliveryNeeds.read(bootstrap.ruleset(), station, resources, stores, items,
-                            SettlementWorkshopServicePort.forWorkplace(facility, station.station().workplaceId()).exteriorApproach(), speed, tick, fuelFloor).stream().filter(need -> foodPilot.allowsNeed(station, need)).toList());
+                            SettlementWorkshopServicePort.forWorkplace(facility, station.station().workplaceId()).exteriorApproach(), speed, tick, fuelFloor, nextInput).stream().filter(need -> foodPilot.allowsNeed(station, need)).toList());
                 }
                 return Optional.of(List.copyOf(result));
             }).ifPresent(future -> { demands = future; future.whenComplete((ignored, failure) -> ready.run()); });

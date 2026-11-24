@@ -237,10 +237,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         if (witness != null && (witness.stock().revision() != input.stock().revision() || !witness.needs().equals(input.needs())
                 || !KnownPedestrianRouteKnowledge.sameGeometryInputs(witness.geometry(), input.geometry()))) retryAfter.clear();
         witness = input;
-        var needs = input.needs().stream().filter(value -> input.owner().jobs().values().stream().noneMatch(job ->
-                job.requester().equals(value.requester()) && job.request().equals(value.id())
-                || value.payload() instanceof CargoDeliveryNeed.Equipment item && job.cargo() instanceof LogisticsJob.Equipment carried && item.item().equals(carried.item())))
-                .distinct().toList();
+        var needs = input.needs().stream().filter(value -> input.owner().jobs().values().stream().noneMatch(value::coveredBy)).distinct().toList();
         var keys = needs.stream().map(RequestKey::of).collect(java.util.stream.Collectors.toSet());
         tasks.entrySet().removeIf(entry -> { if (keys.contains(entry.getKey())) return false; retire(entry.getValue()); return true; });
         retryAfter.keySet().retainAll(keys);

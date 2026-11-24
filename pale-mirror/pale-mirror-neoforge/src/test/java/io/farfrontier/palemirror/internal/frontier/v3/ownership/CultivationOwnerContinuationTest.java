@@ -243,6 +243,44 @@ class CultivationOwnerContinuationTest {
         assertEquals(CultivationJob.Phase.WORK, waiting.phase()); assertTrue(waiting.work().orElseThrow().progress().complete());
         assertTrue(waiting.work().orElseThrow().execution().isEmpty());
     }
+    @Test void anotherWorkersStockLoanDoesNotBlockAdmissionButUnissuedToolClaimsStayExclusive() {
+        var f = fixture(); var original = f.resources().claim().expectedItem();
+        var second = new ExactItemStack(new SubjectId("item:second-hoe"), original.economicOwnerId(), original.itemKind(), 1,
+                new InventoryCustody.ContainerSlot(f.resources().claim().source().containerId(), 1), original.condition());
+        var tool = ExactEquipmentState.fresh(new CanonicalOwnerId(f.fields().owner().world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, second.id()),
+                second, f.resources().tool().permittedUses());
+        var incoming = admission(f, f.fields(), new SubjectId("resident:second-farmer"), tool);
+        var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var accepted = CultivationWorkReview.review(f.fields(), rules, incoming).orElseThrow().apply(f.fields());
+        assertEquals(2, accepted.jobs().size());
+        assertTrue(accepted.jobs().get(incoming.actor()).stock().isEmpty());
+        assertEquals(f.job().stock(), accepted.jobs().get(f.job().actor()).stock(), "new staffing cannot replace the running worker's stock loan");
+        var competing = admission(f, accepted, new SubjectId("resident:third-farmer"), tool);
+        assertTrue(CultivationWorkReview.review(accepted, rules, competing).isEmpty(),
+                "an admitted job owns its tool intention before the independent equipment reservation arrives");
+        var prior = accepted.jobs().get(incoming.actor());
+        var cleared = new CultivationOwnerState.JobChanged(prior.actor(), Optional.of(prior),
+                Optional.of(prior.phase(CultivationJob.Phase.CLEARING, 3))).apply(accepted);
+        assertTrue(CultivationWorkReview.review(cleared, rules, competing).isPresent(), "a clearing walk cannot keep already released equipment unavailable");
+    }
+    private static CultivationWorkReview.Input admission(Fixture f, CultivationOwnerState state, SubjectId actor, ExactEquipmentState tool) {
+        var controller = f.fields().owner();
+        var authority = ResidentAuthorityState.vacant(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),
+                Map.of(controller, Set.of(ActorActivityKind.FIELD_HARVEST)));
+        var body = new ActorBodyOwnerState(new ActorBodyState(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor),
+                f.resources().body().body().location(), FencedRecoveryState.empty()), Optional.empty());
+        var acquire = new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                authority.generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.FIELD_HARVEST,
+                    state.jobId(state.workSequence() + 1), ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var claim = OwnedFieldEquipmentVisit.reserve(tool, new ResidentAuthorityState.Grant(acquire, acquire.successor()), f.resources().claim().source(), 1);
+        var offered = new CultivationJob(acquire, f.job().site(), CultivationJob.Phase.ADMITTING, claim,
+                new CultivationJob.ToolReturn(claim.source(), (InventoryCustody.ContainerSlot) tool.item().custody()), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                body.body().location().supportingSurface(), Optional.empty(), 2);
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, controller.subject()),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(actor))));
+        return new CultivationWorkReview.Input(actor, Optional.empty(), authority, body, economy, tool, f.stock(), Optional.empty(), Optional.empty(), Optional.of(offered),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 3, Optional.empty());
+    }
     @Test void externallyCoordinatedVisitWaitsForEquipBeforeRequestingItsTool() {
         var f = fixture(); var prior = f.job();
         var job = prior.transition(CultivationJob.Phase.ADMITTING, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 2);

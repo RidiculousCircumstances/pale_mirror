@@ -216,6 +216,42 @@ class OwnedProductionDemandTest {
         assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, f.stock(), List.of(competing, other), other, f.stores(), 1000), "another admitted order owns its material backing first");
         assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, f.stock(), List.of(oven), oven, List.of(), 1000), "no admissible warehouse backing means no buffer");
     }
+    @Test void nextGrainLoadOverlapsBakingWithoutCountingItsCurrentIngredientsTwice() {
+        var recipe = RULES.production().require(BakeryRecipes.BREAD);
+        var food = new HouseholdFoodDemand.Demand(100, 100, 300, 300, 1, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
+        for (int[] example : List.of(new int[]{3, 3, 0, 0}, new int[]{9, 3, 2, 6}, new int[]{9, 6, 2, 3}, new int[]{6, 6, 1, 0})) {
+            var f = batchStock(Map.of("minecraft:wheat", example[0]));
+            var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+            var source = f.stock().resources().accounts().get(new SubjectId("custody:batch-0")); var lot = source.lotQuantities().keySet().iterator().next();
+            var custody = oven.station().custody(ActorContainerItemOrder.StationPort.INPUT); var input = ContainerResourceAccounts.id(custody);
+            var ledger = f.stock().resources().transferToNewAccount(source.id(), new CustodyAccount(input, custody, Map.of(lot, example[1]), Map.of()));
+            var stock = OwnedStockFixtures.fresh(STOCK, ledger, f.stock().controllers());
+            var actor = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, new SubjectId("resident:baker"));
+            var acquire = new ResidentAuthorityChange.Acquire(actor, new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                    new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, new SubjectId("work:baking"), io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                    ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+            var grant = ResidentAuthorityState.vacant(actor, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))).opened(acquire).completed().current().orElseThrow();
+            var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("operation:current")), oven.station().id(), new SubjectId("work:baking"),
+                    recipe.id(), new ProductionOperation.FungibleInput(input, Map.of(lot, 3), Map.of()), new SubjectId("lot:current-bread"), 3, 1,
+                    Optional.of(WorkProgress.pending(320, 0)), false, new ProductionOperation.SettlementInitiator(HOME), Optional.empty());
+            oven = new ProductionStationOwnerState(oven.owner(), HOME, oven.station(), 1, oven.machine().start(operation), Optional.of(grant), Optional.empty(), 0);
+            int batches = HouseholdFoodBuffer.nextBatches(RULES, food, stock, List.of(oven), oven, f.stores());
+            assertEquals(example[2], batches);
+            if (example[0] == 6) {
+                var other = station("z_competing", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+                other = other.prepared(new StationSupplyOrder(other.owner(), 1, recipe.id(), 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:other"))).apply(other);
+                assertEquals(1, HouseholdFoodBuffer.nextBatches(RULES, food, stock, List.of(oven, other), oven, f.stores()));
+                assertEquals(1, HouseholdFoodBuffer.nextBatches(RULES, food, stock, List.of(other, oven), oven, f.stores()),
+                        "another order cannot allocate grain already delivered to this INPUT");
+            }
+            var needs = StationDeliveryNeeds.read(RULES, oven, stock, f.stores(), List.of(), FLOOR, 1000, 0, 0,
+                    batches == 0 ? Map.of() : Map.of("minecraft:wheat", batches * 3));
+            assertEquals(example[3], needs.stream().filter(value -> value.payload() instanceof CargoDeliveryNeed.Material material && material.kind().equals("minecraft:wheat"))
+                    .mapToInt(value -> ((CargoDeliveryNeed.Material) value.payload()).quantity()).sum());
+            assertEquals(example[0], stock.resources().totalQuantity(HOME, "minecraft:wheat"));
+            assertFalse(oven.machine().operation().orElseThrow().transformed(), "buffering cannot produce bread");
+        }
+    }
     private static int fuelQuantity(List<CargoDeliveryNeed> needs) {
         return needs.stream().filter(value -> value.route() instanceof CargoDeliveryNeed.Supply supply && supply.receiving() instanceof ShipmentEndpoint.ProductionPort port
                 && port.port() == ActorContainerItemOrder.StationPort.FUEL).map(CargoDeliveryNeed::payload).map(CargoDeliveryNeed.Material.class::cast)

@@ -119,7 +119,9 @@ public final class FrontierV3TemporalBakery {
         if (stage == null) return true;
         return need.route() instanceof CargoDeliveryNeed.Collect ? stage == Stage.STORE
                 : stage == Stage.SUPPLY || stage == Stage.BAKE && need.payload() instanceof CargoDeliveryNeed.Material material
-                    && bootstrap.ruleset().production().fuels().stream().anyMatch(fuel -> fuel.itemKind().equals(material.kind()));
+                    && (bootstrap.ruleset().production().fuels().stream().anyMatch(fuel -> fuel.itemKind().equals(material.kind()))
+                        || need.route() instanceof CargoDeliveryNeed.Supply supply && supply.receiving() instanceof ShipmentEndpoint.ProductionPort port
+                            && port.port() == ActorContainerItemOrder.StationPort.INPUT);
     }
     void advance(ServerLevel level, FrontierV3SecurityOwners.Bindings bindings, java.util.function.Predicate<SubjectId> evidencePending) {
         advance(level.getGameTime(), bindings, evidencePending);

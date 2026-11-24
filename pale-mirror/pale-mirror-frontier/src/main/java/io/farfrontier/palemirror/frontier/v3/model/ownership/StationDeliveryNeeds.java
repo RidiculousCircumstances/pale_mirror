@@ -14,14 +14,28 @@ public final class StationDeliveryNeeds {
     }
     public static List<CargoDeliveryNeed> read(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
             List<ContainerRecord> stores, Collection<ExactEquipmentState> equipment, SurfaceAnchor exterior, int speed, long tick, long backedHeatFloor) {
+        return read(rules, state, stock, stores, equipment, exterior, speed, tick, backedHeatFloor, Map.of());
+    }
+    public static List<CargoDeliveryNeed> read(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
+            List<ContainerRecord> stores, Collection<ExactEquipmentState> equipment, SurfaceAnchor exterior, int speed, long tick,
+            long backedHeatFloor, Map<String, Integer> successorInputs) {
         var result = new ArrayList<CargoDeliveryNeed>(); var operation = state.machine().operation().orElse(null); var order = state.supply().orElse(null);
+        var targets = new TreeMap<String, Integer>();
+        if (order != null) targets.putAll(order.materials());
+        else if (!successorInputs.isEmpty() && operation != null && !operation.transformed()) operation.inputCustody().materials().ifPresent(materials ->
+                materials.lots().forEach((lot, quantity) -> targets.merge(stock.resources().lots().get(lot).itemKind(), quantity, Math::addExact)));
+        successorInputs.forEach((kind, quantity) -> {
+            if (quantity < 0 || quantity > 64) throw new IllegalArgumentException("invalid successor input buffer");
+            targets.merge(kind, quantity, Math::addExact);
+        });
+        var input = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.INPUT));
+        for (var material : targets.entrySet()) {
+            int present = stock.resources().accounts().containsKey(input) ? stock.resources().unclaimedQuantity(input, state.home(), material.getKey()) : 0;
+            if (present < material.getValue()) result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, "input-" + material.getKey()),
+                    new CargoDeliveryNeed.Supply(port(state, ActorContainerItemOrder.StationPort.INPUT, exterior)),
+                    new CargoDeliveryNeed.Material(material.getKey(), Math.min(64, material.getValue() - present))));
+        }
         if (order != null) {
-            var input = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.INPUT));
-            for (var material : new TreeMap<>(order.materials()).entrySet()) {
-                int present = stock.resources().accounts().containsKey(input) ? stock.resources().unclaimedQuantity(input, state.home(), material.getKey()) : 0;
-                if (present < material.getValue()) result.add(new CargoDeliveryNeed(state.owner(), id(state, order.sequence(), "input-" + material.getKey()),
-                        new CargoDeliveryNeed.Supply(port(state, ActorContainerItemOrder.StationPort.INPUT, exterior)), new CargoDeliveryNeed.Material(material.getKey(), material.getValue() - present)));
-            }
             order.maintenance().ifPresent(target -> equipment.stream().filter(value -> value.owner().subject().equals(target.id()) && !value.nativePending() && value.reservation().isEmpty())
                     .flatMap(value -> value.currentItem().stream()).filter(item -> item.custody() instanceof InventoryCustody.ContainerSlot slot
                             && !(slot.containerId().equals(state.station().containerId()) && slot.slot() == state.station().maintenanceSlot().orElse(-1)))

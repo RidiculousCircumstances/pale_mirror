@@ -185,6 +185,8 @@ public final class LogisticsReview {
             if (job.cargo() instanceof LogisticsJob.Equipment current && offered.cargo() instanceof LogisticsJob.Equipment next) return current.item().equals(next.item());
             if (job.cargo() instanceof LogisticsJob.Materials current && offered.cargo() instanceof LogisticsJob.Materials next) {
                 var a = (ActorContainerItemOrder.Portion.Fungible) current.trip().take().portion(); var b = (ActorContainerItemOrder.Portion.Fungible) next.trip().take().portion();
+                var destination = (ActorContainerItemOrder.Portion.Fungible) next.trip().place().portion();
+                if (job.pendingDestination(offered.requester(), destination.destinationCustody(), destination.itemKind())) return true;
                 return a.sourceAccountId().equals(b.sourceAccountId()) && !Collections.disjoint(a.lotQuantities().keySet(), b.lotQuantities().keySet());
             }
             return false;

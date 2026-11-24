@@ -7,6 +7,14 @@ import java.util.Objects;
 /** Neutral delivery request. The requesting domain declares the complete route
  * policy and payload; logistics never needs its recipe, station job or role. */
 public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload) {
+    /** Request identity may roll over while a courier still owns the same destination. */
+    public boolean coveredBy(LogisticsJob job) {
+        if (job.requester().equals(requester) && job.request().equals(id)) return true;
+        if (payload instanceof Equipment item && job.cargo() instanceof LogisticsJob.Equipment carried) return item.item().equals(carried.item());
+        var destination = route instanceof Supply supply ? supply.receiving() : route instanceof Relocate move ? move.receiving() : null;
+        return destination != null && payload instanceof Material material
+                && job.pendingDestination(requester, destination.custody(), material.kind());
+    }
     public sealed interface Route permits Supply, Collect, Relocate { SubjectId home(); }
     public record Supply(ShipmentEndpoint receiving) implements Route {
         public Supply { Objects.requireNonNull(receiving); }

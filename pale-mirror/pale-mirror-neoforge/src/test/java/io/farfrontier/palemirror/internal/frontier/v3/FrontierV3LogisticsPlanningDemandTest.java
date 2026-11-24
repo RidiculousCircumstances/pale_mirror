@@ -59,6 +59,28 @@ class FrontierV3LogisticsPlanningDemandTest {
         var another = new CargoDeliveryNeed(planned.requester(), planned.id(), planned.route(), new CargoDeliveryNeed.Equipment(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, "item:other")));
         assertTrue(FrontierV3OwnedLogisticsPlanning.forCurrentNeed(exactNeed, another, exactOffer).isEmpty());
     }
+    @Test void aRequestRolloverDoesNotLaunchAnotherCourierIntoTheSameMaterialPort() {
+        var before = need(6); var original = offer(3); var trip = ((LogisticsJob.Materials) original.cargo()).trip();
+        var spec = new ProductionStationSpec(new SubjectId("station:bakery"), new SubjectId("facility:bakery"), DESTINATION, ProductionEquipment.BENCH,
+                ProductionStationSpec.Capability.BAKING, new ProductionStationSpec.WorkplaceId("bakery"), TO, TO.offset(0, 0, 1), FacilityFacing.NORTH, 0, 1, 2);
+        var receiving = new ShipmentEndpoint.ProductionPort(HOME, spec, ActorContainerItemOrder.StationPort.INPUT, TO);
+        var destination = receiving.custody();
+        var prior = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
+        var portion = new ActorContainerItemOrder.Portion.Fungible(prior.sourceAccountId(), prior.sourceCustody(), ContainerResourceAccounts.id(destination),
+                destination, prior.claimId(), prior.itemKind(), prior.lotQuantities());
+        var place = new ActorContainerItemOrder(trip.place().ownerId(), ACTOR, ActorContainerItemOrder.Direction.PLACE, portion,
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(spec, ActorContainerItemOrder.StationPort.INPUT), TO,
+                trip.place().actorSlot(), trip.place().goalOrdinal(), trip.place().goalRevision());
+        var delivery = original.cargo(new LogisticsJob.Materials(new CargoTrip(trip.take(), place)), LogisticsJob.Phase.ADMITTING);
+        var next = new CargoDeliveryNeed(before.requester(), new SubjectId("delivery:successor"),
+                new CargoDeliveryNeed.Supply(new ShipmentEndpoint.ProductionPort(HOME, spec, ActorContainerItemOrder.StationPort.INPUT, TO.offset(1, 0, 0))), before.payload());
+        assertTrue(next.coveredBy(delivery), "another exterior approach still addresses the same INPUT custody");
+        assertTrue(delivery.pendingDestination(before.requester(), destination, "minecraft:wheat"));
+        assertFalse(delivery.advance(LogisticsJob.Phase.CLEARING).pendingDestination(before.requester(), destination, "minecraft:wheat"));
+        assertFalse(delivery.pendingDestination(before.requester(), destination, "minecraft:coal"));
+        assertFalse(original.pendingDestination(before.requester(), new ResourceCustody.Container(DESTINATION), "minecraft:wheat"),
+                "independent OUTPUT collections must not serialize on an ordinary receiving warehouse");
+    }
     private static final WorldId WORLD = new WorldId("test:logistics-remaining-demand");
     private static final SubjectId HOME = new SubjectId("settlement:one"), ACTOR = new SubjectId("resident:one"), SOURCE = new SubjectId("container:source"), DESTINATION = new SubjectId("container:destination");
     private static final SurfaceAnchor FROM = SurfaceAnchor.at(0, 64, 0), TO = SurfaceAnchor.at(3, 64, 0);

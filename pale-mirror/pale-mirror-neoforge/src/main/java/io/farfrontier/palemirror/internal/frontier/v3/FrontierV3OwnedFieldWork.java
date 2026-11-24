@@ -117,6 +117,7 @@ final class FrontierV3OwnedFieldWork {
             var kind = input.field().fields().declarations().get(id).kind(); var source = input.tools().get(tool); var item = source.state();
             if (!FieldWorkDemand.available(cycle, cropDemand.getOrDefault(kind, 0L) > 0)) return Optional.empty();
             if (!(source.hot() || source.cold() || source.canonicalNative()) || item.retired() || item.nativePending() || item.reservation().isPresent()
+                    || input.field().jobs().values().stream().anyMatch(job -> job.retainsToolClaim() && job.toolClaim().target().equals(item.owner()))
                     || !(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(source.storage().container().id())
                     || !FieldEquipment.requirements(kind).serviceable(input.geometry().bootstrap().ruleset().tools(), item.item())) return Optional.empty();
             var declared = EquipmentSourceAccess.pickup(source.storage(), item.item(), input.geometry().bootstrap());
@@ -224,10 +225,8 @@ final class FrontierV3OwnedFieldWork {
         // The reply owns the next wake. Do not poll an already elapsed labour
         // boundary while its exact current review is still being adopted.
         if (home.delivery != null && !home.delivery.isDone()) return OptionalLong.empty();
-        // Admission cannot use the shared visit while another job owns stock.
-        // Retain its result, but let that holder's own readiness wake it.
-        if (home.planning != null && home.planning.isDone()
-                && state.jobs().values().stream().noneMatch(job -> job.stock().isPresent())) return OptionalLong.of(tick);
+        // Admission acquires another resident/tool, not the current stock loan.
+        if (home.planning != null && home.planning.isDone()) return OptionalLong.of(tick);
         if (!home.readyActors.isEmpty()) return OptionalLong.of(tick);
         long next = home.demand.pending() ? Long.MAX_VALUE : home.demand.nextRefresh();
         if (home.demand.ready()) next = tick;
@@ -442,7 +441,7 @@ final class FrontierV3OwnedFieldWork {
         var preferredActor = interruptActor.isPresent() ? interruptActor
                 : resourceTurn ? resourceActor : Optional.<SubjectId>empty();
         home.resourceContinuationTurn = !resourceTurn;
-        var admissionCandidate = !workDue && resourceActor.isEmpty() ? offer.map(CultivationJob::actor) : Optional.<SubjectId>empty();
+        var admissionCandidate = !workDue ? offer.map(CultivationJob::actor) : Optional.<SubjectId>empty();
         var actor = preferredActor.orElseGet(() -> {
             // Paid labour whose clock is finished precedes ordinary reviews.
             // Keep the resource-holder and interruption turns above: they can
@@ -453,7 +452,7 @@ final class FrontierV3OwnedFieldWork {
                 return due != null && due.progress().activeUntilTick() <= level.getGameTime() && !due.equals(home.dispatchedWork.get(value.actor()));
             }).map(CultivationJob::actor).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
             if (actors.isEmpty()) { actors.addAll(state.jobs().keySet()); admissionCandidate.filter(candidate -> !actors.contains(candidate)).ifPresent(actors::add); }
-            return home.turns.nextReady(actors, java.util.function.Function.identity(), home.readyActors::contains).orElseThrow();
+            return home.turns.nextReady(actors, java.util.function.Function.identity(), candidate -> home.readyActors.contains(candidate) || admissionCandidate.filter(candidate::equals).isPresent()).orElseThrow();
         });
         home.readyActors.remove(actor);
         var job = state.jobs().get(actor); var offered = offer.orElse(null); var retained = job == null ? offered : job;

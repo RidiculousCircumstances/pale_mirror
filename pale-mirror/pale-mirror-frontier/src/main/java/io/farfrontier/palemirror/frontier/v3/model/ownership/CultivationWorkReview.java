@@ -37,7 +37,9 @@ public final class CultivationWorkReview {
                     || !offered.admission().operation().producer().equals(state.owner()) || offered.admission().expectedGeneration() != authority.generation()
                     || offered.phase() != CultivationJob.Phase.ADMITTING || !offered.returnTo().equals(input.body().body().location().supportingSurface())
                     || !offered.toolClaim().target().equals(tool.owner()) || offered.toolClaim().expectedRevision() != tool.revision() || !offered.toolClaim().expectedItem().equals(tool.lastItem())
-                    || tool.retired() || tool.nativePending() || tool.reservation().isPresent() || !state.fields().declarations().containsKey(offered.site())
+                    || tool.retired() || tool.nativePending() || tool.reservation().isPresent()
+                    || state.jobs().values().stream().anyMatch(value -> value.retainsToolClaim() && value.toolClaim().target().equals(tool.owner()))
+                    || !state.fields().declarations().containsKey(offered.site())
                     || !FieldWorkDemand.available(state.fields().cycle(offered.site()), input.harvestDemand())
                     || !FieldEquipment.requirements(state.fields().declarations().get(offered.site()).kind()).serviceable(rules.tools(), tool.item())) return Optional.empty();
             return change(input, Optional.of(offered));

@@ -60,6 +60,12 @@ public record LogisticsJob(ResidentAuthorityChange.Acquire admission, CanonicalO
         if (!(cargo instanceof Materials material) || phase != Phase.TAKE && phase != Phase.PLACE) throw new IllegalArgumentException("courier has no material interaction");
         return phase == Phase.TAKE ? material.trip().take() : material.trip().place();
     }
+    public boolean pendingDestination(CanonicalOwnerId producer, ResourceCustody destination, String kind) {
+        if (!(destination instanceof ResourceCustody.Container container) || container.section().equals(ContainerSectionId.STOCK)) return false;
+        if (!requester.equals(producer) || phase == Phase.CLEARING || phase == Phase.RELEASING || !(cargo instanceof Materials material)) return false;
+        var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
+        return portion.destinationCustody().equals(destination) && portion.itemKind().equals(kind);
+    }
     public LogisticsJob advance(Phase next) { return new LogisticsJob(admission, requester, request, cargo, next, returnTo, Optional.empty(), transition + 1); }
     public LogisticsJob cargo(Cargo next, Phase nextPhase) { return new LogisticsJob(admission, requester, request, next, nextPhase, returnTo, Optional.empty(), transition + 1); }
     public LogisticsJob releasing(ResidentAuthorityChange.Release value) { return new LogisticsJob(admission, requester, request, cargo, Phase.RELEASING, returnTo, Optional.of(value), transition + 1); }
