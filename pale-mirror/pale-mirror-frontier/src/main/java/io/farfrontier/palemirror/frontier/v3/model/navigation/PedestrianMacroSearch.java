@@ -37,6 +37,14 @@ final class PedestrianMacroSearch {
         this.start = start; this.target = target; this.observed = observed;
     }
     void rebase(PedestrianRouteGeometry geometry) { this.geometry = geometry; }
+    /** A hint may outrank cheap cell shortcuts only with warm endpoints and
+     * actual source membership. This lookup acquires no graph or terrain. */
+    boolean warmCandidate() {
+        var origin = cache.completed(geometry, PedestrianRegion.Tile.at(start));
+        var destination = cache.completed(geometry, PedestrianRegion.Tile.at(target));
+        if (origin == null || destination == null || origin.component(start) < 0 || destination.component(target) < 0) return false;
+        return !graphs.at(new Node(origin.tile, origin.component(start))).isEmpty();
+    }
     int advance(int budget, BooleanSupplier mayContinue) {
         int work = 0;
         while (!finished && work < budget && mayContinue.getAsBoolean()) {

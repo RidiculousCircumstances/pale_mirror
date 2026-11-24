@@ -5,6 +5,46 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianLocalSearchTest {
+    @Test void anOptimisticCostCutoffSurvivesYieldsAndRebaseWithoutInventingANegativeProof() {
+        var ground = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 128, 4); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor point) { return false; }
+        };
+        var probe = new PedestrianLocalSearch(ground, SurfaceAnchor.at(1, 63, 1), SurfaceAnchor.at(100, 63, 1), ignored -> { }, false, 10);
+        probe.advance(4, () -> true); assertFalse(probe.finished());
+        probe.rebase(ground); probe.advance(4, () -> true); assertFalse(probe.finished());
+        assertEquals(2, probe.advance(4, () -> true));
+        assertTrue(probe.finished()); assertNull(probe.result());
+        assertFalse(probe.disconnected()); assertFalse(probe.knowledgeBlocked());
+        assertEquals(0, probe.advance(1000, () -> true), "a yielded shortcut cannot repeatedly recharge its cost bound");
+    }
+    @Test void aWarmRegionalDetourRemainsExecutableWithoutWaitingForBothLocalFloods() {
+        var revision = PedestrianGeometryRevision.initial();
+        var ground = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 64, 64); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor point) { return point.x() == 11 && point.z() < 48; }
+            public Object version() { return revision; }
+            public java.util.Optional<PedestrianGeometryRevision> regionalRevision() { return java.util.Optional.of(revision); }
+        };
+        var start = SurfaceAnchor.at(5, 63, 1); var target = SurfaceAnchor.at(20, 63, 1);
+        var regions = new PedestrianRegionCache(); var itineraries = new PedestrianItineraryCache();
+        var estimate = new HierarchicalPedestrianSearch(ground, start, target, regions, null, PedestrianRouteExtent.ESTIMATE, itineraries);
+        PedestrianRouteResult known = null;
+        for (int i = 0; i < 128; i++) {
+            estimate.prepareReuse(); known = estimate.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+            estimate.preparePublication(); estimate.publishReuse();
+            if (!known.awaitable()) break;
+        }
+        assertEquals(PedestrianRouteResult.Status.ESTIMATED, known.status());
+        var search = new HierarchicalPedestrianSearch(ground, start, target, regions, null, PedestrianRouteExtent.COMPLETE, itineraries);
+        search.prepareReuse(); var route = search.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+        assertEquals(PedestrianRouteResult.Status.FOUND, route.status(), "the already known detour must not wait behind fresh optimistic floods");
+        assertEquals(start, route.route().getFirst()); assertEquals(target, route.route().getLast());
+        assertTrue(route.route().stream().anyMatch(point -> point.z() >= 48));
+        KnownPedestrianNavigation.requireRoute(ground, route.route());
+    }
     @Test void settlementLengthJourneyUsesBoundedExactSearchWithoutSkippingSlopeOrClosedPassage() {
         java.util.function.Function<Boolean, PedestrianRouteGeometry> terrain = open -> new PedestrianRouteGeometry() {
             public WorldBounds bounds() { return new WorldBounds(0, 0, 192, 5); }

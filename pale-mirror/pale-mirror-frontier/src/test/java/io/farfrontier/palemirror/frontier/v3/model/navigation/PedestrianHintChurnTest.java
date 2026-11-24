@@ -7,6 +7,24 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianHintChurnTest {
+    @Test void anUnrelatedItineraryCannotForceColdRegionConstructionBeforeATwoCellWalk() {
+        var revision = PedestrianGeometryRevision.initial();
+        var ground = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 256, 256); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor point) { return false; }
+        };
+        var hints = new PedestrianItineraryCache(); publish(hints, ground, revision, 0);
+        var regions = new PedestrianRegionCache();
+        var start = SurfaceAnchor.at(40, 63, 40); var target = SurfaceAnchor.at(42, 63, 40);
+        var search = new HierarchicalPedestrianSearch(ground, start, target, regions, null, PedestrianRouteExtent.COMPLETE, hints);
+        search.prepareReuse(); var result = search.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+        assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+        KnownPedestrianNavigation.requireRoute(ground, result.route());
+        assertEquals(0, regions.diagnostic().buildsStarted(), "an unrelated hint cannot turn a cheap walk into a cold regional survey");
+    }
     @Test void aNearbySearchUsesAValidatedTrunkEvenWhenItIsPublishedAfterTheFirstSlice() {
         var revision = PedestrianGeometryRevision.initial();
         PedestrianRouteGeometry geometry = new PedestrianRouteGeometry() {

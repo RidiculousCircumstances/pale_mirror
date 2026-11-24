@@ -12,10 +12,14 @@ import java.util.PriorityQueue;
 
 /** Resumable region/portal search. Each advance has a deterministic work bound, not a timer. */
 public final class HierarchicalPedestrianSearch {
+    /** Optimistic cell shortcuts must not monopolize admission before the
+     * shared regional graph gets a chance. This never bounds the full proof. */
+    private long optimisticWork;
     public static final int MAX_REGIONS = 4_096;
     public static final int MAX_NODES = 16_384;
     public static final int MAX_ROUTE_SURFACES = 65_535;
     public static final int MIN_SLICE_WORK = PedestrianRegion.BUILD_WORK * 5 + 256;
+    private static final int OPTIMISTIC_LOCAL_WORK = MIN_SLICE_WORK;
     private record Node(PedestrianRegion.Tile tile, int component) { }
     private record Candidate(Node node, int distance, int estimate) { }
     private record Edge(Node previous, SurfaceAnchor exit, SurfaceAnchor entrance,
@@ -65,6 +69,7 @@ public final class HierarchicalPedestrianSearch {
     private final PedestrianRouteExtent extent;
     private final PedestrianItineraryCache itineraries;
     private PedestrianMacroSearch itineraryJoin;
+    private boolean warmItinerary;
     private boolean reusePrepared;
     private boolean corridorPrepared;
     private boolean itineraryPublished, itineraryPrepared;
@@ -112,8 +117,8 @@ public final class HierarchicalPedestrianSearch {
                 };
             sharedLocal = regionCache.sharedLocal(geometry, start, target);
             if (sharedLocal == null) {
-                localSearch = new PedestrianLocalSearch(geometry, start, target, observe);
-                reverseLocalSearch = new PedestrianLocalSearch(geometry, target, start, observe, true);
+                localSearch = new PedestrianLocalSearch(geometry, start, target, observe, false, OPTIMISTIC_LOCAL_WORK);
+                reverseLocalSearch = new PedestrianLocalSearch(geometry, target, start, observe, true, OPTIMISTIC_LOCAL_WORK);
             } else observe.accept(start);
         }
     }
@@ -122,15 +127,19 @@ public final class HierarchicalPedestrianSearch {
     /** Captured on the calculation lane, never by taking a live worker lock
      * from Minecraft. Work here excludes prior discarded search generations. */
     public record Progress(String phase, long workSinceReset, int regions, int nodes, int queued,
-            int refinement, int itinerarySize, int routeSurfaces, int expansionDirection, int expansionPortal) { }
+            int refinement, int itinerarySize, int routeSurfaces, int expansionDirection, int expansionPortal,
+            long optimisticWork, long destinationProbeWork, int destinationProbeNodes, boolean itineraryReusePending) { }
     synchronized Progress progress() {
         String phase = terminal != null ? "TERMINAL:" + terminal.status()
-                : sharedLocal != null || localSearch != null || reverseLocalSearch != null ? "LOCAL"
-                : corridorJoin != null ? "CORRIDOR_JOIN" : itineraryJoin != null ? "ITINERARY_JOIN"
-                : !initialized ? "ENDPOINT_REGIONS" : !destinationChecked ? "DESTINATION_PROBE"
+                : sharedLocal != null ? "LOCAL"
+                : corridorJoin != null ? "CORRIDOR_JOIN" : itineraryJoin != null && warmItinerary ? "ITINERARY_JOIN"
+                : localSearch != null || reverseLocalSearch != null ? "LOCAL"
+                : itineraryJoin != null ? "ITINERARY_JOIN" : !initialized ? "ENDPOINT_REGIONS" : !destinationChecked ? "DESTINATION_PROBE"
                 : itinerary != null ? "REFINEMENT" : rewind != null ? "REWIND" : "REGIONAL_EXPANSION";
         return new Progress(phase, work, regions.size(), distance.size(), queue.size(), refinement,
-                itinerary == null ? 0 : itinerary.size(), route.size(), expansionDirection, expansionPortal);
+                itinerary == null ? 0 : itinerary.size(), route.size(), expansionDirection, expansionPortal,
+                optimisticWork, destinationProbe == null ? 0 : destinationProbe.workUnits(),
+                destinationProbe == null ? 0 : destinationProbe.nodeCount(), itineraryJoin != null);
     }
     synchronized boolean finished() { return terminal != null; }
     synchronized PedestrianRegionDependencies dependencies() {
@@ -289,8 +298,11 @@ public final class HierarchicalPedestrianSearch {
             corridorJoin = null; // A stale/incompatible hint is not a negative path proof.
             if (work >= limit || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
         }
+        if (itineraryJoin != null && warmItinerary && !advanceItinerary(limit))
+            return result(PedestrianRouteResult.Status.PLANNING, "ITINERARY_CONNECTION_IN_PROGRESS");
         if (localSearch != null) {
-            work += localSearch.advance(Math.toIntExact(limit - work), mayContinue);
+            int spent = localSearch.advance(Math.toIntExact(limit - work), mayContinue);
+            work += spent; optimisticWork += spent;
             if (!localSearch.finished()) return result(PedestrianRouteResult.Status.PLANNING, "LOCAL_SEARCH_IN_PROGRESS");
             if (localSearch.result() != null) {
                 route.addAll(localSearch.result()); localSearch = null; reverseLocalSearch = null;
@@ -302,7 +314,8 @@ public final class HierarchicalPedestrianSearch {
             if (work >= limit || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
         }
         if (reverseLocalSearch != null) {
-            work += reverseLocalSearch.advance(Math.toIntExact(limit - work), mayContinue);
+            int spent = reverseLocalSearch.advance(Math.toIntExact(limit - work), mayContinue);
+            work += spent; optimisticWork += spent;
             if (!reverseLocalSearch.finished()) return result(PedestrianRouteResult.Status.PLANNING, "TARGET_LOCAL_SEARCH_IN_PROGRESS");
             if (reverseLocalSearch.result() != null) {
                 route.addAll(reverseLocalSearch.result()); reverseLocalSearch = null;
@@ -313,15 +326,8 @@ public final class HierarchicalPedestrianSearch {
             reverseLocalSearch = null;
             if (work >= limit || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
         }
-        if (itineraryJoin != null) {
-            work += itineraryJoin.advance(Math.toIntExact(limit - work), mayContinue);
-            if (!itineraryJoin.finished()) return result(PedestrianRouteResult.Status.PLANNING, "ITINERARY_CONNECTION_IN_PROGRESS");
-            if (itineraryJoin.result() != null) {
-                itinerary = itineraryJoin.result(); refinementStart = start;
-                initialized = destinationChecked = true;
-            }
-            itineraryJoin = null;
-        }
+        if (itineraryJoin != null && !advanceItinerary(limit))
+            return result(PedestrianRouteResult.Status.PLANNING, "ITINERARY_CONNECTION_IN_PROGRESS");
         if (!initialized) {
             if (!geometry.bounds().contains(start.support()) || !geometry.bounds().contains(target.support()))
                 return finish(PedestrianRouteResult.Status.NO_PATH, "ENDPOINT_OUTSIDE_KNOWN_WORLD");
@@ -431,6 +437,19 @@ public final class HierarchicalPedestrianSearch {
         return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
     }
 
+    /** A successful macro hint still requires the existing cell refinement. */
+    private boolean advanceItinerary(long limit) {
+        work += itineraryJoin.advance(Math.toIntExact(limit - work), mayContinue);
+        if (!itineraryJoin.finished()) return false;
+        if (itineraryJoin.result() != null) {
+            itinerary = itineraryJoin.result(); refinementStart = start;
+            initialized = destinationChecked = true;
+            localSearch = null; reverseLocalSearch = null;
+        }
+        itineraryJoin = null;
+        return true;
+    }
+
     private PedestrianRegion region(PedestrianRegion.Tile tile) {
         PedestrianRegion prior = regions.get(tile);
         if (prior != null) return prior;
@@ -468,7 +487,10 @@ public final class HierarchicalPedestrianSearch {
         reusePrepared = true;
         if (itineraries != null) {
             var candidates = itineraries.snapshot(geometry);
-            if (!candidates.isEmpty()) itineraryJoin = new PedestrianMacroSearch(candidates, geometry, regionCache, start, target, dependencies::put);
+            if (!candidates.isEmpty()) {
+                itineraryJoin = new PedestrianMacroSearch(candidates, geometry, regionCache, start, target, dependencies::put);
+                warmItinerary = itineraryJoin.warmCandidate();
+            }
         }
     }
     /** Server publication after generation/dependency checks; never called from a worker. */

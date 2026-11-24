@@ -13,6 +13,8 @@ final class PedestrianLocalSearch {
     private final SurfaceAnchor target;
     private final Consumer<SurfaceAnchor> observed;
     private final boolean reverseEdges;
+    private final long maximumWork;
+    private long workUnits;
     private final Map<SurfaceAnchor, Integer> distances = new HashMap<>();
     private final Map<SurfaceAnchor, SurfaceAnchor> previous = new HashMap<>();
     private final PriorityQueue<Candidate> queue = new PriorityQueue<>(Comparator.comparingLong(Candidate::estimate)
@@ -29,8 +31,13 @@ final class PedestrianLocalSearch {
     }
     PedestrianLocalSearch(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                           Consumer<SurfaceAnchor> observed, boolean reverseEdges) {
+        this(geometry, start, target, observed, reverseEdges, Long.MAX_VALUE);
+    }
+    PedestrianLocalSearch(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
+                          Consumer<SurfaceAnchor> observed, boolean reverseEdges, long maximumWork) {
+        if (maximumWork < 1) throw new IllegalArgumentException("positive local probe work required");
         this.geometry = geometry; this.target = target; this.observed = observed;
-        this.reverseEdges = reverseEdges;
+        this.reverseEdges = reverseEdges; this.maximumWork = maximumWork;
         distances.put(start, 0); queue.add(new Candidate(start, 0, distance(start, target)));
     }
     static boolean nearby(SurfaceAnchor start, SurfaceAnchor target) { return distance(start, target) <= 64; }
@@ -42,7 +49,8 @@ final class PedestrianLocalSearch {
     int advance(int budget, BooleanSupplier mayContinue) {
         int work = 0;
         while (work < budget && !finished && mayContinue.getAsBoolean()) {
-            work++;
+            if (workUnits == maximumWork) { finished = true; break; }
+            work++; workUnits++;
             if (expanding == null) {
                 if (queue.isEmpty()) { exhausted = true; finished = true; break; }
                 if (distances.size() >= MAX_NODES) { finished = true; break; }
@@ -95,8 +103,13 @@ final class PedestrianLocalSearch {
             distances.put(next, cost); previous.put(next, expanding);
             queue.add(new Candidate(next, cost, cost + distance(next, target)));
         }
+        // A shortcut's cost bound is not exhaustion of its known component.
+        // The full regional search remains responsible for the route outcome.
+        if (workUnits == maximumWork) finished = true;
         return work;
     }
+    long workUnits() { return workUnits; }
+    int nodeCount() { return distances.size(); }
     private static long distance(SurfaceAnchor from, SurfaceAnchor to) {
         return Math.abs((long) from.x() - to.x()) + Math.abs((long) from.z() - to.z());
     }

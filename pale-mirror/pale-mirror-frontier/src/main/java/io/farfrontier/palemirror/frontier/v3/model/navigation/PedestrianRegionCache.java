@@ -107,15 +107,19 @@ final class PedestrianRegionCache {
                 : region.refine(from, to, goalFields.acquire(geometry, region, to));
     }
     /** Pure warm-field lookup. No terrain reads, graph construction or queue acquisition. */
+    synchronized PedestrianRegion completed(PedestrianRouteGeometry geometry, PedestrianRegion.Tile tile) {
+        if (geometry.regionalRevision().isEmpty()) return null;
+        var revision = geometry.regionalRevision().orElseThrow(); var bucket = scoped.get(revision.geometryScope());
+        if (bucket == null) return null;
+        var entry = bucket.entries.get(new RegionalKey(tile, revision.baseline(), revision.at(tile.x(), tile.z()), geometry.bounds()));
+        return entry == null ? null : entry.region;
+    }
     synchronized PedestrianRegion.Refinement sharedLocal(PedestrianRouteGeometry geometry,
             io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor from,
             io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor to) {
         var tile = PedestrianRegion.Tile.at(from);
         if (!tile.equals(PedestrianRegion.Tile.at(to)) || geometry.regionalRevision().isEmpty()) return null;
-        var revision = geometry.regionalRevision().orElseThrow(); var bucket = scoped.get(revision.geometryScope());
-        if (bucket == null) return null;
-        var entry = bucket.entries.get(new RegionalKey(tile, revision.baseline(), revision.at(tile.x(), tile.z()), geometry.bounds()));
-        var region = entry == null ? null : entry.region;
+        var region = completed(geometry, tile);
         if (region == null || region.certifiedPlane() || region.component(from) < 0 || region.component(from) != region.component(to)) return null;
         var field = goalFields.completed(region, to, from);
         return field == null ? null : region.refine(from, to, field);
@@ -125,11 +129,9 @@ final class PedestrianRegionCache {
     synchronized Optional<Object> knownComponent(PedestrianRouteGeometry geometry,
             io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor at) {
         if (geometry.regionalRevision().isEmpty()) return Optional.empty();
-        var revision = geometry.regionalRevision().orElseThrow(); var bucket = scoped.get(revision.geometryScope());
-        if (bucket == null) return Optional.empty();
+        var revision = geometry.regionalRevision().orElseThrow();
         var tile = PedestrianRegion.Tile.at(at);
-        var entry = bucket.entries.get(new RegionalKey(tile, revision.baseline(), revision.at(tile.x(), tile.z()), geometry.bounds()));
-        var region = entry == null ? null : entry.region;
+        var region = completed(geometry, tile);
         int component = region == null ? -1 : region.component(at);
         return component < 0 ? Optional.empty() : Optional.of(new Component(revision.scope(), revision.geometryScope(), region, component));
     }
