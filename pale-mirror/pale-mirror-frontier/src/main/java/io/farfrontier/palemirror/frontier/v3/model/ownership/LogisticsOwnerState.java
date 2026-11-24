@@ -32,17 +32,14 @@ public record LogisticsOwnerState(CanonicalOwnerId owner, long revision, Set<Sub
         };
     }
     public static LogisticsOwnerState fresh(CanonicalOwnerId owner, Collection<SubjectId> residents) { return new LogisticsOwnerState(owner, 0, Set.copyOf(residents), Map.of(), Optional.empty(), 0); }
-    /** Conservative planning exclusions, not stock reservations. A pending
-     * pickup excludes its lots, leaving unrelated lots in the same box usable. */
+    /** Outstanding quantities, not stock reservations. A pending pickup cannot
+     * hide the unpromised remainder of a fungible lot in the same account. */
     public Map<SubjectId, Integer> unavailablePickupLots(CustodyAccount account) {
         var unavailable = new HashMap<SubjectId, Integer>();
         for (var job : jobs.values()) if (job.pendingPickup() && job.cargo() instanceof LogisticsJob.Materials material) {
             var take = (ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion();
             if (!take.sourceAccountId().equals(account.id())) continue;
-            for (var lot : take.lotQuantities().keySet()) {
-                int present = account.lotQuantities().getOrDefault(lot, 0);
-                if (present > 0) unavailable.put(lot, present);
-            }
+            take.lotQuantities().forEach((lot, quantity) -> unavailable.merge(lot, quantity, Math::addExact));
         }
         return Map.copyOf(unavailable);
     }

@@ -35,7 +35,7 @@ public final class LogisticsReview {
                     || !input.authority().continuations().isEmpty() || !input.economy().permissions().permits(ResidentWorkKind.LOGISTICS, actor)
                     || !offered.admission().target().equals(input.authority().owner()) || !offered.admission().operation().producer().equals(state.owner())
                     || offered.admission().expectedGeneration() != input.authority().generation() || offered.phase() != LogisticsJob.Phase.ADMITTING
-                    || !offered.returnTo().equals(input.body().body().location().supportingSurface()) || duplicate(state, offered, input.materialNeed())) return Optional.empty();
+                    || !offered.returnTo().equals(input.body().body().location().supportingSurface()) || duplicate(state, offered, input.materialNeed(), stock)) return Optional.empty();
             if (offered.cargo() instanceof LogisticsJob.Materials material) {
                 try { ResourceStockTransferScope.requireSourcePlanningEvidence(stock, material.trip().take()); } catch (IllegalArgumentException changed) { return Optional.empty(); }
             }
@@ -179,9 +179,13 @@ public final class LogisticsReview {
                 && account.lotQuantities().equals(portion.lotQuantities())
                 && account.actorPresentation().equals(Optional.of(place.actorSlot()));
     }
-    private static boolean duplicate(LogisticsOwnerState state, LogisticsJob offered, Optional<CargoDeliveryNeed> materialNeed) {
+    private static boolean duplicate(LogisticsOwnerState state, LogisticsJob offered, Optional<CargoDeliveryNeed> materialNeed, ResourceStockState stock) {
         boolean partitioned = false;
         if (offered.cargo() instanceof LogisticsJob.Materials cargo) {
+            var take = (ActorContainerItemOrder.Portion.Fungible) cargo.trip().take().portion();
+            var source = stock.resources().accounts().get(take.sourceAccountId());
+            if (source == null || !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(),
+                    new FungibleResourceCustodySupport.LotSelection(source.id(), take.lotQuantities()), state.unavailablePickupLots(source))) return true;
             var portion = (ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion();
             partitioned = offered.pendingDestination(offered.requester(), portion.destinationCustody(), portion.itemKind());
         }
@@ -191,11 +195,8 @@ public final class LogisticsReview {
             if (!quantityChecked && job.requester().equals(offered.requester()) && job.request().equals(offered.request())) return true;
             if (job.cargo() instanceof LogisticsJob.Equipment current && offered.cargo() instanceof LogisticsJob.Equipment next) return current.item().equals(next.item());
             if (job.cargo() instanceof LogisticsJob.Materials current && offered.cargo() instanceof LogisticsJob.Materials next) {
-                var a = (ActorContainerItemOrder.Portion.Fungible) current.trip().take().portion(); var b = (ActorContainerItemOrder.Portion.Fungible) next.trip().take().portion();
                 var destination = (ActorContainerItemOrder.Portion.Fungible) next.trip().place().portion();
                 if (!quantityChecked && job.pendingDestination(offered.requester(), destination.destinationCustody(), destination.itemKind())) return true;
-                return job.pendingPickup() && a.sourceAccountId().equals(b.sourceAccountId())
-                        && !Collections.disjoint(a.lotQuantities().keySet(), b.lotQuantities().keySet());
             }
             return false;
         });

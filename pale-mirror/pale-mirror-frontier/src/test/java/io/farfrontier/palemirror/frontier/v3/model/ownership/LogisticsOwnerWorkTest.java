@@ -198,7 +198,6 @@ class LogisticsOwnerWorkTest {
         var first = forProducer(job(ACTOR, LogisticsJob.Phase.ADMITTING, new SubjectId("delivery:first")));
         var otherSource = new SubjectId("container:other-source"); var otherLot = new SubjectId("lot:other-material");
         var second = forProducer(job(OTHER, LogisticsJob.Phase.ADMITTING, new SubjectId("delivery:rollover")));
-        var overlapping = second;
         var trip = ((LogisticsJob.Materials) second.cargo()).trip();
         var take = (ActorContainerItemOrder.Portion.Fungible) trip.take().portion(); var place = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
         var custody = new ResourceCustody.Container(otherSource);
@@ -223,8 +222,6 @@ class LogisticsOwnerWorkTest {
         assertEquals(state, review(state, withNeed(input(OTHER, authority(OTHER, false), stock, FROM, Optional.of(second), Optional.empty(), Optional.empty(), Optional.empty(), false), full)),
                 "a fresh request ID cannot promise an already fully covered amount");
         var remaining = new CargoDeliveryNeed(second.requester(), second.request(), firstNeed.route(), firstNeed.payload());
-        assertEquals(state, review(state, withNeed(input(OTHER, authority(OTHER, false), stock, FROM, Optional.of(overlapping), Optional.empty(), Optional.empty(), Optional.empty(), false), remaining)),
-                "an outstanding deficit does not authorize promising the same source lot twice");
         var admitted = review(state, withNeed(input(OTHER, authority(OTHER, false), stock, FROM, Optional.of(second), Optional.empty(), Optional.empty(), Optional.empty(), false), remaining));
         assertEquals(2, admitted.jobs().size(), "the independent second source fills only the outstanding two units");
         assertTrue(remaining.remainingAfter(admitted.jobs().values()).isEmpty());
@@ -249,13 +246,13 @@ class LogisticsOwnerWorkTest {
         var first = forProducer(job(ACTOR, LogisticsJob.Phase.ADMITTING, new SubjectId("delivery:first")));
         var spare = new SubjectId("lot:unpromised-in-same-box");
         var source = new ResourceCustody.Container(SOURCE);
-        var account = new CustodyAccount(ContainerResourceAccounts.id(source), source, Map.of(LOT, 4, spare, 2), Map.of());
-        var resources = new FungibleResourceLedger(Map.of(LOT, stock().resources().lots().get(LOT),
+        var account = new CustodyAccount(ContainerResourceAccounts.id(source), source, Map.of(LOT, 2, spare, 2), Map.of());
+        var resources = new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, HOME, "minecraft:iron_ingot", 2, "promised-source", List.of()),
                 spare, new ResourceLot(spare, HOME, "minecraft:iron_ingot", 2, "disjoint-real-source", List.of())), Map.of(), Map.of(account.id(), account), Map.of());
         var stock = ResourceStockState.fresh(STOCK, resources, stock().controllers(), stock().sources());
         var state = LogisticsOwnerState.fresh(LOGISTICS, Set.of(ACTOR, OTHER)).changed(first, Optional.empty());
         var unavailable = state.unavailablePickupLots(account);
-        assertEquals(Map.of(LOT, 4), unavailable, "a pending pickup excludes its whole lot, not the whole account");
+        assertEquals(Map.of(LOT, 2), unavailable, "the pending portion leaves the other lot available");
         int available = FungibleResourceCustodySupport.unclaimedQuantity(resources, account.id(), HOME, "minecraft:iron_ingot", unavailable);
         assertEquals(2, available);
         var selection = FungibleResourceCustodySupport.selectAtAccount(resources, account.id(), HOME, "minecraft:iron_ingot", available, unavailable).orElseThrow();
@@ -270,17 +267,59 @@ class LogisticsOwnerWorkTest {
         var need = new CargoDeliveryNeed(second.requester(), second.request(), new CargoDeliveryNeed.Supply(
                 new ShipmentEndpoint.ProductionPort(HOME, spec, ActorContainerItemOrder.StationPort.INPUT, TO)), new CargoDeliveryNeed.Material("minecraft:iron_ingot", 4));
         assertEquals(2, review(state, withNeed(input(OTHER, authority(OTHER, false), stock, FROM, Optional.of(second), Optional.empty(), Optional.empty(), Optional.empty(), false), need)).jobs().size());
-        assertEquals(6, resources.totalQuantity(HOME, "minecraft:iron_ingot"));
+        assertEquals(4, resources.totalQuantity(HOME, "minecraft:iron_ingot"));
     }
-    @Test void competingCouriersCannotPromiseTheSameSourceEvenForDistinctRequests() {
+    @Test void competingCouriersCanShareALotOnlyWithinTheCurrentUnclaimedRemainder() {
         var first = job(ACTOR, LogisticsJob.Phase.ADMITTING, new SubjectId("delivery:first"));
         var state = LogisticsOwnerState.fresh(LOGISTICS, Set.of(ACTOR, OTHER));
         state = review(state, input(ACTOR, authority(ACTOR, false), stock(), FROM, Optional.of(first), Optional.empty(), Optional.empty(), Optional.empty(), false));
         assertEquals(1, state.jobs().size());
         var second = job(OTHER, LogisticsJob.Phase.ADMITTING, new SubjectId("delivery:second"));
+        var account = stock().resources().accounts().values().iterator().next();
+        var unavailable = state.unavailablePickupLots(account);
+        assertEquals(Map.of(LOT, 2), unavailable);
+        assertEquals(2, FungibleResourceCustodySupport.unclaimedQuantity(stock().resources(), account.id(), HOME, "minecraft:iron_ingot", unavailable));
         var result = review(state, input(OTHER, authority(OTHER, false), stock(), FROM, Optional.of(second), Optional.empty(), Optional.empty(), Optional.empty(), false));
-        assertEquals(state, result); assertEquals(4, stock().resources().totalQuantity(HOME, "minecraft:iron_ingot"));
+        assertEquals(2, result.jobs().size());
+        assertEquals(Map.of(LOT, 4), result.unavailablePickupLots(account));
+        var depleted = stock().resources().destroy(account.id(), Map.of(LOT, 1), Map.of());
+        var changedStock = ResourceStockState.fresh(STOCK, depleted, stock().controllers(), stock().sources());
+        assertEquals(state, review(state, input(OTHER, authority(OTHER, false), changedStock, FROM, Optional.of(second), Optional.empty(), Optional.empty(), Optional.empty(), false)),
+                "an offer prepared before depletion must not overbook the remaining three units");
+        var claimed = stock().resources().reserve(new ClaimAllocation(new SubjectId("claim:prior-source"), new SubjectId("work:prior-source"), HOME,
+                "minecraft:iron_ingot", 1, Map.of(LOT, 1), ClaimPurpose.EXTERNAL_RESERVATION), account.id());
+        var claimedStock = ResourceStockState.fresh(STOCK, claimed, stock().controllers(), stock().sources());
+        assertEquals(state, review(state, input(OTHER, authority(OTHER, false), claimedStock, FROM, Optional.of(second), Optional.empty(), Optional.empty(), Optional.empty(), false)),
+                "canonical claims and outstanding courier portions must both reduce the same remainder");
+        assertEquals(4, stock().resources().totalQuantity(HOME, "minecraft:iron_ingot"));
         assertEquals(state, LogisticsOwnerCodec.snapshot(LogisticsOwnerCodec.snapshot(state)));
+        var stock = stock();
+        for (var actor : List.of(ACTOR, OTHER)) {
+            var active = authority(actor, true);
+            result = review(result, input(actor, active, stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+            result = review(result, input(actor, active, stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+            assertEquals(LogisticsJob.Phase.TAKE, result.jobs().get(actor).phase());
+            result = review(result, input(actor, active, stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+            var access = assertInstanceOf(ResourceStockChange.Borrow.class, result.stock().orElseThrow());
+            stock = stock.apply(access);
+            var at = input(actor, active, stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+            long sequence = stock.operationSequences().getOrDefault(new ResourceStockState.Requester(LOGISTICS, OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1;
+            var transfer = new ResourceStockColdChange.Transfer(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_TRANSFER, sequence),
+                    access, at.coldActor().orElseThrow(), result.jobs().get(actor).interaction(), stock.sources().containers().get(SOURCE));
+            result = review(result, input(actor, active, stock, FROM, Optional.empty(), Optional.of(transfer), Optional.empty(), Optional.empty(), false));
+            assertEquals(transfer, result.stock().orElseThrow());
+            stock = stock.apply(ResourceStockCodec.event(ResourceStockCodec.event(transfer)));
+            result = review(result, input(actor, active, stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+            assertEquals(LogisticsJob.Phase.TO_DESTINATION, result.jobs().get(actor).phase());
+            stock = stock.apply(assertInstanceOf(ResourceStockChange.Release.class, result.stock().orElseThrow()));
+            result = review(result, input(actor, active, stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        }
+        assertFalse(stock.resources().accounts().containsKey(account.id()), "the two accepted portions actually empty the source");
+        for (var actor : List.of(ACTOR, OTHER)) {
+            var held = (ActorContainerItemOrder.Portion.Fungible) ((LogisticsJob.Materials) result.jobs().get(actor).cargo()).trip().place().portion();
+            assertEquals(Map.of(LOT, 2), stock.resources().accounts().get(held.sourceAccountId()).lotQuantities());
+        }
+        assertEquals(4, stock.resources().totalQuantity(HOME, "minecraft:iron_ingot"), "two physical portions must not duplicate the lot");
     }
     @Test void coldPickupSettlesOnceAndSuspensionRetainsTheActualCargo() {
         var job = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:iron"));
