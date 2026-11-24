@@ -136,7 +136,8 @@ final class FrontierV3OwnedLogistics {
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null); if (economy == null) return;
             var eligible = economy.permissions().workers(ResidentWorkKind.LOGISTICS);
             planning.entrySet().removeIf(entry -> {
-                if (eligible.contains(entry.getKey()) && !state.jobs().containsKey(entry.getKey())) return false; entry.getValue().clear(); return true;
+                if (eligible.contains(entry.getKey()) && !state.jobs().containsKey(entry.getKey())) return false;
+                entry.getValue().clear(state.jobs().containsKey(entry.getKey()) ? "OWN_JOB_APPEARED" : "PERMISSION_WITHDRAWN"); return true;
             });
             var candidates = java.util.stream.Stream.concat(state.jobs().keySet().stream(), eligible.stream()).distinct()
                     .filter(actor -> {
@@ -157,7 +158,15 @@ final class FrontierV3OwnedLogistics {
             var job = state.jobs().get(actor); var offer = Optional.<LogisticsJob>empty();
             if (job == null) {
                 if (!economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor) || authority.current().isPresent() || authority.pending().isPresent() || !authority.continuations().isEmpty() || !authority.alive()) return;
-                offer = planning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedLogisticsPlanning(ready)).advance(environment,
+                offer = planning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedLogisticsPlanning(ready, event -> {
+                    if (nativeLevel == null) return;
+                    var scope = FrontierV3ActivityTrace.scope(nativeLevel, owner.owner.subject());
+                    if (!ActivityTrace.enabled(scope)) return;
+                    var details = new TreeMap<String, Object>(event.facts());
+                    details.put("economyRevision", bindings.economies().get(owner.owner.subject()).state().map(SettlementEconomyState::revision).orElse(-1L));
+                    ActivityTrace.record(scope, null, "logistics-preparation", ActivityTrace.Kind.EVENT, event.phase(), event.reason(),
+                            actor.value(), nativeLevel.getGameTime(), owner.state().map(LogisticsOwnerState::revision).orElse(-1L), "ADVISORY", details);
+                })).advance(environment,
                         new FrontierV3OwnedLogisticsPlanning.Input(environment.geometry(), state, authority, facts, stock.state().orElseThrow(), stock.sources,
                                 bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(), owner.demands), level.getGameTime());
                 var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
