@@ -18,12 +18,23 @@ public final class ProductionFuelPolicy {
             ProductionCatalog catalog, WorkCatalog work, ProductionRecipe recipe, ProductionStations.Machine machine,
             ProductionStationSpec station, FungibleResourceLedger resources, SubjectId home,
             java.util.Collection<ContainerRecord> containers, int batches, int speedPermille, long tick) {
+        return nextDelivery(catalog, work, recipe, machine, station, resources, home, containers, batches, speedPermille, tick, 0);
+    }
+    /** The producer may retain an ingredient-backed next-load floor. This is
+     * not another operation: existing heat is deducted once, and delivery still
+     * uses one real source and the one-stack fuel port. */
+    public static java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement> nextDelivery(
+            ProductionCatalog catalog, WorkCatalog work, ProductionRecipe recipe, ProductionStations.Machine machine,
+            ProductionStationSpec station, FungibleResourceLedger resources, SubjectId home,
+            java.util.Collection<ContainerRecord> containers, int batches, int speedPermille, long tick, long backedHeatFloor) {
+        if (backedHeatFloor < 0) throw new IllegalArgumentException("negative backed fuel floor");
         if (batches < 1 || batches > 64) throw new IllegalArgumentException("invalid bounded production batch");
         if (!recipe.requiresCombustion()) return java.util.Optional.empty();
         if (speedPermille < 1 || speedPermille > 100_000 || tick < 0) throw new IllegalArgumentException("invalid fuel work interval");
         boolean processing = machine.operation().filter(operation -> !operation.transformed()).isPresent();
         long required = processing ? remainingBurnTicks(work, recipe, machine, speedPermille, tick)
                 : Math.multiplyExact(Math.ceilDiv(Math.multiplyExact(work.require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), 1000L), speedPermille), batches);
+        required = Math.max(required, backedHeatFloor);
         long backed = machine.burnRemaining(tick);
         var port = resources.accounts().get(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.FUEL)));
         if (port != null) for (var fuel : catalog.fuels()) backed = Math.addExact(backed, Math.multiplyExact(resources.unclaimedQuantity(port.id(), home, fuel.itemKind()), fuel.burnTicks()));

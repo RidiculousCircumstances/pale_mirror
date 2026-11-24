@@ -191,6 +191,34 @@ class OwnedProductionDemandTest {
         assertEquals(63, batches * recipe.inputUnitsPerBatch());
         assertEquals(21, recipe.outputForInput(63));
     }
+    @Test void foodFuelDeliveryRetainsOnlyAnUnallocatedIngredientBackedNextLoad() {
+        var f = batchStock(Map.of("minecraft:wheat", 64, "minecraft:coal", 32));
+        var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var recipe = RULES.production().require(BakeryRecipes.BREAD);
+        oven = oven.prepared(new StationSupplyOrder(oven.owner(), 1, recipe.id(), 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:next-food"))).apply(oven);
+        var food = new HouseholdFoodDemand.Demand(100, 100, 300, 300, 1, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
+        long floor = HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, f.stock(), List.of(oven), oven, f.stores(), 1000);
+        var ordinary = StationDeliveryNeeds.read(RULES, oven, f.stock(), f.stores(), List.of(), FLOOR, 1000, 0);
+        var buffered = StationDeliveryNeeds.read(RULES, oven, f.stock(), f.stores(), List.of(), FLOOR, 1000, 0, floor);
+        int before = fuelQuantity(ordinary), after = fuelQuantity(buffered);
+        assertTrue(after > before, "the ordinary recipe request covers one load only; the food owner must stage its actual backed successor");
+        assertTrue(after * RULES.production().requireFuel("minecraft:coal").burnTicks() >= floor);
+        assertEquals(64, f.stock().resources().totalQuantity(HOME, "minecraft:wheat"), "advice must not consume or reserve ingredients");
+        var other = station("another_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, f.stock(), List.of(oven, other), oven, f.stores(), 1000), "two ovens cannot both prefetch against the same grain");
+        other = other.prepared(new StationSupplyOrder(other.owner(), 1, recipe.id(), 21, Map.of("minecraft:wheat", 63), Optional.empty(), new SubjectId("lot:other-food"))).apply(other);
+        var covered = new HouseholdFoodDemand.Demand(22, 22, 66, 66, 1, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
+        assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, covered, f.stock(), List.of(oven, other), other, f.stores(), 1000), "a fulfilled target cannot create another next-load obligation");
+        var competing = station("z_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        competing = competing.prepared(new StationSupplyOrder(competing.owner(), 1, recipe.id(), 21, Map.of("minecraft:wheat", 63), Optional.empty(), new SubjectId("lot:competing-food"))).apply(competing);
+        assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, f.stock(), List.of(competing, other), other, f.stores(), 1000), "another admitted order owns its material backing first");
+        assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, f.stock(), List.of(oven), oven, List.of(), 1000), "no admissible warehouse backing means no buffer");
+    }
+    private static int fuelQuantity(List<CargoDeliveryNeed> needs) {
+        return needs.stream().filter(value -> value.route() instanceof CargoDeliveryNeed.Supply supply && supply.receiving() instanceof ShipmentEndpoint.ProductionPort port
+                && port.port() == ActorContainerItemOrder.StationPort.FUEL).map(CargoDeliveryNeed::payload).map(CargoDeliveryNeed.Material.class::cast)
+                .mapToInt(CargoDeliveryNeed.Material::quantity).sum();
+    }
     @Test void batchIsBoundedByActualHeatAndInputCapacityWhileIndividualIdentityStaysSingular() {
         var f = batchStock(Map.of("minecraft:wheat", 64, "minecraft:coal", 1));
         var recipe = RULES.production().require(BakeryRecipes.BREAD); var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
@@ -205,10 +233,10 @@ class OwnedProductionDemandTest {
     }
     @Test void anUnsecuredCompetingChainCannotHideTheHouseholdsFoodDeadline() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
-        var input = batchStock(Map.of("minecraft:wheat", 3, "minecraft:oak_planks", 1));
+        var input = batchStock(Map.of("minecraft:wheat", 3, "minecraft:oak_planks", 2));
         long dayWork = RULES.residentLife().workTicks();
         // The same person's whole work window is desired by a chain whose iron
-        // has not arrived. Grain and oven fuel are already present.
+        // has not arrived. Two 300-tick planks back the current 320-work loaf.
         var future = new SupplyPlanner.Process("test:unsecured-arrow-chain", GuardAmmunition.ARROW, 1,
                 Map.of("minecraft:raw_iron", 1), 0, Map.of(), 0, dayWork, dayWork, 128, dayWork,
                 Map.of(worker.id().value(), dayWork));

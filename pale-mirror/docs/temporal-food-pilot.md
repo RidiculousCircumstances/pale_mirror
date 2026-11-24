@@ -96,6 +96,16 @@ TO_STORE/DEPOSIT cargo count as incoming; their grants complete normally. Other
 farmers continue toward full useful loads. This closes the blanket small-trip
 behavior that contradicted the agriculture forecast's amortized transport cost.
 
+The food owner also retains the former ingredient-backed next-load fuel floor.
+For one deterministic bakery it bounds the next load by unmet food demand,
+warehouse STOCK wheat and maximum recipe batches, deducting other admitted
+station material promises. Current INPUT and courier cargo cannot back this
+floor. The shared fuel policy requests `max(current heat, next-load floor)`, then
+deducts actual combustion/FUEL once. This keeps replenishment alive near the end
+of a batch without admitting another machine operation or reserving imaginary
+ingredients. Real courier/source/capacity and single-fuel-stack checks remain.
+Other recipes retain their current-operation fuel policy.
+
 ## Pilot boundary
 An explicit configured home selects only bread orders for Temporal. Each order keeps
 one immutable identity (world, station, selected sequence/output) for its entire lifetime.

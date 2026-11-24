@@ -10,6 +10,10 @@ public final class StationDeliveryNeeds {
     private StationDeliveryNeeds() { }
     public static List<CargoDeliveryNeed> read(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
             List<ContainerRecord> stores, Collection<ExactEquipmentState> equipment, SurfaceAnchor exterior, int speed, long tick) {
+        return read(rules, state, stock, stores, equipment, exterior, speed, tick, 0);
+    }
+    public static List<CargoDeliveryNeed> read(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
+            List<ContainerRecord> stores, Collection<ExactEquipmentState> equipment, SurfaceAnchor exterior, int speed, long tick, long backedHeatFloor) {
         var result = new ArrayList<CargoDeliveryNeed>(); var operation = state.machine().operation().orElse(null); var order = state.supply().orElse(null);
         if (order != null) {
             var input = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.INPUT));
@@ -31,7 +35,7 @@ public final class StationDeliveryNeeds {
         }
         var recipe = order != null ? rules.production().require(order.recipe()) : operation != null && !operation.transformed() ? rules.production().require(operation.recipeId()) : null;
         if (recipe != null) ProductionFuelPolicy.nextDelivery(rules.production(), rules.workCatalog(), recipe, state.machine(), state.station(), stock.resources(), state.home(), stores,
-                order == null ? 1 : order.batches(), speed, tick).ifPresent(fuel -> result.add(new CargoDeliveryNeed(state.owner(), order == null ? operationId(state, operation, "fuel-" + fuel.item()) : id(state, order.sequence(),
+                order == null ? 1 : order.batches(), speed, tick, backedHeatFloor).ifPresent(fuel -> result.add(new CargoDeliveryNeed(state.owner(), order == null ? operationId(state, operation, "fuel-" + fuel.item()) : id(state, order.sequence(),
                         "fuel-" + fuel.item()),
                         new CargoDeliveryNeed.Supply(port(state, ActorContainerItemOrder.StationPort.FUEL, exterior)), new CargoDeliveryNeed.Material(fuel.item(), Math.toIntExact(fuel.quantity())))));
         if (operation != null && operation.transformed()) {

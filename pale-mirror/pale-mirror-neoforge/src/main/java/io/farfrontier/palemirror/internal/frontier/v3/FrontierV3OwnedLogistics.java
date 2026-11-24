@@ -316,6 +316,7 @@ final class FrontierV3OwnedLogistics {
             if (level.getGameTime() < nextDemands) return;
             var stations = bindings.homeStations(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList();
             var resources = stock.state().orElseThrow(); var stores = stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
+            var household = Optional.ofNullable(bindings.activities().get(owner.owner.subject())).flatMap(value -> value.state());
             var items = bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList();
             long tick = level.getGameTime();
             var speeds = new HashMap<SubjectId, Integer>();
@@ -332,10 +333,13 @@ final class FrontierV3OwnedLogistics {
             }));
             environment.<List<CargoDeliveryNeed>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()), ScheduledExecutionUrgency.ORDINARY, () -> {
                 var result = new ArrayList<CargoDeliveryNeed>();
+                var food = household.map(value -> HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, value, resources, stations.size(), tick));
                 for (var station : stations) {
                     var facility = FrontierWorldStateSupport.settlement(bootstrap, station.home()).structures().stream().filter(value -> value.id().equals(station.station().facilityId())).findFirst().orElseThrow();
+                    int speed = speeds.getOrDefault(station.station().id(), 1000);
+                    long fuelFloor = food.map(value -> HouseholdFuelDemand.nextLoadBurnTicks(bootstrap.ruleset(), value, resources, stations, station, stores, speed)).orElse(0L);
                     result.addAll(StationDeliveryNeeds.read(bootstrap.ruleset(), station, resources, stores, items,
-                            SettlementWorkshopServicePort.forWorkplace(facility, station.station().workplaceId()).exteriorApproach(), speeds.getOrDefault(station.station().id(), 1000), tick).stream().filter(need -> foodPilot.allowsNeed(station, need)).toList());
+                            SettlementWorkshopServicePort.forWorkplace(facility, station.station().workplaceId()).exteriorApproach(), speed, tick, fuelFloor).stream().filter(need -> foodPilot.allowsNeed(station, need)).toList());
                 }
                 return Optional.of(List.copyOf(result));
             }).ifPresent(future -> { demands = future; future.whenComplete((ignored, failure) -> ready.run()); });

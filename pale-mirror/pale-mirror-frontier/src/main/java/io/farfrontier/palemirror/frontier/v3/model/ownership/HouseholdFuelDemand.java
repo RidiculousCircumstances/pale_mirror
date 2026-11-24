@@ -7,6 +7,40 @@ import java.util.*;
  * hunger with no grain creates field demand, never an arbitrary timber order. */
 public final class HouseholdFuelDemand {
     private HouseholdFuelDemand() { }
+    /** Restore the food owner's next-load fuel buffer, bounded by unmet food
+     * demand and real warehouse wheat. Current INPUT and courier cargo never
+     * back this floor. One bakery receives it; other admitted orders keep their
+     * material promises before any unallocated grain is used here. */
+    public static long nextLoadBurnTicks(FrontierRuleset rules, HouseholdFoodDemand.Demand food, ResourceStockState stock,
+            List<ProductionStationOwnerState> stations, ProductionStationOwnerState recipient, Collection<ContainerRecord> containers, int speed) {
+        var recipe = rules.production().require(BakeryRecipes.BREAD);
+        if (!recipe.requiresCombustion() || food.breadMissing() == 0 || speed < 1) return 0;
+        var bakeries = stations.stream().filter(value -> value.home().equals(stock.owner().subject())
+                && value.owner().world().equals(stock.owner().world()) && OwnedProductionDemand.supports(rules.production(), value.station(), recipe))
+                .sorted(Comparator.comparing(value -> value.station().id())).toList();
+        if (bakeries.isEmpty() || !bakeries.getFirst().owner().equals(recipient.owner())) return 0;
+        var stores = containers.stream().filter(container -> ResourceStorageSelection.permitsWithdrawal(container, stock.owner().subject(),
+                Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet());
+        long wheat = stock.resources().accounts().values().stream().filter(account -> account.custody() instanceof ResourceCustody.Container source
+                && source.section().equals(ContainerSectionId.STOCK) && stores.contains(source.containerId()))
+                .mapToLong(account -> stock.resources().unclaimedQuantity(account.id(), stock.owner().subject(), "minecraft:wheat")).sum();
+        long promised = 0;
+        for (var station : stations) {
+            if (!station.home().equals(stock.owner().subject()) || !station.owner().world().equals(stock.owner().world()))
+                throw new IllegalArgumentException("foreign next-load fuel backing");
+            promised = Math.addExact(promised, station.machine().operation().filter(value -> value.recipeId().equals(recipe.id()) && !value.transformed())
+                    .map(ProductionOperation::outputQuantity).orElse(0));
+            if (station.supply().isPresent()) {
+                var order = station.supply().orElseThrow();
+                if (!station.owner().equals(recipient.owner())) wheat = Math.max(0, wheat - order.materials().getOrDefault("minecraft:wheat", 0));
+                if (order.recipe().equals(recipe.id())) promised = Math.addExact(promised, recipe.product().quantity() * (long) order.batches());
+            }
+        }
+        // breadMissing has already deducted actual bread stock.
+        long outstanding = Math.max(0, food.breadMissing() - promised);
+        long batches = Math.min(ProductionBatchSizing.maximumRecipeBatches(recipe), Math.min(wheat / recipe.inputUnitsPerBatch(), Math.ceilDiv(outstanding, recipe.product().quantity())));
+        return Math.multiplyExact(batches, Math.ceilDiv(Math.multiplyExact(rules.workCatalog().require(FoodCatalog.BREAD, WorkOperation.PRODUCE).workUnits(), 1000L), speed));
+    }
     public static long missingBurnTicks(FrontierRuleset rules, List<ResidentProfile> living, SettlementActivityState household,
             ResourceStockState stock, List<ProductionStationOwnerState> stations, Collection<ContainerRecord> containers, long tick) {
         var food = HouseholdFoodDemand.calculate(rules, living, household, stock, stations.size(), tick);
