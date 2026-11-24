@@ -31,7 +31,7 @@ public final class FoodWorker {
                 .setNamespace(namespace).build());
         var factory = WorkerFactory.newInstance(client);
         var worker = factory.newWorker(TASK_QUEUE);
-        worker.registerWorkflowImplementationTypes(BreadWorkflowImpl.class);
+        worker.registerWorkflowImplementationTypes(BreadWorkflowImpl.class, FieldWorkflowImpl.class);
         factory.start();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.parseInt(System.getenv().getOrDefault("PM_TEMPORAL_BRIDGE_PORT", "8097"))), 16);
         var executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -60,11 +60,37 @@ public final class FoodWorker {
                 respond(exchange, 202, java.util.Map.of("accepted", true));
             } catch (Exception failure) { respond(exchange, 503, failure.getClass().getSimpleName()); }
         });
+        registerFields(server, client);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.stop(0); factory.shutdown(); factory.awaitTermination(15, TimeUnit.SECONDS); executor.close(); service.shutdown();
         }, "pm-food-worker-stop"));
         server.start();
         System.out.println("PM_TEMPORAL_FOOD_READY bridge=" + server.getAddress() + " taskQueue=" + TASK_QUEUE);
+    }
+    private static void registerFields(HttpServer server, WorkflowClient client) {
+        HttpHandler orders = exchange -> {
+            try {
+                if (!exchange.getRequestMethod().equals("POST")) { respond(exchange, 405, "POST required"); return; }
+                var order = read(exchange, io.farfrontier.palemirror.frontier.v3.process.temporal.FieldWorkflowProtocol.Order.class);
+                var workflow = client.newWorkflowStub(FieldWorkflow.class, WorkflowOptions.newBuilder().setWorkflowId(order.workflowId()).setTaskQueue(TASK_QUEUE).build());
+                if (exchange.getRequestURI().getPath().equals("/field-order"))
+                    try { WorkflowClient.start(workflow::cultivate, order); } catch (WorkflowExecutionAlreadyStarted alreadyRunning) { /* query checks immutable input */ }
+                var state = client.newWorkflowStub(FieldWorkflow.class, order.workflowId()).state();
+                if (state == null) { respond(exchange, 503, "initializing"); return; }
+                if (!order.equals(state.order())) { respond(exchange, 409, "field visit identity already has another input"); return; }
+                respond(exchange, 200, state);
+            } catch (Exception failure) { respond(exchange, 503, failure.getClass().getSimpleName()); }
+        };
+        server.createContext("/field-order", orders);
+        server.createContext("/field-state", orders);
+        server.createContext("/field-observed", exchange -> {
+            try {
+                if (!exchange.getRequestMethod().equals("POST")) { respond(exchange, 405, "POST required"); return; }
+                var observation = read(exchange, io.farfrontier.palemirror.frontier.v3.process.temporal.FieldWorkflowProtocol.Observation.class);
+                client.newWorkflowStub(FieldWorkflow.class, observation.workflowId()).observed(observation);
+                respond(exchange, 202, java.util.Map.of("accepted", true));
+            } catch (Exception failure) { respond(exchange, 503, failure.getClass().getSimpleName()); }
+        });
     }
     private static <T> T read(HttpExchange exchange, Class<T> type) throws IOException {
         byte[] body = exchange.getRequestBody().readNBytes(131073);

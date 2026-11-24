@@ -32,13 +32,13 @@ public final class FrontierV3TemporalBakery {
     private final FrontierBootstrap bootstrap;
     private final Runnable ready;
     private final java.util.function.Supplier<java.util.UUID> incarnation;
-    private final HttpClient http;
+    private final FrontierV3TemporalRequests http;
     private boolean closed;
     FrontierV3TemporalBakery(ServerLevel level, FrontierBootstrap bootstrap, Runnable ready, java.util.function.Supplier<java.util.UUID> incarnation) {
         this.bootstrap = bootstrap; this.ready = ready; this.incarnation = incarnation;
         path = level.getServer().getWorldPath(LevelResource.ROOT).resolve("frontier-v3/temporal-food.json");
         if (!Set.of("127.0.0.1", "localhost").contains(endpoint.getHost())) throw new IllegalArgumentException("food bridge must be loopback");
-        http = home.isEmpty() ? null : HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+        http = home.isEmpty() ? null : new FrontierV3TemporalRequests(endpoint);
         try {
             if (Files.exists(path)) {
                 if (Files.size(path) > 262144) throw new IllegalStateException("food checkpoint too large");
@@ -105,8 +105,9 @@ public final class FrontierV3TemporalBakery {
         if (closed || home.isEmpty()) return;
         for (var entry : orders.values()) {
             if (!entry.order.world().equals(bootstrap.worldId().value() + "@" + incarnation.get())) throw new IllegalStateException("food order belongs to another world incarnation");
-            entry.exchange();
             var handle = bindings.stations().get(new SubjectId(entry.order.station()));
+            entry.wake = () -> { if (handle != null) bindings.economyReady(handle.owner); ready.run(); };
+            entry.exchange();
             var state = handle == null ? null : handle.state().orElse(null);
             if (state == null) continue;
             if (entry.grantChanged) {
@@ -170,7 +171,7 @@ public final class FrontierV3TemporalBakery {
     void close() {
         if (closed) return; closed = true;
         if (home.isEmpty()) return;
-        http.shutdownNow();
+        http.close();
         var saved = orders.values().stream().map(value -> new Saved(value.order, value.remote, List.copyOf(value.evidence.values()), value.baked, value.stored, Set.copyOf(value.receipts))).toList();
         try {
             Files.createDirectories(path.getParent()); var staged = Files.createTempFile(path.getParent(), ".temporal-food-", ".json");
@@ -186,6 +187,7 @@ public final class FrontierV3TemporalBakery {
         CompletableFuture<HttpResponse<String>> request;
         boolean observing, started, grantChanged;
         long nextRequest;
+        Runnable wake = ready;
         Entry(Order order) { this.order = order; GRANTS.put(new Key(bootstrap.worldId().value(), order.station()), new Grant(order.output(), Stage.SUPPLY)); }
         void observe(Stage stage, long tick, int count, String proof) {
             if (evidence.putIfAbsent(stage, new Observation(order.workflowId(), stage, tick, count, proof)) == null)
@@ -202,16 +204,13 @@ public final class FrontierV3TemporalBakery {
                         started = true; grantChanged |= remote != state.stage(); remote = state.stage(); GRANTS.put(new Key(bootstrap.worldId().value(), order.station()), new Grant(order.output(), remote));
                     }
                 } catch (CompletionException unavailable) { /* transport failure retains the exact order; no legacy fallback */ }
-                finally { request = null; nextRequest = System.nanoTime() + 500_000_000L; }
+                finally { request = null; nextRequest = System.nanoTime() + 500_000_000L; http.wakeAfter(Duration.ofMillis(500), wake); }
             }
             if (System.nanoTime() < nextRequest || terminal(remote)) return;
             var observation = remote == null ? null : evidence.get(remote);
             observing = observation != null;
-            var message = HttpRequest.newBuilder(endpoint.resolve(observing ? "/observed" : started ? "/state" : "/order"))
-                    .timeout(Duration.ofSeconds(5)).header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(JSON.toJson(observing ? observation : order))).build();
-            request = http.sendAsync(message, HttpResponse.BodyHandlers.ofString());
-            request.whenComplete((ignored, failure) -> ready.run());
+            request = http.post(observing ? "/observed" : started ? "/state" : "/order", observing ? observation : order);
+            request.whenComplete((ignored, failure) -> wake.run());
             // After a signal, query the authoritative stage on the next visit.
             if (observing) remote = null;
         }

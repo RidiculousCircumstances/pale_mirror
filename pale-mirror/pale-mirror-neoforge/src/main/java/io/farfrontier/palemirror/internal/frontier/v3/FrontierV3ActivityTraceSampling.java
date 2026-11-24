@@ -19,11 +19,17 @@ final class FrontierV3ActivityTraceSampling {
             if(body==null || authority==null || authority.state().current().isEmpty())continue;
             var execution=authority.state().current().orElseThrow().execution();
             var entity=level.getEntity(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(scope.world(),resident.declaration().id()));
-            String mode=entity instanceof Mob?"HOT":"UNOBSERVED";
+            var travel = body.state().travel().map(value -> value.journey());
+            String mode=entity instanceof Mob?"HOT":travel.isPresent()?"COLD":"UNOBSERVED";
             var observed=entity instanceof Mob mob?mob.position():null;
             ActivityTrace.record(scope,execution,"body",ActivityTrace.Kind.SAMPLE,body.state().body().location().condition().status().name(),"","body",tick,body.sequence(),mode,
                     Map.of("canonical",body.state().body().location().supportingSurface().toString(),"nativePosition",observed==null?"":observed.toString(),
-                            "travelling",body.state().travel().isPresent(),"bodyEpoch",body.state().body().recovery().current().values().stream().mapToLong(value->value.authorityEpoch()).findFirst().orElse(-1)));
+                            "travelling",travel.isPresent(),"bodyEpoch",body.state().body().recovery().current().values().stream().mapToLong(value->value.authorityEpoch()).findFirst().orElse(-1),
+                            "travelDepartedAt",travel.map(value->value.departedAtTick()).orElse(-1L),
+                            "travelArrivalAt",travel.map(value->value.arrivalTick()).orElse(-1L),
+                            "travelTicksPerEdge",travel.map(value->value.ticksPerEdge()).orElse(-1L),
+                            "travelRouteEdges",travel.map(value->value.route().size()-1).orElse(-1),
+                            "travelAsOf",travel.map(value->value.surfaceAt(Math.max(tick,value.departedAtTick())).toString()).orElse("")));
             if(entity instanceof Mob mob) {
                 var nav=FrontierV3MinecraftGoalNavigation.observation(mob);
                 ActivityTrace.record(scope,execution,"navigation",ActivityTrace.Kind.SAMPLE,nav.status(),"","native",tick,body.sequence(),"HOT",Map.of("detail",nav.reason()));

@@ -44,6 +44,7 @@ final class FrontierV3ResidentEconomy {
             .comparing((CanonicalOwnerId owner) -> owner.world().value()).thenComparing(owner -> owner.kind().name()).thenComparing(CanonicalOwnerId::subject));
     private final FrontierV3OwnedProductionStations stations;
     private final FrontierV3TemporalBakery foodPilot;
+    private final FrontierV3TemporalFields fieldPilot;
     private final FrontierV3OwnedCultivation cultivation;
     private final FrontierV3OwnedClinical clinical;
     private final FrontierV3OwnedResidentBehaviour behaviours;
@@ -51,7 +52,7 @@ final class FrontierV3ResidentEconomy {
     private final FrontierV3OwnedTrade trade;
     private final FrontierV3OwnedTransport transport;
     FrontierV3OwnedFieldSources fieldSources() { return cultivation.sources(); }
-    void finishTemporalEvidence() { if (foodPilot.enabled()) logistics.finishTemporalEvidence(); }
+    void finishTemporalEvidence() { if (foodPilot.enabled()) logistics.finishTemporalEvidence(); cultivation.finishTemporalEvidence(); }
     void releaseNativeSources(ServerLevel level) {
         cultivation.releaseNativeSources(level);logistics.releaseNativeSources(level);homes.forEach(home -> home.resources.releaseNativeSources(level));
     }
@@ -62,9 +63,10 @@ final class FrontierV3ResidentEconomy {
     FrontierV3OwnedForestrySources forestrySources() { return forestry.sources(); }
     FrontierV3ResidentEconomy(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready,
-            java.util.function.Function<ProducedEquipmentOrigin, CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> manufacture, FrontierV3TemporalBakery foodPilot) {
+            java.util.function.Function<ProducedEquipmentOrigin, CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> manufacture, FrontierV3TemporalBakery foodPilot, FrontierV3TemporalFields fieldPilot) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         this.foodPilot = foodPilot;
+        this.fieldPilot = fieldPilot;
         staffing = new FrontierV3ResidentStaffing(bootstrap, bindings, residents, system, ready);
         stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture, ownerDeadlines::schedule, foodPilot);
         trade = new FrontierV3OwnedTrade(bootstrap, bindings, residents, actors, system, ready);
@@ -72,7 +74,7 @@ final class FrontierV3ResidentEconomy {
         logistics = new FrontierV3OwnedLogistics(bootstrap, bindings, residents, system, ready, foodPilot);
         behaviours = new FrontierV3OwnedResidentBehaviour(bootstrap, bindings, residents, system, ready);
         clinical = new FrontierV3OwnedClinical(bootstrap, bindings, residents, system, ready);
-        cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready, ownerDeadlines::schedule);
+        cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready, ownerDeadlines::schedule, fieldPilot);
         homes = bindings.activities().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
         homes.forEach(home -> residents.values().stream().filter(person -> person.declaration().settlementId().equals(home.home.owner.subject()))
                 .forEach(person -> residentHomes.put(person.declaration().id(), home)));
@@ -132,6 +134,7 @@ final class FrontierV3ResidentEconomy {
         }
         logistics.adoptTemporalEvidence();
         foodPilot.advance(level, bindings, logistics::temporalEvidencePending);
+        fieldPilot.advance(level, bindings, system);
         if (steps.isEmpty()) return;
         int count = audit ? steps.size() : 0;
         var budget = new FrontierV3PhysicalTransitionBudget(500_000L, System::nanoTime);

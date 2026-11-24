@@ -16,7 +16,8 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** One independent home's field continuation. No mailbox waits for another owner. */
 public final class PersistentCultivation extends EventSourcedBehavior<PersistentCultivation.Command, CultivationOwnerState.Change, CultivationOwnerState> {
     public sealed interface Command permits OwnerStop, Offer, Select, Read, Delivered, Retry, ReviewWork, ToolRegistered, AuthorityChanged, ToolChanged, AuthorityDelivered, ToolDelivered, CheckpointDelivered, WorkRetry, WorkCompleted,
-            WorkCancelled, NativeAcknowledged, StockChanged, StockDelivered, ObserveCell, ObserveSurface, BeginSurfaceLoad, SurfacePresented, Grow, GrowthPresented { }
+            WorkCancelled, NativeAcknowledged, StockChanged, StockDelivered, ObserveCell, ObserveSurface, BeginSurfaceLoad, SurfacePresented, Grow, GrowthPresented, ProcessGrant { }
+    public record ProcessGrant(SubjectId actor, CultivationProcessControl.Grant grant, ActorRef<Receipt> reply) implements Command { }
     public record Grow(long tick, ActorRef<Receipt> reply) implements Command { }
     public record GrowthPresented(CultivationGrowth.Presented observation, ActorRef<Receipt> reply) implements Command { }
     public record ObserveSurface(CultivationOwnerState.SurfaceCaptured observation, ActorRef<Receipt> reply) implements Command { }
@@ -49,7 +50,9 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     private record Delivered(UUID lifetime, CultivationOwnerState.PendingLand request, PersistentLandUse.Receipt receipt, Throwable failure) implements Command { }
     private enum Retry implements Command { INSTANCE }
     public record Receipt(boolean accepted, CultivationOwnerState state) { }
-    public record Projection(long sequence, CultivationOwnerState state) { }
+    public record Projection(long sequence, CultivationOwnerState state, UUID processEpoch) {
+        public Projection(long sequence, CultivationOwnerState state) { this(sequence, state, null); }
+    }
     private final ActorContext<Command> context;
     private final ActivityTrace.Scope traceScope;
     private long traceTick = -1;
@@ -68,14 +71,20 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     private final ActorRef<PersistentResourceStock.Command> stockPeer;
     private ResourceStockState stock;
     private final Set<Object> sending = new HashSet<>(), sent = new HashSet<>();
+    private final boolean processControlled;
+    private final Map<SubjectId, CultivationProcessControl.Grant> processGrants = new HashMap<>();
     public static Behavior<Command> create(UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications) {
-        return Behaviors.setup(context -> new PersistentCultivation(context, incarnation, initial, land, bootstrap, peers, publications));
+        return create(incarnation, initial, land, bootstrap, peers, publications, false);
     }
-    private PersistentCultivation(ActorContext<Command> context, UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications) {
+    public static Behavior<Command> create(UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications, boolean processControlled) {
+        return Behaviors.setup(context -> new PersistentCultivation(context, incarnation, initial, land, bootstrap, peers, publications, processControlled));
+    }
+    private PersistentCultivation(ActorContext<Command> context, UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications, boolean processControlled) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.CULTIVATION), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
         this.traceScope = new ActivityTrace.Scope(incarnation, initial.owner().world(), initial.owner().subject());
         this.context = context; this.initial = initial; this.land = land; this.publications = publications;
         this.bootstrap = bootstrap; this.rules = bootstrap.ruleset(); residents = peers.residents(); tools = new HashMap<>(peers.tools()); stockPeer = peers.stock(); stock = peers.stockView().orElse(null);
+        this.processControlled = processControlled;
         peers.authorityViews().forEach(value -> authorities.put(value.state().owner().subject(), value));
         peers.toolViews().forEach(value -> equipment.put(value.state().owner().subject(), value.state()));
     }
@@ -135,12 +144,28 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                     return Effect().persist(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next)))
                             .thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
                 })
+                .onCommand(ProcessGrant.class, (state, command) -> {
+                    var job = state.jobs().get(command.actor());
+                    processGrants.entrySet().removeIf(entry -> !state.jobs().containsKey(entry.getKey())
+                            || !state.jobs().get(entry.getKey()).id().equals(entry.getValue().visit()));
+                    var prior = processGrants.get(command.actor());
+                    if (!processControlled || job == null || !job.id().equals(command.grant().visit())
+                            || prior != null && (command.grant().step() < prior.step()
+                                || command.grant().step() == prior.step() && !command.grant().equals(prior)))
+                        return Effect().reply(command.reply(), new Receipt(false, state));
+                    processGrants.put(command.actor(), command.grant());
+                    return Effect().reply(command.reply(), new Receipt(true, state));
+                })
                 .onCommand(ReviewWork.class, (state, command) -> {
                     traceTick = Math.max(traceTick, command.input().tick());
                     var growth = CultivationGrowth.advance(bootstrap, state, command.input().tick());
                     if (growth.isPresent()) return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume).thenRun(next -> context.getSelf().tell(command));
                     Optional<CultivationOwnerState.JobChanged> changed;
-                    try { changed = CultivationWorkReview.review(state, rules, command.input()); if (changed.isPresent()) changed.orElseThrow().apply(state); }
+                    var job = state.jobs().get(command.input().actor());
+                    var grant = processGrants.get(command.input().actor());
+                    var operation = !processControlled ? CultivationProcessControl.Operation.LOCAL
+                            : job != null && grant != null && grant.visit().equals(job.id()) ? grant.operation() : CultivationProcessControl.Operation.WAIT;
+                    try { changed = CultivationWorkReview.review(state, rules, command.input(), operation); if (changed.isPresent()) changed.orElseThrow().apply(state); }
                     catch (IllegalArgumentException overtaken) { CultivationActivityTrace.decision(traceScope,state,command.input(),"OVERTAKEN"); return Effect().reply(command.reply(), new Receipt(false, state)); }
                     if (changed.isEmpty()) { CultivationActivityTrace.decision(traceScope,state,command.input(),"NO_CHANGE"); resume(state); return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(changed.orElseThrow()).thenRun(next -> { CultivationActivityTrace.decision(traceScope,state,command.input(),"ACCEPTED"); publishAndResume(next); })
@@ -262,7 +287,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                 })
                 .onCommand(Retry.class, (state, command) -> { resume(state); return Effect().none(); }).build();
     }
-    private void publishAndResume(CultivationOwnerState state) { publications.tell(new Projection(state.revision(), state)); CultivationActivityTrace.state(traceScope,state,traceTick); resume(state); }
+    private void publishAndResume(CultivationOwnerState state) { publications.tell(new Projection(state.revision(), state, lifetime)); CultivationActivityTrace.state(traceScope,state,traceTick); resume(state); }
     private void resumeSurfaceLoads(CultivationOwnerState state) {
         var ready = new ArrayList<SurfaceColumn>();
         surfaceLoads.forEach((key, replies) -> {

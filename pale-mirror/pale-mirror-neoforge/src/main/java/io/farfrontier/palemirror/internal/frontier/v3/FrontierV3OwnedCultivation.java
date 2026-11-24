@@ -49,14 +49,15 @@ final class FrontierV3OwnedCultivation {
     private final java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline;
     FrontierV3OwnedCultivation(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
-            java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline) {
+            java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline, FrontierV3TemporalFields fieldPilot) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready; this.deadline = Objects.requireNonNull(deadline);
-        work = new FrontierV3OwnedFieldWork(bootstrap, bindings, residents, system, ready);
+        work = new FrontierV3OwnedFieldWork(bootstrap, bindings, residents, system, ready, fieldPilot);
         sources = new FrontierV3OwnedFieldSources(bindings, system, ready);
         homes = bindings.cultivations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList();
     }
     int size() { return homes.size(); }
     void releaseNativeSources(ServerLevel level) { work.releaseNativeSources(level); }
+    void finishTemporalEvidence() { work.finishTemporalEvidence(); }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         advanceHome(level, environment, index);
         var home = homes.get(index); var state = home.state().orElse(null); if (state == null) return;

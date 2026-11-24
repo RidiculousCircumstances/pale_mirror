@@ -241,6 +241,7 @@ final class FrontierV3SecurityOwners {
     static final class CultivationHandle {
         final CanonicalOwnerId owner; final ActorRef<PersistentCultivation.Command> actor;
         private volatile PersistentCultivation.Projection view; private volatile boolean failed;
+        volatile UUID processEpoch;
         CultivationHandle(CanonicalOwnerId owner, ActorRef<PersistentCultivation.Command> actor) { this.owner = owner; this.actor = actor; }
         private final Map<SubjectId, UUID> preparingWork = new java.util.concurrent.ConcurrentHashMap<>();
         void prepareColdWork(CultivationJob job, CultivationJob.Execution execution) {
@@ -262,6 +263,7 @@ final class FrontierV3SecurityOwners {
             if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign cultivation publication");
             if (view != null && next.sequence() < view.sequence()) return;
             if (view != null && next.sequence() == view.sequence() && !next.state().equals(view.state())) throw new IllegalStateException("conflicting cultivation publication");
+            if (next.processEpoch() != null) processEpoch = next.processEpoch();
             view = next;
             next.state().jobs().forEach((actor, job) -> job.work().filter(work -> work.execution().flatMap(CultivationJob.Execution::cold).isPresent())
                     .ifPresent(work -> preparingWork.remove(actor, work.intent())));
@@ -1335,7 +1337,8 @@ final class FrontierV3SecurityOwners {
                 var fieldPeers = new PersistentCultivation.Peers(fieldPeople, fieldTools,
                         home.residents().stream().flatMap(person -> residents.get(person.id()).authorityView().stream()).toList(),
                         fieldItems.stream().flatMap(item -> item.state().stream()).map(value -> new PersistentExactEquipment.Projection(value.revision(), value)).toList(), resources.get(home.id()).actor, resources.get(home.id()).state());
-                var actor = getContext().spawn(PersistentCultivation.create(incarnation, initial, land.actor, bootstrap, fieldPeers, cultivationPublications), "cultivation-" + key(home.id()));
+                var actor = getContext().spawn(PersistentCultivation.create(incarnation, initial, land.actor, bootstrap, fieldPeers, cultivationPublications,
+                        home.id().value().equals(System.getenv("PM_TEMPORAL_FIELDS_HOME"))), "cultivation-" + key(home.id()));
                 cultivations.put(home.id(), new CultivationHandle(initial.owner(), actor)); getContext().watchWith(actor, new Stopped(initial.owner()));
                 if (bootstrap.ruleset().forestry().source() == ForestryRules.Source.NATIVE_TREES) {
                     var forestOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.FORESTRY, home.id());
