@@ -27,6 +27,15 @@ public final class ProductionFuelPolicy {
             ProductionCatalog catalog, WorkCatalog work, ProductionRecipe recipe, ProductionStations.Machine machine,
             ProductionStationSpec station, FungibleResourceLedger resources, SubjectId home,
             java.util.Collection<ContainerRecord> containers, int batches, int speedPermille, long tick, long backedHeatFloor) {
+        return nextDelivery(catalog, work, recipe, machine, station, resources, home, containers, batches, speedPermille, tick, backedHeatFloor, java.util.Optional.empty());
+    }
+    /** Preserve a producer's usable selection while delivery preparation is in
+     * flight. Availability and the heat obligation are evaluated again. */
+    public static java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement> nextDelivery(
+            ProductionCatalog catalog, WorkCatalog work, ProductionRecipe recipe, ProductionStations.Machine machine,
+            ProductionStationSpec station, FungibleResourceLedger resources, SubjectId home,
+            java.util.Collection<ContainerRecord> containers, int batches, int speedPermille, long tick, long backedHeatFloor,
+            java.util.Optional<String> previousKind) {
         if (backedHeatFloor < 0) throw new IllegalArgumentException("negative backed fuel floor");
         if (batches < 1 || batches > 64) throw new IllegalArgumentException("invalid bounded production batch");
         if (!recipe.requiresCombustion()) return java.util.Optional.empty();
@@ -53,11 +62,14 @@ public final class ProductionFuelPolicy {
         if (durations.isEmpty()) return java.util.Optional.empty();
         var compatible = new java.util.HashMap<>(durations);
         if (!presentKinds.isEmpty()) compatible.keySet().removeIf(kind -> !presentKinds.contains(kind));
-        boolean replacing = !presentKinds.isEmpty() && compatible.isEmpty();
-        // Preparing a delivery is not mixing fuel. If the old kind cannot be
-        // replenished, the exact new load waits for the consuming slot to empty.
+        // Preparing a delivery is not mixing fuel. An alternative already being
+        // prepared still waits for the consuming slot to empty before PLACE.
+        var retained = previousKind.filter(durations::containsKey);
+        var alternatives = retained.map(kind -> java.util.Map.of(kind, durations.get(kind)))
+                .orElseGet(() -> compatible.isEmpty() ? durations : compatible);
         var selected = io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement.select(missing,
-                compatible.isEmpty() ? durations : compatible, item -> available.getOrDefault(item, 0L));
+                alternatives, item -> available.getOrDefault(item, 0L));
+        boolean replacing = !presentKinds.isEmpty() && !presentKinds.contains(selected.item());
         long room = replacing ? 64L : 64L - occupied;
         return java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement(selected.item(), Math.min(room, Math.min(selected.quantity(), oneSource.get(selected.item())))));
     }

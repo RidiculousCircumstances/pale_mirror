@@ -8,6 +8,16 @@ public final class HouseholdFoodBuffer {
     private HouseholdFoodBuffer() { }
     public static int nextBatches(FrontierRuleset rules, HouseholdFoodDemand.Demand food, ResourceStockState stock,
             List<ProductionStationOwnerState> stations, ProductionStationOwnerState recipient, Collection<ContainerRecord> containers) {
+        return nextBatches(rules, food, stock, stations, recipient, containers, false);
+    }
+    /** Heat may arrive before the current ingredients leave INPUT. Its backing
+     * is still one real successor load, not the current slot's free space. */
+    public static int backedSuccessorBatches(FrontierRuleset rules, HouseholdFoodDemand.Demand food, ResourceStockState stock,
+            List<ProductionStationOwnerState> stations, ProductionStationOwnerState recipient, Collection<ContainerRecord> containers) {
+        return nextBatches(rules, food, stock, stations, recipient, containers, true);
+    }
+    private static int nextBatches(FrontierRuleset rules, HouseholdFoodDemand.Demand food, ResourceStockState stock,
+            List<ProductionStationOwnerState> stations, ProductionStationOwnerState recipient, Collection<ContainerRecord> containers, boolean futureCapacity) {
         var recipe = rules.production().require(BakeryRecipes.BREAD);
         if (food.breadMissing() == 0) return 0;
         var bakeries = stations.stream().filter(value -> value.home().equals(stock.owner().subject())
@@ -39,7 +49,7 @@ public final class HouseholdFoodBuffer {
         // delivered successor. Running ingredients remain unclaimed until transform.
         available = Math.addExact(available, Math.max(0, inputWheat(stock, recipient) - currentWheat(recipient)));
         long outstanding = Math.max(0, food.breadMissing() - promised);
-        int room = Math.max(0, 64 - currentWheat(recipient));
+        int room = futureCapacity ? 64 : Math.max(0, 64 - currentWheat(recipient));
         return Math.toIntExact(Math.min(room / recipe.inputUnitsPerBatch(), Math.min(ProductionBatchSizing.maximumRecipeBatches(recipe),
                 Math.min(available / recipe.inputUnitsPerBatch(), Math.ceilDiv(outstanding, recipe.product().quantity())))));
     }

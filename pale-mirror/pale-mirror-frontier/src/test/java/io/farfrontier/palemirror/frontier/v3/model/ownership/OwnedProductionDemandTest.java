@@ -219,7 +219,7 @@ class OwnedProductionDemandTest {
     @Test void nextGrainLoadOverlapsBakingWithoutCountingItsCurrentIngredientsTwice() {
         var recipe = RULES.production().require(BakeryRecipes.BREAD);
         var food = new HouseholdFoodDemand.Demand(100, 100, 300, 300, 1, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
-        for (int[] example : List.of(new int[]{3, 3, 0, 0}, new int[]{9, 3, 2, 6}, new int[]{9, 6, 2, 3}, new int[]{6, 6, 1, 0})) {
+        for (int[] example : List.of(new int[]{3, 3, 0, 0}, new int[]{9, 3, 2, 6}, new int[]{9, 6, 2, 3}, new int[]{6, 6, 1, 0}, new int[]{126, 63, 0, 0, 63})) {
             var f = batchStock(Map.of("minecraft:wheat", example[0]));
             var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
             var source = f.stock().resources().accounts().get(new SubjectId("custody:batch-0")); var lot = source.lotQuantities().keySet().iterator().next();
@@ -231,12 +231,19 @@ class OwnedProductionDemandTest {
                     new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, new SubjectId("work:baking"), io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
                     ResidentAuthorityChange.Admission.VACANT, Optional.empty());
             var grant = ResidentAuthorityState.vacant(actor, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))).opened(acquire).completed().current().orElseThrow();
+            int current = example.length == 5 ? example[4] : 3;
             var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("operation:current")), oven.station().id(), new SubjectId("work:baking"),
-                    recipe.id(), new ProductionOperation.FungibleInput(input, Map.of(lot, 3), Map.of()), new SubjectId("lot:current-bread"), 3, 1,
-                    Optional.of(WorkProgress.pending(320, 0)), false, new ProductionOperation.SettlementInitiator(HOME), Optional.empty());
+                    recipe.id(), new ProductionOperation.FungibleInput(input, Map.of(lot, current), Map.of()), new SubjectId("lot:current-bread"), current, current / 3,
+                    Optional.of(WorkProgress.pending(320L * (current / 3), 0)), false, new ProductionOperation.SettlementInitiator(HOME), Optional.empty());
             oven = new ProductionStationOwnerState(oven.owner(), HOME, oven.station(), 1, oven.machine().start(operation), Optional.of(grant), Optional.empty(), 0);
             int batches = HouseholdFoodBuffer.nextBatches(RULES, food, stock, List.of(oven), oven, f.stores());
             assertEquals(example[2], batches);
+            if (current == 63) {
+                assertEquals(21L * 320, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, stock, List.of(oven), oven, f.stores(), 1000),
+                        "a full INPUT prevents another grain delivery, not heat preparation for the real warehouse-backed successor");
+                assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, stock, List.of(oven), oven, List.of(), 1000),
+                        "the current ingredients alone never back another load");
+            }
             if (example[0] == 6) {
                 var other = station("z_competing", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
                 other = other.prepared(new StationSupplyOrder(other.owner(), 1, recipe.id(), 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:other"))).apply(other);

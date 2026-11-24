@@ -14,7 +14,7 @@ public final class HouseholdFuelDemand {
             List<ProductionStationOwnerState> stations, ProductionStationOwnerState recipient, Collection<ContainerRecord> containers, int speed) {
         var recipe = rules.production().require(BakeryRecipes.BREAD);
         if (!recipe.requiresCombustion() || speed < 1) return 0;
-        int batches = HouseholdFoodBuffer.nextBatches(rules, food, stock, stations, recipient, containers);
+        int batches = HouseholdFoodBuffer.backedSuccessorBatches(rules, food, stock, stations, recipient, containers);
         return Math.multiplyExact(batches, Math.ceilDiv(Math.multiplyExact(rules.workCatalog().require(FoodCatalog.BREAD, WorkOperation.PRODUCE).workUnits(), 1000L), speed));
     }
 

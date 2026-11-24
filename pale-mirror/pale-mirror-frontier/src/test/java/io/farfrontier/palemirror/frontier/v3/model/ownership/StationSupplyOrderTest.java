@@ -51,6 +51,24 @@ class StationSupplyOrderTest {
         var alternative = ProductionFuelPolicy.nextDelivery(RULES.production(), RULES.workCatalog(), RECIPE, station.machine(), station.station(), ledger,
                 HOME, List.of(store()), 1, 100, 0).orElseThrow();
         assertEquals("minecraft:birch_log", alternative.item()); assertTrue(alternative.quantity() > 0);
+        var prior = StationDeliveryNeeds.read(RULES, station, OwnedStockFixtures.fresh(stock.owner(), ledger, stock.controllers()),
+                List.of(store()), List.of(), FLOOR, 100, 0);
+        var returned = new SubjectId("lot:returned-planks"); var returnedAccount = new SubjectId("custody:returned-planks");
+        var replenishedLots = new HashMap<>(ledger.lots());
+        replenishedLots.put(returned, new ResourceLot(returned, HOME, "minecraft:oak_planks", 32, "finite-replenished-fuel", List.of()));
+        var replenishedAccounts = new HashMap<>(ledger.accounts());
+        replenishedAccounts.put(returnedAccount, new CustodyAccount(returnedAccount, new ResourceCustody.Container(STORE), Map.of(returned, 32), Map.of()));
+        var replenished = new FungibleResourceLedger(replenishedLots, ledger.claims(), replenishedAccounts, ledger.bindings());
+        var continued = StationDeliveryNeeds.read(RULES, station, OwnedStockFixtures.fresh(stock.owner(), replenished, stock.controllers()),
+                List.of(store()), List.of(), FLOOR, 100, 0, 0, Map.of(), prior);
+        assertEquals(prior, continued, "new compatible fuel does not withdraw the still-available load being prepared");
+        replenishedLots.remove(spare);
+        replenishedAccounts.remove(ContainerResourceAccounts.id(new ResourceCustody.Container(STORE)));
+        var depleted = new FungibleResourceLedger(replenishedLots, ledger.claims(), replenishedAccounts, ledger.bindings());
+        var replacement = StationDeliveryNeeds.read(RULES, station, OwnedStockFixtures.fresh(stock.owner(), depleted, stock.controllers()),
+                List.of(store()), List.of(), FLOOR, 100, 0, 0, Map.of(), prior);
+        assertTrue(replacement.stream().anyMatch(need -> need.payload() instanceof CargoDeliveryNeed.Material material && material.kind().equals("minecraft:oak_planks")),
+                "an unavailable former fuel must be replaced by a real source");
         var port = new ShipmentEndpoint.ProductionPort(HOME, station.station(), ActorContainerItemOrder.StationPort.FUEL, FLOOR);
         var actor = new SubjectId("resident:prefetch"); var carried = new ResourceCustody.Actor(actor);
         var place = new ActorContainerItemOrder(new SubjectId("work:prefetch"), actor, ActorContainerItemOrder.Direction.PLACE,
@@ -100,6 +118,21 @@ class StationSupplyOrderTest {
         assertEquals(limit, StationSupplyPlanning.workerTarget(RULES, List.of(station), stock, List.of(), List.of(worker), Set.of(), limit, 0));
         assertEquals(limit + 1, StationSupplyPlanning.workerTarget(RULES, List.of(station), stock, List.of(), List.of(worker), Set.of(), limit + 1, 0),
                 "reassessment must retain already admitted workers even above the current target");
+    }
+    @Test void fuelPreparationSurvivesStartingTheSameSuppliedMachine() {
+        var station = station(); var stock = stock(station, 1);
+        var before = StationDeliveryNeeds.read(RULES, station, stock, List.of(store()), List.of(), FLOOR, 100, 0);
+        var actor = owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, new SubjectId("resident:forge"));
+        var house = owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME);
+        var acquire = new ResidentAuthorityChange.Acquire(actor, new OwnerOperationId(house, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.PRODUCTION,
+                        new SubjectId("work:forge"), io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var grant = ResidentAuthorityState.vacant(actor, Map.of(house, Set.of(acquire.activity().kind()))).opened(acquire).completed().current().orElseThrow();
+        var operation = StationSupplyPlanning.bind(RULES, station, stock, grant.execution().activityOwnerId());
+        station = station.started(operation, grant, 0).apply(station);
+        var after = StationDeliveryNeeds.read(RULES, station, stock, List.of(store()), List.of(), FLOOR, 100, 0);
+        assertEquals(before, after, "starting manufacture does not withdraw or rename its still-needed physical fuel delivery");
     }
     @Test void aSlowAvailableMasterCreatesTheExtraFuelRequestBeforeAppointment() {
         var initial = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
