@@ -610,13 +610,20 @@ final class FrontierV3SecurityOwners {
         void nativeStockReady(SubjectId owner){if(nativeStockQueued.add(owner))nativeStockReady.offer(owner);}
         SubjectId pollNativeStockReady(){var owner=nativeStockReady.poll();if(owner!=null)nativeStockQueued.remove(owner);return owner;}
         // Completed replies are short owner adoptions, not permission to prepare another decision.
-        private final java.util.concurrent.ConcurrentLinkedQueue<CanonicalOwnerId> economicCompleted = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private final java.util.concurrent.ConcurrentLinkedQueue<EconomicReady> economicCompleted = new java.util.concurrent.ConcurrentLinkedQueue<>();
         private final Set<CanonicalOwnerId> economicCompletionQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
-        void economicCompletionReady(CanonicalOwnerId owner) { if (economicCompletionQueued.add(owner)) economicCompleted.offer(owner); }
+        void economicCompletionReady(CanonicalOwnerId owner) { if (economicCompletionQueued.add(owner)) economicCompleted.offer(new EconomicReady(owner, System.nanoTime())); }
         int economicCompletionCount() { return economicCompletionQueued.size(); }
         CanonicalOwnerId pollEconomicCompletion() {
-            var owner = economicCompleted.poll(); if (owner != null) economicCompletionQueued.remove(owner); return owner;
+            var entry = economicCompleted.poll(); if (entry == null) return null;
+            economicCompletionQueued.remove(entry.owner());
+            long waited = Math.max(0L, System.nanoTime() - entry.enqueuedNanos());
+            completedTimings.compute(entry.owner().kind(), (kind, prior) -> prior == null ? new CompletionTiming(1, waited, waited)
+                    : new CompletionTiming(prior.taken() + 1, prior.totalNanos() + waited, Math.max(prior.maxNanos(), waited)));
+            return entry.owner();
         }
+        private record CompletionTiming(long taken, long totalNanos, long maxNanos) { }
+        private final Map<CanonicalOwnerId.Kind, CompletionTiming> completedTimings = new EnumMap<>(CanonicalOwnerId.Kind.class);
         record EconomicReady(CanonicalOwnerId owner, long enqueuedNanos) { }
         private final java.util.concurrent.ConcurrentLinkedQueue<EconomicReady> economyReady = new java.util.concurrent.ConcurrentLinkedQueue<>();
         private long economicReadyTaken, economicReadyWaitNanos, economicReadyMaxWaitNanos;
@@ -646,7 +653,11 @@ final class FrontierV3SecurityOwners {
         /** Passive host queue timing; never a canonical due time or admission rule. */
         Map<String, Object> economicReadyDiagnostic() {
             var first = economyReady.peek();
-            return Map.of("queued", economyQueued.size(), "taken", economicReadyTaken,
+            var completed = new TreeMap<String, Object>();
+            completedTimings.forEach((kind, value) -> completed.put(kind.name(), Map.of("taken", value.taken(),
+                    "meanWaitMillis", value.totalNanos() / value.taken() / 1_000_000L, "maxWaitMillis", value.maxNanos() / 1_000_000L)));
+            return Map.of("completionQueued", economicCompletionQueued.size(), "completedByOwnerKind", completed,
+                    "queued", economyQueued.size(), "taken", economicReadyTaken,
                     "oldestWaitMillis", first == null ? 0L : Math.max(0L, System.nanoTime() - first.enqueuedNanos()) / 1_000_000L,
                     "meanWaitMillis", economicReadyTaken == 0 ? 0L : economicReadyWaitNanos / economicReadyTaken / 1_000_000L,
                     "maxWaitMillis", economicReadyMaxWaitNanos / 1_000_000L);
@@ -741,6 +752,11 @@ final class FrontierV3SecurityOwners {
         private final Map<SubjectId, ClinicalHandle> clinicals = new LinkedHashMap<>();
         private final ActorRef<PersistentClinical.Projection> clinicalPublications;
         private final Map<SubjectId, CultivationHandle> cultivations = new LinkedHashMap<>();
+        // Direct reply adoption may update a handle before its directory message.
+        // Compare against delivered notifications, not that already updated projection.
+        private final Map<SubjectId, Map<SubjectId, LogisticsJob>> notifiedCouriers = new HashMap<>();
+        private final Map<SubjectId, Map<SubjectId, CultivationJob>> notifiedFarmers = new HashMap<>();
+        private final Map<SubjectId, Map<SubjectId, SettlementActivityState.Person>> notifiedHouseholds = new HashMap<>();
         private final Map<SubjectId, Map<SubjectId, ResourceFieldLayout>> homeManagedFields = new HashMap<>();
         private final ActorRef<PersistentCultivation.Projection> cultivationPublications;
         private final Map<SubjectId, ExtractionHandle> extractions = new LinkedHashMap<>();
@@ -944,9 +960,10 @@ final class FrontierV3SecurityOwners {
                 bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(LogisticsPublished.class, message -> {
                 var handle = logistics.get(message.projection().state().owner().subject());
-                var priorJobs = handle.state().map(LogisticsOwnerState::jobs).orElse(Map.of());
                 handle.published(message.projection());
-                bindings.nativeBodyChanges(priorJobs, handle.state().orElseThrow().jobs());
+                var jobs = handle.state().orElseThrow().jobs();
+                bindings.nativeBodyChanges(notifiedCouriers.getOrDefault(handle.owner.subject(), Map.of()), jobs);
+                notifiedCouriers.put(handle.owner.subject(), jobs);
                 bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(BehaviourPublished.class, message -> {
                 var publication = message.projection(); var handle = behaviours.get(publication.state().owner().subject());
@@ -962,9 +979,10 @@ final class FrontierV3SecurityOwners {
                 bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(CultivationPublished.class, message -> {
                 var handle = cultivations.get(message.projection().state().owner().subject());
-                var priorJobs = handle.state().map(CultivationOwnerState::jobs).orElse(Map.of());
                 handle.published(message.projection());
-                bindings.nativeBodyChanges(priorJobs, handle.state().orElseThrow().jobs());
+                var jobs = handle.state().orElseThrow().jobs();
+                bindings.nativeBodyChanges(notifiedFarmers.getOrDefault(handle.owner.subject(), Map.of()), jobs);
+                notifiedFarmers.put(handle.owner.subject(), jobs);
                 bindings.economyReady(handle.owner);
                 var state = handle.state().orElseThrow();
                 var layouts = state.fields().cycles().entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().layout()));
@@ -989,10 +1007,11 @@ final class FrontierV3SecurityOwners {
                 bindings.staffingReady(state.home()); ready.run(); return this;
             }).onMessage(ActivityPublished.class, message -> {
                 var handle = activities.get(message.projection().state().owner().subject());
-                var priorPeople = handle.state().map(SettlementActivityState::people).orElse(Map.of());
                 handle.published(message.projection());
-                bindings.nativeBodyChanges(priorPeople, handle.state().orElseThrow().people(),
+                var people = handle.state().orElseThrow().people();
+                bindings.nativeBodyChanges(notifiedHouseholds.getOrDefault(handle.owner.subject(), Map.of()), people,
                         (before, after) -> before.meal().equals(after.meal()) && before.production().equals(after.production()));
+                notifiedHouseholds.put(handle.owner.subject(), people);
                 bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(EconomyPublished.class, message -> {
                 var state = message.projection().state(); var owner = state.owner();

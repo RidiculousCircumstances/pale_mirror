@@ -111,6 +111,13 @@ final class FrontierV3ResidentEconomy {
         for (int i = 0; i < fieldOwners.size(); i++) {
             int index = i; completed.put(bindings.cultivations().get(fieldOwners.get(i)).owner, level -> cultivation.adoptCompleted(level, index));
         }
+        homes.forEach(home -> completed.put(home.home.owner, home::adoptCompleted));
+        for (int i = 0; i < stationOwners.size(); i++) {
+            int index = i; completed.put(bindings.stations().get(stationOwners.get(i)).owner, level -> stations.adoptCompleted(level, index));
+        }
+        for (int i = 0; i < courierOwners.size(); i++) {
+            int index = i; completed.put(bindings.logistics().get(courierOwners.get(i)).owner, level -> logistics.adoptCompleted(level, index));
+        }
         completionSteps = Map.copyOf(completed);
         bindings.registerEconomicAdapters(stepsByOwner.keySet());
         bindingsView = registered.values().stream().map(RegisteredStep::binding).toList();
@@ -380,6 +387,15 @@ final class FrontierV3ResidentEconomy {
             home.state().flatMap(SettlementActivityState::stock).ifPresent(use -> wake(use.resident()));
             ready.run();
         }
+        /** Adopt one answered resident review; the ordinary lane owns its next decision. */
+        void adoptCompleted(ServerLevel level) {
+            for (var entry : reviews.entrySet()) if (entry.getValue().isDone()) {
+                var actor = entry.getKey(); var future = entry.getValue();
+                publishReview(actor, future, level.getGameTime()); reviews.remove(actor);
+                if (reviews.values().stream().anyMatch(CompletableFuture::isDone)) bindings.economicCompletionReady(home.owner);
+                return;
+            }
+        }
         /** One already-admitted ready transition; never an unbounded household rescan. */
         void advanceReady(ServerLevel level, FrontierV3ResidentEnvironment environment, SubjectId actor) {
             nativeLevel = level;
@@ -421,6 +437,7 @@ final class FrontierV3ResidentEconomy {
         private void awaitReview(SubjectId actor, SettlementActivityState basis, CompletableFuture<PersistentSettlementActivity.Receipt> future) {
             reviews.put(actor, future);
             future.whenComplete((receipt, failure) -> {
+                bindings.economicCompletionReady(home.owner);
                 // An unchanged review waits for changed inputs or its ordinary audit;
                 // do not turn acknowledgements into a20Hz empty-review/write loop.
                 if (revisitAfterReview.remove(actor) || failure != null || !Objects.equals(basis.people().get(actor), receipt.state().people().get(actor))

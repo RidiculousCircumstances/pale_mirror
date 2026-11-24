@@ -37,6 +37,7 @@ final class FrontierV3OwnedProductionStations {
         entries = bindings.stations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Entry::new).toList();
     }
     int size() { return entries.size(); }
+    void adoptCompleted(ServerLevel level, int index) { entries.get(index).adoptCompleted(); }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         var entry = entries.get(index); entry.advance(level, environment);
         entry.handle.state().filter(state -> state.machine().operation().isPresent()
@@ -55,14 +56,18 @@ final class FrontierV3OwnedProductionStations {
         Entry(FrontierV3SecurityOwners.StationHandle handle) {
             this.handle = handle; ready = bindings.economicContinuation(handle.owner, FrontierV3OwnedProductionStations.this.ready);
         }
-        void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
-            if (handle.failed() || handle.stock.failed()) throw new IllegalStateException("production station participant stopped");
+        void adoptCompleted() {
             if (reply != null) {
                 if (!reply.isDone()) return;
                 try { var receipt = reply.join(); if (!receipt.accepted()) reviewed = -1; }
                 catch (CompletionException unavailable) { throw new IllegalStateException("station review unavailable", unavailable.getCause()); }
                 finally { reply = null; }
             }
+        }
+        void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
+            if (handle.failed() || handle.stock.failed()) throw new IllegalStateException("production station participant stopped");
+            if (reply != null && !reply.isDone()) return;
+            adoptCompleted();
             var state = handle.state().orElse(null); var stock = handle.stock.state().orElse(null);
             if (state == null || stock == null) return;
             if (state.supply().isPresent()) handle.preparingSuccessorOf = Optional.empty();
@@ -70,7 +75,7 @@ final class FrontierV3OwnedProductionStations {
             if (authorizedSupply.isPresent()) {
                 reply = AskPattern.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
                         answer -> new PersistentProductionStation.Prepare(authorizedSupply.orElseThrow(), foodPilot.preparationBasis(authorizedSupply.orElseThrow()), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-                reply.whenComplete((ignored, failure) -> ready.run()); return;
+                reply.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(handle.owner); ready.run(); }); return;
             }
             // A pending material effect needs a stock publication, not repeated
             // unchanged review asks triggered by their own ready callbacks.
@@ -92,7 +97,7 @@ final class FrontierV3OwnedProductionStations {
                     creation = null;
                     reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
                             answer -> new PersistentProductionStation.OutputCreated(born.declaration(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-                    reply.whenComplete((ignored, error) -> ready.run()); return;
+                    reply.whenComplete((ignored, error) -> { bindings.economicCompletionReady(handle.owner); ready.run(); }); return;
                 }
                 var item = bindings.equipment().get(output.target().subject());
                 var current = item == null ? null : item.state().orElse(null);
@@ -100,7 +105,7 @@ final class FrontierV3OwnedProductionStations {
                         || current.currentItem().filter(value -> value.custody().equals(output.request().item().custody())).isPresent()) return;
                 reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
                         answer -> new PersistentProductionStation.OutputDeparted(output.request(), current, answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-                reply.whenComplete((ignored, error) -> ready.run()); return;
+                reply.whenComplete((ignored, error) -> { bindings.economicCompletionReady(handle.owner); ready.run(); }); return;
             }
             if (!foodPilot.allowsWork(state) && state.pending().isEmpty() && !state.machine().operation().orElseThrow().transformed()) return;
             var recipe = bootstrap.ruleset().production().require(state.machine().operation().orElseThrow().recipeId());
@@ -109,7 +114,7 @@ final class FrontierV3OwnedProductionStations {
                 reviewed = level.getGameTime(); stockRevision = stock.revision();
                 reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
                         answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.empty(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-                reply.whenComplete((ignored, error) -> ready.run()); return;
+                reply.whenComplete((ignored, error) -> { bindings.economicCompletionReady(handle.owner); ready.run(); }); return;
             }
             var worker = residents.get(state.worker().orElseThrow().execution().actorId());
             var authorityView = worker.authorityView().orElse(null);
@@ -145,7 +150,7 @@ final class FrontierV3OwnedProductionStations {
                     answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.of(attendance),
                             Optional.ofNullable(bindings.equipment().get(state.machine().operation().orElseThrow().outputId()))
                                 .flatMap(FrontierV3SecurityOwners.EquipmentHandle::state), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-            reply.whenComplete((ignored, error) -> ready.run());
+            reply.whenComplete((ignored, error) -> { bindings.economicCompletionReady(handle.owner); ready.run(); });
         }
         private void preparationFinished() {
             handle.preparingSuccessorOf = Optional.empty();
@@ -165,7 +170,7 @@ final class FrontierV3OwnedProductionStations {
                     if (foodPilot.submit(state, selected.orElseThrow(), preparation.orElseThrow())) return true;
                     reply = AskPattern.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
                             answer -> new PersistentProductionStation.Prepare(selected.orElseThrow(), preparation, answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-                    reply.whenComplete((ignored, failure) -> ready.run());
+                    reply.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(handle.owner); ready.run(); });
                 } else { preparationFinished(); nextSupply = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()); }
                 return reply != null;
             }

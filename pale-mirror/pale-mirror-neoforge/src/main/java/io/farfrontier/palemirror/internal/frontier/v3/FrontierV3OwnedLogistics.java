@@ -32,6 +32,7 @@ final class FrontierV3OwnedLogistics {
         homes = bindings.logistics().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
+    void adoptCompleted(ServerLevel level, int index) { homes.get(index).adoptCompleted(); }
     void adoptTemporalEvidence() {
         for (var home : homes) if (home.reply != null && home.reply.isDone() && !home.temporalReplyAdopted && home.replyBasis != null) {
             foodPilot.delivered(home.replyBasis, home.reply.join().state(), home.replyStock, home.stock.sources);
@@ -66,7 +67,7 @@ final class FrontierV3OwnedLogistics {
         CompletableFuture<PersistentLogistics.Receipt> reply;
         LogisticsOwnerState replyBasis;
         ResourceStockState replyStock;
-        boolean temporalReplyAdopted;
+        boolean temporalReplyAdopted, suppressReview;
         CompletableFuture<List<CargoDeliveryNeed>> demands;
         long nextDemands;
         final FrontierV3FairTurn<SubjectId> turns = new FrontierV3FairTurn<>();
@@ -99,6 +100,15 @@ final class FrontierV3OwnedLogistics {
             return economy != null && economy.permissions().workers(ResidentWorkKind.LOGISTICS).stream().anyMatch(actor ->
                     !state.jobs().containsKey(actor) && available(actor) && planning.containsKey(actor) && planning.get(actor).completed());
         }
+        void adoptCompleted() {
+            if (reply != null) {
+                if (!reply.isDone()) return;
+                var receipt = reply.join(); foodPilot.delivered(replyBasis, receipt.state(), replyStock, stock.sources); replyBasis = null; replyStock = null; owner.published(new PersistentLogistics.Projection(receipt.state().revision(), receipt.state(), owner.refusedStock(), owner.refusedEquipment())); reply = null;
+                boolean prepared = hasReadyPreparation(receipt.state());
+                suppressReview = !receipt.accepted() && !prepared;
+                if (receipt.accepted() || prepared) ready.run();
+            }
+        }
         void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
             nativeLevel = level;
             if (owner.failed() || stock.failed()) throw new IllegalStateException("logistics participant stopped");
@@ -121,11 +131,8 @@ final class FrontierV3OwnedLogistics {
             });
             trace(level, state);
             updateDemands(level, environment);
-            if (reply != null) {
-                if (!reply.isDone()) return;
-                var receipt = reply.join(); foodPilot.delivered(replyBasis, receipt.state(), replyStock, stock.sources); replyBasis = null; replyStock = null; owner.published(new PersistentLogistics.Projection(receipt.state().revision(), receipt.state(), owner.refusedStock(), owner.refusedEquipment())); reply = null;
-                if (receipt.accepted() || hasReadyPreparation(receipt.state())) ready.run(); return;
-            }
+            if (reply != null) { adoptCompleted(); suppressReview = false; return; }
+            if (suppressReview) { suppressReview = false; return; }
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null); if (economy == null) return;
             var eligible = economy.permissions().workers(ResidentWorkKind.LOGISTICS);
             planning.entrySet().removeIf(entry -> {
@@ -303,7 +310,7 @@ final class FrontierV3OwnedLogistics {
             reply = FrontierV3RetainedOwnerAsk.<PersistentLogistics.Command, PersistentLogistics.Receipt>ask(owner.actor,
                     answer -> new PersistentLogistics.Review(state.revision(), input, answer), system, FrontierV3StoredTerrainInspection.loadExecutor(level),
                     owner::failed, error -> io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_LOGISTICS_REPLY_WAIT owner={} result=UNKNOWN retaining=true", owner.owner), Duration.ofSeconds(3));
-            reply.whenComplete((ignored, failure) -> ready.run());
+            reply.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(owner.owner); ready.run(); });
         }
         void updateDemands(ServerLevel level, FrontierV3ResidentEnvironment environment) {
             if (demands != null) {
