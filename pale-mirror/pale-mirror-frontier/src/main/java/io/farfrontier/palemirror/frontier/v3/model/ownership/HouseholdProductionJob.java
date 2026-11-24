@@ -152,6 +152,14 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
                 Math.incrementExact(transitionSequence), refuelling, Optional.empty());
     }
     public HouseholdProductionJob clearing(long tick) { return changed(SettlementActivityState.Stage.CLEARING, phase, trip, Optional.empty(), refuelling, tick); }
+    /** Attendance has no personal cargo to return. Release at the workplace;
+     * the independent logistics owner retains the completed output. */
+    public HouseholdProductionJob attendanceCompleted(long tick) {
+        if (!(output instanceof StationOutput) || stage != SettlementActivityState.Stage.ACTIVE || phase != Phase.WORK || maintenance.isPresent())
+            throw new IllegalArgumentException("only completed station attendance can release at its workplace");
+        return new HouseholdProductionJob(admission, station, operation, materials, output, SettlementActivityState.Stage.CLEARING,
+                trip, phase, station.workerStation(), Optional.empty(), tick, Math.incrementExact(transitionSequence), refuelling, maintenance);
+    }
     public HouseholdProductionJob releasing(ResidentAuthorityChange.Release request, long tick) {
         return changed(SettlementActivityState.Stage.RELEASING, phase, trip, Optional.of(request), refuelling, tick);
     }

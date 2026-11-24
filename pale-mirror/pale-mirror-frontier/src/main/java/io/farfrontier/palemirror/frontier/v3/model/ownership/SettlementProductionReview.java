@@ -125,7 +125,7 @@ public final class SettlementProductionReview {
                         || machine.operation().isEmpty() && (retained.operation().transformed()
                             || stock.resources().lots().containsKey(retained.operation().outputId())
                             || input.produced().filter(value -> value.operation().samePlan(retained.operation())).isPresent()));
-                if (complete && job.maintenance().isEmpty()) return changed(state, actor, person.withProduction(Optional.of(job.clearing(input.tick()))), state.stock());
+                if (complete && job.maintenance().isEmpty()) return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
                 return Optional.empty();
             }
             if (machine != null && machine.operation().filter(value -> value.id().equals(retained.operation().id()) && !value.transformed() && !value.complete()).isPresent()

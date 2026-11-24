@@ -100,6 +100,13 @@ use the old operation, while input/fuel grants use the new supply. Returning wor
 retain their own activity but no longer reserve the released machine. The per-order
 Workflow protocol/implementation and canonical owner codecs remain unchanged.
 
+Confirmed `StationOutput` attendance completes at the workplace: the resident
+enters CLEARING there and releases its ordinary authority grant without walking
+back to the position where it was hired. This job carries no personal cargo.
+The logistics owner retains output custody and dispatch. Transport, repair and
+failed-admission cleanup keep their existing return destinations; this does not
+change generic cleanup or skip confirmation of production completion.
+
 Do not equate a small observed output with a defective batch-size policy. Current
 readyBatch permits complete recipes from actual partially delivered input, rather
 than waiting for an entire promise. Planning already chooses the largest bounded

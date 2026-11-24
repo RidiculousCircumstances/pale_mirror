@@ -54,6 +54,41 @@ class ProductionStationOwnerTest {
         assertThrows(IllegalArgumentException.class, () -> f.station().prepared(next, Optional.of(preparation)),
                 "a dispatch basis cannot bypass a different active manufacture");
     }
+    @Test void completedAttendanceReleasesAtWorkplaceWithoutAnEmptyReturnJourney() {
+        var f = fixture(); var machine = f.station(); var stock = f.stock();
+        for (long tick = 0; tick < 1000; tick += 10) {
+            machine = review(f, machine, stock, tick, true);
+            if (machine.pending().isPresent()) stock = stock.apply(machine.pending().orElseThrow().cold().orElseThrow());
+            machine = review(f, machine, stock, tick + 1, true);
+            if (machine.machine().operation().orElseThrow().transformed() && machine.pending().isEmpty()) break;
+        }
+        assertTrue(machine.machine().operation().orElseThrow().transformed());
+        var original = new SurfaceAnchor(new BlockPosition(100, 64, 0));
+        var job = new HouseholdProductionJob(f.station().worker().orElseThrow().request(), f.station().station(),
+                f.station().machine().operation().orElseThrow(), List.of(), new HouseholdProductionJob.StationOutput(machine.machine().operation().orElseThrow().outputId()),
+                SettlementActivityState.Stage.ACTIVE, 0, HouseholdProductionJob.Phase.WORK, original, Optional.empty(), 0, 1, Optional.empty());
+        var person = new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), Optional.empty(), 0, Optional.of(job));
+        var home = new SettlementActivityState(HOUSE, 0, Map.of(ACTOR, person), Optional.empty());
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR))));
+        var body = f.attendance().body();
+        var actor = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var unfinished = new SettlementProductionReview.Input(person, f.attendance().authority(), body, stock, economy, Optional.of(f.station()),
+                Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, 1001, Optional.empty());
+        assertTrue(SettlementProductionReview.review(home, unfinished).isEmpty(), "unfinished work retains the worker");
+        for (long tick = 1002; tick < 1004; tick++) {
+            var input = new SettlementProductionReview.Input(home.people().get(ACTOR), f.attendance().authority(), body, stock, economy, Optional.of(machine),
+                    Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, tick, Optional.empty());
+            home = SettlementProductionReview.review(home, input).orElseThrow().apply(home);
+            home = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(home));
+        }
+        var released = home.people().get(ACTOR).production().orElseThrow();
+        assertEquals(SettlementActivityState.Stage.RELEASING, released.stage(), "completed attendance does not wait for a trip back to its old hiring position");
+        assertEquals(body.body().location().supportingSurface(), released.target());
+        assertEquals(f.attendance().authority().current().orElseThrow().execution(), released.release().orElseThrow().execution());
+        assertEquals(1, stock.resources().totalQuantity(HOME, FoodCatalog.BREAD), "releasing attendance cannot collect or consume the independent output");
+        assertEquals(original, job.clearing(1004).target(), "ordinary cleanup still retains the original return destination");
+    }
     @Test void attendanceRenewalToleratesAnAsyncRoundTripWithoutPayingAfterAbsence() {
         var f = fixture(); var state = f.station(); var stock = f.stock();
         long started = -1, finished = -1;
