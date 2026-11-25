@@ -33,8 +33,15 @@ final class FrontierV3OwnedForestryWork {
      * The first pending admission or changed source catalog consumes this hint. */
     private record Discovery(Map<TreeId, ForestryOwnerState.Source> sources, Set<TreeId> explorationSources) {
         Set<TreeId> current(ForestryOwnerState forest) {
-            return forest.jobs().isEmpty() && forest.pending().isEmpty() && sources.equals(forest.sources())
-                    ? explorationSources : Set.of();
+            if (forest.pending().isPresent() || !sources.keySet().equals(forest.sources().keySet())) return Set.of();
+            // An independent worker's progress does not invalidate this source's
+            // exhausted attempt. A new admission still consumes the one-pass hint.
+            return explorationSources.stream().filter(id -> {
+                var source = sources.get(id);
+                return source != null && source.equals(forest.sources().get(id))
+                        && forest.jobs().values().stream().flatMap(job -> job.work().stream())
+                                .noneMatch(work -> work.felling().tree().equals(source.tree().reference()));
+            }).collect(java.util.stream.Collectors.toUnmodifiableSet());
         }
     }
     private static final class Preparation {
