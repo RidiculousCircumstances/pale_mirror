@@ -122,6 +122,9 @@ final class FrontierV3ResidentEconomy {
         for (int i = 0; i < courierOwners.size(); i++) {
             int index = i; completed.put(bindings.logistics().get(courierOwners.get(i)).owner, level -> logistics.adoptCompleted(level, index));
         }
+        for (int i = 0; i < bootstrap.settlements().size(); i++) {
+            int index = i; completed.put(bindings.economies().get(bootstrap.settlements().get(i).id()).owner, level -> allocations.adoptCompleted(index));
+        }
         completionSteps = Map.copyOf(completed);
         bindings.registerEconomicAdapters(stepsByOwner.keySet());
         bindingsView = registered.values().stream().map(RegisteredStep::binding).toList();

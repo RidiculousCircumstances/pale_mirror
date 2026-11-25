@@ -42,19 +42,18 @@ final class FrontierV3OwnedProductionAllocation {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         homes = bootstrap.settlements().stream().map(settlement -> new Home(settlement.id())).toList();
     }
-    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
-        var home = homes.get(index); var economy = bindings.economies().get(home.id); var stock = bindings.resources().get(home.id);
-        if (economy == null || stock == null || economy.state().isEmpty() || stock.state().isEmpty()) return;
-        if (home.delivery != null) {
-            if (!home.delivery.isDone()) return;
+    /** Adopt only completed immutable work/replies; never start another search
+     * in the reserved physical completion pass. */
+    void adoptCompleted(int index) {
+        var home = homes.get(index); var economy = bindings.economies().get(home.id);
+        if (economy == null || economy.state().isEmpty()) return;
+        if (home.delivery != null && home.delivery.isDone()) {
             var receipt = home.delivery.join(); home.delivery = null;
             economy.published(new PersistentSettlementEconomy.Projection(receipt.state().revision(), receipt.state()));
             if (receipt.accepted()) home.acceptedBasis = home.preparedBasis;
+            bindings.economicClientReady(economy.owner);
         }
-        var economic = economy.state().orElseThrow();
-        if (economic.production().map(SettlementProductionPlan::sequence).orElse(0L) > economic.productionAdmitted()) return;
-        if (home.preparing != null) {
-            if (!home.preparing.isDone()) return;
+        if (home.preparing != null && home.preparing.isDone() && home.delivery == null) {
             var selected = home.preparing.join(); home.preparing = null;
             if (selected.isEmpty()) return;
             var plan = selected.orElseThrow();
@@ -62,8 +61,15 @@ final class FrontierV3OwnedProductionAllocation {
                     reply -> new PersistentSettlementEconomy.Plan(new SettlementEconomyEvent.ProductionPlanned(plan.sequence() - 1, plan), reply),
                     Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             home.delivery.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(economy.owner); ready.run(); });
-            return;
         }
+    }
+    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
+        adoptCompleted(index);
+        var home = homes.get(index); var economy = bindings.economies().get(home.id); var stock = bindings.resources().get(home.id);
+        if (economy == null || stock == null || economy.state().isEmpty() || stock.state().isEmpty()
+                || home.delivery != null || home.preparing != null) return;
+        var economic = economy.state().orElseThrow();
+        if (economic.production().map(SettlementProductionPlan::sequence).orElse(0L) > economic.productionAdmitted()) return;
         var household = bindings.activities().get(home.id); if (household == null || household.state().isEmpty()) return;
         var state = stock.state().orElseThrow(); var activity = household.state().orElseThrow();
         var living = activity.people().keySet().stream().map(residents::get).flatMap(person -> person.authorityView().stream())
