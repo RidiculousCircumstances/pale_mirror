@@ -228,6 +228,16 @@ public final class PedestrianRoutePlanning {
         if (context.cursorPublication && context.inspection == null && context.observations != null)
             context.observations.add(Objects.requireNonNull(request));
     }
+    /** A cursor still has independent CPU work beside this speculative phase.
+     * Keep its acquired subscriptions, but do not let this phase park that work.
+     * A later portion must use ordinary await once the independent work finishes. */
+    public static <T> T prefetchWhileRunnable(java.util.function.Supplier<T> phase) {
+        var context = CONTEXT.get();
+        if (!context.cursorPublication) throw new IllegalStateException("nonblocking route waits need a publishing CPU cursor");
+        boolean blocked = context.dependencyBlocks;
+        try { return phase.get(); }
+        finally { context.dependencyBlocks = blocked; }
+    }
     /** Only actual dependencies observed in this slice may suspend its CPU continuation. */
     public static boolean awaitingDependency() {
         var observed=CONTEXT.get().observations;

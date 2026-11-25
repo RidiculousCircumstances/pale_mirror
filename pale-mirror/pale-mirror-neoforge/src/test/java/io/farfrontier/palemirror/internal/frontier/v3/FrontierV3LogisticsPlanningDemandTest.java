@@ -128,6 +128,63 @@ class FrontierV3LogisticsPlanningDemandTest {
         assertTrue(exhausted, "nested wrapper checkpoints must not consume the only progress opportunity before inspecting a contact");
         assertTrue(owner.jobs().isEmpty()); assertTrue(stock.resources().lots().isEmpty());
     }
+    @Test void aReadyPairReachesRouteSelectionBeforeLaterWarehousesDespiteRemotePublications() throws Exception {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("test:logistics-catalog-stream"), 140);
+        var initial = FrontierWorldState.initial(bootstrap);
+        var seed = FrontierV3InitialResources.from(bootstrap, initial.inventory()).stock().stream()
+                .filter(value -> value.sources().stream().filter(source -> source.container().storage().isPresent()).count() > 1)
+                .filter(value -> value.resources().lots().values().stream().anyMatch(lot -> lot.itemKind().equals("minecraft:wheat"))).findFirst().orElseThrow();
+        var stock = seed.initial(bootstrap.worldId());
+        var source = seed.sources().stream().filter(value -> value.container().storage().isPresent())
+                .filter(value -> FungibleResourceCustodySupport.accountsAt(stock.resources(), value.container().storage().orElseThrow().endpoint().custody()).stream()
+                        .anyMatch(account -> stock.resources().unclaimedQuantity(account.id(), seed.settlement(), "minecraft:wheat") > 0)).findFirst().orElseThrow();
+        var stores = seed.sources().stream().collect(java.util.stream.Collectors.toMap(value -> value.container().id(), value -> value));
+        var owner = LogisticsOwnerState.fresh(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.LOGISTICS, seed.settlement()), Set.of(ACTOR));
+        var request = new CargoDeliveryNeed(owner.owner(), new SubjectId("delivery:stream"),
+                new CargoDeliveryNeed.Collect(source.container().storage().orElseThrow().endpoint()), new CargoDeliveryNeed.Material("minecraft:wheat", 1));
+        var basis = new FrontierV3OwnedLogisticsPlanning.Input(initial, owner, stock, stores, List.of(), List.of(), List.of(request));
+        var cursor = planningCursor(basis, request);
+        var latest = cursor.getClass().getDeclaredField("latest"); latest.setAccessible(true);
+        var receiverIndex = cursor.getClass().getDeclaredField("receiverIndex"); receiverIndex.setAccessible(true);
+        var receivers = cursor.getClass().getDeclaredField("receivers"); receivers.setAccessible(true);
+        var queries = new java.util.concurrent.atomic.AtomicInteger();
+        io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanner routes = (geometry, from, to) -> {
+            queries.incrementAndGet(); return new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult(
+                    io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.PLANNING, List.of(), 0, 0, "pending");
+        };
+        int sourceContacts = StorageInteractionStations.potential(source.surface().position()).size();
+        // One source and the first receiver may be filtered one contact per
+        // grant. Later receivers cannot be a prerequisite for the first query.
+        int portions = sourceContacts * 2 + 12;
+        for (int turn = 0; turn < portions && queries.get() == 0; turn++) {
+            var remote = initial.bootstrap().settlements().stream().filter(value -> !value.id().equals(seed.settlement()))
+                    .findFirst().orElseThrow().structures().getFirst().anchor();
+            var published = initial.recordPhysicalDelta(new PhysicalDelta(remote, PhysicalDeltaKind.UNKNOWN_SCAR,
+                    Optional.empty(), Optional.empty(), "test:remote-" + turn));
+            latest.set(cursor, new FrontierV3OwnedLogisticsPlanning.Input(published, owner, stock, stores, List.of(), List.of(), List.of(request)));
+            try (var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bind(() -> false)) {
+                var prepared = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.prepareCursor(routes,
+                        io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianCalculationMemory.empty(), () -> advanceCursor(cursor));
+                assertFalse(prepared.observation().awaitsDependency(), "an acquired route cannot park the remaining warehouse scan");
+            }
+        }
+        assertTrue(queries.get() > 0, "unrelated publications cannot rewind the producer before its first ready pair reaches selection");
+        assertTrue(receiverIndex.getInt(cursor) < ((List<?>) receivers.get(cursor)).size(), "do not wait for every receiver");
+        assertTrue(owner.jobs().isEmpty(), "a speculative query grants no courier or stock custody");
+    }
+    private static Object planningCursor(FrontierV3OwnedLogisticsPlanning.Input input, CargoDeliveryNeed request) throws Exception {
+        var host = new FrontierV3OwnedLogisticsPlanning(() -> {}, () -> {}, event -> {});
+        var needType = Arrays.stream(FrontierV3OwnedLogisticsPlanning.class.getDeclaredClasses()).filter(type -> type.getSimpleName().equals("Need")).findFirst().orElseThrow();
+        var nc = needType.getDeclaredConstructor(CargoDeliveryNeed.class, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.class); nc.setAccessible(true);
+        var need = nc.newInstance(request, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);
+        var type = Arrays.stream(FrontierV3OwnedLogisticsPlanning.class.getDeclaredClasses()).filter(value -> value.getSimpleName().equals("Planning")).findFirst().orElseThrow();
+        var constructor = type.getDeclaredConstructor(FrontierV3OwnedLogisticsPlanning.class, FrontierV3OwnedLogisticsPlanning.Input.class, needType);
+        constructor.setAccessible(true); return constructor.newInstance(host, input, need);
+    }
+    private static Optional<?> advanceCursor(Object cursor) {
+        try { var advance = cursor.getClass().getDeclaredMethod("advance"); advance.setAccessible(true); return (Optional<?>) advance.invoke(cursor); }
+        catch (ReflectiveOperationException failure) { throw new RuntimeException(failure); }
+    }
     private static final WorldId WORLD = new WorldId("test:logistics-remaining-demand");
     private static final SubjectId HOME = new SubjectId("settlement:one"), ACTOR = new SubjectId("resident:one"), SOURCE = new SubjectId("container:source"), DESTINATION = new SubjectId("container:destination");
     private static final SurfaceAnchor FROM = SurfaceAnchor.at(0, 64, 0), TO = SurfaceAnchor.at(3, 64, 0);

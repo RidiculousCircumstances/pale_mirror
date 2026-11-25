@@ -27,6 +27,30 @@ class PedestrianPreparationWaitIndexTest {
         assertEquals(before, checks.get(), "passive delivery retention cannot rescan fixed route evidence every host turn");
         waits.remove(key(1)); assertTrue(waits.retainedKeys().isEmpty());
     }
+    @Test void independentCpuWorkKeepsItsRouteSubscriptionWithoutParkingOrErasingAnEarlierWait() throws Exception {
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
+            var request = PedestrianRouteRequest.of(GROUND, ORIGIN, TARGET);
+            var runnable = PedestrianRoutePlanning.prepareCursor(planner.readView(), PedestrianCalculationMemory.empty(), () ->
+                    PedestrianRoutePlanning.prefetchWhileRunnable(() -> {
+                        PedestrianRoutePlanning.query(GROUND, ORIGIN, TARGET);
+                        PedestrianRoutePlanning.await(request); return false;
+                    }));
+            assertFalse(runnable.observation().awaitsDependency(), "unrelated catalog CPU work remains runnable");
+            assertEquals(List.of(request), runnable.observation().requests());
+            runnable.acquire();
+            assertTrue(planner.hasCalculation(GROUND, ORIGIN, TARGET, PedestrianRouteExtent.COMPLETE));
+            var blocked = PedestrianRoutePlanning.prepareCursor(planner.readView(), PedestrianCalculationMemory.empty(), () -> {
+                PedestrianRoutePlanning.await(request);
+                return PedestrianRoutePlanning.prefetchWhileRunnable(() -> {
+                    PedestrianRoutePlanning.await(request); return false;
+                });
+            });
+            assertTrue(blocked.observation().awaitsDependency(), "the lexical phase cannot erase a preceding real wait");
+            var finishedProducer = step(planner);
+            assertTrue(finishedProducer.observation().awaitsDependency(), "ordinary waiting resumes when independent CPU work finishes");
+        }
+        assertThrows(IllegalStateException.class, () -> PedestrianRoutePlanning.prefetchWhileRunnable(() -> false));
+    }
     private static final SurfaceAnchor ORIGIN=SurfaceAnchor.at(0,63,0), TARGET=SurfaceAnchor.at(3,64,0);
     private static final PedestrianRouteGeometry GROUND=new PedestrianRouteGeometry() {
         public WorldBounds bounds(){return new WorldBounds(-16,-16,48,48);}
