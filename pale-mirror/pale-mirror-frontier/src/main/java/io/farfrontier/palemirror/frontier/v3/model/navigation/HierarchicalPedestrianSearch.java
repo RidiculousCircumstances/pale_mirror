@@ -47,7 +47,7 @@ public final class HierarchicalPedestrianSearch {
     private SurfaceAnchor refinementStart;
     private final List<SurfaceAnchor> route = new ArrayList<>();
     private long work;
-    private boolean initialized, unknown;
+    private boolean initialized, unknown, heavyRetention;
     private PedestrianRegion nearestUnknown;
     private PedestrianRouteResult terminal;
     private Candidate expanding;
@@ -119,7 +119,7 @@ public final class HierarchicalPedestrianSearch {
             if (sharedLocal == null) {
                 localSearch = new PedestrianLocalSearch(geometry, start, target, observe, false, OPTIMISTIC_LOCAL_WORK);
                 reverseLocalSearch = new PedestrianLocalSearch(geometry, target, start, observe, true, OPTIMISTIC_LOCAL_WORK);
-            } else observe.accept(start);
+            } else { observe.accept(start); heavyRetention = true; }
         }
     }
 
@@ -141,6 +141,10 @@ public final class HierarchicalPedestrianSearch {
                 optimisticWork, destinationProbe == null ? 0 : destinationProbe.workUnits(),
                 destinationProbe == null ? 0 : destinationProbe.nodeCount(), itineraryJoin != null);
     }
+    /** Only an initial pair of bounded local searches may use lightweight retention.
+     * Once shared/regional state has been touched, keep the conservative full
+     * reservation even if that hint later fails and its field is cleared. */
+    synchronized boolean lightweightRetention() { return !heavyRetention; }
     synchronized boolean finished() { return terminal != null; }
     synchronized PedestrianRegionDependencies dependencies() {
         if (preparedDependencies != null) return preparedDependencies;
@@ -329,6 +333,7 @@ public final class HierarchicalPedestrianSearch {
         if (itineraryJoin != null && !advanceItinerary(limit))
             return result(PedestrianRouteResult.Status.PLANNING, "ITINERARY_CONNECTION_IN_PROGRESS");
         if (!initialized) {
+            heavyRetention = true;
             if (!geometry.bounds().contains(start.support()) || !geometry.bounds().contains(target.support()))
                 return finish(PedestrianRouteResult.Status.NO_PATH, "ENDPOINT_OUTSIDE_KNOWN_WORLD");
             var first = region(PedestrianRegion.Tile.at(start));
@@ -479,7 +484,7 @@ public final class HierarchicalPedestrianSearch {
         if (!corridorPrepared && !extent.estimateOnly() && corridors != null) {
             var candidate = corridors.find(geometry, start, target);
             if (candidate != null) {
-                corridorPrepared = true;
+                corridorPrepared = true; heavyRetention = true;
                 corridorJoin = new PedestrianCorridorJoin(candidate, geometry, regionCache, start, target, dependencies::put, extent);
             }
         }
@@ -488,6 +493,7 @@ public final class HierarchicalPedestrianSearch {
         if (itineraries != null) {
             var candidates = itineraries.snapshot(geometry);
             if (!candidates.isEmpty()) {
+                heavyRetention = true;
                 itineraryJoin = new PedestrianMacroSearch(candidates, geometry, regionCache, start, target, dependencies::put);
                 warmItinerary = itineraryJoin.warmCandidate();
             }

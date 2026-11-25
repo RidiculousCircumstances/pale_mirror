@@ -32,9 +32,9 @@ public final class StationSupplyPlanning {
                     int speed = provisioningSpeed(rules, recipe, living);
                     return recipe.processingMode() == ProductionRecipe.ProcessingMode.ATTENDED && speed > 0
                             && (approachable(rules, station) || ready(rules, station, stock, equipment, speed, tick));
-                }).isPresent()).count();
+                }).isPresent()).map(station -> station.station().id()).distinct().count();
         return Math.max(retained, Math.toIntExact(Math.min(Math.addExact(retained, waiting),
-                rules.labour().entries().get(ResidentWorkKind.PRODUCTION).targetWorkers())));
+                ResidentWorkPermissions.MAX_WORKERS_PER_KIND)));
     }
     public static boolean approachable(FrontierRuleset rules, ProductionStationOwnerState station) {
         return station.pending().isEmpty() && station.machine().operation().filter(operation -> !operation.transformed()).isEmpty()

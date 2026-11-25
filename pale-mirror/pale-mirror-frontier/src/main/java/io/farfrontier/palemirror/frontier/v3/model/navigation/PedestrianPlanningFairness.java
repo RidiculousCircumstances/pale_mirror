@@ -75,17 +75,12 @@ final class PedestrianPlanningFairness {
     boolean needsQuota(PedestrianRouteRequest demand, Collection<PedestrianRouteRequest> active) {
         return count(active, lane(demand)) < quota(lane(demand));
     }
-    PedestrianRouteRequest nextResumption(Collection<PedestrianRouteRequest> saved) {
-        return saved.stream().min(Comparator.comparingLong(waitingOrder::get)).orElse(null);
-    }
-
     PedestrianRouteRequest yieldFor(PedestrianRouteRequest demand, Collection<PedestrianRouteRequest> active,
                                      Collection<PedestrianRouteRequest> ready) {
         var wanted = lane(demand);
         boolean reclaimQuota = count(active, wanted) < quota(wanted);
-        // Only borrowed slots yield, and only at a slice boundary. Protect each
-        // lane's oldest quota even when its other searches are currently flying;
-        // otherwise repeated reclamation can suspend every long calculation.
+        // Reclaim another service's borrowed slots only at a slice boundary,
+        // protecting its minimum while its other searches are in flight.
         PedestrianRouteRequest victim = null;
         // A borrowed slot belongs to all waiting peers after its quantum, not
         // permanently to the lane that first found spare capacity. Its lane's
@@ -95,6 +90,12 @@ final class PedestrianPlanningFairness {
             long older = active.stream().filter(value -> lane(value) == lane(request) && arrivalOrder.get(value) < order).count();
             if (older >= quota(lane(request)) && (victim == null || order > arrivalOrder.get(victim))) victim = request;
         }
+        // A minimum belongs to the service, not permanently to its first
+        // request. After a real work quantum a same-service peer may replace it;
+        // every other service keeps its own quota and the exact prefix is saved.
+        if (victim == null && !reclaimQuota)
+            victim = ready.stream().filter(request -> lane(request) == wanted && served.contains(request))
+                    .min(Comparator.comparingLong(arrivalOrder::get)).orElse(null);
         return victim;
     }
     void sliceReturned(PedestrianRouteRequest request, int work) {

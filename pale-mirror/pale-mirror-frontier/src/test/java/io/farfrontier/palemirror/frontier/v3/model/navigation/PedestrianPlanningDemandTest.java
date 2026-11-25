@@ -95,6 +95,28 @@ class PedestrianPlanningDemandTest {
             public boolean clearanceKnown(SurfaceAnchor p) { return !unknownEndpoint || p.x() != 40; }
         };
     }
+    @Test void aWaitingPeerGetsItsTurnEvenWhenEveryActiveSlotIsAServiceMinimum() {
+        var geometry = ground(PedestrianGeometryRevision.initial()); var start = SurfaceAnchor.at(1, 63, 1);
+        var services = List.of(PedestrianPlanningService.PASSAGE_CLEARANCE, PedestrianPlanningService.PASSAGE_CLEARANCE,
+                PedestrianPlanningService.MOVEMENT_EXECUTION, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION,
+                PedestrianPlanningService.ORDINARY, PedestrianPlanningService.ORDINARY, PedestrianPlanningService.ORDINARY,
+                PedestrianPlanningService.ORDINARY);
+        var fairness = new PedestrianPlanningFairness(); var active = new ArrayList<PedestrianRouteRequest>();
+        for (int n = 0; n < services.size(); n++) {
+            var request = PedestrianRouteRequest.of(geometry, start, SurfaceAnchor.at(n < 5 ? 20 + n : 100 + n, 63, 1),
+                    n == 7 ? PedestrianRouteExtent.ESTIMATE : PedestrianRouteExtent.COMPLETE);
+            fairness.requested(request, services.get(n)); fairness.defer(request); fairness.admit(request); active.add(request);
+        }
+        var newcomer = PedestrianRouteRequest.of(geometry, start, SurfaceAnchor.at(3, 63, 1));
+        fairness.requested(newcomer, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION); fairness.defer(newcomer);
+        assertNull(fairness.yieldFor(newcomer, active, active), "an unfinished quantum keeps its exact prefix");
+        active.forEach(request -> fairness.sliceReturned(request, HierarchicalPedestrianSearch.MIN_SLICE_WORK));
+        var victim = fairness.yieldFor(newcomer, active, active);
+        assertNotNull(victim, "minimum service cannot become permanent ownership by its first request");
+        assertEquals(PedestrianPlanningFairness.Lane.OPERATION, fairness.lane(victim));
+        active.remove(victim); active.add(newcomer);
+        assertEquals(6L, active.stream().map(fairness::lane).distinct().count(), "all service classes keep their coverage");
+    }
     @Test void waitingPeerCanBorrowServedCapacityFromAnotherLaneWithoutTakingItsMinimum() {
         var geometry = ground(PedestrianGeometryRevision.initial()); var start = SurfaceAnchor.at(1, 63, 1);
         for (boolean localWaiting : List.of(true, false)) {

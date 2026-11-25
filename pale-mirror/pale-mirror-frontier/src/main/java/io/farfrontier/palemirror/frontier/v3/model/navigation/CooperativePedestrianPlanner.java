@@ -8,6 +8,7 @@ import java.util.Map;
 /** Runtime-owned work queue. Queries never survey terrain; each turn spends one shared bounded budget. */
 public final class CooperativePedestrianPlanner implements PedestrianRoutePlanner, AutoCloseable {
     private static final int MAX_DEFERRED_DEMANDS = 65_535;
+    private static final int MAX_SAVED_CURSORS = 128;
     private static final int MAX_PENDING = 8, MAX_RESULTS = 128, MAX_RETAINED_SURFACES = 131_072, MAX_RETAINED_REGIONS = 16_384;
     private record Completed(PedestrianRouteResult result, PedestrianRegionDependencies dependencies,
                              java.util.Optional<PedestrianCalculationMemory.Read> read) { }
@@ -219,28 +220,25 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         int visits = MAX_PENDING;
         while (!deferred.isEmpty() && visits-- > 0) {
             var admitted = fairness.nextAdmission(pending.keySet());
-            // The saved graph window is admission capacity, not an expendable
-            // cache. Rotate retained work before allocating another ordinary
-            // probe. A deficient service may still reclaim its guaranteed share.
-            if (pending.size() == MAX_PENDING && suspended.size() == MAX_PENDING && !suspended.containsKey(admitted)
-                    && !fairness.needsQuota(admitted, pending.keySet()))
-                admitted = fairness.nextResumption(suspended.keySet());
             PedestrianRouteRequest victim = null;
             if (pending.size() == MAX_PENDING) {
                 victim = fairness.yieldFor(admitted, pending.keySet(), ready);
                 if (victim == null) break;
             }
-            // A resumed graph releases its saved slot before the outgoing
-            // graph needs it. A swap cannot require eviction of either prefix.
+            // Resuming a saved graph releases its slot before saving the
+            // outgoing one. A new admission instead applies the bounded trim.
             var retained = suspended.remove(admitted);
             if (victim != null) {
-                // Saved searches own large bounded graphs. Keep at most another
-                // active-window worth; evicting derived work grants no outcome.
                 suspended.put(victim, pending.remove(victim)); ready.remove(victim);
-                // Include the new victim: never throw away an older saved graph
-                // just to retain a newer borrowed probe. Oldest quota stays active.
-                if (suspended.size() > MAX_PENDING) {
-                    var evicted = fairness.newest(suspended.keySet());
+                // Local prefixes have at most two 1024-node searches and no
+                // retained region/refinement/corridor graph. Count full graphs
+                // separately: never enlarge their original eight-slot budget.
+                // The small cursor bound also caps trimming and metadata work.
+                boolean heavyOverflow = suspended.values().stream().filter(value -> !value.lightweightRetention()).count() > MAX_PENDING;
+                if (suspended.size() > MAX_SAVED_CURSORS || heavyOverflow) {
+                    var evictable = suspended.keySet().stream()
+                            .filter(request -> !heavyOverflow || !suspended.get(request).lightweightRetention()).toList();
+                    var evicted = fairness.newest(evictable);
                     searchEvictions++; evictedSearchWorkUnits += suspended.get(evicted).workUnits();
                     discardSuspended(evicted);
                 }
@@ -557,7 +555,8 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     /** Returned algorithm work in capacity-evicted cursors, not CPU time or
      * necessarily lost work: their shared region caches may still be reused. */
     public synchronized Map<String, Long> searchRetentionDiagnostic() {
-        return Map.of("suspended", (long) suspended.size(), "evictions", searchEvictions,
+        return Map.of("suspended", (long) suspended.size(), "heavy", suspended.values().stream().filter(value -> !value.lightweightRetention()).count(),
+                "maximumCursors", (long) MAX_SAVED_CURSORS, "maximumHeavy", (long) MAX_PENDING, "evictions", searchEvictions,
                 "evictedSearchWorkUnits", evictedSearchWorkUnits);
     }
     /** Host planning turns, not canonical ticks or a product timeout. */

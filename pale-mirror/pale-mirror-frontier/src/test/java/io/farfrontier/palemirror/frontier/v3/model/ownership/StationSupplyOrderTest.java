@@ -115,9 +115,19 @@ class StationSupplyOrderTest {
         assertEquals(1, StationSupplyPlanning.workerTarget(RULES, List.of(station), stock, List.of(), List.of(worker), Set.of(station.station().id()), 1, 0),
                 "a master approaching the supplied station already occupies that appointment");
         int limit = RULES.labour().entries().get(ResidentWorkKind.PRODUCTION).targetWorkers();
-        assertEquals(limit, StationSupplyPlanning.workerTarget(RULES, List.of(station), stock, List.of(), List.of(worker), Set.of(), limit, 0));
-        assertEquals(limit + 1, StationSupplyPlanning.workerTarget(RULES, List.of(station), stock, List.of(), List.of(worker), Set.of(), limit + 1, 0),
-                "reassessment must retain already admitted workers even above the current target");
+        assertEquals(limit + 1, StationSupplyPlanning.workerTarget(RULES, List.of(station, station), stock, List.of(), List.of(worker), Set.of(), limit, 0),
+                "an independently ordered station adds demand beyond the old industry target, counted once");
+        assertEquals(limit + 1, StationSupplyPlanning.workerTarget(RULES, List.of(), stock, List.of(), List.of(worker), Set.of(), limit + 1, 0),
+                "reassessment retains admitted workers even when new station demand disappears");
+        var available = BOOT.settlements().getFirst().residents().stream().limit(limit + 2)
+                .map(person -> HumanPopulation.initialProfile(BOOT, person, 0))
+                .map(person -> new SettlementStaffingPolicy.Worker(person, true, true, true, false)).toList();
+        var demand = new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY,
+                limit + 1, limit + 1, 1, Set.of());
+        assertEquals(limit + 1, SettlementStaffingPolicy.allocate(HOME, ResidentWorkPermissions.none(), available, List.of(demand))
+                .workers(ResidentWorkKind.PRODUCTION).size(), "actual available people can staff the independent station demand");
+        assertEquals(1, SettlementStaffingPolicy.allocate(HOME, ResidentWorkPermissions.none(), available.subList(0, 1), List.of(demand))
+                .workers(ResidentWorkKind.PRODUCTION).size(), "removing the policy ceiling cannot manufacture extra workers");
     }
     @Test void fuelPreparationSurvivesStartingTheSameSuppliedMachine() {
         var station = station(); var stock = stock(station, 1);

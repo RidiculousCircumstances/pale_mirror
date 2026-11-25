@@ -517,6 +517,7 @@ final class FrontierV3ResidentEconomy {
             var economy = bindings.economies().get(home.owner.subject()).state().orElse(null);
             state.people().forEach((actor, person) -> {
                 if (previous != null && person.equals(previous.people().get(actor))) return;
+                if (person.meal().isPresent() || person.production().isPresent()) clearProductionPreparation(actor);
                 foodPilot.mealDelivered(state, actor);
                 if (person.production().filter(value -> value.stage() == SettlementActivityState.Stage.ACTIVE && value.phase() == HouseholdProductionJob.Phase.WORK).isEmpty()) {
                     var fuel = refuelling.remove(actor); if (fuel != null) fuel.clear();
@@ -551,6 +552,8 @@ final class FrontierV3ResidentEconomy {
             sync(level.getGameTime());
             var economy = bindings.economies().get(home.owner.subject()).state().orElse(null);
             if (economy != null && economy != previousEconomy) {
+                for (var actor : List.copyOf(producers.keySet()))
+                    if (!economy.permissions().permits(ResidentWorkKind.PRODUCTION, actor)) clearProductionPreparation(actor);
                 if (previousEconomy == null || !economy.permissions().workers(ResidentWorkKind.PRODUCTION).equals(previousEconomy.permissions().workers(ResidentWorkKind.PRODUCTION)))
                     economy.permissions().workers(ResidentWorkKind.PRODUCTION).forEach(actor -> schedule(actor, level.getGameTime()));
                 previousEconomy = economy;
@@ -571,6 +574,9 @@ final class FrontierV3ResidentEconomy {
             var authority = person.authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
             var body = person.bodyView().map(PersistentBodyOwner.Projection::state).orElse(null);
             if (facts == null || authority == null || body == null) { schedule(actor, level.getGameTime() + 1); return; }
+            if (activity.meal().isPresent() || activity.production().isPresent() || !authority.alive()
+                    || authority.current().isPresent() || authority.pending().isPresent() || !authority.continuations().isEmpty())
+                clearProductionPreparation(actor);
             if (activity.meal().isPresent() || activity.production().isPresent()) navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, home.owner,
                     new FrontierV3ResidentBodyActivities(() -> bindings), () -> wake(actor))).advance(level, environment);
             var hot = actuation(level, facts);
@@ -697,6 +703,10 @@ final class FrontierV3ResidentEconomy {
             var reviewing = AskPattern.<PersistentSettlementActivity.Command, PersistentSettlementActivity.Receipt>ask(home.actor, reply -> new PersistentSettlementActivity.Review(input, reply),
                     Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             awaitReview(actor, state, reviewing);
+        }
+        private void clearProductionPreparation(SubjectId actor) {
+            var preparation = producers.remove(actor);
+            if (preparation != null) preparation.clear();
         }
         private void reviewProduction(ServerLevel level, FrontierV3ResidentEnvironment environment, SubjectId actor, SettlementActivityState.Person activity,
                 ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, Optional<ActorActuationId> hot) {
