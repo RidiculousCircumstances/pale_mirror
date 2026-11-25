@@ -67,6 +67,31 @@ class FrontierV3CourtesyPassageTest {
                 FrontierV3CourtesyPassage.assess(lostAgain.hold(), true, true, 1099, Optional.empty()).status());
     }
 
+    @Test void finishingTheOriginalPassageCannotReleaseTheNewPassageOrResetItsMissingEvidenceClock() {
+        var held = List.of(new FrontierV3CourtesyPassage.Pending<>("original", FrontierV3CourtesyPassage.Hold.empty()),
+                new FrontierV3CourtesyPassage.Pending<>("preempting", FrontierV3CourtesyPassage.Hold.empty()));
+        var remaining = FrontierV3CourtesyPassage.advance(held, (claim, hold) ->
+                FrontierV3CourtesyPassage.assess(hold, true, true, 10, claim.equals("original") ? Optional.of(false) : Optional.empty()));
+        assertEquals(List.of("preempting"), remaining.stream().map(FrontierV3CourtesyPassage.Pending::claim).toList());
+        assertEquals(10, remaining.getFirst().hold().unobservedSince().orElseThrow());
+        var stillWaiting = FrontierV3CourtesyPassage.advance(remaining, (claim, hold) ->
+                FrontierV3CourtesyPassage.assess(hold, true, true, 109, Optional.empty()));
+        assertEquals(remaining, stillWaiting);
+        assertTrue(FrontierV3CourtesyPassage.advance(stillWaiting, (claim, hold) ->
+                FrontierV3CourtesyPassage.assess(hold, true, true, 110, Optional.empty())).isEmpty());
+    }
+
+    @Test void completingThePreemptingPassageRetainsTheOriginalPhysicalObligationUntilItAlsoSettles() {
+        var originalHold = new FrontierV3CourtesyPassage.Hold(java.util.OptionalLong.of(20));
+        var held = List.of(new FrontierV3CourtesyPassage.Pending<>("original", originalHold),
+                new FrontierV3CourtesyPassage.Pending<>("preempting", FrontierV3CourtesyPassage.Hold.empty()));
+        var remaining = FrontierV3CourtesyPassage.advance(held, (claim, hold) ->
+                FrontierV3CourtesyPassage.assess(hold, true, true, 50, claim.equals("preempting") ? Optional.of(false) : Optional.empty()));
+        assertEquals(List.of(new FrontierV3CourtesyPassage.Pending<>("original", originalHold)), remaining);
+        assertTrue(FrontierV3CourtesyPassage.advance(remaining, (claim, hold) ->
+                FrontierV3CourtesyPassage.assess(hold, true, true, 51, Optional.of(false))).isEmpty());
+    }
+
     @Test void requesterMustActuallyClearItsObstructionAndRemainingAcceptedPath() {
         var obstruction = bodyAt(2.5, 64, 0.5);
         var path = new Path(List.of(new Node(0, 64, 0), new Node(1, 64, 0), new Node(2, 64, 0), new Node(3, 64, 0)),

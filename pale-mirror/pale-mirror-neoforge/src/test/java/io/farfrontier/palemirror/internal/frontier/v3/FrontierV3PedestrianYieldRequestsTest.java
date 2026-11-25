@@ -37,6 +37,24 @@ class FrontierV3PedestrianYieldRequestsTest {
         assertTrue(FrontierV3PedestrianYieldRequests.winsReciprocal(root, first, root, second, true));
         assertFalse(FrontierV3PedestrianYieldRequests.winsReciprocal(root, second, root, first, true));
     }
+    @Test void anAcceptedClearanceCanServeANewIndependentHigherPriorityRoot() {
+        UUID accepted = new UUID(0, 2), urgent = new UUID(0, 1), later = new UUID(0, 3);
+        assertTrue(FrontierV3PedestrianCourtesy.mayServe(accepted, accepted, urgent, urgent, false));
+        assertFalse(FrontierV3PedestrianCourtesy.mayServe(urgent, urgent, accepted, accepted, false));
+        assertFalse(FrontierV3PedestrianCourtesy.mayServe(accepted, accepted, later, later, false));
+        assertTrue(FrontierV3PedestrianCourtesy.mayServe(accepted, accepted, accepted, later, true), "an existing descendant remains serviceable");
+    }
+    @Test void aMovingDelegateCannotRejectTheSiblingThatWinsAgainstItsOwnOutgoingRequest() {
+        UUID root = new UUID(0, 1), retainedParent = new UUID(0, 2), incomingSibling = new UUID(0, 3), movingBody = new UUID(0, 4);
+        assertFalse(FrontierV3PedestrianYieldRequests.winsReciprocal(root, incomingSibling, root, retainedParent, true));
+        assertTrue(FrontierV3PedestrianYieldRequests.winsReciprocal(root, incomingSibling, root, movingBody, true));
+        assertTrue(FrontierV3PedestrianCourtesy.mayServe(root, movingBody, root, incomingSibling, false));
+        assertFalse(FrontierV3PedestrianCourtesy.mayServe(root, incomingSibling, root, movingBody, false));
+        assertTrue(FrontierV3PedestrianCourtesy.shouldSwitch(root, movingBody, root, incomingSibling, false),
+                "the active moving target must enact the same election, even though its retained parent sorts earlier");
+        assertFalse(FrontierV3PedestrianCourtesy.shouldSwitch(root, movingBody, root, incomingSibling, true),
+                "refreshing the current request must not restart its route or missing-evidence wait");
+    }
     @Test void courtesyRequestCannotAddressAnotherIncarnationOrAnAlreadyDepartedBody() {
         UUID entity = UUID.randomUUID();
         var identity = new ActorBodyId(new SubjectId("resident:7-6"), 1L);

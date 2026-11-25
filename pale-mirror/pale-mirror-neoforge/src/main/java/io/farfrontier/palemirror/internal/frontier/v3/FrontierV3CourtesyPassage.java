@@ -14,6 +14,21 @@ final class FrontierV3CourtesyPassage {
         static Hold empty() { return new Hold(OptionalLong.empty()); }
     }
     record Observation(Status status, Hold hold) { }
+    record Pending<C>(C claim, Hold hold) {
+        Pending { Objects.requireNonNull(claim); Objects.requireNonNull(hold); }
+    }
+
+    /** Each accepted passage keeps its own physical-evidence clock. Finishing
+     * one passage neither completes nor resets the other accepted passages. */
+    static <C> java.util.List<Pending<C>> advance(java.util.List<Pending<C>> pending,
+            java.util.function.BiFunction<C, Hold, Observation> observe) {
+        var remaining = new java.util.ArrayList<Pending<C>>();
+        for (var entry : pending) {
+            var result = observe.apply(entry.claim(), entry.hold());
+            if (result.status() == Status.WAITING) remaining.add(new Pending<>(entry.claim(), result.hold()));
+        }
+        return java.util.List.copyOf(remaining);
+    }
 
     record Claim(FrontierV3PedestrianYieldRequests.Request request, FrontierV3PedestrianYieldRequests.Blocker obstruction) {
         Claim {

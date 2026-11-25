@@ -14,25 +14,69 @@ import java.util.WeakHashMap;
 /** Bounded native avoidance within the current execution, never another task/body/cargo owner. */
 final class FrontierV3PedestrianCourtesy {
     private record Target(FrontierV3ActorActuation authority, SurfaceAnchor station,
-                          FrontierV3CourtesyPassage.Claim passage, java.util.OptionalLong parkedAt,
-                          FrontierV3CourtesyPassage.Hold hold, FrontierV3PedestrianYieldRequests.Request clearance,
+                          List<FrontierV3CourtesyPassage.Pending<FrontierV3CourtesyPassage.Claim>> passages,
+                          java.util.OptionalLong parkedAt, FrontierV3PedestrianYieldRequests.Request clearance,
                           List<FrontierV3PedestrianYieldRequests.Blocker> obstacles,
-                          List<FrontierV3PedestrianYieldRequests.Request> retiredPassages, boolean selecting) {
-        Target { obstacles = List.copyOf(obstacles); retiredPassages = List.copyOf(retiredPassages); }
-        Target parked(long atTick) { return new Target(authority, station, passage, java.util.OptionalLong.of(atTick), hold, clearance, obstacles, retiredPassages, false); }
-        Target holding(FrontierV3CourtesyPassage.Hold next) { return new Target(authority, station, passage, parkedAt, next, clearance, obstacles, retiredPassages, selecting); }
-        Target constrained(List<FrontierV3PedestrianYieldRequests.Blocker> next) { return new Target(authority, station, passage, parkedAt, hold, clearance, next, retiredPassages, selecting); }
+                          boolean selecting) {
+        Target {
+            obstacles = List.copyOf(obstacles); passages = List.copyOf(passages);
+            if (passages.size() > FrontierV3PedestrianYieldRequests.MAX_CHAIN) throw new IllegalArgumentException("unbounded courtesy obligations");
+        }
+        FrontierV3CourtesyPassage.Claim passage() {
+            return passages.stream().map(FrontierV3CourtesyPassage.Pending::claim)
+                    .filter(claim -> sameCommand(claim.request(), clearance) && sameLineage(claim.request(), clearance))
+                    .findFirst().orElseGet(() -> passages.getFirst().claim());
+        }
+        Target parked(long atTick) { return new Target(authority, station, passages, java.util.OptionalLong.of(atTick), clearance, obstacles, false); }
+        Target observed(ServerLevel level) {
+            var remaining = FrontierV3CourtesyPassage.advance(passages, (claim, hold) -> {
+                var result = claim.observe(level, hold);
+                if (result.status() != FrontierV3CourtesyPassage.Status.WAITING)
+                    io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_HOLD_RELEASE actor={} requester={} passage={}",
+                            authority.id().body().actorId().value(), claim.request().requester(), result.status());
+                return result;
+            });
+            var selected = remaining.isEmpty() || remaining.stream().anyMatch(entry -> sameCommand(entry.claim().request(), clearance)
+                    && sameLineage(entry.claim().request(), clearance)) ? clearance
+                    : remaining.stream().map(entry -> entry.claim().request())
+                        .min(java.util.Comparator.comparing(FrontierV3PedestrianYieldRequests::root)
+                            .thenComparing(FrontierV3PedestrianYieldRequests.Request::requester)).orElseThrow();
+            return new Target(authority, station, remaining, parkedAt, selected, obstacles, selecting);
+        }
+        Target constrained(List<FrontierV3PedestrianYieldRequests.Blocker> next) { return new Target(authority, station, passages, parkedAt, clearance, next, selecting); }
+        private static boolean sameCommand(FrontierV3PedestrianYieldRequests.Request first, FrontierV3PedestrianYieldRequests.Request second) {
+            return first.requester().equals(second.requester()) && first.demand().sameCommand(second.demand().stations(), second.demand().scope(), second.demand().order());
+        }
+        private boolean retained(FrontierV3PedestrianYieldRequests.Request next, FrontierV3PedestrianYieldRequests.Blocker obstruction) {
+            return passages.stream().anyMatch(entry -> sameCommand(entry.claim().request(), next)
+                    && sameLineage(entry.claim().request(), next) && entry.claim().obstruction().equals(obstruction));
+        }
+        private static boolean sameLineage(FrontierV3PedestrianYieldRequests.Request first, FrontierV3PedestrianYieldRequests.Request second) {
+            if (first.ancestors().size() != second.ancestors().size()) return false;
+            for (int index = 0; index < first.ancestors().size(); index++) {
+                var before = first.ancestors().get(index); var after = second.ancestors().get(index);
+                if (!before.requester().equals(after.requester())
+                        || !before.demand().sameCommand(after.demand().stations(), after.demand().scope(), after.demand().order())) return false;
+            }
+            return true;
+        }
+        boolean canRetain(FrontierV3PedestrianYieldRequests.Request next) {
+            var obstruction = next.blockers().stream().filter(blocker -> blocker.body().equals(authority.id().body())).findFirst();
+            return obstruction.isPresent() && (retained(next, obstruction.orElseThrow()) || passages.size() < FrontierV3PedestrianYieldRequests.MAX_CHAIN);
+        }
+        private List<FrontierV3CourtesyPassage.Pending<FrontierV3CourtesyPassage.Claim>> retaining(
+                FrontierV3PedestrianYieldRequests.Request next, FrontierV3PedestrianYieldRequests.Blocker obstruction) {
+            if (retained(next, obstruction)) return passages;
+            var result = new ArrayList<>(passages);
+            result.add(new FrontierV3CourtesyPassage.Pending<>(new FrontierV3CourtesyPassage.Claim(next, obstruction), FrontierV3CourtesyPassage.Hold.empty()));
+            return List.copyOf(result);
+        }
         Target relocated(SurfaceAnchor destination, FrontierV3PedestrianYieldRequests.Request next,
-                List<FrontierV3PedestrianYieldRequests.Request> held) {
-            return new Target(authority, destination, passage, java.util.OptionalLong.empty(), hold, next, obstacles, held, false);
+                FrontierV3PedestrianYieldRequests.Blocker obstruction) {
+            return new Target(authority, destination, retaining(next, obstruction), java.util.OptionalLong.empty(), next, obstacles, false);
         }
-        Target requiring(FrontierV3PedestrianYieldRequests.Request next, List<FrontierV3PedestrianYieldRequests.Request> held) {
-            return new Target(authority, station, passage, java.util.OptionalLong.empty(), hold, next, obstacles, held, true);
-        }
-        Target rebased(FrontierV3PedestrianYieldRequests.Request next, FrontierV3PedestrianYieldRequests.Blocker obstruction,
-                List<FrontierV3PedestrianYieldRequests.Request> held) {
-            return new Target(authority, station, new FrontierV3CourtesyPassage.Claim(next, obstruction), java.util.OptionalLong.empty(),
-                    FrontierV3CourtesyPassage.Hold.empty(), next, obstacles, held, true);
+        Target requiring(FrontierV3PedestrianYieldRequests.Request next, FrontierV3PedestrianYieldRequests.Blocker obstruction) {
+            return new Target(authority, station, retaining(next, obstruction), java.util.OptionalLong.empty(), next, obstacles, true);
         }
     }
     private static final Map<Mob, Target> TARGETS = new WeakHashMap<>();
@@ -103,11 +147,11 @@ final class FrontierV3PedestrianCourtesy {
 
     /** Current commands retain their protection across refreshed request snapshots. */
     private static List<FrontierV3PedestrianYieldRequests.Request> heldRequests(ServerLevel level, Target target) {
-        var held = new java.util.LinkedHashMap<java.util.UUID, FrontierV3PedestrianYieldRequests.Request>();
-        java.util.stream.Stream.concat(java.util.stream.Stream.of(target.passage().request(), target.clearance()), target.retiredPassages().stream())
+        // Original lineage authorizes the hold. Geometry consumers may refresh
+        // a passage, but cannot replace another still-current ancestry with it.
+        return target.passages().stream().map(entry -> entry.claim().request())
                 .filter(request -> request.link().current(level) && request.lineageCurrent(level))
-                .forEach(request -> held.putIfAbsent(request.requester(), FrontierV3PedestrianYieldRequests.currentPassage(level, request).orElse(request)));
-        return List.copyOf(held.values());
+                .distinct().toList();
     }
     static List<FrontierV3PedestrianYieldRequests.Link> parents(ServerLevel level,
             List<FrontierV3PedestrianYieldRequests.Request> held) {
@@ -169,26 +213,40 @@ final class FrontierV3PedestrianCourtesy {
         boolean relocate = target != null && target.selecting();
         boolean failedLeg = relocate;
         if (target != null) {
-            var observation = target.passage().observe(level, target.hold());
-            var status = observation.status();
-            if (status != FrontierV3CourtesyPassage.Status.WAITING) {
-                var requester = target.passage().request().source().get();
-                String detail = status == FrontierV3CourtesyPassage.Status.COMMAND_CHANGED && requester != null
-                        ? FrontierV3MinecraftGoalNavigation.demandDifference(requester, target.passage().request().demand()) : "";
+            var formerClearance = target.clearance();
+            target = target.observed(level);
+            if (target.passages().isEmpty()) {
                 cancel(body); NEXT_QUERY.remove(body);
-                if (status == FrontierV3CourtesyPassage.Status.CLEARED)
-                    io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_COMPLETE actor={} target={} passage={}",
-                            actor.value(), target.station(), status);
-                else io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_RELEASE actor={} target={} passage={} detail={}",
-                        actor.value(), target.station(), status, detail);
+                io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_RELEASE actor={} target={} passage=ALL_SETTLED",
+                        actor.value(), target.station());
                 return false;
             }
-            target = target.holding(observation.hold()); TARGETS.put(body, target);
+            if (!Target.sameCommand(formerClearance, target.clearance()) || !Target.sameLineage(formerClearance, target.clearance())) {
+                // The old request may remain geometrically valid after its own
+                // hold settles. It must not lend its completed root priority.
+                FrontierV3PedestrianYieldRequests.clear(body); NEXT_QUERY.remove(body);
+            }
+            TARGETS.put(body, target);
             var held = target.passage().request();
-            // This protocol is a dependency tree. A parked participant may help
-            // a descendant, retaining every ancestor of its original obligation.
-            request = request.filter(incoming -> incoming.requester().equals(held.requester()) && held.demand().sameCommand(incoming.demand().stations(), incoming.demand().scope(), incoming.demand().order())
-                    || incoming.ancestors().stream().anyMatch(link -> link.requester().equals(held.requester()) && held.demand().sameCommand(link.demand().stations(), link.demand().scope(), link.demand().order())));
+            request = request.filter(incoming -> mayServe(FrontierV3PedestrianYieldRequests.root(held), body.getUUID(),
+                    FrontierV3PedestrianYieldRequests.root(incoming), incoming.requester(),
+                    Target.sameCommand(held, incoming) || incoming.ancestors().stream().anyMatch(link -> link.requester().equals(held.requester())
+                            && held.demand().sameCommand(link.demand().stations(), link.demand().scope(), link.demand().order()))));
+            if (request.isPresent() && shouldSwitch(FrontierV3PedestrianYieldRequests.root(held), body.getUUID(),
+                    FrontierV3PedestrianYieldRequests.root(request.orElseThrow()), request.orElseThrow().requester(),
+                    Target.sameCommand(held, request.orElseThrow()) && Target.sameLineage(held, request.orElseThrow()))) {
+                var next = request.orElseThrow();
+                if (target.canRetain(next) && canHold(level, heldRequests(level, target), next)) {
+                    var obstruction = next.blockers().stream().filter(blocker -> FrontierV3PedestrianYieldRequests.matches(
+                            blocker, body.getUUID(), actuation.id().body(), body.getBoundingBox())).findFirst().orElseThrow();
+                    FrontierV3GoalNavigation.stopCourtesy(body, target.authority());
+                    FrontierV3PedestrianYieldRequests.clear(body); source.cancel(body); NEXT_QUERY.remove(body);
+                    target = target.requiring(next, obstruction); TARGETS.put(body, target);
+                    relocate = true; failedLeg = true;
+                    io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_PREEMPT actor={} former={} requester={} held={}",
+                            actor.value(), held.requester(), next.requester(), target.passages().size());
+                } else request = java.util.Optional.empty();
+            }
             if (target.parkedAt().isEmpty() && !target.selecting()) {
                 var outgoing = FrontierV3PedestrianYieldRequests.outgoing(level, body);
                 if (outgoing.isPresent()) {
@@ -198,12 +256,14 @@ final class FrontierV3PedestrianCourtesy {
                                 && observedBlocker(outgoing.orElseThrow(), incoming.source().get()));
                     if (dependency.isPresent()) {
                         var next = dependency.orElseThrow(); var retained = heldRequests(level, target);
-                        if (canHold(level, retained, next)) {
+                        if (target.canRetain(next) && canHold(level, retained, next)) {
                             // Keep this election through asynchronous selection. Retire the
                             // old outgoing ancestry before publishing the new dependency.
                             FrontierV3GoalNavigation.stopCourtesy(body, target.authority());
                             FrontierV3PedestrianYieldRequests.clear(body); source.cancel(body);
-                            target = target.requiring(next, retained); TARGETS.put(body, target);
+                            var obstruction = next.blockers().stream().filter(blocker -> FrontierV3PedestrianYieldRequests.matches(
+                                    blocker, body.getUUID(), actuation.id().body(), body.getBoundingBox())).findFirst().orElseThrow();
+                            target = target.requiring(next, obstruction); TARGETS.put(body, target);
                             relocate = true; failedLeg = true;
                             io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_DEPENDENCY actor={} requester={} held={}",
                                     actor.value(), next.requester(), retained.size());
@@ -221,7 +281,9 @@ final class FrontierV3PedestrianCourtesy {
                 relocate = true; failedLeg = true;
             }
             if (target.parkedAt().isPresent() && FrontierV3SemanticMovement.arrived(level, body, target.station())) {
-                var reblocked = target.passage().reblocked(level, body, actuation.id().body());
+                var reblocked = target.passages().stream().map(entry -> entry.claim().reblocked(level, body, actuation.id().body()))
+                        .flatMap(java.util.Optional::stream).min(java.util.Comparator.comparing(FrontierV3PedestrianYieldRequests::root)
+                                .thenComparing(FrontierV3PedestrianYieldRequests.Request::requester));
                 // Parking clears one obstruction, not every later leg of the same chain.
                 // A sibling can need this spot while the original requester still needs our hold.
                 if (reblocked.isPresent()) request = reblocked;
@@ -232,14 +294,17 @@ final class FrontierV3PedestrianCourtesy {
         }
         if (target == null && request.isEmpty()) { source.cancel(body); return false; }
         if (target == null || relocate || !FrontierV3SemanticMovement.targetIsNavigable(level, body, target.station())) {
-            if (request.isEmpty()) { source.cancel(body); cancel(body); return false; }
+            if (request.isEmpty()) {
+                if (target != null) return true; // A held passage may still await observed traversal, without a new obstruction.
+                source.cancel(body); return false;
+            }
             if (level.getGameTime() < NEXT_QUERY.getOrDefault(body, 0L) && !source.selectionReady(body)) return target != null;
             NEXT_QUERY.put(body, level.getGameTime() + FrontierV3MinecraftGoalNavigation.retryIntervalTicks());
             var excluded = new HashSet<SurfaceAnchor>();
             TARGETS.forEach((other, reserved) -> { if (other != body && permitted(other, reserved)) excluded.add(reserved.station()); });
             java.util.Optional<SurfaceAnchor> destination;
             var heldPassages = target == null ? List.<FrontierV3PedestrianYieldRequests.Request>of() : heldRequests(level, target);
-            if (!canHold(level, heldPassages, request.orElseThrow())) return target != null;
+            if (!canHold(level, heldPassages, request.orElseThrow()) || target != null && !target.canRetain(request.orElseThrow())) return target != null;
             try { destination = source.destination(level, body, actuation, request.orElseThrow(), excluded, heldPassages); }
             catch (FrontierV3ClearanceProbe.Pending pending) {
                 var observer=new java.lang.ref.WeakReference<>(body);
@@ -255,21 +320,23 @@ final class FrontierV3PedestrianCourtesy {
             }
             if (destination.isEmpty()) {
                 FrontierV3PhysicalWaitTrace.admission(level, actor, "courtesy:no-safe-clearance-position");
-                if (target != null && failedLeg && target.retiredPassages().size() < FrontierV3PedestrianYieldRequests.MAX_CHAIN) {
+                if (target != null && failedLeg && target.passages().size() < FrontierV3PedestrianYieldRequests.MAX_CHAIN) {
                     // The old root cannot be served from this physical arrangement.
                     // Retire its failed native leg before electing another current root;
                     // otherwise reciprocal election still sees the impossible old command.
                     FrontierV3GoalNavigation.stopCourtesy(body, target.authority());
                     var exhausted = new HashSet<java.util.UUID>();
                     exhausted.add(FrontierV3PedestrianYieldRequests.root(target.clearance()));
-                    target.retiredPassages().forEach(old -> exhausted.add(FrontierV3PedestrianYieldRequests.root(old)));
+                    target.passages().forEach(old -> exhausted.add(FrontierV3PedestrianYieldRequests.root(old.claim().request())));
+                    var retaining = target;
                     var alternate = FrontierV3PedestrianYieldRequests.forBody(level, body, actuation.id().body(), source::canYield,
-                            incoming -> !exhausted.contains(FrontierV3PedestrianYieldRequests.root(incoming)) && canHold(level, heldPassages, incoming));
+                            incoming -> !exhausted.contains(FrontierV3PedestrianYieldRequests.root(incoming)) && retaining.canRetain(incoming)
+                                    && canHold(level, heldPassages, incoming));
                     if (alternate.isPresent()) {
                         var next = alternate.orElseThrow();
                         var obstruction = next.blockers().stream().filter(blocker -> FrontierV3PedestrianYieldRequests.matches(
                                 blocker, body.getUUID(), actuation.id().body(), body.getBoundingBox())).findFirst().orElseThrow();
-                        TARGETS.put(body, target.rebased(next, obstruction, heldPassages)); source.cancel(body); NEXT_QUERY.remove(body);
+                        TARGETS.put(body, target.requiring(next, obstruction)); source.cancel(body); NEXT_QUERY.remove(body);
                         io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_REBASE actor={} former={} requester={}",
                                 actor.value(), target.passage().request().requester(), next.requester());
                         return true;
@@ -282,12 +349,12 @@ final class FrontierV3PedestrianCourtesy {
             var obstruction = accepted.blockers().stream().filter(blocker -> FrontierV3PedestrianYieldRequests.matches(
                     blocker, body.getUUID(), actuation.id().body(), body.getBoundingBox())).findFirst().orElseThrow();
             if (target == null) target = new Target(actuation, destination.orElseThrow(),
-                    new FrontierV3CourtesyPassage.Claim(accepted, obstruction), java.util.OptionalLong.empty(),
-                    FrontierV3CourtesyPassage.Hold.empty(), accepted, source.refusedBodies(body, actuation), List.of(), false);
+                    List.of(new FrontierV3CourtesyPassage.Pending<>(new FrontierV3CourtesyPassage.Claim(accepted, obstruction), FrontierV3CourtesyPassage.Hold.empty())),
+                    java.util.OptionalLong.empty(), accepted, source.refusedBodies(body, actuation), false);
             else {
                 // Preserve the original obstruction and hold while helping the next requester.
                 FrontierV3GoalNavigation.stopCourtesy(body, target.authority());
-                target = target.relocated(destination.orElseThrow(), accepted, heldPassages);
+                target = target.relocated(destination.orElseThrow(), accepted, obstruction);
             }
             TARGETS.put(body, target);
             FrontierV3PedestrianYieldRequests.clear(body); // Retire the old command; a blocked courtesy leg may declare its own child.
@@ -317,6 +384,18 @@ final class FrontierV3PedestrianCourtesy {
         }
         // Arrival is courtesy completion only, never evidence of ordinary work/meal arrival.
         return true;
+    }
+
+    /** Live ancestor/cycle checks precede this election. Independent roots may
+     * preempt only toward greater priority; accepted passages remain held. */
+    static boolean mayServe(java.util.UUID currentRoot, java.util.UUID currentBody,
+            java.util.UUID incomingRoot, java.util.UUID incomingRequester, boolean continuation) {
+        return continuation || FrontierV3PedestrianYieldRequests.winsReciprocal(incomingRoot, incomingRequester, currentRoot, currentBody, true);
+    }
+
+    static boolean shouldSwitch(java.util.UUID currentRoot, java.util.UUID currentBody,
+            java.util.UUID incomingRoot, java.util.UUID incomingRequester, boolean sameRequest) {
+        return !sameRequest && FrontierV3PedestrianYieldRequests.winsReciprocal(incomingRoot, incomingRequester, currentRoot, currentBody, true);
     }
 
     static java.util.Optional<FrontierV3MinecraftGoalNavigation.Observation> observation(Mob body) {
