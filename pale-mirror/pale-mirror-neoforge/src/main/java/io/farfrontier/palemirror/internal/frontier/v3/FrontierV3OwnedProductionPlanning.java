@@ -43,7 +43,7 @@ final class FrontierV3OwnedProductionPlanning {
             var selected = stations.get(station); var rules = geometry.bootstrap().ruleset(); var order = selected.supply().orElseThrow();
             var recipe = rules.production().require(order.recipe());
             int speed = ResidentWorkStatistics.speedPermille(input.authority().profile().orElseThrow(), rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE), rules.workCatalog());
-            if (!StationSupplyPlanning.approachable(rules, selected) && !StationSupplyPlanning.ready(rules, selected, input.stock().state(), input.manufacturing().equipment(), speed, tick)) { station++; return Optional.of(new Step(Optional.empty())); }
+            if (!StationSupplyPlanning.approachable(rules, selected) && !StationSupplyPlanning.ready(rules, selected, input.stock().state(), input.manufacturing().equipment(), speed, tick)) { station++; knowledge = null; return Optional.of(new Step(Optional.empty())); }
 
             if (knowledge == null) {
                 var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, input.controller().subject(), input.body().location().supportingSurface()));
@@ -51,7 +51,7 @@ final class FrontierV3OwnedProductionPlanning {
                 knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, input.authority().profile().orElseThrow(), input.body(), passages);
             }
             try { knowledge.plannedBetween(input.body().location().supportingSurface(), selected.station().workerStation()); }
-            catch (KnownPedestrianNavigation.RouteUnavailable pending) { if (!pending.awaitable()) { station++; return Optional.of(new Step(Optional.empty())); } return Optional.empty(); }
+            catch (KnownPedestrianNavigation.RouteUnavailable pending) { if (!pending.awaitable()) { station++; knowledge = null; return Optional.of(new Step(Optional.empty())); } return Optional.empty(); }
             var admission = new ResidentAuthorityChange.Acquire(input.authority().owner(), new OwnerOperationId(input.controller(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, sequence),
                     input.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, claim,
                         ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.PRODUCTION).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
