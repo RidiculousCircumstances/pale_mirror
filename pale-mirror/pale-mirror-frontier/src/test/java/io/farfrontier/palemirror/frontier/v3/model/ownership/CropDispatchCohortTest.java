@@ -1,9 +1,28 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class CropDispatchCohortTest {
+    @Test void aggregateLeadReserveCanRequireSeveralBoundedProducerLoads() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
+        long lead = rules.goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks();
+        var food = new HouseholdFoodDemand.Demand(256, 256, 768, 768, 1, SupplyReservePlanner.Rate.of(128, lead));
+        var production = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(),
+                new SupplyPlanner.Plan(Map.of()), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()));
+        var reserve = OwnedCropDemand.deliveryBatches(rules, production, food).get(ResourceSiteKind.WHEAT_FIELD);
+        assertEquals(128, reserve.buffer(), "the declared consumption over one replenishment lead exceeds one pocket");
+        var a = new SubjectId("resident:one"); var b = new SubjectId("resident:two"); var c = new SubjectId("resident:three");
+        assertEquals(Set.of(a, b), OwnedCropDemand.dispatchProducers(reserve, 64, 16, Map.of(a, 20, b, 28, c, 4)),
+                "cover the remaining 48 items with real loads even though one stack is already stored");
+        assertTrue(OwnedCropDemand.dispatchProducers(reserve, 64, 64, Map.of(a, 20, b, 28, c, 4)).isEmpty(),
+                "the same in-flight stock covers the reserve once and prevents extra departures");
+        assertThrows(IllegalArgumentException.class, () -> new OwnedCropDemand.DeliveryBatch(65, 128),
+                "a consumer recipe threshold must still fit one actual producer pocket");
+    }
     @Test void replenishmentDoesNotRecallEveryPartialPocketAfterTheFirstRecipeIsCovered() {
         var a = new SubjectId("resident:one"); var b = new SubjectId("resident:two"); var c = new SubjectId("resident:three");
         var batch = new OwnedCropDemand.DeliveryBatch(3, 12);

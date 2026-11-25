@@ -40,7 +40,7 @@ public final class OwnedCropDemand {
      * delivered once earlier. Several producers may together complete a batch. */
     public record DeliveryBatch(int minimum, int buffer) {
         public DeliveryBatch {
-            if (minimum < 1 || buffer < minimum || buffer > 64)
+            if (minimum < 1 || minimum > 64 || buffer < minimum)
                 throw new IllegalArgumentException("invalid crop replenishment batch");
         }
     }
@@ -125,7 +125,9 @@ public final class OwnedCropDemand {
                 long lead = rules.goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks();
                 target = Math.max(target, Math.min(food.wheatTarget(), food.wheatConsumption().over(lead)));
             }
-            result.put(crop, new DeliveryBatch(quantity, (int) Math.min(64L, target)));
+            // This covers the home's replenishment lead, potentially several
+            // pockets. Dispatch still bounds each producer's load separately.
+            result.put(crop, new DeliveryBatch(quantity, Math.toIntExact(Math.min(Integer.MAX_VALUE, target))));
         }
         return Map.copyOf(result);
     }
