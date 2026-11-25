@@ -13,6 +13,7 @@ import java.util.concurrent.CompletableFuture;
 /** Masters accept supplied station orders. Transport is independently owned;
  * a route wait retains this candidate instead of reserving a waiting worker. */
 final class FrontierV3OwnedProductionPlanning {
+    private static final com.google.gson.Gson JSON = new com.google.gson.Gson();
     static final ProductionRecipe.Id RECIPE = BakeryRecipes.BREAD;
     record Input(FrontierWorldState geometry, CanonicalOwnerId controller, ResidentAuthorityState authority, ActorActuationFacts body,
             PersistentResourceStock.Indexed stock, Map<SubjectId, ResourceStockGenesis.Source> sources, List<ProductionStationOwnerState> stations,
@@ -109,7 +110,14 @@ final class FrontierV3OwnedProductionPlanning {
         }).ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, failure) -> ready.run()); });
         return Optional.empty();
     }
-    String diagnostic() { return ",\"productionPlannerStage\":\"" + stage + "\",\"productionPlannerRouteWait\":" + (task != null && task.waiting); }
+    String diagnostic() {
+        var cursor = task;
+        var station = cursor != null && cursor.station < cursor.stations.size() ? cursor.stations.get(cursor.station).station().id().value() : "";
+        return ",\"productionPlannerStage\":\"" + stage + "\",\"productionPlannerRouteWait\":" + (cursor != null && cursor.waiting)
+                + ",\"productionPlannerStation\":" + JSON.toJson(station)
+                + ",\"productionPlannerFuture\":" + JSON.toJson(cursor == null || cursor.future == null ? "ABSENT" : cursor.future.isDone() ? "READY" : "PENDING")
+                + ",\"productionPlannerRouteWaitDetails\":" + JSON.toJson(cursor == null ? Map.of("registered", false) : FrontierV3ResidentNavigation.diagnostic(cursor.key));
+    }
     long nextReviewTick(long tick) { return Math.max(tick + 1, retryAfter); }
     void clear() { var old = task; task = null; if (old != null) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }
 }
