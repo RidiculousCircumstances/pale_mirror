@@ -437,6 +437,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         facts.put("contactChoices", view.choices()); facts.put("contactRanges", view.ranges()); facts.put("catalogRebuilds", view.catalogRebuilds()); facts.put("catalogReviews", view.catalogReviews());
         facts.put("waiting", cursor.waiting); facts.put("preparationPending", cursor.future != null && !cursor.future.isDone());
         facts.put("workerWaitProven", cursor.workerWaitBasis != null);
+        facts.put("routeWait", FrontierV3ResidentNavigation.diagnostic(cursor.key));
         var current = witness;
         if (current != null) {
             facts.put("workerPoolSize", current.workers().size());
