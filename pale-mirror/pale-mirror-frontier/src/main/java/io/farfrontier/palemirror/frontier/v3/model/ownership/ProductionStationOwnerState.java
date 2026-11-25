@@ -35,7 +35,7 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
         Objects.requireNonNull(owner); Objects.requireNonNull(home); Objects.requireNonNull(station); Objects.requireNonNull(machine); Objects.requireNonNull(worker); Objects.requireNonNull(pending); Objects.requireNonNull(supply);
         if (owner.kind() != CanonicalOwnerId.Kind.PRODUCTION_STATION || !owner.subject().equals(station.id()) || !machine.stationId().equals(station.id()) || revision < 0 || nextReviewTick < 0
                 || !(machine.outputAuthority() instanceof ProductionOutputAuthority.Independent independent) || !independent.producer().equals(owner)
-                || machine.operation().isPresent() != worker.isPresent()) throw new IllegalArgumentException("station state has a foreign machine, producer or worker relationship");
+                || worker.isPresent() && machine.operation().isEmpty()) throw new IllegalArgumentException("station state has a foreign machine, producer or worker relationship");
         supply.ifPresent(value -> {
             if (!value.producer().equals(owner) || value.maintenance().filter(item -> !item.economicOwnerId().equals(home)).isPresent() || pending.isPresent()
                     || machine.operation().filter(operation -> !dispatchOnly(machine) || value.maintenance().isPresent()
@@ -81,13 +81,23 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
                 && !(operation.inputCustody() instanceof ProductionOperation.RepairInput)).isPresent();
     }
     public Changed started(ProductionOperation operation, ResidentAuthorityState.Grant grant, long tick) {
+        return started(operation, Optional.of(grant), tick);
+    }
+    public Changed startedAutomatically(ProductionOperation operation, ProductionCatalog recipes, long tick) {
+        var recipe = recipes.require(operation.recipeId());
+        if (recipe.processingMode() != ProductionRecipe.ProcessingMode.AUTOMATIC
+                || recipes.automaticPolicies().stream().noneMatch(policy -> policy.recipeId().equals(recipe.id())))
+            throw new IllegalArgumentException("automatic operation lacks its declared processing mandate");
+        return started(operation, Optional.empty(), tick);
+    }
+    private Changed started(ProductionOperation operation, Optional<ResidentAuthorityState.Grant> grant, long tick) {
         if (pending.isPresent() || machine.operation().isPresent() && (!dispatchOnly(machine) || supply.isEmpty()
                 || !supply.orElseThrow().output().equals(operation.outputId())
                 || machine.operation().orElseThrow().id().equals(operation.id())
                 || machine.operation().orElseThrow().outputId().equals(operation.outputId())))
             throw new IllegalArgumentException("station already has retained work");
         var available = machine.operation().isPresent() ? machine.release(machine.operation().orElseThrow().id()) : machine;
-        return new Changed(revision, available.start(operation), Optional.of(grant), Optional.empty(), tick);
+        return new Changed(revision, available.start(operation), grant, Optional.empty(), tick);
     }
     public boolean adopted(UUID intent, StationStockUse use) {
         return pending.filter(value -> value.intent().equals(intent) && value.use().equals(use) && value.adopted()).isPresent()

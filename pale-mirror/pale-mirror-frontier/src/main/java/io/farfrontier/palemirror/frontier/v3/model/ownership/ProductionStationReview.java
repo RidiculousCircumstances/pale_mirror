@@ -28,6 +28,12 @@ public final class ProductionStationReview {
             throw new IllegalArgumentException("station review has another registered installation");
         if (state.pending().isPresent()) return pending(state, stock, installed, recipes, tick, target);
         var machine = state.machine(); var operation = machine.operation().orElse(null);
+        // An automatic machine owns starting its supplied successor, including
+        // rollover while the prior compatible output is still being dispatched.
+        if (operation == null || operation.transformed()) {
+            var start = startAutomatically(state, stock, recipes, tick);
+            if (start.isPresent()) return start;
+        }
         if (operation == null) return Optional.empty();
         var recipe = recipes.require(operation.recipeId());
         boolean automatic = recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC;
@@ -119,6 +125,28 @@ public final class ProductionStationReview {
         return new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(),
                 Optional.of(new ProductionStationOwnerState.Effect(UUID.nameUUIDFromBytes((state.owner().world().value() + "|" + state.owner().kind().wireTag() + "|"
                         + state.owner().subject().value() + "|" + Math.incrementExact(state.revision())).getBytes(java.nio.charset.StandardCharsets.UTF_8)), use, cold, hot, false)), tick);
+    }
+    private static Optional<ProductionStationOwnerState.Changed> startAutomatically(ProductionStationOwnerState state, ResourceStockState stock, ProductionCatalog recipes, long tick) {
+        var order = state.supply().orElse(null);
+        if (order == null) return Optional.empty();
+        var recipe = recipes.require(order.recipe());
+        if (recipe.processingMode() != ProductionRecipe.ProcessingMode.AUTOMATIC) return Optional.empty();
+        order.require(recipes, state.station());
+        var input = stock.resources().accounts().get(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.INPUT)));
+        if (input == null || !input.custody().equals(state.station().custody(ActorContainerItemOrder.StationPort.INPUT))
+                || !input.claimQuantities().isEmpty() || order.readyBatch(recipe, stock, state.station(), state.home()).isEmpty()) return Optional.empty();
+        var operation = StationSupplyPlanning.bind(recipes, state, stock, new io.farfrontier.palemirror.frontier.v3.api.SubjectId(
+                "production:station-" + state.station().id().value().replace(':', '-') + "-" + order.sequence()));
+        var quantities = new TreeMap<String, Integer>();
+        operation.inputCustody().materials().orElseThrow().lots().forEach((id, count) -> {
+            var lot = stock.resources().lots().get(id);
+            if (lot == null || !lot.economicOwnerId().equals(state.home()) || input.lotQuantities().getOrDefault(id, 0) < count)
+                throw new IllegalArgumentException("automatic station lost its finite input");
+            quantities.merge(lot.itemKind(), count, Math::addExact);
+        });
+        if (!order.permits(recipe, operation, quantities)) throw new IllegalArgumentException("automatic station differs from its supplied order");
+        recipe.requireTransformation(state.station().capability(), quantities, recipe.product().itemKind(), operation.outputQuantity());
+        return Optional.of(state.startedAutomatically(operation, recipes, tick));
     }
     private static Optional<ProductionStationOwnerState.Changed> pending(ProductionStationOwnerState state, ResourceStockState stock, ResourceStockGenesis.Source installed, ProductionCatalog recipes, long tick, Optional<ExactEquipmentState> target) {
         var effect = state.pending().orElseThrow();

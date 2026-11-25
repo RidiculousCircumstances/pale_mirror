@@ -76,7 +76,7 @@ final class FrontierV3OwnedProductionStations {
         CompletableFuture<Optional<StationSupplyOrder>> supply;
         ProductionStationOwnerState supplyBasis;
         long nextSupply;
-        long stockRevision = -1, authorityRevision = -1, bodyRevision = -1, reviewed = -1;
+        long stockRevision = -1, authorityRevision = -1, bodyRevision = -1, reviewed = -1, startRevision = -1;
         Entry(FrontierV3SecurityOwners.StationHandle handle) {
             this.handle = handle; ready = bindings.economicContinuation(handle.owner, FrontierV3OwnedProductionStations.this.ready);
         }
@@ -84,7 +84,7 @@ final class FrontierV3OwnedProductionStations {
             if (reply != null) {
                 if (!reply.isDone()) return;
                 try {
-                    var receipt = reply.join(); if (!receipt.accepted()) reviewed = -1;
+                    var receipt = reply.join(); stockRevision = receipt.observedStockRevision(); if (!receipt.accepted()) reviewed = -1;
                     handle.published(new PersistentProductionStation.Projection(receipt.state().revision(), receipt.state()));
                     var current = handle.state().orElseThrow(); scheduleCurrent(current);
                     if (current.canPrepare() || current.machine().operation().isEmpty() || current.machine().outputAdmission().isPresent()) ready.run();
@@ -111,7 +111,7 @@ final class FrontierV3OwnedProductionStations {
             if (reviewed >= 0 && state.pending().isPresent() && stockRevision == stock.revision()) return;
             if (state.canPrepare() || state.machine().operation().isEmpty()) {
                 if (prepareSupply(level, environment, state, stock)) return;
-                if (state.machine().operation().isEmpty()) return;
+                if (state.machine().operation().isEmpty()) { reviewCurrent(level, state, stock); return; }
             }
             var output = state.machine().outputAdmission().orElse(null);
             if (output != null && (!output.acknowledged() || state.pending().isEmpty())) {
@@ -144,6 +144,14 @@ final class FrontierV3OwnedProductionStations {
         }
         private void reviewCurrent(ServerLevel level, ProductionStationOwnerState state, ResourceStockState stock) {
             if (handle.failed() || handle.stock.failed()) throw new IllegalStateException("production station participant stopped");
+            var automaticSupply = state.supply().filter(order -> bootstrap.ruleset().production().require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC);
+            if (automaticSupply.isPresent() && (state.machine().operation().isEmpty() || state.machine().operation().orElseThrow().transformed()) && state.pending().isEmpty()) {
+                if (startRevision == state.revision() && stockRevision == stock.revision()) return;
+                startRevision = state.revision(); reviewed = level.getGameTime(); stockRevision = stock.revision();
+                reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
+                        answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.empty(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+                reply.whenComplete((ignored, error) -> { bindings.economicCompletionReady(handle.owner); FrontierV3OwnedProductionStations.this.ready.run(); }); return;
+            }
             if (state.machine().operation().isEmpty()) return;
             if (reviewed >= 0 && state.pending().isPresent() && stockRevision == stock.revision()) return;
             if (!foodPilot.allowsWork(state) && state.pending().isEmpty() && !state.machine().operation().orElseThrow().transformed()) return;

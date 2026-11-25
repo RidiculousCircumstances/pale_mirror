@@ -26,7 +26,7 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
     public record Read(ActorRef<Receipt> reply) implements Command { }
     public record StockChanged(ResourceStockState state) implements Command { }
     private record Delivered(UUID lifetime, ProductionStationOwnerState.Effect effect, PersistentResourceStock.Receipt receipt, Throwable failure) implements Command { }
-    public record Receipt(boolean accepted, ProductionStationOwnerState state) { }
+    public record Receipt(boolean accepted, ProductionStationOwnerState state, long observedStockRevision) { }
     public record Projection(long sequence, ProductionStationOwnerState state) { }
     private final UUID lifetime = UUID.randomUUID();
     private final ActorContext<Command> context;
@@ -53,28 +53,30 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
     @Override public CommandHandler<Command, ProductionStationOwnerState.Changed, ProductionStationOwnerState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState()
                 .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
-                .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), new Receipt(true, state)))
+                .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), receipt(true, state)))
                 .onCommand(Prepare.class, (state, command) -> {
-                    if (state.supply().equals(Optional.of(command.order()))) return Effect().reply(command.reply(), new Receipt(true, state));
+                    if (state.supply().equals(Optional.of(command.order()))) return Effect().reply(command.reply(), receipt(true, state));
                     ProductionStationOwnerState.Changed change;
                     try { command.order().require(recipes, state.station()); change = state.prepared(command.order(), command.basis()); change.apply(state); }
-                    catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), new Receipt(false, state)); }
-                    return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                    catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), receipt(false, state)); }
+                    return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), next -> receipt(true, next));
                 })
                 .onCommand(Start.class, (state, command) -> {
+                    if (recipes.require(command.operation().recipeId()).processingMode() != ProductionRecipe.ProcessingMode.ATTENDED)
+                        return Effect().reply(command.reply(), receipt(false, state));
                     // Includes recovered/retained household jobs, not only new offers.
                     if (!io.farfrontier.palemirror.internal.frontier.v3.FrontierV3TemporalBakery.allowsStart(state, command.operation(), command.worker()))
-                        return Effect().reply(command.reply(), new Receipt(false, state));
+                        return Effect().reply(command.reply(), receipt(false, state));
                     var prior = state.machine().operation().orElse(null);
                     if (prior != null && prior.samePlan(command.operation())) {
-                        if (state.worker().equals(Optional.of(command.worker()))) return Effect().reply(command.reply(), new Receipt(true, state));
+                        if (state.worker().equals(Optional.of(command.worker()))) return Effect().reply(command.reply(), receipt(true, state));
                         var next = prior.transformed() || prior.progress().isEmpty() ? prior : prior.withAttendance(prior.progress().orElseThrow().pause(Math.max(command.tick(), prior.progress().orElseThrow().evaluatedAtTick())), Optional.empty());
                         var machine = prior.equals(next) ? state.machine() : state.machine().suspendAttendance(prior, next.progress().orElseThrow());
                         var change = new ProductionStationOwnerState.Changed(state.revision(), machine, Optional.of(command.worker()), state.pending(), command.tick(), state.supply());
-                        try { change.apply(state); } catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), new Receipt(false, state)); }
-                        return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
+                        try { change.apply(state); } catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), receipt(false, state)); }
+                        return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), value -> receipt(true, value));
                     }
-                    if (resources == null) return Effect().reply(command.reply(), new Receipt(false, state));
+                    if (resources == null) return Effect().reply(command.reply(), receipt(false, state));
                     ProductionStationOwnerState.Changed change;
                     try {
                         var operation = command.operation(); var recipe = recipes.require(operation.recipeId()); recipes.requireEquipment(state.station().equipmentType()).require(recipe);
@@ -106,34 +108,34 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                                 : !resources.resources().accounts().containsKey(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)));
                         if (!outputReady) throw new IllegalArgumentException("station output has no compatible capacity");
                         change = state.started(operation, command.worker(), command.tick()); change.apply(state);
-                    } catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), new Receipt(false, state)); }
-                    return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                    } catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), receipt(false, state)); }
+                    return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), next -> receipt(true, next));
                 })
                 .onCommand(OutputCreated.class, (state, command) -> {
                     var retained = state.machine().outputAdmission().orElse(null);
-                    if (retained == null || !retained.request().equals(command.declaration().source())) return Effect().reply(command.reply(), new Receipt(false, state));
+                    if (retained == null || !retained.request().equals(command.declaration().source())) return Effect().reply(command.reply(), receipt(false, state));
                     var machine = state.machine().acknowledgeOutput(command.declaration());
-                    if (machine.equals(state.machine())) return Effect().reply(command.reply(), new Receipt(true, state));
+                    if (machine.equals(state.machine())) return Effect().reply(command.reply(), receipt(true, state));
                     return Effect().persist(new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(), state.pending(), state.nextReviewTick()))
-                            .thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                            .thenRun(this::publishAndResume).thenReply(command.reply(), next -> receipt(true, next));
                 })
                 .onCommand(OutputDeparted.class, (state, command) -> {
                     var retained = state.machine().outputAdmission().orElse(null); var item = command.item();
                     if (state.pending().isPresent() || retained == null || !retained.acknowledged() || !retained.request().equals(command.request()) || !retained.target().equals(item.owner())
                             || item.revision() == 0 || item.transfer().isPresent() || item.containerMove().pending().isPresent()
                             || item.currentItem().filter(value -> value.custody().equals(retained.request().item().custody())).isPresent())
-                        return Effect().reply(command.reply(), new Receipt(false, state));
+                        return Effect().reply(command.reply(), receipt(false, state));
                     var machine = state.machine().outputDeparted(retained.request());
                     if (state.pending().isEmpty()) machine = machine.release(machine.operation().orElseThrow().id());
                     var worker = machine.operation().isPresent() ? state.worker() : Optional.<ResidentAuthorityState.Grant>empty();
                     return Effect().persist(new ProductionStationOwnerState.Changed(state.revision(), machine, worker, state.pending(), state.nextReviewTick()))
-                            .thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                            .thenRun(this::publishAndResume).thenReply(command.reply(), next -> receipt(true, next));
                 })
                 .onCommand(Review.class, (state, command) -> {
-                    if (resources == null) return Effect().reply(command.reply(), new Receipt(false, state));
+                    if (resources == null) return Effect().reply(command.reply(), receipt(false, state));
                     var change = ProductionStationReview.review(state, resources, command.attendance(), installed, recipes, work, tools, command.tick(), command.target());
-                    if (change.isEmpty()) return Effect().reply(command.reply(), new Receipt(true, state));
-                    return Effect().persist(change.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                    if (change.isEmpty()) return Effect().reply(command.reply(), receipt(true, state));
+                    return Effect().persist(change.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> receipt(true, next));
                 })
                 .onCommand(StockChanged.class, (state, command) -> {
                     if (!command.state().owner().world().equals(state.owner().world()) || !command.state().owner().subject().equals(state.home())) throw new IllegalArgumentException("foreign station stock publication");
@@ -158,6 +160,9 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                     }
                     delivered = command.effect(); return Effect().none();
                 }).build();
+    }
+    private Receipt receipt(boolean accepted, ProductionStationOwnerState state) {
+        return new Receipt(accepted, state, resources == null ? -1 : resources.revision());
     }
     private void publishAndResume(ProductionStationOwnerState state) { publications.tell(new Projection(state.revision(), state)); resume(state); }
     private void resume(ProductionStationOwnerState state) {

@@ -32,6 +32,7 @@ final class FrontierV3OwnedProductionPlanning {
             claim = new SubjectId("work:production-" + input.authority().owner().subject().value().replace(':', '-') + "-" + sequence);
             stations = input.stations().stream().filter(value -> value.home().equals(input.controller().subject())
                             && value.supply().isPresent() && !input.busyStations().contains(value.station().id()))
+                    .filter(value -> StationSupplyPlanning.requiresWorker(geometry.bootstrap().ruleset().production(), value))
                     .sorted(Comparator.comparingLong((ProductionStationOwnerState value) -> value.station().workerStation().manhattanDistance(input.body().location().supportingSurface()))
                         .thenComparing(value -> value.station().id())).toList();
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.controller().subject()),

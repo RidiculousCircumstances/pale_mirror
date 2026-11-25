@@ -9,6 +9,9 @@ import java.util.*;
  * binding an executable operation still requires actual input and heat. */
 public final class StationSupplyPlanning {
     private StationSupplyPlanning() { }
+    public static boolean requiresWorker(ProductionCatalog recipes, ProductionStationOwnerState station) {
+        return station.supply().filter(order -> recipes.require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.ATTENDED).isPresent();
+    }
     public static int provisioningSpeed(FrontierRuleset rules, ProductionRecipe recipe, Collection<ResidentProfile> workers) {
         if (recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC) return 1000;
         var definition = rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE);
@@ -41,9 +44,12 @@ public final class StationSupplyPlanning {
     /** An arrival binds the current supplied batches, not the earlier promise's
      * quantities or a warehouse/courier account. Start rechecks this exact plan. */
     public static ProductionOperation bind(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock, SubjectId work) {
+        return bind(rules.production(), state, stock, work);
+    }
+    public static ProductionOperation bind(ProductionCatalog recipes, ProductionStationOwnerState state, ResourceStockState stock, SubjectId work) {
         var order = state.supply().orElseThrow();
         if (order.maintenance().isPresent()) throw new IllegalArgumentException("maintenance retains its own target admission");
-        var recipe = rules.production().require(order.recipe());
+        var recipe = recipes.require(order.recipe());
         var batch = order.readyBatch(recipe, stock, state.station(), state.home()).orElseThrow();
         var account = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.INPUT));
         var lots = new TreeMap<SubjectId, Integer>();

@@ -429,9 +429,20 @@ class ProductionStationOwnerTest {
     }
     @Test void automaticSmeltingWaitsForFiniteFuelAndThenAdvancesWithoutAttendance() {
         var f = productFixture("minecraft:iron_ingot", ProductionEquipment.SMELTER);
+        var spec = f.station().station(); var recipe = RULES.production().require(f.station().machine().operation().orElseThrow().recipeId());
+        var machine = ProductionStations.Machine.installed(spec.id()).assignOutput((ProductionOutputAuthority.Independent) f.station().machine().outputAuthority());
+        var order = new StationSupplyOrder(f.station().owner(), 1, recipe.id(), 1, Map.of("minecraft:raw_iron", 1), Optional.empty(), new SubjectId("lot:automatic-first"));
+        var idle = new ProductionStationOwnerState(f.station().owner(), HOME, spec, 1, machine, Optional.empty(), Optional.empty(), Long.MAX_VALUE, Optional.of(order));
+        assertFalse(StationSupplyPlanning.requiresWorker(RULES.production(), idle));
+        var input = ContainerResourceAccounts.id(spec.custody(ActorContainerItemOrder.StationPort.INPUT));
+        var noInput = ResourceStockState.fresh(f.stock().owner(), f.stock().resources().destroy(input,
+                f.stock().resources().accounts().get(input).lotQuantities(), Map.of()), f.stock().controllers(), f.stock().sources());
+        assertEquals(idle, review(f, idle, noInput, 0, false), "a supplied order cannot invent its missing input");
         var fuel = ContainerResourceAccounts.id(f.station().station().custody(ActorContainerItemOrder.StationPort.FUEL));
         var noFuel = ResourceStockState.fresh(f.stock().owner(), f.stock().resources().destroy(fuel, Map.of(COAL, 2), Map.of()), f.stock().controllers(), f.stock().sources());
-        var state = review(f, f.station(), noFuel, 0, false);
+        var state = review(f, idle, noFuel, 0, false);
+        assertTrue(state.worker().isEmpty(), "automatic start must not fabricate a resident's grant");
+        assertTrue(state.supply().isEmpty());
         state = review(f, state, noFuel, 200, false); assertEquals(0, state.machine().operation().orElseThrow().progress().orElseThrow().completedMilliWork());
         assertTrue(state.pending().isEmpty()); var stock = f.stock();
         for (long tick = 201; tick < 5000 && !state.machine().operation().orElseThrow().transformed(); tick += 20) {
@@ -445,6 +456,23 @@ class ProductionStationOwnerTest {
         assertEquals(1, stock.resources().totalQuantity(HOME, "minecraft:iron_ingot"));
         assertEquals(1, stock.resources().totalQuantity(HOME, "minecraft:raw_iron"));
         assertEquals(1, stock.resources().totalQuantity(HOME, "minecraft:coal"));
+        var first = state.machine().operation().orElseThrow().id();
+        var successor = new StationSupplyOrder(state.owner(), state.revision() + 1, recipe.id(), 1, Map.of("minecraft:raw_iron", 1), Optional.empty(), new SubjectId("lot:automatic-second"));
+        state = state.prepared(successor).apply(state);
+        state = review(f, state, stock, 5000, false);
+        assertNotEquals(first, state.machine().operation().orElseThrow().id(), "compatible prior OUTPUT must not block the supplied successor");
+        assertTrue(state.worker().isEmpty());
+        assertEquals(1, stock.resources().totalQuantity(HOME, "minecraft:iron_ingot"), "starting is not manufacturing");
+        for (long tick = 5001; tick < 10000 && !state.machine().operation().orElseThrow().transformed(); tick += 20) {
+            state = review(f, state, stock, tick, false);
+            if (state.pending().isPresent()) {
+                stock = stock.apply(state.pending().orElseThrow().cold().orElseThrow());
+                state = review(f, state, stock, tick + 1, false);
+            }
+        }
+        assertTrue(state.machine().operation().orElseThrow().transformed());
+        assertEquals(2, stock.resources().totalQuantity(HOME, "minecraft:iron_ingot"));
+        assertEquals(0, stock.resources().totalQuantity(HOME, "minecraft:raw_iron"));
     }
     @Test void unpoweredBakerCanClearTheDeliveryContactButPendingAndRunningWorkCannot() {
         var f = fixture(); var operation = f.station().machine().operation().orElseThrow();
