@@ -20,6 +20,8 @@ import net.minecraft.world.level.storage.LevelResource;
  * game thread; callbacks only wake that thread. Temporal alone chooses stages. */
 public final class FrontierV3TemporalBakery {
     private static final Gson JSON = new Gson();
+    private static final int DISPATCH_BUFFER_ITEMS = 64;
+    private static final int MAX_CHECKPOINT_BYTES = 8 * 1024 * 1024;
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(FrontierV3TemporalBakery.class);
     private record Key(String world, String station) { }
     private static final Map<Key, Map<String, Stage>> GRANTS = new ConcurrentHashMap<>();
@@ -45,7 +47,7 @@ public final class FrontierV3TemporalBakery {
         http = home.isEmpty() ? null : new FrontierV3TemporalRequests(endpoint);
         try {
             if (Files.exists(path)) {
-                if (Files.size(path) > 262144) throw new IllegalStateException("food checkpoint too large");
+                if (Files.size(path) > MAX_CHECKPOINT_BYTES) throw new IllegalStateException("food checkpoint too large");
                 for (var saved : JSON.fromJson(Files.readString(path), Saved[].class)) {
                     if (!saved.order().world().startsWith(bootstrap.worldId().value() + "@") || !saved.order().home().equals(home))
                         throw new IllegalStateException("food checkpoint needs the same world and pilot home");
@@ -65,11 +67,14 @@ public final class FrontierV3TemporalBakery {
     }
     private static boolean terminal(Stage stage) { return stage == Stage.DONE || stage == Stage.NO_DELIVERY; }
     boolean enabled() { return !home.isEmpty(); }
-    /** One producing order may overlap one prior dispatch. Slow deliveries apply
-     * backpressure after both places are occupied, not after every batch. */
+    /** One producing order overlaps a bounded quantity awaiting delivery.
+     * Small completed batches do not each occupy an entire output buffer. */
     boolean manages(ProductionStationOwnerState state) {
         var retained = orders.values().stream().filter(entry -> entry.order.station().equals(state.station().id().value()) && !terminal(entry.remote)).toList();
-        return retained.size() >= 2 || retained.stream().anyMatch(entry -> entry.remote != Stage.STORE);
+        // Keep one bookkeeping place until the final workflow acknowledgement,
+        // even when its whole quantity has already reached storage.
+        return retained.stream().anyMatch(entry -> entry.remote != Stage.STORE)
+                || retained.stream().mapToLong(entry -> Math.max(1, (entry.baked > 0 ? entry.baked : entry.plannedQuantity) - entry.stored)).sum() >= DISPATCH_BUFFER_ITEMS;
     }
     private boolean pilot(ProductionStationOwnerState state, StationSupplyOrder order) {
         return !home.isEmpty() && state.home().value().equals(home) && bootstrap.ruleset().production().require(order.recipe()).product().itemKind().equals("minecraft:bread");
@@ -230,12 +235,16 @@ public final class FrontierV3TemporalBakery {
         orders.values().forEach(Entry::removeGrant);
         var saved = orders.values().stream().map(value -> new Saved(value.order, value.remote, List.copyOf(value.evidence.values()), value.baked, value.stored, Set.copyOf(value.receipts))).toList();
         try {
+            var checkpoint = JSON.toJson(saved);
+            if (checkpoint.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_CHECKPOINT_BYTES)
+                throw new IllegalStateException("food checkpoint too large");
             Files.createDirectories(path.getParent()); var staged = Files.createTempFile(path.getParent(), ".temporal-food-", ".json");
-            Files.writeString(staged, JSON.toJson(saved)); Files.move(staged, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            Files.writeString(staged, checkpoint); Files.move(staged, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException failure) { throw new UncheckedIOException(failure); }
     }
     private final class Entry {
         final Order order;
+        final int plannedQuantity;
         final EnumMap<Stage, Observation> evidence = new EnumMap<>(Stage.class);
         final Set<String> receipts = new TreeSet<>();
         Stage remote;
@@ -244,7 +253,12 @@ public final class FrontierV3TemporalBakery {
         boolean observing, started, grantChanged;
         long nextRequest;
         Runnable wake = ready;
-        Entry(Order order) { this.order = order; publishGrant(Stage.SUPPLY); }
+        Entry(Order order) {
+            this.order = order;
+            var supply = ProductionStationOwnerCodec.event(Base64.getDecoder().decode(order.plan())).supply().orElseThrow();
+            plannedQuantity = Math.multiplyExact(supply.batches(), bootstrap.ruleset().production().require(supply.recipe()).product().quantity());
+            publishGrant(Stage.SUPPLY);
+        }
         void publishGrant(Stage stage) {
             GRANTS.compute(new Key(bootstrap.worldId().value(), order.station()), (key, previous) -> {
                 var next = new HashMap<>(previous == null ? Map.of() : previous); next.put(order.output(), stage); return Map.copyOf(next);

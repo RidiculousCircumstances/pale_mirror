@@ -143,7 +143,7 @@ class FrontierV3TemporalBakeryTest {
                 bridge.stages.put(b.output().value(), Stage.STORE);
                 await(pilot, () -> allowsNeed(pilot, supplied, collect(supplied)));
                 bridge.stages.put(a.output().value(), Stage.DONE);
-                await(pilot, () -> !pilot.manages(second));
+                await(pilot, () -> pilot.allowsAppointment(first.prepared(a).apply(first)));
                 assertTrue(allowsNeed(pilot, supplied, collect(supplied)), "old completion must not erase the newer dispatch grant");
                 pilot.close();
                 var checkpoint = java.nio.file.Files.readString(directory.resolve("food.json"));
@@ -152,7 +152,7 @@ class FrontierV3TemporalBakeryTest {
             } finally { pilot.close(); }
         }
     }
-    @Test void twoUnfinishedDispatchesApplyBackpressureAndBothIdentitiesRecover(@TempDir Path directory) throws Exception {
+    @Test void dispatchQuantityControlsBackpressureAndIndependentIdentitiesRecover(@TempDir Path directory) throws Exception {
         try (var bridge = new Bridge()) {
             var path = directory.resolve("food.json"); var initial = pilot(path, bridge); FrontierV3TemporalBakery restored = null;
             try {
@@ -162,14 +162,25 @@ class FrontierV3TemporalBakeryTest {
                 var second = station(10); var b = order(second, "lot:new-dispatch");
                 initial.submit(second, b); bridge.stages.put(b.output().value(), Stage.STORE);
                 await(initial, () -> allowsNeed(initial, second.prepared(b).apply(second), collect(second)));
-                assertTrue(initial.manages(station(20)), "third order must wait while two dispatches are unfinished");
+                assertFalse(initial.manages(station(20)), "two small dispatches hold four bread, not two whole buffers");
+                var outputs = new HashSet<SubjectId>(Set.of(a.output(), b.output()));
+                for (int index = 0; index < 3; index++) {
+                    var current = station(20 + index);
+                    var extra = new StationSupplyOrder(current.owner(), current.revision() + 1, BakeryRecipes.BREAD, 20,
+                            Map.of("minecraft:wheat", 60), Optional.empty(), new SubjectId("lot:buffer-" + index));
+                    assertTrue(initial.submit(current, extra));
+                    assertTrue(initial.manages(current), "an unconfirmed producer still excludes another producing order");
+                    bridge.stages.put(extra.output().value(), Stage.STORE);
+                    outputs.add(extra.output());
+                    await(initial, () -> initial.allowsOutputLots(first.owner(), outputs));
+                }
+                assertTrue(initial.manages(station(30)), "64 bread awaiting delivery fill the bounded dispatch buffer");
                 initial.close();
                 var checkpoint = java.nio.file.Files.readString(path);
                 assertTrue(checkpoint.contains(a.output().value()) && checkpoint.contains(b.output().value()));
                 restored = pilot(path, bridge);
                 var recovered = restored;
-                await(recovered, () -> allowsNeed(recovered, first.prepared(a).apply(first), collect(first))
-                        && allowsNeed(recovered, second.prepared(b).apply(second), collect(second)));
+                await(recovered, () -> recovered.allowsOutputLots(first.owner(), outputs));
                 assertTrue(recovered.manages(station(20)));
                 bridge.stages.put(a.output().value(), Stage.DONE);
                 await(recovered, () -> !recovered.manages(station(20)));
