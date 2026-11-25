@@ -41,6 +41,7 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
         if (approaches != null) approaches.reconsiderDescriptions();
     }
     public void extendChoices(long count) { transfers.extendTo(count); }
+    public void preferTransfers(Collection<Long> indices) { transfers.prefer(indices); }
     public void prefetchPending() {
         transfers.prefetchPending();
         if (workerRetries != null) workerRetries.prefetchPending();

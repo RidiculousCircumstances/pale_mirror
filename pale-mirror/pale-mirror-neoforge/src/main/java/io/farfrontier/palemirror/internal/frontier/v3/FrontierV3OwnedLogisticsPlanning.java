@@ -93,6 +93,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         // Stable virtual indices over supported endpoint pairs; memory is
         // proportional to endpoints/ranges, never their Cartesian product.
         final NavigableMap<Long, ContactRange> choices = new TreeMap<>();
+        final List<Long> newRangeHeads = new ArrayList<>();
         final Set<ContactRange> indexed = new HashSet<>();
         final Map<ShipmentEndpoint, ContactSupport> support = new HashMap<>();
         long choiceCount, catalogRebuilds, catalogReviews;
@@ -199,6 +200,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                 if (pairReceiver >= destinations.size()) { pairSource++; pairReceiver = 0; continue; }
                 var range = new ContactRange(pickups.get(pairSource), destinations.get(pairReceiver++));
                 if (range.size() > 0 && indexed.add(range)) {
+                    newRangeHeads.add(choiceCount);
                     choices.put(choiceCount, range); choiceCount = Math.addExact(choiceCount, range.size()); added = true;
                 }
             }
@@ -215,6 +217,9 @@ final class FrontierV3OwnedLogisticsPlanning {
         private void publishChoices(boolean added) {
             if (selection == null) selection = new PedestrianTransferSelection<>(choiceCount, 4, worker -> worker.authority().owner());
             else if (added) { selection.extendChoices(choiceCount); selection.reconsiderChoices(); }
+            // One endpoint pair must not occupy every acquired search with
+            // neighbouring contacts while alternative sources receive none.
+            selection.preferTransfers(newRangeHeads); newRangeHeads.clear();
         }
         private List<Worker> availableWorkers() {
             return input.workers().stream().filter(worker -> worker.available() && !input.owner().jobs().containsKey(worker.body().actorId())

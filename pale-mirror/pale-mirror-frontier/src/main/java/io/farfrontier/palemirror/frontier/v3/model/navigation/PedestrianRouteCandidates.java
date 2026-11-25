@@ -17,6 +17,9 @@ public final class PedestrianRouteCandidates<T> {
     private final int window;
     private final List<Long> pending = new ArrayList<>();
     private final Map<Long, PedestrianRouteRequest> waiting = new LinkedHashMap<>();
+    private final List<Long> preferred = new ArrayList<>();
+    private final Map<Long, Integer> preferredPositions = new HashMap<>();
+    private int nextPreferred;
     private long next;
     private long discovered;
     private int inspected;
@@ -32,6 +35,15 @@ public final class PedestrianRouteCandidates<T> {
         if (count < size) throw new IllegalArgumentException("route candidate indices cannot shrink");
         size = count;
     }
+    /** Representative stable indices get the same bounded window before its
+     * ordinary tail. All fallback indices remain available; no search is granted
+     * merely by declaring a preference. Repeated publications are idempotent. */
+    public void prefer(Collection<Long> indices) {
+        for (long index : indices) {
+            if (index < 0 || index >= size) throw new IllegalArgumentException("preferred candidate outside declared range");
+            if (preferredPositions.putIfAbsent(index, preferred.size()) == null) preferred.add(index);
+        }
+    }
     /** A different phase can revisit metadata without abandoning this window. */
     public void prefetchPending() { waiting.values().forEach(PedestrianRoutePlanning::prefetch); }
     public record Progress(long next, long discovered, int pending, int inspected, String lastStatus, String lastReason) { }
@@ -46,7 +58,7 @@ public final class PedestrianRouteCandidates<T> {
     public void reconsiderDescriptions() { reconsider = true; }
     private boolean reconsiderRound() {
         if (!reconsider) return false;
-        reconsider = false; next = discovered = 0;
+        reconsider = false; next = discovered = 0; nextPreferred = 0;
         return true;
     }
     public Optional<PedestrianRouteResult> lastResult() { return Optional.ofNullable(last); }
@@ -71,8 +83,9 @@ public final class PedestrianRouteCandidates<T> {
                         .filter(result -> !result.awaitable()).isPresent())) inspected = 0;
         while (budget.tryAcquire()) {
             boolean retry = inspected < pending.size();
-            boolean discover = !retry && pending.size() == window && discovered < size;
-            if (!retry && !discover && (next == size || pending.size() == window)) {
+            boolean priority = !retry && pending.size() < window && nextPreferred < preferred.size();
+            boolean discover = !retry && !priority && pending.size() == window && discovered < size;
+            if (!retry && !priority && !discover && (next == size || pending.size() == window)) {
                 if (pending.isEmpty()) {
                     if (reconsiderRound()) continue;
                     PedestrianRoutePlanning.retireCompletedReadPhase();
@@ -82,18 +95,20 @@ public final class PedestrianRouteCandidates<T> {
                 // Completed negative reads belong to discarded candidates only.
                 awaitRound(); return Optional.empty();
             }
-            long index = retry ? pending.get(inspected) : discover ? discovered++ : next++;
+            long index = retry ? pending.get(inspected) : priority ? preferred.get(nextPreferred++) : discover ? discovered++ : next++;
             discovered = Math.max(discovered, next);
             // A metadata rescan shares the existing acquired window; an index
             // already in that window must not acquire a second pending slot.
             if (!retry && pending.contains(index)) continue;
+            if (!retry && !priority && preferredPositions.getOrDefault(index, Integer.MAX_VALUE) < nextPreferred) continue;
             Optional<Choice<T>> choice;
             try { choice = describe.apply(index); }
             catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                 if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) {
                     // Describing a not-yet-known choice must not consume its
                     // stable index. Its owner retains the ordinary wait/error.
-                    if (discover) discovered--;
+                    if (priority) nextPreferred--;
+                    else if (discover) discovered--;
                     else if (!retry) next--;
                     throw unavailable;
                 }

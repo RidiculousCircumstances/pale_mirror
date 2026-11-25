@@ -23,6 +23,43 @@ class PedestrianRouteCandidatesTest {
     private static PedestrianRouteResult found(SurfaceAnchor start, SurfaceAnchor target) {
         return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, java.util.stream.IntStream.rangeClosed(start.x(), target.x()).mapToObj(x -> GROUND.supportAt(x, 0)).toList(), 1, 1, "ready");
     }
+    @Test void aDifferentEndpointFamilyAcquiresAndFinishesWhileTheFirstSearchIsStillHeld() throws Exception {
+        var candidates = new PedestrianRouteCandidates<Long>(10, 2);
+        candidates.prefer(List.of(0L, 8L));
+        var workers = new ArrayList<Runnable>();
+        var geometry = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 32, 4); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        java.util.function.LongFunction<Optional<PedestrianRouteCandidates.Choice<Long>>> describe = index ->
+                Optional.of(new PedestrianRouteCandidates.Choice<>(index,
+                        PedestrianRouteRequest.of(geometry, START, SurfaceAnchor.at(3 + (int) index, 63, 0))));
+        try (var planner = new CooperativePedestrianPlanner(workers::add); var binding = PedestrianRoutePlanning.bind(planner)) {
+            var first = PedestrianRoutePlanning.prepareCursor(planner.readView(), PedestrianCalculationMemory.empty(),
+                    () -> candidates.advance(describe, PreparationSliceBudget.bounded(2)));
+            assertTrue(first.observation().result().isEmpty(), "neither family starts with a cached route");
+            assertEquals(2, first.observation().requests().size());
+            first.acquire(); planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 8);
+            assertEquals(2, workers.size());
+            workers.remove(1).run(); // The original endpoint's admitted worker remains held.
+            planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 8);
+            candidates.prefer(List.of(0L, 8L)); // A repeated publication cannot duplicate either slot.
+            var resumed = PedestrianRoutePlanning.prepareCursor(planner.readView(), PedestrianCalculationMemory.empty(),
+                    () -> candidates.advance(describe, PreparationSliceBudget.bounded(2)));
+            assertEquals(8L, resumed.observation().result().orElseThrow().orElseThrow().value());
+            assertEquals(1, candidates.pendingCount());
+            assertEquals(PedestrianRouteResult.Status.PLANNING,
+                    planner.peek(geometry, START, SurfaceAnchor.at(3, 63, 0)).orElseThrow().status());
+        } finally { workers.forEach(Runnable::run); }
+    }
+    @Test void rejectedRepresentativeContactsDoNotRemoveOrdinaryFallbacks() {
+        var candidates = new PedestrianRouteCandidates<Long>(10, 2);
+        candidates.prefer(List.of(0L, 8L));
+        var result = PedestrianRoutePlanning.prepare(PedestrianRouteCandidatesTest::foundRoute,
+                () -> candidates.advance(index -> index == 3 ? choice(index) : Optional.empty(), PreparationSliceBudget.bounded(12)));
+        assertEquals(3L, result.observation().result().orElseThrow().orElseThrow().value());
+    }
     @Test void aConclusiveScopeRefusalWhileDescribingAContactDoesNotFailOrHideTheNextChoice() {
         var candidates = new PedestrianRouteCandidates<Long>(2, 2);
         var selected = PedestrianRoutePlanning.prepare(PedestrianRouteCandidatesTest::foundRoute,
