@@ -389,4 +389,46 @@ class OwnedProductionDemandTest {
                 () -> "restore a missing working unit with actual present materials; a coal prospect cannot fuel its own supplier: " + diagnostic(result));
         assertFalse(result.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals("minecraft:iron_shovel")));
     }
+    @Test void movingIngredientsOrFuelIntoTheirStationPreservesExecutableBread() {
+        assertEquals(3, assignedBread(9, 0, false));
+        assertEquals(3, assignedBread(3, 6, false));
+        assertEquals(3, assignedBread(0, 9, false));
+        assertEquals(3, assignedBread(9, 0, true));
+        assertEquals(1, assignedBread(0, 9, false, true, 1), "two stocked bakeries must not each receive the same one-bread demand");
+    }
+    private static int assignedBread(int warehouseWheat, int inputWheat, boolean fuelInPort) {
+        return assignedBread(warehouseWheat, inputWheat, fuelInPort, false, 3);
+    }
+    private static int assignedBread(int warehouseWheat, int inputWheat, boolean fuelInPort, boolean twoBakeries, int wanted) {
+        var oven = station("bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var second = station("bakery2", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var bakeries = twoBakeries ? List.of(oven, second) : List.of(oven);
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var lots = new TreeMap<SubjectId, ResourceLot>(); var accounts = new TreeMap<SubjectId, CustodyAccount>();
+        var groups = new LinkedHashMap<ResourceCustody.Container, Map<String, Integer>>();
+        var stored = new HashMap<String, Integer>();
+        if (warehouseWheat > 0) stored.put("minecraft:wheat", warehouseWheat);
+        if (!fuelInPort) stored.put("minecraft:coal", 4);
+        if (!stored.isEmpty()) groups.put(new ResourceCustody.Container(STORE), stored);
+        if (inputWheat > 0) groups.put(oven.station().custody(ActorContainerItemOrder.StationPort.INPUT), Map.of("minecraft:wheat", inputWheat));
+        if (twoBakeries && inputWheat > 0) groups.put(second.station().custody(ActorContainerItemOrder.StationPort.INPUT), Map.of("minecraft:wheat", inputWheat));
+        if (fuelInPort) groups.put(oven.station().custody(ActorContainerItemOrder.StationPort.FUEL), Map.of("minecraft:coal", 4));
+        groups.forEach((custody, quantities) -> {
+            var bound = new TreeMap<SubjectId, Integer>();
+            quantities.forEach((kind, count) -> {
+                var id = new SubjectId("lot:split-" + lots.size()); lots.put(id, new ResourceLot(id, HOME, kind, count, "physical-split", List.of())); bound.put(id, count);
+            });
+            var id = ContainerResourceAccounts.id(custody); accounts.put(id, new CustodyAccount(id, custody, bound, Map.of()));
+        });
+        var stock = OwnedStockFixtures.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var store = ContainerRecord.storage(STORE, HOME, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(
+                new ShipmentEndpoint.Storage(HOME, STORE, FLOOR, Optional.empty(), FLOOR), ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, stock, List.of(store), List.of(), List.of(), household,
+                bakeries, List.of(worker), Map.of(FoodCatalog.BREAD, (long) wanted), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), ResidentWorkPermissions.none());
+        var plan = SettlementProductionPlanning.choose(RULES, economy, stock, List.of(store), List.of(), List.of(worker), household, bakeries, List.of(), demand, 0);
+        return plan.steps().stream().flatMap(step -> step.preparation().stream()).filter(order -> order.recipe().equals(BakeryRecipes.BREAD)).mapToInt(StationSupplyOrder::batches).sum();
+    }
+
 }

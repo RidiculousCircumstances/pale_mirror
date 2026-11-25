@@ -13,8 +13,11 @@ public final class SettlementProductionPlanning {
             Collection<ResidentProfile> living, SettlementActivityState activity, List<ProductionStationOwnerState> stations,
             Collection<LogisticsJob> couriers, OwnedProductionDemand.Result demand, long tick) {
         var selected = demand.chain().stream().collect(java.util.stream.Collectors.toMap(value -> value.process(), java.util.function.Function.identity()));
-        var requests = demand.requests().stream().filter(request -> request.maintenance().isPresent() || selected.containsKey(request.recipe().id().value())).toList();
+        var requests = demand.requests().stream().filter(request -> request.maintenance().isPresent() || selected.containsKey(request.recipe().id().value()))
+                .map(request -> request.maintenance().isPresent() ? request : new OwnedProductionDemand.Request(request.recipe(),
+                        Math.min(request.batches(), selected.get(request.recipe().id().value()).batches()), request.inputsReady())).toList();
         var accepted = new OwnedProductionDemand.Result(requests, demand.rawShortfalls(), demand.blocked(), demand.toolDeficits(), demand.supply(), demand.valuation(), demand.chain());
+        var remaining = new HashMap<String, Long>(); selected.forEach((id, process) -> remaining.put(id, process.batches()));
         var budget = new TreeMap<>(OwnedStockAvailability.stored(stock, stores));
         var food = HouseholdFoodDemand.calculate(rules, List.copyOf(living), activity, stock, stations.size(), tick);
         var steps = new ArrayList<SettlementProductionPlan.Step>();
@@ -35,8 +38,15 @@ public final class SettlementProductionPlanning {
             if (order == null && state.canPrepare()) order = economy.production().flatMap(plan -> plan.step(state.owner()))
                     .flatMap(SettlementProductionPlan.Step::preparation).filter(retained -> retained.sequence() == state.revision() + 1).orElse(null);
             if (order == null && state.canPrepare()) {
-                var proposed = StationSupplyPlanning.prepare(rules, state, stock, stores, equipment, living, accepted, tick);
-                if (proposed.isPresent()) order = fit(rules.production().require(proposed.orElseThrow().recipe()), proposed.orElseThrow(), budget, stock, state.station()).orElse(null);
+                var candidates = accepted.requests().stream().filter(request -> request.maintenance().isPresent() || remaining.getOrDefault(request.recipe().id().value(), 0L) > 0)
+                        .map(request -> request.maintenance().isPresent() ? request : new OwnedProductionDemand.Request(request.recipe(),
+                                Math.min(request.batches(), remaining.get(request.recipe().id().value())), request.inputsReady())).toList();
+                var stationDemand = new OwnedProductionDemand.Result(candidates, accepted.rawShortfalls(), accepted.blocked(), accepted.toolDeficits(), accepted.supply(), accepted.valuation(), accepted.chain());
+                var proposed = StationSupplyPlanning.prepare(rules, state, stock, stores, equipment, living, stationDemand, tick);
+                if (proposed.isPresent()) {
+                    order = fit(rules.production().require(proposed.orElseThrow().recipe()), proposed.orElseThrow(), budget, stock, state.station()).orElse(null);
+                    if (order != null && order.maintenance().isEmpty()) remaining.merge(order.recipe().value(), -(long) order.batches(), Math::addExact);
+                }
             }
             if (order != null) steps.add(step(rules, state, order.output(), order.recipe(), SettlementProductionPlan.Phase.SUPPLY,
                     order.materials(), Optional.of(order), stock, living, couriers, demand, food, stations, stores, tick));

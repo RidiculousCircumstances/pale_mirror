@@ -77,4 +77,24 @@ class ProductionChainAllocationTest {
                 "the spare unit of a future two-unit batch is not stock available before harvest");
         assertEquals(1, futureSurplus.allocate("grain", 1, 100, Set.of("field")).quantity());
     }
+    @Test void workplaceStockIsSharedByAlternativesButNeverByOtherWorkplaces() {
+        var a = new SupplyPlanner.Process("bake:a", "bread", 1, Map.of("wheat", 3), 1, Map.of("coal", 10L), 0, 1, 1, 20);
+        var b = new SupplyPlanner.Process("bake:b", "bread", 1, Map.of("wheat", 3), 1, Map.of("coal", 10L), 0, 1, 1, 20);
+        var other = new SupplyPlanner.Process("other:a", "other", 1, Map.of("wheat", 3), 0, Map.of(), 0, 1, 1, 20);
+        var stock = Map.of("bread", 0L, "other", 0L, "wheat", 0L, "coal", 0L);
+        var scopeA = new ProductionChainAllocation.ProcessStock("a", Map.of("wheat", 3L), Map.of("coal", 1L), 0);
+        var scopeB = new ProductionChainAllocation.ProcessStock("b", Map.of("wheat", 3L), Map.of("coal", 1L), 0);
+        var original = new ProductionChainAllocation(List.of(a, b, other), stock, Map.of(), Map.of(), Map.of(),
+                Map.of("bread", 1L, "other", 1L, "wheat", 1L, "coal", 1L), Map.of(a.id(), scopeA, b.id(), scopeB, other.id(), scopeA));
+        var selected = original.allocate("bread", 2, 100, Set.of(a.id(), b.id()));
+        assertEquals(2, selected.quantity());
+        assertEquals(0, selected.next().allocate("other", 1, 100, Set.of(other.id())).quantity());
+        var wrong = new ProductionChainAllocation(List.of(a, b), stock, Map.of(), Map.of(), Map.of(),
+                Map.of("bread", 1L, "other", 1L, "wheat", 1L, "coal", 1L), Map.of(a.id(),
+                        new ProductionChainAllocation.ProcessStock("a", Map.of("wheat", 6L), Map.of(), 0), b.id(),
+                        new ProductionChainAllocation.ProcessStock("b", Map.of(), Map.of("coal", 2L), 0)));
+        assertEquals(0, wrong.allocate("bread", 2, 100, Set.of(a.id(), b.id())).quantity(), "fuel at b cannot power a");
+        assertEquals(2, original.allocate("bread", 2, 100, Set.of(a.id(), b.id())).quantity(), "trials leave their predecessor untouched");
+    }
+
 }

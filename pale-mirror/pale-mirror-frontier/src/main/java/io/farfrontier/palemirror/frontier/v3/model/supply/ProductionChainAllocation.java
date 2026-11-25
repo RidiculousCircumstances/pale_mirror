@@ -11,6 +11,17 @@ public final class ProductionChainAllocation {
             Map<String, Long> inputs, Map<String, Long> fuels) {
         public PlannedProcess { inputs = Map.copyOf(inputs); fuels = Map.copyOf(fuels); }
     }
+    /** Material is usable only by processes bound to this physical scope. Two
+     * recipe alternatives at one workplace share the same finite local stock. */
+    public record ProcessStock(String scope, Map<String, Long> inputs, Map<String, Long> fuels, long heat) {
+        public ProcessStock {
+            inputs = Map.copyOf(inputs); fuels = Map.copyOf(fuels);
+            if (scope.isBlank() || heat < 0 || inputs.values().stream().anyMatch(n -> n < 0)
+                    || fuels.values().stream().anyMatch(n -> n < 0)) throw new IllegalArgumentException("invalid process stock");
+        }
+    }
+    private final Map<String, ProcessStock> local;
+    private final Map<String, Map<String, Long>> localInputs, localFuels;
     private final List<SupplyPlanner.Process> processes;
     private final Map<String, Long> prices;
     private FiniteProductionCapacity.Budget finite;
@@ -20,19 +31,37 @@ public final class ProductionChainAllocation {
 
     public ProductionChainAllocation(List<SupplyPlanner.Process> processes, Map<String, Long> stock,
             Map<String, Long> usedRecipes, Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices) {
+        this(processes, stock, usedRecipes, labour, heat, prices, Map.of());
+    }
+    public ProductionChainAllocation(List<SupplyPlanner.Process> processes, Map<String, Long> stock,
+            Map<String, Long> usedRecipes, Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices,
+            Map<String, ProcessStock> local) {
         this.processes = List.copyOf(processes); this.prices = Map.copyOf(prices);
+        this.local = Map.copyOf(local); localInputs = new TreeMap<>(); localFuels = new TreeMap<>();
         finite = new FiniteProductionCapacity.Budget(processes);
         processes.forEach(process -> finite.consume(process, 0, usedRecipes.getOrDefault(process.id(), 0L)));
         this.existing = new TreeMap<>(stock); this.buffered = new TreeMap<>(); this.used = new HashMap<>(usedRecipes);
         this.planned = new TreeMap<>();
         this.labour = new TreeMap<>(labour); this.heat = new HashMap<>(heat); this.produced = new TreeMap<>();
+        var scopes = new HashMap<String, ProcessStock>();
+        local.forEach((id, value) -> {
+            if (processes.stream().noneMatch(process -> process.id().equals(id)) || !stock.keySet().containsAll(value.inputs().keySet())
+                    || !stock.keySet().containsAll(value.fuels().keySet())) throw new IllegalArgumentException("foreign process stock");
+            var prior = scopes.putIfAbsent(value.scope(), value);
+            if (prior != null && !prior.equals(value)) throw new IllegalArgumentException("inconsistent process scope");
+            localInputs.putIfAbsent(value.scope(), new TreeMap<>(value.inputs()));
+            localFuels.putIfAbsent(value.scope(), new TreeMap<>(value.fuels()));
+            this.heat.put(value.scope(), value.heat());
+        });
         if (processes.size() > 256 || stock.size() > 256 || !stock.keySet().equals(prices.keySet())
                 || stock.values().stream().anyMatch(n -> n < 0) || usedRecipes.values().stream().anyMatch(n -> n < 0)
                 || labour.values().stream().anyMatch(n -> n < 0) || heat.values().stream().anyMatch(n -> n < 0))
             throw new IllegalArgumentException("invalid local production allocation");
     }
     private ProductionChainAllocation(ProductionChainAllocation source) {
-        processes = source.processes; prices = source.prices; finite = new FiniteProductionCapacity.Budget(source.finite);
+        processes = source.processes; prices = source.prices; local = source.local;
+        localInputs = copyLocal(source.localInputs); localFuels = copyLocal(source.localFuels);
+        finite = new FiniteProductionCapacity.Budget(source.finite);
         existing = new TreeMap<>(source.existing); buffered = copyBuffer(source.buffered); used = new HashMap<>(source.used);
         planned = new TreeMap<>(source.planned);
         labour = new TreeMap<>(source.labour); heat = new HashMap<>(source.heat); produced = new TreeMap<>(source.produced);
@@ -64,7 +93,19 @@ public final class ProductionChainAllocation {
             long batches = Math.min(Math.ceilDiv(needed, process.outputPerBatch()), process.recipesAvailableBy(deadline) - already);
             if (batches <= 0) continue;
             var trial = new ProductionChainAllocation(this);
-            if (!trial.produce(process, batches, deadline, chain)) continue;
+            if (!trial.produce(process, batches, deadline, chain)) {
+                // Several independent workplaces can each back only part of the
+                // root. Keep the largest feasible contribution, then try peers.
+                long low = 0, high = batches - 1; trial = null;
+                while (low < high) {
+                    long middle = low + Math.ceilDiv(high - low, 2);
+                    var candidate = new ProductionChainAllocation(this);
+                    if (candidate.produce(process, middle, deadline, chain)) { low = middle; trial = candidate; }
+                    else high = middle - 1;
+                }
+                if (low == 0) continue;
+                if (trial == null) { trial = new ProductionChainAllocation(this); if (!trial.produce(process, low, deadline, chain)) continue; }
+            }
             copy(trial); needed = take(item, needed, deadline);
             if (needed == 0) return true;
         }
@@ -77,10 +118,23 @@ public final class ProductionChainAllocation {
         long ownDuration = Math.addExact(process.firstOutputDelayTicks(),
                 Math.multiplyExact(Math.ceilDiv(batches, process.recipesPerOperation()) - 1, process.operationTicks()));
         long inputDeadline = deadline - ownDuration;
-        for (var entry : process.inputs().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList())
-            if (!supply(entry.getKey(), Math.multiplyExact(batches, entry.getValue()), inputDeadline, ancestors, Optional.empty())) return false;
-        long neededHeat = Math.multiplyExact(batches, process.burnTicksPerBatch()), storedHeat = heat.getOrDefault(process.id(), 0L);
+        var scope = local.get(process.id());
+        for (var entry : process.inputs().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
+            long needed = Math.multiplyExact(batches, entry.getValue());
+            if (scope != null) needed -= takeLocal(localInputs.get(scope.scope()), entry.getKey(), needed);
+            if (!supply(entry.getKey(), needed, inputDeadline, ancestors, Optional.empty())) return false;
+        }
+        String heatKey = scope == null ? process.id() : scope.scope();
+        long neededHeat = Math.multiplyExact(batches, process.burnTicksPerBatch()), storedHeat = heat.getOrDefault(heatKey, 0L);
         var fuelInputs = new TreeMap<String, Long>();
+        if (scope != null) for (var fuel : new TreeMap<>(process.fuels()).entrySet()) {
+            if (storedHeat >= neededHeat) break;
+            long count = takeLocal(localFuels.get(scope.scope()), fuel.getKey(), Math.ceilDiv(neededHeat - storedHeat, fuel.getValue()));
+            if (count > 0) {
+                storedHeat = Math.addExact(storedHeat, Math.multiplyExact(count, fuel.getValue()));
+                fuelInputs.merge(fuel.getKey(), count, Math::addExact);
+            }
+        }
         if (storedHeat < neededHeat) {
             boolean fuelled = false;
             for (var fuel : process.fuels().entrySet().stream().sorted(Comparator
@@ -89,7 +143,7 @@ public final class ProductionChainAllocation {
                 var draft = new ProductionChainAllocation(this);
                 long count = Math.ceilDiv(neededHeat - storedHeat, fuel.getValue());
                 if (!draft.supply(fuel.getKey(), count, inputDeadline, ancestors, Optional.empty())) continue;
-                copy(draft); fuelInputs.put(fuel.getKey(), count);
+                copy(draft); fuelInputs.merge(fuel.getKey(), count, Math::addExact);
                 storedHeat = Math.addExact(storedHeat, Math.multiplyExact(count, fuel.getValue())); fuelled = true; break;
             }
             if (!fuelled) return false;
@@ -105,7 +159,7 @@ public final class ProductionChainAllocation {
         // Recursive inputs may have consumed the same finite tool pool.
         if (!finite.permits(process, prior, batches)) return false;
         finite.consume(process, prior, batches);
-        heat.put(process.id(), storedHeat - neededHeat); used.put(process.id(), total);
+        heat.put(heatKey, storedHeat - neededHeat); used.put(process.id(), total);
         long output = Math.multiplyExact(batches, process.outputPerBatch());
         // A future surplus is not present stock. Keep its accepted latest release
         // bound so another branch cannot spend it before that production deadline.
@@ -121,6 +175,15 @@ public final class ProductionChainAllocation {
         planned.put(process.id(), new PlannedProcess(process.id(), process.product(),
                 Math.addExact(priorPlan == null ? 0 : priorPlan.batches(), batches), materials, fuelInputs));
         return true;
+    }
+    private static long takeLocal(Map<String, Long> stock, String kind, long wanted) {
+        long taken = Math.min(wanted, stock.getOrDefault(kind, 0L));
+        if (taken > 0) stock.merge(kind, -taken, Math::addExact);
+        return taken;
+    }
+    private static Map<String, Map<String, Long>> copyLocal(Map<String, Map<String, Long>> source) {
+        var result = new TreeMap<String, Map<String, Long>>();
+        source.forEach((scope, stock) -> result.put(scope, new TreeMap<>(stock))); return result;
     }
     private long take(String item, long quantity, long deadline) {
         long held = Math.min(quantity, existing.get(item)); existing.merge(item, -held, Math::addExact);
@@ -140,6 +203,8 @@ public final class ProductionChainAllocation {
     private void copy(ProductionChainAllocation source) {
         existing.clear(); existing.putAll(source.existing); buffered.clear(); buffered.putAll(copyBuffer(source.buffered));
         finite = new FiniteProductionCapacity.Budget(source.finite);
+        localInputs.clear(); localInputs.putAll(copyLocal(source.localInputs));
+        localFuels.clear(); localFuels.putAll(copyLocal(source.localFuels));
         used.clear(); used.putAll(source.used); labour.clear(); labour.putAll(source.labour);
         heat.clear(); heat.putAll(source.heat); produced.clear(); produced.putAll(source.produced);
         planned.clear(); planned.putAll(source.planned);

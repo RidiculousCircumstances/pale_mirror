@@ -260,7 +260,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                         for (var change : settlements) {
                             var job = change.expected().orElseThrow();
                             ActivityTrace.record(traceScope, job.admission().successor(), "field-peer", ActivityTrace.Kind.EVENT,
-                                    "SETTLED", job.phase().name(), job.id().value(), Math.max(traceTick, job.changedAt()), next.revision(), "",
+                                    "SETTLED", job.phase().name(), job.id().value() + "/" + next.revision(), Math.max(traceTick, job.changedAt()), next.revision(), "",
                                     Map.of("nextPhase", change.next().map(value -> value.phase().name()).orElse("CLOSED")));
                         }
                         publishAndResume(next);

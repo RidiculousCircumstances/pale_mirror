@@ -11,6 +11,14 @@ one material budget. Station executors consume those preparations instead of
 independently choosing competing recipes. Future output is a dependency, never
 spendable stock.
 
+Finite selection binds recipe alternatives to individual workplaces. Their INPUT,
+FUEL and remaining heat support only that workplace; alternatives share and
+consume those local budgets. Current orders retain their materials and heat.
+Warehouse stock stays globally transferable, and partial contributions from
+several workplaces can satisfy one demand. Folding advice back to public recipe
+IDs does not multiply its batch budget across stations. Demand forecasts retain
+the full shortage while admitted preparations use only the feasible quantity.
+
 ## Stock admission and spending
 
 `PersistentSettlementEconomy` persists a proposal and sends it to the existing
