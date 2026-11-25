@@ -157,7 +157,8 @@ final class FrontierV3OwnedFieldSources {
     }
     private CompletableFuture<CompoundTag> restore(ServerLevel level, Declaration declaration, ResourceFieldLayout.ChunkColumn column, CompoundTag raw, BiConsumer<BlockPosition, BlockState> edits) {
         var owner = declaration.owner();
-        return ask(owner, reply -> new PersistentCultivation.BeginSurfaceLoad(declaration.site(), column, reply)).thenComposeAsync(receipt -> {
+        return FrontierV3OwnerContinuation.<PersistentCultivation.Command, PersistentCultivation.Receipt>request(system, owner.actor,
+                reply -> new PersistentCultivation.BeginSurfaceLoad(declaration.site(), column, reply)).thenComposeAsync(receipt -> {
             var state = receipt.state(); var surface = state.surfaces().get(declaration.site());
             if (surface == null) throw new IllegalStateException("field source load lost its capture exclusion");
             var cycle = state.fields().cycle(declaration.site());

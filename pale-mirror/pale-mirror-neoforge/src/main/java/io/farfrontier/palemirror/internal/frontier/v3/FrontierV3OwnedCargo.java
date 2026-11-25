@@ -75,7 +75,15 @@ final class FrontierV3OwnedCargo {
                 var point = candidate.station();
                 if (excludedContacts.contains(point) || !knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point))
                     return Optional.empty();
-                return Optional.of(knowledge.routeRequest(facts.location().supportingSurface(), point, PedestrianRouteExtent.COMPLETE));
+                try {
+                    return Optional.of(knowledge.routeRequest(facts.location().supportingSurface(), point, PedestrianRouteExtent.COMPLETE));
+                } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                    if (unavailable.awaitable()) throw unavailable;
+                    // A lost departure image is a negative contact in this
+                    // geometry generation. The existing retry re-captures facts;
+                    // it is not an exception of the cargo/world owner.
+                    return Optional.empty();
+                }
             }, PreparationSliceBudget.bounded(128));
             if (selectedContact.isEmpty()) return Optional.empty();
             if (selectedContact.orElseThrow().isEmpty()) return Optional.of(Optional.empty());
