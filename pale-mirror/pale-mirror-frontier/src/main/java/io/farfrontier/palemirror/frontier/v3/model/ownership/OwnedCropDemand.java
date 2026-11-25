@@ -52,9 +52,12 @@ public final class OwnedCropDemand {
     /** Economic urgency survives raw-input expansion and unavailable capacity.
      * The food owner explicitly declares the current wheat-to-bread need. */
     public static Map<ResourceSiteKind, Long> deadlines(FrontierRuleset rules, HouseholdFoodDemand.Demand food, OwnedProductionDemand.Result production) {
+        return deadlines(rules, food, production.supply());
+    }
+    public static Map<ResourceSiteKind, Long> deadlines(FrontierRuleset rules, HouseholdFoodDemand.Demand food, SupplyPlanner.Plan selected) {
         var result = new EnumMap<ResourceSiteKind, Long>(ResourceSiteKind.class);
-        for (var crop : rules.fields().cultivationCrops()) result.put(crop, production.supply().require(crop.resourceKind()).deadlineTicks());
-        if (food.wheatMissing() > 0) result.merge(ResourceSiteKind.WHEAT_FIELD, production.supply().require(FoodCatalog.BREAD).deadlineTicks(), Math::min);
+        for (var crop : rules.fields().cultivationCrops()) result.put(crop, selected.require(crop.resourceKind()).deadlineTicks());
+        if (food.wheatMissing() > 0) result.merge(ResourceSiteKind.WHEAT_FIELD, selected.require(FoodCatalog.BREAD).deadlineTicks(), Math::min);
         return Map.copyOf(result);
     }
     /** Stable sorting preserves the caller's admission rotation among equally
@@ -137,13 +140,27 @@ public final class OwnedCropDemand {
      * neither this advice nor producer cargo makes manufacturing inputs ready. */
     public static Map<ResourceSiteKind, DeliveryBatch> deliveryBatches(FrontierRuleset rules, OwnedProductionDemand.Result production,
             HouseholdFoodDemand.Demand food) {
+        return deliveryBatchesForRecipes(rules, production.requests().stream().map(OwnedProductionDemand.Request::recipe).toList(), food);
+    }
+    /** Consumers read the economic owner's selected recipes; reading demand is
+     * not another portfolio search and cannot select an alternative chain. */
+    public static Map<ResourceSiteKind, DeliveryBatch> deliveryBatches(FrontierRuleset rules, SettlementProductionPlan selected,
+            HouseholdFoodDemand.Demand food) {
+        var recipes = new HashSet<String>();
+        selected.steps().forEach(step -> recipes.add(step.recipe().value()));
+        selected.supply().demands().values().stream().filter(value -> value.production() > 0 || value.recoveryProduction() > 0)
+                .flatMap(value -> value.process().stream()).forEach(recipes::add);
+        return deliveryBatchesForRecipes(rules, rules.production().recipes().stream().filter(recipe -> recipes.contains(recipe.id().value())).toList(), food);
+    }
+    private static Map<ResourceSiteKind, DeliveryBatch> deliveryBatchesForRecipes(FrontierRuleset rules, Collection<ProductionRecipe> consumers,
+            HouseholdFoodDemand.Demand food) {
         var result = new EnumMap<ResourceSiteKind, DeliveryBatch>(ResourceSiteKind.class);
         for (var crop : rules.fields().cultivationCrops()) {
             int quantity = 64;
             if (crop == ResourceSiteKind.WHEAT_FIELD && food.breadMissing() > 0)
                 quantity = Math.min(quantity, rules.production().require(BakeryRecipes.BREAD).inputUnitsPerBatch());
-            for (var request : production.requests()) {
-                int input = request.recipe().ingredients().stream().filter(group -> group.acceptedItems().contains(crop.resourceKind()))
+            for (var recipe : consumers) {
+                int input = recipe.ingredients().stream().filter(group -> group.acceptedItems().contains(crop.resourceKind()))
                         .mapToInt(group -> group.quantity()).sum();
                 if (input > 0) quantity = Math.min(quantity, input);
             }

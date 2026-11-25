@@ -161,17 +161,16 @@ final class FrontierV3OwnedCultivation {
                 crop.resourceKind(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
                 .map(source -> source.surface().position()).toList();
         if (stores.isEmpty()) { cropCursors.put(id, cropIndex + 1); return; }
-        var machines = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(resource.owner)).flatMap(value -> value.state().stream()).toList();
-        var containers = resource.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
-        var manufacturing = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, id, stock, containers, household, machines, living, level.getGameTime());
+        var selected = bindings.economies().get(id).state().flatMap(SettlementEconomyState::production);
+        if (selected.isEmpty()) return;
+        var production = selected.orElseThrow();
         var geometry = environment.geometry(); var rights = land.state().orElseThrow().rights(); var layouts = bindings.managedFields(); long tick = level.getGameTime();
         if (current.fields().cycles().entrySet().stream().anyMatch(entry -> !entry.getValue().layout().equals(layouts.get(entry.getKey())))) return;
         task = new Task(current, () -> {
             var demand = HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, household, stock, tick);
             var input = FieldDevelopmentLand.Input.owned(geometry, current.fields(), rights, layouts);
-            var production = manufacturing.calculate();
-            var needed = OwnedCropDemand.read(bootstrap.ruleset(), demand, production.rawShortfalls(), manufacturing.sourceChoice(production));
-            return new CultivationLandPlanning(input, current, crop, needed.getOrDefault(crop, 0L), OwnedCropDemand.consumption(bootstrap.ruleset(), demand, manufacturing.sourceChoice(production)).get(crop), workers, SettlementDailySchedule.from(bootstrap.ruleset().residentLife()), stores);
+            var needed = OwnedCropDemand.read(bootstrap.ruleset(), demand, production.shortfalls(), production.supply());
+            return new CultivationLandPlanning(input, current, crop, needed.getOrDefault(crop, 0L), OwnedCropDemand.consumption(bootstrap.ruleset(), demand, production.supply()).get(crop), workers, SettlementDailySchedule.from(bootstrap.ruleset().residentLife()), stores);
         });
         cropCursors.put(id, cropIndex + 1);
         tasks.put(id, task); reviews.put(id, new Review(stock.revision(), household.revision(), decision, level.getGameTime() + bootstrap.ruleset().cadence().strategicReviewInterval()));

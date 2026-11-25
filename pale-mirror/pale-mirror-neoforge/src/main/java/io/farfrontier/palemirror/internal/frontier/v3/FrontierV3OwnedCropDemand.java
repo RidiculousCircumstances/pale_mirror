@@ -14,9 +14,9 @@ final class FrontierV3OwnedCropDemand {
         Advice { missing = Map.copyOf(missing); deadlines = Map.copyOf(deadlines); batches = Map.copyOf(batches); }
         static Advice calculate(FrontierV3OwnedManufacturing.Input input) {
             var food = HouseholdFoodDemand.calculate(input.rules(), input.living(), input.activities(), input.stock(), input.tick());
-            var production = input.calculate();
-            return new Advice(OwnedCropDemand.read(input.rules(), food, production.rawShortfalls(), input.sourceChoice(production)),
-                    OwnedCropDemand.deadlines(input.rules(), food, production), OwnedCropDemand.deliveryBatches(input.rules(), production, food), input.tick());
+            var production = input.economy().production().orElseThrow();
+            return new Advice(OwnedCropDemand.read(input.rules(), food, production.shortfalls(), production.supply()),
+                    OwnedCropDemand.deadlines(input.rules(), food, production.supply()), OwnedCropDemand.deliveryBatches(input.rules(), production, food), input.tick());
         }
     }
     private CompletableFuture<Advice> pending;
@@ -33,6 +33,7 @@ final class FrontierV3OwnedCropDemand {
         // publication arrived, then coalesce a refresh; exact revision rejection
         // would starve this projection while residents continuously consume/work.
         if (ready()) { current = pending.join(); pending = null; }
+        if (latest.economy().production().isEmpty()) { current = null; return; }
         if (pending != null || basis != null && sameInputs(basis, latest) && latest.tick() < nextRefresh) return;
         schedule.apply(() -> Optional.of(Advice.calculate(latest))).ifPresent(future -> {
             basis = latest;

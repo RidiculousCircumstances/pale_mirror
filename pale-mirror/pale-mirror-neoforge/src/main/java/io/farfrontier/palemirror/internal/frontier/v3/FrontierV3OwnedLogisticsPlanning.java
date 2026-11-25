@@ -75,13 +75,13 @@ final class FrontierV3OwnedLogisticsPlanning {
     private record Transfer(ShipmentEndpoint pickup, SurfaceAnchor source, ShipmentEndpoint receiving, SurfaceAnchor destination,
             Optional<FungibleResourceCustodySupport.LotSelection> portion) { }
     private record Observation(String phase, int sources, int receivers, Optional<PedestrianRouteCandidates.Progress> transfer,
-            Optional<PedestrianRouteCandidates.Progress> approach, long choices, int ranges, long catalogRebuilds) { }
+            Optional<PedestrianRouteCandidates.Progress> approach, long choices, int ranges, long catalogRebuilds, long catalogReviews) { }
     private final class Planning {
         final long lifetime = LIFETIMES.incrementAndGet();
         final Need selected;
         final PedestrianPreparationWaitIndex.Key key;
         volatile Completion completed;
-        volatile Observation observation = new Observation("PREPARING_ENDPOINTS", 0, 0, Optional.empty(), Optional.empty(), 0, 0, 0);
+        volatile Observation observation = new Observation("PREPARING_ENDPOINTS", 0, 0, Optional.empty(), Optional.empty(), 0, 0, 0, 0);
         volatile Input latest;
         Input input;
         CargoDeliveryNeed currentNeed;
@@ -94,11 +94,10 @@ final class FrontierV3OwnedLogisticsPlanning {
         final NavigableMap<Long, ContactRange> choices = new TreeMap<>();
         final Set<ContactRange> indexed = new HashSet<>();
         final Map<ShipmentEndpoint, ContactSupport> support = new HashMap<>();
-        long choiceCount, catalogRebuilds;
+        long choiceCount, catalogRebuilds, catalogReviews;
         Set<ShipmentEndpoint> currentSources = Set.of(), currentReceivers = Set.of();
         int sourceIndex, receiverIndex, pairSource, pairReceiver;
-        long catalogStockRevision = -1;
-        Object catalogEquipment, catalogSources;
+        Object catalogResources, catalogJobs, catalogEquipment, catalogSources;
         long readyWaitMillis = -1;
         boolean waiting, exhausted;
         PedestrianTransferSelection<Transfer, Worker> selection;
@@ -154,9 +153,15 @@ final class FrontierV3OwnedLogisticsPlanning {
             currentNeed = input.needs().stream().flatMap(value -> value.remainingAfter(input.owner().jobs().values()).stream())
                     .filter(value -> RequestKey.of(value).equals(selected.key().request())).findFirst().orElse(null);
             if (currentNeed == null) { exhausted = true; return Optional.of(new Step(Optional.empty())); }
-            boolean geometryChanged = catalogGeometry != geometry;
-            if (sources == null || geometryChanged || catalogStockRevision != input.stock().revision()
-                    || catalogEquipment != input.equipment() || catalogSources != input.sources()) {
+            boolean localGeometryChanged = catalogGeometry != null && catalogGeometry != geometry
+                    && support.values().stream().anyMatch(value -> !KnownPedestrianRouteKnowledge.sameGeometryInputs(catalogGeometry, geometry, value.area));
+            // Cargo kinds have no dependency on unrelated equipment publications.
+            // Borrow/release metadata does not change actual warehouse quantities.
+            Object equipmentBasis = selected.value().payload() instanceof CargoDeliveryNeed.Equipment exact
+                    ? input.equipment().stream().filter(item -> item.owner().equals(exact.item())).findFirst() : Optional.empty();
+            if (sources == null || localGeometryChanged || catalogResources != input.stock().resources()
+                    || !Objects.equals(catalogJobs, input.owner().jobs()) || !Objects.equals(catalogEquipment, equipmentBasis) || catalogSources != input.sources()) {
+                catalogReviews++;
                 var route = selected.value().route();
                 var freshSources = route instanceof CargoDeliveryNeed.Collect collect ? List.of(collect.pickup())
                         : route instanceof CargoDeliveryNeed.Relocate move ? List.of(move.pickup()) : stores(true);
@@ -164,15 +169,14 @@ final class FrontierV3OwnedLogisticsPlanning {
                         : route instanceof CargoDeliveryNeed.Relocate move ? List.of(move.receiving()) : stores(false);
                 var from = Set.copyOf(freshSources); var to = Set.copyOf(freshReceivers);
                 support.keySet().removeIf(endpoint -> !from.contains(endpoint) && !to.contains(endpoint));
-                boolean localGeometryChanged = geometryChanged && support.values().stream().anyMatch(value ->
-                        !KnownPedestrianRouteKnowledge.sameGeometryInputs(catalogGeometry, geometry, value.area));
                 if (sources == null || localGeometryChanged || !currentSources.equals(from) || !currentReceivers.equals(to)) {
                     sources = freshSources; receivers = freshReceivers; currentSources = from; currentReceivers = to;
                     pickups.clear(); destinations.clear(); sourceIndex = receiverIndex = pairSource = pairReceiver = 0; catalogRebuilds++;
                     if (selection != null) selection.reconsiderChoices();
                 }
-                catalogGeometry = geometry; catalogStockRevision = input.stock().revision(); catalogEquipment = input.equipment(); catalogSources = input.sources();
+                catalogResources = input.stock().resources(); catalogJobs = input.owner().jobs(); catalogEquipment = equipmentBasis; catalogSources = input.sources();
             }
+            catalogGeometry = geometry;
             while (sourceIndex < sources.size() || receiverIndex < receivers.size()) {
                 if (!budget.tryAcquire()) { if (selection != null) selection.prefetchPending(); return Optional.empty(); }
                 if (sourceIndex < sources.size()) {
@@ -196,7 +200,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             }
             publishChoices(added);
             var result = selection.advance(this::transfer, this::availableWorkers, this::approach, budget);
-            observation = new Observation(selection.phase(), pickups.size(), destinations.size(), Optional.of(selection.transferProgress()), selection.approachProgress(), choiceCount, choices.size(), catalogRebuilds);
+            observation = new Observation(selection.phase(), pickups.size(), destinations.size(), Optional.of(selection.transferProgress()), selection.approachProgress(), choiceCount, choices.size(), catalogRebuilds, catalogReviews);
             if (result.isEmpty()) return Optional.empty();
             if (result.orElseThrow().isEmpty()) { exhausted = true; return Optional.of(new Step(Optional.empty())); }
             var chosen = result.orElseThrow().orElseThrow();
@@ -349,7 +353,13 @@ final class FrontierV3OwnedLogisticsPlanning {
                 || poolChanged || !KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, witness.geometry()));
     }
     private Optional<LogisticsJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick, Planning cursor) {
-        if (cursor.future != null) return cursor.future.isDone() ? harvest(input, tick, cursor) : Optional.empty();
+        if (cursor.future != null) {
+            if (!cursor.future.isDone()) return Optional.empty();
+            var offered = harvest(input, tick, cursor);
+            if (offered.isPresent() || tasks.get(cursor.selected.key()) != cursor || !runnable(cursor.selected, tick)) return offered;
+            // Continue the same runnable CPU cursor with one bounded enqueue.
+            // This method does not execute its preparation on the native thread.
+        }
         cursor.latest = input; cursor.waiting = false;
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY,
@@ -418,7 +428,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         facts.put("lifetime", cursor.lifetime); facts.put("completionWaitMillis", cursor.readyWaitMillis); facts.put("gate", view.phase());
         facts.put("requests", tasks.size()); facts.put("requester", cursor.selected.value().requester()); facts.put("request", cursor.selected.value().id());
         facts.put("profile", cursor.selected.profile()); facts.put("sources", view.sources()); facts.put("receivers", view.receivers());
-        facts.put("contactChoices", view.choices()); facts.put("contactRanges", view.ranges()); facts.put("catalogRebuilds", view.catalogRebuilds());
+        facts.put("contactChoices", view.choices()); facts.put("contactRanges", view.ranges()); facts.put("catalogRebuilds", view.catalogRebuilds()); facts.put("catalogReviews", view.catalogReviews());
         facts.put("waiting", cursor.waiting); facts.put("preparationPending", cursor.future != null && !cursor.future.isDone());
         view.transfer().ifPresent(value -> facts.put("transferProgress", value)); view.approach().ifPresent(value -> facts.put("workerProgress", value));
         return Map.copyOf(facts);

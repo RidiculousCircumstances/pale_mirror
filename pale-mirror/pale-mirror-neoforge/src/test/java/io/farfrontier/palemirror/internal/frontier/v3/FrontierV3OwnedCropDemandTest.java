@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
@@ -57,6 +58,40 @@ class FrontierV3OwnedCropDemandTest {
         return new FrontierV3OwnedManufacturing.Input(input.bootstrap(), input.home(), input.stock(), input.stores(), input.equipment(), input.activities(), input.stations(), input.living(),
                 input.clinical(), input.economy(), input.security(), input.field(), input.forest(), input.mining(), tick, input.incoming());
     }
+    @Test void initialAdviceWaitsForTheEconomicDecisionInsteadOfRunningAnotherPortfolioSolver() {
+        var advice = new FrontierV3OwnedCropDemand(); var queue = new Queued(); var selected = input(0, 0);
+        var fresh = new FrontierV3OwnedManufacturing.Input(selected.bootstrap(), selected.home(), selected.stock(), selected.stores(), selected.equipment(), selected.activities(),
+                selected.stations(), selected.living(), selected.clinical(), SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY), ResidentWorkPermissions.none()),
+                selected.security(), selected.field(), selected.forest(), selected.mining(), selected.tick(), selected.incoming());
+        advice.advance(fresh, queue::schedule, () -> { });
+        assertNull(queue.result); assertTrue(advice.current().isEmpty());
+        advice.advance(selected, queue::schedule, () -> { }); queue.complete();
+        advice.advance(selected, queue::schedule, () -> { });
+        assertTrue(advice.current().orElseThrow().missing().get(ResourceSiteKind.WHEAT_FIELD) > 0);
+    }
+    @Test void cropAdviceUsesTheAcceptedRawNeedEvenWhenALocalRecalculationWouldSelectNone() {
+        var before = input(64, 0);
+        var selected = new FrontierV3OwnedManufacturing.Input(before.bootstrap(), before.home(), before.stock(), before.stores(), before.equipment(), before.activities(),
+                before.stations(), before.living(), before.clinical(), economy(Map.of(ResourceSiteKind.COTTON_FIELD.resourceKind(), 17L)), before.security(),
+                before.field(), before.forest(), before.mining(), before.tick(), before.incoming());
+        assertEquals(17L, FrontierV3OwnedCropDemand.Advice.calculate(selected).missing().get(ResourceSiteKind.COTTON_FIELD),
+                "the consumer must not replace its economic owner's selected shortfall with a private portfolio");
+    }
+    private static SettlementEconomyState economy(Map<String, Long> shortfalls) {
+        var stocks = new TreeMap<String, SupplyPlanner.Stock>();
+        RULES.goodsTrade().supplyPlanning().commodities().forEach((kind, policy) ->
+                stocks.put(kind, new SupplyPlanner.Stock(0, 0, 0, shortfalls.getOrDefault(kind, 0L), 0, 0, 1, policy)));
+        // Capacity process ids are not recipe item keys. Reading the accepted
+        // plan must retain this valid source without parsing it as a recipe.
+        var cotton = ResourceSiteKind.COTTON_FIELD.resourceKind();
+        var source = new SupplyPlanner.Process("field-capacity:" + HOME.value() + "/cotton", cotton, 1, Map.of(), 0, Map.of(), 0,
+                1, 1, Math.toIntExact(Math.max(1L, shortfalls.getOrDefault(cotton, 0L))), 0, Map.of());
+        var supply = new SupplyPlanner().plan(stocks, List.of(source), List.of());
+        var plan = new SettlementProductionPlan(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY), 1, Set.of(), Set.of(), List.of(), shortfalls, List.of(), supply, Map.of());
+        var initial = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY), ResidentWorkPermissions.none());
+        return new SettlementEconomyState(initial.owner(), initial.revision() + 1, initial.permissions(), initial.guardTarget(), initial.offerSequence(),
+                initial.pending(), initial.lastSettled(), Optional.of(plan), 1);
+    }
     private static FrontierV3OwnedManufacturing.Input input(int wheat, long tick) {
         var lot = new SubjectId("lot:grain"); var account = new SubjectId("account:grain");
         var ledger = wheat == 0 ? FungibleResourceLedger.empty() : new FungibleResourceLedger(
@@ -66,7 +101,7 @@ class FrontierV3OwnedCropDemandTest {
                 Map.of(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), Set.of(ActorActivityKind.PRODUCTION)));
         return new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(), HOUSE, List.of(), List.of(PERSON),
                 ClinicalOwnerState.fresh(owner(CanonicalOwnerId.Kind.CLINICAL), List.of(PERSON.id())),
-                SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY), ResidentWorkPermissions.none()),
+                economy(Map.of()),
                 GuardRecruitmentState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_SECURITY), RULES), Optional.empty(), Optional.empty(), Optional.empty(), tick, Map.of());
     }
 }
