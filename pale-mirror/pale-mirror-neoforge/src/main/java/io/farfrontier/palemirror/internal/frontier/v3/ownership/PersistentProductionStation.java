@@ -13,7 +13,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** One installed machine. Its retained stock request sleeps in Pekko while
  * native work or persistence completes; no worker thread waits for a peer. */
 public final class PersistentProductionStation extends EventSourcedBehavior<PersistentProductionStation.Command, ProductionStationOwnerState.Changed, ProductionStationOwnerState> {
-    public sealed interface Command permits OwnerStop, Prepare, Start, Review, Read, StockChanged, Delivered, OutputCreated, OutputDeparted { }
+    public sealed interface Command permits OwnerStop, Prepare, Start, Review, Read, StockChanged, Delivered, RetryDelivery, OutputCreated, OutputDeparted { }
     public record Prepare(StationSupplyOrder order, Optional<ProductionStationOwnerState.Changed> basis, ActorRef<Receipt> reply) implements Command {
         public Prepare(StationSupplyOrder order, ActorRef<Receipt> reply) { this(order, Optional.empty(), reply); }
     }
@@ -26,6 +26,7 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
     public record Read(ActorRef<Receipt> reply) implements Command { }
     public record StockChanged(ResourceStockState state) implements Command { }
     private record Delivered(UUID lifetime, ProductionStationOwnerState.Effect effect, PersistentResourceStock.Receipt receipt, Throwable failure) implements Command { }
+    private record RetryDelivery(UUID lifetime, ProductionStationOwnerState.Effect effect) implements Command { }
     public record Receipt(boolean accepted, ProductionStationOwnerState state, long observedStockRevision) { }
     public record Projection(long sequence, ProductionStationOwnerState state) { }
     private final UUID lifetime = UUID.randomUUID();
@@ -149,10 +150,23 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                     if (resources == null || resources.revision() <= command.state().revision()) resources = command.state();
                     resume(state); return Effect().none();
                 })
+                .onCommand(RetryDelivery.class, (state, command) -> {
+                    if (!lifetime.equals(command.lifetime()) || !state.pending().equals(Optional.of(command.effect()))
+                            || !command.effect().equals(delivering)) return Effect().none();
+                    delivering = null; resume(state); return Effect().none();
+                })
                 .onCommand(Delivered.class, (state, command) -> {
                     if (!lifetime.equals(command.lifetime()) || !state.pending().equals(Optional.of(command.effect()))) return Effect().none();
+                    if (command.failure() != null) {
+                        // Timeout is an unknown reply, not proof that the stock
+                        // command failed. Keep the canonical intent and its send
+                        // fence until a bounded retry; duplicate IDs are read back
+                        // by the stock owner before any resource is spent again.
+                        context.getLog().warn("Station stock reply unavailable; retrying retained intent {}", command.effect().intent(), command.failure());
+                        context.scheduleOnce(Duration.ofMillis(200), context.getSelf(), new RetryDelivery(lifetime, command.effect()));
+                        return Effect().none();
+                    }
                     delivering = null;
-                    if (command.failure() != null) throw new IllegalStateException("station stock unavailable; retained request resumes after recovery", command.failure());
                     if (resources == null || resources.revision() <= command.receipt().state().revision()) resources = command.receipt().state();
                     if (command.receipt().status() == PersistentResourceStock.Status.REFUSED) {
                         // A changed source/admission basis has no accepted consequence.
