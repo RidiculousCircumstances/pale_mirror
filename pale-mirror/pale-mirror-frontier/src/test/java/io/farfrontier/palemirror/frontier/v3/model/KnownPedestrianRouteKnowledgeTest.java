@@ -24,6 +24,41 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class KnownPedestrianRouteKnowledgeTest {
+    @Test void passageOrderDoesNotDuplicateAQueryButChangedPermissionsKeepTheirScope() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:unordered-passages"), 91L));
+        var home = state.bootstrap().settlements().getFirst();
+        var first = new KnownPedestrianRouteKnowledge.SettlementPassage(home.id(), new KnownPedestrianRouteKnowledge.Passage(
+                home.structures().getFirst(), KnownPedestrianRouteKnowledge.Passage.Reach.PUBLIC_ACCESS));
+        var second = new KnownPedestrianRouteKnowledge.SettlementPassage(home.id(), new KnownPedestrianRouteKnowledge.Passage(
+                home.structures().get(1), KnownPedestrianRouteKnowledge.Passage.Reach.STATIONS));
+        var start = DeclaredRouteFixtures.openStreet(state, home);
+        var a = KnownPedestrianRouteKnowledge.forJourney(state, List.of(first, second)).forProfile(UnitNavigationProfile.VILLAGER)
+                .routeRequest(start, start, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.COMPLETE);
+        var b = KnownPedestrianRouteKnowledge.forJourney(state, List.of(second, first, second)).forProfile(UnitNavigationProfile.VILLAGER)
+                .routeRequest(start, start, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.COMPLETE);
+        assertEquals(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianDemandKey.of(a),
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianDemandKey.of(b));
+        assertTrue(a.sameDemand(b));
+        var localA = KnownPedestrianRouteKnowledge.forSettlement(state, home.id(), List.of(first.passage(), second.passage()))
+                .forProfile(UnitNavigationProfile.VILLAGER).routeRequest(start, start,
+                        io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.COMPLETE);
+        var localB = KnownPedestrianRouteKnowledge.forSettlement(state, home.id(), List.of(second.passage(), first.passage(), second.passage()))
+                .forProfile(UnitNavigationProfile.VILLAGER).routeRequest(start, start,
+                        io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.COMPLETE);
+        assertTrue(localA.sameDemand(localB), "single-settlement permission unions use the same order-independent identity");
+        var changed = new KnownPedestrianRouteKnowledge.SettlementPassage(home.id(),
+                new KnownPedestrianRouteKnowledge.Passage(second.passage().facility(), KnownPedestrianRouteKnowledge.Passage.Reach.PUBLIC_ACCESS));
+        var restricted = KnownPedestrianRouteKnowledge.forJourney(state, List.of(first, changed)).forProfile(UnitNavigationProfile.VILLAGER)
+                .routeRequest(start, start, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.COMPLETE);
+        org.junit.jupiter.api.Assertions.assertFalse(a.sameDemand(restricted), "permission changes are not an order-only refresh");
+        try (var planner = new io.farfrontier.palemirror.frontier.v3.model.navigation.CooperativePedestrianPlanner()) {
+            planner.query(a.geometry(), start, start); planner.query(b.geometry(), start, start);
+            assertEquals(1, planner.pendingCount(), "equivalent passage permutations share one actual calculation");
+            planner.advance(io.farfrontier.palemirror.frontier.v3.model.navigation.HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+            assertEquals(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.FOUND,
+                    planner.query(b.geometry(), start, start).status());
+        }
+    }
     @Test void missingDepartureFactsProduceARecoverableQueryInsteadOfFailingTheOwner() {
         var initial = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:unknown-departure-query"), 91L));
         var home = initial.bootstrap().settlements().getFirst();

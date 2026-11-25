@@ -49,9 +49,9 @@ public final class KnownPedestrianRouteKnowledge {
 
     // Each computing thread retains one bounded world basis. No world history or
     // record-keyed map may hash the entire bootstrap on each lookup.
-    private record ViewKey(SubjectId settlementId, List<Passage> passages) { }
+    private record ViewKey(SubjectId settlementId, Set<Passage> passages) { }
     private enum FrontierViewKey { FRONTIER }
-    private record FieldScope(SubjectId site, ShipmentEndpoint storage, List<SettlementPassage> departures) { }
+    private record FieldScope(SubjectId site, ShipmentEndpoint storage, Set<SettlementPassage> departures) { }
     private record RefinedScope(Object view, SurfaceAnchor departure) { }
     private record TaskExclusionScope(Object view, Set<SurfaceAnchor> excluded) { }
     private record WitnessedScope(Object view, SurfaceAnchor departure) { }
@@ -84,7 +84,9 @@ public final class KnownPedestrianRouteKnowledge {
     private final Set<ServiceAccessBoundary> outwardBoundaries;
     private final java.util.Map<UnitNavigationProfile, KnownPedestrianRouteKnowledge> profiles = new java.util.LinkedHashMap<>();
     private final java.util.Map<SurfaceAnchor, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry> departures = new java.util.LinkedHashMap<>();
-    private record JourneyKey(List<SettlementPassage> passages) { }
+    // Passage permissions form a union. Stock-account encounter order must not
+    // invent a different route scope for the same complete declarations.
+    private record JourneyKey(Set<SettlementPassage> passages) { }
 
     /** A task declares a real facility passage, never an arbitrary list of cells to clear. */
     public record Passage(SettlementStructure facility, Reach reach) {
@@ -127,7 +129,7 @@ public final class KnownPedestrianRouteKnowledge {
         if (passages.isEmpty() || passages.size() > SettlementLayout.MAX_PLOTS * 2)
             throw new IllegalArgumentException("journey needs bounded declared facility passages");
         refresh(state, sites);
-        JourneyKey key = new JourneyKey(passages);
+        JourneyKey key = new JourneyKey(Set.copyOf(passages));
         var cached = cache.journeys.get(key);
         if (cached != null) return cached;
         var cleared = new HashSet<BlockPosition>();
@@ -263,7 +265,7 @@ public final class KnownPedestrianRouteKnowledge {
         Objects.requireNonNull(state, "pedestrian route state");
         passages = List.copyOf(Objects.requireNonNull(passages, "pedestrian route passages"));
         refresh(state, sites);
-        ViewKey key = new ViewKey(settlementId, passages);
+        ViewKey key = new ViewKey(settlementId, Set.copyOf(passages));
         KnownPedestrianRouteKnowledge prior = cache.views.get(key);
         if (prior != null) return prior;
         Settlement settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), settlementId);
@@ -719,7 +721,7 @@ public final class KnownPedestrianRouteKnowledge {
                         .overlay(Set.of(), obstructions);
                 var knowledge = new KnownPedestrianRouteKnowledge(state.bootstrap(), hard,
                         accessSurvey(state, ResourceSiteHarvestKnownGeometry.surveyedSupports(state, site, sites),
-                                passageClearance(settlement, passages)).excluding(Set.copyOf(site.irrigationSlots())).excluding(obstructions), new FieldScope(site.id(), port.endpoint(), departures),
+                                passageClearance(settlement, passages)).excluding(Set.copyOf(site.irrigationSlots())).excluding(obstructions), new FieldScope(site.id(), port.endpoint(), Set.copyOf(departures)),
                         site.cropSlots().stream().collect(java.util.stream.Collectors.toMap(
                                 crop -> new TerrainColumn(crop.x(), crop.z()), crop -> List.of(new SurfaceAnchor(crop.offset(0, -1, 0))))),
                         raisedDepartureSupports(state));

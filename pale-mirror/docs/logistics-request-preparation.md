@@ -65,3 +65,17 @@ Passive diagnostics distinguish actual heavy graphs, reserved graph capacity,
 promotion waits, retained cursors and capacity evictions. Meal diagnostics include
 both source-approach and pickup-to-dining wait dependencies. These observations
 are evidence of calculation progress, not proof that nutrition or trade succeeded.
+
+## Stable permission scopes and continued description
+
+Journey, settlement and field-departure permission keys retain the complete
+facility declarations and reach as sets. Their order and repeated entries have
+no permission meaning and must not fork route demand identities as stock-account
+iteration changes. Different reach, layout, endpoint, profile and observed
+geometry remain separate dependencies.
+
+Meal source and dining cursors re-describe their pending candidate window when
+geometry changes, preserving stable candidate indices. Setup-only CPU yields
+continue in the same prepared future against its frozen geometry basis; they
+do not complete an external wait or restart the meal. Existing budget checks
+bound work; no successful path or meal is fabricated.

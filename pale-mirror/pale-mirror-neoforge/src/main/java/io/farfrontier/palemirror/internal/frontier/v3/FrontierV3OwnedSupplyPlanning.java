@@ -105,7 +105,10 @@ final class FrontierV3OwnedSupplyPlanning {
         }
         Optional<Result> advance() {
             var latest = latestGeometry;
-            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
+                geometry = latest; knowledge = null;
+                if (alternatives != null) alternatives.refreshDescriptions();
+            }
             var resources = input.stock().resources();
             if (accounts == null) { initialize(); return Optional.empty(); }
             if (pocket.isEmpty() || resources.accounts().containsKey(input.account())

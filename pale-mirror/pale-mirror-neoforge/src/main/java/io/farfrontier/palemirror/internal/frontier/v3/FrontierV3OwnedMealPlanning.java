@@ -38,7 +38,10 @@ final class FrontierV3OwnedMealPlanning {
         }
     private Optional<Result> plan(SubjectId claim, ActorExecutionId execution, long sequence, long tick) {
         var latest = latestGeometry;
-        if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
+        if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
+            geometry = latest; knowledge = null;
+            if (alternatives != null) alternatives.refreshDescriptions();
+        }
         if (areas == null) {
             var order = selected.order();
             var source = basis.sources().get(order.containerEndpoint().containerId());
