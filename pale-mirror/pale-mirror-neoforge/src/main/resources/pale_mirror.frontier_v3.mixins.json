@@ -32,6 +32,7 @@
     "FrontierV3HorseCargoDeathMixin",
     "FrontierV3ChestedHorseDeathMixin",
     "FrontierV3FieldBlockWriteMixin",
+    "FrontierV3LithiumLoadedBlockEntityMixin",
     "FrontierV3TreeCaptureMixin",
     "FrontierV3EntityStorageMixin",
     "FrontierV3TerrainStorageMixin",
