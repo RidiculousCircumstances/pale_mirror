@@ -2,10 +2,21 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCycle;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Exact engine representation of owned cultivable soils; grass is not silently rewritten as dirt. */
 final class FrontierV3FieldBlocks {
+    /** Owned field states are already validated by their owner. Neighbour and
+     * shape propagation may synchronously load another column while its source
+     * admission waits for this very effect to finish. Publish the known state
+     * and client notification without opening that recursive loading boundary. */
+    static boolean updateLoaded(ServerLevel level, BlockPos position, BlockState state) {
+        return FrontierV3LoadedWorld.chunk(level, position) != null
+                && level.setBlock(position, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+    }
     static BlockState crop(io.farfrontier.palemirror.frontier.v3.model.ResourceSiteKind kind, int age) {
         var id = net.minecraft.resources.ResourceLocation.parse(kind.crop().blockKind());
         var registry = net.minecraft.core.registries.BuiltInRegistries.BLOCK;

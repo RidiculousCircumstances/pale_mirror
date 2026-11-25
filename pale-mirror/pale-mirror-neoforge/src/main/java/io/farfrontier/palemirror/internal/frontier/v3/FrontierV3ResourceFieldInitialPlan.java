@@ -166,7 +166,7 @@ final class FrontierV3ResourceFieldInitialPlan {
         if (!before.observed().orElseThrow().equals(cursor.predecessor()))
             return new Review(step, Disposition.FOREIGN, before.observed(), false);
         BlockPos position = new BlockPos(step.position().x(), step.position().y(), step.position().z());
-        if (!level.setBlock(position, step.target(), 3)) return observe(level, site, step);
+        if (!FrontierV3FieldBlocks.updateLoaded(level, position, step.target())) return observe(level, site, step);
         Review after = observe(level, site, step);
         return after.disposition() == Disposition.APPLIED
                 ? new Review(after.step(), after.disposition(), after.observed(), true) : after;

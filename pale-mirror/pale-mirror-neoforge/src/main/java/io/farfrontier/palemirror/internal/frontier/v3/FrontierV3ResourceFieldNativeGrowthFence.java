@@ -71,7 +71,7 @@ final class FrontierV3ResourceFieldNativeGrowthFence {
         ResourceFieldLayout.Cell geometry = site.layout().requireCell(before.cellId);
         if (!(FrontierV3ResourceFieldObservation.read(level, site.kind(), geometry, "native-growth-post")
                 instanceof FrontierV3ResourceFieldObservation.Owned)) return false;
-        if (!level.setBlock(position, before.block, 2)) return false;
+        if (!FrontierV3FieldBlocks.updateLoaded(level, position, before.block)) return false;
         return level.getBlockState(position).equals(before.block);
     }
 

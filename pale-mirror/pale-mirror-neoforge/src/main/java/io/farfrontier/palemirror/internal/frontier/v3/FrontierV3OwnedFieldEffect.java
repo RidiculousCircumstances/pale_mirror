@@ -113,7 +113,7 @@ final class FrontierV3OwnedFieldEffect {
                         && FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(crop)).equals(value.extraction().definition().before())
                         && plain(FrontierV3ActorResourceSlots.get(body, value.slot()), value.part().itemKind(), value.part().quantity() - value.extraction().output().getFirst().quantity())).orElse(true);
         }, FrontierV3ManagedBlockWrites.effect(level, writes, () -> {
-            if (!level.setBlock(target, after, 3)) return false;
+            if (!FrontierV3FieldBlocks.updateLoaded(level, target, after)) return false;
             if (execution.tool().isPresent() && !FrontierV3ToolUse.apply(body.getMainHandItem(), execution.tool().orElseThrow().use()))
                 throw new IllegalStateException("admitted field tool effect refused after its block write");
             execution.output().ifPresent(value -> FrontierV3ActorResourceSlots.set(body, value.slot(), FrontierV3FungibleItemStacks.stack(value.part().itemKind(), value.part().quantity())));
@@ -164,7 +164,7 @@ final class FrontierV3OwnedFieldEffect {
             return stock.accepted(output.access()) && output.access().equals(stock.access().get(fields.owner()))
                     && FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(crop)).equals(output.extraction().definition().before());
         },FrontierV3ManagedBlockWrites.effect(level,List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(target,after)),
-                () -> level.setBlock(target,after,3)),() -> level.getBlockState(target).equals(after));
+                () -> FrontierV3FieldBlocks.updateLoaded(level,target,after)),() -> level.getBlockState(target).equals(after));
         if(result.pending())return new Outcome(Optional.empty(),false,Optional.empty());
         var receipt=FrontierV3OperationLedger.get(level).require(result.ticket());
         if(result.complete())return completed(work,tool,stock,receipt);

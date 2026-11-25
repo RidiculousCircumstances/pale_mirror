@@ -879,7 +879,7 @@ final class FrontierV3OwnedFieldWork {
                 var replacement = FrontierV3FieldBlocks.crop(state.fields().declarations().get(selected.site()).kind(), desired.growthStage());
                 var effect = FrontierV3ManagedBlockWrites.effect(level, List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(at, replacement)), () -> {
                     if (!FrontierV3ResourceFieldObservation.read(level, state.fields().declarations().get(selected.site()).kind(), selected.cell(), "owned-field-growth-recheck").equals(reading)) return false;
-                    level.setBlock(at, replacement, 2); return level.getBlockState(at).equals(replacement);
+                    FrontierV3FieldBlocks.updateLoaded(level, at, replacement); return level.getBlockState(at).equals(replacement);
                 });
                 if (!effect.preparation().get().ready() || effect.mutation().get() != FrontierV3NativeEffect.Outcome.APPLIED) return false;
             }
