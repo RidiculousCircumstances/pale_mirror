@@ -103,9 +103,9 @@ class SettlementLabourAllocationTest {
         try (var planner=new CooperativePedestrianPlanner(); var binding=PedestrianRoutePlanning.bind(planner)) {
             var prepared=PedestrianRoutePlanning.prepare(planner.readView(),()->selector.eligible(state,home,ResidentWorkKind.PRODUCTION,HumanCapability.INDUSTRY,200));
             assertEquals(List.of(actor),prepared.observation().result().stream().map(ResidentProfile::id).toList());
-            assertEquals(0,planner.pendingCount());
+            assertEquals(0,(planner.pendingCount() + planner.deferredCount()));
             planner.query(geometry,origin,target);
-            while (planner.pendingCount()>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
+            while ((planner.pendingCount() + planner.deferredCount())>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
             assertFalse(prepared.inspectionsCurrent());
             assertTrue(selector.eligible(state,home,ResidentWorkKind.PRODUCTION,HumanCapability.INDUSTRY,200).isEmpty());
             assertTrue(HumanAssignmentProjection.compile(state).idle(actor));

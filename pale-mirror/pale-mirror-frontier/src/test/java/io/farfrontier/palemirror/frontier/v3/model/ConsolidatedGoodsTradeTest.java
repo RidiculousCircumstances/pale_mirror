@@ -189,7 +189,7 @@ class ConsolidatedGoodsTradeTest {
             assertEquals(basis.inventory().fungibleResources(), paused.inventory().fungibleResources());
             assertEquals(basis.inventory().economics(), paused.inventory().economics());
             assertEquals(basis.actorExecutions(), paused.actorExecutions());
-            assertTrue(planner.pendingCount() > 0);
+            assertTrue((planner.pendingCount() + planner.deferredCount()) > 0);
             // This regression covers the confirmed exception leak, not an arbitrary number
             // of search slices needed for a complete 700-block journey. Connected native
             // continuation is checked by the existing trip scenario, not a second campaign.

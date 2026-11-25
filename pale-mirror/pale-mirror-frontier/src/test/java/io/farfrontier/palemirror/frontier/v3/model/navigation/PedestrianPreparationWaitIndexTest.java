@@ -53,7 +53,7 @@ class PedestrianPreparationWaitIndexTest {
             waits.retain(b, replacement).forEach(planner::discardUnobserved);
             assertFalse(planner.hasCalculation(old.geometry(), old.start(), old.target(), old.extent()), "abandoned work cannot consume capacity behind the replacement");
             assertEquals(0, planner.unobservedCalculationCount(waits.retainedKeys()));
-            for (int n = 0; n < 100 && planner.pendingCount() > 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            for (int n = 0; n < 100 && (planner.pendingCount() + planner.deferredCount()) > 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             waits.changed(planner.drainChanges(), planner::readFact);
             assertTrue(waits.ready(a)); assertTrue(waits.ready(b));
             assertEquals(PedestrianRouteResult.Status.FOUND, waits.reads(a).find(next).orElseThrow().result().status());
@@ -67,8 +67,8 @@ class PedestrianPreparationWaitIndexTest {
             var abandoned=waits.remove(a);
             assertEquals(1,abandoned.size());assertEquals(Set.of(PedestrianDemandKey.of(abandoned.getFirst())),waits.retainedKeys(),
                     "one owner's retirement cannot cancel the other's shared query");
-            for(int n=0;n<100 && planner.pendingCount()>0;n++)planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
-            assertEquals(0,planner.pendingCount());
+            for(int n=0;n<100 && (planner.pendingCount() + planner.deferredCount())>0;n++)planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
+            assertEquals(0,(planner.pendingCount() + planner.deferredCount()));
             // Deliberately register a third reader after search completion.
             var c=key(3);waits.retain(c,prepared);
             waits.changed(prepared.acquire(waits.reads(c)),planner::readFact);

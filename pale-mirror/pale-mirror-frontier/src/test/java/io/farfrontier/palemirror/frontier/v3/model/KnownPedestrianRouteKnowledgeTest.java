@@ -53,7 +53,7 @@ class KnownPedestrianRouteKnowledgeTest {
         org.junit.jupiter.api.Assertions.assertFalse(a.sameDemand(restricted), "permission changes are not an order-only refresh");
         try (var planner = new io.farfrontier.palemirror.frontier.v3.model.navigation.CooperativePedestrianPlanner()) {
             planner.query(a.geometry(), start, start); planner.query(b.geometry(), start, start);
-            assertEquals(1, planner.pendingCount(), "equivalent passage permutations share one actual calculation");
+            assertEquals(1, (planner.pendingCount() + planner.deferredCount()), "equivalent passage permutations share one actual calculation");
             planner.advance(io.farfrontier.palemirror.frontier.v3.model.navigation.HierarchicalPedestrianSearch.MIN_SLICE_WORK);
             assertEquals(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.FOUND,
                     planner.query(b.geometry(), start, start).status());
@@ -409,7 +409,7 @@ class KnownPedestrianRouteKnowledgeTest {
                 var binding = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind(planner)) {
             var pending = assertThrows(KnownPedestrianNavigation.RouteUnavailable.class, () -> knowledge.plannedBetween(start, end));
             assertEquals(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.PLANNING, pending.status());
-            for (int turn = 0; turn < 16 && planner.pendingCount() > 0; turn++)
+            for (int turn = 0; turn < 16 && (planner.pendingCount() + planner.deferredCount()) > 0; turn++)
                 planner.advance(io.farfrontier.palemirror.frontier.v3.model.navigation.HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             var route = knowledge.plannedBetween(start, end); long work = planner.workUnits();
             var refreshed = KnownPedestrianRouteKnowledge.forFrontier(changed);

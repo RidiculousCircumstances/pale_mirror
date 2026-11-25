@@ -108,7 +108,7 @@ class PedestrianRouteCandidatesTest {
             assertEquals(2, first.observation().requests().size());
             assertFalse(first.observation().awaitsDependency(), "unvisited metadata keeps the CPU cursor runnable");
             waits.retain(key, first); first.acquire();
-            assertEquals(2, planner.pendingCount(), "first routes start before the million candidates are described");
+            assertEquals(2, (planner.pendingCount() + planner.deferredCount()), "first routes start before the million candidates are described");
             var partial = PedestrianRoutePlanning.prepareCursor(planner.readView(), waits.reads(key),
                     () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(1)));
             assertEquals(first.observation().requests(), partial.observation().requests());

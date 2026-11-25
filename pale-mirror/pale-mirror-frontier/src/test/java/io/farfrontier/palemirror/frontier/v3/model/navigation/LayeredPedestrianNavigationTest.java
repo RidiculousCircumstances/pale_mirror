@@ -24,8 +24,8 @@ class LayeredPedestrianNavigationTest {
                     () -> admitted.incrementAndGet() <= 40);
             assertTrue(planner.workUnits() > previous);
             assertTrue(planner.workUnits() - previous <= 40, "yield must reach the region builder, not just its outer search");
-            assertEquals(2, planner.pendingCount());
-            for (int turn = 0; planner.pendingCount() > 0 && turn < 1000; turn++)
+            assertEquals(2, (planner.pendingCount() + planner.deferredCount()));
+            for (int turn = 0; (planner.pendingCount() + planner.deferredCount()) > 0 && turn < 1000; turn++)
                 planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(map, start, target).orElseThrow().status());
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(map, peerStart, peerTarget).orElseThrow().status());
@@ -150,7 +150,7 @@ class LayeredPedestrianNavigationTest {
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(flat, flatStart, flatEnd).orElseThrow().status());
             // A positive local proof may now avoid surveying unrelated levels;
             // faster completion is valid, not an obligation to remain pending.
-            for (int turn = 0; planner.pendingCount() > 0 && turn < 1000; turn++) planner.advance(budget);
+            for (int turn = 0; (planner.pendingCount() + planner.deferredCount()) > 0 && turn < 1000; turn++) planner.advance(budget);
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(dense, denseStart, denseEnd).orElseThrow().status());
             KnownPedestrianNavigation.requireRoute(dense, planner.peek(dense, denseStart, denseEnd).orElseThrow().route());
         }

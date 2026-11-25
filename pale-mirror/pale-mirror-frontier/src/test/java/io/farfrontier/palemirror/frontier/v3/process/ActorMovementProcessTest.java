@@ -144,7 +144,7 @@ class ActorMovementProcessTest {
             if (advanced.plannedRoute().isPresent()) {
                 try (var empty = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(empty)) {
                     state = ActorMovementProcess.reduceColdAdvanced(state, actor, advanced);
-                    assertEquals(0, empty.pendingCount(), "replay validates the receipt without scheduling a new search");
+                    assertEquals(0, (empty.pendingCount() + empty.deferredCount()), "replay validates the receipt without scheduling a new search");
                 } catch (Exception error) { throw new AssertionError(error); }
             } else state = ActorMovementProcess.reduceColdAdvanced(state, actor, advanced);
             if (state.actorMovements().get(actor) != null

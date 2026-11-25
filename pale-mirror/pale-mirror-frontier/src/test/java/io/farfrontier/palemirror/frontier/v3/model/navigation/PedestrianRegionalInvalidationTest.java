@@ -235,7 +235,7 @@ class PedestrianRegionalInvalidationTest {
             var current = flat(revision.changed(Set.of(new PedestrianGeometryRevision.Region(12, 0))), bounds, s -> s.x() == 192);
             assertEquals(PedestrianRouteResult.Status.PLANNING, planner.query(current, start, end).status());
             assertEquals(work, planner.workUnits(), "rebase compares knowledge tokens, not another search");
-            assertEquals(1, planner.pendingCount());
+            assertEquals(1, (planner.pendingCount() + planner.deferredCount()));
             assertEquals(PedestrianRouteResult.Status.NO_PATH, finish(planner, current, start, end).status());
         }
     }
@@ -256,7 +256,7 @@ class PedestrianRegionalInvalidationTest {
             planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
             var blocked = flat(revision.changed(Set.of(new PedestrianGeometryRevision.Region(0, 0))), bounds, s -> s.x() == 8);
             assertEquals(PedestrianRouteResult.Status.PLANNING, planner.query(blocked, start, end).status());
-            assertEquals(1, planner.pendingCount());
+            assertEquals(1, (planner.pendingCount() + planner.deferredCount()));
             assertEquals(PedestrianRouteResult.Status.NO_PATH, finish(planner, blocked, start, end).status());
         }
     }

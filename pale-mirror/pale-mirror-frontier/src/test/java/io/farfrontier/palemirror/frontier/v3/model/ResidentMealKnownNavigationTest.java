@@ -85,7 +85,7 @@ class ResidentMealKnownNavigationTest {
              var binding = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind(planner)) {
             ResourceStorageNavigation.requireAcceptedDestination(state, start, UnitNavigationProfile.VILLAGER, endpoint,
                     Optional.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteReceipt(storageRoute)));
-            assertEquals(0, planner.pendingCount(), "acceptance uses exact geometry, not another route search");
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "acceptance uses exact geometry, not another route search");
         }
         var damaged = state.recordPhysicalDelta(new PhysicalDelta(start.support(), PhysicalDeltaKind.UNKNOWN_SCAR,
                 Optional.empty(), Optional.empty(), "test:secondary-exit-floor-loss"));
@@ -164,7 +164,7 @@ class ResidentMealKnownNavigationTest {
              var binding = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind(empty)) {
             var advanced = io.farfrontier.palemirror.frontier.v3.process.ResidentMealProcess.reduceColdStep(state, actor, decoded);
             assertTrue(advanced.humanPopulation().meals().get(actor).coldTravel().isPresent());
-            assertEquals(0, empty.pendingCount(), "route acceptance must not launch another search");
+            assertEquals(0, (empty.pendingCount() + empty.deferredCount()), "route acceptance must not launch another search");
         }
     }
 
@@ -185,7 +185,7 @@ class ResidentMealKnownNavigationTest {
              var binding = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind(empty)) {
             var retained = io.farfrontier.palemirror.frontier.v3.process.ResidentMealProcess.reduceColdStep(state, actor, decoded);
             assertTrue(retained.humanPopulation().meals().get(actor).coldTravel().isPresent());
-            assertEquals(0, empty.pendingCount());
+            assertEquals(0, (empty.pendingCount() + empty.deferredCount()));
         }
         var damaged = state.recordPhysicalDelta(new PhysicalDelta(start.support(),
                 PhysicalDeltaKind.UNKNOWN_SCAR, Optional.empty(), Optional.empty(), "test:departure-floor-loss"));
@@ -231,7 +231,7 @@ class ResidentMealKnownNavigationTest {
              var binding = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind(empty)) {
             var retained = io.farfrontier.palemirror.frontier.v3.process.ResidentMealProcess.reduceColdStep(state, actor, decoded);
             assertTrue(retained.humanPopulation().meals().get(actor).coldTravel().isPresent());
-            assertEquals(0, empty.pendingCount(), "replay validates the accepted route without starting a new search");
+            assertEquals(0, (empty.pendingCount() + empty.deferredCount()), "replay validates the accepted route without starting a new search");
         }
         var damaged = state.recordPhysicalDelta(new PhysicalDelta(step.plannedRoute().orElseThrow().route().get(1).support(),
                 PhysicalDeltaKind.UNKNOWN_SCAR, Optional.empty(), Optional.empty(), "test:workshop-input-floor-loss"));
@@ -275,7 +275,7 @@ class ResidentMealKnownNavigationTest {
              var binding = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind(empty)) {
             var retained = io.farfrontier.palemirror.frontier.v3.process.ResidentMealProcess.reduceColdStep(state, actor, decoded);
             assertTrue(retained.humanPopulation().meals().get(actor).coldTravel().isPresent());
-            assertEquals(0, empty.pendingCount());
+            assertEquals(0, (empty.pendingCount() + empty.deferredCount()));
             var travel = retained.humanPopulation().meals().get(actor).coldTravel().orElseThrow();
             var arrival = io.farfrontier.palemirror.frontier.v3.process.ResidentMealProcess.planColdStep(retained, actor, travel.arrivalTick()).orElseThrow();
             var arrived = io.farfrontier.palemirror.frontier.v3.process.ResidentMealProcess.reduceColdStep(retained, actor, arrival);

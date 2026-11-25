@@ -257,17 +257,17 @@ class GuardEquipmentSelectionAdviceTest {
         try(var routes=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(routes);var wake=PedestrianPlanningContinuations.bind(waits)) {
             var pending=engine.advanceTo(new SimInstant(21002),new WorkBudget(1,1000));
             assertEquals(EngineStatus.Kind.ACTIVE,pending.status().kind(),pending.status().toString());
-            assertTrue(waits.waitingCount()>0);assertTrue(routes.pendingCount()>0);assertFalse(engine.hasPendingCalculation());
+            assertTrue(waits.waitingCount()>0);assertTrue((routes.pendingCount() + routes.deferredCount())>0);assertFalse(engine.hasPendingCalculation());
             assertEquals(f.state(),engine.canonicalState().state());assertTrue(engine.retainsScheduledAction(f.action()));
-            for(int turn=0;turn<2000 && routes.pendingCount()>0;turn++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
-            assertEquals(0,routes.pendingCount());waits.changed(routes.drainChanges(),PedestrianRoutePlanning::readFact);
+            for(int turn=0;turn<2000 && (routes.pendingCount() + routes.deferredCount())>0;turn++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
+            assertEquals(0,(routes.pendingCount() + routes.deferredCount()));waits.changed(routes.drainChanges(),PedestrianRoutePlanning::readFact);
             assertTrue(waits.ready(new SimInstant(21002),engine::retainsScheduledAction).contains(f.action()));
             assertTrue(engine.signalScheduledReadiness(f.action()));waits.resumed(f.action(),f.action());
             for(int turn=0;turn<8 && engine.canonicalState().state().strategicPlans().guards().get(f.duty().id()).equals(f.duty());turn++) {
                 var resumed=engine.advanceTo(new SimInstant(21002),new WorkBudget(1,1000));
                 assertEquals(EngineStatus.Kind.ACTIVE,resumed.status().kind(),resumed.status().toString());
-                if(routes.pendingCount()>0) {
-                    for(int slice=0;slice<2000 && routes.pendingCount()>0;slice++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
+                if((routes.pendingCount() + routes.deferredCount())>0) {
+                    for(int slice=0;slice<2000 && (routes.pendingCount() + routes.deferredCount())>0;slice++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
                     waits.changed(routes.drainChanges(),PedestrianRoutePlanning::readFact);
                     if(waits.ready(new SimInstant(21002),engine::retainsScheduledAction).contains(f.action())) {
                         assertTrue(engine.signalScheduledReadiness(f.action()));waits.resumed(f.action(),f.action());

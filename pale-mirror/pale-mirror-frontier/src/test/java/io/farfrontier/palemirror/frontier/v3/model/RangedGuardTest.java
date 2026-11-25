@@ -250,9 +250,9 @@ class RangedGuardTest {
             assertEquals(EngineStatus.Kind.ACTIVE,waiting.status().kind(),waiting.status().toString());
             assertEquals(state,engine.canonicalState().state(),"waiting cannot reserve a station or move a body");
             assertTrue(engine.retainsScheduledAction(action));assertFalse(engine.hasPendingCalculation());
-            assertTrue(routes.pendingCount()>0);assertTrue(waits.waitingCount()>0);
-            for(int slice=0;slice<4000 && routes.pendingCount()>0;slice++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
-            assertEquals(0,routes.pendingCount());
+            assertTrue((routes.pendingCount() + routes.deferredCount())>0);assertTrue(waits.waitingCount()>0);
+            for(int slice=0;slice<4000 && (routes.pendingCount() + routes.deferredCount())>0;slice++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
+            assertEquals(0,(routes.pendingCount() + routes.deferredCount()));
             waits.changed(routes.drainChanges(),PedestrianRoutePlanning::readFact);
             assertTrue(waits.ready(new SimInstant(10004),engine::retainsScheduledAction).contains(action));
             assertTrue(engine.signalScheduledReadiness(action));waits.resumed(action,action);
@@ -488,11 +488,11 @@ class RangedGuardTest {
         try(var routes=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(routes);var wake=PedestrianPlanningContinuations.bind(waits)) {
             var pending=engine.advanceTo(new SimInstant(101),new WorkBudget(1,1000));
             assertEquals(EngineStatus.Kind.ACTIVE,pending.status().kind(),pending.status().toString());
-            assertTrue(routes.pendingCount()>0);assertTrue(waits.waitingCount()>0);assertFalse(engine.hasPendingCalculation());
+            assertTrue((routes.pendingCount() + routes.deferredCount())>0);assertTrue(waits.waitingCount()>0);assertFalse(engine.hasPendingCalculation());
             assertTrue(engine.retainsScheduledAction(action));assertEquals(state,engine.canonicalState().state(),"a route wait cannot become an empty-stock patrol or reserve resources");
             for(int turn=0;turn<16 && engine.retainsScheduledAction(action);turn++) {
-                for(int slice=0;slice<4000 && routes.pendingCount()>0;slice++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
-                assertEquals(0,routes.pendingCount());waits.changed(routes.drainChanges(),PedestrianRoutePlanning::readFact);
+                for(int slice=0;slice<4000 && (routes.pendingCount() + routes.deferredCount())>0;slice++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
+                assertEquals(0,(routes.pendingCount() + routes.deferredCount()));waits.changed(routes.drainChanges(),PedestrianRoutePlanning::readFact);
                 assertTrue(waits.ready(new SimInstant(101),engine::retainsScheduledAction).contains(action));
                 assertTrue(engine.signalScheduledReadiness(action));waits.resumed(action,action);
                 var resumed=engine.advanceTo(new SimInstant(101),new WorkBudget(1,1000));

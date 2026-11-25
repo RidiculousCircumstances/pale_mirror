@@ -65,11 +65,11 @@ class ResourceSiteHarvestProcessTest {
                 return pending;
             });
             assertEquals(0, planner.workUnits(), "admission may enqueue, never run a regional survey inline");
-            assertEquals(1, planner.pendingCount()); assertEquals(1, observation.requests().size());
+            assertEquals(1, (planner.pendingCount() + planner.deferredCount())); assertEquals(1, observation.requests().size());
             int turns = 0;
-            while (planner.pendingCount() > 0 && turns++ < 4096)
+            while ((planner.pendingCount() + planner.deferredCount()) > 0 && turns++ < 4096)
                 planner.advance(io.farfrontier.palemirror.frontier.v3.model.navigation.HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
-            assertEquals(0, planner.pendingCount());
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
             var route = ResourceSiteHarvestKnownNavigation.plannedPath(fixture.state(), fixture.job());
             ResourceSiteHarvestKnownNavigation.requireAcceptedDestination(fixture.state(), fixture.job(),
                     Optional.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteReceipt(route)));

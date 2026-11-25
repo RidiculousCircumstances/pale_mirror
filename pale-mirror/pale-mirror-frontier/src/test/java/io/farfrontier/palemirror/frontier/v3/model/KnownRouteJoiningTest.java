@@ -25,7 +25,7 @@ class KnownRouteJoiningTest {
             var last = KnownRouteJoining.segment(knowledge, first.getLast(), order, proof);
             assertEquals(first.getLast(), last.getFirst());
             assertEquals(proof.destination(), last.getLast());
-            assertEquals(0, planner.pendingCount(), "retained valid geometry must not request another global search");
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "retained valid geometry must not request another global search");
         }
         assertThrows(IllegalArgumentException.class, () -> KnownRouteJoining.segment(knowledge, start, order,
                 new PedestrianPathProof(start, List.of(new PedestrianPathProof.Run(0, 0, 1, 3)))));

@@ -108,7 +108,7 @@ class GroupMovementObservationTest {
             var recovered = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(before));
             assertEquals(advanced, ActorMovementProcess.reduceColdRouteStarted(recovered, cold,
                     (ActorMovementColdRouteStarted) codecs.decode(started.type(), codecs.encode(started))));
-            assertEquals(0, planner.pendingCount());
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
         }
         assertThrows(IllegalArgumentException.class, () -> ActorMovementProcess.planColdRequested(before, request, tick + 1));
         var stale = new ActorMovementColdRequested(movement.executionId(), movement.order().goalRevision(),

@@ -192,9 +192,9 @@ class EngineeringSpatialContinuationTest {
                 FrontierWorldProcessCatalog.restorePlanningWaits(registry, recovered,
                         new FrontierExecutionView(state.bootstrap().worldId(), Revision.ZERO, successor.dueAt(), List.of(successor)));
                 assertEquals(1, index.waitingCount(), "due assembly restores the producer's exact calculation dependency");
-                for (int turn = 0; turn < 1_024 && planner.pendingCount() > 0; turn++)
+                for (int turn = 0; turn < 1_024 && (planner.pendingCount() + planner.deferredCount()) > 0; turn++)
                     planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
-                assertEquals(0, planner.pendingCount());
+                assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
                 index.changed(planner.drainChanges());
                 assertTrue(index.ready(successor.dueAt(), successor::equals).isEmpty(), "a due runnable action needs no future-deadline wake");
                 assertFalse(index.waiting(successor), "the completed due dependency must permit ordinary execution");

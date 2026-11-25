@@ -143,7 +143,7 @@ class UnitNavigationProfileTest {
         var start = floor(0, 0); var target = floor(2, 0);
         try (var planner = new CooperativePedestrianPlanner()) {
             planner.query(original, start, target);
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             long work = planner.workUnits();
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.query(rebuilt, start, target).status());
             assertEquals(work, planner.workUnits(), "unchanged composite evidence must not start the same search again");

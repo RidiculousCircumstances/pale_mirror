@@ -69,7 +69,7 @@ class PedestrianPlanningWakeIndexTest {
             var captured = PedestrianRoutePlanning.observe(() -> PedestrianRoutePlanning.inspectAvailability(() ->
                     PedestrianRoutePlanning.query(GROUND,alternative.start(),alternative.target()).status()==PedestrianRouteResult.Status.FOUND));
             planner.query(GROUND,alternative.start(),alternative.target());
-            while (planner.pendingCount()>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
+            while ((planner.pendingCount() + planner.deferredCount())>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
             var advice = ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>owned(
                     new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,owner.subject()),
                     () -> ScheduledAdvisory.Completion.waiting(ScheduledHold.untimed(owner,java.util.Set.of(),state->true)));
@@ -99,7 +99,7 @@ class PedestrianPlanningWakeIndexTest {
                     }));
             var prepared=PedestrianPlanningContinuations.advisory(owner,advice).prepare().revalidate(null,new SimInstant(20)).orElseThrow().prepare();
             planner.query(GROUND,query.start(),query.target());
-            while (planner.pendingCount()>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
+            while ((planner.pendingCount() + planner.deferredCount())>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
             assertEquals(List.of(new ProposedEvent(owner.subject(),new ScheduleEffect.Rescheduled(owner.id(),owner))),prepared.get());
         }
     }
@@ -122,13 +122,13 @@ class PedestrianPlanningWakeIndexTest {
                     });
             var wait = PedestrianPlanningContinuations.advisory(owner, advice).prepare().hold(null,new SimInstant(20)).orElseThrow();
             wait.activate().run();
-            assertEquals(1, planner.pendingCount());
+            assertEquals(1, (planner.pendingCount() + planner.deferredCount()));
             assertEquals(List.of(needed), index.retainedRequests(new SimInstant(20)), "watching an alternative must not retain its search or result capacity");
             index.changed(List.of(new PedestrianPlanningChange(alternative, PedestrianPlanningChange.Kind.INVALIDATED)));
             assertEquals(List.of(owner), index.ready(view(20,owner)), "an accepted owner must wake when its inspected alternative changes");
             assertFalse(index.reads(owner).holdsReadFor(alternative), "a watch notification cannot fabricate completed route evidence");
             planner.query(GROUND,alternative.start(),alternative.target());
-            while (planner.pendingCount()>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
+            while ((planner.pendingCount() + planner.deferredCount())>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
             index.changed(planner.drainChanges(),planner::readFact);
             var resumed = PedestrianPlanningContinuations.advisory(owner,advice).prepare();
             assertEquals(2,phase.get(),"resume uses the retained cursor, including its old negative choice");
@@ -156,7 +156,7 @@ class PedestrianPlanningWakeIndexTest {
             var wait = completed.hold(null, new SimInstant(20)).orElseThrow();
             assertTrue(wait.proof().stillHeld().test(null));
             planner.query(GROUND, query.start(), query.target());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             assertFalse(wait.proof().stillHeld().test(null));
             assertTrue(completed.hold(null, new SimInstant(21)).isEmpty());
             assertEquals("ROUTE_INSPECTION_CHANGED", completed.rejectionReason());
@@ -174,9 +174,9 @@ class PedestrianPlanningWakeIndexTest {
             assertEquals(PedestrianRoutePlanning.Readiness.READY, positive.observation().result());
             assertEquals(0, positive.observation().unresolvedInspections().size());
             assertEquals(0, diagnostic.observation().unresolvedInspections().size());
-            assertTrue(positive.observation().requests().isEmpty()); assertEquals(0, planner.pendingCount());
+            assertTrue(positive.observation().requests().isEmpty()); assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
             planner.query(GROUND, query.start(), query.target());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             assertTrue(positive.inspectionsCurrent()); assertTrue(diagnostic.inspectionsCurrent());
         }
     }
@@ -195,7 +195,7 @@ class PedestrianPlanningWakeIndexTest {
             var inspected = PedestrianRoutePlanning.prepare(planner.readView(), business);
             assertFalse(inspected.observation().unresolvedInspections().complete());
             assertEquals(PedestrianInspectionReads.MAX_REQUESTS, inspected.observation().unresolvedInspections().size());
-            assertEquals(0, planner.pendingCount()); assertTrue(inspected.observation().requests().isEmpty());
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount())); assertTrue(inspected.observation().requests().isEmpty());
             assertEquals(List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Rescheduled(owner.id(), owner))),
                     PedestrianPlanningContinuations.prepare(owner, business).prepare().get());
             var advice = ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>owned(
@@ -220,9 +220,9 @@ class PedestrianPlanningWakeIndexTest {
                         PedestrianRoutePlanning.query(GROUND, query.start(), query.target()).status() == PedestrianRouteResult.Status.FOUND));
                 return List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Cancelled(owner.id())));
             }).prepare();
-            assertEquals(0, planner.pendingCount(), "a priority inspection cannot acquire the alternative's route");
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "a priority inspection cannot acquire the alternative's route");
             planner.query(GROUND, query.start(), query.target());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             assertEquals(List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Rescheduled(owner.id(), owner))),
                     prepared.get(), "a changed negative route read must retain the due action, not publish the old business choice");
             assertEquals(0, index.waitingCount());
@@ -240,14 +240,14 @@ class PedestrianPlanningWakeIndexTest {
                                 List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Cancelled(owner.id())))));
                     });
             var completed = PedestrianPlanningContinuations.advisory(owner, advice).prepare();
-            assertEquals(0, planner.pendingCount());
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
             var accepted = completed.revalidate(null, new SimInstant(20)).orElseThrow();
             assertInstanceOf(ScheduledPreparation.Ready.class, accepted);
             var unrelated = request(8); planner.query(GROUND,unrelated.start(),unrelated.target());
-            while (planner.pendingCount()>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
+            while ((planner.pendingCount() + planner.deferredCount())>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
             assertTrue(completed.revalidate(null,new SimInstant(20)).isPresent(),"another route's completion is not a global predecessor");
             planner.query(GROUND, query.start(), query.target());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             assertTrue(completed.revalidate(null, new SimInstant(21)).isEmpty(), "the world can be unchanged while retained opportunity readiness changes");
             assertEquals(List.of(new ProposedEvent(owner.subject(),new ScheduleEffect.Rescheduled(owner.id(),owner))),accepted.prepare().get(),
                     "a deferred publication checks the same negative facts again before emitting business effects");
@@ -265,12 +265,12 @@ class PedestrianPlanningWakeIndexTest {
                     });
             var completion = PedestrianPlanningContinuations.advisory(owner, advice).prepare();
             var wait = completion.hold(null, new SimInstant(20)).orElseThrow();
-            assertEquals(0, planner.pendingCount()); assertEquals(0, index.waitingCount());
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount())); assertEquals(0, index.waitingCount());
             assertTrue(wait.proof().stillHeld().test(null));
             wait.activate().run();
-            assertEquals(1, index.waitingCount()); assertTrue(planner.pendingCount() > 0);
+            assertEquals(1, index.waitingCount()); assertTrue((planner.pendingCount() + planner.deferredCount()) > 0);
             assertThrows(IllegalStateException.class, () -> wait.activate().run(), "a delivered continuation activates once");
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges(), planner::readFact);
             assertFalse(wait.proof().stillHeld().test(null), "available route data must release the old wait even without a world publication");
             assertTrue(index.ready(new SimInstant(20), owner::equals).contains(owner));
@@ -304,7 +304,7 @@ class PedestrianPlanningWakeIndexTest {
                     });
             var wait = PedestrianPlanningContinuations.advisory(owner, advice).prepare().hold(null, new SimInstant(20)).orElseThrow();
             planner.query(GROUND, query.start(), query.target());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges(), planner::readFact);
             wait.activate().run();
             assertFalse(wait.proof().stillHeld().test(null));
@@ -323,7 +323,7 @@ class PedestrianPlanningWakeIndexTest {
                         return java.util.Optional.empty();
                     });
             assertThrows(IllegalStateException.class,()->PedestrianPlanningContinuations.advisory(owner,advice).advance());
-            assertEquals(0,planner.pendingCount(),"invalid detached CPU work cannot acquire external work");
+            assertEquals(0,(planner.pendingCount() + planner.deferredCount()),"invalid detached CPU work cannot acquire external work");
             assertEquals(0,index.waitingCount());
         }
     }
@@ -339,7 +339,7 @@ class PedestrianPlanningWakeIndexTest {
             // Another admitted caller completes the same route before this
             // advisory's exact continuation is published.
             planner.query(GROUND, query.start(), query.target());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges(), planner::readFact);
             prepared.revalidate(null, new SimInstant(20)).orElseThrow().prepare().get();
             assertTrue(index.reads(owner).holdsReadFor(query), "registration must acknowledge already available evidence");
@@ -357,7 +357,7 @@ class PedestrianPlanningWakeIndexTest {
         try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner);
                 var waits = PedestrianPlanningContinuations.bind(index)) {
             planner.query(GROUND, first.start(), first.target());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             var phase = PedestrianRoutePlanning.prepare(planner.readView(), () -> {
                 PedestrianRoutePlanning.retireCompletedReadPhase();
                 return PedestrianRoutePlanning.query(GROUND, first.start(), first.target());
@@ -370,13 +370,13 @@ class PedestrianPlanningWakeIndexTest {
                 PedestrianRoutePlanning.await(next);
                 return List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Rescheduled(owner.id(), owner)));
             }).prepare();
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges(), planner::readFact);
             assertTrue(index.reads(owner).holdsReadFor(next));
             for (int i = 0; i < 140; i++) {
                 var point = SurfaceAnchor.at(i % 28 + 1, 63, i / 28 + 3);
                 planner.query(GROUND, point, SurfaceAnchor.at(point.x() + 1, 63, point.z()));
-                while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+                while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             }
             assertTrue(planner.peek(GROUND, next.start(), next.target()).isEmpty(), "exercise real shared-result eviction");
             older.get();
@@ -386,7 +386,7 @@ class PedestrianPlanningWakeIndexTest {
                         PedestrianRoutePlanning.query(GROUND, next.start(), next.target()).status());
                 return List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Cancelled(owner.id())));
             }).prepare().get();
-            assertEquals(0, planner.pendingCount(), "resumption must not recalculate the evicted delivered route");
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "resumption must not recalculate the evicted delivered route");
         }
     }
     @Test void retirementDuringPreparationRemovesOnlyItsCapturedPrefixAndPreservesLaterReplacement() {
@@ -423,13 +423,13 @@ class PedestrianPlanningWakeIndexTest {
         try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner);
                 var waits = PedestrianPlanningContinuations.bind(index)) {
             index.replace(owner, List.of(first)); planner.query(GROUND, first.start(), first.target());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges(), planner::readFact);
             assertTrue(index.reads(owner).holdsReadFor(first));
             PedestrianPlanningContinuations.advisory(owner, advice).prepare().revalidate(null, new SimInstant(20)).orElseThrow().prepare().get();
             assertFalse(index.reads(owner).holdsReadFor(first), "publication must propagate the explicit cursor checkpoint");
             assertTrue(index.waiting(owner));
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges(), planner::readFact);
             assertTrue(index.reads(owner).holdsReadFor(next));
             var result = PedestrianPlanningContinuations.advisory(owner, advice).prepare().revalidate(null, new SimInstant(30)).orElseThrow().prepare().get();
@@ -446,7 +446,7 @@ class PedestrianPlanningWakeIndexTest {
                 var waits = PedestrianPlanningContinuations.bind(index)) {
             PedestrianPlanningContinuations.advisory(owner, first).prepare().revalidate(null, new SimInstant(20)).orElseThrow().prepare().get();
             assertTrue(index.waiting(owner)); assertTrue(index.advice(owner).isPresent());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges(), planner::readFact);
             var terminal = PedestrianPlanningContinuations.advisory(owner, next).prepare()
                     .revalidate(null, new SimInstant(30)).orElseThrow().prepare().get();
@@ -464,7 +464,7 @@ class PedestrianPlanningWakeIndexTest {
                 var waits = PedestrianPlanningContinuations.bind(index)) {
             var old = snapshotAdvice(owner, request(3), calls, permitted::get);
             PedestrianPlanningContinuations.advisory(owner, old).prepare().revalidate(null, new SimInstant(20)).orElseThrow().prepare().get();
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges(), planner::readFact); assertTrue(index.reads(owner).holdsReadFor(request(3)));
             permitted.set(false);
             assertTrue(PedestrianPlanningContinuations.advisory(owner, old).prepare().revalidate(null, new SimInstant(30)).isEmpty());
@@ -495,16 +495,16 @@ class PedestrianPlanningWakeIndexTest {
                 assertEquals(PedestrianRouteResult.Status.PLANNING, result.status()); PedestrianRoutePlanning.await(query);
                 return List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Rescheduled(owner.id(), action("in-flight-delivery", 21))));
             }).prepare();
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges(), planner::readFact);
             for (int i = 0; i < 140; i++) {
                 var point = SurfaceAnchor.at(i % 28 + 1, 63, i / 28 + 3);
                 planner.query(GROUND, point, SurfaceAnchor.at(point.x() + 1, 63, point.z()));
-                while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+                while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             }
             assertTrue(planner.peek(GROUND, query.start(), query.target()).isEmpty());
             oldCompletion.get();
-            assertEquals(0, planner.pendingCount(), "older detached advice must acquire the delivered fact, not restart its evicted route");
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "older detached advice must acquire the delivered fact, not restart its evicted route");
             assertTrue(index.reads(owner).holdsReadFor(query), "publication must merge owner-side delivery received during preparation");
             assertFalse(index.waiting(owner));
             var terminal = PedestrianPlanningContinuations.prepare(owner, () -> {
@@ -527,12 +527,12 @@ class PedestrianPlanningWakeIndexTest {
                 planner.query(GROUND, request.start(), request.target());
             }
             planner.retainDemandKeys(index.retainedDemandKeys(new SimInstant(20)));
-            for (int slice = 0; slice < 1024 && planner.pendingCount() > 0; slice++) {
+            for (int slice = 0; slice < 1024 && (planner.pendingCount() + planner.deferredCount()) > 0; slice++) {
                 planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
                 index.changed(planner.drainChanges(), planner::readFact);
                 planner.retainDemandKeys(index.retainedDemandKeys(new SimInstant(20)));
             }
-            assertEquals(0, planner.pendingCount(), "future business deadlines must not pin the completed-result buffer");
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "future business deadlines must not pin the completed-result buffer");
             assertEquals(140, planner.completedCount());
             assertTrue(index.retainedDemandKeys(new SimInstant(20)).isEmpty(), "every subscribed owner acknowledged its own data");
             assertEquals(140, index.waitingCount(), "data delivery neither executes nor retires business work");
@@ -545,7 +545,7 @@ class PedestrianPlanningWakeIndexTest {
             var resumed = PedestrianRoutePlanning.prepare(planner.readView(), intermediate.reads(), () ->
                     PedestrianRoutePlanning.query(GROUND, first.start(), first.target()));
             assertEquals(PedestrianRouteResult.Status.FOUND, resumed.observation().result().status());
-            assertEquals(0, planner.pendingCount(), "the waiting owner already has the evicted data");
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "the waiting owner already has the evicted data");
             assertTrue(resumed.observation().requests().isEmpty());
             index.remove(owners.getFirst().id());
             assertEquals(PedestrianRouteResult.Status.PLANNING, PedestrianRoutePlanning.prepare(planner.readView(),
@@ -573,26 +573,26 @@ class PedestrianPlanningWakeIndexTest {
                 var waits = PedestrianPlanningContinuations.bind(index)) {
             for (var point : prefix) {
                 planner.query(GROUND, first.start(), point);
-                while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+                while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             }
             planner.query(GROUND, first.start(), first.target());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             PedestrianPlanningContinuations.prepare(owner, prepare).prepare().get();
             assertTrue(index.waiting(owner));
             // Exercise real shared-result capacity, not a test-only invalidation.
             for (int i = 0; i < 140; i++) {
                 var point = SurfaceAnchor.at(i % 28 + 1, 63, i / 28 + 3);
                 planner.query(GROUND, point, SurfaceAnchor.at(point.x() + 1, 63, point.z()));
-                while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+                while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             }
             assertTrue(planner.peek(GROUND, first.start(), first.target()).isEmpty());
             assertTrue(planner.peek(GROUND, first.target(), end).isEmpty());
             index.changed(planner.drainChanges()); index.ready(view(20, owner));
             PedestrianPlanningContinuations.prepare(owner, prepare).prepare().get();
-            assertEquals(1, planner.pendingCount());
+            assertEquals(1, (planner.pendingCount() + planner.deferredCount()));
             assertEquals(first.target(), planner.activeDiagnostics().getFirst().start(),
                     "resume must request only the second leg, rather than restarting its consumed first proof");
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges()); index.ready(view(20, owner));
             var terminal = PedestrianPlanningContinuations.prepare(owner, prepare).prepare().get();
             assertInstanceOf(ScheduleEffect.Cancelled.class, terminal.getFirst().payload());
@@ -668,7 +668,7 @@ class PedestrianPlanningWakeIndexTest {
                 var worker = java.util.concurrent.Executors.newSingleThreadExecutor()) {
             var prefix = request(2);
             planner.query(GROUND, prefix.start(), prefix.target());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             planner.drainChanges();
             var preparation = PedestrianPlanningContinuations.prepareRestore(() -> java.util.stream.IntStream.range(0, 3)
                     .mapToObj(i -> new PedestrianPlanningContinuations.RecoveryCandidate(List.of(retained, replaced, cancelled).get(i), () -> {
@@ -680,14 +680,14 @@ class PedestrianPlanningWakeIndexTest {
                         return List.of(new ProposedEvent(retained.subject(), new ScheduleEffect.Cancelled(retained.id())));
                     })).toList());
             var recovery = worker.submit(preparation::get).get();
-            assertEquals(0, planner.pendingCount(), "worker cannot acquire live navigation work");
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "worker cannot acquire live navigation work");
             assertEquals(0, index.waitingCount(), "worker cannot publish volatile wake ownership");
             index.replace(replaced, List.of(request(10)));
             recovery.publish(action -> !action.equals(cancelled));
             assertTrue(index.reads(retained).holdsReadFor(prefix), "recovery must retain its already completed prefix too");
             assertFalse(index.reads(replaced).holdsReadFor(prefix));
-            assertEquals(1, planner.pendingCount(), "stale or already refreshed advice cannot acquire work");
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            assertEquals(1, (planner.pendingCount() + planner.deferredCount()), "stale or already refreshed advice cannot acquire work");
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges());
             assertEquals(List.of(retained), index.ready(view(20, retained, replaced)));
             index.changed(List.of(new PedestrianPlanningChange(request(10), PedestrianPlanningChange.Kind.RESULT_AVAILABLE)));
@@ -768,7 +768,7 @@ class PedestrianPlanningWakeIndexTest {
                 assertTrue(index.ready(view(20, owner)).isEmpty(), "unchanged facts are not calculation readiness");
                 assertTrue(index.waiting(owner));
             }
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges());
             assertEquals(List.of(owner), index.ready(view(20, owner)), "completion survives the immutable address refresh");
             long work = planner.workUnits();
@@ -802,9 +802,9 @@ class PedestrianPlanningWakeIndexTest {
             index.changed(planner.drainChanges()); assertTrue(index.ready(view(20, owner, other)).isEmpty(),
                     "an unresolved search can inspect changed terrain without waking the domain early");
             index.replace(owner, List.of(newAddress)); assertTrue(index.ready(view(20, owner, other)).isEmpty());
-            for (int turn = 0; turn < 1_024 && planner.pendingCount() > 0; turn++)
+            for (int turn = 0; turn < 1_024 && (planner.pendingCount() + planner.deferredCount()) > 0; turn++)
                 planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
-            assertEquals(0, planner.pendingCount()); assertEquals(PedestrianRouteResult.Status.NO_PATH, planner.query(current, start, target).status());
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount())); assertEquals(PedestrianRouteResult.Status.NO_PATH, planner.query(current, start, target).status());
             index.changed(planner.drainChanges()); assertEquals(List.of(owner), index.ready(view(20, owner, other)));
         }
     }
@@ -921,7 +921,7 @@ class PedestrianPlanningWakeIndexTest {
             PedestrianPlanningContinuations.markParked(owner);
             var read = PedestrianRoutePlanning.observe(() -> PedestrianRoutePlanning.peek(GROUND, request(3).start(), request(3).target()));
             assertTrue(read.requests().isEmpty());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges());
             assertEquals(List.of(owner), index.ready(view(20, owner)));
             index.resumed(owner, owner);
@@ -939,12 +939,12 @@ class PedestrianPlanningWakeIndexTest {
         var near = request(3); var pending = request(20);
         try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
             planner.query(GROUND, near.start(), near.target());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             var order = new MovementOrder(new SubjectId("owner:a"), new SubjectId("actor:a"), 1, 1,
                     List.of(pending.target(), near.target()), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.ANY_DECLARED_STATION);
             var observation = PedestrianRoutePlanning.observe(() -> KnownPedestrianNavigation.plannedRoute(GROUND, near.start(), order));
             assertEquals(near.target(), observation.result().getLast());
-            assertEquals(0, planner.pendingCount(), "discarded newly acquired alternatives must not consume calculation capacity");
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "discarded newly acquired alternatives must not consume calculation capacity");
             assertTrue(observation.requests().isEmpty(), "a usable route must not create a wake subscription for discarded alternatives");
         }
     }

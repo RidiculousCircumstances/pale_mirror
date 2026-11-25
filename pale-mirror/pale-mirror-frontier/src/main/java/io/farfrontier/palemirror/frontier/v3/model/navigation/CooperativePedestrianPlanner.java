@@ -113,7 +113,10 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             }
             if (deferred.putIfAbsent(request, waiting("PLANNING_QUEUE_CAPACITY")) == null) { fairness.defer(request); newDemand = true; }
         }
-        admitDeferred();
+        // Registration does not own a CPU/admission grant. A batch of accepted
+        // dependencies wakes the existing bounded advance, which admits work
+        // after publishing completed slices. Re-reading one demand must not
+        // redistribute every other retained search outside that budget.
         if (newDemand) signalReady();
         return waiting(pending.containsKey(request) ? "PLANNING_QUEUED" : "PLANNING_QUEUE_CAPACITY");
     }
@@ -137,7 +140,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             else complete(task.request(), task, entry.getValue(), executor == null);
         }
         if (executor != null) { advanceWorkers(allowance, mayContinue); return; }
-        admitDeferred();
+        admitDeferred(mayContinue);
         int remaining = allowance.available();
         // A bounded number of visits per turn also bounds zero-cost terminals.
         // A long search rotates behind its peers; a short completion gives its

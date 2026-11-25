@@ -177,9 +177,9 @@ class GuardMovementAdviceTest {
             assertEquals(EngineStatus.Kind.ACTIVE, waiting.status().kind(), waiting.status().toString());
             assertEquals(f.state(), engine.canonicalState().state());
             assertTrue(engine.retainsScheduledAction(f.action())); assertFalse(engine.hasPendingCalculation());
-            assertTrue(waits.waitingCount() > 0); assertTrue(routes.pendingCount() > 0);
-            for (int slice = 0; slice < 2000 && routes.pendingCount() > 0; slice++) routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK, () -> true);
-            assertEquals(0, routes.pendingCount());
+            assertTrue(waits.waitingCount() > 0); assertTrue((routes.pendingCount() + routes.deferredCount()) > 0);
+            for (int slice = 0; slice < 2000 && (routes.pendingCount() + routes.deferredCount()) > 0; slice++) routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK, () -> true);
+            assertEquals(0, (routes.pendingCount() + routes.deferredCount()));
             waits.changed(routes.drainChanges(), PedestrianRoutePlanning::readFact);
             assertTrue(waits.ready(new SimInstant(21002), engine::retainsScheduledAction).contains(f.action()));
             assertTrue(engine.signalScheduledReadiness(f.action())); waits.resumed(f.action(), f.action());

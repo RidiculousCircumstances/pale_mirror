@@ -83,13 +83,13 @@ class PedestrianLocalSearchTest {
         var missing = new BlockPosition(3, 0, 1);
         try (var planner = new CooperativePedestrianPlanner()) {
             planner.query(geometry, start, target);
-            for (int i = 0; i < 10 && planner.pendingCount() > 0; i++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+            for (int i = 0; i < 10 && (planner.pendingCount() + planner.deferredCount()) > 0; i++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
             var result = planner.peek(geometry, start, target).orElseThrow();
             assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, result.status());
             assertEquals("TARGET_COMPONENT_NEEDS_GEOMETRY", result.reason());
             assertTrue(result.missingGeometry().contains(missing));
             assertEquals(0, result.regions(), "a finite exhausted local component must not flood 4096 regions");
-            assertTrue(result.workUnits() < 40_000); assertEquals(0, planner.pendingCount());
+            assertTrue(result.workUnits() < 40_000); assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
             long spent = planner.workUnits();
             for (int i = 0; i < 20; i++) { planner.query(geometry, start, target); planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK); }
             assertEquals(spent, planner.workUnits(), "unchanged unknown geometry is not recurring search work");
@@ -97,7 +97,7 @@ class PedestrianLocalSearchTest {
             assertTrue(planner.drainChanges().stream().anyMatch(change -> change.kind() == PedestrianPlanningChange.Kind.INVALIDATED));
             var current = pocket(true, revision.changed(java.util.Set.of(new PedestrianGeometryRevision.Region(0, 0))));
             planner.query(current, start, target);
-            for (int i = 0; i < 10 && planner.pendingCount() > 0; i++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+            for (int i = 0; i < 10 && (planner.pendingCount() + planner.deferredCount()) > 0; i++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(current, start, target).orElseThrow().status());
         }
     }

@@ -273,9 +273,9 @@ class NativeResourceParityTest {
                 var binding=io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind(routes);
                 var waits=io.farfrontier.palemirror.frontier.v3.process.PedestrianPlanningContinuations.bind(routeWaits)) {
             var pending=planner.advice(accepted,review,new SimInstant(1)).orElseThrow().prepare();
-            assertEquals(0,routes.pendingCount(),"snapshot advice must not acquire live route work");
+            assertEquals(0,(routes.pendingCount() + routes.deferredCount()),"snapshot advice must not acquire live route work");
             var parked=pending.revalidate(accepted,new SimInstant(2)).orElseThrow().prepare().get();
-            assertTrue(routes.pendingCount()>0,"the exact owner must acquire the observed external route wait");
+            assertTrue((routes.pendingCount() + routes.deferredCount())>0,"the exact owner must acquire the observed external route wait");
             assertTrue(routeWaits.waiting(review),"an unresolved route must retain its exact owner continuation");
             assertTrue(parked.stream().noneMatch(event->event.payload() instanceof NativeExtractionSiteOpened
                     || event.payload() instanceof ExtractionWorkStarted));

@@ -38,8 +38,8 @@ class PedestrianEndpointKnowledgeTest {
         }
     }
     private static void advance(CooperativePedestrianPlanner planner) {
-        for (int i = 0; i < 20 && planner.pendingCount() > 0; i++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
-        assertEquals(0, planner.pendingCount(), "the finite endpoint query must settle");
+        for (int i = 0; i < 20 && (planner.pendingCount() + planner.deferredCount()) > 0; i++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+        assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "the finite endpoint query must settle");
     }
     private static PedestrianRouteGeometry ground(PedestrianGeometryRevision revision, SurfaceAnchor missing, boolean observed) {
         return new PedestrianRouteGeometry() {

@@ -57,8 +57,8 @@ class GoodsShipmentAvailabilityTest {
         var source = GoodsParticipantStorage.endpoint(state, FrontierWorldState.depotId(fixture.seller().settlementId()));
         var receiver = GoodsParticipantStorage.endpoint(state, FrontierWorldState.depotId(fixture.buyer().settlementId()));
         GoodsShipmentPlanning.routeStatus(state, source, receiver, new SubjectId("shipment:goods/claim-availability"));
-        for (int slice = 0; slice < 4096 && routes.pendingCount() > 0; slice++) routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK, () -> true);
-        assertEquals(0, routes.pendingCount());
+        for (int slice = 0; slice < 4096 && (routes.pendingCount() + routes.deferredCount()) > 0; slice++) routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK, () -> true);
+        assertEquals(0, (routes.pendingCount() + routes.deferredCount()));
         assertEquals(PedestrianRouteResult.Status.FOUND, GoodsShipmentPlanning.routeStatus(state, source, receiver,
                 new SubjectId("shipment:goods/claim-availability")));
     }
@@ -73,7 +73,7 @@ class GoodsShipmentAvailabilityTest {
         var fixture = initial(); var state = reserve(fixture);
         try (var routes = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(routes)) {
             var absent = read(state, fixture.worker()); assertFalse(absent.available()); assertTrue(absent.current(state, 3));
-            assertEquals(0, routes.pendingCount(), "only the selected operation may acquire a route");
+            assertEquals(0, (routes.pendingCount() + routes.deferredCount()), "only the selected operation may acquire a route");
             warm(state, fixture, routes);
             assertFalse(absent.current(state, 3), "operational readiness can change without a canonical revision");
             assertTrue(read(state, fixture.worker()).available());

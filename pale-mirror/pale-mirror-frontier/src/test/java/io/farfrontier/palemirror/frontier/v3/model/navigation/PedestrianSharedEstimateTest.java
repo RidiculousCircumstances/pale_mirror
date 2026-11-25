@@ -18,7 +18,7 @@ class PedestrianSharedEstimateTest {
             assertEquals("PLANNING", prepared.observation().result());
             assertEquals(2, prepared.observation().requests().size(), "one selected batch declares both directed legs");
             prepared.acquire();
-            for (int turn = 0; turn < 100 && planner.pendingCount() != 0; turn++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            for (int turn = 0; turn < 100 && (planner.pendingCount() + planner.deferredCount()) != 0; turn++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             var ready = PedestrianRoutePlanning.prepare(planner.readView(), () -> KnownPedestrianNavigation.estimateBatch(legs, origin -> geometry));
             assertEquals(2, ready.observation().result().size());
             assertEquals(start, ready.observation().result().getFirst().origin());

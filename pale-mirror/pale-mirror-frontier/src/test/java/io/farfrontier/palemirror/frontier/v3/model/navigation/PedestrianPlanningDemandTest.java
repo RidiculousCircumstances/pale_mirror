@@ -17,7 +17,7 @@ class PedestrianPlanningDemandTest {
             var denied = PedestrianRoutePlanning.query(islands, start, target);
             assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, denied.status());
             assertTrue(denied.awaitable());
-            assertEquals(0, planner.pendingCount(), "an unobserved inter-region gap needs no detailed graph");
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "an unobserved inter-region gap needs no detailed graph");
             assertEquals(0, denied.regions());
             assertEquals(1, planner.completedCount());
             assertEquals(Set.of(new BlockPosition(24, 63, 8)), planner.knowledgeDemands());
@@ -213,8 +213,8 @@ class PedestrianPlanningDemandTest {
         PedestrianCalculationMemory memory;
         try (var planner = new CooperativePedestrianPlanner()) {
             planner.query(original, start, goal);
-            for (int n = 0; n < 100 && planner.pendingCount() > 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
-            assertEquals(0, planner.pendingCount());
+            for (int n = 0; n < 100 && (planner.pendingCount() + planner.deferredCount()) > 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
             var request = PedestrianRouteRequest.of(original, start, goal);
             var delivered = planner.readFact(request).orElseThrow();
             assertEquals(PedestrianRouteResult.Status.NO_PATH, delivered.result().status());
@@ -239,7 +239,7 @@ class PedestrianPlanningDemandTest {
         PedestrianCalculationMemory memory;
         try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
             planner.query(geometry, start, goal);
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             memory = PedestrianRoutePlanning.prepare(planner.readView(), () ->
                     PedestrianRoutePlanning.query(geometry, start, goal)).reads();
         }
@@ -270,7 +270,7 @@ class PedestrianPlanningDemandTest {
         var start = SurfaceAnchor.at(1, 63, 1); var goal = SurfaceAnchor.at(3, 63, 1);
         try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
             planner.query(geometry, start, goal);
-            for (int n = 0; n < 100 && planner.pendingCount() > 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            for (int n = 0; n < 100 && (planner.pendingCount() + planner.deferredCount()) > 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             var result = planner.peek(geometry, start, goal).orElseThrow();
             assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, result.status());
             assertFalse(result.missingGeometry().isEmpty()); planner.drainChanges();
@@ -294,7 +294,7 @@ class PedestrianPlanningDemandTest {
             planner.query(next, start, goal);
             planner.discardUnobserved(PedestrianRouteRequest.of(old, start, goal));
             tasks.forEach(Runnable::run); planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
-            assertEquals(0, planner.pendingCount()); assertEquals(0, planner.inFlightCount());
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount())); assertEquals(0, planner.inFlightCount());
             assertEquals(0, planner.completedCount()); assertTrue(planner.peek(next, start, goal).isEmpty());
         }
     }
@@ -308,9 +308,9 @@ class PedestrianPlanningDemandTest {
                 PedestrianRoutePlanning.await(PedestrianRouteRequest.of(geometry, start, goal));
                 return result;
             });
-            assertEquals(0, planner.pendingCount(), "abandoning this advice must leave no live work");
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "abandoning this advice must leave no live work");
             planner.query(geometry, start, goal);
-            for (int n = 0; n < 100 && planner.pendingCount() > 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            for (int n = 0; n < 100 && (planner.pendingCount() + planner.deferredCount()) > 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, goal).orElseThrow().status());
             assertEquals(PedestrianRouteResult.Status.PLANNING, snapshot.query(geometry, start, goal).status(), "view is frozen");
             assertEquals(List.of(new PedestrianPlanningChange(PedestrianRouteRequest.of(geometry, start, goal),
@@ -343,11 +343,11 @@ class PedestrianPlanningDemandTest {
             var observation = PedestrianRoutePlanning.observe(() -> assertThrows(KnownPedestrianNavigation.RouteUnavailable.class,
                     () -> KnownPedestrianNavigation.plannedRoute(geometry, start, order)));
             assertEquals(PedestrianRouteResult.Status.PLANNING, observation.result().status());
-            assertEquals(1, planner.pendingCount()); assertEquals(1, observation.requests().size());
+            assertEquals(1, (planner.pendingCount() + planner.deferredCount())); assertEquals(1, observation.requests().size());
             var access = new PedestrianAccessSelection(geometry, start);
             for (var target : order.legalStations()) assertFalse(access.reachable(target));
-            assertEquals(1, planner.pendingCount(), "access selection must share the same bounded alternatives policy");
-            for (int i = 0; i < 1000 && planner.pendingCount() > 0; i++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            assertEquals(1, (planner.pendingCount() + planner.deferredCount()), "access selection must share the same bounded alternatives policy");
+            for (int i = 0; i < 1000 && (planner.pendingCount() + planner.deferredCount()) > 0; i++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, order.legalStations().getFirst()).orElseThrow().status());
             assertTrue(planner.drainChanges().stream().anyMatch(change -> observation.requests().contains(change.request())
                     && change.kind() == PedestrianPlanningChange.Kind.RESULT_AVAILABLE));
@@ -362,7 +362,7 @@ class PedestrianPlanningDemandTest {
         try (var planner = new CooperativePedestrianPlanner(tasks::add); var binding = PedestrianRoutePlanning.bind(planner)) {
             planner.query(old, start, goal); planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             PedestrianRoutePlanning.observe(() -> PedestrianRoutePlanning.query(current, start, goal));
-            assertEquals(1, planner.pendingCount(), "another consumer's acquired search survives unused selection");
+            assertEquals(1, (planner.pendingCount() + planner.deferredCount()), "another consumer's acquired search survives unused selection");
             tasks.removeFirst().run(); planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(current, start, goal).orElseThrow().status());
         }
@@ -377,9 +377,9 @@ class PedestrianPlanningDemandTest {
                 PedestrianRoutePlanning.query(geometry, start, goal); throw new IllegalArgumentException("selection aborted");
             }));
             PedestrianRoutePlanning.query(geometry, start, SurfaceAnchor.at(4, 63, 1));
-            assertEquals(2, planner.pendingCount());
-            assertEquals(1, planner.serviceDiagnostics().stream().filter(value -> value.service().equals("CLEARANCE")).findFirst().orElseThrow().active());
-            assertEquals(1, planner.serviceDiagnostics().stream().filter(value -> value.service().equals("LOCAL")).findFirst().orElseThrow().active());
+            assertEquals(2, (planner.pendingCount() + planner.deferredCount()));
+            assertEquals(1, planner.serviceDiagnostics().stream().filter(value -> value.service().equals("CLEARANCE")).findFirst().orElseThrow().waiting());
+            assertEquals(1, planner.serviceDiagnostics().stream().filter(value -> value.service().equals("LOCAL")).findFirst().orElseThrow().waiting());
         }
     }
     @Test void failedDependencyCleanupRestoresObservationAndServiceContexts() throws Exception {

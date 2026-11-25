@@ -43,12 +43,12 @@ class PedestrianKnownComponentTest {
         try (var planner = new CooperativePedestrianPlanner()) {
             assertTrue(planner.readView().knownComponent(geometry, from).isEmpty());
             planner.query(geometry, from, to, PedestrianRouteExtent.ESTIMATE);
-            while (planner.pendingCount() > 0 && !Thread.currentThread().isInterrupted()) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
-            assertEquals(0, planner.pendingCount());
+            while ((planner.pendingCount() + planner.deferredCount()) > 0 && !Thread.currentThread().isInterrupted()) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
             var view = planner.readView(); var component = view.knownComponent(geometry, from).orElseThrow();
             var prepared = PedestrianRoutePlanning.prepare(view, () -> PedestrianRoutePlanning.knownComponent(geometry, near));
             assertEquals(Optional.of(component), prepared.observation().result());
-            assertTrue(prepared.observation().requests().isEmpty()); assertEquals(0, planner.pendingCount());
+            assertTrue(prepared.observation().requests().isEmpty()); assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
         }
     }
 }

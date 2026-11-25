@@ -87,10 +87,10 @@ class EvasionReviewAdviceTest {
         try(var routes=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(routes);
                 var wakeBinding=PedestrianPlanningContinuations.bind(waits)) {
             var completion=planner.advice(state,action,new SimInstant(102)).orElseThrow().prepare();
-            assertEquals(0,routes.pendingCount(),"private preparation cannot acquire a live route calculation");
+            assertEquals(0,(routes.pendingCount() + routes.deferredCount()),"private preparation cannot acquire a live route calculation");
             var publication=completion.revalidate(state,new SimInstant(103)).orElseThrow();
             var events=publication.prepare().get();
-            assertTrue(routes.pendingCount()>0,"only the validated owning continuation acquires the external wait");
+            assertTrue((routes.pendingCount() + routes.deferredCount())>0,"only the validated owning continuation acquires the external wait");
             assertTrue(events.stream().noneMatch(e->e.payload() instanceof ActorMovementStarted),"pending route evidence is not a walking permission");
         }
     }
@@ -102,9 +102,9 @@ class EvasionReviewAdviceTest {
                 var wakeBinding=PedestrianPlanningContinuations.bind(waits)) {
             var completion=planner.advice(state,action,new SimInstant(102)).orElseThrow().prepare();
             completion.revalidate(state,new SimInstant(103)).orElseThrow();
-            assertTrue(routes.pendingCount()>0,"accepted negative preparation still acquires its declared external dependency");
-            for(int i=0;i<1000 && routes.pendingCount()>0;i++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
-            assertEquals(0,routes.pendingCount(),"the finite declared route really completed before the second delivery");
+            assertTrue((routes.pendingCount() + routes.deferredCount())>0,"accepted negative preparation still acquires its declared external dependency");
+            for(int i=0;i<1000 && (routes.pendingCount() + routes.deferredCount())>0;i++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
+            assertEquals(0,(routes.pendingCount() + routes.deferredCount()),"the finite declared route really completed before the second delivery");
             var events=completion.revalidate(state,new SimInstant(104)).orElseThrow().prepare().get();
             assertTrue(events.stream().noneMatch(e->e.payload() instanceof EvasionEvent.Destination || e.payload() instanceof ActorMovementStarted),
                     "a completed external dependency needs fresh prepared destination validation, not a full new search during publication");
@@ -124,8 +124,8 @@ class EvasionReviewAdviceTest {
             var first=completion.revalidate(state,new SimInstant(104)).orElseThrow().prepare().get();
             assertTrue(first.stream().noneMatch(e->e.payload() instanceof ActorMovementStarted));
             assertTrue(waits.waitingCount()>0,"the exact external route wait really retained its continuation");
-            for(int i=0;i<1000 && routes.pendingCount()>0;i++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
-            assertEquals(0,routes.pendingCount());
+            for(int i=0;i<1000 && (routes.pendingCount() + routes.deferredCount())>0;i++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
+            assertEquals(0,(routes.pendingCount() + routes.deferredCount()));
             waits.changed(routes.drainChanges(),PedestrianRoutePlanning::readFact);
             var resumed=planner.advice(state,action,new SimInstant(104)).orElseThrow().prepare();
             var events=resumed.revalidate(state,new SimInstant(104)).orElseThrow().prepare().get();

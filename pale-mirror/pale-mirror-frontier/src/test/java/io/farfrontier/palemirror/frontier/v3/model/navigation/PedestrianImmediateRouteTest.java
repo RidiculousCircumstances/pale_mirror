@@ -43,7 +43,7 @@ class PedestrianImmediateRouteTest {
         try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
             assertEquals(PedestrianRouteResult.Status.PLANNING, onWorker(planner.readView(), geometry).observation().result().status());
             assertEquals(PedestrianRouteResult.Status.PLANNING, PedestrianRoutePlanning.query(geometry, start, target).status());
-            for (int n = 0; n < 20 && planner.pendingCount() > 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+            for (int n = 0; n < 20 && (planner.pendingCount() + planner.deferredCount()) > 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
             var result = PedestrianRoutePlanning.query(geometry, start, target);
             assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
             assertTrue(result.route().size() > 2, "legal does not justify replacing the cheaper route with an expensive direct step");

@@ -21,8 +21,8 @@ class PedestrianLocalRouteReuseTest {
         };
     }
     private static void finish(CooperativePedestrianPlanner planner) {
-        for (int n = 0; n < 100 && planner.pendingCount() > 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
-        assertEquals(0, planner.pendingCount());
+        for (int n = 0; n < 100 && (planner.pendingCount() + planner.deferredCount()) > 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+        assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
     }
     @Test void liveAndDetachedRoundTripReuseTheActualLocalProofWithoutAnotherSearch() throws Exception {
         var revision = PedestrianGeometryRevision.initial("local-round-trip");
@@ -34,7 +34,7 @@ class PedestrianLocalRouteReuseTest {
             var view = planner.readView();
             assertEquals(inverse, view.query(original, GOAL, START).route());
             assertEquals(inverse, planner.query(original, GOAL, START).route());
-            assertEquals(0, planner.pendingCount(), "one completed leg supplies a checked local round-trip in the same advice");
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "one completed leg supplies a checked local round-trip in the same advice");
             var changed = revision.changed(Set.of(new PedestrianGeometryRevision.Region(0, 0)));
             assertTrue(view.peek(ground(changed, true, false, false), GOAL, START).isEmpty(), "a changed block invalidates the reverse candidate");
             assertTrue(view.peek(ground(changed, false, true, false), GOAL, START).isEmpty(), "missing clearance cannot become a route");

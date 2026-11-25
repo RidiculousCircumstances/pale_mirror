@@ -139,9 +139,9 @@ class UnitGroupTransportTest {
             assertNotNull(path, "the initial join must complete before checking retained-route reuse");
             assertEquals(origin, path.getFirst(), "an executable segment starts at the exact actor, not the common route origin");
             assertTrue(journey.journey().orElseThrow().route().size() > 16, "the common route retains the actual long journey");
-            int pendingBefore = planner.pendingCount();
+            int pendingBefore = (planner.pendingCount() + planner.deferredCount());
             new GroupMovementProvider().route(travelling, movement, origin);
-            assertEquals(pendingBefore, planner.pendingCount(), "a retained group route cannot restart regional search per COLD slice");
+            assertEquals(pendingBefore, (planner.pendingCount() + planner.deferredCount()), "a retained group route cannot restart regional search per COLD slice");
             // Hydration must validate accepted departure geometry without any planner cache.
             var recovered = image.decode(beforeDeparture);
             replaying[0] = true;

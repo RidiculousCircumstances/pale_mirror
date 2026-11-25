@@ -142,7 +142,7 @@ class ResidentActivityProcessTest {
                 var continuations = PedestrianPlanningContinuations.bind(index)) {
             assertFalse(ResidentActivityCoordinator.mayStartOrdinaryWork(state, actor, 24_000));
             assertTrue(ResidentActivityCoordinator.requestsYield(state, actor, 24_000));
-            assertEquals(0, planner.pendingCount(), "eligibility and yield intent may not initiate food searches");
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "eligibility and yield intent may not initiate food searches");
             var action = ResidentActivityProcess.review(actor, 24_000);
             var preparation = FrontierWorldProcessCatalog.prepareScheduled(
                     FrontierWorldRuntimeDefinition.processRegistry(), state, action, action.dueAt()).orElseThrow();
@@ -150,11 +150,11 @@ class ResidentActivityProcessTest {
             try (var worker = java.util.concurrent.Executors.newSingleThreadExecutor()) {
                 completion = worker.submit(preparation::prepare).get();
             }
-            assertEquals(0, planner.pendingCount(), "detached activity advice cannot acquire native routing");
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "detached activity advice cannot acquire native routing");
             assertEquals(0, index.waitingCount(), "the owning thread publishes the continuation");
             var proposed = completion.get();
             if (proposed.stream().anyMatch(event -> event.payload() instanceof ResidentMealStarted)) {
-                assertEquals(0, planner.pendingCount(), "a positive local proof does not need a queued calculation");
+                assertEquals(0, (planner.pendingCount() + planner.deferredCount()), "a positive local proof does not need a queued calculation");
                 assertEquals(0, index.waitingCount());
                 return;
             }
@@ -162,8 +162,8 @@ class ResidentActivityProcessTest {
                     .map(ScheduleEffect.Rescheduled.class::cast).findFirst().orElseThrow().replacement();
             assertTrue(FrontierWorldRuntimeDefinition.scheduledHeld(state, successor));
             assertEquals(java.util.Set.of(actor), FrontierWorldRuntimeDefinition.holdWakeKeys(state, successor));
-            assertEquals(1, planner.pendingCount(), "only the actual selected activity starts its clearance calculation");
-            while (planner.pendingCount() > 0) planner.advance(
+            assertEquals(1, (planner.pendingCount() + planner.deferredCount()), "only the actual selected activity starts its clearance calculation");
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(
                     io.farfrontier.palemirror.frontier.v3.model.navigation.HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges());
             assertFalse(FrontierWorldRuntimeDefinition.scheduledHeld(state, successor));
@@ -178,7 +178,7 @@ class ResidentActivityProcessTest {
                 if (mealStarted) break;
                 next = events.stream().map(event -> event.payload()).filter(ScheduleEffect.Rescheduled.class::isInstance)
                         .map(ScheduleEffect.Rescheduled.class::cast).findFirst().orElseThrow().replacement();
-                while (planner.pendingCount() > 0) planner.advance(
+                while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(
                         io.farfrontier.palemirror.frontier.v3.model.navigation.HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
                 index.changed(planner.drainChanges());
             }

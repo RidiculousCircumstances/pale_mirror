@@ -27,6 +27,35 @@ class PedestrianWorkerPlanningTest {
         void drain() { while (!queue.isEmpty()) run(0); }
     }
 
+    @Test void registeredBurstWaitsForItsGrantAndDeliversWithoutProducerPolling() {
+        var workers = new ManualWorkers(); var version = new Object();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return version; }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 32, 4); }
+            public SurfaceAnchor supportAt(int x, int z) { assertTrue(workers.calculating); return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        var start = SurfaceAnchor.at(1, 63, 1); var goals = new ArrayList<SurfaceAnchor>();
+        var wakes = new java.util.concurrent.atomic.AtomicInteger();
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            planner.onReady(wakes::incrementAndGet);
+            for (int x = 2; x <= 9; x++) {
+                var goal = SurfaceAnchor.at(x, 63, 1); goals.add(goal);
+                assertTrue(planner.query(geometry, start, goal).awaitable());
+                assertTrue(planner.hasCalculation(geometry, start, goal, PedestrianRouteExtent.COMPLETE));
+            }
+            assertTrue(wakes.get() > 0, "accepted registration must wake the consumer without producer polling");
+            assertEquals(0L, planner.searchRetentionDiagnostic().get("cursors"), "registration has no admission grant");
+            var cancelled = goals.removeLast();
+            planner.discardUnobserved(PedestrianRouteRequest.of(geometry, start, cancelled));
+            planner.advance(BUDGET * 4, () -> false);
+            assertTrue(workers.queue.isEmpty(), "a denied native grant cannot submit worker calculations");
+            for (int turn = 0; turn < 32; turn++) { planner.advance(BUDGET * 4); workers.drain(); }
+            for (var goal : goals) assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, goal).orElseThrow().status());
+            assertFalse(planner.hasCalculation(geometry, start, cancelled, PedestrianRouteExtent.COMPLETE));
+        }
+    }
+
     @Test void reservedGraphsFinishWhileCostlyNewLocalProbesKeepArriving() {
         int reference = reservedGraphScenario(false, 2048);
         // One same-service stream must not multiply the reserved batch's
@@ -464,7 +493,7 @@ class PedestrianWorkerPlanningTest {
             }
             planner.advance(BUDGET);
             assertEquals(0, planner.completedCount(), "expiry cannot fabricate a no-path or discard the unfinished search");
-            assertTrue(planner.pendingCount() > 0);
+            assertTrue((planner.pendingCount() + planner.deferredCount()) > 0);
             for (int n = 0; n < 128 && planner.completedCount() == 0; n++) {
                 workers.drain(); planner.advance(BUDGET);
             }
@@ -510,8 +539,8 @@ class PedestrianWorkerPlanningTest {
         var start = SurfaceAnchor.at(1, 63, 1); var clearance = SurfaceAnchor.at(1, 63, 2);
         try (var planner = new CooperativePedestrianPlanner(workers)) {
             for (int i = 0; i < 8; i++) planner.query(geometry, start, SurfaceAnchor.at(3 + i, 63, 1));
-            assertEquals("PLANNING_QUEUED", planner.query(geometry, start, clearance,
-                    PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.PASSAGE_CLEARANCE).reason());
+            assertTrue(planner.query(geometry, start, clearance,
+                    PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.PASSAGE_CLEARANCE).awaitable());
             planner.advance(BUDGET); workers.drain(); planner.advance(BUDGET);
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, clearance).orElseThrow().status());
             for (int i = 0; i < 32 && planner.pendingCount() + planner.deferredCount() > 0; i++) {
@@ -633,7 +662,7 @@ class PedestrianWorkerPlanningTest {
                 var prepared = PedestrianRoutePlanning.withService(service, () -> purpose == PedestrianPlanningService.MOVEMENT_EXECUTION
                         ? PedestrianRoutePlanning.forMovementExecution(calculation) : PedestrianRoutePlanning.forLocalActivityPreparation(calculation));
                 assertEquals(service == PedestrianPlanningService.ORDINARY ? purpose : service, prepared.demands().get(request));
-                prepared.acquire();
+                prepared.acquire(); planner.advance(BUDGET);
                 assertTrue(planner.activeDiagnostics().stream().anyMatch(value -> value.target().equals(destination)),
                         "an explicit operation needs service before unfinished previews, including nearby ordinary searches");
                 assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 128 && planner.searchRetentionDiagnostic().get("heavy") <= 16);
@@ -711,7 +740,7 @@ class PedestrianWorkerPlanningTest {
         assertTrue(workers.queue.size() <= 8); assertTrue(planner.pendingCount() <= 8);
         planner.close(); workers.drain();
         assertTrue(planner.drainChanges().isEmpty());
-        assertEquals(0, planner.pendingCount());
+        assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
         assertThrows(IllegalStateException.class, () -> planner.query(geometry, start, goal));
     }
 

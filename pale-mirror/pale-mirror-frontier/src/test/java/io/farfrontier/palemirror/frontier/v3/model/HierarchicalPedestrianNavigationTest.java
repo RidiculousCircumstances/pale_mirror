@@ -108,7 +108,7 @@ class HierarchicalPedestrianNavigationTest {
             var result = planner.peek(ground, start, near).orElseThrow();
             assertEquals(PedestrianRouteResult.Status.FOUND, result.status(), "rebase must not repeatedly promote the first long calculation");
             KnownPedestrianNavigation.requireRoute(ground, result.route());
-            assertEquals(2, planner.pendingCount());
+            assertEquals(2, (planner.pendingCount() + planner.deferredCount()));
             // The local lane may now finish before either long request gets a
             // slice. Rebuilding views must still preserve subsequent far progress.
             for (int turn = 0; turn < 4; turn++) {
@@ -141,6 +141,7 @@ class HierarchicalPedestrianNavigationTest {
         var start = SurfaceAnchor.at(1, 63, 1); var near = SurfaceAnchor.at(3, 63, 1);
         try (var planner = new CooperativePedestrianPlanner()) {
             for (int i = 0; i < 24; i++) planner.query(ground, start, SurfaceAnchor.at(40 + i, 63, 1), PedestrianRouteExtent.ESTIMATE);
+            planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK); // Grant service before observing active capacity.
             assertEquals(8, planner.pendingCount());
             planner.query(ground, start, near, PedestrianRouteExtent.MOVEMENT_SEGMENT);
             for (int turn = 0; turn < 2 && planner.peek(ground, start, near, PedestrianRouteExtent.MOVEMENT_SEGMENT)
@@ -164,19 +165,20 @@ class HierarchicalPedestrianNavigationTest {
         var start = SurfaceAnchor.at(1, 63, 1); var near = SurfaceAnchor.at(3, 63, 1);
         try (var planner = new CooperativePedestrianPlanner()) {
             for (int i = 0; i < 24; i++) planner.query(ground, start, SurfaceAnchor.at(2_000 + i, 63, 1));
+            planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK); // Grant service before observing active capacity.
             assertEquals(8, planner.pendingCount()); assertEquals(16, planner.deferredCount(), "idle capacity is borrowable, not unbounded");
-            assertEquals("PLANNING_QUEUED", planner.query(ground, start, near).reason());
-            assertEquals(1, planner.suspendedCount(), "local demand reclaims borrowed capacity without throwing away a long search");
-            assertFalse(planner.waitingDiagnostics(2).stream().anyMatch(CooperativePedestrianPlanner.WaitingDiagnostic::deferred),
-                    "the oldest long calculations keep their guaranteed slots");
+            assertTrue(planner.query(ground, start, near).awaitable());
+            for (int i = 0; i < 24; i++) assertTrue(planner.hasCalculation(ground, start, SurfaceAnchor.at(2_000 + i, 63, 1), PedestrianRouteExtent.COMPLETE),
+                    "registering local service cannot discard any retained long demand");
             for (int turn = 0; turn < 32 && planner.peek(ground, start, near).orElseThrow().status() == PedestrianRouteResult.Status.PLANNING; turn++) {
                 var admission = new java.util.concurrent.atomic.AtomicInteger();
                 planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2, () -> admission.incrementAndGet() < 200);
             }
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(ground, start, near).orElseThrow().status());
             assertEquals(24, planner.pendingCount() + planner.deferredCount(), "short completion cannot erase far requests");
-            assertFalse(planner.waitingDiagnostics(8).stream().anyMatch(CooperativePedestrianPlanner.WaitingDiagnostic::deferred),
-                    "a yielded calculation resumes before newer unstarted work, preserving its bounded saved graph");
+            assertEquals(0L, planner.searchRetentionDiagnostic().get("evictions"),
+                    "reclaiming local service cannot evict an unfinished prefix");
+            for (int i = 0; i < 24; i++) assertTrue(planner.hasCalculation(ground, start, SurfaceAnchor.at(2_000 + i, 63, 1), PedestrianRouteExtent.COMPLETE));
             KnownPedestrianNavigation.requireRoute(ground, planner.peek(ground, start, near).orElseThrow().route());
         }
     }
@@ -196,7 +198,7 @@ class HierarchicalPedestrianNavigationTest {
         int budget = 12_104;
         try (var planner = new CooperativePedestrianPlanner()) {
             planner.query(ground, start, target);
-            for (int turn = 0; turn < 200 && planner.pendingCount() > 0; turn++) {
+            for (int turn = 0; turn < 200 && (planner.pendingCount() + planner.deferredCount()) > 0; turn++) {
                 long before = planner.workUnits();
                 assertDoesNotThrow(() -> planner.advance(budget));
                 assertTrue(planner.workUnits() - before <= budget);
@@ -230,14 +232,14 @@ class HierarchicalPedestrianNavigationTest {
         var start = SurfaceAnchor.at(1, 63, 1);
         try (var planner = new CooperativePedestrianPlanner()) {
             for (int i = 0; i < 12; i++) planner.query(ground, start, SurfaceAnchor.at(2 + i, 63, 1));
-            assertEquals(8, planner.pendingCount()); assertEquals(4, planner.deferredCount());
-            assertEquals(4, planner.waitingDiagnostics(12).stream().filter(
+            assertEquals(0, planner.pendingCount()); assertEquals(12, planner.deferredCount());
+            assertEquals(12, planner.waitingDiagnostics(12).stream().filter(
                     CooperativePedestrianPlanner.WaitingDiagnostic::deferred).count());
             int budget = HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2;
             planner.advance(budget);
             assertTrue(planner.completedCount() >= 3, "one short result cannot discard the rest of the shared budget");
             assertTrue(planner.workUnits() <= budget);
-            assertEquals(planner.pendingCount() == 0 && planner.deferredCount() == 0 ? 0 : 1, planner.oldestWaitTurns());
+            assertEquals((planner.pendingCount() + planner.deferredCount()) == 0 && planner.deferredCount() == 0 ? 0 : 1, planner.oldestWaitTurns());
             long work = planner.workUnits();
             var waiting = planner.waitingDiagnostics(12);
             var active = planner.activeDiagnostics();
@@ -248,7 +250,7 @@ class HierarchicalPedestrianNavigationTest {
                 assertEquals(active, planner.activeDiagnostics());
             }
             assertEquals(work, planner.workUnits(), "diagnostics must not spend search work or refresh wait age");
-            for (int turn = 0; turn < 100 && planner.pendingCount() > 0; turn++) {
+            for (int turn = 0; turn < 100 && (planner.pendingCount() + planner.deferredCount()) > 0; turn++) {
                 long before = planner.workUnits(); planner.advance(budget);
                 assertTrue(planner.workUnits() - before <= budget);
             }
@@ -271,11 +273,11 @@ class HierarchicalPedestrianNavigationTest {
             };
             var observation = PedestrianRoutePlanning.observe(() -> PedestrianRoutePlanning.inspectAvailability(probe));
             assertEquals(PedestrianRoutePlanning.Readiness.UNRESOLVED, observation.result());
-            assertTrue(observation.requests().isEmpty()); assertEquals(0, planner.pendingCount());
+            assertTrue(observation.requests().isEmpty()); assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
             PedestrianRoutePlanning.query(ground, start, goal);
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             assertEquals(PedestrianRoutePlanning.Readiness.UNAVAILABLE, PedestrianRoutePlanning.inspectAvailability(probe));
-            assertEquals(0, planner.pendingCount());
+            assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
             assertThrows(IllegalArgumentException.class, () -> PedestrianRoutePlanning.inspectAvailability(() -> {
                 throw new IllegalArgumentException("invalid authority is not an unavailable opportunity");
             }));
@@ -329,7 +331,7 @@ class HierarchicalPedestrianNavigationTest {
         try (var planner = new CooperativePedestrianPlanner()) {
             assertEquals(PedestrianRouteResult.Status.PLANNING, planner.query(unknown, start, end).status());
             long planningRevision = planner.progressRevision();
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             assertTrue(planner.progressRevision() > planningRevision);
             assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, planner.peek(unknown, start, end).orElseThrow().status());
             long cost = planner.workUnits();
@@ -338,7 +340,7 @@ class HierarchicalPedestrianNavigationTest {
             var changed = geometry(bounds, (x, z) -> SurfaceAnchor.at(x, 63, z), s -> false);
             assertTrue(planner.peek(changed, start, end).isEmpty(), "obsolete geometry is not current evidence");
             assertEquals(PedestrianRouteResult.Status.PLANNING, planner.query(changed, start, end).status());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.query(changed, start, end).status());
         }
     }
@@ -360,8 +362,8 @@ class HierarchicalPedestrianNavigationTest {
             var start = SurfaceAnchor.at(1, 63, 1);
             planner.query(old, start, SurfaceAnchor.at(3_000, 63, 1));
             planner.query(changed, start, SurfaceAnchor.at(4, 63, 1));
-            assertEquals(1, planner.pendingCount());
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            assertEquals(1, (planner.pendingCount() + planner.deferredCount()));
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             assertEquals(PedestrianRouteResult.Status.NO_PATH, planner.query(changed, start, SurfaceAnchor.at(4, 63, 1)).status());
             assertEquals(PedestrianRouteResult.Status.NO_PATH, planner.peek(changed, start, SurfaceAnchor.at(4, 63, 1)).orElseThrow().status());
         }
@@ -390,7 +392,7 @@ class HierarchicalPedestrianNavigationTest {
         var start = SurfaceAnchor.at(2, 63, 2); var goal = SurfaceAnchor.at(25, 63, 2);
         try (var planner = new CooperativePedestrianPlanner()) {
             planner.query(old, start, goal);
-            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             assertEquals(PedestrianRouteResult.Status.NO_PATH, planner.peek(old, start, goal).orElseThrow().status());
             assertEquals(List.of(new PedestrianPlanningChange(PedestrianRouteRequest.of(old, start, goal),
                     PedestrianPlanningChange.Kind.RESULT_AVAILABLE)), planner.drainChanges());

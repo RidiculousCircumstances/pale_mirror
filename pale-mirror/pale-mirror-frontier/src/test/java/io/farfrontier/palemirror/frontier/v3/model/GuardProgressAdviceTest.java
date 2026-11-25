@@ -235,9 +235,9 @@ class GuardProgressAdviceTest {
             assertEquals(EngineStatus.Kind.ACTIVE,waiting.status().kind(),waiting.status().toString());
             assertEquals(before.state(),engine.canonicalState().state(),"unfinished routing performs no tactical or movement transition");
             assertTrue(engine.retainsScheduledAction(f.action()));assertFalse(engine.hasPendingCalculation());
-            assertTrue(routes.pendingCount()>0);assertTrue(waits.waitingCount()>0);
-            for(int slice=0;slice<2000 && routes.pendingCount()>0;slice++) routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
-            assertEquals(0,routes.pendingCount(),"the bounded declared query must reach an actual route result");
+            assertTrue((routes.pendingCount() + routes.deferredCount())>0);assertTrue(waits.waitingCount()>0);
+            for(int slice=0;slice<2000 && (routes.pendingCount() + routes.deferredCount())>0;slice++) routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
+            assertEquals(0,(routes.pendingCount() + routes.deferredCount()),"the bounded declared query must reach an actual route result");
             waits.changed(routes.drainChanges(),PedestrianRoutePlanning::readFact);
             assertTrue(waits.ready(new SimInstant(21004),engine::retainsScheduledAction).contains(f.action()));
             assertTrue(engine.signalScheduledReadiness(f.action()),"route delivery must awaken the parked canonical action");
