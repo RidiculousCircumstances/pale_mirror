@@ -24,6 +24,32 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class KnownPedestrianRouteKnowledgeTest {
+    @Test void missingDepartureFactsProduceARecoverableQueryInsteadOfFailingTheOwner() {
+        var initial = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:unknown-departure-query"), 91L));
+        var home = initial.bootstrap().settlements().getFirst();
+        var start = DeclaredRouteFixtures.openStreet(initial, home);
+        var head = start.support().offset(0, 1, 0);
+        var missing = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved(0,
+                Map.of(head, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.unavailable(
+                        io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.Kind.NOT_OBSERVED)))
+                .apply(initial, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved.OWNER);
+        var request = KnownPedestrianRouteKnowledge.forFrontier(missing).forProfile(UnitNavigationProfile.VILLAGER)
+                .routeRequest(start, start, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.COMPLETE);
+        var result = new io.farfrontier.palemirror.frontier.v3.model.navigation.HierarchicalPedestrianSearch(request.geometry(), start, start)
+                .advance(io.farfrontier.palemirror.frontier.v3.model.navigation.HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+        assertEquals(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, result.status());
+        assertTrue(result.awaitable());
+        assertTrue(result.missingGeometry().contains(head), "the existing survey continuation needs the actual missing block");
+        var recovered = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved(missing.navigationGeometry().revision(),
+                Map.of(head, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.known(
+                        io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.AIR)))
+                .apply(missing, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved.OWNER);
+        var ready = KnownPedestrianRouteKnowledge.forFrontier(recovered).forProfile(UnitNavigationProfile.VILLAGER)
+                .routeRequest(start, start, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.COMPLETE);
+        assertEquals(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.FOUND,
+                new io.farfrontier.palemirror.frontier.v3.model.navigation.HierarchicalPedestrianSearch(ready.geometry(), start, start)
+                        .advance(io.farfrontier.palemirror.frontier.v3.model.navigation.HierarchicalPedestrianSearch.MIN_SLICE_WORK).status());
+    }
     @Test void installedMachinesCannotBeUsedAsMaterialContactsEvenWithWorkshopPassagePermission() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:machine-collision"), 139L,
                 FrontierRulesets.installed("frontier-v3-ranged-guards-r34")));

@@ -403,7 +403,15 @@ public final class KnownPedestrianRouteKnowledge {
     public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest routeRequest(
             SurfaceAnchor start, SurfaceAnchor target,
             io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent extent) {
-        return io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest.of(geometryFrom(start),start,target,extent);
+        var queryGeometry = geometry;
+        try { queryGeometry = geometryFrom(start); }
+        catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+            if (unavailable.status() != io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.UNKNOWN_GEOMETRY) throw unavailable;
+            // Keep the unknown endpoint in the normal query. The search reports
+            // its exact missing facts and registers their ordinary continuation;
+            // an address description cannot bypass that demand by throwing first.
+        }
+        return io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest.of(queryGeometry,start,target,extent);
     }
 
     public List<SurfaceAnchor> plannedPath(SurfaceAnchor start, MovementOrder order) {
