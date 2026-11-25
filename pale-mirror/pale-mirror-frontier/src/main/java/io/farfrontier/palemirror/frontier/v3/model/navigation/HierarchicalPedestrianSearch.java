@@ -477,6 +477,10 @@ public final class HierarchicalPedestrianSearch {
      * Workers receive a fixed candidate, not a race against other workers' publications. */
     synchronized void prepareReuse() {
         if (terminal != null || itinerary != null || rewind != null) return;
+        // Complete the existing bounded local phase before capturing shared
+        // corridor/macro graphs. An unused global hint must not turn every
+        // small local continuation into a heavy retained search under pressure.
+        if (localSearch != null || reverseLocalSearch != null || sharedLocal != null) return;
         // An absent hint is not a permanent snapshot. A neighbour may publish
         // the first compatible trunk after this search has already begun.
         // Adopt at most one actual corridor: churn cannot repeatedly restart
