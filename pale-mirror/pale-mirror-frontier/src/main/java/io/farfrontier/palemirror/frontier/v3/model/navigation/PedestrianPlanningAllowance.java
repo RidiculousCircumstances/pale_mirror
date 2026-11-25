@@ -12,7 +12,8 @@ public final class PedestrianPlanningAllowance implements AutoCloseable {
             throw new IllegalArgumentException("planning allowance cannot fit a bounded slice");
         this.maximum = maximum; available = maximum;
     }
-    int available() { return closed ? 0 : available; }
+    /** Passive owner-thread diagnostic; this grants no work or reservation. */
+    public int available() { return closed ? 0 : available; }
     void reserve(int work) {
         if (work < 0 || work > available()) throw new IllegalStateException("planning work exceeds its retained allowance");
         available -= work;

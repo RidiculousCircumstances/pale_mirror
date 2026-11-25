@@ -81,6 +81,19 @@ Exact subscriber diagnostics resolve retained same-demand calculations even when
 the subscriber's historical immutable view has no current cache entry. They expose
 saved progress and capacity waiting without starting or advancing a query.
 
+## Completion-first worker refill
+
+The asynchronous pump polls completed workers and refunds their unused work before
+one bounded admission pass. Publishing several completed results does not run a
+nested admission pass for each result. The pass respects the existing owner CPU
+deadline and builds one linear reservation inventory, counting active, saved and
+retired-but-in-flight cursors. Admission and submission update its lane counts;
+moving a cursor between active and saved state changes no reservation total.
+Live membership uses the exact request-to-task index instead of a scan for every
+retained task. This reduces owner bookkeeping without changing urgency quotas,
+worker grants, memory limits or the per-tick budget. Native diagnostics expose
+the current remaining algorithm allowance and owner nanoseconds separately.
+
 ## Stable permission scopes and continued description
 
 Journey, settlement and field-departure permission keys retain the complete
