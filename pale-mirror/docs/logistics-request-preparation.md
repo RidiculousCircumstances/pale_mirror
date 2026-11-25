@@ -79,3 +79,26 @@ geometry changes, preserving stable candidate indices. Setup-only CPU yields
 continue in the same prepared future against its frozen geometry basis; they
 do not complete an external wait or restart the meal. Existing budget checks
 bound work; no successful path or meal is fabricated.
+
+## CPU service while graph memory is occupied
+
+A saved graph holding scarce memory must receive CPU instead of joining the end
+of an unbounded stream of new preliminary probes after every quantum. Within
+an unchanged service class, admission prefers retained regional graphs while
+preserving an initial local-probe opportunity. Returned, served excess probes
+can yield their CPU slots to those graphs. A singleton class slot still rotates
+after a real grant; neither category permanently owns it. In-flight work and
+existing class minima remain protected, and queue order is retained within the
+selected category.
+
+A second index of possible initial-local requests exposes a late local probe
+behind older unallocated direct-regional requests, without scanning the deferred
+queue. Actual retained classification uses the published search phase; a fresh
+regional request is not a local probe merely because it has allocated no graph.
+
+A consumed host CPU grant is a legitimate yield even when a certified-plane or
+other coarse algorithm reports few work units. Worker completion reports that
+the existing `PreparationSliceBudget` grant has ended; it creates no new lease.
+The previous algorithm-work quantum remains the unbound/synchronous criterion.
+This is preparation arbitration, not a global latency guarantee or evidence of
+sufficient food production.

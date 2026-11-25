@@ -7,7 +7,7 @@ import java.util.function.Function;
 
 /** Server-owned generation and immutable worker slice. No worker publishes a result to callers. */
 final class PedestrianSearchTask {
-    record Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress, boolean lightweight) { }
+    record Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress, boolean lightweight, boolean cpuYielded) { }
     private final Function<PedestrianRouteRequest, HierarchicalPedestrianSearch> factory;
     private PedestrianRouteRequest request;
     private HierarchicalPedestrianSearch search;
@@ -22,6 +22,8 @@ final class PedestrianSearchTask {
     private boolean lightweight;
     private boolean heavyPermit;
     boolean lightweightRetention() { return lightweight; }
+    /** Published phase only: never lock a running worker to classify it. */
+    boolean initialLocalProbe() { return lightweight && progress.phase().equals("LOCAL"); }
     boolean holdsHeavyPermit() { return heavyPermit; }
     boolean awaitingHeavyPermit() { return !heavyPermit && stage.equals("PLANNING_HEAVY_CAPACITY"); }
 
@@ -114,7 +116,7 @@ final class PedestrianSearchTask {
                 lastDependencyChange = java.util.Map.copyOf(discarded);
                 restarts++; stage = "CHANGED_WORKER_DEPENDENCY"; reset();
                 return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,
-                        java.util.List.of(), 0, 0, "CHANGED_WORKER_DEPENDENCY"), step.spent(), progress, lightweight);
+                        java.util.List.of(), 0, 0, "CHANGED_WORKER_DEPENDENCY"), step.spent(), progress, lightweight, step.cpuYielded());
             }
             searchGeometry = request.geometry();
         }
@@ -130,6 +132,10 @@ final class PedestrianSearchTask {
         search.preparePublication();
         int spent = Math.toIntExact(result.workUnits() - before);
         if (spent < 0 || spent > budget) throw new IllegalStateException("pedestrian search exceeded its slice: " + spent + "/" + budget);
-        return new Step(result, spent, search.progress(), search.lightweightRetention());
+        // Nested regional work can exhaust the same host grant while reporting
+        // very few coarse algorithm units (e.g. a certified-plane proof).
+        // The host lease, not that counter, determines a legitimate CPU yield.
+        boolean yielded = !mayContinue.getAsBoolean() || !grant.tryAcquire();
+        return new Step(result, spent, search.progress(), search.lightweightRetention(), yielded);
     }
 }

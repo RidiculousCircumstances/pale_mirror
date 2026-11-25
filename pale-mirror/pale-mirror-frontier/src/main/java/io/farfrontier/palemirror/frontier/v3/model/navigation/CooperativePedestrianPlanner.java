@@ -153,7 +153,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             workUnits += spent; remaining -= spent; allowance.reserve(spent);
             if (spent > 0) progressRevision++;
             if (result.status() == PedestrianRouteResult.Status.PLANNING) {
-                fairness.sliceReturned(request, spent); ready.addLast(request); admitDeferred(); continue;
+                fairness.sliceReturned(request, spent, step.cpuYielded()); ready.addLast(request); admitDeferred(); continue;
             }
             complete(request, search, result);
         }
@@ -178,7 +178,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             if (step == null) continue;
             inFlight.remove(task); settle(task, step.spent()); workUnits += step.spent();
             if (step.spent() > 0) progressRevision++;
-            if (step.result().status() == PedestrianRouteResult.Status.PLANNING) { fairness.sliceReturned(request, step.spent()); ready.addLast(request); }
+            if (step.result().status() == PedestrianRouteResult.Status.PLANNING) { fairness.sliceReturned(request, step.spent(), step.cpuYielded()); ready.addLast(request); }
             else complete(request, task, step.result());
         }
         admitDeferred();
@@ -243,11 +243,21 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             // Retained candidates are bounded. In a lane that can allocate,
             // finding its first unallocated head skips only retained cursors.
             candidates.addAll(fairness.eligibleHeads(request -> !suspended.containsKey(request), this::cursorAvailable));
+            candidates.addAll(fairness.eligibleProbeHeads(request -> !suspended.containsKey(request), this::cursorAvailable));
+            candidates = preferRetainedGraphs(candidates);
             var admitted = fairness.nextAdmission(pending.keySet(), candidates);
             if (admitted == null) break;
             PedestrianRouteRequest victim = null;
             if (pending.size() == MAX_PENDING) {
-                victim = fairness.yieldFor(admitted, pending.keySet(), ready);
+                var admittedTask = suspended.get(admitted);
+                if (admittedTask != null && !admittedTask.lightweightRetention()
+                        && activeProbes(fairness.lane(admitted)) > 1) {
+                    // Reclaim excess probe slots, not another holder's slot.
+                    // Only returned, served slices may yield, as before.
+                    var probes = ready.stream().filter(request -> fairness.lane(request) == fairness.lane(admitted)
+                            && pending.get(request).initialLocalProbe()).toList();
+                    victim = fairness.yieldFor(admitted, pending.keySet(), probes);
+                } else victim = fairness.yieldFor(admitted, pending.keySet(), ready);
                 if (victim == null) break;
             }
             // Resuming a saved graph releases its slot before saving the
@@ -264,6 +274,38 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             ready.addLast(admitted);
             progressRevision++;
         }
+    }
+    private long activeProbes(PedestrianPlanningFairness.Lane lane) {
+        return pending.entrySet().stream().filter(entry -> fairness.lane(entry.getKey()) == lane
+                && entry.getValue().initialLocalProbe()).count();
+    }
+    private boolean initialLocalProbe(PedestrianRouteRequest request) {
+        var task = suspended.get(request);
+        return task != null ? task.initialLocalProbe() : !request.extent().estimateOnly()
+                && request.geometry().bounds().contains(request.start().support())
+                && request.geometry().bounds().contains(request.target().support())
+                && PedestrianLocalSearch.canAttempt(request.start(), request.target());
+    }
+    /** A graph reservation must get CPU instead of waiting behind an entire
+     * stream of new preliminary probes. Preserve a probe opportunity in its
+     * own urgency class; with only one CPU slot it still yields after a quantum. */
+    private java.util.ArrayList<PedestrianRouteRequest> preferRetainedGraphs(java.util.List<PedestrianRouteRequest> candidates) {
+        var holders = java.util.EnumSet.noneOf(PedestrianPlanningFairness.Lane.class);
+        var probes = java.util.EnumSet.noneOf(PedestrianPlanningFairness.Lane.class);
+        for (var request : candidates) {
+            var task = suspended.get(request);
+            if (task != null && !task.lightweightRetention()) holders.add(fairness.lane(request));
+            if (initialLocalProbe(request)) probes.add(fairness.lane(request));
+        }
+        var result = new java.util.ArrayList<PedestrianRouteRequest>();
+        for (var request : candidates) {
+            var lane = fairness.lane(request);
+            if (!holders.contains(lane)) { result.add(request); continue; }
+            boolean serviceProbe = activeProbes(lane) == 0 && probes.contains(lane);
+            var task = suspended.get(request);
+            if (serviceProbe ? initialLocalProbe(request) : task != null && !task.lightweightRetention()) result.add(request);
+        }
+        return result;
     }
     private java.util.Set<PedestrianSearchTask> retainedTasks() {
         var tasks = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<PedestrianSearchTask, Boolean>());

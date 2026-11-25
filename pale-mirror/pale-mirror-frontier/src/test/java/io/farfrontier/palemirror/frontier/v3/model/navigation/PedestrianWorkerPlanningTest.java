@@ -27,6 +27,64 @@ class PedestrianWorkerPlanningTest {
         void drain() { while (!queue.isEmpty()) run(0); }
     }
 
+    @Test void reservedGraphsFinishWhileCostlyNewLocalProbesKeepArriving() {
+        int reference = reservedGraphScenario(false, 2048);
+        // One same-service stream must not multiply the reserved batch's
+        // completion time by its unbounded request count. The probe itself
+        // also receives service, including a late short contact.
+        reservedGraphScenario(true, reference * 2 + 16);
+    }
+    private int reservedGraphScenario(boolean flood, int maximumTurns) {
+        var workers = new ManualWorkers(); workers.grantChecks = 4096;
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 4096, 128); }
+            public SurfaceAnchor supportAt(int x, int z) { assertTrue(workers.calculating); return SurfaceAnchor.at(x, 63 + x / 8 % 2, z); }
+            public boolean blocked(SurfaceAnchor surface) { return surface.x() == 512 && surface.z() < 96; }
+        };
+        var start = SurfaceAnchor.at(1, 63, 1); var goals = new ArrayList<SurfaceAnchor>();
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            for (int n = 0; n < 9; n++) {
+                int x = 2048 + n * 8; var goal = SurfaceAnchor.at(x, 63 + x / 8 % 2, 1); goals.add(goal);
+                planner.query(geometry, start, goal, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
+            }
+            for (int turn = 0; turn < 256 && planner.searchRetentionDiagnostic().get("heavy") < 9; turn++) {
+                planner.advance(BUDGET * 4); workers.drain();
+            }
+            assertEquals(9L, planner.searchRetentionDiagnostic().get("heavy"), "exercise saved regional graphs, not only lightweight starts");
+            var finished = new HashSet<SurfaceAnchor>(); var shortGoal = SurfaceAnchor.at(3, 63, 1);
+            boolean shortFinished = false; int probes = 0;
+            for (int turn = 0; turn < maximumTurns; turn++) {
+                if (flood) {
+                    for (int n = 0; n < 8; n++, probes++) {
+                        int x = 2 + probes % 8; int goalX = 700 + probes / 8 % 200;
+                        planner.query(geometry, SurfaceAnchor.at(x, 63 + x / 8 % 2, 1),
+                                SurfaceAnchor.at(goalX, 63 + goalX / 8 % 2, 1 + probes / 1600),
+                                PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
+                    }
+                    if (turn == 2) planner.query(geometry, start, shortGoal, PedestrianRouteExtent.COMPLETE,
+                            PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
+                }
+                planner.advance(BUDGET * 4); workers.drain();
+                for (var goal : goals) planner.peek(geometry, start, goal)
+                        .filter(result -> result.status() == PedestrianRouteResult.Status.FOUND).ifPresent(result -> finished.add(goal));
+                shortFinished |= planner.peek(geometry, start, shortGoal).filter(result -> result.status() == PedestrianRouteResult.Status.FOUND).isPresent();
+                var retention = planner.searchRetentionDiagnostic();
+                assertEquals(0L, retention.get("evictions"));
+                assertTrue(retention.get("reservedHeavy") <= 16 && retention.get("cursors") <= 128 && workers.queue.size() <= 8);
+                if (finished.containsAll(goals) && (!flood || shortFinished)) {
+                    if (flood) assertTrue(planner.deferredCount() > 0, "the producer must still have unfinished probes when the reserved batch delivers");
+                    return turn + 1;
+                }
+            }
+            fail("reserved batch stalled behind newly arriving probes: finished=" + finished.size() + "/" + goals.size()
+                    + ", short=" + shortFinished + ", budgeted turns=" + maximumTurns);
+            return -1;
+        } finally { workers.drain(); }
+    }
+
     @Test void anOverflowBatchFinishesWithoutRestartingNeededSearchesAndKeepsReactionCapacity() {
         var workers = new ManualWorkers(); workers.grantChecks = 4096;
         var revision = PedestrianGeometryRevision.initial();
@@ -45,8 +103,8 @@ class PedestrianWorkerPlanningTest {
                 planner.query(geometry, start, goal, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
             }
             planner.retainDemands(goals.stream().map(goal -> PedestrianRouteRequest.of(geometry, start, goal)).toList());
-            for (int turn = 0; turn < 256 && planner.searchRetentionDiagnostic().get("promotionWaiting") == 0; turn++) { planner.advance(BUDGET * 4); workers.drain(); }
-            assertTrue(planner.searchRetentionDiagnostic().get("promotionWaiting") > 0,
+            for (int turn = 0; turn < 256 && planner.searchRetentionDiagnostic().get("heavy") < 9; turn++) { planner.advance(BUDGET * 4); workers.drain(); }
+            assertEquals(9L, planner.searchRetentionDiagnostic().get("heavy"),
                     "this check must exhaust the normal lane's graph admission, not just test CPU rotation");
             var shortGoal = SurfaceAnchor.at(3, 63, 1);
             planner.query(geometry, start, shortGoal, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
@@ -92,15 +150,34 @@ class PedestrianWorkerPlanningTest {
         var geometry = new PedestrianRouteGeometry() {
             public Object version() { return revision; }
             public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
-            public WorldBounds bounds() { return new WorldBounds(0, 0, 65536, 4); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 2048, 256); }
             public SurfaceAnchor supportAt(int x, int z) { assertTrue(workers.calculating); return SurfaceAnchor.at(x, 63 + x / 8 % 2, z); }
-            public boolean blocked(SurfaceAnchor surface) { return false; }
+            public boolean blocked(SurfaceAnchor surface) { return surface.x() == 512 && surface.z() < 240; }
         };
         var start = SurfaceAnchor.at(1, 63, 1);
         try (var planner = new CooperativePedestrianPlanner(workers)) {
+            // Distinct town permission scopes cannot reuse each other's graphs.
+            // Keep memory genuinely occupied while local probes fill the cursor
+            // inventory; a now-fast drained batch would not test its boundary.
+            for (int home = 0; home < 9; home++) {
+                var town = PedestrianGeometryRevision.initial();
+                var distant = new PedestrianRouteGeometry() {
+                    public Object version() { return town; }
+                    public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(town); }
+                    public WorldBounds bounds() { return new WorldBounds(0, 0, 65536, 4); }
+                    public SurfaceAnchor supportAt(int x, int z) { assertTrue(workers.calculating); return SurfaceAnchor.at(x, 63 + x / 8 % 2, z); }
+                    public boolean blocked(SurfaceAnchor surface) { return false; }
+                };
+                planner.query(distant, start, SurfaceAnchor.at(60000, 63, 1), PedestrianRouteExtent.COMPLETE,
+                        PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
+            }
+            for (int turn = 0; turn < 256 && planner.searchRetentionDiagnostic().get("heavy") < 9; turn++) {
+                planner.advance(BUDGET * 4); workers.drain();
+            }
+            assertEquals(9L, planner.searchRetentionDiagnostic().get("heavy"));
             for (int n = 0; n < 160; n++) {
-                int x = 60000 + n * 8;
-                planner.query(geometry, start, SurfaceAnchor.at(x, 63 + x / 8 % 2, 1),
+                int x = 900 + n % 100;
+                planner.query(geometry, start, SurfaceAnchor.at(x, 63 + x / 8 % 2, 1 + n / 100),
                         PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
             }
             for (int turn = 0; turn < 1024 && planner.searchRetentionDiagnostic().get("cursors") < 121; turn++) {
@@ -177,8 +254,8 @@ class PedestrianWorkerPlanningTest {
             for (int n = 0; n < 16; n++) planner.query(geometry, start,
                     SurfaceAnchor.at(60000 + n * 8, 63 + (60000 + n * 8) / 8 % 2, 1),
                     PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
-            for (int turn = 0; turn < 256 && planner.searchRetentionDiagnostic().get("promotionWaiting") == 0; turn++) { planner.advance(BUDGET * 4); workers.drain(); }
-            assertTrue(planner.searchRetentionDiagnostic().get("promotionWaiting") > 0);
+            for (int turn = 0; turn < 256 && planner.searchRetentionDiagnostic().get("heavy") < 9; turn++) { planner.advance(BUDGET * 4); workers.drain(); }
+            assertEquals(9L, planner.searchRetentionDiagnostic().get("heavy"));
             var oldest = planner.waitingDiagnostics(128).stream().min(Comparator.comparingInt(value -> value.target().x())).orElseThrow();
             long priorWork = oldest.searchWorkUnits();
             planner.query(geometry, start, goal, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
@@ -570,11 +647,11 @@ class PedestrianWorkerPlanningTest {
     }
 
     @Test void aTownCrossingReceivesServiceWhileOlderJourneysOccupyItsSameLane() {
-        var workers = new ManualWorkers(); var revision = PedestrianGeometryRevision.initial();
+        var workers = new ManualWorkers(); workers.grantChecks = 256; var revision = PedestrianGeometryRevision.initial();
         var geometry = new PedestrianRouteGeometry() {
             public Object version() { return revision; }
             public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
-            public WorldBounds bounds() { return new WorldBounds(0, 0, 1024, 16); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 4096, 16); }
             public SurfaceAnchor supportAt(int x, int z) {
                 assertTrue(workers.calculating, "route admission cannot survey on its owner thread");
                 return SurfaceAnchor.at(x, 63, z);
@@ -583,7 +660,7 @@ class PedestrianWorkerPlanningTest {
         };
         var start = SurfaceAnchor.at(1, 63, 1); var crossing = SurfaceAnchor.at(101, 63, 1);
         try (var planner = new CooperativePedestrianPlanner(workers)) {
-            for (int i = 0; i < 20; i++) planner.query(geometry, start, SurfaceAnchor.at(900 + i, 63, 1));
+            for (int i = 0; i < 20; i++) planner.query(geometry, start, SurfaceAnchor.at(3000 + i, 63, 1));
             planner.advance(BUDGET * 4);
             planner.query(geometry, start, crossing);
             for (int turn = 0; turn < 32 && planner.peek(geometry, start, crossing).orElseThrow().status() == PedestrianRouteResult.Status.PLANNING; turn++) {

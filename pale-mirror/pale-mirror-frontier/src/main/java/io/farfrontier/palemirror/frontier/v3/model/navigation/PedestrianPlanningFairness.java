@@ -13,9 +13,14 @@ final class PedestrianPlanningFairness {
     private final Set<PedestrianRouteRequest> served = new HashSet<>();
     private final Map<PedestrianRouteRequest, Integer> returnedWork = new HashMap<>();
     private final EnumMap<Lane, NavigableMap<Long, PedestrianRouteRequest>> waiting = new EnumMap<>(Lane.class);
+    private final EnumMap<Lane, NavigableMap<Long, PedestrianRouteRequest>> localWaiting = new EnumMap<>(Lane.class);
     private long nextOrder;
     private int cursor;
-    PedestrianPlanningFairness() { for (var lane : Lane.values()) waiting.put(lane, new TreeMap<>()); }
+    PedestrianPlanningFairness() { for (var lane : Lane.values()) { waiting.put(lane, new TreeMap<>()); localWaiting.put(lane, new TreeMap<>()); } }
+    private boolean canProbe(PedestrianRouteRequest request) {
+        return !request.extent().estimateOnly() && request.geometry().bounds().contains(request.start().support())
+                && request.geometry().bounds().contains(request.target().support()) && PedestrianLocalSearch.canAttempt(request.start(), request.target());
+    }
     record Address(Lane lane, Long waitingOrder, long arrivalOrder, boolean served, int returnedWork) { }
     Address capture(PedestrianRouteRequest request) {
         return new Address(lane(request), waitingOrder.get(request), Objects.requireNonNull(arrivalOrder.get(request)), served.contains(request), returnedWork.getOrDefault(request, 0));
@@ -33,9 +38,9 @@ final class PedestrianPlanningFairness {
         var old = lanes.get(request);
         if (old != null && old.compareTo(lane) <= 0) return;
         var order = waitingOrder.get(request);
-        if (order != null) waiting.get(old).remove(order);
+        if (order != null) { waiting.get(old).remove(order); localWaiting.get(old).remove(order); }
         lanes.put(request, lane);
-        if (order != null) waiting.get(lane).put(order, request);
+        if (order != null) { waiting.get(lane).put(order, request); if (canProbe(request)) localWaiting.get(lane).put(order, request); }
     }
     Lane lane(PedestrianRouteRequest request) { return Objects.requireNonNull(lanes.get(request)); }
     int quota(Lane lane) {
@@ -54,11 +59,12 @@ final class PedestrianPlanningFairness {
         long order = nextOrder = Math.incrementExact(nextOrder);
         arrivalOrder.putIfAbsent(request, order);
         waitingOrder.put(request, order); waiting.get(lane(request)).put(order, request);
+        if (canProbe(request)) localWaiting.get(lane(request)).put(order, request);
     }
     void admit(PedestrianRouteRequest request) {
         served.remove(request); returnedWork.remove(request);
         var order = waitingOrder.remove(request);
-        if (order != null) waiting.get(lane(request)).remove(order);
+        if (order != null) { waiting.get(lane(request)).remove(order); localWaiting.get(lane(request)).remove(order); }
     }
     PedestrianRouteRequest nextAdmission(Collection<PedestrianRouteRequest> active) {
         return nextAdmission(active, eligibleHeads(request -> true));
@@ -70,10 +76,18 @@ final class PedestrianPlanningFairness {
     }
     Collection<PedestrianRouteRequest> eligibleHeads(java.util.function.Predicate<PedestrianRouteRequest> eligible,
             java.util.function.Predicate<Lane> allowedLane) {
+        return eligibleHeads(waiting, eligible, allowedLane);
+    }
+    Collection<PedestrianRouteRequest> eligibleProbeHeads(java.util.function.Predicate<PedestrianRouteRequest> eligible,
+            java.util.function.Predicate<Lane> allowedLane) {
+        return eligibleHeads(localWaiting, eligible, allowedLane);
+    }
+    private Collection<PedestrianRouteRequest> eligibleHeads(EnumMap<Lane, NavigableMap<Long, PedestrianRouteRequest>> index,
+            java.util.function.Predicate<PedestrianRouteRequest> eligible, java.util.function.Predicate<Lane> allowedLane) {
         var heads = new ArrayList<PedestrianRouteRequest>();
         for (var lane : Lane.values()) {
             if (!allowedLane.test(lane)) continue;
-            for (var request : waiting.get(lane).values()) if (eligible.test(request)) { heads.add(request); break; }
+            for (var request : index.get(lane).values()) if (eligible.test(request)) { heads.add(request); break; }
         }
         return heads;
     }
@@ -116,14 +130,18 @@ final class PedestrianPlanningFairness {
         return victim;
     }
     void sliceReturned(PedestrianRouteRequest request, int work) {
+        sliceReturned(request, work, false);
+    }
+    void sliceReturned(PedestrianRouteRequest request, int work, boolean cpuYielded) {
         if (work < 0) throw new IllegalArgumentException("negative returned search work");
         int quantum = HierarchicalPedestrianSearch.MIN_SLICE_WORK;
         int prior = returnedWork.getOrDefault(request, 0);
         int completed = prior + Math.min(work, quantum - prior);
         returnedWork.put(request, completed);
-        // A worker CPU yield can precede its algorithm's work quantum. Do not
-        // evict that partial prefix as if the full borrowed service was delivered.
-        if (completed == quantum) served.add(request);
+        // A real host CPU grant may end before a coarse algorithm unit does.
+        // Capacity admission now retains every needed prefix, so that returned
+        // grant can rotate normally without manufacturing lost search work.
+        if (completed == quantum || cpuYielded) served.add(request);
     }
     PedestrianRouteRequest take(Deque<PedestrianRouteRequest> ready) {
         for (int i = 0; i < ROTATION.size(); i++) {
@@ -143,8 +161,9 @@ final class PedestrianPlanningFairness {
         if (address.waitingOrder() != null) {
             waitingOrder.put(request, address.waitingOrder());
             waiting.get(address.lane()).put(address.waitingOrder(), request);
+            if (canProbe(request)) localWaiting.get(address.lane()).put(address.waitingOrder(), request);
         }
     }
     void remove(PedestrianRouteRequest request) { admit(request); lanes.remove(request); arrivalOrder.remove(request); }
-    void clear() { lanes.clear(); arrivalOrder.clear(); waitingOrder.clear(); served.clear(); returnedWork.clear(); waiting.values().forEach(Map::clear); nextOrder = 0; cursor = 0; }
+    void clear() { lanes.clear(); arrivalOrder.clear(); waitingOrder.clear(); served.clear(); returnedWork.clear(); waiting.values().forEach(Map::clear); localWaiting.values().forEach(Map::clear); nextOrder = 0; cursor = 0; }
 }
