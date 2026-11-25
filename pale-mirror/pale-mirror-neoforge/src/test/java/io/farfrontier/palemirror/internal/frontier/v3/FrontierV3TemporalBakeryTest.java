@@ -33,6 +33,46 @@ class FrontierV3TemporalBakeryTest {
             assertEquals(1, saved.getAsJsonArray("receipts").size());
         }
     }
+    @Test void aConfirmedTransportPickupClosesDispatchOnceAcrossRestartButBorrowDoesNot(@TempDir Path directory) throws Exception {
+        try (var bridge = new Bridge()) {
+            var path = directory.resolve("transport-output.json"); var station = station(0); var output = order(station, "lot:transport");
+            var actor = new SubjectId("resident:transport"); var mission = new SubjectId("mission:transport");
+            var client = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.TRANSPORT, HOME);
+            var stockOwner = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME);
+            var acquire = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),
+                    new OwnerOperationId(client, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                    new ResidentAuthorityChange.Activity(ActorActivityKind.GROUP_MEMBER, mission,
+                        ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.GROUP_MEMBER).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+            var access = new ResourceStockChange.Borrow(stockOwner, new OwnerOperationId(client, OwnerOperationId.Kind.RESOURCE_BORROW, 1), client,
+                    new ResidentAuthorityState.Grant(acquire, acquire.successor()));
+            var custody = station.station().custody(ActorContainerItemOrder.StationPort.OUTPUT); var account = ContainerResourceAccounts.id(custody);
+            var ledger = new FungibleResourceLedger(Map.of(output.output(), new ResourceLot(output.output(), HOME, FoodCatalog.BREAD, 2, "baked", List.of())), Map.of(),
+                    Map.of(account, new CustodyAccount(account, custody, Map.of(output.output(), 2), Map.of())), Map.of());
+            var port = new ShipmentEndpoint.ProductionPort(HOME, station.station(), ActorContainerItemOrder.StationPort.OUTPUT, station.station().workerStation());
+            var order = new ActorContainerItemOrder(mission, actor, ActorContainerItemOrder.Direction.TAKE,
+                    new ActorContainerItemOrder.Portion.Fungible(account, custody, new SubjectId("custody:transport"), new ResourceCustody.Actor(actor), Optional.empty(), FoodCatalog.BREAD, Map.of(output.output(), 2)),
+                    port.pickupPort(), port.station(), new ActorItemSlot.Pocket(0), 1, 1);
+            var stock = ResourceStockState.fresh(stockOwner, ledger, Map.of(client, Set.of(ActorActivityKind.GROUP_MEMBER)),
+                    ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(stockOwner, port.containerId())))).apply(access);
+            var physical = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
+            var body = new ActorBodyState(physical, ActorLocation.standingOn(order.station(), ActorKind.RESIDENT,
+                    io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty());
+            var coldActor = new ResourceStockColdChange.Actor(new ActorBodyOwnerState(body, Optional.empty()),
+                    new ActorColdTravel.Vacancy(physical, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+            var take = new ResourceStockColdChange.Transfer(stockOwner, new OwnerOperationId(client, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1), access,
+                    coldActor, order, stock.sources().containers().get(port.containerId()));
+            var pilot = pilot(path, bridge); pilot.submit(station, output);
+            pilot.outputPickedUp(access, stock); pilot.outputPickedUp(take, stock); pilot.close();
+            assertEquals(0, JSON.fromJson(java.nio.file.Files.readString(path), com.google.gson.JsonArray.class).get(0).getAsJsonObject().get("stored").getAsInt());
+            var transferred = stock.apply(take);
+            assertEquals(2, transferred.resources().accounts().get(((ActorContainerItemOrder.Portion.Fungible) order.portion()).destinationAccountId()).lotQuantities().get(output.output()));
+            var resumed = pilot(path, bridge); resumed.outputPickedUp(take, transferred); resumed.outputPickedUp(take, transferred); resumed.close();
+            var replayed = pilot(path, bridge); replayed.outputPickedUp(take, transferred); replayed.close();
+            var saved = JSON.fromJson(java.nio.file.Files.readString(path), com.google.gson.JsonArray.class).get(0).getAsJsonObject();
+            assertEquals(2, saved.get("stored").getAsInt()); assertEquals(1, saved.getAsJsonArray("receipts").size());
+        }
+    }
+
     private static SettlementActivityState directMeal(ProductionStationOwnerState station, StationSupplyOrder output, SubjectId actor, ResidentMeal.Phase phase) {
         var house = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME);
         var authority = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor);

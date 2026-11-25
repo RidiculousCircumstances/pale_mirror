@@ -27,10 +27,11 @@ final class FrontierV3OwnedTrade {
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors;
     private final ActorSystem<?> system;
     private final Runnable ready;
+    private final FrontierV3TemporalBakery foodPilot;
     private final List<Home> homes;
     FrontierV3OwnedTrade(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
-            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready) {
-        this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.actors = actors; this.system = system; this.ready = ready;
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready, FrontierV3TemporalBakery foodPilot) {
+        this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.actors = actors; this.system = system; this.ready = ready; this.foodPilot = foodPilot;
         homes = bindings.trades().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
     }
     FrontierV3OwnedManufacturing.Market market(SubjectId home, long tick) {
@@ -60,7 +61,7 @@ final class FrontierV3OwnedTrade {
         TradeOwnerState traced;
         Home(FrontierV3SecurityOwners.TradeHandle owner) {
             this.owner = owner; ready = bindings.economicContinuation(owner.owner, FrontierV3OwnedTrade.this.ready); destination = bindings.resources().get(owner.owner.subject());
-            group = new FrontierV3OwnedGroupTrade(owner, bindings, actors, system, ready);
+            group = new FrontierV3OwnedGroupTrade(owner, bindings, actors, system, ready, foodPilot);
             people = owner.state().map(value -> value.residents().stream().sorted().toList()).orElseGet(() -> bootstrap.settlements().stream().filter(value -> value.id().equals(owner.owner.subject()))
                     .findFirst().orElseThrow().residents().stream().map(Resident::id).sorted().toList());
         }

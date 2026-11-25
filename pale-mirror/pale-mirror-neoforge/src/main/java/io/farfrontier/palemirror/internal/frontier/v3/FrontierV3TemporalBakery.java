@@ -298,6 +298,33 @@ public final class FrontierV3TemporalBakery {
             }
         });
     }
+    /** A committed pickup closes output dispatch regardless of the consumer's
+     * domain. Borrow/admission is not evidence that any goods actually moved. */
+    void outputPickedUp(ResourceStockChange request, ResourceStockState stock) {
+        ActorContainerItemOrder order;
+        if (request instanceof ResourceStockColdChange.Transfer cold && stock.accepted(cold)) order = cold.order();
+        else if (request instanceof ResourceStockChange.Transfer hot) {
+            var closed = stock.closed().get(hot.operation().producer());
+            if (closed == null || !closed.observed().request().equals(hot)
+                    || closed.observed().outcome() != ResourceStockChange.Outcome.APPLIED) return;
+            if (!(hot.order() instanceof ActorContainerItemOrder container)) return;
+            order = container;
+        } else return;
+        if (order.direction() != ActorContainerItemOrder.Direction.TAKE
+                || !(order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation pickup)
+                || pickup.port() != ActorContainerItemOrder.StationPort.OUTPUT) return;
+        var receipt = "pickup:" + request.operation().producer().kind() + ":" + request.operation().producer().subject().value() + ":" + request.operation().sequence();
+        var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
+        portion.lotQuantities().forEach((lot, count) -> {
+            var entry = orders.get(lot);
+            if (entry != null && request.target().world().equals(bootstrap.worldId())
+                    && entry.order.world().equals(bootstrap.worldId().value() + "@" + incarnation.get())
+                    && entry.order.station().equals(pickup.spec().id().value()) && entry.receipts.add(receipt)) {
+                entry.stored = Math.addExact(entry.stored, count);
+                LOG.info("PM_TEMPORAL_BREAD pickedUp={} produced={} workflow={} receipt={}", entry.stored, entry.baked, entry.order.workflowId(), receipt);
+            }
+        });
+    }
     void close() {
         if (closed) return; closed = true;
         if (home.isEmpty()) return;

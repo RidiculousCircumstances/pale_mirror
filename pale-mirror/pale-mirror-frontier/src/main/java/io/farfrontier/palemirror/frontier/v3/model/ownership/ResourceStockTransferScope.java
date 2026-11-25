@@ -52,7 +52,10 @@ public final class ResourceStockTransferScope {
         if (!(instruction instanceof ActorContainerItemOrder order) || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
                 || access.activity().controller().kind() != CanonicalOwnerId.Kind.TRANSPORT
                 || !order.actorId().equals(access.activity().execution().actorId()) || !order.ownerId().equals(access.activity().execution().activityOwnerId())
-                || !(order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleContainer)
+                || !(order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleContainer
+                    || order.direction() == ActorContainerItemOrder.Direction.TAKE
+                        && order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation station
+                        && station.port() == ActorContainerItemOrder.StationPort.OUTPUT && portion.claimId().isEmpty())
                 || portion.delegation().isPresent() || !(order.actorSlot() instanceof ActorItemSlot.AttachedStorage || order.actorSlot() instanceof ActorItemSlot.Pocket))
             throw new IllegalArgumentException("group cargo or provisions lost their exact participant, mission or compartment");
         var carried = order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached ? new ResourceCustody.Container(attached.containerId()) : new ResourceCustody.Actor(order.actorId());

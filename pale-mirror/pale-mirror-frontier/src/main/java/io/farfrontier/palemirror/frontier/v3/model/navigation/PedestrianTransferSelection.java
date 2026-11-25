@@ -44,7 +44,7 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
             reconsider = new PedestrianRouteCandidates<>(choices, window);
         }
     }
-    public PedestrianRouteCandidates.Progress transferProgress() { return transfers.progress(); }
+    public PedestrianRouteCandidates.Progress transferProgress() { return (reconsider == null ? transfers : reconsider).progress(); }
     public Optional<PedestrianRouteCandidates.Progress> approachProgress() {
         return Optional.ofNullable(approaches).map(PedestrianRouteCandidates::progress);
     }

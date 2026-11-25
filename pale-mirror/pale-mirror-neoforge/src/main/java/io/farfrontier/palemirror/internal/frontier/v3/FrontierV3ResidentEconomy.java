@@ -60,6 +60,7 @@ final class FrontierV3ResidentEconomy {
         if (foodPilot.enabled()) {
             homes.forEach(home -> home.home.state().ifPresent(state -> state.people().keySet().forEach(actor -> foodPilot.mealDelivered(state, actor))));
             logistics.finishTemporalEvidence();
+            transport.finishTemporalEvidence();
         }
         cultivation.finishTemporalEvidence();
     }
@@ -80,9 +81,9 @@ final class FrontierV3ResidentEconomy {
         this.fieldPilot = fieldPilot;
         staffing = new FrontierV3ResidentStaffing(bootstrap, bindings, residents, system, ready);
         stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture, ownerDeadlines::schedule, foodPilot);
-        trade = new FrontierV3OwnedTrade(bootstrap, bindings, residents, actors, system, ready);
+        trade = new FrontierV3OwnedTrade(bootstrap, bindings, residents, actors, system, ready, foodPilot);
         allocations = new FrontierV3OwnedProductionAllocation(bootstrap, bindings, residents, system, ready, trade::market);
-        transport = new FrontierV3OwnedTransport(bootstrap, bindings, actors, system, ready);
+        transport = new FrontierV3OwnedTransport(bootstrap, bindings, actors, system, ready, foodPilot);
         logistics = new FrontierV3OwnedLogistics(bootstrap, bindings, residents, system, ready, foodPilot);
         behaviours = new FrontierV3OwnedResidentBehaviour(bootstrap, bindings, residents, system, ready);
         clinical = new FrontierV3OwnedClinical(bootstrap, bindings, residents, system, ready);
@@ -193,7 +194,9 @@ final class FrontierV3ResidentEconomy {
             demandOwnersRecovered = true;
         }
         logistics.adoptTemporalEvidence();
-        foodPilot.advance(level, bindings, homeId -> logistics.temporalEvidencePending(homeId) || mealOutputEvidencePending(homeId));
+        transport.adoptTemporalEvidence();
+        foodPilot.advance(level, bindings, homeId -> logistics.temporalEvidencePending(homeId) || mealOutputEvidencePending(homeId)
+                || transport.temporalEvidencePending(homeId));
         fieldPilot.advance(level, bindings, system);
         if (steps.isEmpty()) return;
         int count = audit ? steps.size() : 0;

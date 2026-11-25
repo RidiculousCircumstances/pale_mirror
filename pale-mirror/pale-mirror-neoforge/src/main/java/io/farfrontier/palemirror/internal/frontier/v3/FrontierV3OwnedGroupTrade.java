@@ -21,6 +21,7 @@ final class FrontierV3OwnedGroupTrade {
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors;
     private final ActorSystem<?> system;
     private final Runnable ready;
+    private final FrontierV3TemporalBakery foodPilot;
     private final FrontierV3OwnedGroupTradePlanning planning;
     private GroupTradeJob prepared;
     private CompletableFuture<PersistentTrade.Receipt> reply;
@@ -31,8 +32,8 @@ final class FrontierV3OwnedGroupTrade {
     private long retryAt;
     private TradeOwnerState traced;
     FrontierV3OwnedGroupTrade(FrontierV3SecurityOwners.TradeHandle owner, FrontierV3SecurityOwners.Bindings bindings,
-            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready) {
-        this.owner = owner; this.bindings = bindings; this.actors = actors; this.system = system; this.ready = ready;
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready, FrontierV3TemporalBakery foodPilot) {
+        this.owner = owner; this.bindings = bindings; this.actors = actors; this.system = system; this.ready = ready; this.foodPilot = foodPilot;
         planning = new FrontierV3OwnedGroupTradePlanning(ready);
     }
     long priceRevision() { return planning.priceRevision(); }
@@ -111,7 +112,9 @@ final class FrontierV3OwnedGroupTrade {
             people.sort(Comparator.comparing((FrontierV3OwnedGroupTradePlanning.Participant person) -> !economy.permissions().permits(ResidentWorkKind.LOGISTICS, person.authority().owner().subject()))
                     .thenComparing(Comparator.comparingInt((FrontierV3OwnedGroupTradePlanning.Participant person) -> person.authority().profile().orElseThrow().capability(HumanCapability.LOGISTICS)).reversed())
                     .thenComparing(person -> person.authority().owner().subject()));
-            if (!people.isEmpty()) homes.add(new FrontierV3OwnedGroupTradePlanning.Home(transport, economy, stock.state().orElseThrow(), stock.sources, people, assets));
+            if (!people.isEmpty()) homes.add(new FrontierV3OwnedGroupTradePlanning.Home(transport, economy, stock.state().orElseThrow(), stock.sources, people, assets,
+                    foodPilot.withheldOutput(stock.state().orElseThrow(), bindings.homeStations(handle.owner.subject()).stream()
+                        .flatMap(value -> value.state().stream()).map(ProductionStationOwnerState::station).toList())));
         }
         var sellers = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)
                 .filter(value -> value.state().isPresent() && bindings.resources().get(value.owner.subject()).state().isPresent())

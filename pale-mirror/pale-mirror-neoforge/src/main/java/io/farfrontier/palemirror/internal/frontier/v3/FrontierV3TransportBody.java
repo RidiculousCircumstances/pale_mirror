@@ -77,7 +77,9 @@ final class FrontierV3TransportBody {
         // interior source which is not the merchandise warehouse.
         for (var supply : job.supplyOrders()) {
             var source = addresses.resources().get(handle.owner.subject()).sources.get(supply.containerEndpoint().containerId());
-            if (source != null) source.container().storage().ifPresent(storage -> passages.addAll(ShipmentEndpointComposition.passages(geometry, storage.endpoint().withStation(supply.station()))));
+            if (source != null) ShipmentEndpointComposition.withdrawal(geometry.bootstrap(), source.container(), handle.owner.subject(),
+                    ((ActorContainerItemOrder.Portion.Fungible) supply.portion()).sourceCustody(), true)
+                    .ifPresent(endpoint -> passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint.withStation(supply.station()))));
         }
         return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
             var facts = ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(actor))), authority);

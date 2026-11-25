@@ -24,6 +24,11 @@ public final class ExpeditionSupplyPlanning {
     }
     public static Optional<Loads> allocateLoads(SubjectId mission, SubjectId owner, String food, FungibleResourceLedger resources,
             List<LoadNeed> needs, java.util.function.BiFunction<LoadNeed,FungibleResourceLedger,Optional<ResourceStorageSelection.Source>> source) {
+        return allocateLoads(mission, owner, food, resources, needs, Map.of(), source);
+    }
+    public static Optional<Loads> allocateLoads(SubjectId mission, SubjectId owner, String food, FungibleResourceLedger resources,
+            List<LoadNeed> needs, Map<SubjectId, Map<SubjectId, Integer>> unavailable,
+            java.util.function.BiFunction<LoadNeed,FungibleResourceLedger,Optional<ResourceStorageSelection.Source>> source) {
         var allocated=resources;var orders=new ArrayList<ActorContainerItemOrder>();int ordinal=0;
         for(var need:needs) {
             if(need.quantity()>64L*need.slots().size())return Optional.empty();
@@ -33,7 +38,7 @@ public final class ExpeditionSupplyPlanning {
                 var selected=source.apply(new LoadNeed(need.actor(),remaining,need.slots().subList(slot,need.slots().size())),allocated);
                 if(selected.isEmpty())return Optional.empty();
                 var chosen=selected.orElseThrow();int count=Math.min(64,Math.min(remaining,chosen.quantity()));
-                var portion=FungibleResourceCustodySupport.selectAtAccount(allocated,chosen.accountId(),owner,food,count).orElseThrow();
+                var portion=FungibleResourceCustodySupport.selectAtAccount(allocated,chosen.accountId(),owner,food,count,unavailable.getOrDefault(chosen.accountId(),Map.of())).orElseThrow();
                 var pocket=need.slots().get(slot++);var claim=supplyClaim(mission,1,need.actor().value(),ordinal++);
                 var custody=pocket instanceof ActorItemSlot.AttachedStorage attached ? new ResourceCustody.Container(attached.containerId()) : new ResourceCustody.Actor(need.actor());
                 orders.add(new ActorContainerItemOrder(mission,need.actor(),ActorContainerItemOrder.Direction.TAKE,

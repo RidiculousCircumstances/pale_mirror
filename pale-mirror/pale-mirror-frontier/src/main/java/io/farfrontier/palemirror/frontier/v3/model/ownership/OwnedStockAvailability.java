@@ -2,11 +2,42 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 
 /** Unclaimed local storage inputs, not personal cargo or route/admission authority.
  * Planning and diagnostics share this projection; actual withdrawal retains its own owner checks. */
 public final class OwnedStockAvailability {
     private OwnedStockAvailability() { }
+    /** Actual consumer sources under the common withdrawal policy. Finished
+     * output is opt-in; machine inputs/fuel, foreign ownership and claims never
+     * become available merely because a consumer needs the item. Both forecast
+     * and load preparation can use the same finite source/account projection. */
+    public static List<ResourceStorageSelection.Source> withdrawable(FrontierBootstrap bootstrap,
+            SubjectId home, FungibleResourceLedger resources,
+            Collection<ContainerRecord> containers, String item, boolean productionOutput) {
+        return withdrawable(bootstrap, home, resources, containers, item, productionOutput, Map.of());
+    }
+    public static List<ResourceStorageSelection.Source> withdrawable(FrontierBootstrap bootstrap,
+            SubjectId home, FungibleResourceLedger resources,
+            Collection<ContainerRecord> containers, String item, boolean productionOutput,
+            Map<SubjectId, Map<SubjectId, Integer>> unavailable) {
+        var endpoints = new HashMap<ResourceCustody, ShipmentEndpoint>();
+        for (var container : containers) {
+            var custodies = new ArrayList<ResourceCustody>();
+            container.storage().ifPresent(storage -> custodies.add(storage.endpoint().custody()));
+            container.productionStation().ifPresent(station -> custodies.add(station.custody(ActorContainerItemOrder.StationPort.OUTPUT)));
+            for (var custody : custodies) ShipmentEndpointComposition.withdrawal(bootstrap, container, home, custody, productionOutput)
+                    .ifPresent(endpoint -> endpoints.put(custody, endpoint));
+        }
+        var sources = new ArrayList<ResourceStorageSelection.Source>();
+        for (var account : resources.accounts().values()) {
+            var endpoint = endpoints.get(account.custody());
+            if (endpoint == null) continue;
+            int quantity = FungibleResourceCustodySupport.unclaimedQuantity(resources, account.id(), home, item, unavailable.getOrDefault(account.id(), Map.of()));
+            if (quantity > 0) sources.add(new ResourceStorageSelection.Source(endpoint, account.id(), quantity));
+        }
+        return List.copyOf(sources);
+    }
     public static Map<String, Integer> stored(ResourceStockState stock, Collection<ContainerRecord> containers) {
         return project(stock, containers, Math::addExact);
     }
