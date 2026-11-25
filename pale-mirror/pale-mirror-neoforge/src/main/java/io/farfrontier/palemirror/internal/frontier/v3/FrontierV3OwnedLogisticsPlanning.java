@@ -51,18 +51,37 @@ final class FrontierV3OwnedLogisticsPlanning {
             throw new IllegalArgumentException("invalid bounded pickup offer");
         return Long.compare(Math.multiplyExact(Math.max(1L, leftDistance), rightQuantity), Math.multiplyExact(Math.max(1L, rightDistance), leftQuantity));
     }
-    private record Endpoint(ShipmentEndpoint value, List<SurfaceAnchor> contacts) { }
+    private record Endpoint(ShipmentEndpoint value, List<SurfaceAnchor> contacts) {
+        Endpoint { contacts = List.copyOf(contacts); }
+    }
+    private record ContactRange(Endpoint source, Endpoint receiving) {
+        long size() { return Math.multiplyExact((long) source.contacts().size(), receiving.contacts().size()); }
+        Contact at(long index) {
+            return new Contact(source.value(), source.contacts().get(Math.toIntExact(index / receiving.contacts().size())),
+                    receiving.value(), receiving.contacts().get(Math.toIntExact(index % receiving.contacts().size())));
+        }
+    }
+    private static final class ContactSupport {
+        final List<SurfaceAnchor> potential;
+        final WorldBounds area;
+        final List<SurfaceAnchor> accepted = new ArrayList<>();
+        FrontierWorldState geometry;
+        KnownPedestrianRouteKnowledge knowledge;
+        int next;
+        Endpoint ready;
+        ContactSupport(List<SurfaceAnchor> potential, WorldBounds area) { this.potential = potential; this.area = area; }
+    }
     private record Contact(ShipmentEndpoint pickup, SurfaceAnchor source, ShipmentEndpoint receiving, SurfaceAnchor destination) { }
     private record Transfer(ShipmentEndpoint pickup, SurfaceAnchor source, ShipmentEndpoint receiving, SurfaceAnchor destination,
             Optional<FungibleResourceCustodySupport.LotSelection> portion) { }
     private record Observation(String phase, int sources, int receivers, Optional<PedestrianRouteCandidates.Progress> transfer,
-            Optional<PedestrianRouteCandidates.Progress> approach) { }
+            Optional<PedestrianRouteCandidates.Progress> approach, long choices, int ranges, long catalogRebuilds) { }
     private final class Planning {
         final long lifetime = LIFETIMES.incrementAndGet();
         final Need selected;
         final PedestrianPreparationWaitIndex.Key key;
         volatile Completion completed;
-        volatile Observation observation = new Observation("PREPARING_ENDPOINTS", 0, 0, Optional.empty(), Optional.empty());
+        volatile Observation observation = new Observation("PREPARING_ENDPOINTS", 0, 0, Optional.empty(), Optional.empty(), 0, 0, 0);
         volatile Input latest;
         Input input;
         CargoDeliveryNeed currentNeed;
@@ -70,10 +89,14 @@ final class FrontierV3OwnedLogisticsPlanning {
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         List<ShipmentEndpoint> sources, receivers;
         final List<Endpoint> pickups = new ArrayList<>(), destinations = new ArrayList<>();
-        final List<Contact> choices = new ArrayList<>();
-        final Set<Contact> indexed = new HashSet<>();
+        // Stable virtual indices over supported endpoint pairs; memory is
+        // proportional to endpoints/ranges, never their Cartesian product.
+        final NavigableMap<Long, ContactRange> choices = new TreeMap<>();
+        final Set<ContactRange> indexed = new HashSet<>();
+        final Map<ShipmentEndpoint, ContactSupport> support = new HashMap<>();
+        long choiceCount, catalogRebuilds;
         Set<ShipmentEndpoint> currentSources = Set.of(), currentReceivers = Set.of();
-        int sourceIndex, receiverIndex, pairSource, pairReceiver, sourceContact, receiverContact;
+        int sourceIndex, receiverIndex, pairSource, pairReceiver;
         long catalogStockRevision = -1;
         Object catalogEquipment, catalogSources;
         long readyWaitMillis = -1;
@@ -140,9 +163,12 @@ final class FrontierV3OwnedLogisticsPlanning {
                 var freshReceivers = route instanceof CargoDeliveryNeed.Supply supply ? List.of(supply.receiving())
                         : route instanceof CargoDeliveryNeed.Relocate move ? List.of(move.receiving()) : stores(false);
                 var from = Set.copyOf(freshSources); var to = Set.copyOf(freshReceivers);
-                if (sources == null || geometryChanged || !currentSources.equals(from) || !currentReceivers.equals(to)) {
+                support.keySet().removeIf(endpoint -> !from.contains(endpoint) && !to.contains(endpoint));
+                boolean localGeometryChanged = geometryChanged && support.values().stream().anyMatch(value ->
+                        !KnownPedestrianRouteKnowledge.sameGeometryInputs(catalogGeometry, geometry, value.area));
+                if (sources == null || localGeometryChanged || !currentSources.equals(from) || !currentReceivers.equals(to)) {
                     sources = freshSources; receivers = freshReceivers; currentSources = from; currentReceivers = to;
-                    pickups.clear(); destinations.clear(); sourceIndex = receiverIndex = pairSource = pairReceiver = sourceContact = receiverContact = 0;
+                    pickups.clear(); destinations.clear(); sourceIndex = receiverIndex = pairSource = pairReceiver = 0; catalogRebuilds++;
                     if (selection != null) selection.reconsiderChoices();
                 }
                 catalogGeometry = geometry; catalogStockRevision = input.stock().revision(); catalogEquipment = input.equipment(); catalogSources = input.sources();
@@ -150,27 +176,27 @@ final class FrontierV3OwnedLogisticsPlanning {
             while (sourceIndex < sources.size() || receiverIndex < receivers.size()) {
                 if (!budget.tryAcquire()) { if (selection != null) selection.prefetchPending(); return Optional.empty(); }
                 if (sourceIndex < sources.size()) {
-                    var endpoint = sources.get(sourceIndex++); var knowledge = ShipmentEndpointComposition.knowledge(geometry, List.of(endpoint)).forProfile(selected.profile());
-                    pickups.add(new Endpoint(endpoint, contacts(endpoint).stream().filter(point -> supported(knowledge, point)).toList()));
+                    var endpoint = supportedEndpoint(sources.get(sourceIndex), budget);
+                    if (endpoint.isEmpty()) { if (selection != null) selection.prefetchPending(); return Optional.empty(); }
+                    pickups.add(endpoint.orElseThrow()); sourceIndex++;
                 } else {
-                    var endpoint = receivers.get(receiverIndex++); var knowledge = ShipmentEndpointComposition.knowledge(geometry, List.of(endpoint)).forProfile(selected.profile());
-                    destinations.add(new Endpoint(endpoint, contacts(endpoint).stream().filter(point -> supported(knowledge, point)).toList()));
+                    var endpoint = supportedEndpoint(receivers.get(receiverIndex), budget);
+                    if (endpoint.isEmpty()) { if (selection != null) selection.prefetchPending(); return Optional.empty(); }
+                    destinations.add(endpoint.orElseThrow()); receiverIndex++;
                 }
             }
             boolean added = false;
             while (pairSource < pickups.size()) {
                 if (!budget.tryAcquire()) { publishChoices(added); if (selection != null) selection.prefetchPending(); return Optional.empty(); }
-                var pickup = pickups.get(pairSource);
-                if (pairReceiver >= destinations.size()) { pairSource++; pairReceiver = sourceContact = receiverContact = 0; continue; }
-                var receiving = destinations.get(pairReceiver);
-                if (sourceContact >= pickup.contacts().size()) { pairReceiver++; sourceContact = receiverContact = 0; continue; }
-                if (receiverContact >= receiving.contacts().size()) { sourceContact++; receiverContact = 0; continue; }
-                var contact = new Contact(pickup.value(), pickup.contacts().get(sourceContact), receiving.value(), receiving.contacts().get(receiverContact++));
-                if (indexed.add(contact)) { choices.add(contact); added = true; }
+                if (pairReceiver >= destinations.size()) { pairSource++; pairReceiver = 0; continue; }
+                var range = new ContactRange(pickups.get(pairSource), destinations.get(pairReceiver++));
+                if (range.size() > 0 && indexed.add(range)) {
+                    choices.put(choiceCount, range); choiceCount = Math.addExact(choiceCount, range.size()); added = true;
+                }
             }
             publishChoices(added);
             var result = selection.advance(this::transfer, this::availableWorkers, this::approach, budget);
-            observation = new Observation(selection.phase(), pickups.size(), destinations.size(), Optional.of(selection.transferProgress()), selection.approachProgress());
+            observation = new Observation(selection.phase(), pickups.size(), destinations.size(), Optional.of(selection.transferProgress()), selection.approachProgress(), choiceCount, choices.size(), catalogRebuilds);
             if (result.isEmpty()) return Optional.empty();
             if (result.orElseThrow().isEmpty()) { exhausted = true; return Optional.of(new Step(Optional.empty())); }
             var chosen = result.orElseThrow().orElseThrow();
@@ -178,16 +204,45 @@ final class FrontierV3OwnedLogisticsPlanning {
         }
         private FrontierWorldState catalogGeometry;
         private void publishChoices(boolean added) {
-            if (selection == null) selection = new PedestrianTransferSelection<>(choices.size(), 4);
-            else if (added) { selection.extendChoices(choices.size()); selection.reconsiderChoices(); }
+            if (selection == null) selection = new PedestrianTransferSelection<>(choiceCount, 4, worker -> worker.authority().owner());
+            else if (added) { selection.extendChoices(choiceCount); selection.reconsiderChoices(); }
         }
         private List<Worker> availableWorkers() {
             return input.workers().stream().filter(worker -> worker.available() && !input.owner().jobs().containsKey(worker.body().actorId())
                     && worker.body().location().navigationProfile().equals(selected.profile())
                     && ActorConsumables.freePocket(input.stock().resources(), worker.body().actorId()).isPresent()).toList();
         }
+        private Optional<Endpoint> supportedEndpoint(ShipmentEndpoint endpoint, PreparationSliceBudget budget) {
+            var cached = support.computeIfAbsent(endpoint, value -> {
+                var points = contacts(value);
+                int halo = Math.max(1, (int) Math.ceil(selected.profile().width() / 2) + 1);
+                int minX = points.stream().mapToInt(SurfaceAnchor::x).min().orElse(value.station().x());
+                int maxX = points.stream().mapToInt(SurfaceAnchor::x).max().orElse(value.station().x());
+                int minZ = points.stream().mapToInt(SurfaceAnchor::z).min().orElse(value.station().z());
+                int maxZ = points.stream().mapToInt(SurfaceAnchor::z).max().orElse(value.station().z());
+                return new ContactSupport(points, new WorldBounds(minX - halo, minZ - halo, maxX - minX + 1 + 2 * halo, maxZ - minZ + 1 + 2 * halo));
+            });
+            if (cached.geometry == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(cached.geometry, geometry, cached.area)) {
+                cached.knowledge = ShipmentEndpointComposition.knowledge(geometry, List.of(endpoint)).forProfile(selected.profile());
+                cached.accepted.clear(); cached.next = 0; cached.ready = null;
+            }
+            cached.geometry = geometry;
+            // Filter each endpoint once, resumably. Pairing unfiltered reach
+            // envelopes would multiply hundreds of impossible contacts per side.
+            while (cached.next < cached.potential.size()) {
+                if (!budget.tryAcquire()) return Optional.empty();
+                var point = cached.potential.get(cached.next);
+                boolean valid = supported(cached.knowledge, point);
+                if (valid) cached.accepted.add(point);
+                cached.next++;
+            }
+            if (cached.ready == null) cached.ready = new Endpoint(endpoint, cached.accepted);
+            return Optional.of(cached.ready);
+        }
         private Optional<PedestrianRouteCandidates.Choice<Transfer>> transfer(long index) {
-            var contact = choices.get(Math.toIntExact(index));
+            var range = choices.floorEntry(index);
+            if (range == null || index >= choiceCount) throw new IllegalArgumentException("unknown delivery contact index");
+            var pair = range.getValue(); var contact = pair.at(index - range.getKey());
             if (!currentSources.contains(contact.pickup()) || !currentReceivers.contains(contact.receiving())) return Optional.empty();
             var pickup = contact.pickup(); var receiver = contact.receiving();
             var portion = Optional.<FungibleResourceCustodySupport.LotSelection>empty();
@@ -363,6 +418,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         facts.put("lifetime", cursor.lifetime); facts.put("completionWaitMillis", cursor.readyWaitMillis); facts.put("gate", view.phase());
         facts.put("requests", tasks.size()); facts.put("requester", cursor.selected.value().requester()); facts.put("request", cursor.selected.value().id());
         facts.put("profile", cursor.selected.profile()); facts.put("sources", view.sources()); facts.put("receivers", view.receivers());
+        facts.put("contactChoices", view.choices()); facts.put("contactRanges", view.ranges()); facts.put("catalogRebuilds", view.catalogRebuilds());
         facts.put("waiting", cursor.waiting); facts.put("preparationPending", cursor.future != null && !cursor.future.isDone());
         view.transfer().ifPresent(value -> facts.put("transferProgress", value)); view.approach().ifPresent(value -> facts.put("workerProgress", value));
         return Map.copyOf(facts);

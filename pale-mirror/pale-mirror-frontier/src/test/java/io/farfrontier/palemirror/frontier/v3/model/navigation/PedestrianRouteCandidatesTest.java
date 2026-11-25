@@ -56,6 +56,17 @@ class PedestrianRouteCandidatesTest {
         assertEquals(1L, prepared.observation().result().orElseThrow().orElseThrow().value());
         assertTrue(prepared.observation().requests().isEmpty(), "probing a blocked alternative does not acquire unused route work");
     }
+    @Test void aQueuedMetadataRescanKeepsItsCpuContinuationAndExistingRouteSubscriptions() {
+        var candidates = new PedestrianRouteCandidates<Long>(3, 1);
+        PedestrianRoutePlanning.prepareCursor((g, a, b) -> pending(), PedestrianCalculationMemory.empty(),
+                () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(1)));
+        candidates.reconsiderDescriptions();
+        var round = PedestrianRoutePlanning.prepareCursor((g, a, b) -> pending(), PedestrianCalculationMemory.empty(),
+                () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(2)));
+        assertTrue(round.observation().result().isEmpty());
+        assertFalse(round.observation().awaitsDependency(), "new metadata pass has CPU work and cannot park behind its old routes");
+        assertEquals(1, round.observation().requests().size(), "the retained original query stays subscribed during rescan");
+    }
     @Test void exactSliceBoundaryPublishesAllWaitsAndAnyCompletedCandidateResumesSelection() {
         var candidates = new PedestrianRouteCandidates<Long>(3, 2);
         var first = PedestrianRoutePlanning.prepare((g, a, b) -> pending(),

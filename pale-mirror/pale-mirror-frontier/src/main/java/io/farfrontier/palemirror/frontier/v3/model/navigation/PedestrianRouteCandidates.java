@@ -20,6 +20,7 @@ public final class PedestrianRouteCandidates<T> {
     private long next;
     private long discovered;
     private int inspected;
+    private boolean reconsider;
     private PedestrianRouteResult last;
     public PedestrianRouteCandidates(long size, int window) {
         if (size < 0 || window < 1) throw new IllegalArgumentException("invalid route candidate window");
@@ -40,16 +41,28 @@ public final class PedestrianRouteCandidates<T> {
     /** Stable candidate indices survive a geometry refresh. Re-describe every
      * unresolved choice against the new view before declaring its dependency. */
     public void refreshDescriptions() { inspected = 0; discovered = next; waiting.clear(); }
+    /** Revisit conclusively rejected metadata after this scan round, retaining
+     * the acquired window and its subscriptions. Repeated publications coalesce. */
+    public void reconsiderDescriptions() { reconsider = true; }
+    private boolean reconsiderRound() {
+        if (!reconsider) return false;
+        reconsider = false; next = discovered = 0;
+        return true;
+    }
     public Optional<PedestrianRouteResult> lastResult() { return Optional.ofNullable(last); }
     private void awaitRound() {
         PedestrianRoutePlanning.retireCompletedReadPhase();
-        waiting.values().forEach(PedestrianRoutePlanning::await);
         inspected = 0;
+        if (reconsiderRound()) waiting.values().forEach(PedestrianRoutePlanning::prefetch);
+        else waiting.values().forEach(PedestrianRoutePlanning::await);
     }
 
     /** Empty outer result means a CPU yield or an explicitly declared route wait;
      * a present empty result means every candidate was conclusively exhausted. */
     public Optional<Optional<Selected<T>>> advance(LongFunction<Optional<Choice<T>>> describe, PreparationSliceBudget budget) {
+        // A publication arriving after a completed round may revisit rejected
+        // metadata now, without adding another idle grant before that rescan.
+        if (reconsider && discovered == size && inspected == 0) reconsiderRound();
         // A completed acquired contact must not wait for a huge metadata tail.
         // Peek only the bounded retained window; describe/recheck the candidate
         // normally before accepting it, never grant a route from this probe.
@@ -61,6 +74,7 @@ public final class PedestrianRouteCandidates<T> {
             boolean discover = !retry && pending.size() == window && discovered < size;
             if (!retry && !discover && (next == size || pending.size() == window)) {
                 if (pending.isEmpty()) {
+                    if (reconsiderRound()) continue;
                     PedestrianRoutePlanning.retireCompletedReadPhase();
                     return Optional.of(Optional.empty());
                 }
@@ -70,6 +84,9 @@ public final class PedestrianRouteCandidates<T> {
             }
             long index = retry ? pending.get(inspected) : discover ? discovered++ : next++;
             discovered = Math.max(discovered, next);
+            // A metadata rescan shares the existing acquired window; an index
+            // already in that window must not acquire a second pending slot.
+            if (!retry && pending.contains(index)) continue;
             Optional<Choice<T>> choice;
             try { choice = describe.apply(index); }
             catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {

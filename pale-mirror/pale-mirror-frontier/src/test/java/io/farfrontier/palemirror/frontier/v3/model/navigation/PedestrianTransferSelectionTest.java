@@ -119,6 +119,51 @@ class PedestrianTransferSelectionTest {
         assertTrue(next.observation().requests().stream().anyMatch(request -> request.start().equals(at(11)) && request.target().equals(at(20))));
         assertTrue(next.observation().requests().stream().anyMatch(request -> request.start().equals(at(2)) && request.target().equals(at(10))));
     }
+    @Test void aNewWorkerCanAcquireANewCargoQueryWithoutCancellingTheOriginalPendingRoute() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(2, 1);
+        PedestrianRoutePlanning.prepareCursor((g, a, b) -> b.equals(at(20)) ? a.equals(at(10)) ? found(a, b) : pending() : denied(),
+                PedestrianCalculationMemory.empty(), () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(1),
+                        (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        var next = PedestrianRoutePlanning.prepareCursor((g, a, b) -> pending(), PedestrianCalculationMemory.empty(),
+                () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(2),
+                        (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        assertTrue(next.observation().result().isEmpty());
+        assertTrue(next.observation().requests().stream().anyMatch(request -> request.start().equals(at(10)) && request.target().equals(at(20))),
+                "the reopened pickup needs an acquired query, not just a peek that returns not-requested");
+        assertTrue(next.observation().requests().stream().anyMatch(request -> request.start().equals(at(11)) && request.target().equals(at(20))));
+        var ready = PedestrianRoutePlanning.prepareCursor((g, a, b) -> !b.equals(at(20)) || a.equals(at(11)) ? found(a, b) : pending(), PedestrianCalculationMemory.empty(),
+                () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(2),
+                        (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        assertEquals(1, ready.observation().result().orElseThrow().orElseThrow().cargo(), "ready original window is serviced while retry stays pending");
+    }
+    @Test void publicationsBetweenSingleContactGrantsCannotStarveALaterReadyTransfer() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(3, 2);
+        Optional<PedestrianTransferSelection.Selected<Integer, Integer>> selected = Optional.empty();
+        PedestrianRoutePlanner routes = (g, a, b) -> b.equals(at(20)) && a.equals(at(10)) ? pending() : found(a, b);
+        for (int turn = 0; turn < 12 && selected.isEmpty(); turn++) {
+            selector.refreshDescriptions();
+            var result = PedestrianRoutePlanning.prepare(routes, () -> selector.advance(PedestrianTransferSelectionTest::cargo,
+                    () -> List.of(1), (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(1)));
+            selected = result.observation().result().orElse(Optional.empty());
+        }
+        assertTrue(selected.isPresent(), "current publications cannot keep rewinding the first pending contact");
+        assertEquals(1, selected.orElseThrow().cargo());
+    }
+    private record WorkerFacts(int id, int observation) { }
+    @Test void freshFactsForTheSameWorkersPreserveTheApproachPassAndTheSelectedFactsAreCurrent() {
+        var selector = new PedestrianTransferSelection<Integer, WorkerFacts>(1, 2, WorkerFacts::id);
+        Optional<PedestrianTransferSelection.Selected<Integer, WorkerFacts>> selected = Optional.empty(); int last = -1;
+        PedestrianRoutePlanner routes = (g, a, b) -> !b.equals(at(20)) && a.equals(at(0)) ? pending() : found(a, b);
+        for (int turn = 0; turn < 12 && selected.isEmpty(); turn++) {
+            final int observation = turn; last = turn;
+            var result = PedestrianRoutePlanning.prepare(routes, () -> selector.advance(PedestrianTransferSelectionTest::cargo,
+                    () -> List.of(new WorkerFacts(0, observation), new WorkerFacts(1, observation)),
+                    (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker.id()), at(10 + value))), PreparationSliceBudget.bounded(1)));
+            selected = result.observation().result().orElse(Optional.empty());
+        }
+        assertTrue(selected.isPresent(), "body observation updates are not new worker identities");
+        assertEquals(new WorkerFacts(1, last), selected.orElseThrow().worker());
+    }
     @Test void changedGeometryRevalidatesTheSharedLegBeforeUsingAReadyWorker() throws Exception {
         var selector = new PedestrianTransferSelection<Integer, Integer>(1, 2);
         try (var binding = PedestrianRoutePlanning.bind((g, a, b) -> found(a, b))) {

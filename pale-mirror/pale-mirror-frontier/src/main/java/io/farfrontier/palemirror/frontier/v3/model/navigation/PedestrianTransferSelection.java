@@ -11,40 +11,52 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
     private record Indexed<T>(long index, T value, PedestrianRouteRequest request) { }
     private final PedestrianRouteCandidates<Indexed<Cargo>> transfers;
     private final int window;
-    private long choices;
+    private final java.util.function.Function<Worker, ?> workerIdentity;
+    private List<?> workerKeys = List.of();
     private final Set<Long> workerRejected = new LinkedHashSet<>();
-    private List<Long> reconsiderIndices = List.of();
-    private boolean reconsiderAll;
-    private PedestrianRouteCandidates<Indexed<Cargo>> reconsider;
-    private Indexed<Cargo> transfer, parked;
+    private List<Long> retryIndices = List.of();
+    private PedestrianRouteCandidates<Indexed<Cargo>> workerRetries;
+    private boolean retryTurn;
+    private Indexed<Cargo> transfer;
     private List<Worker> workers = List.of();
     private PedestrianRouteCandidates<Worker> approaches;
     private String phase = "SELECTING_TRANSFER";
 
     public PedestrianTransferSelection(long choices, int window) {
-        transfers = new PedestrianRouteCandidates<>(choices, window); this.window = window; this.choices = choices;
+        this(choices, window, java.util.function.Function.identity());
+    }
+    public PedestrianTransferSelection(long choices, int window, java.util.function.Function<Worker, ?> workerIdentity) {
+        transfers = new PedestrianRouteCandidates<>(choices, window); this.window = window;
+        this.workerIdentity = Objects.requireNonNull(workerIdentity);
     }
     public String phase() { return phase; }
+    /** Describers read current facts on each visit. A publication must not
+     * rewind a partly inspected window; retry rejected alternatives after the
+     * current pass, while keeping all existing route subscriptions alive. */
     public void refreshDescriptions() {
-        transfers.refreshDescriptions();
         reconsiderChoices();
-        if (approaches != null) approaches.refreshDescriptions();
+        if (approaches != null) approaches.reconsiderDescriptions();
     }
-    public void extendChoices(long count) { transfers.extendTo(count); choices = count; }
+    public void extendChoices(long count) { transfers.extendTo(count); }
     public void prefetchPending() {
         transfers.prefetchPending();
-        if (reconsider != null) reconsider.prefetchPending();
+        if (workerRetries != null) workerRetries.prefetchPending();
         if (approaches != null) approaches.prefetchPending();
     }
     public void reconsiderChoices() {
-        if (choices > 0) {
-            if (transfer != null && parked == null) parked = transfer;
-            transfer = null; approaches = null;
-            reconsiderAll = true;
-            reconsider = new PedestrianRouteCandidates<>(choices, window);
+        transfers.reconsiderDescriptions();
+        if (workerRetries != null) workerRetries.reconsiderDescriptions();
+    }
+    private void reconsiderWorkers() {
+        if (workerRejected.isEmpty()) return;
+        reconsiderChoices();
+        if (workerRetries == null) {
+            retryIndices = List.copyOf(workerRejected);
+            workerRetries = new PedestrianRouteCandidates<>(retryIndices.size(), window);
+            retryTurn = true;
         }
     }
-    public PedestrianRouteCandidates.Progress transferProgress() { return (reconsider == null ? transfers : reconsider).progress(); }
+    public PedestrianRouteCandidates.Progress transferProgress() { return transfers.progress(); }
     public Optional<PedestrianRouteCandidates.Progress> approachProgress() {
         return Optional.ofNullable(approaches).map(PedestrianRouteCandidates::progress);
     }
@@ -57,26 +69,31 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
             PreparationSliceBudget budget) {
         while (true) {
             var currentWorkers = List.copyOf(availableWorkers.get());
-            if (!workers.equals(currentWorkers)) {
-                workers = currentWorkers; approaches = null;
-                if (!workerRejected.isEmpty() && (reconsider == null || !reconsiderAll)) {
-                    if (transfer != null && parked == null) parked = transfer;
-                    transfer = null;
-                    reconsiderIndices = List.copyOf(workerRejected); reconsiderAll = false;
-                    reconsider = new PedestrianRouteCandidates<>(reconsiderIndices.size(), window);
-                }
+            var currentKeys = currentWorkers.stream().map(workerIdentity).toList();
+            if (!workerKeys.equals(currentKeys)) {
+                workerKeys = currentKeys; workers = currentWorkers; approaches = null;
+                reconsiderWorkers();
+            } else if (!workers.equals(currentWorkers)) {
+                workers = currentWorkers;
+                // New body observations update descriptions at retained indices.
+                if (approaches != null) approaches.reconsiderDescriptions();
+                reconsiderWorkers();
             }
             if (transfer == null) {
                 phase = "SELECTING_TRANSFER";
-                var enumerator = reconsider == null ? transfers : reconsider;
+                // Both retained windows get turns. A reopened pickup can acquire
+                // fresh work without hiding a completed original cargo route.
+                boolean retry = workerRetries != null && retryTurn;
+                var enumerator = retry ? workerRetries : transfers;
                 var result = enumerator.advance(index -> {
-                    long cargoIndex = reconsider != null && !reconsiderAll ? reconsiderIndices.get(Math.toIntExact(index)) : index;
-                    return describeTransfer.apply(cargoIndex).map(choice ->
-                        new PedestrianRouteCandidates.Choice<>(new Indexed<>(cargoIndex, choice.value(), choice.request()), choice.request()));
+                    long actual = retry ? retryIndices.get(Math.toIntExact(index)) : index;
+                    return describeTransfer.apply(actual).map(choice -> new PedestrianRouteCandidates.Choice<>(
+                            new Indexed<>(actual, choice.value(), choice.request()), choice.request()));
                 }, budget);
-                if (result.isEmpty()) { if (reconsider != null) transfers.prefetchPending(); return Optional.empty(); }
+                if (result.isEmpty()) { retryTurn = !retry; prefetchPending(); return Optional.empty(); }
                 if (result.orElseThrow().isEmpty()) {
-                    if (reconsider != null) { reconsider = null; transfer = parked; parked = null; continue; }
+                    if (retry) { workerRetries = null; retryIndices = List.of(); continue; }
+                    if (workerRetries != null) { retryTurn = true; continue; }
                     phase = "EXHAUSTED"; return Optional.of(Optional.empty());
                 }
                 transfer = result.orElseThrow().orElseThrow().value(); approaches = null;
@@ -93,20 +110,20 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                 var request = choice.request();
                 var route = KnownPedestrianNavigation.queryBetween(request.geometry(), request.start(), request.target());
                 if (route.status() != PedestrianRouteResult.Status.FOUND) {
-                    if (route.awaitable()) { phase = "WAITING_TRANSFER"; PedestrianRoutePlanning.await(request); if (reconsider != null) transfers.prefetchPending(); return Optional.empty(); }
+                    if (route.awaitable()) { phase = "WAITING_TRANSFER"; PedestrianRoutePlanning.await(request); prefetchPending(); return Optional.empty(); }
                     transfer = null; approaches = null; continue;
                 }
-                if (approaches != null) approaches.refreshDescriptions();
+                if (approaches != null) approaches.reconsiderDescriptions();
             }
             transfer = new Indexed<>(transfer.index(), choice.value(), choice.request());
-            if (workers.isEmpty()) { phase = "WAITING_WORKER"; transfers.prefetchPending(); return Optional.empty(); }
+            if (workers.isEmpty()) { phase = "WAITING_WORKER"; prefetchPending(); return Optional.empty(); }
             if (approaches == null) approaches = new PedestrianRouteCandidates<>(workers.size(), window);
             phase = "SELECTING_WORKER";
             var result = approaches.advance(index -> {
                 var worker = workers.get(Math.toIntExact(index));
                 return describeApproach.apply(worker, transfer.value()).map(request -> new PedestrianRouteCandidates.Choice<>(worker, request));
             }, budget);
-            if (result.isEmpty()) { if (reconsider != null) transfers.prefetchPending(); return Optional.empty(); }
+            if (result.isEmpty()) { prefetchPending(); return Optional.empty(); }
             if (result.orElseThrow().isPresent()) {
                 phase = "READY";
                 var worker = result.orElseThrow().orElseThrow().value();
