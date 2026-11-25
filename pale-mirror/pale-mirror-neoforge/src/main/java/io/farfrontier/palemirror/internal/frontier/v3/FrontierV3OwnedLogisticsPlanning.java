@@ -103,7 +103,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         int sourceIndex, receiverIndex, pairSource, pairReceiver;
         Object catalogResources, catalogJobs, catalogEquipment, catalogSources;
         long readyWaitMillis = -1;
-        boolean waiting, exhausted, catalogRefresh, consumerTurn;
+        boolean waiting, exhausted, catalogRefresh, consumerTurn, initialCatalogComplete;
         String portionPhase = "PREPARING_ENDPOINTS";
         PedestrianTransferSelection<Transfer, Worker> selection;
         Planning(Input input, Need selected) {
@@ -198,9 +198,11 @@ final class FrontierV3OwnedLogisticsPlanning {
                 catalogResources = input.stock().resources(); catalogJobs = input.owner().jobs(); catalogEquipment = equipmentBasis; catalogSources = input.sources();
             }
             if (sources == null) beginCatalog();
+            if (catalogFinished()) initialCatalogComplete = true;
             boolean producerRunnable = !catalogFinished() || catalogRefresh;
             if (selection != null && (!producerRunnable || consumerTurn)) {
                 consumerTurn = false;
+                selection.deferTransferFallbackAcquisition(!initialCatalogComplete);
                 Optional<Optional<PedestrianTransferSelection.Selected<Transfer, Worker>>> result;
                 try {
                     result = producerRunnable

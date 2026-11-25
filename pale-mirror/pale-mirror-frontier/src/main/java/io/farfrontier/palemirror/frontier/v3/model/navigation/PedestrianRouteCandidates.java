@@ -23,7 +23,7 @@ public final class PedestrianRouteCandidates<T> {
     private long next;
     private long discovered;
     private int inspected;
-    private boolean reconsider;
+    private boolean reconsider, deferFallbackAcquisition;
     private PedestrianRouteResult last;
     public PedestrianRouteCandidates(long size, int window) {
         if (size < 0 || window < 1) throw new IllegalArgumentException("invalid route candidate window");
@@ -43,6 +43,13 @@ public final class PedestrianRouteCandidates<T> {
             if (index < 0 || index >= size) throw new IllegalArgumentException("preferred candidate outside declared range");
             if (preferredPositions.putIfAbsent(index, preferred.size()) == null) preferred.add(index);
         }
+    }
+    /** A streaming producer has not published all representative families yet.
+     * Ordinary fallback metadata remains inspectable, but cannot fill the search
+     * window before later representatives arrive. Reopen it when discovery ends. */
+    public void deferFallbackAcquisition(boolean defer) {
+        if (deferFallbackAcquisition && !defer) reconsiderDescriptions();
+        deferFallbackAcquisition = defer;
     }
     /** A different phase can revisit metadata without abandoning this window. */
     public void prefetchPending() { waiting.values().forEach(PedestrianRoutePlanning::prefetch); }
@@ -85,6 +92,7 @@ public final class PedestrianRouteCandidates<T> {
             boolean retry = inspected < pending.size();
             boolean priority = !retry && pending.size() < window && nextPreferred < preferred.size();
             boolean discover = !retry && !priority && pending.size() == window && discovered < size;
+            boolean deferredFallback = !retry && !priority && deferFallbackAcquisition;
             if (!retry && !priority && !discover && (next == size || pending.size() == window)) {
                 if (pending.isEmpty()) {
                     if (reconsiderRound()) continue;
@@ -122,7 +130,11 @@ public final class PedestrianRouteCandidates<T> {
             var request = choice.orElseThrow().request();
             if (!request.extent().equals(PedestrianRouteExtent.COMPLETE))
                 throw new IllegalArgumentException("candidate selection requires a complete bounded route");
-            var result = KnownPedestrianNavigation.queryBetween(request.geometry(), request.start(), request.target()); last = result;
+            var retained = deferredFallback ? PedestrianRoutePlanning.peek(request.geometry(), request.start(), request.target(), request.extent()) : Optional.<PedestrianRouteResult>empty();
+            var result = deferredFallback && retained.filter(value -> !value.awaitable()).isEmpty()
+                    ? new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, List.of(), 0, 0, "PLANNING_REPRESENTATIVE_DISCOVERY")
+                    : KnownPedestrianNavigation.queryBetween(request.geometry(), request.start(), request.target());
+            last = result;
             if (result.status() == PedestrianRouteResult.Status.FOUND) {
                 if (retry) pending.remove(inspected);
                 waiting.remove(index);
@@ -132,7 +144,7 @@ public final class PedestrianRouteCandidates<T> {
                 // Later unresolved choices keep their ordinary admission index.
                 // Discovery never acquires additional route/chunk demand and
                 // must not replace the retained primary window's subscriptions.
-                if (!discover) {
+                if (!discover && !deferredFallback) {
                     if (!retry) pending.add(index);
                     waiting.put(index, request); inspected++;
                 }

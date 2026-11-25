@@ -23,6 +23,30 @@ class PedestrianRouteCandidatesTest {
     private static PedestrianRouteResult found(SurfaceAnchor start, SurfaceAnchor target) {
         return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, java.util.stream.IntStream.rangeClosed(start.x(), target.x()).mapToObj(x -> GROUND.supportAt(x, 0)).toList(), 1, 1, "ready");
     }
+    @Test void aLaterPublishedFamilyGetsAWindowSlotAndDeferredFallbacksRemainAvailable() throws Exception {
+        var candidates = new PedestrianRouteCandidates<Long>(4, 4);
+        candidates.prefer(List.of(0L)); candidates.deferFallbackAcquisition(true);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
+            var first = PedestrianRoutePlanning.prepareCursor(planner.readView(), PedestrianCalculationMemory.empty(),
+                    () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(32)));
+            assertEquals(1, first.observation().requests().size(), "neighbouring fallbacks must not consume unpublished families' slots");
+            first.acquire();
+            assertFalse(planner.hasCalculation(GROUND, START, choice(1).orElseThrow().request().target(), PedestrianRouteExtent.COMPLETE));
+            candidates.extendTo(8); candidates.prefer(List.of(4L));
+            var next = PedestrianRoutePlanning.prepareCursor(planner.readView(), PedestrianCalculationMemory.empty(),
+                    () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(32)));
+            next.acquire();
+            assertEquals(2, next.observation().requests().size());
+            assertTrue(planner.hasCalculation(GROUND, START, choice(4).orElseThrow().request().target(), PedestrianRouteExtent.COMPLETE));
+            assertTrue(planner.hasCalculation(GROUND, START, choice(0).orElseThrow().request().target(), PedestrianRouteExtent.COMPLETE));
+            candidates.deferFallbackAcquisition(false);
+            var finishedProducer = PedestrianRoutePlanning.prepareCursor(planner.readView(), PedestrianCalculationMemory.empty(),
+                    () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(32)));
+            finishedProducer.acquire();
+            assertTrue(planner.hasCalculation(GROUND, START, choice(1).orElseThrow().request().target(), PedestrianRouteExtent.COMPLETE),
+                    "postponed fallbacks must be revisited after the producer finishes");
+        }
+    }
     @Test void aDifferentEndpointFamilyAcquiresAndFinishesWhileTheFirstSearchIsStillHeld() throws Exception {
         var candidates = new PedestrianRouteCandidates<Long>(10, 2);
         candidates.prefer(List.of(0L, 8L));

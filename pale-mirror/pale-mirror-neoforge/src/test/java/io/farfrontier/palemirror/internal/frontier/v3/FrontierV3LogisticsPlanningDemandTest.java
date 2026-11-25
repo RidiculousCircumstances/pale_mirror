@@ -138,7 +138,8 @@ class FrontierV3LogisticsPlanningDemandTest {
         var source = seed.sources().stream().filter(value -> value.container().storage().isPresent())
                 .filter(value -> FungibleResourceCustodySupport.accountsAt(stock.resources(), value.container().storage().orElseThrow().endpoint().custody()).stream()
                         .anyMatch(account -> stock.resources().unclaimedQuantity(account.id(), seed.settlement(), "minecraft:wheat") > 0)).findFirst().orElseThrow();
-        var stores = seed.sources().stream().collect(java.util.stream.Collectors.toMap(value -> value.container().id(), value -> value));
+        var other = seed.sources().stream().filter(value -> value.container().storage().isPresent() && !value.container().id().equals(source.container().id())).findFirst().orElseThrow();
+        var stores = Map.of(source.container().id(), source, other.container().id(), other);
         var owner = LogisticsOwnerState.fresh(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.LOGISTICS, seed.settlement()), Set.of(ACTOR));
         var request = new CargoDeliveryNeed(owner.owner(), new SubjectId("delivery:stream"),
                 new CargoDeliveryNeed.Collect(source.container().storage().orElseThrow().endpoint()), new CargoDeliveryNeed.Material("minecraft:wheat", 1));
@@ -148,15 +149,16 @@ class FrontierV3LogisticsPlanningDemandTest {
         var receiverIndex = cursor.getClass().getDeclaredField("receiverIndex"); receiverIndex.setAccessible(true);
         var receivers = cursor.getClass().getDeclaredField("receivers"); receivers.setAccessible(true);
         var queries = new java.util.concurrent.atomic.AtomicInteger();
+        var demands = new HashSet<List<SurfaceAnchor>>(); boolean earlyQuery = false;
         io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanner routes = (geometry, from, to) -> {
-            queries.incrementAndGet(); return new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult(
+            queries.incrementAndGet(); demands.add(List.of(from, to)); return new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult(
                     io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.PLANNING, List.of(), 0, 0, "pending");
         };
         int sourceContacts = StorageInteractionStations.potential(source.surface().position()).size();
         // One source and the first receiver may be filtered one contact per
         // grant. Later receivers cannot be a prerequisite for the first query.
-        int portions = sourceContacts * 2 + 12;
-        for (int turn = 0; turn < portions && queries.get() == 0; turn++) {
+        int portions = sourceContacts * (stores.size() + 1) * 4 + 32;
+        for (int turn = 0; turn < portions && demands.size() <= stores.size(); turn++) {
             var remote = initial.bootstrap().settlements().stream().filter(value -> !value.id().equals(seed.settlement()))
                     .findFirst().orElseThrow().structures().getFirst().anchor();
             var published = initial.recordPhysicalDelta(new PhysicalDelta(remote, PhysicalDeltaKind.UNKNOWN_SCAR,
@@ -165,11 +167,15 @@ class FrontierV3LogisticsPlanningDemandTest {
             try (var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bind(() -> false)) {
                 var prepared = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.prepareCursor(routes,
                         io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianCalculationMemory.empty(), () -> advanceCursor(cursor));
-                assertFalse(prepared.observation().awaitsDependency(), "an acquired route cannot park the remaining warehouse scan");
+                assertFalse(prepared.observation().awaitsDependency(), "an acquired route cannot park independent catalog work");
+            }
+            if (queries.get() > 0 && !earlyQuery) {
+                assertTrue(receiverIndex.getInt(cursor) < ((List<?>) receivers.get(cursor)).size(), "do not wait for every receiver");
+                earlyQuery = true;
             }
         }
-        assertTrue(queries.get() > 0, "unrelated publications cannot rewind the producer before its first ready pair reaches selection");
-        assertTrue(receiverIndex.getInt(cursor) < ((List<?>) receivers.get(cursor)).size(), "do not wait for every receiver");
+        assertTrue(earlyQuery, "unrelated publications cannot rewind the producer before its first ready pair reaches selection");
+        assertTrue(demands.size() > stores.size(), "continuous pending refreshes cannot suppress fallback contacts after the first complete pass");
         assertTrue(owner.jobs().isEmpty(), "a speculative query grants no courier or stock custody");
     }
     private static Object planningCursor(FrontierV3OwnedLogisticsPlanning.Input input, CargoDeliveryNeed request) throws Exception {
