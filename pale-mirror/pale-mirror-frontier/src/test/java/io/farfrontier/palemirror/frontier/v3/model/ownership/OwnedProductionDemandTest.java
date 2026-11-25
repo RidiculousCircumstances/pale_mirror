@@ -219,7 +219,7 @@ class OwnedProductionDemandTest {
     @Test void nextGrainLoadOverlapsBakingWithoutCountingItsCurrentIngredientsTwice() {
         var recipe = RULES.production().require(BakeryRecipes.BREAD);
         var food = new HouseholdFoodDemand.Demand(100, 100, 300, 300, 1, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
-        for (int[] example : List.of(new int[]{3, 3, 0, 0}, new int[]{9, 3, 2, 6}, new int[]{9, 6, 2, 3}, new int[]{6, 6, 1, 0}, new int[]{126, 63, 0, 0, 63})) {
+        for (int[] example : List.of(new int[]{3, 3, 0, 0}, new int[]{9, 3, 2, 6}, new int[]{9, 6, 2, 3}, new int[]{6, 6, 1, 0}, new int[]{126, 63, 21, 63, 63})) {
             var f = batchStock(Map.of("minecraft:wheat", example[0]));
             var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
             var source = f.stock().resources().accounts().get(new SubjectId("custody:batch-0")); var lot = source.lotQuantities().keySet().iterator().next();
@@ -239,8 +239,14 @@ class OwnedProductionDemandTest {
             int batches = HouseholdFoodBuffer.nextBatches(RULES, food, stock, List.of(oven), oven, f.stores());
             assertEquals(example[2], batches);
             if (current == 63) {
+                var spec = oven.station();
+                var oneSlot = new ProductionStationSpec(spec.id(), spec.facilityId(), spec.containerId(), spec.equipmentType(), spec.capability(), spec.workplaceId(),
+                        spec.workerStation(), spec.socketSurface(), spec.facing(), List.of(0), 1, OptionalInt.of(2), OptionalInt.of(3));
+                var compact = new ProductionStationOwnerState(oven.owner(), HOME, oneSlot, oven.revision(), oven.machine(), oven.worker(), oven.pending(), oven.nextReviewTick());
+                assertEquals(0, HouseholdFoodBuffer.nextBatches(RULES, food, stock, List.of(compact), compact, f.stores()),
+                        "one INPUT slot cannot stage a second load while the current 63 ingredients are retained");
                 assertEquals(21L * 320, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, stock, List.of(oven), oven, f.stores(), 1000),
-                        "a full INPUT prevents another grain delivery, not heat preparation for the real warehouse-backed successor");
+                        "the real warehouse-backed successor needs heat even while current ingredients remain in INPUT");
                 assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, stock, List.of(oven), oven, List.of(), 1000),
                         "the current ingredients alone never back another load");
             }

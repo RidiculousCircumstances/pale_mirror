@@ -49,7 +49,9 @@ public final class HouseholdFoodBuffer {
         // delivered successor. Running ingredients remain unclaimed until transform.
         available = Math.addExact(available, Math.max(0, inputWheat(stock, recipient) - currentWheat(recipient)));
         long outstanding = Math.max(0, food.breadMissing() - promised);
-        int room = futureCapacity ? 64 : Math.max(0, 64 - currentWheat(recipient));
+        // INPUT is an inventory, not one stack. Keep just one bounded
+        // successor load while the current recipe still owns its ingredients.
+        int room = futureCapacity ? 64 : Math.max(0, Math.multiplyExact(recipient.station().inputSlots().size(), 64) - currentWheat(recipient));
         return Math.toIntExact(Math.min(room / recipe.inputUnitsPerBatch(), Math.min(ProductionBatchSizing.maximumRecipeBatches(recipe),
                 Math.min(available / recipe.inputUnitsPerBatch(), Math.ceilDiv(outstanding, recipe.product().quantity())))));
     }

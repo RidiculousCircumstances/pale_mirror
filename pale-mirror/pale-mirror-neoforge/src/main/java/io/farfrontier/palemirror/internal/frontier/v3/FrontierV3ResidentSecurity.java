@@ -283,11 +283,19 @@ final class FrontierV3ResidentSecurity {
                     + ",\"homeSourceConflicts\":" + state.sources().containers().values().stream().filter(value -> value.phase() == ResourceStockSource.Phase.CONFLICT).count()).orElse("");
             if (household != null) input += household.state().map(state -> {
                 var person = state.people().get(actor); if (person == null) return "";
+                long nutritionTick = level.getGameTime();
+                var metabolism = resident.authorityView().flatMap(view -> view.state().profile())
+                        .map(profile -> profile.characteristics().effectiveMetabolismPermille(nutritionTick));
+                var currentNutrition = metabolism.map(rate -> person.nutrition().accrueThrough(nutritionTick, bootstrap.ruleset().residentLife(), rate));
                 var mealContainer=person.meal().flatMap(value->value.storageSupply()).map(order->order.containerEndpoint().containerId());
                 var mealSource=mealContainer.flatMap(id->Optional.ofNullable(homeStock).flatMap(handle->handle.state())
                         .map(stock->stock.sources().containers().get(id)));
                 return ",\"householdRevision\":" + state.revision() + ",\"homeMealsConsumed\":" + state.people().values().stream().mapToLong(SettlementActivityState.Person::mealsConsumed).sum()
                         + ",\"nutritionSatiety\":" + person.nutrition().satietyUnits()
+                        + ",\"nutritionCurrentSatiety\":" + currentNutrition.map(value -> Integer.toString(value.satietyUnits())).orElse("null")
+                        + ",\"nutritionEvaluatedAtTick\":" + person.nutrition().lastEvaluatedTick()
+                        + ",\"nutritionFractionalProgress\":" + person.nutrition().fractionalProgress()
+                        + ",\"nutritionMetabolismPermille\":" + metabolism.map(Object::toString).orElse("null")
                         + ",\"mealsConsumed\":" + person.mealsConsumed() + ",\"mealStage\":\"" + person.meal().map(value -> value.stage().name()).orElse("NONE")
                         + "\",\"mealPhase\":\"" + person.meal().map(value -> value.activity().phase().name()).orElse("NONE")
                         + "\",\"mealSourceContainer\":\"" + FrontierV3ServerDiagnostic.quote(mealContainer.map(SubjectId::value).orElse(""))
