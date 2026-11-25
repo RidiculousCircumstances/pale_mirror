@@ -282,22 +282,35 @@ final class FrontierV3OwnedLogisticsPlanning {
         if (needs.isEmpty()) clear("NO_UNCOVERED_NEEDS");
         return needs;
     }
-    /** Consume an existing result and its prepared dependency window only.
-     * No environment/calculation port is available on this path. */
-    Optional<LogisticsJob> advanceCompleted(Input input, long tick) {
+    /** Adopt one existing result or route wake, then enqueue at most one next
+     * slice of that same cursor. No candidate discovery or calculation runs here. */
+    Optional<LogisticsJob> advanceCompleted(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         var needs = currentNeeds(input);
-        var finished = needs.stream().filter(need -> completed(tasks.get(RequestKey.of(need)))).toList();
+        var finished = needs.stream().filter(need -> continuationReady(tasks.get(RequestKey.of(need)))).toList();
         var selected = turns.next(finished, RequestOrder::of);
         if (selected.isEmpty()) return Optional.empty();
-        var cursor = tasks.get(RequestKey.of(selected.orElseThrow())); observed = cursor;
-        try { return harvest(input, tick, cursor); }
-        finally {
-            if (tasks.values().stream().anyMatch(FrontierV3OwnedLogisticsPlanning::completed)) preparedReady.run();
-            if (witness != null && needs.stream().anyMatch(need -> runnable(need, tick))) ready.run();
+        var need = selected.orElseThrow(); var key = RequestKey.of(need);
+        var cursor = tasks.get(key); observed = cursor;
+        try {
+            var offer = cursor.future != null ? harvest(input, tick, cursor) : Optional.<LogisticsJob>empty();
+            // Harvest can retire this cursor. A current need alone cannot revive it.
+            if (offer.isEmpty() && tasks.get(key) == cursor && cursor.future == null && runnable(need, tick))
+                return advance(environment, input, tick, cursor);
+            return offer;
+        } finally {
+            if (readyContinuation()) preparedReady.run();
+            // Queue admission refusal leaves a CPU cursor with no external wake.
+            // Retain the ordinary retry instead of spinning the completion lane.
+            if (witness != null && needs.stream().anyMatch(value -> runnable(value, tick))) ready.run();
         }
     }
     private static boolean completed(Planning cursor) { return cursor != null && cursor.future != null && cursor.future.isDone(); }
+    private static boolean continuationReady(Planning cursor) {
+        return completed(cursor) || cursor != null && cursor.future == null && cursor.waiting && FrontierV3ResidentNavigation.nativeReady(cursor.key);
+    }
     boolean completed() { return tasks.values().stream().anyMatch(FrontierV3OwnedLogisticsPlanning::completed); }
+    boolean readyContinuation() { return tasks.values().stream().anyMatch(FrontierV3OwnedLogisticsPlanning::continuationReady); }
+    private void signalContinuation() { preparedReady.run(); ready.run(); }
     private boolean runnable(CargoDeliveryNeed need, long tick) {
         var key = RequestKey.of(need);
         if (tick < retryAfter.getOrDefault(key, Long.MIN_VALUE)) return false;
@@ -319,7 +332,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                     () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance))));
         }).ifPresent(future -> {
             cursor.future = future;
-            future.whenComplete((ignored, error) -> { cursor.completed = new Completion(future, System.nanoTime()); preparedReady.run(); ready.run(); });
+            future.whenComplete((ignored, error) -> { cursor.completed = new Completion(future, System.nanoTime()); signalContinuation(); });
         });
         return Optional.empty();
     }
@@ -349,7 +362,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             }
             return Optional.empty();
         }
-        cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); return Optional.empty();
+        cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, this::signalContinuation); return Optional.empty();
     }
     private boolean sourceCurrent(LogisticsJob job, ResourceStockState stock) {
         if (job.cargo() instanceof LogisticsJob.Materials material) {
