@@ -171,8 +171,9 @@ final class FrontierV3OwnedLogistics {
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null); if (economy == null) return;
             var eligible = economy.permissions().workers(ResidentWorkKind.LOGISTICS);
             planning.entrySet().removeIf(entry -> {
-                if (eligible.contains(entry.getKey()) && !state.jobs().containsKey(entry.getKey())) return false;
-                entry.getValue().clear(state.jobs().containsKey(entry.getKey()) ? "OWN_JOB_APPEARED" : "PERMISSION_WITHDRAWN"); return true;
+                if (eligible.contains(entry.getKey()) && !state.jobs().containsKey(entry.getKey()) && available(entry.getKey())) return false;
+                entry.getValue().clear(state.jobs().containsKey(entry.getKey()) ? "OWN_JOB_APPEARED"
+                        : !eligible.contains(entry.getKey()) ? "PERMISSION_WITHDRAWN" : "AUTHORITY_UNAVAILABLE"); return true;
             });
             var candidates = java.util.stream.Stream.concat(state.jobs().keySet().stream(), eligible.stream()).distinct()
                     .filter(actor -> {
