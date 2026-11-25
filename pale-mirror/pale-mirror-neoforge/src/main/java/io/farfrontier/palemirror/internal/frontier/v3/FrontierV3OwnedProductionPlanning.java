@@ -32,7 +32,7 @@ final class FrontierV3OwnedProductionPlanning {
                 .sorted(Comparator.comparing(StationOffer::station)).toList();
     }
     private final class Planning {
-        final Input input; final long tick, sequence; final SubjectId claim; final List<ProductionStationOwnerState> stations;
+        final Input input; final long tick, sequence; final SubjectId claim; List<ProductionStationOwnerState> stations;
         final PedestrianPreparationWaitIndex.Key key;
         PedestrianRouteCandidates<ProductionStationOwnerState> routes;
         List<StationOffer> offered;
@@ -45,9 +45,7 @@ final class FrontierV3OwnedProductionPlanning {
             this.input = input; latestInput = input; this.tick = tick; geometry = input.geometry(); latest = geometry;
             sequence = input.authority().acceptedSequences().getOrDefault(input.controller(), 0L) + 1;
             claim = new SubjectId("work:production-" + input.authority().owner().subject().value().replace(':', '-') + "-" + sequence);
-            stations = input.stations().stream().filter(value -> value.home().equals(input.controller().subject()))
-                    .sorted(Comparator.comparingLong((ProductionStationOwnerState value) -> value.station().workerStation().manhattanDistance(input.body().location().supportingSurface()))
-                        .thenComparing(value -> value.station().id())).toList();
+            stations = ordered(input);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.controller().subject()),
                     new CommandId("executor:production-plan/" + claim.value().replace(':', '/')));
             routes = new PedestrianRouteCandidates<>(stations.size(), 4); offered = offers(input);
@@ -55,7 +53,7 @@ final class FrontierV3OwnedProductionPlanning {
         Optional<Step> advance() {
             var current = offers(latestInput);
             if (!current.equals(offered)) {
-                offered = current; routes = new PedestrianRouteCandidates<>(stations.size(), 4);
+                offered = current; stations = ordered(latestInput); routes = new PedestrianRouteCandidates<>(stations.size(), 4);
             }
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
                 geometry = latest; routes.refreshDescriptions();
@@ -91,6 +89,11 @@ final class FrontierV3OwnedProductionPlanning {
                     Optional.empty(), false, new ProductionOperation.SettlementInitiator(selected.home()), Optional.empty());
             return Optional.of(new Step(Optional.of(new HouseholdProductionJob(admission, selected.station(), operation, List.of(), new HouseholdProductionJob.StationOutput(order.output()),
                     SettlementActivityState.Stage.ADMITTING, 0, HouseholdProductionJob.Phase.WORK, input.body().location().supportingSurface(), Optional.empty(), tick, 1, Optional.empty(), maintenance))));
+        }
+        private List<ProductionStationOwnerState> ordered(Input source) {
+            return source.stations().stream().filter(value -> value.home().equals(source.controller().subject()))
+                    .sorted(Comparator.comparingLong((ProductionStationOwnerState value) -> value.station().workerStation().manhattanDistance(source.body().location().supportingSurface()))
+                        .thenComparing(value -> value.station().id())).toList();
         }
         private Optional<PedestrianRouteCandidates.Choice<ProductionStationOwnerState>> candidate(long index) {
             station = Math.toIntExact(index); var id = stations.get(station).station().id();
