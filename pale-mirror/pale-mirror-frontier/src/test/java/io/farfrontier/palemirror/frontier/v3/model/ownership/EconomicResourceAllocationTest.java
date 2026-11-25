@@ -133,6 +133,40 @@ class EconomicResourceAllocationTest {
         assertEquals(1, assigned.resources().unclaimedQuantity(ContainerResourceAccounts.id(FUEL), HOME, LOG));
         assertEquals(0, assigned.resources().unclaimedQuantity(ContainerResourceAccounts.id(FUEL), HOME, PLANK));
     }
+    @Test void acceptedFuelPickupSurvivesAlternativeSelectionAndQuantityShrinkWithoutInventingIncomingStock() {
+        var output = new SubjectId("lot:bread-order");
+        var oven = new SettlementProductionPlan.Step(output, OVEN, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,
+                new ResourceCustody.Container(FUEL.containerId(), new ContainerSectionId("input")), Optional.of(FUEL), Map.of(), Optional.empty(),
+                Map.of(LOG, 300L, PLANK, 300L), Optional.of(PLANK), 300, 300, Map.of(PLANK, 1L));
+        var pickup = new SettlementProductionPlanning.PickupCommitment(new SubjectId("work:accepted-fuel"),
+                new EconomicResourceUse(output, OVEN, FUEL, LOG), new FungibleResourceCustodySupport.LotSelection(ACCOUNT, Map.of(LOGS, 5)));
+        var stock = initial(true);
+        var executable = SettlementProductionPlanning.retainPickups(oven, stock, List.of(pickup));
+        var assigned = admit(stock, decision(1, List.of(executable)));
+        assertEquals(new FuelRequirement(LOG, 5), assigned.allocations().fuel(OVEN).orElseThrow(),
+                "the exact accepted manifest remains withdrawable even if the next optimization prefers another kind or a smaller load");
+        assertEquals(stock.resources(), assigned.resources(), "accepted travel is still warehouse stock, not a delivered or consumed quantity");
+        assertEquals(1, assigned.resources().unclaimedQuantity(ContainerResourceAccounts.id(FUEL), HOME, LOG));
+        var again = admit(assigned, decision(2, List.of(SettlementProductionPlanning.retainPickups(oven, assigned, List.of(pickup)))));
+        assertEquals(new FuelRequirement(LOG, 5), again.allocations().fuel(OVEN).orElseThrow());
+        var conversionFirst = admit(stock, decision(1, List.of(mill(), executable)));
+        assertEquals(8, conversionFirst.allocations().available(LOG, Optional.of(purpose())));
+        assertEquals(0, conversionFirst.allocations().available(LOG, Optional.of(pickup.use())),
+                "a retained fuel trip cannot burn the logs assigned to its higher-priority conversion input");
+    }
+    @Test void obsoleteStepAndMissingSourceDoNotPinFuelOrResurrectCancelledDelivery() {
+        var oven = new SettlementProductionPlan.Step(new SubjectId("lot:current-bread"), OVEN, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,
+                new ResourceCustody.Container(FUEL.containerId(), new ContainerSectionId("input")), Optional.of(FUEL), Map.of(), Optional.empty(),
+                Map.of(LOG, 300L, PLANK, 300L), Optional.of(PLANK), 600, 300, Map.of(PLANK, 2L));
+        var old = new SettlementProductionPlanning.PickupCommitment(new SubjectId("work:old-fuel"),
+                new EconomicResourceUse(new SubjectId("lot:old-bread"), OVEN, FUEL, LOG),
+                new FungibleResourceCustodySupport.LotSelection(ACCOUNT, Map.of(LOGS, 5)));
+        var gone = new SettlementProductionPlanning.PickupCommitment(new SubjectId("work:missing-fuel"),
+                new EconomicResourceUse(oven.id(), OVEN, FUEL, LOG),
+                new FungibleResourceCustodySupport.LotSelection(ACCOUNT, Map.of(new SubjectId("lot:missing"), 5)));
+        assertEquals(oven, SettlementProductionPlanning.retainPickups(oven, initial(true), List.of(old, gone)));
+        assertEquals(oven, SettlementProductionPlanning.retainPickups(oven, initial(true), List.of()));
+    }
     @Test void finiteChoiceRetainsConversionAndFuelInsteadOfLosingTheRecoveryAlternative() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("wheat", 3), 320, Map.of("log", 300L, "plank", 300L), 0, 320, 320, 64);
         var saw = new SupplyPlanner.Process("saw", "plank", 4, Map.of("log", 1), 0, Map.of(), 0, 40, 40, 64);

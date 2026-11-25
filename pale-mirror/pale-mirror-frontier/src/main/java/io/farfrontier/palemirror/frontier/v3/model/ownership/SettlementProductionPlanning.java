@@ -8,6 +8,46 @@ import java.util.*;
  * uses one material budget; station executors do not repeat this selection. */
 public final class SettlementProductionPlanning {
     private SettlementProductionPlanning() { }
+    /** Accepted execution declarations, not delivered or reserved stock. Phase,
+     * movement and grant-generation churn do not change the promised pickup. */
+    public record PickupCommitment(SubjectId job, EconomicResourceUse use, FungibleResourceCustodySupport.LotSelection source) { }
+    public static List<PickupCommitment> pickupCommitments(Collection<LogisticsJob> jobs) {
+        return jobs.stream().filter(LogisticsJob::pendingPickup).filter(job -> job.economicUse().isPresent())
+                .filter(job -> job.cargo() instanceof LogisticsJob.Materials)
+                .sorted(Comparator.comparing(LogisticsJob::id)).map(job -> {
+                    var portion = (ActorContainerItemOrder.Portion.Fungible) ((LogisticsJob.Materials) job.cargo()).trip().take().portion();
+                    return new PickupCommitment(job.id(), job.economicUse().orElseThrow(),
+                            new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities()));
+                }).toList();
+    }
+    /** Keep an already accepted compatible pickup executable while the actual
+     * source exists. The stock owner still allocates finite quantities and gives
+     * conversion inputs precedence over fuel; this cannot reserve absent stock. */
+    static SettlementProductionPlan.Step retainPickups(SettlementProductionPlan.Step step, ResourceStockState stock, List<PickupCommitment> commitments) {
+        if (step.phase() == SettlementProductionPlan.Phase.DISPATCH) return step;
+        var applicable = commitments.stream().filter(value -> value.use().step().equals(step.id()) && value.use().producer().equals(step.producer()))
+                .filter(value -> FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(), value.source())).toList();
+        var materials = new TreeMap<>(step.materials());
+        var materialLoads = new TreeMap<String, Integer>();
+        var fuelLoads = new TreeMap<String, Long>();
+        for (var commitment : applicable) {
+            var use = commitment.use();
+            if (use.destination().equals(step.input()) && materials.containsKey(use.item()))
+                materialLoads.merge(use.item(), commitment.source().quantity(), Math::addExact);
+            if (step.fuelPort().filter(use.destination()::equals).isPresent() && step.fuels().containsKey(use.item()))
+                fuelLoads.merge(use.item(), (long) commitment.source().quantity(), Math::addExact);
+        }
+        materialLoads.forEach((kind, count) -> materials.merge(kind, Math.addExact(present(stock, step.input(), kind), count), Math::max));
+        var preferred = step.preferredFuel(); long heat = step.heat();
+        if (!fuelLoads.isEmpty()) {
+            preferred = Optional.of(preferred.filter(fuelLoads::containsKey).orElseGet(fuelLoads::firstKey));
+            long storedHeat = step.fuels().entrySet().stream().mapToLong(fuel -> Math.multiplyExact(fuel.getValue(),
+                    present(stock, step.fuelPort().orElseThrow(), fuel.getKey()))).reduce(0L, Math::addExact);
+            heat = Math.max(heat, Math.addExact(storedHeat, Math.multiplyExact(fuelLoads.get(preferred.orElseThrow()), step.fuels().get(preferred.orElseThrow()))));
+        }
+        return new SettlementProductionPlan.Step(step.id(), step.producer(), step.recipe(), step.phase(), step.input(), step.fuelPort(),
+                materials, step.preparation(), step.fuels(), preferred, heat, step.currentHeat(), step.dependencies());
+    }
     public static SettlementProductionPlan choose(FrontierRuleset rules, SettlementEconomyState economy,
             ResourceStockState stock, List<ContainerRecord> stores, List<ExactEquipmentState> equipment,
             Collection<ResidentProfile> living, SettlementActivityState activity, List<ProductionStationOwnerState> stations,
@@ -58,9 +98,11 @@ public final class SettlementProductionPlanning {
         rules.production().recipes().forEach(recipe -> {
             managed.add(recipe.product().itemKind()); recipe.ingredients().forEach(input -> managed.addAll(input.acceptedItems()));
         });
+        var commitments = pickupCommitments(couriers);
+        var executable = steps.stream().map(step -> retainPickups(step, stock, commitments)).toList();
         return new SettlementProductionPlan(economy.owner(), economy.production().map(SettlementProductionPlan::sequence).orElse(0L) + 1,
                 stores.stream().filter(store -> ResourceStorageSelection.permitsWithdrawal(store, economy.owner().subject(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
-                        .map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet()), managed, steps, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets());
+                        .map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet()), managed, executable, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets());
     }
     private static Optional<StationSupplyOrder> fit(ProductionRecipe recipe, StationSupplyOrder proposed, Map<String, Integer> budget,
             ResourceStockState stock, ProductionStationSpec station) {

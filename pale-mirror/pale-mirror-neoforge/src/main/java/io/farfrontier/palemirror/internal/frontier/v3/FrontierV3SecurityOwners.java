@@ -995,8 +995,10 @@ final class FrontierV3SecurityOwners {
                 bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(LogisticsPublished.class, message -> {
                 var handle = logistics.get(message.projection().state().owner().subject());
+                var priorPickups = SettlementProductionPlanning.pickupCommitments(notifiedCouriers.getOrDefault(handle.owner.subject(), Map.of()).values());
                 handle.published(message.projection());
                 var jobs = handle.state().orElseThrow().jobs();
+                if (!priorPickups.equals(SettlementProductionPlanning.pickupCommitments(jobs.values()))) bindings.staffingReady(handle.owner.subject());
                 bindings.nativeBodyChanges(notifiedCouriers.getOrDefault(handle.owner.subject(), Map.of()), jobs);
                 notifiedCouriers.put(handle.owner.subject(), jobs);
                 bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;

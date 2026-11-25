@@ -16,11 +16,11 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedProductionAllocation {
     private record StationBasis(SubjectId station, Object supply, Object output, boolean transformed, boolean needsFuel, long idleRevision) { }
     private record Basis(Object resources, Object field, Object forest, Object mine, Object permissions,
-            List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market) {
+            List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market, List<SettlementProductionPlanning.PickupCommitment> pickups) {
         boolean same(Basis other) {
             return other != null && resources == other.resources && field == other.field && forest == other.forest && mine == other.mine
                     && permissions == other.permissions && equipment.equals(other.equipment) && living.equals(other.living)
-                    && stations.equals(other.stations) && incoming.equals(other.incoming) && market.equals(other.market);
+                    && stations.equals(other.stations) && incoming.equals(other.incoming) && market.equals(other.market) && pickups.equals(other.pickups);
         }
     }
     private final class Home {
@@ -81,14 +81,14 @@ final class FrontierV3OwnedProductionAllocation {
         var stores = stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
         var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.id, state, stores, activity, stations, living, level.getGameTime());
         var sourcing = market.apply(home.id, level.getGameTime());
+        var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
         var basis = new Basis(state.resources(), input.field().map(CultivationOwnerState::fields).orElse(null), input.forest().map(ForestryOwnerState::sources).orElse(null),
                 input.mining().map(ExtractionOwnerState::sources).orElse(null), economic.permissions(), input.equipment(), living,
                 stations.stream().map(station -> new StationBasis(station.station().id(), station.supply(), station.machine().operation().map(ProductionOperation::outputId),
                         station.machine().operation().filter(ProductionOperation::transformed).isPresent(),
                         station.machine().operation().filter(operation -> !operation.complete() && !operation.transformed() && station.machine().burnRemaining(level.getGameTime()) == 0).isPresent(),
-                        station.canPrepare() ? station.revision() : -1L)).toList(), input.incoming(), sourcing.basis());
+                        station.canPrepare() ? station.revision() : -1L)).toList(), input.incoming(), sourcing.basis(), SettlementProductionPlanning.pickupCommitments(couriers));
         if (basis.same(home.acceptedBasis) && level.getGameTime() < home.nextAudit) return;
-        var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
         home.preparedBasis = basis;
         long tick = level.getGameTime();
         environment.<Optional<SettlementProductionPlan>>prepareOwnerSlices(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
