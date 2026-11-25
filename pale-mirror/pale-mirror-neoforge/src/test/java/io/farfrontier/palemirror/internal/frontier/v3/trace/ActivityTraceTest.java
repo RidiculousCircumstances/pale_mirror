@@ -115,6 +115,32 @@ class ActivityTraceTest {
         assertEquals(2, report.getAsJsonObject("confirmedEvents").get("resource:STATION_FUEL:APPLIED").getAsInt());
         assertEquals(1, report.get("duplicateEffects").getAsInt()); assertEquals(0, report.get("conflictingEffects").getAsInt());
     }
+    @Test void multiStationAllocationRetainsAllRequirementsWithoutOversizedDiagnosticLoss(@TempDir Path dir) throws Exception {
+        var stockOwner = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, SCOPE.settlement());
+        var economy = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, SCOPE.settlement());
+        var needs = Map.of("minecraft:wheat", 3, "minecraft:oak_log", 2, "minecraft:oak_planks", 2, "minecraft:stick", 2, "minecraft:coal", 1);
+        var steps = new ArrayList<SettlementProductionPlan.Step>(); var sources = new ArrayList<ResourceStockSource>();
+        for (int i = 0; i < 40; i++) {
+            var container = new SubjectId("container:allocation-" + i); sources.add(ResourceStockSource.fresh(stockOwner, container));
+            var producer = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:allocation-" + i));
+            steps.add(new SettlementProductionPlan.Step(new SubjectId("lot:allocation-" + i), producer, new ProductionRecipe.Id("pale_mirror:bread"),
+                    SettlementProductionPlan.Phase.SUPPLY, new ResourceCustody.Container(container, ContainerSectionId.INPUT), Optional.empty(),
+                    needs, Optional.empty(), Map.of(), Optional.empty(), 0, 0, Map.of("minecraft:wheat", 30L)));
+        }
+        var plan = new SettlementProductionPlan(economy, 1, Set.of(), needs.keySet(), steps, Map.of(), List.of());
+        var stock = ResourceStockState.fresh(stockOwner, FungibleResourceLedger.empty(),
+                Map.of(new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, SCOPE.settlement()), Set.of(ActorActivityKind.PRODUCTION)), ResourceStockSources.fresh(sources))
+                .apply(new ResourceAllocationChanged(stockOwner, new OwnerOperationId(economy, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan));
+        var file = dir.resolve("allocation.jfr");
+        try (var trace = start(file)) { ActivityTraceOwners.allocation(SCOPE, stock); }
+        var report = ActivityTraceReport.write(file);
+        assertEquals(0, report.get("producerErrors").getAsInt()); assertTrue(report.get("completeCapture").getAsBoolean());
+        var points = RecordingFile.readAllEvents(file).stream().filter(event -> event.getEventType().getName().equals("pale_mirror.ResidentActivity")
+                && event.getString("component").equals("economic-allocation")).toList();
+        assertEquals(40, points.stream().filter(event -> event.getString("phase").equals("STEP")).count());
+        assertEquals(200, points.stream().filter(event -> event.getString("phase").equals("MATERIAL")).count());
+        assertEquals(40, points.stream().filter(event -> event.getString("phase").equals("DEPENDENCY")).count());
+    }
     @Test void diagnosticLossAndDamagedFilesAreVisibleInsteadOfAHealthySummary(@TempDir Path dir) throws Exception {
         var file=dir.resolve("loss.jfr");
         try(var trace=start(file)) {

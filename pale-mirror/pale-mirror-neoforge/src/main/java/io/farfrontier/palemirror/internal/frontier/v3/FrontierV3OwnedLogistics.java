@@ -199,7 +199,7 @@ final class FrontierV3OwnedLogistics {
                     if (!ActivityTrace.enabled(scope)) return;
                     var details = new TreeMap<String, Object>(event.facts());
                     details.put("economyRevision", bindings.economies().get(owner.owner.subject()).state().map(SettlementEconomyState::revision).orElse(-1L));
-                    ActivityTrace.record(scope, null, "logistics-preparation", ActivityTrace.Kind.EVENT, event.phase(), event.reason(),
+                    ActivityTrace.record(scope, null, "logistics-preparation", ActivityTrace.Kind.DECISION, event.phase(), event.reason(),
                             actor.value(), nativeLevel.getGameTime(), owner.state().map(LogisticsOwnerState::revision).orElse(-1L), "ADVISORY", details);
                 })).advance(environment,
                         new FrontierV3OwnedLogisticsPlanning.Input(environment.geometry(), state, authority, facts, stock.state().orElseThrow(), stock.sources,

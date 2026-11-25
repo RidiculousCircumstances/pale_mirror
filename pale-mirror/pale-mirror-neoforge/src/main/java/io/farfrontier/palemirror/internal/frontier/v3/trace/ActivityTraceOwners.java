@@ -11,14 +11,36 @@ public final class ActivityTraceOwners {
     public static void allocation(ActivityTrace.Scope scope, ResourceStockState state) {
         if (!ActivityTrace.enabled(scope) || state.allocations().plan().isEmpty()) return;
         var plan = state.allocations().plan().orElseThrow();
-        var assignments = state.allocations().remaining().entrySet().stream().filter(entry -> entry.getValue() > 0)
-                .map(entry -> Map.<String, Object>of("step", entry.getKey().step().value(), "producer", entry.getKey().producer().subject().value(),
-                        "destination", entry.getKey().destination().toString(), "item", entry.getKey().item(), "quantity", entry.getValue())).toList();
-        ActivityTrace.record(scope, null, "economic-allocation", ActivityTrace.Kind.EVENT, "ADMITTED", "STOCK_CONFIRMED", Long.toString(plan.sequence()),
-                -1, state.revision(), "BOOKKEEPING", Map.of("sequence", plan.sequence(), "assignments", assignments,
-                        "free", state.allocations().unassigned(), "chain", plan.chain(), "steps", plan.steps().stream().map(step -> Map.<String, Object>of(
-                                "id", step.id().value(), "producer", step.producer().subject().value(), "recipe", step.recipe().value(), "phase", step.phase().name(),
-                                "preferredFuel", step.preferredFuel().orElse(""), "dependencies", step.dependencies())).toList()));
+        allocation(scope, state.revision(), plan.sequence(), "ADMITTED", "decision", Map.of(
+                "sequence", plan.sequence(), "steps", plan.steps().size(), "processes", plan.chain().size(),
+                "assignments", state.allocations().remaining().values().stream().filter(count -> count > 0).count()));
+        // Keep each semantic fact bounded. A whole multi-station plan exceeds
+        // the recorder's4KiB event limit even for ordinary settlements.
+        for (var step : plan.steps()) {
+            String id = "step/" + step.id().value();
+            allocation(scope, state.revision(), plan.sequence(), "STEP", id, Map.of(
+                    "id", step.id().value(), "producer", step.producer().subject().value(), "recipe", step.recipe().value(),
+                    "phase", step.phase().name(), "preferredFuel", step.preferredFuel().orElse(""), "heat", step.heat(), "currentHeat", step.currentHeat()));
+            step.materials().forEach((item, count) -> allocation(scope, state.revision(), plan.sequence(), "MATERIAL", id + "/" + item, Map.of("item", item, "quantity", count)));
+            step.dependencies().forEach((item, count) -> allocation(scope, state.revision(), plan.sequence(), "DEPENDENCY", id + "/" + item, Map.of("item", item, "quantity", count)));
+        }
+        for (var process : plan.chain()) {
+            String id = "process/" + process.process();
+            allocation(scope, state.revision(), plan.sequence(), "PROCESS", id, Map.of("process", process.process(), "product", process.product(), "batches", process.batches()));
+            process.inputs().forEach((item, count) -> allocation(scope, state.revision(), plan.sequence(), "PROCESS_INPUT", id + "/" + item, Map.of("item", item, "quantity", count)));
+            process.fuels().forEach((item, count) -> allocation(scope, state.revision(), plan.sequence(), "PROCESS_FUEL", id + "/" + item, Map.of("item", item, "quantity", count)));
+        }
+        state.allocations().remaining().forEach((use, count) -> {
+            if (count > 0) allocation(scope, state.revision(), plan.sequence(), "ASSIGNMENT", "assignment/" + use, Map.of(
+                    "step", use.step().value(), "producer", use.producer().subject().value(), "destination", use.destination().toString(), "item", use.item(), "quantity", count));
+        });
+        state.allocations().unassigned().forEach((item, count) -> {
+            if (count > 0) allocation(scope, state.revision(), plan.sequence(), "FREE", "free/" + item, Map.of("item", item, "quantity", count));
+        });
+    }
+    private static void allocation(ActivityTrace.Scope scope, long revision, long sequence, String phase, String reference, Map<String, ?> facts) {
+        ActivityTrace.record(scope, null, "economic-allocation", ActivityTrace.Kind.EVENT, phase, "STOCK_CONFIRMED", sequence + "/" + reference,
+                -1, revision, "BOOKKEEPING", facts);
     }
     public static void authority(UUID incarnation, ResidentAuthorityState state) {
         if (!ActivityTrace.enabled(incarnation) || state.profile().isEmpty()) return;

@@ -253,7 +253,7 @@ final class FrontierV3OwnedFieldWork {
                                     "expectedJobCurrent", input.expected().equals(Optional.ofNullable(result.state().jobs().get(input.actor())))));
                 });
                 for (var input : home.reviewInputs) if (result.accepted(input.actor())) fieldPilot.deposited(input, result.state());
-                ActivityTrace.record(home.traceScope, null, "field-batch", ActivityTrace.Kind.EVENT, "ADOPTED", "BOUNDED_READY_COHORT", owner.owner.subject().value(),
+                ActivityTrace.record(home.traceScope, null, "field-batch", ActivityTrace.Kind.DECISION, "ADOPTED", "BOUNDED_READY_COHORT", owner.owner.subject().value(),
                         level.getGameTime(), result.state().revision(), "", Map.of("inputs", home.reviewInputs.size(), "accepted", result.reviews().values().stream().filter(Boolean::booleanValue).count()));
                 home.reviewInputs = List.of();
                 owner.published(new PersistentCultivation.Projection(result.state().revision(), result.state()));
@@ -464,7 +464,7 @@ final class FrontierV3OwnedFieldWork {
         } while (true);
         if (!inputs.isEmpty()) {
             home.reviewInputs = List.copyOf(inputs);
-            ActivityTrace.record(home.traceScope, null, "field-batch", ActivityTrace.Kind.EVENT, "PREPARED", "BOUNDED_READY_COHORT", owner.owner.subject().value(),
+            ActivityTrace.record(home.traceScope, null, "field-batch", ActivityTrace.Kind.DECISION, "PREPARED", "BOUNDED_READY_COHORT", owner.owner.subject().value(),
                     level.getGameTime(), state.revision(), "", Map.of("inputs", home.reviewInputs.size()));
             var reviews = home.reviewInputs;
             send(home, owner, reply -> new PersistentCultivation.ReviewWorks(reviews, reply));
