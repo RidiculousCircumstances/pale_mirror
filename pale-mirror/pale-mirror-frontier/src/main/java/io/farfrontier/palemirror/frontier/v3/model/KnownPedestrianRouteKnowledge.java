@@ -348,8 +348,12 @@ public final class KnownPedestrianRouteKnowledge {
     /** Work families receive real supported/body-clear candidates, never a guessed constant Y. */
     public List<SurfaceAnchor> interactionStations(BlockPosition target,
             io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach reach) {
+        return interactionAccess(target, reach).candidates();
+    }
+    public io.farfrontier.palemirror.frontier.v3.model.geometry.BlockWorkAccess.Assessment interactionAccess(BlockPosition target,
+            io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach reach) {
         return interactions.get(new InteractionQuery(target, reach),
-                () -> io.farfrontier.palemirror.frontier.v3.model.geometry.BlockWorkAccess.candidates(geometry, target, reach));
+                () -> io.farfrontier.palemirror.frontier.v3.model.geometry.BlockWorkAccess.assess(geometry, target, reach));
     }
     public int formationSpacing(int requested) {
         return profile == null ? requested : io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianHeadway.formationSpacing(requested, profile.width());
@@ -862,7 +866,7 @@ public final class KnownPedestrianRouteKnowledge {
     // Geometry, profile and access scope belong to this immutable view. Repeated
     // cooperative route polls reuse only candidate facts, never availability,
     // route completion, reservations or permission to interact with a container.
-    private final BoundedValueMemo<InteractionQuery, List<SurfaceAnchor>> interactions = BoundedValueMemo.readMostly(64);
+    private final BoundedValueMemo<InteractionQuery, io.farfrontier.palemirror.frontier.v3.model.geometry.BlockWorkAccess.Assessment> interactions = BoundedValueMemo.readMostly(64);
     private record InteractionQuery(BlockPosition target,
             io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach reach) { }
 }

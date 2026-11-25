@@ -7,14 +7,25 @@ import java.util.*;
 /** Common multi-level work access candidates. Does not select work, reserve space or calculate a route. */
 public final class BlockWorkAccess {
     private BlockWorkAccess() { }
+    public record Assessment(List<SurfaceAnchor> candidates, boolean coverageComplete) {
+        public Assessment { candidates = List.copyOf(candidates); }
+    }
     public static List<SurfaceAnchor> candidates(PedestrianRouteGeometry geometry, BlockPosition target, BlockInteractionReach reach) {
+        return assess(geometry, target, reach).candidates();
+    }
+    /** An empty known set is not a proof that unknown terrain has no work contact. */
+    public static Assessment assess(PedestrianRouteGeometry geometry, BlockPosition target, BlockInteractionReach reach) {
         var result = new ArrayList<SurfaceAnchor>(); int radius = Math.ceilDiv(reach.radiusMilli(), 1000);
+        boolean complete = true;
         for (int x = target.x() - radius; x <= target.x() + radius; x++)
             for (int z = target.z() - radius; z <= target.z() + radius; z++) {
                 if (!geometry.bounds().contains(new BlockPosition(x, target.y(), z))) continue;
-                for (var surface : geometry.surfacesAt(x, z))
-                    if (reach.contains(surface, target) && geometry.clearanceKnown(surface) && geometry.clearStation(surface)) result.add(surface);
+                if (!geometry.supportColumnKnown(x, z)) complete = false;
+                for (var surface : geometry.surfacesAt(x, z)) if (reach.contains(surface, target)) {
+                    if (!geometry.clearanceKnown(surface)) complete = false;
+                    else if (geometry.clearStation(surface)) result.add(surface);
+                }
             }
-        return List.copyOf(result);
+        return new Assessment(result, complete);
     }
 }

@@ -10,6 +10,27 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** A real upper pantry port with a retained invalid container-top preferred contact. */
 class UpperStorageEquipmentTest {
+    @Test void emptyWorkContactsDistinguishMissingTerrainFromKnownObstacles() {
+        record Geometry(boolean columnKnown, boolean clearanceKnown, boolean blocked)
+                implements io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry {
+            public WorldBounds bounds() { return new WorldBounds(-5, -5, 11, 11); }
+            public SurfaceAnchor supportAt(int x, int z) { return x == 0 && z == 0 ? SurfaceAnchor.at(0, 0, 0) : null; }
+            public boolean supportColumnKnown(int x, int z) { return columnKnown; }
+            public boolean clearanceKnown(SurfaceAnchor surface) { return clearanceKnown; }
+            public boolean blocked(SurfaceAnchor surface) { return blocked; }
+        }
+        var target = new BlockPosition(0, 1, 0);
+        var reach = BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN;
+        var blocked = io.farfrontier.palemirror.frontier.v3.model.geometry.BlockWorkAccess.assess(new Geometry(true, true, true), target, reach);
+        assertTrue(blocked.candidates().isEmpty());
+        assertTrue(blocked.coverageComplete(), "known obstacles can rule out every contact");
+        var missingBody = io.farfrontier.palemirror.frontier.v3.model.geometry.BlockWorkAccess.assess(new Geometry(true, false, false), target, reach);
+        assertTrue(missingBody.candidates().isEmpty());
+        assertFalse(missingBody.coverageComplete(), "missing clearance cannot prove inaccessibility");
+        var partial = io.farfrontier.palemirror.frontier.v3.model.geometry.BlockWorkAccess.assess(new Geometry(false, true, false), target, reach);
+        assertEquals(List.of(SurfaceAnchor.at(0, 0, 0)), partial.candidates(), "an independently known contact remains usable in a partial survey");
+        assertFalse(partial.coverageComplete(), "a usable contact does not certify the surrounding unknown columns");
+    }
     @Test void repeatedPantryApproachFactsStayBoundToExactGeometryProfileScopeAndReach() {
         var state = donated(); var container = upper(state);
         var endpoint = state.inventory().containers().get(container).storage().orElseThrow().endpoint();

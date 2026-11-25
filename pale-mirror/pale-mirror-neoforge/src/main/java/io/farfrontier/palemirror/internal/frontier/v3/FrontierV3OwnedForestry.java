@@ -20,7 +20,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedForestry {
     private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SiteUseState rights, SettlementActivityState household, ResourceStockState stock,
             List<ResidentProfile> living, List<ProductionStationOwnerState> stations, List<ContainerRecord> containers, long tick,
-            Set<TreeId> failedSources, FrontierV3OwnedManufacturing.Input manufacturing) { }
+            Set<TreeId> explorationSources, FrontierV3OwnedManufacturing.Input manufacturing) { }
     private static final class Preparation {
         final Input input;
         List<GrayboxForestPlan.Header> candidates;
@@ -30,7 +30,7 @@ final class FrontierV3OwnedForestry {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.forest().owner().subject();
             if (candidates == null) {
                 if (input.forest().sources().values().stream().anyMatch(source -> source.tree().remaining() > 0
-                        && !input.failedSources().contains(source.tree().declaration().id())
+                        && !input.explorationSources().contains(source.tree().declaration().id())
                         && input.forest().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.felling().tree().equals(source.tree().reference()))))
                     return Optional.of(Optional.empty());
                 long fuel = HouseholdFuelDemand.missingBurnTicks(rules, input.living(), input.household(), input.stock(), input.stations(), input.containers(), input.tick());
@@ -118,12 +118,12 @@ final class FrontierV3OwnedForestry {
         }
         var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(stock.owner)).flatMap(value -> value.state().stream()).toList();
         var containers = stock.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
-        var failedSources = work.failedSources(state);
+        var explorationSources = work.explorationSources(state);
         if (ActivityTrace.enabled(FrontierV3ActivityTrace.scope(level, id)))
             ActivityTrace.record(FrontierV3ActivityTrace.scope(level, id), null, "forestry-discovery", ActivityTrace.Kind.DECISION,
-                    failedSources.isEmpty() ? "ORDINARY" : "EXPLORING_ALTERNATIVE", "", "source-discovery", tick, state.revision(), "",
-                    Map.of("failedSources", failedSources));
-        tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), household.state().orElseThrow(), stock.state().orElseThrow(), living, stations, containers, tick, failedSources,
+                    explorationSources.isEmpty() ? "ORDINARY" : "EXPLORING_ALTERNATIVE", "", "source-discovery", tick, state.revision(), "",
+                    Map.of("explorationSources", explorationSources));
+        tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), household.state().orElseThrow(), stock.state().orElseThrow(), living, stations, containers, tick, explorationSources,
                 FrontierV3OwnedManufacturing.capture(bootstrap, bindings, id, stock.state().orElseThrow(), containers, household.state().orElseThrow(), stations, living, tick))));
     }
 }
