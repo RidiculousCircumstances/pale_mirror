@@ -8,6 +8,27 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BreadWorkflowTest {
+    @Test void allocationProgressCannotInventSupplyAndCancelledUnstartedWorkReplays() throws Exception {
+        try (var environment = TestWorkflowEnvironment.newInstance()) {
+            environment.newWorker("food").registerWorkflowImplementationTypes(BreadWorkflowImpl.class);
+            environment.start();
+            var order = new Order("world", "settlement:1", "station:mill", 3, "lot:planks", "accepted-economic-step");
+            var workflow = environment.getWorkflowClient().newWorkflowStub(BreadWorkflow.class,
+                    WorkflowOptions.newBuilder().setWorkflowId(order.workflowId()).setTaskQueue("food").build());
+            WorkflowClient.start(workflow::fulfill, order); awaitStage(workflow, Stage.SUPPLY);
+            workflow.progress(new Progress(order.workflowId(), 8, 10, ProgressKind.WAITING_RESOURCES, "awaiting timber"));
+            workflow.progress(new Progress(order.workflowId(), 9, 20, ProgressKind.ALLOCATED, "timber assigned, not delivered"));
+            workflow.progress(new Progress(order.workflowId(), 8, 30, ProgressKind.WAITING_RESOURCES, "late old reply"));
+            workflow.progress(new Progress("another-order", 10, 40, ProgressKind.CANCELLED, "foreign cancellation"));
+            assertEquals(Stage.SUPPLY, workflow.state().stage());
+            assertEquals(ProgressKind.ALLOCATED, workflow.state().progress().kind());
+            assertTrue(workflow.state().evidence().isEmpty());
+            workflow.progress(new Progress(order.workflowId(), 10, 50, ProgressKind.CANCELLED, "step withdrawn; no retained physical work"));
+            var result = WorkflowStub.fromTyped(workflow).getResult(10, java.util.concurrent.TimeUnit.SECONDS, State.class);
+            assertEquals(Stage.CANCELLED, result.stage()); assertTrue(result.evidence().isEmpty());
+            WorkflowReplayer.replayWorkflowExecution(environment.getWorkflowClient().fetchHistory(order.workflowId()), BreadWorkflowImpl.class);
+        }
+    }
     @Test void duplicateAndPrematureEvidenceCannotSkipPhysicalStagesAndCompletedHistoryReplays() throws Exception {
         try (var environment = TestWorkflowEnvironment.newInstance()) {
             environment.newWorker("food").registerWorkflowImplementationTypes(BreadWorkflowImpl.class);

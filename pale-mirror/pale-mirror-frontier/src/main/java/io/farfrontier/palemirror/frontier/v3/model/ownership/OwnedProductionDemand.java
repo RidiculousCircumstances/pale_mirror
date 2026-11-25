@@ -34,8 +34,9 @@ public final class OwnedProductionDemand {
     }
     private record EquipmentChoice(ProductionRecipe recipe, Optional<ExactItemStack> target, long useful, int units) { }
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
-            List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation) {
-        public Result { Objects.requireNonNull(valuation); requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked); toolDeficits = List.copyOf(toolDeficits); }
+            List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
+            List<ProductionChainAllocation.PlannedProcess> chain) {
+        public Result { Objects.requireNonNull(valuation); requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked); toolDeficits = List.copyOf(toolDeficits); chain = List.copyOf(chain); }
     }
     private final Input input;
     private final Map<String, Integer> available;
@@ -253,6 +254,20 @@ public final class OwnedProductionDemand {
         });
         var plan = new SupplyPlanner().plan(facts, processes, List.of(), sourcing);
         var byId = recipes.stream().collect(java.util.stream.Collectors.toMap(recipe -> recipe.id().value(), recipe -> recipe));
+        // Select a single finite branch across roots. Retain its actual recursive
+        // fuel choices: per-station advice must not independently spend the same
+        // conversion feedstock as raw fuel.
+        var shared = new ProductionChainAllocation(processes, present(), Map.of(), labour(), Map.of(), referencesForPresent());
+        for (var root : targets.entrySet().stream().sorted(Comparator
+                .<Map.Entry<String, Long>>comparingInt(entry -> input.consumableTargets().containsKey(entry.getKey()) ? 0 : 1)
+                .thenComparing(Map.Entry::getKey)).toList()) {
+            long wanted = Math.max(0, root.getValue() - incoming.getOrDefault(root.getKey(), 0L) - promised.getOrDefault(root.getKey(), 0L));
+            if (wanted == 0) continue;
+            var alternatives = processes.stream().filter(process -> process.product().equals(root.getKey()))
+                    .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
+            shared = shared.allocate(root.getKey(), wanted, Long.MAX_VALUE, alternatives).next();
+        }
+        var chosen = shared.plannedProcesses().stream().collect(java.util.stream.Collectors.toMap(ProductionChainAllocation.PlannedProcess::process, java.util.function.Function.identity()));
         var requests = new ArrayList<>(repairs); var raw = new TreeMap<String, Long>();
         for (var entry : plan.demands().entrySet()) {
             var demand = entry.getValue(); var recipe = demand.process().map(byId::get).orElse(null);
@@ -265,9 +280,23 @@ public final class OwnedProductionDemand {
                 if (missing > 0) raw.put(entry.getKey(), missing);
             }
         }
+        var selectedSources = new TreeMap<String, Long>();
+        for (var selected : chosen.values()) {
+            var recipe = byId.get(selected.process());
+            if (recipe == null) {
+                var process = processes.stream().filter(value -> value.id().equals(selected.process())).findFirst().orElseThrow();
+                selectedSources.merge(selected.product(), Math.multiplyExact(selected.batches(), process.outputPerBatch()), Math::addExact);
+                continue;
+            }
+            requests.removeIf(request -> request.maintenance().isEmpty() && request.recipe().id().equals(recipe.id()));
+            requests.add(new Request(recipe, selected.batches(), input.stations().stream().anyMatch(station ->
+                    ready(input.rules(), input.stock(), input.stores(), station, recipe, 1000, input.tick()))
+                    || recipe.allocate(available, 1).isPresent()));
+        }
+        raw.putAll(selectedSources);
         requests.sort(Comparator.comparing(Request::inputsReady).reversed().thenComparing(value -> value.recipe().id().value()));
         return new Result(requests, raw, blocked, deficits, plan,
-                GoodsProductionPricing.assess(valuationProcesses.stream().map(ProductionCost::from).toList(), processes, plan, costs));
+                GoodsProductionPricing.assess(valuationProcesses.stream().map(ProductionCost::from).toList(), processes, plan, costs), shared.plannedProcesses());
     }
     private Map<String, Long> labour() { return labour(processes); }
     private static Map<String, Long> labour(List<SupplyPlanner.Process> processes) {

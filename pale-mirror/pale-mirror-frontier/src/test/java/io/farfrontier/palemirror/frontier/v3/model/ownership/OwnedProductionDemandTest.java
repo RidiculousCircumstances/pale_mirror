@@ -151,7 +151,7 @@ class OwnedProductionDemandTest {
         var f = batchStock(Map.of("minecraft:wheat", 2, "minecraft:coal", 4), Map.of("minecraft:wheat", 1));
         var recipe = RULES.production().require(BakeryRecipes.BREAD); var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
-        var demand = new OwnedProductionDemand.Result(List.of(new OwnedProductionDemand.Request(recipe, 20, true)), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()));
+        var demand = new OwnedProductionDemand.Result(List.of(new OwnedProductionDemand.Request(recipe, 20, true)), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of());
         var order = StationSupplyPlanning.prepare(RULES, oven, f.stock(), f.stores(), List.of(), List.of(worker), demand, 0).orElseThrow();
         assertEquals(1, order.batches()); assertEquals(Map.of("minecraft:wheat", 3), order.materials());
         assertEquals(3, f.stock().resources().totalQuantity(HOME, "minecraft:wheat"));

@@ -1,0 +1,147 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
+import io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockCodec;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class EconomicResourceAllocationTest {
+    private static final WorldId WORLD = new WorldId("test:allocation");
+    private static final SubjectId HOME = new SubjectId("settlement:test"), ACTOR = new SubjectId("resident:test"), STORE = new SubjectId("container:depot");
+    private static final SubjectId ACCOUNT = new SubjectId("custody:depot"), CARRIED = new SubjectId("custody:carried"), LOGS = new SubjectId("lot:logs");
+    private static final String LOG = "minecraft:oak_log", PLANK = "minecraft:oak_planks";
+    private static final CanonicalOwnerId STOCK = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME);
+    private static final CanonicalOwnerId ECONOMY = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
+    private static final CanonicalOwnerId COURIER = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.LOGISTICS, HOME);
+    private static final CanonicalOwnerId MILL = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:mill"));
+    private static final CanonicalOwnerId OVEN = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:oven"));
+    private static final SurfaceAnchor FLOOR = new SurfaceAnchor(new BlockPosition(0, 64, 0));
+    private static final ResourceCustody.Container INPUT = new ResourceCustody.Container(new SubjectId("container:mill"), new ContainerSectionId("input"));
+    private static final ResourceCustody.Container FUEL = new ResourceCustody.Container(new SubjectId("container:oven"), new ContainerSectionId("fuel"));
+    private static final SubjectId STEP = new SubjectId("lot:planks-order");
+    private static SettlementProductionPlan.Step mill() {
+        var recipe = new ProductionRecipe.Id("pale_mirror:oak_planks");
+        var order = new StationSupplyOrder(MILL, 1, recipe, 8, Map.of(LOG, 8), Optional.empty(), STEP);
+        return new SettlementProductionPlan.Step(STEP, MILL, recipe, SettlementProductionPlan.Phase.SUPPLY, INPUT, Optional.empty(),
+                Map.of(LOG, 8), Optional.of(order), Map.of(), Optional.empty(), 0, 0, Map.of(LOG, 8L));
+    }
+    private static SettlementProductionPlan decision(long sequence, List<SettlementProductionPlan.Step> steps) {
+        return new SettlementProductionPlan(ECONOMY, sequence, Set.of(STORE), Set.of(LOG, PLANK), steps, Map.of(), List.of());
+    }
+    private static ResourceStockState admit(ResourceStockState stock, SettlementProductionPlan plan) {
+        var event = new ResourceAllocationChanged(STOCK, new OwnerOperationId(ECONOMY, OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan);
+        assertEquals(event, ResourceStockCodec.event(ResourceStockCodec.event(event)));
+        return recovered(stock.apply(event));
+    }
+    private static ResourceStockState initial(boolean prefetch) {
+        var lots = new HashMap<SubjectId, ResourceLot>(); var accounts = new HashMap<SubjectId, CustodyAccount>();
+        lots.put(LOGS, new ResourceLot(LOGS, HOME, LOG, 8, "finite-timber", List.of()));
+        var stored = new HashMap<SubjectId, Integer>(); stored.put(LOGS, 8);
+        if (prefetch) {
+            var planks = new SubjectId("lot:planks"); lots.put(planks, new ResourceLot(planks, HOME, PLANK, 4, "actual-planks", List.of())); stored.put(planks, 4);
+            var fuel = new SubjectId("lot:last-fuel"); lots.put(fuel, new ResourceLot(fuel, HOME, LOG, 1, "actual-fuel", List.of()));
+            accounts.put(ContainerResourceAccounts.id(FUEL), new CustodyAccount(ContainerResourceAccounts.id(FUEL), FUEL, Map.of(fuel, 1), Map.of()));
+        }
+        accounts.put(ACCOUNT, new CustodyAccount(ACCOUNT, new ResourceCustody.Container(STORE), stored, Map.of()));
+        var sourceIds = Set.of(STORE, INPUT.containerId(), FUEL.containerId());
+        return ResourceStockState.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), Map.of(COURIER, Set.of(ActorActivityKind.COURIER)),
+                ResourceStockSources.fresh(sourceIds.stream().map(id -> ResourceStockSource.fresh(STOCK, id)).toList()));
+    }
+    private static ResourceStockChange.Borrow borrow(Optional<EconomicResourceUse> purpose) {
+        var acquire = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.ACTOR_EXECUTION, ACTOR),
+                new OwnerOperationId(COURIER, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, new SubjectId("work:courier"), ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.COURIER).interruption()),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        return new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(COURIER, OwnerOperationId.Kind.RESOURCE_BORROW, 1), COURIER,
+                new ResidentAuthorityState.Grant(acquire, acquire.successor()), purpose);
+    }
+    private static EconomicResourceUse purpose() { return new EconomicResourceUse(STEP, MILL, INPUT, LOG); }
+    private static ResourceStockColdChange.Actor actor() {
+        var owner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
+        var body = new ActorBodyState(owner, ActorLocation.standingOn(FLOOR, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty());
+        return new ResourceStockColdChange.Actor(new ActorBodyOwnerState(body, Optional.empty()), new ActorColdTravel.Vacancy(owner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+    }
+    private static ActorContainerItemOrder take(ResourceStockState stock, int count) {
+        var loan = stock.access().get(COURIER);
+        return new ActorContainerItemOrder(loan.activity().execution().activityOwnerId(), ACTOR, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ACCOUNT, new ResourceCustody.Container(STORE), CARRIED, new ResourceCustody.Actor(ACTOR), Optional.empty(), LOG, Map.of(LOGS, count)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(STORE), FLOOR, new ActorItemSlot.Pocket(0), 1, 1);
+    }
+    private static ResourceStockState recovered(ResourceStockState stock) { return ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock)); }
+    @Test void conversionAssignmentExcludesCompetingUnassignedWithdrawalAndRetryDoesNotSpendAgain() {
+        var allocated = admit(initial(false), decision(1, List.of(mill())));
+        var unrelated = allocated.apply(borrow(Optional.empty()));
+        var rejected = new ResourceStockColdChange.Transfer(STOCK, new OwnerOperationId(COURIER, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1),
+                unrelated.access().get(COURIER), actor(), take(unrelated, 4), unrelated.sources().containers().get(STORE));
+        assertThrows(IllegalArgumentException.class, () -> unrelated.apply(rejected));
+        var selected = allocated.apply(borrow(Optional.of(purpose())));
+        var event = new ResourceStockColdChange.Transfer(STOCK, new OwnerOperationId(COURIER, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1),
+                selected.access().get(COURIER), actor(), take(selected, 4), selected.sources().containers().get(STORE));
+        var moved = recovered(selected.apply(event));
+        assertEquals(4, moved.resources().accounts().get(CARRIED).lotQuantities().get(LOGS));
+        assertEquals(8, moved.resources().totalQuantity(HOME, LOG));
+        assertEquals(4, moved.allocations().available(LOG, Optional.of(purpose())));
+        assertEquals(moved, moved.apply(event));
+    }
+    @Test void cancellingUnstartedDecisionReleasesOnlyPermissionsNotInventories() {
+        var allocated = admit(initial(false), decision(1, List.of(mill())));
+        var cancelled = admit(allocated, decision(2, List.of()));
+        assertEquals(allocated.resources(), cancelled.resources());
+        assertEquals(8, cancelled.allocations().available(LOG, Optional.empty()));
+        assertEquals(0, cancelled.allocations().available(LOG, Optional.of(purpose())));
+    }
+    @Test void acceptedNativeTakeClosesAfterCancellationAndItsVisiblePreimageCannotBeReassigned() {
+        var state = admit(initial(false), decision(1, List.of(mill())));
+        var physical = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME);
+        state = state.apply(new ResourceStockSourceChange.BeginLoad(state.sources().containers().get(STORE),
+                new OwnerOperationId(physical, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, state.revision() + 1), ContainerExactImage.empty(STOCK, STORE)));
+        var lease = new PhysicalCustodyLease(new SubjectId("scope:depot"), STORE, new SubjectId("provider:depot"), 1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
+        var authority = new ResourceStockLayout.Container(STOCK, new ResourceCustody.Container(STORE), lease);
+        var slot = new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(STORE, 0));
+        var layout = new ResourceStockLayout(state.resources().accounts().get(ACCOUNT), List.of(), authority,
+                List.of(new FungiblePhysicalObservation.Stack(slot, LOG, 8)));
+        var source = state.sources().containers().get(STORE);
+        state = state.apply(new ResourceStockSourceChange.Loaded(source, new OwnerOperationId(physical, OwnerOperationId.Kind.RESOURCE_SOURCE_LOADED, source.generation()), List.of(layout)));
+        state = state.apply(borrow(Optional.of(purpose())));
+        var request = new ResourceStockSourceTransfer(STOCK, new OwnerOperationId(COURIER, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1), state.access().get(COURIER), actor(), take(state, 4),
+                state.sources().containers().get(STORE), authority, ContainerCompartmentLayout.stock(27), Set.of(), Optional.of(state.resources().accounts().get(ACCOUNT)), Optional.empty(), state.resources().bindingsAtAccount(ACCOUNT));
+        state = recovered(state.apply(request));
+        state = admit(state, decision(2, List.of()));
+        assertEquals(0, state.allocations().available(LOG, Optional.empty()));
+        var applied = new ResourceStockChange.Observed(request, new OwnerOperationId(request.physicalPublisher(), OwnerOperationId.Kind.RESOURCE_OUTCOME, 1), ResourceStockChange.Outcome.APPLIED,
+                List.of(new FungiblePhysicalObservation.Stack(slot, LOG, 4)), List.of(), UUID.randomUUID(), "a".repeat(64));
+        state = recovered(state.apply(applied));
+        state = state.apply(new ResourceStockChange.Closed(applied, new OwnerOperationId(request.physicalPublisher(), OwnerOperationId.Kind.RESOURCE_CLOSED, 1)));
+        assertEquals(4, state.resources().accounts().get(CARRIED).lotQuantities().get(LOGS));
+        assertEquals(8, state.resources().totalQuantity(HOME, LOG));
+        state = state.apply(new ResourceStockChange.Release(STOCK, new OwnerOperationId(COURIER, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), request.access()));
+        state = admit(state, decision(3, List.of()));
+        assertEquals(4, state.allocations().available(LOG, Optional.empty()));
+        assertEquals(state, state.apply(applied));
+    }
+    @Test void alternativeFuelIsAssignedBeforePreviousKindDrainsWithoutMixingThePhysicalPort() {
+        var oven = new SettlementProductionPlan.Step(new SubjectId("lot:bread-order"), OVEN, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,
+                new ResourceCustody.Container(FUEL.containerId(), new ContainerSectionId("input")), Optional.of(FUEL), Map.of(), Optional.empty(),
+                Map.of(LOG, 300L, PLANK, 300L), Optional.of(PLANK), 1500, 1500, Map.of(PLANK, 4L));
+        var assigned = admit(initial(true), decision(1, List.of(oven)));
+        assertEquals(new FuelRequirement(PLANK, 4), assigned.allocations().fuel(OVEN).orElseThrow());
+        assertEquals(1, assigned.resources().unclaimedQuantity(ContainerResourceAccounts.id(FUEL), HOME, LOG));
+        assertEquals(0, assigned.resources().unclaimedQuantity(ContainerResourceAccounts.id(FUEL), HOME, PLANK));
+    }
+    @Test void finiteChoiceRetainsConversionAndFuelInsteadOfLosingTheRecoveryAlternative() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("wheat", 3), 320, Map.of("log", 300L, "plank", 300L), 0, 320, 320, 64);
+        var saw = new SupplyPlanner.Process("saw", "plank", 4, Map.of("log", 1), 0, Map.of(), 0, 40, 40, 64);
+        var allocation = new ProductionChainAllocation(List.of(bake, saw), Map.of("bread", 0L, "wheat", 120L, "log", 12L, "plank", 0L), Map.of(), Map.of(), Map.of(),
+                Map.of("bread", 5_000_000L, "wheat", 1_000_000L, "log", 2_000_000L, "plank", 1_000_000L));
+        var selected = allocation.allocate("bread", 40, Long.MAX_VALUE, Set.of("bake"));
+        assertEquals(40, selected.quantity());
+        var planned = selected.next().plannedProcesses();
+        assertEquals(Map.of("plank", 43L), planned.stream().filter(step -> step.process().equals("bake")).findFirst().orElseThrow().fuels());
+        assertEquals(Map.of("log", 11L), planned.stream().filter(step -> step.process().equals("saw")).findFirst().orElseThrow().inputs());
+    }
+}

@@ -60,6 +60,14 @@ public final class FoodWorker {
                 respond(exchange, 202, java.util.Map.of("accepted", true));
             } catch (Exception failure) { respond(exchange, 503, failure.getClass().getSimpleName()); }
         });
+        server.createContext("/progress", exchange -> {
+            try {
+                if (!exchange.getRequestMethod().equals("POST")) { respond(exchange, 405, "POST required"); return; }
+                var progress = read(exchange, Progress.class);
+                client.newWorkflowStub(BreadWorkflow.class, progress.workflowId()).progress(progress);
+                respond(exchange, 202, java.util.Map.of("accepted", true));
+            } catch (Exception failure) { respond(exchange, 503, failure.getClass().getSimpleName()); }
+        });
         registerFields(server, client);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.stop(0); factory.shutdown(); factory.awaitTermination(15, TimeUnit.SECONDS); executor.close(); service.shutdown();

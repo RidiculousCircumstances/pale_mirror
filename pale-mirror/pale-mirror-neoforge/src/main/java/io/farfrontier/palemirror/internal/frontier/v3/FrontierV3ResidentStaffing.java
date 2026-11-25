@@ -89,9 +89,8 @@ final class FrontierV3ResidentStaffing {
                     var production = input.production().orElseThrow(); var forest = input.forestry().orElseThrow();
                     var living = input.people().stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
                             .map(person -> person.authority().profile().orElseThrow()).toList();
-                    long missing = HouseholdFuelDemand.missingBurnTicks(rules, living, production.household(), production.stock(), production.stations(), production.containers(), input.tick());
-                    if (manufacturing == null) manufacturing = production.manufacturing().calculate();
-                    boolean timber = missing > 0 || production.manufacturing().timberMissing(manufacturing) > 0;
+                    boolean timber = input.economy().production().filter(plan -> plan.sequence() == input.economy().productionAdmitted()).stream()
+                            .anyMatch(plan -> rules.forestry().harvests().stream().anyMatch(profile -> plan.shortfalls().getOrDefault(profile.outputItem(), 0L) > 0));
                     long available = forest.sources().values().stream().filter(source -> source.tree().remaining() > 0).count();
                     int target = !timber ? 0 : (int) Math.min(available, Math.min(rules.forestry().workersPerSettlement(), rules.labour().entries().get(ResidentWorkKind.FORESTRY).targetWorkers()));
                     target = Math.max(target, forest.jobs().size());
@@ -159,7 +158,8 @@ final class FrontierV3ResidentStaffing {
     }
     /** Executable work and vacant workers, not every stock/body clock revision. */
     private record DeliveryKey(CanonicalOwnerId requester, SubjectId id) { }
-    private record Readiness(Set<SubjectId> suppliedStations, Set<SubjectId> vacantResidents, Set<DeliveryKey> deliveries, Set<GuardStaffingAvailability.Weapon> weapons) { }
+    private record Readiness(Set<SubjectId> suppliedStations, Set<SubjectId> vacantResidents, Set<DeliveryKey> deliveries, Set<GuardStaffingAvailability.Weapon> weapons,
+            Set<String> rawNeeds, long timberSources) { }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
@@ -238,7 +238,10 @@ final class FrontierV3ResidentStaffing {
         var weapons = FrontierV3GuardEquipmentAvailability.capture(level, bootstrap.ruleset(), bindings, state, protection);
         if (weapons.isEmpty()) return;
         var armament = weapons.orElseThrow().stream().map(FrontierV3GuardEquipmentAvailability.Stock::weapon).toList();
-        var readiness = new Readiness(supplied, vacant, deliveryNeeds, Set.copyOf(armament));
+        var rawNeeds = state.production().filter(decision -> decision.sequence() == state.productionAdmitted()).stream()
+                .flatMap(decision -> decision.shortfalls().entrySet().stream()).filter(entry -> entry.getValue() > 0).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
+        long timberSources = bindings.forestries().get(home.id()).state().stream().flatMap(forest -> forest.sources().values().stream()).filter(source -> source.tree().remaining() > 0).count();
+        var readiness = new Readiness(supplied, vacant, deliveryNeeds, Set.copyOf(armament), rawNeeds, timberSources);
         if (level.getGameTime() < nextReview.getOrDefault(home.id(), 0L) && readiness.equals(reviewedReadiness.get(home.id()))) return;
         var scope = FrontierV3ActivityTrace.scope(level, home.id());
         if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope))

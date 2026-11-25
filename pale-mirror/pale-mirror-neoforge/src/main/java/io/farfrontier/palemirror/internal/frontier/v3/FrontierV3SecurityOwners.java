@@ -1046,6 +1046,12 @@ final class FrontierV3SecurityOwners {
                 var state = message.projection().state(); var owner = state.owner();
                 var prior = economies.get(owner.subject()).state();
                 economies.get(owner.subject()).published(message.projection()); bindings.responseReady(owner.subject());
+                if (prior.map(value -> value.productionAdmitted() != state.productionAdmitted()).orElse(true)) {
+                    bindings.homeStations(owner.subject()).forEach(station -> bindings.economicClientReady(station.owner));
+                    var logisticsOwner = logistics.get(owner.subject()); if (logisticsOwner != null) bindings.economicClientReady(logisticsOwner.owner);
+                    var forestOwner = forestries.get(owner.subject()); if (forestOwner != null) bindings.economicClientReady(forestOwner.owner);
+                    bindings.economicClientReady(owner);
+                }
                 var personal = behaviours.get(owner.subject());
                 if (personal != null && prior.map(value -> !value.permissions().equals(state.permissions())).orElse(true)) {
                     // A work offer changes the reason for optional activity, not its
@@ -1462,7 +1468,7 @@ final class FrontierV3SecurityOwners {
             var extraction = GrayboxQuarryPlan.producerSettlements(bootstrap).stream().anyMatch(value -> value.id().equals(home.id()));
             var economic = getContext().spawn(PersistentSettlementEconomy.create(incarnation,
                     SettlementEconomyState.fresh(sponsor, SettlementWorkPolicy.initial(home, bootstrap.ruleset().labour(), extraction)),
-                    home.residents().stream().map(Resident::id).collect(java.util.stream.Collectors.toSet()), actor, economyPublications), "economy-" + key(home.id()));
+                    home.residents().stream().map(Resident::id).collect(java.util.stream.Collectors.toSet()), actor, stock.actor, economyPublications), "economy-" + key(home.id()));
             economies.put(home.id(), new EconomyHandle(sponsor, economic)); getContext().watchWith(economic, new Stopped(sponsor));
         }
         private void spawnCombat(GuardDuty duty) {

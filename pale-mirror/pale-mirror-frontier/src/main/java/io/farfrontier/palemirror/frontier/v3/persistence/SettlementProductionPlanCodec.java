@@ -1,0 +1,80 @@
+package io.farfrontier.palemirror.frontier.v3.persistence;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.io.*;
+import java.util.*;
+
+/** Shared current-format decision/assignment grammar. No inventory is copied. */
+final class SettlementProductionPlanCodec {
+    private SettlementProductionPlanCodec() { }
+    static void plan(DataOutputStream out, SettlementProductionPlan value) throws IOException {
+        ResidentAuthorityCodec.owner(out, value.owner()); out.writeLong(value.sequence());
+        out.writeInt(value.stores().size()); for (var id : value.stores().stream().sorted().toList()) out.writeUTF(id.value());
+        out.writeInt(value.managedItems().size()); for (var kind : new TreeSet<>(value.managedItems())) out.writeUTF(kind);
+        out.writeInt(value.steps().size());
+        for (var step : value.steps()) {
+            out.writeUTF(step.id().value()); ResidentAuthorityCodec.owner(out, step.producer()); out.writeUTF(step.recipe().value()); out.writeUTF(step.phase().name());
+            FungibleResourceStateCodec.writeResourceCustody(out, step.input()); out.writeBoolean(step.fuelPort().isPresent());
+            if (step.fuelPort().isPresent()) FungibleResourceStateCodec.writeResourceCustody(out, step.fuelPort().orElseThrow());
+            out.writeInt(step.materials().size()); for (var entry : new TreeMap<>(step.materials()).entrySet()) { out.writeUTF(entry.getKey()); out.writeInt(entry.getValue()); }
+            out.writeBoolean(step.preparation().isPresent()); if (step.preparation().isPresent()) ProductionStationOwnerCodec.supply(out, step.preparation().orElseThrow());
+            quantities(out, step.fuels()); out.writeBoolean(step.preferredFuel().isPresent()); if (step.preferredFuel().isPresent()) out.writeUTF(step.preferredFuel().orElseThrow());
+            out.writeLong(step.heat()); out.writeLong(step.currentHeat()); quantities(out, step.dependencies());
+        }
+        quantities(out, value.shortfalls());
+        out.writeInt(value.chain().size());
+        for (var process : value.chain()) {
+            out.writeUTF(process.process()); out.writeUTF(process.product()); out.writeLong(process.batches()); quantities(out, process.inputs()); quantities(out, process.fuels());
+        }
+    }
+    static SettlementProductionPlan plan(DataInputStream in) throws IOException {
+        var owner = ResidentAuthorityCodec.owner(in); long sequence = in.readLong();
+        var stores = new HashSet<SubjectId>(); for (int i = 0, n = count(in, 4096); i < n; i++) if (!stores.add(new SubjectId(in.readUTF()))) throw new IOException("duplicate allocation store");
+        var items = new HashSet<String>(); for (int i = 0, n = count(in, 256); i < n; i++) if (!items.add(in.readUTF())) throw new IOException("duplicate allocated item");
+        var steps = new ArrayList<SettlementProductionPlan.Step>();
+        for (int i = 0, n = count(in, 4096); i < n; i++) {
+            var id = new SubjectId(in.readUTF()); var producer = ResidentAuthorityCodec.owner(in); var recipe = new ProductionRecipe.Id(in.readUTF());
+            var phase = SettlementProductionPlan.Phase.valueOf(in.readUTF()); var input = container(in);
+            var fuel = in.readBoolean() ? Optional.of(container(in)) : Optional.<ResourceCustody.Container>empty();
+            var materials = new TreeMap<String, Integer>(); for (int j = 0, m = count(in, 256); j < m; j++) unique(materials, in.readUTF(), in.readInt());
+            var preparation = in.readBoolean() ? Optional.of(ProductionStationOwnerCodec.supply(in)) : Optional.<StationSupplyOrder>empty();
+            var fuels = quantities(in); var preferred = in.readBoolean() ? Optional.of(in.readUTF()) : Optional.<String>empty();
+            steps.add(new SettlementProductionPlan.Step(id, producer, recipe, phase, input, fuel, materials, preparation, fuels, preferred, in.readLong(), in.readLong(), quantities(in)));
+        }
+        var shortfalls = quantities(in); var chain = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess>();
+        for (int i = 0, n = count(in, 256); i < n; i++) chain.add(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(in.readUTF(), in.readUTF(), in.readLong(), quantities(in), quantities(in)));
+        return new SettlementProductionPlan(owner, sequence, stores, items, steps, shortfalls, chain);
+    }
+    static void use(DataOutputStream out, EconomicResourceUse use) throws IOException {
+        out.writeUTF(use.step().value()); ResidentAuthorityCodec.owner(out, use.producer());
+        FungibleResourceStateCodec.writeResourceCustody(out, use.destination()); out.writeUTF(use.item());
+    }
+    static EconomicResourceUse use(DataInputStream in) throws IOException {
+        return new EconomicResourceUse(new SubjectId(in.readUTF()), ResidentAuthorityCodec.owner(in), container(in), in.readUTF());
+    }
+    static void assignments(DataOutputStream out, ResourceAllocationState value) throws IOException {
+        out.writeBoolean(value.plan().isPresent()); if (value.plan().isPresent()) plan(out, value.plan().orElseThrow());
+        out.writeInt(value.remaining().size());
+        for (var use : value.remaining().keySet().stream().sorted(Comparator.comparing(EconomicResourceUse::toString)).toList()) { use(out, use); out.writeLong(value.remaining().get(use)); }
+        quantities(out, value.unassigned());
+    }
+    static ResourceAllocationState assignments(DataInputStream in) throws IOException {
+        var plan = in.readBoolean() ? Optional.of(plan(in)) : Optional.<SettlementProductionPlan>empty();
+        var remaining = new HashMap<EconomicResourceUse, Long>(); for (int i = 0, n = count(in, 8192); i < n; i++) unique(remaining, use(in), in.readLong());
+        return new ResourceAllocationState(plan, remaining, quantities(in));
+    }
+    private static ResourceCustody.Container container(DataInputStream in) throws IOException {
+        if (!(FungibleResourceStateCodec.readResourceCustody(in) instanceof ResourceCustody.Container value)) throw new IOException("economic endpoint must be a container");
+        return value;
+    }
+    private static void quantities(DataOutputStream out, Map<String, Long> values) throws IOException {
+        out.writeInt(values.size()); for (var entry : new TreeMap<>(values).entrySet()) { out.writeUTF(entry.getKey()); out.writeLong(entry.getValue()); }
+    }
+    private static Map<String, Long> quantities(DataInputStream in) throws IOException {
+        var result = new TreeMap<String, Long>(); for (int i = 0, n = count(in, 256); i < n; i++) unique(result, in.readUTF(), in.readLong()); return result;
+    }
+    private static int count(DataInputStream in, int bound) throws IOException { return UnitGroupStateCodec.count(in, bound); }
+    private static <K, V> void unique(Map<K, V> values, K key, V value) throws IOException { if (values.putIfAbsent(key, value) != null) throw new IOException("duplicate economic assignment key"); }
+}

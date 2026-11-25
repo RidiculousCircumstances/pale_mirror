@@ -58,6 +58,7 @@ final class FrontierV3ResidentEconomy {
         cultivation.releaseNativeSources(level);logistics.releaseNativeSources(level);homes.forEach(home -> home.resources.releaseNativeSources(level));
     }
     private final FrontierV3ResidentStaffing staffing;
+    private final FrontierV3OwnedProductionAllocation allocations;
     private final FrontierV3OwnedMining mining;
     FrontierV3OwnedMiningSources miningSources() { return mining.sources(); }
     private final FrontierV3OwnedForestry forestry;
@@ -69,6 +70,7 @@ final class FrontierV3ResidentEconomy {
         this.foodPilot = foodPilot;
         this.fieldPilot = fieldPilot;
         staffing = new FrontierV3ResidentStaffing(bootstrap, bindings, residents, system, ready);
+        allocations = new FrontierV3OwnedProductionAllocation(bootstrap, bindings, residents, system, ready);
         stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture, ownerDeadlines::schedule, foodPilot);
         trade = new FrontierV3OwnedTrade(bootstrap, bindings, residents, actors, system, ready);
         transport = new FrontierV3OwnedTransport(bootstrap, bindings, actors, system, ready);
@@ -104,7 +106,9 @@ final class FrontierV3ResidentEconomy {
         var miningOwners = bindings.extractions().keySet().stream().sorted().toList();
         for (int i = 0; i < miningOwners.size(); i++) { int index = i; register(registered, bindings.extractions().get(miningOwners.get(i)).owner, (level, environment, budget) -> mining.advance(level, environment, index)); }
         for (int i = 0; i < bootstrap.settlements().size(); i++) { int index = i;
-            register(registered, bindings.economies().get(bootstrap.settlements().get(i).id()).owner, (level, environment, budget) -> staffing.advance(level, environment, index)); }
+            register(registered, bindings.economies().get(bootstrap.settlements().get(i).id()).owner, (level, environment, budget) -> {
+                allocations.advance(level, environment, index); staffing.advance(level, environment, index);
+            }); }
         steps = registered.values().stream().map(RegisteredStep::step).toList();
         stepsByOwner = registered.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().step()));
         var completed = new HashMap<CanonicalOwnerId, java.util.function.Consumer<ServerLevel>>();

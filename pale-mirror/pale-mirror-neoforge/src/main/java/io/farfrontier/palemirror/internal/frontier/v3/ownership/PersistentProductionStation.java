@@ -56,12 +56,19 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), receipt(true, state)))
                 .onCommand(Prepare.class, (state, command) -> {
                     if (state.supply().equals(Optional.of(command.order()))) return Effect().reply(command.reply(), receipt(true, state));
+                    if (resources != null && resources.allocations().plan().isPresent()
+                            && resources.allocations().plan().flatMap(plan -> plan.step(state.owner())).flatMap(SettlementProductionPlan.Step::preparation)
+                                .filter(command.order()::equals).isEmpty()) return Effect().reply(command.reply(), receipt(false, state));
                     ProductionStationOwnerState.Changed change;
                     try { command.order().require(recipes, state.station()); change = state.prepared(command.order(), command.basis()); change.apply(state); }
                     catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), receipt(false, state)); }
                     return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), next -> receipt(true, next));
                 })
                 .onCommand(Start.class, (state, command) -> {
+                    if (resources != null && resources.allocations().plan().isPresent()
+                            && resources.allocations().plan().flatMap(plan -> plan.step(state.owner()))
+                                .filter(step -> step.id().equals(command.operation().outputId()) && step.recipe().equals(command.operation().recipeId())).isEmpty())
+                        return Effect().reply(command.reply(), receipt(false, state));
                     if (recipes.require(command.operation().recipeId()).processingMode() != ProductionRecipe.ProcessingMode.ATTENDED)
                         return Effect().reply(command.reply(), receipt(false, state));
                     // Includes recovered/retained household jobs, not only new offers.

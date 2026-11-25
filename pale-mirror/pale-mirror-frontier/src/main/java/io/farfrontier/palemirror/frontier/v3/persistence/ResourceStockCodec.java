@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=25,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=26,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
     /** A group owns two explicitly tagged transfer purposes: unclaimed
      * provisions and reserved merchandise. The stock/claim scope still admits
@@ -35,12 +35,15 @@ public final class ResourceStockCodec {
     static void borrow(DataOutputStream out,ResourceStockChange.Borrow value)throws IOException {
         ResidentAuthorityCodec.owner(out,value.target());ResidentAuthorityCodec.operation(out,value.operation());
         ResidentAuthorityCodec.owner(out,value.client());ResidentAuthorityCodec.grant(out,value.activity());
+        out.writeBoolean(value.economicUse().isPresent()); if (value.economicUse().isPresent()) SettlementProductionPlanCodec.use(out, value.economicUse().orElseThrow());
     }
     static ResourceStockChange.Borrow borrow(DataInputStream in)throws IOException {
-        return new ResourceStockChange.Borrow(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.grant(in));
+        return new ResourceStockChange.Borrow(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.grant(in),
+                in.readBoolean() ? Optional.of(SettlementProductionPlanCodec.use(in)) : Optional.empty());
     }
     static void change(DataOutputStream out,ResourceStockChange value)throws IOException {
         switch(value) {
+            case ResourceAllocationChanged request -> { out.writeByte(17); ResidentAuthorityCodec.owner(out, request.target()); ResidentAuthorityCodec.operation(out, request.operation()); SettlementProductionPlanCodec.plan(out, request.plan()); }
             case ResourceStockOperatorWithdrawal request -> {
                 out.writeByte(16); ResidentAuthorityCodec.owner(out,request.target()); ResidentAuthorityCodec.operation(out,request.operation());
                 out.writeLong(request.expectedRevision()); ResourceStockSourceCodec.source(out,request.source());
@@ -115,6 +118,7 @@ public final class ResourceStockCodec {
             case 12 -> StationStockCodec.cold(in);
             case 13 -> ResourceExtractionCodec.read(in);
             case 14 -> ResourceCargoCodec.change(in);
+            case 17 -> new ResourceAllocationChanged(ResidentAuthorityCodec.owner(in), ResidentAuthorityCodec.operation(in), SettlementProductionPlanCodec.plan(in));
             default -> throw new IOException("unknown resource event tag");
         };
     }
@@ -201,6 +205,7 @@ public final class ResourceStockCodec {
             }
             out.writeInt(state.nativeEffects().closed().size());
             for(var key:state.nativeEffects().closed().keySet().stream().sorted().toList())ResourceStockNativeCodec.change(out,state.nativeEffects().closed().get(key));
+            SettlementProductionPlanCodec.assignments(out, state.allocations());
         });
     }
     public static ResourceStockState snapshot(byte[] bytes) {
@@ -271,7 +276,7 @@ public final class ResourceStockCodec {
                 unique(nativeClosed,value.request().operation().sequence(),value);
             }
             return new ResourceStockState(owner,revision,resources,sources,controllers,access,accessSequences,sequences,pending,closed,unattempted,cold,stationUses,
-                    new ResourceStockNativeState(admitted,nativePending,nativeClosed),extractions,cargo,mobile);
+                    new ResourceStockNativeState(admitted,nativePending,nativeClosed),extractions,cargo,mobile,SettlementProductionPlanCodec.assignments(in));
         });
     }
     private static int count(DataInputStream in,int maximum)throws IOException {return UnitGroupStateCodec.count(in,maximum);}

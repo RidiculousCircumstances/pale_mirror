@@ -8,7 +8,12 @@ import java.util.*;
 /** Courier relationship and cursor. Actual material and exact custody stay with
  * their existing owners. A suspended visit retains its cargo and request. */
 public record LogisticsJob(ResidentAuthorityChange.Acquire admission, CanonicalOwnerId requester, SubjectId request,
-        Cargo cargo, Phase phase, SurfaceAnchor returnTo, Optional<ResidentAuthorityChange.Release> release, long transition) {
+        Cargo cargo, Phase phase, SurfaceAnchor returnTo, Optional<ResidentAuthorityChange.Release> release, long transition,
+        Optional<EconomicResourceUse> economicUse) {
+    public LogisticsJob(ResidentAuthorityChange.Acquire admission, CanonicalOwnerId requester, SubjectId request, Cargo cargo, Phase phase,
+            SurfaceAnchor returnTo, Optional<ResidentAuthorityChange.Release> release, long transition) {
+        this(admission, requester, request, cargo, phase, returnTo, release, transition, Optional.empty());
+    }
     public enum Phase {
         ADMITTING(1), TO_SOURCE(2), TAKE(3), TO_DESTINATION(4), PLACE(5), CLEARING(6), RELEASING(7);
         private final int tag; Phase(int tag) { this.tag = tag; } public int tag() { return tag; }
@@ -38,6 +43,12 @@ public record LogisticsJob(ResidentAuthorityChange.Acquire admission, CanonicalO
         public Equipment progress(Optional<ExactEquipmentChange.Reserve> claim, Optional<ExactEquipmentChange> action) { return new Equipment(item, pickup, receiving, claim, action); }
     }
     public LogisticsJob {
+        Objects.requireNonNull(economicUse);
+        if (economicUse.isPresent()) {
+            if (!(cargo instanceof Materials material) || !(material.trip().place().portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
+                    || !economicUse.orElseThrow().producer().equals(requester) || !economicUse.orElseThrow().destination().equals(portion.destinationCustody())
+                    || !economicUse.orElseThrow().item().equals(portion.itemKind())) throw new IllegalArgumentException("courier changed its economic assignment");
+        }
         Objects.requireNonNull(admission); Objects.requireNonNull(requester); Objects.requireNonNull(request); Objects.requireNonNull(cargo);
         Objects.requireNonNull(phase); Objects.requireNonNull(returnTo); Objects.requireNonNull(release);
         if (admission.activity().kind() != ActorActivityKind.COURIER || admission.operation().producer().kind() != CanonicalOwnerId.Kind.LOGISTICS
@@ -69,15 +80,25 @@ public record LogisticsJob(ResidentAuthorityChange.Acquire admission, CanonicalO
         var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
         return portion.destinationCustody().equals(destination) && portion.itemKind().equals(kind);
     }
-    public LogisticsJob advance(Phase next) { return new LogisticsJob(admission, requester, request, cargo, next, returnTo, Optional.empty(), transition + 1); }
-    public LogisticsJob cargo(Cargo next, Phase nextPhase) { return new LogisticsJob(admission, requester, request, next, nextPhase, returnTo, Optional.empty(), transition + 1); }
-    public LogisticsJob releasing(ResidentAuthorityChange.Release value) { return new LogisticsJob(admission, requester, request, cargo, Phase.RELEASING, returnTo, Optional.of(value), transition + 1); }
+    public LogisticsJob allocated(EconomicResourceUse use) { return new LogisticsJob(admission, requester, request, cargo, phase, returnTo, release, transition, Optional.of(use)); }
+    public LogisticsJob abandonedAt(SurfaceAnchor position) {
+        if (!pendingPickup()) throw new IllegalArgumentException("carried goods require their real delivery or return");
+        return new LogisticsJob(admission, requester, request, cargo, Phase.CLEARING, position, Optional.empty(), transition + 1, economicUse);
+    }
+    public LogisticsJob advance(Phase next) { return new LogisticsJob(admission, requester, request, cargo, next, returnTo, Optional.empty(), transition + 1, economicUse); }
+    public LogisticsJob cargo(Cargo next, Phase nextPhase) {
+        var retained = economicUse.filter(use -> next instanceof Materials material
+                && material.trip().place().portion() instanceof ActorContainerItemOrder.Portion.Fungible portion
+                && portion.destinationCustody().equals(use.destination()) && portion.itemKind().equals(use.item()));
+        return new LogisticsJob(admission, requester, request, next, nextPhase, returnTo, Optional.empty(), transition + 1, retained);
+    }
+    public LogisticsJob releasing(ResidentAuthorityChange.Release value) { return new LogisticsJob(admission, requester, request, cargo, Phase.RELEASING, returnTo, Optional.of(value), transition + 1, economicUse); }
     public LogisticsJob resumed(ResidentAuthorityState.Grant grant) {
         if (!grant.controller().equals(admission.operation().producer()) || !grant.execution().actorId().equals(actor()) || !grant.execution().activityOwnerId().equals(id()))
             throw new IllegalArgumentException("foreign courier resumption");
         var next = cargo;
         if (cargo instanceof Equipment item && item.pending().isPresent()) throw new IllegalArgumentException("cannot replace an unsettled exact cargo request");
         // A reservation retains its original admission and ExactEquipmentState accepts the same borrower on resumption.
-        return new LogisticsJob(grant.request(), requester, request, next, phase == Phase.RELEASING ? Phase.CLEARING : phase, returnTo, Optional.empty(), transition + 1);
+        return new LogisticsJob(grant.request(), requester, request, next, phase == Phase.RELEASING ? Phase.CLEARING : phase, returnTo, Optional.empty(), transition + 1, economicUse);
     }
 }

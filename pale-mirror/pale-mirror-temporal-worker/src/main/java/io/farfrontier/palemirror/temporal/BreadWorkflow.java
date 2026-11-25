@@ -7,5 +7,6 @@ import io.farfrontier.palemirror.frontier.v3.process.temporal.BreadWorkflowProto
 public interface BreadWorkflow {
     @WorkflowMethod State fulfill(Order order);
     @SignalMethod void observed(Observation observation);
+    @SignalMethod void progress(Progress progress);
     @QueryMethod State state();
 }

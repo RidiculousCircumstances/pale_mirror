@@ -38,6 +38,14 @@ public final class LogisticsReview {
                     || !offered.returnTo().equals(input.body().body().location().supportingSurface()) || duplicate(state, offered, input.materialNeed(), stock)) return Optional.empty();
             if (offered.cargo() instanceof LogisticsJob.Materials material) {
                 try { ResourceStockTransferScope.requireSourcePlanningEvidence(stock, material.trip().take()); } catch (IllegalArgumentException changed) { return Optional.empty(); }
+                var receiving = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
+                if (stock.allocations().plan().isPresent() && receiving.destinationCustody() instanceof ResourceCustody.Container container
+                        && !container.section().equals(ContainerSectionId.STOCK)) {
+                    var purpose = stock.allocations().purpose(offered.requester(), container, receiving.itemKind());
+                    long quantity = receiving.lotQuantities().values().stream().mapToLong(Integer::longValue).sum();
+                    if (purpose.isEmpty() || stock.allocations().available(receiving.itemKind(), purpose) < quantity) return Optional.empty();
+                    offered = offered.allocated(purpose.orElseThrow());
+                }
             }
             return change(state, state.changed(offered, state.stock()));
         }
@@ -94,6 +102,14 @@ public final class LogisticsReview {
         var retained = job;
         var grant = input.authority().current().filter(value -> value.controller().equals(state.owner()) && value.execution().activityOwnerId().equals(retained.id())
                 && input.authority().permitsActuation(value.execution())).orElse(null);
+        if (job.pendingPickup() && grant != null && job.economicUse().isPresent() && state.stock().isEmpty()
+                && !stock.access().containsKey(state.owner()) && !stock.pending().containsKey(state.owner()) && job.cargo() instanceof LogisticsJob.Materials material) {
+            var purpose = job.economicUse().orElseThrow();
+            long quantity = ((ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum();
+            boolean current = stock.allocations().plan().flatMap(plan -> plan.step(purpose.producer())).filter(step -> step.id().equals(purpose.step())).isPresent();
+            if (!current || stock.allocations().available(purpose.item(), Optional.of(purpose)) < quantity)
+                return change(state, state.changed(job.abandonedAt(input.body().body().location().supportingSurface()), state.stock()));
+        }
         if (job.phase() == LogisticsJob.Phase.TO_SOURCE && grant != null && job.cargo() instanceof LogisticsJob.Materials material) {
             var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion();
             if (portion.claimId().isEmpty() && !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(),
@@ -170,7 +186,7 @@ public final class LogisticsReview {
             if (state.stock().isPresent() || stock.access().containsKey(state.owner()) || stock.pending().containsKey(state.owner())
                     || input.actuation().isEmpty() && input.coldActor().isEmpty()) return Optional.empty();
             var access = new ResourceStockChange.Borrow(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_BORROW,
-                    stock.accessSequences().getOrDefault(state.owner(), 0L) + 1), state.owner(), grant);
+                    stock.accessSequences().getOrDefault(state.owner(), 0L) + 1), state.owner(), grant, job.economicUse());
             return change(state, state.changed(job, Optional.of(access)));
         }
         return Optional.empty();

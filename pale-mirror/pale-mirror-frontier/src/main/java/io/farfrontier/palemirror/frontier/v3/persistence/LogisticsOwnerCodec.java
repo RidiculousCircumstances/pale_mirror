@@ -9,7 +9,7 @@ import static io.farfrontier.palemirror.frontier.v3.persistence.CombatWire.*;
 
 /** Bounded current-schema deliveries; physical custody is never copied here. */
 public final class LogisticsOwnerCodec {
-    private static final int FORMAT = 1, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 2, MAX_BYTES = 4 * 1024 * 1024;
     private LogisticsOwnerCodec() { }
     public static byte[] snapshot(LogisticsOwnerState value) { return write(out -> state(out, value)); }
     public static LogisticsOwnerState snapshot(byte[] bytes) { return read(bytes, LogisticsOwnerCodec::state); }
@@ -41,6 +41,7 @@ public final class LogisticsOwnerCodec {
         }
         out.writeByte(job.phase().tag()); FrontierWorldStateCodec.writePosition(out, job.returnTo().support());
         out.writeBoolean(job.release().isPresent()); if (job.release().isPresent()) ResidentAuthorityCodec.change(out, job.release().orElseThrow()); out.writeLong(job.transition());
+        out.writeBoolean(job.economicUse().isPresent()); if (job.economicUse().isPresent()) SettlementProductionPlanCodec.use(out, job.economicUse().orElseThrow());
     }
     private static LogisticsJob job(DataInputStream in) throws IOException {
         if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("courier lacks activity admission");
@@ -67,7 +68,9 @@ public final class LogisticsOwnerCodec {
         if (in.readBoolean()) {
             if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release value)) throw new IOException("courier lacks activity release"); release = Optional.of(value);
         }
-        return new LogisticsJob(admission, requester, request, cargo, phase, returnTo, release, in.readLong());
+        long transition = in.readLong();
+        return new LogisticsJob(admission, requester, request, cargo, phase, returnTo, release, transition,
+                in.readBoolean() ? Optional.of(SettlementProductionPlanCodec.use(in)) : Optional.empty());
     }
     private static int count(DataInputStream in) throws IOException { return UnitGroupStateCodec.count(in, SimulationCapacity.MAX_RESIDENTS); }
     @FunctionalInterface private interface Writer { void write(DataOutputStream out) throws IOException; }

@@ -45,7 +45,9 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
         public ReleaseColdSource { Objects.requireNonNull(lease); Objects.requireNonNull(reply); }
     }
     public enum Status { CURRENT,REFUSED }
-    public record Receipt(Status status,ResourceStockState state) { }
+    public record Receipt(Status status, ResourceStockState state, String reason) {
+        public Receipt(Status status, ResourceStockState state) { this(status, state, ""); }
+    }
     public record Layout(long epoch,Map<PhysicalStackAddress,FungiblePhysicalObservation.Stack> stacks) {
         public boolean matches(ResourceStockLayout actual) {
             return epoch==actual.source().epoch() && stacks.size()==actual.observed().size()
@@ -155,13 +157,30 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
         if(state.accepted(command.request()))return Effect().reply(command.reply(),new Receipt(Status.CURRENT,state));
         if(!rules.admits(state,command.request()))return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
         try {state.apply(command.request());}
-        catch(IllegalArgumentException unavailable){return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));}
+        catch(IllegalArgumentException unavailable){
+            String reason = Objects.toString(unavailable.getMessage(), "UNAVAILABLE");
+            if (reason.startsWith("ECONOMIC_ALLOCATION_REQUIRED") && io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(traceScope))
+                io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(traceScope, null, "economic-allocation", io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION,
+                        "WAITING", reason, command.request().operation().toString(), -1, state.revision(), "BOOKKEEPING", Map.of("request", command.request().getClass().getSimpleName()));
+            return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state,reason));
+        }
         return Effect().persist(command.request()).thenRun(next->{
             ActivityTraceOwners.stock(traceScope,command.request(),next.revision()); publish(next,clients(command.request()));
+            if (command.request() instanceof ResourceAllocationChanged) ActivityTraceOwners.allocation(traceScope, next);
             io.farfrontier.palemirror.internal.frontier.v3.FrontierV3Observatory.stock(traceScope.incarnation(), command.request(), state, next);
         }).thenReply(command.reply(),next->new Receipt(Status.CURRENT,next));
     }
     private boolean stationScope(ResourceStockChange change, ResourceStockState state) {
+        if (change instanceof ResourceAllocationChanged allocation) {
+            try {
+                for (var step : allocation.plan().steps()) {
+                    production.require(step.recipe());
+                    for (var fuel : step.fuels().entrySet()) if (production.requireFuel(fuel.getKey()).burnTicks() != fuel.getValue()) return false;
+                    if (!state.sources().containers().containsKey(step.input().containerId())) return false;
+                }
+                return allocation.plan().stores().stream().allMatch(state.sources().containers()::containsKey);
+            } catch (IllegalArgumentException invalid) { return false; }
+        }
         var use = change instanceof StationStockCold cold ? cold.use()
                 : change instanceof ResourceStockNativeChange.Prepared prepared && prepared.effect() instanceof StationStockNative nativeUse ? nativeUse.use() : null;
         if (use == null) return true;
@@ -188,6 +207,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
     }
     private static Set<CanonicalOwnerId> clients(ResourceStockChange change) {
         return switch(change) {
+            case ResourceAllocationChanged value -> Set.of(value.operation().producer());
             case ResourceStockChange.Borrow value -> Set.of(value.client());
             case ResourceStockChange.Release value -> Set.of(value.access().client());
             case ResourceStockChange.Prepared value -> Set.of(value.access().client());

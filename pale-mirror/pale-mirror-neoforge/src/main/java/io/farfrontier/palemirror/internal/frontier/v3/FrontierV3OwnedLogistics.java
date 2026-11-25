@@ -386,6 +386,7 @@ final class FrontierV3OwnedLogistics {
             var items = bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList();
             long tick = level.getGameTime();
             var previousDemands = List.copyOf(owner.demands);
+            var courierManifests = owner.state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
             var speeds = new HashMap<SubjectId, Integer>();
             var living = people.stream().map(residents::get).flatMap(person -> person.authorityView().stream()).map(PersistentResidentAuthority.Projection::state)
                     .filter(ResidentAuthorityState::alive).map(value -> value.profile().orElseThrow()).toList();
@@ -416,7 +417,7 @@ final class FrontierV3OwnedLogistics {
                     var nextInput = nextBatches == 0 ? Map.<String, Integer>of() : Map.of("minecraft:wheat", Math.multiplyExact(nextBatches,
                             bootstrap.ruleset().production().require(BakeryRecipes.BREAD).inputUnitsPerBatch()));
                     result.addAll(StationDeliveryNeeds.read(bootstrap.ruleset(), station, resources, stores, items,
-                            SettlementWorkshopServicePort.forWorkplace(facility, station.station().workplaceId()).exteriorApproach(), speed, tick, fuelFloor, nextInput, previousDemands).stream().filter(need -> foodPilot.allowsNeed(station, need, resources.resources())).toList());
+                            SettlementWorkshopServicePort.forWorkplace(facility, station.station().workplaceId()).exteriorApproach(), speed, tick, fuelFloor, nextInput, previousDemands, courierManifests).stream().filter(need -> foodPilot.allowsNeed(station, need, resources.resources())).toList());
                 }
                 return Optional.of(new DemandPreparation(result, heat));
             }).ifPresent(future -> { demands = future; future.whenComplete((ignored, failure) -> ready.run()); });

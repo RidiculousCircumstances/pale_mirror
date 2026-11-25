@@ -185,8 +185,15 @@ public final class SettlementProductionReview {
         if ((job.phase() == HouseholdProductionJob.Phase.TAKE || job.phase() == HouseholdProductionJob.Phase.PLACE) && arrived(input, job.target()) && state.stock().isEmpty()
                 && !stock.access().containsKey(state.owner()) && !stock.pending().containsKey(state.owner())
                 && (input.actuation().isPresent() || input.coldActor().isPresent() && stock.sources().cold(job.interaction().containerEndpoint().containerId()))) {
+            var interaction = job.interaction();
+            var purpose = job.transports().stream().filter(trip -> trip.take().equals(interaction) || trip.place().equals(interaction))
+                    .map(trip -> (ActorContainerItemOrder.Portion.Fungible) trip.place().portion())
+                    .filter(portion -> portion.destinationCustody() instanceof ResourceCustody.Container container && !container.section().equals(ContainerSectionId.STOCK))
+                    .map(portion -> new EconomicResourceUse(job.work() instanceof HouseholdProductionJob.AwaitingSupply waiting ? waiting.order().output() : job.operation().outputId(),
+                            new CanonicalOwnerId(stock.owner().world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, job.station().id()),
+                            (ResourceCustody.Container) portion.destinationCustody(), portion.itemKind())).findFirst();
             var loan = new ResourceStockChange.Borrow(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_BORROW,
-                    stock.accessSequences().getOrDefault(state.owner(), 0L) + 1), state.owner(), grant);
+                    stock.accessSequences().getOrDefault(state.owner(), 0L) + 1), state.owner(), grant, purpose);
             return changed(state, actor, person, Optional.of(new SettlementActivityState.StockUse(actor, loan)));
         }
         return Optional.empty();

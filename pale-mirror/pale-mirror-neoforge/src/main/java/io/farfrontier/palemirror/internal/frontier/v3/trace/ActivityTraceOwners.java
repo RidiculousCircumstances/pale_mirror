@@ -8,6 +8,18 @@ import java.util.*;
 /** Shared authority, equipment and custody observations. No consumer's job state is inspected. */
 public final class ActivityTraceOwners {
     private ActivityTraceOwners() { }
+    public static void allocation(ActivityTrace.Scope scope, ResourceStockState state) {
+        if (!ActivityTrace.enabled(scope) || state.allocations().plan().isEmpty()) return;
+        var plan = state.allocations().plan().orElseThrow();
+        var assignments = state.allocations().remaining().entrySet().stream().filter(entry -> entry.getValue() > 0)
+                .map(entry -> Map.<String, Object>of("step", entry.getKey().step().value(), "producer", entry.getKey().producer().subject().value(),
+                        "destination", entry.getKey().destination().toString(), "item", entry.getKey().item(), "quantity", entry.getValue())).toList();
+        ActivityTrace.record(scope, null, "economic-allocation", ActivityTrace.Kind.EVENT, "ADMITTED", "STOCK_CONFIRMED", Long.toString(plan.sequence()),
+                -1, state.revision(), "BOOKKEEPING", Map.of("sequence", plan.sequence(), "assignments", assignments,
+                        "free", state.allocations().unassigned(), "chain", plan.chain(), "steps", plan.steps().stream().map(step -> Map.<String, Object>of(
+                                "id", step.id().value(), "producer", step.producer().subject().value(), "recipe", step.recipe().value(), "phase", step.phase().name(),
+                                "preferredFuel", step.preferredFuel().orElse(""), "dependencies", step.dependencies())).toList()));
+    }
     public static void authority(UUID incarnation, ResidentAuthorityState state) {
         if (!ActivityTrace.enabled(incarnation) || state.profile().isEmpty()) return;
         var scope = new ActivityTrace.Scope(incarnation, state.owner().world(), state.profile().orElseThrow().settlementId());

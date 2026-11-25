@@ -32,12 +32,7 @@ final class FrontierV3OwnedFuelPlanning {
             var captured = basis;
             environment.<Optional<FuelRequirement>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.controller().subject()),
                     ScheduledExecutionUrgency.ORDINARY, () -> {
-                        var rules = captured.geometry().bootstrap().ruleset(); var recipe = rules.production().require(captured.job().operation().recipeId());
-                        int speed = ResidentWorkStatistics.speedPermille(captured.authority().profile().orElseThrow(),
-                                rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE), rules.workCatalog());
-                        return Optional.of(ProductionFuelPolicy.nextDelivery(rules.production(), rules.workCatalog(), recipe, captured.station().machine(),
-                                captured.job().station(), captured.stock().state().resources(), captured.controller().subject(), captured.sources().values().stream()
-                                        .filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList(), speed, tick));
+                        return Optional.of(captured.stock().state().allocations().fuel(captured.station().owner()));
                     }).ifPresent(value -> { fuel = value; value.whenComplete((ignored, error) -> ready.run()); });
             return Optional.empty();
         }

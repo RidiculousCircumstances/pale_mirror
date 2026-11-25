@@ -33,8 +33,10 @@ final class FrontierV3OwnedForestry {
                         && !input.explorationSources().contains(source.tree().declaration().id())
                         && input.forest().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.felling().tree().equals(source.tree().reference()))))
                     return Optional.of(Optional.empty());
-                long fuel = HouseholdFuelDemand.missingBurnTicks(rules, input.living(), input.household(), input.stock(), input.stations(), input.containers(), input.tick());
-                if (fuel == 0 && input.manufacturing().timberMissing(input.manufacturing().calculate()) == 0) return Optional.of(Optional.empty());
+                var economic = input.manufacturing().economy();
+                boolean timber = economic.production().filter(plan -> plan.sequence() == economic.productionAdmitted()).stream()
+                        .anyMatch(plan -> rules.forestry().harvests().stream().anyMatch(profile -> plan.shortfalls().getOrDefault(profile.outputItem(), 0L) > 0));
+                if (!timber) return Optional.of(Optional.empty());
                 var origin = FrontierWorldStateSupport.settlement(input.geometry().bootstrap(), home).anchor();
                 candidates = ForestKnowledge.knownBy(input.geometry(), home).stream().sorted(Comparator
                         .comparingLong((GrayboxForestPlan.Header value) -> Math.abs((long)value.origin().x() - origin.x()) + Math.abs((long)value.origin().z() - origin.z()))

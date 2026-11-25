@@ -24,6 +24,35 @@ public final class StationDeliveryNeeds {
     public static List<CargoDeliveryNeed> read(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
             List<ContainerRecord> stores, Collection<ExactEquipmentState> equipment, SurfaceAnchor exterior, int speed, long tick,
             long backedHeatFloor, Map<String, Integer> successorInputs, Collection<CargoDeliveryNeed> previous) {
+        return read(rules, state, stock, stores, equipment, exterior, speed, tick, backedHeatFloor, successorInputs, previous, List.of());
+    }
+    public static List<CargoDeliveryNeed> read(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
+            List<ContainerRecord> stores, Collection<ExactEquipmentState> equipment, SurfaceAnchor exterior, int speed, long tick,
+            long backedHeatFloor, Map<String, Integer> successorInputs, Collection<CargoDeliveryNeed> previous, Collection<LogisticsJob> couriers) {
+        var result = new ArrayList<>(readPorts(rules, state, stock, stores, equipment, exterior, speed, tick, backedHeatFloor, successorInputs, previous));
+        var accepted = stock.allocations().plan().flatMap(plan -> plan.step(state.owner()));
+        if (accepted.isEmpty()) return List.copyOf(result);
+        var step = accepted.orElseThrow();
+        for (var entry : stock.allocations().remaining().entrySet()) {
+            var use = entry.getKey();
+            if (!use.producer().equals(state.owner()) || !use.step().equals(step.id())) continue;
+            var target = use.destination().equals(step.input()) ? ActorContainerItemOrder.StationPort.INPUT : ActorContainerItemOrder.StationPort.FUEL;
+            long carried = couriers.stream().filter(job -> !job.pendingPickup() && job.pendingDestination(state.owner(), use.destination(), use.item()))
+                    .map(job -> (LogisticsJob.Materials) job.cargo()).mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion())
+                            .lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
+            long pinned = stock.pending().values().stream().filter(pending -> pending.request().access().economicUse().equals(Optional.of(use)))
+                    .map(pending -> ResourceAllocationState.transfer(pending.request())).filter(Objects::nonNull)
+                    .filter(order -> order.direction() == ActorContainerItemOrder.Direction.TAKE)
+                    .mapToLong(order -> ((ActorContainerItemOrder.Portion.Fungible) order.portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
+            long quantity = entry.getValue() + carried + pinned;
+            if (quantity > 0) result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, (target == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + use.item()),
+                    new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity)))));
+        }
+        return List.copyOf(result);
+    }
+    private static List<CargoDeliveryNeed> readPorts(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
+            List<ContainerRecord> stores, Collection<ExactEquipmentState> equipment, SurfaceAnchor exterior, int speed, long tick,
+            long backedHeatFloor, Map<String, Integer> successorInputs, Collection<CargoDeliveryNeed> previous) {
         var result = new ArrayList<CargoDeliveryNeed>(); var operation = state.machine().operation().orElse(null); var order = state.supply().orElse(null);
         if (operation != null && !operation.transformed() && operation.inputCustody().materials().isPresent() && !operation.materialsPresent(stock.resources()))
             return List.of(); // Wait for the matching station publication; admitted couriers continue independently.
@@ -36,7 +65,7 @@ public final class StationDeliveryNeeds {
             targets.merge(kind, quantity, Math::addExact);
         });
         var input = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.INPUT));
-        for (var material : targets.entrySet()) {
+        for (var material : targets.entrySet()) if (stock.allocations().plan().isEmpty()) {
             int present = stock.resources().accounts().containsKey(input) ? stock.resources().unclaimedQuantity(input, state.home(), material.getKey()) : 0;
             if (present < material.getValue()) result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, "input-" + material.getKey()),
                     new CargoDeliveryNeed.Supply(port(state, ActorContainerItemOrder.StationPort.INPUT, exterior)),
@@ -60,7 +89,7 @@ public final class StationDeliveryNeeds {
                 && port.spec().equals(state.station()) && port.port() == ActorContainerItemOrder.StationPort.FUEL)
                 .flatMap(need -> need.payload() instanceof CargoDeliveryNeed.Material material ? java.util.stream.Stream.of(material.kind()) : java.util.stream.Stream.empty())
                 .sorted().findFirst();
-        if (recipe != null) ProductionFuelPolicy.nextDelivery(rules.production(), rules.workCatalog(), recipe, state.machine(), state.station(), stock.resources(), state.home(), stores,
+        if (recipe != null && stock.allocations().plan().isEmpty()) ProductionFuelPolicy.nextDelivery(rules.production(), rules.workCatalog(), recipe, state.machine(), state.station(), stock.resources(), state.home(), stores,
                 order == null ? 1 : order.batches(), speed, tick, backedHeatFloor, previousFuel).ifPresent(fuel -> result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, "fuel-" + fuel.item()),
                         new CargoDeliveryNeed.Supply(port(state, ActorContainerItemOrder.StationPort.FUEL, exterior)), new CargoDeliveryNeed.Material(fuel.item(), Math.toIntExact(fuel.quantity())))));
         var outputPort = port(state, ActorContainerItemOrder.StationPort.OUTPUT, exterior);

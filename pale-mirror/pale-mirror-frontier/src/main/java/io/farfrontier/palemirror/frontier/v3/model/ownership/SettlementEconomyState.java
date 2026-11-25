@@ -3,14 +3,23 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.util.*;
 
-/** Local staffing policy and one retained employment delivery. No resident, item or assignment is copied here. */
+/** Local economic decisions and their addressed deliveries. Physical resources
+ * and worker authority remain with their independent owners. */
 public record SettlementEconomyState(CanonicalOwnerId owner, long revision, ResidentWorkPermissions permissions, int guardTarget,
-        long offerSequence, Optional<GuardRecruitmentOffer> pending, Optional<Settled> lastSettled) {
+        long offerSequence, Optional<GuardRecruitmentOffer> pending, Optional<Settled> lastSettled,
+        Optional<SettlementProductionPlan> production, long productionAdmitted) {
+    public SettlementEconomyState(CanonicalOwnerId owner, long revision, ResidentWorkPermissions permissions, int guardTarget,
+            long offerSequence, Optional<GuardRecruitmentOffer> pending, Optional<Settled> lastSettled) {
+        this(owner, revision, permissions, guardTarget, offerSequence, pending, lastSettled, Optional.empty(), 0);
+    }
     public record Settled(GuardRecruitmentOffer offer, boolean appointed) {
         public Settled { Objects.requireNonNull(offer); }
     }
     public SettlementEconomyState {
         Objects.requireNonNull(owner); Objects.requireNonNull(permissions); Objects.requireNonNull(pending); Objects.requireNonNull(lastSettled);
+        Objects.requireNonNull(production);
+        if (productionAdmitted < 0 || productionAdmitted > production.map(SettlementProductionPlan::sequence).orElse(0L)
+                || production.filter(plan -> !plan.owner().equals(owner)).isPresent()) throw new IllegalArgumentException("foreign economic production decision");
         if (owner.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY || revision < 0 || offerSequence < 0 || guardTarget < 0)
             throw new IllegalArgumentException("economy requires its explicit owner and sequence");
         pending.ifPresent(offer -> {

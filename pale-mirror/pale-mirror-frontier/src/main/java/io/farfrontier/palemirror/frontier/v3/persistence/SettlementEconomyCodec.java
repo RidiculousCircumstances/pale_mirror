@@ -6,7 +6,7 @@ import java.util.*;
 
 /** Current fresh-world format; no recovery of incomplete owner declarations. */
 public final class SettlementEconomyCodec {
-    private static final int FORMAT = 4, MAX_BYTES = 1024 * 1024;
+    private static final int FORMAT = 5, MAX_BYTES = 8 * 1024 * 1024;
     private SettlementEconomyCodec() { }
     public static byte[] event(SettlementEconomyEvent event) {
         return write(out -> {
@@ -19,6 +19,10 @@ public final class SettlementEconomyCodec {
             } else if (event instanceof SettlementEconomyEvent.Staffed staffing) {
                 out.writeByte(3); ResidentWorkPermissionsCodec.write(out, staffing.previous()); out.writeInt(staffing.previousGuardTarget()); out.writeLong(staffing.expectedOfferSequence());
                 ResidentWorkPermissionsCodec.write(out, staffing.permissions()); out.writeInt(staffing.guardTarget());
+            } else if (event instanceof SettlementEconomyEvent.ProductionPlanned planned) {
+                out.writeByte(4); out.writeLong(planned.previous()); SettlementProductionPlanCodec.plan(out, planned.plan());
+            } else if (event instanceof SettlementEconomyEvent.ProductionAdmitted admitted) {
+                out.writeByte(5); out.writeLong(admitted.sequence());
             } else throw new IllegalArgumentException("unknown economic event");
         });
     }
@@ -29,6 +33,8 @@ public final class SettlementEconomyCodec {
                         in.readBoolean() ? Optional.of(GuardRecruitmentCodec.offer(in)) : Optional.empty());
                 case 2 -> new SettlementEconomyEvent.Completed(GuardRecruitmentCodec.offer(in), in.readBoolean());
                 case 3 -> new SettlementEconomyEvent.Staffed(ResidentWorkPermissionsCodec.read(in), in.readInt(), in.readLong(), ResidentWorkPermissionsCodec.read(in), in.readInt());
+                case 4 -> new SettlementEconomyEvent.ProductionPlanned(in.readLong(), SettlementProductionPlanCodec.plan(in));
+                case 5 -> new SettlementEconomyEvent.ProductionAdmitted(in.readLong());
                 default -> throw new IOException("unknown economic event tag");
             };
         });
@@ -41,13 +47,16 @@ public final class SettlementEconomyCodec {
             out.writeBoolean(state.lastSettled().isPresent()); if (state.lastSettled().isPresent()) {
                 GuardRecruitmentCodec.offer(out, state.lastSettled().orElseThrow().offer()); out.writeBoolean(state.lastSettled().orElseThrow().appointed());
             }
+            out.writeBoolean(state.production().isPresent()); if (state.production().isPresent()) SettlementProductionPlanCodec.plan(out, state.production().orElseThrow());
+            out.writeLong(state.productionAdmitted());
         });
     }
     public static SettlementEconomyState snapshot(byte[] bytes) {
         return read(bytes, in -> {
             format(in); return new SettlementEconomyState(ResidentAuthorityCodec.owner(in), in.readLong(), ResidentWorkPermissionsCodec.read(in), in.readInt(), in.readLong(),
                     in.readBoolean() ? Optional.of(GuardRecruitmentCodec.offer(in)) : Optional.empty(),
-                    in.readBoolean() ? Optional.of(new SettlementEconomyState.Settled(GuardRecruitmentCodec.offer(in), in.readBoolean())) : Optional.empty());
+                    in.readBoolean() ? Optional.of(new SettlementEconomyState.Settled(GuardRecruitmentCodec.offer(in), in.readBoolean())) : Optional.empty(),
+                    in.readBoolean() ? Optional.of(SettlementProductionPlanCodec.plan(in)) : Optional.empty(), in.readLong());
         });
     }
     private interface Writer { void write(DataOutputStream out) throws IOException; }

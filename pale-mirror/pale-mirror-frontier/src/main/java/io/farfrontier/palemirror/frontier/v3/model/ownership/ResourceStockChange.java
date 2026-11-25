@@ -8,7 +8,7 @@ import java.util.*;
 /** Addressed stock access and witnessed effects. The ledger remains the only quantity/lineage authority. */
 public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, ResourceStockChange.Release,
         ResourceStockChange.Prepared, ResourceStockChange.Unattempted, ResourceStockChange.Observed, ResourceStockChange.Closed, ResourceStockChange.LayoutObserved,
-        ResourceStockOperatorWithdrawal, ResourceStockNativeChange, ResourceStockSourceChange, ResourceStockColdChange, StationStockCold, ResourceExtractionAccrued, ResourceCargoChange {
+        ResourceStockOperatorWithdrawal, ResourceStockNativeChange, ResourceStockSourceChange, ResourceStockColdChange, StationStockCold, ResourceExtractionAccrued, ResourceCargoChange, ResourceAllocationChanged {
     CanonicalOwnerId target();
     OwnerOperationId operation();
 
@@ -23,8 +23,14 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
 
     /** A role owner authorizes this exact client/execution; it does not reserve any physical stock yet. */
     record Borrow(CanonicalOwnerId target, OwnerOperationId operation, CanonicalOwnerId client,
-            ResidentAuthorityState.Grant activity) implements ResourceStockChange {
+            ResidentAuthorityState.Grant activity, java.util.Optional<EconomicResourceUse> economicUse) implements ResourceStockChange {
+        public Borrow(CanonicalOwnerId target, OwnerOperationId operation, CanonicalOwnerId client, ResidentAuthorityState.Grant activity) {
+            this(target, operation, client, activity, java.util.Optional.empty());
+        }
         public Borrow {
+            economicUse = Objects.requireNonNull(economicUse);
+            if (economicUse.filter(use -> !use.producer().world().equals(target.world())).isPresent())
+                throw new IllegalArgumentException("economic use belongs to another world");
             addressed(target, operation); Objects.requireNonNull(client); Objects.requireNonNull(activity);
             if (operation.kind() != OwnerOperationId.Kind.RESOURCE_BORROW || !operation.producer().equals(activity.controller())
                     || !operation.producer().subject().equals(target.subject()) && operation.producer().kind() != CanonicalOwnerId.Kind.TRADE

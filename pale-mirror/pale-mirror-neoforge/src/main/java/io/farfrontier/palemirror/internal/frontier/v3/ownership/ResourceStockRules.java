@@ -27,6 +27,7 @@ public final class ResourceStockRules implements AutoCloseable {
         var cold=DSL.declarationOf(ResourceStockColdChange.class,"cold");
         var extracted=DSL.declarationOf(ResourceExtractionAccrued.class,"completed-extraction");
         var cargo=DSL.declarationOf(ResourceCargoChange.class,"cargo-handoff");
+        var allocation=DSL.declarationOf(ResourceAllocationChanged.class,"economic-allocation");
         var station=DSL.declarationOf(StationStockCold.class,"station");
         var nativePrepared=DSL.declarationOf(ResourceStockNativeChange.Prepared.class,"nativePrepared");
         var nativeObserved=DSL.declarationOf(ResourceStockNativeChange.Observed.class,"nativeObserved");
@@ -34,6 +35,11 @@ public final class ResourceStockRules implements AutoCloseable {
         var nativeAcknowledged=DSL.declarationOf(ResourceStockNativeChange.Acknowledged.class,"nativeAcknowledged");
         var nativeUnused=DSL.declarationOf(ResourceStockNativeChange.UnusedBeforeNative.class,"nativeUnused");
         var model=new ModelImpl()
+            .addRule(PatternDSL.rule("economic owner replaces only its previous allocation").build(
+                PatternDSL.pattern(basis), PatternDSL.pattern(stock),
+                PatternDSL.pattern(allocation).expr("same allocation", basis, (c,b) -> c.equals(b.request()))
+                    .expr("next economic decision", stock, (c,s) -> c.plan().sequence() > s.allocations().sequence()),
+                DSL.on(allocation).execute((drools,c) -> drools.logicalInsert(new Admitted(c)))))
             .addRule(PatternDSL.rule("explicit operator withdrawal from current detached stock").build(
                 PatternDSL.pattern(basis), PatternDSL.pattern(stock),
                 PatternDSL.pattern(withdrawal).expr("same request",basis,(c,b)->c.equals(b.request()))

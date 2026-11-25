@@ -5,11 +5,18 @@ import java.util.*;
 /** Finite hypothetical local production. A failed branch spends neither stock nor shared labour in the accepted draft. */
 public final class ProductionChainAllocation {
     public record Selection(ProductionChainAllocation next, long quantity, long existingStock) { }
+    /** The actual accepted branch, including its fuel dependency. It is advice,
+     * not ownership of either present materials or future output. */
+    public record PlannedProcess(String process, String product, long batches,
+            Map<String, Long> inputs, Map<String, Long> fuels) {
+        public PlannedProcess { inputs = Map.copyOf(inputs); fuels = Map.copyOf(fuels); }
+    }
     private final List<SupplyPlanner.Process> processes;
     private final Map<String, Long> prices;
     private FiniteProductionCapacity.Budget finite;
     private final Map<String, Long> existing, used, labour, heat, produced;
     private final Map<String, NavigableMap<Long, Long>> buffered;
+    private final Map<String, PlannedProcess> planned;
 
     public ProductionChainAllocation(List<SupplyPlanner.Process> processes, Map<String, Long> stock,
             Map<String, Long> usedRecipes, Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices) {
@@ -17,6 +24,7 @@ public final class ProductionChainAllocation {
         finite = new FiniteProductionCapacity.Budget(processes);
         processes.forEach(process -> finite.consume(process, 0, usedRecipes.getOrDefault(process.id(), 0L)));
         this.existing = new TreeMap<>(stock); this.buffered = new TreeMap<>(); this.used = new HashMap<>(usedRecipes);
+        this.planned = new TreeMap<>();
         this.labour = new TreeMap<>(labour); this.heat = new HashMap<>(heat); this.produced = new TreeMap<>();
         if (processes.size() > 256 || stock.size() > 256 || !stock.keySet().equals(prices.keySet())
                 || stock.values().stream().anyMatch(n -> n < 0) || usedRecipes.values().stream().anyMatch(n -> n < 0)
@@ -26,9 +34,11 @@ public final class ProductionChainAllocation {
     private ProductionChainAllocation(ProductionChainAllocation source) {
         processes = source.processes; prices = source.prices; finite = new FiniteProductionCapacity.Budget(source.finite);
         existing = new TreeMap<>(source.existing); buffered = copyBuffer(source.buffered); used = new HashMap<>(source.used);
+        planned = new TreeMap<>(source.planned);
         labour = new TreeMap<>(source.labour); heat = new HashMap<>(source.heat); produced = new TreeMap<>(source.produced);
     }
     public Map<String, Long> additionalProduction() { return Map.copyOf(produced); }
+    public List<PlannedProcess> plannedProcesses() { return List.copyOf(planned.values()); }
 
     public Selection allocate(String item, long maximum, long deadline, Set<String> allowedFinalProcesses) {
         if (!existing.containsKey(item) || maximum < 0 || deadline < 0) throw new IllegalArgumentException("invalid production request");
@@ -70,6 +80,7 @@ public final class ProductionChainAllocation {
         for (var entry : process.inputs().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList())
             if (!supply(entry.getKey(), Math.multiplyExact(batches, entry.getValue()), inputDeadline, ancestors, Optional.empty())) return false;
         long neededHeat = Math.multiplyExact(batches, process.burnTicksPerBatch()), storedHeat = heat.getOrDefault(process.id(), 0L);
+        var fuelInputs = new TreeMap<String, Long>();
         if (storedHeat < neededHeat) {
             boolean fuelled = false;
             for (var fuel : process.fuels().entrySet().stream().sorted(Comparator
@@ -78,7 +89,8 @@ public final class ProductionChainAllocation {
                 var draft = new ProductionChainAllocation(this);
                 long count = Math.ceilDiv(neededHeat - storedHeat, fuel.getValue());
                 if (!draft.supply(fuel.getKey(), count, inputDeadline, ancestors, Optional.empty())) continue;
-                copy(draft); storedHeat = Math.addExact(storedHeat, Math.multiplyExact(count, fuel.getValue())); fuelled = true; break;
+                copy(draft); fuelInputs.put(fuel.getKey(), count);
+                storedHeat = Math.addExact(storedHeat, Math.multiplyExact(count, fuel.getValue())); fuelled = true; break;
             }
             if (!fuelled) return false;
         }
@@ -99,6 +111,15 @@ public final class ProductionChainAllocation {
         // bound so another branch cannot spend it before that production deadline.
         buffered.computeIfAbsent(process.product(), ignored -> new TreeMap<>()).merge(deadline, output, Math::addExact);
         produced.merge(process.product(), output, Math::addExact);
+        var priorPlan = planned.get(process.id());
+        var materials = new TreeMap<String, Long>();
+        process.inputs().forEach((kind, count) -> materials.put(kind, Math.multiplyExact(batches, count)));
+        if (priorPlan != null) {
+            priorPlan.inputs().forEach((kind, count) -> materials.merge(kind, count, Math::addExact));
+            priorPlan.fuels().forEach((kind, count) -> fuelInputs.merge(kind, count, Math::addExact));
+        }
+        planned.put(process.id(), new PlannedProcess(process.id(), process.product(),
+                Math.addExact(priorPlan == null ? 0 : priorPlan.batches(), batches), materials, fuelInputs));
         return true;
     }
     private long take(String item, long quantity, long deadline) {
@@ -121,5 +142,6 @@ public final class ProductionChainAllocation {
         finite = new FiniteProductionCapacity.Budget(source.finite);
         used.clear(); used.putAll(source.used); labour.clear(); labour.putAll(source.labour);
         heat.clear(); heat.putAll(source.heat); produced.clear(); produced.putAll(source.produced);
+        planned.clear(); planned.putAll(source.planned);
     }
 }

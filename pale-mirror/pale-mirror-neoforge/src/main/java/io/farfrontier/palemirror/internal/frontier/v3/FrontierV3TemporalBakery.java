@@ -65,7 +65,7 @@ public final class FrontierV3TemporalBakery {
         var grant = GRANTS.get(new Key(state.owner().world().value(), state.station().id().value()));
         return grant == null || !grant.containsKey(operation.outputId().value()) || grant.get(operation.outputId().value()) == Stage.BAKE;
     }
-    private static boolean terminal(Stage stage) { return stage == Stage.DONE || stage == Stage.NO_DELIVERY; }
+    private static boolean terminal(Stage stage) { return stage == Stage.DONE || stage == Stage.NO_DELIVERY || stage == Stage.CANCELLED; }
     boolean enabled() { return !home.isEmpty(); }
     /** One producing order overlaps a bounded quantity awaiting delivery.
      * Small completed batches do not each occupy an entire output buffer. */
@@ -77,7 +77,9 @@ public final class FrontierV3TemporalBakery {
                 || retained.stream().mapToLong(entry -> Math.max(1, (entry.baked > 0 ? entry.baked : entry.plannedQuantity) - entry.stored)).sum() >= DISPATCH_BUFFER_ITEMS;
     }
     private boolean pilot(ProductionStationOwnerState state, StationSupplyOrder order) {
-        return !home.isEmpty() && state.home().value().equals(home) && bootstrap.ruleset().production().require(order.recipe()).product().itemKind().equals("minecraft:bread");
+        String product = bootstrap.ruleset().production().require(order.recipe()).product().itemKind();
+        return !home.isEmpty() && state.home().value().equals(home) && (product.equals("minecraft:bread")
+                || bootstrap.ruleset().production().fuels().stream().anyMatch(fuel -> fuel.itemKind().equals(product)));
     }
     boolean submit(ProductionStationOwnerState state, StationSupplyOrder order) {
         if (!pilot(state, order)) return false;
@@ -171,6 +173,30 @@ public final class FrontierV3TemporalBakery {
                 entry.grantChanged = false;
             }
             var stock = handle.stock.state().orElse(null); if (stock == null) continue;
+            var economicStep = stock.allocations().plan().stream().flatMap(plan -> plan.steps().stream()).filter(step -> step.id().value().equals(entry.order.output())).findFirst();
+            if (stock.allocations().plan().isPresent()) {
+                ProgressKind kind; String reason;
+                if (economicStep.isEmpty()) {
+                    boolean retained = state.supply().filter(order -> order.output().value().equals(entry.order.output())).isPresent()
+                            || state.machine().operation().filter(operation -> operation.outputId().value().equals(entry.order.output())).isPresent()
+                            || stock.pending().values().stream().anyMatch(pending -> pending.request().access().economicUse().filter(use -> use.step().value().equals(entry.order.output())).isPresent())
+                            || bindings.logistics().get(state.home()).state().stream().flatMap(value -> value.jobs().values().stream())
+                                .anyMatch(job -> job.economicUse().filter(use -> use.step().value().equals(entry.order.output())).isPresent()
+                                        && job.phase() != LogisticsJob.Phase.CLEARING && job.phase() != LogisticsJob.Phase.RELEASING);
+                    kind = !retained && entry.baked == 0 ? ProgressKind.CANCELLED : ProgressKind.REPLAN_REQUIRED;
+                    reason = retained ? "retained physical work must close before economic cancellation" : "economic step withdrawn; no retained physical work";
+                } else {
+                    var step = economicStep.orElseThrow();
+                    boolean running = state.machine().operation().filter(operation -> operation.outputId().value().equals(entry.order.output()))
+                            .flatMap(ProductionOperation::progress).filter(WorkProgress::running).isPresent();
+                    boolean assigned = stock.allocations().remaining().entrySet().stream().anyMatch(value -> value.getKey().step().equals(step.id()) && value.getValue() > 0);
+                    kind = running || entry.remote == Stage.STORE ? ProgressKind.RUNNING : assigned ? ProgressKind.ALLOCATED : ProgressKind.WAITING_RESOURCES;
+                    reason = running ? "station work clock running" : entry.remote == Stage.STORE ? "dispatching confirmed output"
+                            : assigned ? "stock-admitted materials; awaiting delivery or execution"
+                            : "awaiting physical inputs or upstream output: " + String.join(",", new TreeSet<>(step.dependencies().keySet()));
+                }
+                entry.progress = new Progress(entry.order.workflowId(), stock.allocations().sequence(), tick, kind, reason);
+            }
             if (entry.remote == Stage.SUPPLY && state.supply().filter(order -> order.output().value().equals(entry.order.output())).isPresent()) {
                 var order = state.supply().orElseThrow(); var recipe = bootstrap.ruleset().production().require(order.recipe());
                 order.readyBatch(recipe, stock, state.station(), state.home()).ifPresent(batch -> entry.observe(Stage.SUPPLY, tick, batch.batches() * recipe.product().quantity(), "actual station INPUT; planned batches=" + order.batches() + "; ready batches=" + batch.batches() + "; stock revision " + stock.revision()));
@@ -250,7 +276,8 @@ public final class FrontierV3TemporalBakery {
         Stage remote;
         int baked, stored;
         CompletableFuture<HttpResponse<String>> request;
-        boolean observing, started, grantChanged;
+        boolean observing, reporting, started, grantChanged;
+        Progress progress, reported, reportingProgress;
         long nextRequest;
         Runnable wake = ready;
         Entry(Order order) {
@@ -278,7 +305,8 @@ public final class FrontierV3TemporalBakery {
                 if (!request.isDone()) return;
                 try {
                     var response = request.join();
-                    if (response.statusCode() == 200 && !observing) {
+                    if (response.statusCode() == 202 && reporting) reported = reportingProgress;
+                    if (response.statusCode() == 200 && !observing && !reporting) {
                         var state = JSON.fromJson(response.body(), State.class);
                         if (!order.equals(state.order())) throw new IllegalStateException("Temporal returned a foreign bread order");
                         started = true; grantChanged |= remote != state.stage(); remote = state.stage(); publishGrant(remote);
@@ -289,7 +317,9 @@ public final class FrontierV3TemporalBakery {
             if (System.nanoTime() < nextRequest || terminal(remote)) return;
             var observation = remote == null ? null : evidence.get(remote);
             observing = observation != null;
-            request = http.post(observing ? "/observed" : started ? "/state" : "/order", observing ? observation : order);
+            reporting = !observing && started && progress != null && !progress.sameCondition(reported);
+            reportingProgress = reporting ? progress : null;
+            request = http.post(observing ? "/observed" : reporting ? "/progress" : started ? "/state" : "/order", observing ? observation : reporting ? reportingProgress : order);
             request.whenComplete((ignored, failure) -> wake.run());
             // After a signal, query the authoritative stage on the next visit.
             if (observing) remote = null;
