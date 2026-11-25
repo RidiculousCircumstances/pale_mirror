@@ -90,26 +90,30 @@ final class FrontierV3PedestrianYieldRequests {
     static Optional<Request> forBody(ServerLevel level, Mob body, ActorBodyId identity,
             java.util.function.Predicate<Mob> canYield, java.util.function.Predicate<Request> usable) {
         prune();
+        var own = outgoing(level, body).orElse(null);
         return REQUESTS.values().stream().filter(request -> request.current(level))
                 .filter(request -> request.ancestors().stream().noneMatch(link -> link.requester().equals(body.getUUID())))
                 .filter(request -> request.blockers().stream().anyMatch(blocker ->
                         matches(blocker, body.getUUID(), identity, body.getBoundingBox())))
-                .filter(request -> winsReciprocal(request.requester(), body.getUUID(),
-                        reciprocal(body, request.requester()) && canYield.test(request.source().get())))
+                .filter(request -> winsReciprocal(root(request), request.requester(),
+                        own == null ? body.getUUID() : root(own), body.getUUID(),
+                        reciprocal(own, request.requester()) && canYield.test(request.source().get())))
                 .filter(usable)
-                .min(java.util.Comparator.comparing(Request::requester));
+                .min(java.util.Comparator.comparing(FrontierV3PedestrianYieldRequests::root).thenComparing(Request::requester));
     }
     static java.util.UUID root(Request request) {
         return request.ancestors().isEmpty() ? request.requester() : request.ancestors().getFirst().requester();
     }
 
-    /** Only one participant yields when requests are reciprocal; no collision-order coin flip. */
-    static boolean winsReciprocal(java.util.UUID requester, java.util.UUID blocker, boolean reciprocal) {
-        return !reciprocal || requester.compareTo(blocker) < 0;
+    /** A delegated clearance retains its root's priority. Same-root siblings
+     * still elect one participant, without asking an ancestor to yield. */
+    static boolean winsReciprocal(java.util.UUID requesterRoot, java.util.UUID requester,
+            java.util.UUID blockerRoot, java.util.UUID blocker, boolean reciprocal) {
+        int roots = requesterRoot.compareTo(blockerRoot);
+        return !reciprocal || roots < 0 || roots == 0 && requester.compareTo(blocker) < 0;
     }
 
-    private static boolean reciprocal(Mob body, java.util.UUID requester) {
-        var own = REQUESTS.get(body);
+    private static boolean reciprocal(Request own, java.util.UUID requester) {
         return own != null && own.blockers().stream().anyMatch(blocker -> blocker.entity().equals(requester));
     }
 

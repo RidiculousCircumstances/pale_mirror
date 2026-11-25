@@ -19,9 +19,23 @@ class FrontierV3PedestrianYieldRequestsTest {
     }
     @Test void reciprocalRequestsElectExactlyOneYielderWithoutRejectingAnUnopposedRequest() {
         UUID first = new UUID(0, 1), second = new UUID(0, 2);
-        assertTrue(FrontierV3PedestrianYieldRequests.winsReciprocal(first, second, true));
-        assertFalse(FrontierV3PedestrianYieldRequests.winsReciprocal(second, first, true));
-        assertTrue(FrontierV3PedestrianYieldRequests.winsReciprocal(second, first, false));
+        assertTrue(FrontierV3PedestrianYieldRequests.winsReciprocal(first, first, second, second, true));
+        assertFalse(FrontierV3PedestrianYieldRequests.winsReciprocal(second, second, first, first, true));
+        assertTrue(FrontierV3PedestrianYieldRequests.winsReciprocal(second, second, first, first, false));
+    }
+    @Test void delegatedClearanceKeepsTheRootPriorityEvenWhenChildIdsReverseTheElection() {
+        UUID root = UUID.fromString("941022a1-9431-381b-a497-bb9d553971ac");
+        UUID child = UUID.fromString("22340000-0000-0000-0000-000000000001");
+        UUID other = UUID.fromString("b1640000-0000-0000-0000-000000000001");
+        // The observed child loses on its own UUID, but its waiting root wins.
+        assertFalse(FrontierV3PedestrianYieldRequests.winsReciprocal(child, child, other, other, true));
+        assertTrue(FrontierV3PedestrianYieldRequests.winsReciprocal(root, child, other, other, true));
+        assertFalse(FrontierV3PedestrianYieldRequests.winsReciprocal(other, other, root, child, true));
+    }
+    @Test void reciprocalSiblingsOfTheSameRootStillElectExactlyOneYielder() {
+        UUID root = new UUID(0, 1), first = new UUID(0, 2), second = new UUID(0, 3);
+        assertTrue(FrontierV3PedestrianYieldRequests.winsReciprocal(root, first, root, second, true));
+        assertFalse(FrontierV3PedestrianYieldRequests.winsReciprocal(root, second, root, first, true));
     }
     @Test void courtesyRequestCannotAddressAnotherIncarnationOrAnAlreadyDepartedBody() {
         UUID entity = UUID.randomUUID();
