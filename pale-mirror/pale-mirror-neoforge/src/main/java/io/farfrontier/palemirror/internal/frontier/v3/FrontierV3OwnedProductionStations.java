@@ -40,7 +40,7 @@ final class FrontierV3OwnedProductionStations {
         byOwner = entries.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(entry -> entry.handle.owner, java.util.function.Function.identity()));
     }
     int size() { return entries.size(); }
-    void adoptCompleted(ServerLevel level, int index) { entries.get(index).adoptCompleted(); }
+    void adoptCompleted(ServerLevel level, int index) { entries.get(index).adoptCompleted(level); }
     /** A clock/contact renewal never enters supply selection or manufacture. */
     void resumeCurrentReviews(ServerLevel level, FrontierV3PhysicalTransitionBudget budget) {
         // A local adoption can reschedule its own overdue key. Hold repeats
@@ -55,7 +55,8 @@ final class FrontierV3OwnedProductionStations {
             if (state == null || state.machine().operation().isEmpty() || state.machine().operation().orElseThrow().transformed()) continue;
             if (state.nextReviewTick() > level.getGameTime()) { entry.scheduleCurrent(state); continue; }
             if (entry.reply != null && !entry.reply.isDone()) continue; // Its adoption owns the next deadline.
-            entry.adoptCompleted();
+            entry.adoptCompleted(level);
+            if (entry.reply != null) continue; // Reconciliation must be adopted before another mutation.
             state = entry.handle.state().orElseThrow();
             var stock = entry.handle.stock.state().orElse(null);
             if (stock != null && state.machine().operation().isPresent() && !state.machine().operation().orElseThrow().transformed()) entry.reviewCurrent(level, state, stock);
@@ -77,23 +78,36 @@ final class FrontierV3OwnedProductionStations {
         Entry(FrontierV3SecurityOwners.StationHandle handle) {
             this.handle = handle; ready = bindings.economicContinuation(handle.owner, FrontierV3OwnedProductionStations.this.ready);
         }
-        void adoptCompleted() {
+        void adoptCompleted(ServerLevel level) {
             if (reply != null) {
                 if (!reply.isDone()) return;
+                var completed = reply; reply = null;
                 try {
-                    var receipt = reply.join(); stockRevision = receipt.observedStockRevision(); if (!receipt.accepted()) reviewed = -1;
+                    var receipt = completed.join(); stockRevision = receipt.observedStockRevision(); if (!receipt.accepted()) reviewed = -1;
                     handle.published(new PersistentProductionStation.Projection(receipt.state().revision(), receipt.state()));
                     var current = handle.state().orElseThrow(); scheduleCurrent(current);
                     if (current.canPrepare() || current.machine().operation().isEmpty() || current.machine().outputAdmission().isPresent()) ready.run();
                 }
-                catch (CompletionException unavailable) { throw new IllegalStateException("station review unavailable", unavailable.getCause()); }
-                finally { reply = null; }
+                catch (CompletionException unavailable) {
+                    if (!(unavailable.getCause() instanceof TimeoutException))
+                        throw new IllegalStateException("station review unavailable", unavailable.getCause());
+                    // The original command may already have committed. Read its
+                    // authoritative successor; never replay an old attendance tick
+                    // against a possibly newer operation or fabricate acceptance.
+                    stockRevision = authorityRevision = bodyRevision = reviewed = startRevision = -1;
+                    io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_STATION_REPLY_WAIT owner={} result=UNKNOWN reconciling=true", handle.owner);
+                    reply = FrontierV3RetainedOwnerAsk.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
+                            PersistentProductionStation.Read::new, system, FrontierV3StoredTerrainInspection.loadExecutor(level),
+                            () -> handle.failed() || handle.stock.failed(), ignored -> {}, Duration.ofSeconds(3));
+                    reply.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(handle.owner); ready.run(); });
+                }
             }
         }
         void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
             if (handle.failed() || handle.stock.failed()) throw new IllegalStateException("production station participant stopped");
             if (reply != null && !reply.isDone()) return;
-            adoptCompleted();
+            adoptCompleted(level);
+            if (reply != null) return; // Includes a completed Read not yet adopted.
             var state = handle.state().orElse(null); var stock = handle.stock.state().orElse(null);
             if (state == null || stock == null) return;
             if (state.supply().isPresent()) handle.preparingSuccessorOf = Optional.empty();
@@ -140,6 +154,7 @@ final class FrontierV3OwnedProductionStations {
                 currentReviews.schedule(handle.owner, state.nextReviewTick());
         }
         private void reviewCurrent(ServerLevel level, ProductionStationOwnerState state, ResourceStockState stock) {
+            if (reply != null) return;
             if (handle.failed() || handle.stock.failed()) throw new IllegalStateException("production station participant stopped");
             var automaticSupply = state.supply().filter(order -> bootstrap.ruleset().production().require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC);
             if (automaticSupply.isPresent() && (state.machine().operation().isEmpty() || state.machine().operation().orElseThrow().transformed()) && state.pending().isEmpty()) {
