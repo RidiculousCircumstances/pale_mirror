@@ -64,9 +64,16 @@ final class KnownSpatialGeometry {
             throw new IllegalArgumentException("missing or duplicate natural geometry provider");
     }
 
-    record Composite(List<Snapshot> parts) {
-        Composite {
-            parts = List.copyOf(parts);
+    static final class Composite {
+        private final List<Snapshot> parts;
+        private final java.util.function.Supplier<Set<Region>> supportRegions;
+        Composite(List<Snapshot> parts) {
+            this.parts = List.copyOf(parts);
+            supportRegions = com.google.common.base.Suppliers.memoize(() -> {
+                var result = new HashSet<Region>();
+                this.parts.forEach(part -> result.addAll(part.potentialSupportRegions()));
+                return Set.copyOf(result);
+            });
         }
 
         BoundedPedestrianApproach.SurveyedSurface overlay(
@@ -75,11 +82,7 @@ final class KnownSpatialGeometry {
             return base;
         }
 
-        Set<Region> potentialSupportRegions() {
-            var result = new HashSet<Region>();
-            parts.forEach(part -> result.addAll(part.potentialSupportRegions()));
-            return Set.copyOf(result);
-        }
+        Set<Region> potentialSupportRegions() { return supportRegions.get(); }
 
         Set<Region> regions() {
             var result = new HashSet<Region>();

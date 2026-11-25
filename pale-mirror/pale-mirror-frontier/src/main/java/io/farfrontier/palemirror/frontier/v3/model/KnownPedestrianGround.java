@@ -30,6 +30,10 @@ public final class KnownPedestrianGround {
     private static final int MAX_COVERAGE_REGIONS = 65_536;
     private static final BoundedValueMemo<java.util.Set<Region>, PedestrianKnownRegionCoverage>
             COVERAGE = new BoundedValueMemo<>(4);
+    // Immutable coverage is shared across thread-confined ground/body views.
+    // The exact producer inputs change independently of passage or worker scopes.
+    private static final ImmutableResultView<String, java.util.Optional<PedestrianKnownRegionCoverage>>
+            COVERAGE_PROJECTIONS = new ImmutableResultView<>(16);
     private static final ImmutableInputView<BoundedPedestrianApproach.SurveyedSurface>
             FRONTIER_VIEWS = new ImmutableInputView<>();
     private static final ImmutableInputView<BoundedPedestrianApproach.SurveyedSurface>
@@ -113,19 +117,23 @@ public final class KnownPedestrianGround {
             BoundedPedestrianApproach.SurveyedSurface ground) {
         if (state.bootstrap().terrain().surveyedTerrain().isEmpty()) return ground;
         var terrain = state.bootstrap().terrain().surveyedTerrain().orElseThrow();
-        var parts = java.util.List.of(roads(state.bootstrap(), state.routeTopology()).regions(),
-                frontierLocal(state.bootstrap()).regions(),
-                RegionalSurfaceMap.copyOf(sites.supports()).regions(),
-                RegionalBlockMap.copyOf(sites.retainedBlocks()).regions(),
-                RegionalBlockMap.copyOf(state.navigationGeometry().cells()).regions());
-        var coverage = com.google.common.base.Suppliers.memoize(() -> {
-            var regions = new java.util.HashSet<>(terrain.tiles().keySet());
-            parts.forEach(regions::addAll); regions.addAll(spatial.potentialSupportRegions());
-            var envelope = java.util.Collections.unmodifiableSet(regions);
-            return regions.size() > MAX_COVERAGE_REGIONS
-                    ? java.util.Optional.<PedestrianKnownRegionCoverage>empty()
-                    : java.util.Optional.of(COVERAGE.get(envelope, () -> new PedestrianKnownRegionCoverage(envelope)));
-        });
+        var roads = roads(state.bootstrap(), state.routeTopology());
+        var local = frontierLocal(state.bootstrap());
+        var inputs = java.util.List.<Object>of(terrain, roads, local, sites.supports(),
+                sites.retainedBlocks(), state.navigationGeometry().cells(), spatial);
+        var coverage = com.google.common.base.Suppliers.memoize(() ->
+                COVERAGE_PROJECTIONS.get(inputs, "frontier-support", () -> {
+                    var regions = new java.util.HashSet<>(terrain.tiles().keySet());
+                    regions.addAll(roads.regions()); regions.addAll(local.regions());
+                    regions.addAll(RegionalSurfaceMap.copyOf(sites.supports()).regions());
+                    regions.addAll(RegionalBlockMap.copyOf(sites.retainedBlocks()).regions());
+                    regions.addAll(RegionalBlockMap.copyOf(state.navigationGeometry().cells()).regions());
+                    regions.addAll(spatial.potentialSupportRegions());
+                    var envelope = java.util.Collections.unmodifiableSet(regions);
+                    return regions.size() > MAX_COVERAGE_REGIONS
+                            ? java.util.Optional.<PedestrianKnownRegionCoverage>empty()
+                            : java.util.Optional.of(COVERAGE.get(envelope, () -> new PedestrianKnownRegionCoverage(envelope)));
+                }));
         return new BoundedPedestrianApproach.SurveyedSurface() {
             private volatile java.util.Optional<PedestrianKnownRegionCoverage> ready;
             @Override public java.util.Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() {
