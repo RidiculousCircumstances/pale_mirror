@@ -145,6 +145,7 @@ public final class OwnedProductionDemand {
     }
     private Map<String, Long> port(ProductionStationOwnerState station, ActorContainerItemOrder.StationPort port) {
         var result = new TreeMap<String, Long>();
+        if (port == ActorContainerItemOrder.StationPort.FUEL && station.station().fuelSlot().isEmpty()) return result;
         var id = ContainerResourceAccounts.id(station.station().custody(port));
         var account = input.stock().resources().accounts().get(id);
         if (account != null) account.lotQuantities().keySet().stream().map(lot -> input.stock().resources().lots().get(lot).itemKind()).distinct()

@@ -21,7 +21,9 @@ class OwnedProductionDemandTest {
     private static final SurfaceAnchor FLOOR = new SurfaceAnchor(new BlockPosition(0, 64, 0));
     private static ProductionStationOwnerState station(String name, ProductionEquipment.Id equipment, ProductionStationSpec.Capability capability) {
         var spec = new ProductionStationSpec(new SubjectId("station:" + name), new SubjectId("facility:" + name), new SubjectId("container:" + name), equipment, capability,
-                new ProductionStationSpec.WorkplaceId(name), FLOOR, new SurfaceAnchor(new BlockPosition(0, 64, 1)), FacilityFacing.NORTH, List.of(0, 1), 2, OptionalInt.of(3), OptionalInt.of(4));
+                new ProductionStationSpec.WorkplaceId(name), FLOOR, new SurfaceAnchor(new BlockPosition(0, 64, 1)), FacilityFacing.NORTH, List.of(0, 1), 2,
+                capability == ProductionStationSpec.Capability.WOODWORKING ? OptionalInt.empty() : OptionalInt.of(3),
+                OptionalInt.of(capability == ProductionStationSpec.Capability.WOODWORKING ? 3 : 4));
         var registration = new WorldRegistration(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:test")), UUID.randomUUID(), 140, "a".repeat(64));
         return ProductionStationOwnerState.fresh(registration, HOME, spec);
     }
