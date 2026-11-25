@@ -154,7 +154,7 @@ final class FrontierV3OwnedFieldWork {
             dispatchedWork.keySet().retainAll(state.jobs().keySet());
             tracedDue.keySet().retainAll(state.jobs().keySet());
             for (var job : state.jobs().values()) {
-                if (!job.equals(previousJobs.get(job.actor()))) wake(job.actor());
+                if (!job.equals(previousJobs.get(job.actor()))) markReady(job.actor());
                 var boundary = boundary(job);
                 if (boundary != null && boundary.progress().activeUntilTick() <= tick && !boundary.equals(dispatchedWork.get(job.actor()))) {
                     readyActors.add(job.actor());
@@ -168,7 +168,8 @@ final class FrontierV3OwnedFieldWork {
             }
             previousJobs = state.jobs();
         }
-        void wake(SubjectId actor) { readyActors.add(actor); readyNativeActors.add(actor); currentReady.run(); ready.run(); }
+        void markReady(SubjectId actor) { readyActors.add(actor); readyNativeActors.add(actor); }
+        void wake(SubjectId actor) { markReady(actor); currentReady.run(); ready.run(); }
         static WorkBoundary boundary(CultivationJob job) {
             return job.phase() == CultivationJob.Phase.WORK ? job.work().filter(work -> work.progress().running())
                     .map(work -> new WorkBoundary(work.intent(), work.progress())).orElse(null) : null;
@@ -758,7 +759,7 @@ final class FrontierV3OwnedFieldWork {
     private static void adoptSelections(Home home) {
         if (home.selecting != null && home.selecting.isDone()) {
             home.selections.putAll(home.selecting.join()); home.selecting = null; home.selectingActors = Set.of();
-            home.selections.keySet().forEach(home::wake);
+            home.selections.keySet().forEach(home::markReady);
         }
     }
     /** Continue admitted work from published readiness. No land survey, worker
@@ -801,6 +802,14 @@ final class FrontierV3OwnedFieldWork {
         var surface = state.surfaces().get(job.site());
         return surface != null && (surface.permitsCold(state.fields().cycle(job.site()), job.work().orElseThrow().target().cellId())
                 || surface.permitsNative(state.fields().cycle(job.site()), job.work().orElseThrow().target().cellId()));
+    }
+    /** Requeue only the eligible remainder after this service pass. Internal
+     * adoption must not manufacture a second poll behind its in-flight review. */
+    void requeueCurrent(FrontierV3SecurityOwners.CultivationHandle owner) {
+        var home = homes.get(owner.owner.subject()); var state = owner.state().orElse(null);
+        if (home != null && state != null && home.delivery == null && state.jobs().values().stream()
+                .anyMatch(job -> home.readyActors.contains(job.actor()) && currentReady(state, home, job)))
+            home.currentReady.run();
     }
     private void prepareSelections(ServerLevel level, FrontierV3ResidentEnvironment environment, Home home,
             CultivationOwnerState state, FrontierV3SecurityOwners.ResourceHandle resources) {

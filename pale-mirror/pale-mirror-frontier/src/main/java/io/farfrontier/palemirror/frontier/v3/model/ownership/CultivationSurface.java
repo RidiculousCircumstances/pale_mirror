@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import java.util.*;
 
 /** Saved predecessors and physical access of individual field columns. The
@@ -9,6 +10,10 @@ public record CultivationSurface(long generation, long layoutRevision,
         Map<ResourceFieldLayout.CellId, ResourceFieldPhysicalSurface.Condition> saved,
         Set<ResourceFieldLayout.ChunkColumn> pending, Map<ResourceFieldLayout.ChunkColumn, Column> columns,
         Map<ResourceFieldLayout.CellId, Long> savedGenerations) {
+    // Geometry and access are immutable. Biology and job progress do not change
+    // this validation basis; never key by a layout/surface structural hash.
+    private static final ImmutableKeyedInputView<SubjectId, Boolean> VALID_LAYOUTS =
+            new ImmutableKeyedInputView<>(SimulationCapacity.MAX_EXTRACTION_SITES);
     public enum Residence {
         UNOBSERVED(1), DETACHED(2), LOADING(3), NATIVE(4);
         private final int tag;
@@ -36,10 +41,13 @@ public record CultivationSurface(long generation, long layoutRevision,
         return new CultivationSurface(1,cycle.layout().revision(),Map.of(),Set.of(),columns,Map.of());
     }
     public void require(ResourceFieldCycle cycle) {
-        if(cycle.layout().revision()!=layoutRevision || (columns.size()!=cycle.layout().occupiedChunks().size() || !columns.keySet().containsAll(cycle.layout().occupiedChunks()))
-                || !columns.keySet().containsAll(pending)
-                || !cycle.layout().cells().stream().map(ResourceFieldLayout.Cell::id).collect(java.util.stream.Collectors.toSet()).containsAll(saved.keySet()))
-            throw new IllegalArgumentException("field surface belongs to another layout");
+        VALID_LAYOUTS.get(CultivationSurface.class, cycle.siteId(), List.of(cycle.layout(), this), () -> {
+            if(cycle.layout().revision()!=layoutRevision || (columns.size()!=cycle.layout().occupiedChunks().size() || !columns.keySet().containsAll(cycle.layout().occupiedChunks()))
+                    || !columns.keySet().containsAll(pending)
+                    || !cycle.layout().cells().stream().map(ResourceFieldLayout.Cell::id).collect(java.util.stream.Collectors.toSet()).containsAll(saved.keySet()))
+                throw new IllegalArgumentException("field surface belongs to another layout");
+            return true;
+        });
     }
     /** Whole-field summary for diagnostics only; operation admission uses its exact cell. */
     public boolean cold() { return !columns.isEmpty() && columns.values().stream().allMatch(column -> column.residence()==Residence.DETACHED); }

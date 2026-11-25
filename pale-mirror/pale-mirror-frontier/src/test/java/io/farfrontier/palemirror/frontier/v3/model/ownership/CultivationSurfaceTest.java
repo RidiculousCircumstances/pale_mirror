@@ -10,6 +10,28 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Saved-source race and before-exposure conflict tests, not native evidence. */
 class CultivationSurfaceTest {
+    @Test void repeatedAccessStillRejectsChangedLayoutsAndForeignSavedCells() {
+        var initial = fixture(); var cycle = initial.fields().cycle(SITE);
+        var surface = capture(initial, cycle.cellStates()).surfaces().get(SITE);
+        assertTrue(surface.permitsCold(cycle, A));
+        assertTrue(surface.permitsCold(cycle.tilled(A), B));
+        var cells = cycle.layout().cells();
+        var foreignLayout = new ResourceFieldLayout(cycle.layout().revision(), 4,
+                List.of(cells.getFirst(), new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(3),
+                        cells.getLast().crop(), cells.getLast().soil(), cells.getLast().workstation())), List.of());
+        var foreign = ResourceFieldCycle.unsurveyed(SITE, foreignLayout, 1);
+        // Same revision and chunk footprint; only an unrelated saved cell is
+        // foreign. A warm access cache must not turn this into permission for A.
+        assertThrows(IllegalArgumentException.class, () -> surface.permitsCold(foreign, A));
+        assertTrue(surface.permitsCold(cycle, A));
+        var saved = new HashMap<>(surface.saved());
+        var generations = new HashMap<>(surface.savedGenerations());
+        var id = new ResourceFieldLayout.CellId(3);
+        saved.put(id, saved.get(A)); generations.put(id, 0L);
+        var foreignSurface = new CultivationSurface(surface.generation(), surface.layoutRevision(), saved,
+                surface.pending(), surface.columns(), generations);
+        assertThrows(IllegalArgumentException.class, () -> foreignSurface.permitsCold(cycle, A));
+    }
     @Test void independentNativeRepliesMergeIntoCurrentSurfaceInsteadOfReplacingOtherColumns() {
         var initial=fixture();var cycle=initial.fields().cycle(SITE);var saved=capture(initial,cycle.cellStates());
         var a=ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(A));

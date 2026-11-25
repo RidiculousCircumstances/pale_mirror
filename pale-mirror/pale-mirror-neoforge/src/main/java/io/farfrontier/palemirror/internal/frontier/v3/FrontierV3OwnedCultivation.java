@@ -65,11 +65,13 @@ final class FrontierV3OwnedCultivation {
     void resumeCurrent(ServerLevel level, FrontierV3ResidentEnvironment environment, int index, FrontierV3PhysicalTransitionBudget budget) {
         var home = homes.get(index);
         work.resumeCurrent(level, environment, home, budget);
+        work.requeueCurrent(home);
         work.nextCurrentDeadline(home).ifPresent(tick -> currentDeadline.accept(home.owner, tick));
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index, FrontierV3PhysicalTransitionBudget budget) {
         advanceHome(level, environment, index, budget);
         var home = homes.get(index); var state = home.state().orElse(null); if (state == null) return;
+        work.requeueCurrent(home);
         work.nextCurrentDeadline(home).ifPresent(tick -> currentDeadline.accept(home.owner, tick));
         long tick = level.getGameTime(), next = work.nextDeadline(home, tick).orElse(Long.MAX_VALUE);
         var clock = growth.get(home.owner.subject());
