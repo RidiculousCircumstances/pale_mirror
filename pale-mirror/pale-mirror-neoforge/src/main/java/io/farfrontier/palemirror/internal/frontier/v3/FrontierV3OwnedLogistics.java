@@ -75,6 +75,7 @@ final class FrontierV3OwnedLogistics {
         Map<SubjectId, StationFuelReceiving.Requirement> fuelRequirements = Map.of();
         long nextDemands;
         final FrontierV3FairTurn<SubjectId> turns = new FrontierV3FairTurn<>();
+        final FrontierV3FairTurn<FrontierV3OwnedLogisticsPlanning.RequestOrder> requestTurns = new FrontierV3FairTurn<>();
         LogisticsOwnerState traced;
         ServerLevel nativeLevel;
         FrontierV3ResidentEnvironment nativeEnvironment;
@@ -192,7 +193,7 @@ final class FrontierV3OwnedLogistics {
             var job = state.jobs().get(actor); var offer = Optional.<LogisticsJob>empty();
             if (job == null) {
                 if (!economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor) || authority.current().isPresent() || authority.pending().isPresent() || !authority.continuations().isEmpty() || !authority.alive()) return;
-                offer = planning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedLogisticsPlanning(ready, () -> bindings.economicCompletionReady(owner.owner), event -> {
+                offer = planning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedLogisticsPlanning(ready, () -> bindings.economicCompletionReady(owner.owner), requestTurns, event -> {
                     if (nativeLevel == null) return;
                     var scope = FrontierV3ActivityTrace.scope(nativeLevel, owner.owner.subject());
                     if (!ActivityTrace.enabled(scope)) return;

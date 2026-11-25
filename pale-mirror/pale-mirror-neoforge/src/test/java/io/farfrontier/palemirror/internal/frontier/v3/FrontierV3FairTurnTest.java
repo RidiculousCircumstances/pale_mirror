@@ -37,6 +37,24 @@ class FrontierV3FairTurnTest {
     }
 
     @Test
+    void workerReplacementAndContinuousCompletionsCannotResetSharedDiscovery() {
+        var home = new FrontierV3FairTurn<String>();
+        var requests = List.of("input", "fuel", "output");
+        var attempted = new java.util.HashSet<String>();
+        for (int replacement = 0; replacement < 4; replacement++) {
+            var worker = new FrontierV3FairTurn<String>();
+            for (int turn = 0; turn < 4; turn++) {
+                worker.nextReady(requests, Function.identity(), ignored -> true, () -> {
+                    var next = home.next(requests, Function.identity());
+                    next.ifPresent(attempted::add); return next;
+                }).orElseThrow();
+            }
+        }
+        assertEquals(java.util.Set.copyOf(requests), attempted,
+                "short completed work and replacement workers must still let every pending delivery be discovered");
+    }
+
+    @Test
     void withdrawnCompletionAndRemovedSubjectCannotReceiveAnInventedTurn() {
         var turns = new FrontierV3FairTurn<String>();
         assertEquals("c", turns.nextReady(List.of("a", "c"), Function.identity(), "c"::equals).orElseThrow());

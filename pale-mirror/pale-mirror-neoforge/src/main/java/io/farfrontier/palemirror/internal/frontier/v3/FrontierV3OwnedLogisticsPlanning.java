@@ -24,7 +24,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             });
         }
     }
-    private record RequestOrder(CanonicalOwnerId requester, SubjectId id) implements Comparable<RequestOrder> {
+    record RequestOrder(CanonicalOwnerId requester, SubjectId id) implements Comparable<RequestOrder> {
         static RequestOrder of(CargoDeliveryNeed need) { return new RequestOrder(need.requester(), need.id()); }
         @Override public int compareTo(RequestOrder other) {
             return Comparator.comparing((RequestOrder value) -> value.requester().world().value())
@@ -240,14 +240,20 @@ final class FrontierV3OwnedLogisticsPlanning {
     private Input witness;
     private Planning observed;
     private final FrontierV3FairTurn<RequestOrder> turns = new FrontierV3FairTurn<>();
-    FrontierV3OwnedLogisticsPlanning(Runnable ready, Runnable preparedReady, java.util.function.Consumer<PreparationEvent> observer) {
-        this.ready = ready; this.preparedReady = Objects.requireNonNull(preparedReady); this.observer = Objects.requireNonNull(observer);
+    private final FrontierV3FairTurn<RequestOrder> discoveryTurns;
+    FrontierV3OwnedLogisticsPlanning(Runnable ready, Runnable preparedReady, FrontierV3FairTurn<RequestOrder> discoveryTurns,
+            java.util.function.Consumer<PreparationEvent> observer) {
+        this.ready = ready; this.preparedReady = Objects.requireNonNull(preparedReady); this.discoveryTurns = Objects.requireNonNull(discoveryTurns);
+        this.observer = Objects.requireNonNull(observer);
     }
     Optional<LogisticsJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         var needs = currentNeeds(input);
         if (needs.isEmpty()) return Optional.empty();
         var runnable = needs.stream().filter(value -> runnable(value, tick)).toList();
-        var selected = turns.nextReady(runnable, RequestOrder::of, value -> completed(tasks.get(RequestKey.of(value))));
+        // Keep a finite completion cohort, then service the home's retained
+        // discovery order even when existing metadata slices keep completing.
+        var selected = turns.nextReady(runnable, RequestOrder::of, value -> completed(tasks.get(RequestKey.of(value))),
+                () -> discoveryTurns.next(runnable, RequestOrder::of));
         if (selected.isPresent()) {
             var need = selected.orElseThrow();
             var cursor = tasks.computeIfAbsent(RequestKey.of(need), ignored -> new Planning(input, need)); observed = cursor;

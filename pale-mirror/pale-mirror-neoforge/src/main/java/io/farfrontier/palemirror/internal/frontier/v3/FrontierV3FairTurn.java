@@ -6,6 +6,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /** Ephemeral service order, never canonical progress or authority. One retained key per queue. */
 final class FrontierV3FairTurn<Key extends Comparable<? super Key>> {
@@ -24,6 +25,12 @@ final class FrontierV3FairTurn<Key extends Comparable<? super Key>> {
      * discovery. Repeated wakes cannot enlarge this round or reset either cursor. */
     <Value> Optional<Value> nextReady(Collection<Value> candidates, Function<Value, Key> identity,
                                      Predicate<Value> ready) {
+        return nextReady(candidates, identity, ready, () -> next(candidates, identity));
+    }
+
+    /** A worker may own completion order while its home owns discovery order. */
+    <Value> Optional<Value> nextReady(Collection<Value> candidates, Function<Value, Key> identity,
+                                     Predicate<Value> ready, Supplier<Optional<Value>> discovery) {
         var currentKeys = candidates.stream().map(identity).collect(java.util.stream.Collectors.toSet());
         readyRound.retainAll(currentKeys);
         if (!ordinaryNext) {
@@ -38,7 +45,7 @@ final class FrontierV3FairTurn<Key extends Comparable<? super Key>> {
             readyRound.clear();
         }
         ordinaryNext = false;
-        return next(candidates, identity);
+        return discovery.get();
     }
 
     private <Value> Optional<Value> next(Collection<Value> candidates, Function<Value, Key> identity, boolean resumed) {
