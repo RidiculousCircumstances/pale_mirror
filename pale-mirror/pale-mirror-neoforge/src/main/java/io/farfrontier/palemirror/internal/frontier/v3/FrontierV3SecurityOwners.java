@@ -638,7 +638,8 @@ final class FrontierV3SecurityOwners {
         private final Set<SubjectId> nativeStockQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
         void nativeStockReady(SubjectId owner){if(nativeStockQueued.add(owner))nativeStockReady.offer(owner);}
         SubjectId pollNativeStockReady(){var owner=nativeStockReady.poll();if(owner!=null)nativeStockQueued.remove(owner);return owner;}
-        // Completed replies are short owner adoptions, not permission to prepare another decision.
+        // Published results and admitted activity continuations share a bounded
+        // lane. This never authorizes worker admission or background exploration.
         private final java.util.concurrent.ConcurrentLinkedQueue<EconomicReady> economicCompleted = new java.util.concurrent.ConcurrentLinkedQueue<>();
         private final Set<CanonicalOwnerId> economicCompletionQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
         void economicCompletionReady(CanonicalOwnerId owner) { if (economicCompletionQueued.add(owner)) economicCompleted.offer(new EconomicReady(owner, System.nanoTime())); }
@@ -1013,6 +1014,7 @@ final class FrontierV3SecurityOwners {
                 bindings.nativeBodyChanges(notifiedFarmers.getOrDefault(handle.owner.subject(), Map.of()), jobs);
                 notifiedFarmers.put(handle.owner.subject(), jobs);
                 bindings.economyReady(handle.owner);
+                bindings.economicCompletionReady(handle.owner);
                 var state = handle.state().orElseThrow();
                 var layouts = state.fields().cycles().entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().layout()));
                 var previous = homeManagedFields.getOrDefault(handle.owner.subject(), Map.of());

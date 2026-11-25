@@ -168,7 +168,7 @@ final class FrontierV3OwnedFieldWork {
             }
             previousJobs = state.jobs();
         }
-        void wake(SubjectId actor) { readyActors.add(actor); readyNativeActors.add(actor); ready.run(); }
+        void wake(SubjectId actor) { readyActors.add(actor); readyNativeActors.add(actor); currentReady.run(); ready.run(); }
         static WorkBoundary boundary(CultivationJob job) {
             return job.phase() == CultivationJob.Phase.WORK ? job.work().filter(work -> work.progress().running())
                     .map(work -> new WorkBoundary(work.intent(), work.progress())).orElse(null) : null;
@@ -179,8 +179,9 @@ final class FrontierV3OwnedFieldWork {
         boolean waiting, admissionRetired;
         final FrontierV3OwnedCropDemand demand = new FrontierV3OwnedCropDemand();
         final Runnable ready;
-        Home(CanonicalOwnerId owner, Runnable ready) {
-            this.ready = ready;
+        final Runnable currentReady;
+        Home(CanonicalOwnerId owner, Runnable ready, Runnable currentReady) {
+            this.ready = ready; this.currentReady = currentReady;
             sourceLeases = new FrontierV3NativeSourceLease(owner);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()),
                     new CommandId("executor:field-selection/" + owner.subject().value().replace(':', '/')));
@@ -239,10 +240,21 @@ final class FrontierV3OwnedFieldWork {
         }
         return next == Long.MAX_VALUE ? OptionalLong.empty() : OptionalLong.of(next);
     }
+    OptionalLong nextCurrentDeadline(FrontierV3SecurityOwners.CultivationHandle owner) {
+        var home = homes.get(owner.owner.subject()); var state = owner.state().orElse(null);
+        if (home == null || state == null || home.delivery != null) return OptionalLong.empty();
+        long next = Long.MAX_VALUE;
+        for (var job : state.jobs().values()) {
+            var boundary = Home.boundary(job);
+            if (boundary != null && currentReady(state, home, job) && !boundary.equals(home.dispatchedWork.get(job.actor()))) next = Math.min(next, boundary.progress().activeUntilTick());
+        }
+        return next == Long.MAX_VALUE ? OptionalLong.empty() : OptionalLong.of(next);
+    }
     void adoptCompleted(ServerLevel level, FrontierV3SecurityOwners.CultivationHandle owner) {
         var home = homes.get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
         if (home == null || resources == null || resources.state().isEmpty()) return;
         home.visitTick = level.getGameTime(); home.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+        adoptSelections(home);
         if (home.delivery != null && home.delivery.isDone()) {
             if (home.delivery.isCompletedExceptionally()) {
                 send(home, owner, Objects.requireNonNull(home.retry));
@@ -278,7 +290,7 @@ final class FrontierV3OwnedFieldWork {
         if (owner.state().isEmpty() || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;
         var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> {
             Runnable signal = () -> { bindings.economyReady(owner.owner); ready.run(); };
-            var created = new Home(owner.owner, signal);
+            var created = new Home(owner.owner, signal, () -> { bindings.economicCompletionReady(owner.owner); ready.run(); });
             fieldPilot.onReady(owner.owner.subject(), created::wake);
             bindings.onEquipmentContainerChange(owner.owner, container -> owner.state().stream().flatMap(current -> current.jobs().values().stream())
                     .filter(job -> job.toolReturn().endpoint().containerId().equals(container)
@@ -742,12 +754,51 @@ final class FrontierV3OwnedFieldWork {
         // return above. Consume this exact interval only after its review left.
         if (boundary != null && boundary.progress().activeUntilTick() <= level.getGameTime()) home.dispatchedWork.put(actor, boundary);
     }
-    private void prepareSelections(ServerLevel level, FrontierV3ResidentEnvironment environment, Home home,
-            CultivationOwnerState state, FrontierV3SecurityOwners.ResourceHandle resources) {
+    private static void adoptSelections(Home home) {
         if (home.selecting != null && home.selecting.isDone()) {
             home.selections.putAll(home.selecting.join()); home.selecting = null; home.selectingActors = Set.of();
             home.selections.keySet().forEach(home::wake);
         }
+    }
+    /** Continue admitted work from published readiness. No land survey, worker
+     * admission, economic forecast or cell search runs in this bounded lane. */
+    void resumeCurrent(ServerLevel level, FrontierV3ResidentEnvironment environment,
+            FrontierV3SecurityOwners.CultivationHandle owner, FrontierV3PhysicalTransitionBudget budget) {
+        var home = homes.get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
+        var economy = bindings.economies().get(owner.owner.subject()); var state = owner.state().orElse(null);
+        if (home == null || state == null || resources == null || resources.state().isEmpty() || economy == null || economy.state().isEmpty() || home.delivery != null) return;
+        if (!budget.tryStart()) { bindings.economicCompletionReady(owner.owner); return; }
+        home.visitTick = level.getGameTime(); home.sync(state, level.getGameTime());
+        prepareSelections(level, environment, home, state, resources);
+        var pending = state.jobs().values().stream().filter(job -> home.readyActors.contains(job.actor()) && currentReady(state, home, job))
+                .map(CultivationJob::actor).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        var inputs = new ArrayList<CultivationWorkReview.Input>(); var tentative = new HashMap<SubjectId, Set<ResourceFieldLayout.CellId>>();
+        boolean workWindow = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime()) == SettlementDailySchedule.Window.WORK;
+        while (!pending.isEmpty() && budget.tryStart()) {
+            var actor = home.turns.nextReady(pending, java.util.function.Function.identity(), home.readyActors::contains).orElseThrow(); pending.remove(actor);
+            advanceNative(level, environment, owner, home, state, state.jobs().get(actor));
+            prepareWorker(level, environment, owner, home, state, resources, economy, actor, Optional.empty(), workWindow, inputs, tentative);
+            if (home.delivery != null) break;
+        }
+        if (!inputs.isEmpty()) {
+            home.reviewInputs = List.copyOf(inputs); var reviews = home.reviewInputs;
+            ActivityTrace.record(home.traceScope, null, "field-batch", ActivityTrace.Kind.DECISION, "PREPARED", "CURRENT_WORK_CONTINUATION", owner.owner.subject().value(),
+                    level.getGameTime(), state.revision(), "", Map.of("inputs", reviews.size()));
+            send(home, owner, reply -> new PersistentCultivation.ReviewWorks(reviews, reply));
+        } else if (!pending.isEmpty()) bindings.economicCompletionReady(owner.owner);
+    }
+    private static boolean currentReady(CultivationOwnerState state, Home home, CultivationJob job) {
+        if (job.phase() == CultivationJob.Phase.SELECT_CELL) return home.selections.containsKey(job.actor());
+        if (job.phase() == CultivationJob.Phase.EFFECT || job.phase() == CultivationJob.Phase.ACKNOWLEDGE)
+            return job.work().flatMap(CultivationJob.CellWork::execution).isPresent();
+        if (job.work().isEmpty() || job.phase() != CultivationJob.Phase.TO_CELL && job.phase() != CultivationJob.Phase.WORK) return false;
+        var surface = state.surfaces().get(job.site());
+        return surface != null && (surface.permitsCold(state.fields().cycle(job.site()), job.work().orElseThrow().target().cellId())
+                || surface.permitsNative(state.fields().cycle(job.site()), job.work().orElseThrow().target().cellId()));
+    }
+    private void prepareSelections(ServerLevel level, FrontierV3ResidentEnvironment environment, Home home,
+            CultivationOwnerState state, FrontierV3SecurityOwners.ResourceHandle resources) {
+        adoptSelections(home);
         home.selections.entrySet().removeIf(entry -> !Objects.equals(state.jobs().get(entry.getKey()), home.selectionJobs.get(entry.getKey())));
         if (home.selecting != null || home.demand.current().isEmpty()
                 || state.jobs().values().stream().noneMatch(job -> job.phase() == CultivationJob.Phase.SELECT_CELL && home.readyActors.contains(job.actor()) && !home.selections.containsKey(job.actor()))
@@ -778,7 +829,7 @@ final class FrontierV3OwnedFieldWork {
         environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.ORDINARY, calculation::advance).ifPresent(future -> {
             home.selectionJobs.putAll(expected); home.selecting = future; home.selectingActors = Set.copyOf(expected.keySet());
             home.readyActors.removeAll(expected.keySet());
-            future.whenComplete((ignored, failure) -> home.ready.run());
+            future.whenComplete((ignored, failure) -> home.currentReady.run());
         });
     }
     private void refreshDemand(ServerLevel level, FrontierV3ResidentEnvironment environment,

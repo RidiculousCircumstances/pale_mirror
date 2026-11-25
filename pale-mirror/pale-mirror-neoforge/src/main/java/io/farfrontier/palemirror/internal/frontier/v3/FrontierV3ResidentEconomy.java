@@ -40,8 +40,11 @@ final class FrontierV3ResidentEconomy {
     private final List<ReadyStep> steps;
     private final Map<CanonicalOwnerId, ReadyStep> stepsByOwner;
     private final Map<CanonicalOwnerId, java.util.function.Consumer<ServerLevel>> completionSteps;
+    private final Map<CanonicalOwnerId, ReadyStep> currentSteps;
     private boolean ownerContinuationTurn;
     private final FrontierV3DueQueue<CanonicalOwnerId> ownerDeadlines = new FrontierV3DueQueue<>(Comparator
+            .comparing((CanonicalOwnerId owner) -> owner.world().value()).thenComparing(owner -> owner.kind().name()).thenComparing(CanonicalOwnerId::subject));
+    private final FrontierV3DueQueue<CanonicalOwnerId> currentDeadlines = new FrontierV3DueQueue<>(Comparator
             .comparing((CanonicalOwnerId owner) -> owner.world().value()).thenComparing(owner -> owner.kind().name()).thenComparing(CanonicalOwnerId::subject));
     private final FrontierV3OwnedProductionStations stations;
     private final FrontierV3TemporalBakery foodPilot;
@@ -77,7 +80,7 @@ final class FrontierV3ResidentEconomy {
         logistics = new FrontierV3OwnedLogistics(bootstrap, bindings, residents, system, ready, foodPilot);
         behaviours = new FrontierV3OwnedResidentBehaviour(bootstrap, bindings, residents, system, ready);
         clinical = new FrontierV3OwnedClinical(bootstrap, bindings, residents, system, ready);
-        cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready, ownerDeadlines::schedule, fieldPilot);
+        cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready, ownerDeadlines::schedule, currentDeadlines::schedule, fieldPilot);
         homes = bindings.activities().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
         homes.forEach(home -> residents.values().stream().filter(person -> person.declaration().settlementId().equals(home.home.owner.subject()))
                 .forEach(person -> residentHomes.put(person.declaration().id(), home)));
@@ -112,8 +115,10 @@ final class FrontierV3ResidentEconomy {
         steps = registered.values().stream().map(RegisteredStep::step).toList();
         stepsByOwner = registered.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().step()));
         var completed = new HashMap<CanonicalOwnerId, java.util.function.Consumer<ServerLevel>>();
+        var current = new HashMap<CanonicalOwnerId, ReadyStep>();
         for (int i = 0; i < fieldOwners.size(); i++) {
             int index = i; completed.put(bindings.cultivations().get(fieldOwners.get(i)).owner, level -> cultivation.adoptCompleted(level, index));
+            current.put(bindings.cultivations().get(fieldOwners.get(i)).owner, (level, environment, budget) -> cultivation.resumeCurrent(level, environment, index, budget));
         }
         homes.forEach(home -> completed.put(home.home.owner, home::adoptCompleted));
         for (int i = 0; i < stationOwners.size(); i++) {
@@ -126,6 +131,7 @@ final class FrontierV3ResidentEconomy {
             int index = i; completed.put(bindings.economies().get(bootstrap.settlements().get(i).id()).owner, level -> allocations.adoptCompleted(index));
         }
         completionSteps = Map.copyOf(completed);
+        currentSteps = Map.copyOf(current);
         bindings.registerEconomicAdapters(stepsByOwner.keySet());
         bindingsView = registered.values().stream().map(RegisteredStep::binding).toList();
     }
@@ -136,18 +142,22 @@ final class FrontierV3ResidentEconomy {
         if (registered.putIfAbsent(owner, new RegisteredStep(new Binding(owner, plannedRecipes), step)) != null) throw new IllegalArgumentException("duplicate resident economy owner adapter");
     }
     private boolean currentReviewsFirst;
-    void resumeCompleted(ServerLevel level, long allowanceNanos) {
+    void resumeCompleted(ServerLevel level, FrontierV3ResidentEnvironment environment, long allowanceNanos) {
         var budget = new FrontierV3PhysicalTransitionBudget(allowanceNanos, System::nanoTime);
         // Both services share the already reserved readiness allowance. A
         // continuous stream of replies cannot starve short contact renewals.
         boolean reviewsFirst = currentReviewsFirst; currentReviewsFirst = !currentReviewsFirst;
         if (reviewsFirst) stations.resumeCurrentReviews(level, budget);
+        while (currentDeadlines.ready(level.getGameTime()) && budget.tryStart())
+            bindings.economicCompletionReady(currentDeadlines.poll(level.getGameTime()).orElseThrow());
         int count = bindings.economicCompletionCount();
         while (count-- > 0 && budget.tryStart()) {
             var owner = bindings.pollEconomicCompletion(); if (owner == null) break;
             var step = completionSteps.get(owner);
             if (step == null) throw new IllegalStateException("completed reply names an unregistered adoption: " + owner);
             step.accept(level);
+            var continuation = currentSteps.get(owner);
+            if (continuation != null) continuation.advance(level, environment, budget);
         }
         if (!reviewsFirst) stations.resumeCurrentReviews(level, budget);
     }

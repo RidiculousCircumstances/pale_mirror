@@ -47,10 +47,13 @@ final class FrontierV3OwnedCultivation {
     private final Map<SubjectId, Review> reviews = new HashMap<>();
     private final Map<SubjectId, CompletableFuture<PersistentCultivation.Receipt>> growth = new HashMap<>();
     private final java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline;
+    private final java.util.function.BiConsumer<CanonicalOwnerId, Long> currentDeadline;
     FrontierV3OwnedCultivation(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
-            java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline, FrontierV3TemporalFields fieldPilot) {
+            java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline,
+            java.util.function.BiConsumer<CanonicalOwnerId, Long> currentDeadline, FrontierV3TemporalFields fieldPilot) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready; this.deadline = Objects.requireNonNull(deadline);
+        this.currentDeadline = Objects.requireNonNull(currentDeadline);
         work = new FrontierV3OwnedFieldWork(bootstrap, bindings, residents, system, ready, fieldPilot);
         sources = new FrontierV3OwnedFieldSources(bindings, system, ready);
         homes = bindings.cultivations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList();
@@ -59,9 +62,15 @@ final class FrontierV3OwnedCultivation {
     void releaseNativeSources(ServerLevel level) { work.releaseNativeSources(level); }
     void finishTemporalEvidence() { work.finishTemporalEvidence(); }
     void adoptCompleted(ServerLevel level, int index) { work.adoptCompleted(level, homes.get(index)); }
+    void resumeCurrent(ServerLevel level, FrontierV3ResidentEnvironment environment, int index, FrontierV3PhysicalTransitionBudget budget) {
+        var home = homes.get(index);
+        work.resumeCurrent(level, environment, home, budget);
+        work.nextCurrentDeadline(home).ifPresent(tick -> currentDeadline.accept(home.owner, tick));
+    }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index, FrontierV3PhysicalTransitionBudget budget) {
         advanceHome(level, environment, index, budget);
         var home = homes.get(index); var state = home.state().orElse(null); if (state == null) return;
+        work.nextCurrentDeadline(home).ifPresent(tick -> currentDeadline.accept(home.owner, tick));
         long tick = level.getGameTime(), next = work.nextDeadline(home, tick).orElse(Long.MAX_VALUE);
         var clock = growth.get(home.owner.subject());
         if (!state.fields().cycles().isEmpty() && (clock == null || clock.isDone())) {
