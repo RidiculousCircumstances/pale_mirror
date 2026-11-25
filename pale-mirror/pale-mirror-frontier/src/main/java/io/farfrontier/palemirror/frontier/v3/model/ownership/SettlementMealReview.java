@@ -17,10 +17,15 @@ public final class SettlementMealReview {
     public record Input(long expectedRevision, SettlementActivityState.Person expectedPerson, ResidentAuthorityState authority, ActorBodyOwnerState body,
             ResourceStockState resources, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange> coldAction,
             Optional<ResourceStockSourceTransfer> sourceAction, Optional<Offer> offer,
-            Optional<ActorItemTransferStep> transfer, boolean transferUnavailable, long tick) {
+            Optional<ActorItemTransferStep> transfer, boolean transferUnavailable, long tick, Optional<SurfaceAnchor> publicClearance) {
+        public Input(long expectedRevision, SettlementActivityState.Person expectedPerson, ResidentAuthorityState authority, ActorBodyOwnerState body,
+                ResourceStockState resources, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange> coldAction,
+                Optional<ResourceStockSourceTransfer> sourceAction, Optional<Offer> offer, Optional<ActorItemTransferStep> transfer, boolean transferUnavailable, long tick) {
+            this(expectedRevision, expectedPerson, authority, body, resources, actuation, arrival, coldActor, coldAction, sourceAction, offer, transfer, transferUnavailable, tick, Optional.empty());
+        }
         public Input {
             Objects.requireNonNull(expectedPerson); Objects.requireNonNull(authority); Objects.requireNonNull(body); Objects.requireNonNull(resources);
-            Objects.requireNonNull(actuation); Objects.requireNonNull(arrival); Objects.requireNonNull(coldActor); Objects.requireNonNull(coldAction); Objects.requireNonNull(offer);
+            Objects.requireNonNull(actuation); Objects.requireNonNull(arrival); Objects.requireNonNull(coldActor); Objects.requireNonNull(coldAction); Objects.requireNonNull(offer); Objects.requireNonNull(publicClearance);
             if (coldActor.filter(value -> !value.state().equals(body)).isPresent() || coldAction.filter(value -> !coldActor.equals(Optional.of(value.actor()))).isPresent())
                 throw new IllegalArgumentException("COLD meal input has another current body witness"); Objects.requireNonNull(transfer);
             if(sourceAction.filter(value -> !coldActor.equals(Optional.of(value.actor()))).isPresent())throw new IllegalArgumentException("native source meal has another absent body");
@@ -236,7 +241,8 @@ public final class SettlementMealReview {
         }
         var phase = meal.activity().phase();
         if (meal.stage() == SettlementActivityState.Stage.CLEARING) {
-            if (meal.activity().portable() && meal.activity().destination() instanceof MealDestination.Here || arrived(input, meal.returnTo()))
+            if (meal.activity().portable() && meal.activity().destination() instanceof MealDestination.Here
+                    || input.publicClearance().filter(point -> arrived(input, point)).isPresent() || arrived(input, meal.returnTo()))
                 return changed(state, actor, before.withMeal(Optional.of(meal.releasing(release(state, input, meal), input.tick()))), state.stock());
             return Optional.empty();
         }

@@ -39,7 +39,14 @@ final class FrontierV3OwnedMealPlanning {
     private Optional<Result> plan(SubjectId claim, ActorExecutionId execution, long sequence, long tick) {
         var latest = latestGeometry;
         if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
-        if (areas == null) areas = ResidentDiningPlaces.in(geometry, basis.controller().subject());
+        if (areas == null) {
+            var order = selected.order();
+            var source = basis.sources().get(order.containerEndpoint().containerId());
+            var facility = source == null ? Optional.<SubjectId>empty() : ShipmentEndpointComposition.withdrawal(geometry.bootstrap(), source.container(),
+                    basis.controller().subject(), ((ActorContainerItemOrder.Portion.Fungible) order.portion()).sourceCustody(), true)
+                    .flatMap(endpoint -> ShipmentEndpointComposition.supportingFacility(geometry, endpoint)).map(SettlementStructure::id);
+            areas = ResidentDiningPlaces.nearby(geometry, basis.controller().subject(), order.station(), facility);
+        }
         var budget = PreparationSliceBudget.bounded(8);
         while (area < areas.size()) {
             var destination = areas.get(area);
@@ -55,7 +62,9 @@ final class FrontierV3OwnedMealPlanning {
             try {
                 if (stations == null) {
                     if (!budget.tryAcquire()) return Optional.empty();
-                    stations = ResidentDiningPlaces.authoredStations(geometry, basis.controller().subject(), destination);
+                    stations = ResidentDiningPlaces.authoredStations(geometry, basis.controller().subject(), destination).stream()
+                            .sorted(Comparator.comparingLong((SurfaceAnchor point) -> point.support().manhattanDistance(selected.order().station().support()))
+                                    .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z)).toList();
                     alternatives = new PedestrianRouteCandidates<>(stations.size(), 8);
                     return Optional.empty();
                 }
@@ -140,7 +149,7 @@ final class FrontierV3OwnedMealPlanning {
             var found = supply.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(input.geometry(), controller.subject(), execution,
                     FrontierWireTags.tag(ResidentMeal.Phase.TAKE), 1, new SubjectId("custody:household-food-" + actor.value().replace(':', '-')), FoodCatalog.BREAD,
                     cursor.basis.body(), input.stock(), input.sources(), current -> PedestrianLocalDeparture.forOwnedResident(current, cursor.basis.authority().profile().orElseThrow(),
-                            cursor.basis.body(), sourcePassages(cursor.basis, current)), food.portionFor(input.nutrition().nutritionWanted(life), 64), 1, rejectedSources, List.of(), Optional.empty(), input.pendingPortions(), true), tick);
+                            cursor.basis.body(), sourcePassages(cursor.basis, current)), food.portionFor(input.nutrition().nutritionWanted(life), 64), 1, rejectedSources, List.of(), Optional.empty(), input.pendingPortions()), tick);
             gate = found.gate();
             if (found.selected().isEmpty()) { preparing = !found.complete(); return Optional.empty(); }
             cursor.selected = found.selected().orElseThrow();
@@ -183,7 +192,7 @@ final class FrontierV3OwnedMealPlanning {
                 .flatMap(account -> {
                     var custody = (ResourceCustody.Container) account.custody(); var source = input.sources().get(custody.containerId());
                     return source == null ? java.util.stream.Stream.<ShipmentEndpoint>empty()
-                            : ShipmentEndpointComposition.withdrawal(current.bootstrap(), source.container(), input.controller().subject(), custody, true).stream();
+                            : ShipmentEndpointComposition.withdrawal(current.bootstrap(), source.container(), input.controller().subject(), custody, false).stream();
                 }).distinct().flatMap(endpoint -> ShipmentEndpointComposition.passages(current, endpoint).stream()).distinct().toList();
     }
     private static boolean matches(Input left, Input right) {

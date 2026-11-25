@@ -612,7 +612,17 @@ final class FrontierV3ResidentEconomy {
                     if (coldAction.isPresent()) { var request = coldAction.orElseThrow(); stock.prepareCold(request); coldPins.put(actor, request); }
                 }
             }
-            var input = new SettlementMealReview.Input(state.revision(), activity, authority, body, stock.state().orElseThrow(), hot, arrival, coldActor, coldAction, sourceAction, offer, step, unavailable, level.getGameTime());
+            var publicClearance = Optional.<SurfaceAnchor>empty();
+            if (activity.meal().filter(value -> value.stage() == SettlementActivityState.Stage.CLEARING).isPresent()) {
+                var at = body.body().location().supportingSurface();
+                if (ServiceClearanceRoutes.publicParkingPosition(environment.geometry(), body.body().location().navigationProfile(), at)) {
+                    publicClearance = Optional.of(at);
+                    if (hot.isPresent() && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident
+                            && FrontierV3SemanticMovement.arrived(level, resident, at))
+                        arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), at));
+                }
+            }
+            var input = new SettlementMealReview.Input(state.revision(), activity, authority, body, stock.state().orElseThrow(), hot, arrival, coldActor, coldAction, sourceAction, offer, step, unavailable, level.getGameTime(), publicClearance);
             var reviewing = AskPattern.<PersistentSettlementActivity.Command, PersistentSettlementActivity.Receipt>ask(home.actor, reply -> new PersistentSettlementActivity.Review(input, reply),
                     Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             awaitReview(actor, state, reviewing);

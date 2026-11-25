@@ -223,7 +223,8 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                     return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
                             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts.owned(body.owner(), body.location(),
                                 Optional.ofNullable(body.recovery().current().get(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.recoveryBindingId(meal.residentId()))), authority), passages);
-                }));
+                }).withCheckpoint(point -> job.stage() == SettlementActivityState.Stage.CLEARING
+                        && ServiceClearanceRoutes.publicParkingPosition(geometry, body.location().navigationProfile(), point)));
     }
     private Optional<FrontierV3OwnedBodyTravel.Goal> production(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
         var addresses = bindings.get(); if (addresses == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();

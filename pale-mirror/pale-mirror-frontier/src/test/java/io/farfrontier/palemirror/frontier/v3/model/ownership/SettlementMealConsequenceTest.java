@@ -200,6 +200,37 @@ class SettlementMealConsequenceTest {
         assertInstanceOf(ResourceStockChange.Release.class, fed.stock().orElseThrow().request());
         assertTrue(SettlementMealReview.review(fed, f.input(fed, stock.apply(closed), f.authority(), false), LIFE).isEmpty());
         assertEquals(0, stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
+        stock = stock.apply((ResourceStockChange.Release) fed.stock().orElseThrow().request());
+        var clearing = SettlementMealReview.review(fed, f.input(fed, stock, f.authority(), false), LIFE).orElseThrow().apply(fed);
+        var original = clearing.people().get(actor).meal().orElseThrow().returnTo();
+        var publicPoint = SurfaceAnchor.at(original.x() + 12, original.y(), original.z());
+        var moved = new ActorBodyOwnerState(new ActorBodyState(f.body().body().owner(),
+                f.body().body().location().withBody(BodyPosition.above(publicPoint)), f.body().body().recovery()), Optional.empty());
+        var hot = new ActorActuationId(new ActorBodyId(actor, 1), f.authority().current().orElseThrow().execution());
+        for (var arrival : List.of(Optional.<ActorStationArrival>empty(), Optional.of(new ActorStationArrival(
+                new ActorHotObservation(hot, moved.sequence() + 1), publicPoint)))) {
+            var waiting = new SettlementMealReview.Input(clearing.revision(), clearing.people().get(actor), f.authority(), moved, stock,
+                    Optional.of(hot), arrival, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW, Optional.of(publicPoint));
+            assertTrue(SettlementMealReview.review(clearing, waiting, LIFE).isEmpty(), "public geometry alone or an old body observation cannot release a meal");
+        }
+        var arrived = new ActorStationArrival(new ActorHotObservation(hot, moved.sequence()), publicPoint);
+        var input = new SettlementMealReview.Input(clearing.revision(), clearing.people().get(actor), f.authority(), moved, stock,
+                Optional.of(hot), Optional.of(arrived), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW, Optional.of(publicPoint));
+        var releasing = SettlementMealReview.review(clearing, input, LIFE).orElseThrow().apply(clearing);
+        assertEquals(SettlementActivityState.Stage.RELEASING, releasing.people().get(actor).meal().orElseThrow().stage(),
+                "a real public exit relinquishes the meal without walking back to its historical origin");
+        assertEquals(clearing.people().get(actor).nutrition(), releasing.people().get(actor).nutrition());
+        assertEquals(1, releasing.people().get(actor).mealsConsumed());
+        assertEquals(0, stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
+        var coldBody = new ActorBodyOwnerState(new ActorBodyState(moved.body().owner(), moved.body().location(), FencedRecoveryState.empty()), Optional.empty());
+        var vacant = new ResourceStockColdChange.Actor(coldBody, new ActorColdTravel.Vacancy(coldBody.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        for (var evidence : List.of(Optional.<ResourceStockColdChange.Actor>empty(), Optional.of(vacant))) {
+            var coldInput = new SettlementMealReview.Input(clearing.revision(), clearing.people().get(actor), f.authority(), coldBody, stock,
+                    Optional.empty(), Optional.empty(), evidence, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW, Optional.of(publicPoint));
+            var result = SettlementMealReview.review(clearing, coldInput, LIFE);
+            assertEquals(evidence.isPresent(), result.isPresent(), "COLD public exit requires the actual native-vacancy witness");
+            result.ifPresent(change -> assertEquals(SettlementActivityState.Stage.RELEASING, change.apply(clearing).people().get(actor).meal().orElseThrow().stage()));
+        }
     }
     @Test void disappearingSourceReleasesItsShortLoanWithoutFeedingOrDebitingStock() {
         var f = fixture(ResidentMeal.Phase.TAKE); var actor = f.authority().owner().subject();

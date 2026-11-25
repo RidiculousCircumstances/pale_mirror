@@ -36,6 +36,14 @@ public final class ResidentDiningPlaces {
             throw new IllegalArgumentException("dining destination lost its declared area");
         return structure;
     }
+    /** Eat near the actual pickup, preferring its declared dining facility.
+     * These are candidates only: full/unreachable areas keep ordinary fallback. */
+    public static List<MealDestination.DiningArea> nearby(FrontierWorldState state, SubjectId home, SurfaceAnchor pickup, Optional<SubjectId> facility) {
+        return in(state, home).stream().sorted(Comparator
+                .comparingInt((MealDestination.DiningArea area) -> facility.filter(area.facilityId()::equals).isPresent() ? 0 : 1)
+                .thenComparingLong(area -> pickup.support().manhattanDistance(hint(state, home, area).support()))
+                .thenComparing(MealDestination.DiningArea::facilityId).thenComparing(MealDestination.DiningArea::zoneId)).toList();
+    }
     public static List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState state,
             SubjectId home, MealDestination place) {
         if (place instanceof MealDestination.Here) return List.of();
