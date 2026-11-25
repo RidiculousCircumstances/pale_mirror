@@ -1,0 +1,41 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.FieldWorkRules;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class FrontierV3FieldSelectionsTest {
+    @Test void yieldingCohortDoesNotDoubleBookCellsAndRechecksOnlyTheSelectedFacts() {
+        var origin = SurfaceAnchor.at(0, 63, 0);
+        var cells = List.of(new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(1), origin.support().offset(0, 1, 0), origin, origin),
+                new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(2), origin.offset(1, 0, 0).support().offset(0, 1, 0), origin.offset(1, 0, 0), origin.offset(1, 0, 0)));
+        var cycle = ResourceFieldCycle.seeded(new SubjectId("site:selection"), new ResourceFieldLayout(1, 3, cells, List.of()), 1);
+        for (int stage = 0; stage < 7; stage++) cycle = cycle.advanceGrowthStage();
+        for (var cell : cells) cycle = cycle.harvested(cell.id());
+        var before = cycle;
+        var first = new SubjectId("resident:first"); var second = new SubjectId("resident:second");
+        var demand = new FieldWorkRules.Demand(100, 0, 100, 3, 30, 0, 0, 0);
+        var sessions = new FrontierV3FieldSelections.Sessions();
+        try {
+            var batch = new FrontierV3FieldSelections(List.of(
+                    () -> new FrontierV3FieldSelections.Request(first, before, origin, demand, Set.of()),
+                    () -> new FrontierV3FieldSelections.Request(second, before, origin, demand, Set.of())), sessions);
+            assertTrue(batch.advance().isEmpty());
+            var result = batch.advance().orElseThrow();
+            var a = result.get(first); var b = result.get(second);
+            var aCell = a.target().orElseThrow().cellId(); var bCell = b.target().orElseThrow().cellId();
+            assertNotEquals(aCell, bCell, "workers prepared across separate CPU slices must receive distinct cells");
+            var changed = before.planted(aCell);
+            assertFalse(a.current(changed, origin, true, Set.of()), "a crop planted during preparation cannot be planted twice");
+            assertTrue(b.current(changed, origin, true, Set.of()), "another worker's progress must not invalidate an independent prepared cell");
+            assertFalse(b.current(before, origin, true, Set.of(bCell)), "a newly occupied cell requires another selection");
+            assertFalse(b.current(before, origin.offset(2, 0, 0), true, Set.of()), "spatial selection cannot follow an old body origin");
+            sessions.close();
+            var stopped = new FrontierV3FieldSelections(List.of(() -> { throw new AssertionError("closed world cannot resume a queued preparation"); }), sessions);
+            assertEquals(Map.of(), stopped.advance().orElseThrow());
+        } finally { sessions.close(); }
+    }
+}

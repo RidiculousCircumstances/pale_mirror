@@ -156,7 +156,10 @@ final class FrontierV3ResidentEconomy {
     void resumeReady(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) {
         if (continuationQueued.isEmpty() && bindings.economyReadyCount() == 0 && !ownerDeadlines.ready(level.getGameTime())) return;
         advance(level, environment, false, budget);
-        if (!continuationQueued.isEmpty() || bindings.economyReadyCount() > 0 || ownerDeadlines.ready(level.getGameTime())) ready.run();
+        // Level readiness remains in these queues. Once this tick's allowance
+        // is spent, the native tick callback supplies the next opportunity;
+        // immediately enqueueing ourselves cannot create another CPU budget.
+        if (budget.tryStart() && (!continuationQueued.isEmpty() || bindings.economyReadyCount() > 0 || ownerDeadlines.ready(level.getGameTime()))) ready.run();
     }
     private void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, boolean audit, FrontierV3PhysicalTransitionBudget budget) {
         if (!demandOwnersRecovered) {

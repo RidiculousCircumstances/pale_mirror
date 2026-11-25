@@ -1,0 +1,69 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.FieldWorkRules;
+import java.util.*;
+import java.util.function.Supplier;
+
+/** One serial, yielding calculation over an immutable finite worker cohort.
+ * Drools sessions and tentative choices are confined to this calculation lane. */
+final class FrontierV3FieldSelections {
+    static final class Sessions implements AutoCloseable {
+        private final Map<SubjectId, FieldWorkRules> rules = new HashMap<>();
+        private boolean closed;
+        synchronized Optional<Map<SubjectId, Choice>> advance(FrontierV3FieldSelections batch) {
+            return closed ? Optional.of(Map.of()) : batch.advance(rules);
+        }
+        @Override public synchronized void close() {
+            closed = true; rules.values().forEach(FieldWorkRules::close); rules.clear();
+        }
+    }
+    record Request(SubjectId actor, ResourceFieldCycle cycle, SurfaceAnchor origin,
+            FieldWorkRules.Demand demand, Set<ResourceFieldLayout.CellId> occupied) {
+        Request { occupied = Set.copyOf(occupied); }
+    }
+    record Choice(Request request, Optional<ResourceFieldWorkTarget> target, int sowEligible, int harvestEligible,
+            int occupied, int mature, String reason) {
+        int eligible() { return sowEligible + harvestEligible; }
+        boolean current(ResourceFieldCycle cycle, SurfaceAnchor origin, boolean harvestDemand,
+                Set<ResourceFieldLayout.CellId> occupied) {
+            if (!request.origin().equals(origin)) return false;
+            return target.map(value -> value.current(cycle) && FieldWorkDemand.allowed(cycle, value.cellId(), harvestDemand)
+                    && !occupied.contains(value.cellId())).orElseGet(() -> request.cycle() == cycle);
+        }
+    }
+    private final List<Supplier<Request>> requests;
+    private final Sessions sessions;
+    private final Map<SubjectId, List<FieldWorkRules.Cell>> projected = new HashMap<>();
+    private final Map<SubjectId, Set<ResourceFieldLayout.CellId>> tentative = new HashMap<>();
+    private final Map<SubjectId, Choice> choices = new LinkedHashMap<>();
+    private int next;
+
+    FrontierV3FieldSelections(List<Supplier<Request>> requests, Sessions sessions) {
+        this.requests = List.copyOf(requests); this.sessions = sessions;
+    }
+    Optional<Map<SubjectId, Choice>> advance() {
+        return sessions.advance(this);
+    }
+    private Optional<Map<SubjectId, Choice>> advance(Map<SubjectId, FieldWorkRules> rules) {
+        if (next < requests.size()) {
+            var request = requests.get(next++).get(); var cycle = request.cycle(); var site = cycle.siteId();
+            var cells = projected.computeIfAbsent(site, ignored -> cycle.layout().cells().stream().map(cell -> {
+                var condition = cycle.cell(cell.id());
+                return new FieldWorkRules.Cell(cell.id(), condition.soil(), condition.crop(), condition.accounted(),
+                        condition.workAccessBlocked(), cycle.pendingPlayerBreaks().containsKey(cell.id()), cycle.sowing().cells().contains(cell.id()));
+            }).toList());
+            var occupied = new HashSet<>(request.occupied()); occupied.addAll(tentative.getOrDefault(site, Set.of()));
+            var selector = rules.computeIfAbsent(site, ignored -> new FieldWorkRules());
+            var eligible = selector.update(cells, request.demand(), occupied);
+            var target = selector.select(cycle, request.origin());
+            target.ifPresent(value -> tentative.computeIfAbsent(site, ignored -> new HashSet<>()).add(value.cellId()));
+            choices.put(request.actor(), new Choice(request, target,
+                    (int) eligible.values().stream().filter(kind -> kind == FieldWorkRules.Kind.PREPARE_OR_SOW).count(),
+                    (int) eligible.values().stream().filter(kind -> kind == FieldWorkRules.Kind.HARVEST).count(), occupied.size(),
+                    (int) cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.MATURE && !cell.accounted()).count(), selector.selectionReason()));
+        }
+        return next == requests.size() ? Optional.of(Map.copyOf(choices)) : Optional.empty();
+    }
+}
