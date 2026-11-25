@@ -13,7 +13,7 @@ public final class PedestrianRouteCandidates<T> {
         public Choice { Objects.requireNonNull(value); Objects.requireNonNull(request); }
     }
     public record Selected<T>(T value, PedestrianRouteResult route) { }
-    private final long size;
+    private long size;
     private final int window;
     private final List<Long> pending = new ArrayList<>();
     private final Map<Long, PedestrianRouteRequest> waiting = new LinkedHashMap<>();
@@ -26,6 +26,13 @@ public final class PedestrianRouteCandidates<T> {
         this.size = size; this.window = window;
     }
     public int pendingCount() { return pending.size(); }
+    /** Stable existing indices; a producer may append newly available choices. */
+    public void extendTo(long count) {
+        if (count < size) throw new IllegalArgumentException("route candidate indices cannot shrink");
+        size = count;
+    }
+    /** A different phase can revisit metadata without abandoning this window. */
+    public void prefetchPending() { waiting.values().forEach(PedestrianRoutePlanning::prefetch); }
     public record Progress(long next, long discovered, int pending, int inspected, String lastStatus, String lastReason) { }
     public Progress progress() {
         return new Progress(next, discovered, pending.size(), inspected, last == null ? "NONE" : last.status().name(), last == null ? "" : last.reason());
@@ -37,7 +44,7 @@ public final class PedestrianRouteCandidates<T> {
     private void awaitRound() {
         PedestrianRoutePlanning.retireCompletedReadPhase();
         waiting.values().forEach(PedestrianRoutePlanning::await);
-        inspected = 0; waiting.clear();
+        inspected = 0;
     }
 
     /** Empty outer result means a CPU yield or an explicitly declared route wait;

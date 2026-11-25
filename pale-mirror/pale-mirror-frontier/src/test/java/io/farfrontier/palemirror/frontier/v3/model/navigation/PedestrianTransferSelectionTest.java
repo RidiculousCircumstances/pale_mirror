@@ -1,0 +1,140 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation;
+
+import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PedestrianTransferSelectionTest {
+    private static final PedestrianRouteGeometry GROUND = new PedestrianRouteGeometry() {
+        public WorldBounds bounds() { return new WorldBounds(-8, -8, 256, 16); }
+        public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+        public boolean blocked(SurfaceAnchor point) { return false; }
+    };
+    private static SurfaceAnchor at(int x) { return SurfaceAnchor.at(x, 63, 0); }
+    private static PedestrianRouteResult found(SurfaceAnchor a, SurfaceAnchor b) {
+        var path = new ArrayList<SurfaceAnchor>(); int step = a.x() <= b.x() ? 1 : -1;
+        for (int x = a.x(); ; x += step) { path.add(at(x)); if (x == b.x()) break; }
+        return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, path, 1, 1, "ready");
+    }
+    private static PedestrianRouteResult pending() { return new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, List.of(), 0, 0, "pending"); }
+    private static PedestrianRouteResult denied() { return new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 0, 0, "blocked"); }
+    private static Optional<PedestrianRouteCandidates.Choice<Integer>> cargo(long index) {
+        return Optional.of(new PedestrianRouteCandidates.Choice<>((int) index, PedestrianRouteRequest.of(GROUND, at(10 + (int) index), at(20))));
+    }
+    @Test void oneSharedCargoCalculationCanMatchALateWorkerBeyondThePendingWindow() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(1, 1); var cargoQueries = new AtomicInteger();
+        PedestrianRoutePlanner routes = (g, a, b) -> {
+            if (b.equals(at(20))) { cargoQueries.incrementAndGet(); return found(a, b); }
+            return a.equals(at(2)) ? found(a, b) : pending();
+        };
+        var result = PedestrianRoutePlanning.prepare(routes, () -> selector.advance(PedestrianTransferSelectionTest::cargo,
+                () -> IntStream.range(0, 200).boxed().toList(), (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        assertEquals(2, result.observation().result().orElseThrow().orElseThrow().worker());
+        assertEquals(1, cargoQueries.get(), "shared cargo leg does not run once per worker");
+        assertTrue(result.observation().requests().isEmpty(), "unused worker searches are not acquired after the ready match");
+    }
+    @Test void changingTheWorkerPoolPreservesCargoAndEvenOneUnitSlicesAdvance() throws Exception {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(1, 1); var cargoQueries = new AtomicInteger();
+        PedestrianRoutePlanner routes = (g, a, b) -> { if (b.equals(at(20))) cargoQueries.incrementAndGet(); return found(a, b); };
+        try (var binding = PedestrianRoutePlanning.bind(routes)) {
+            for (int turn = 0; turn < 3; turn++) selector.advance(PedestrianTransferSelectionTest::cargo, List::of,
+                    (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10))), PreparationSliceBudget.bounded(1));
+            assertEquals("WAITING_WORKER", selector.phase());
+            var ready = selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(3),
+                    (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10))), PreparationSliceBudget.bounded(1));
+            assertEquals(3, ready.orElseThrow().orElseThrow().worker());
+            assertEquals(1, cargoQueries.get(), "a meal, withdrawal or replacement of workers cannot restart the shared cargo leg");
+        }
+    }
+    @Test void anUnreachablePickupForAllWorkersDoesNotHideTheNextSource() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(2, 2);
+        var result = PedestrianRoutePlanning.prepare((g, a, b) -> b.equals(at(10)) ? denied() : found(a, b),
+                () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(1, 2, 3),
+                        (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        assertEquals(1, result.observation().result().orElseThrow().orElseThrow().cargo());
+    }
+    @Test void aResidualTransferRefreshesItsManifestWithoutRepeatingTheCargoRoute() throws Exception {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(1, 2);
+        var quantity = new AtomicInteger(1); var cargoQueries = new AtomicInteger();
+        try (var binding = PedestrianRoutePlanning.bind((g, a, b) -> {
+            if (b.equals(at(20))) cargoQueries.incrementAndGet(); return found(a, b);
+        })) {
+            java.util.function.LongFunction<Optional<PedestrianRouteCandidates.Choice<Integer>>> describe = index -> Optional.of(
+                    new PedestrianRouteCandidates.Choice<>(quantity.get(), PedestrianRouteRequest.of(GROUND, at(10), at(20))));
+            var first = selector.advance(describe, () -> List.of(1), (worker, count) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10))), PreparationSliceBudget.bounded(32));
+            assertEquals(1, first.orElseThrow().orElseThrow().cargo());
+            quantity.set(30);
+            var residual = selector.advance(describe, () -> List.of(2), (worker, count) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10))), PreparationSliceBudget.bounded(32));
+            assertEquals(30, residual.orElseThrow().orElseThrow().cargo());
+            assertEquals(2, residual.orElseThrow().orElseThrow().worker());
+            assertEquals(1, cargoQueries.get());
+        }
+    }
+    @Test void aRemovedSourceCannotSurviveAsAnAlreadyPreparedTransfer() throws Exception {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(2, 2);
+        try (var binding = PedestrianRoutePlanning.bind((g, a, b) -> found(a, b))) {
+            selector.advance(PedestrianTransferSelectionTest::cargo, List::of,
+                    (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32));
+            var result = selector.advance(index -> index == 0 ? Optional.empty() : cargo(index), () -> List.of(2),
+                    (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32));
+            assertEquals(1, result.orElseThrow().orElseThrow().cargo());
+        }
+    }
+    @Test void aNewWorkerCanRecoverAnEarlierPickupWhileALaterCargoRouteIsStillPending() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(2, 1);
+        var first = PedestrianRoutePlanning.prepare((g, a, b) -> b.equals(at(20)) ? a.equals(at(10)) ? found(a, b) : pending() : denied(),
+                () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(1),
+                        (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        assertTrue(first.observation().result().isEmpty());
+        var resumed = PedestrianRoutePlanning.prepare((g, a, b) -> b.equals(at(20)) && a.equals(at(11)) ? pending() : found(a, b),
+                () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(2),
+                        (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        assertEquals(0, resumed.observation().result().orElseThrow().orElseThrow().cargo());
+        assertEquals(2, resumed.observation().result().orElseThrow().orElseThrow().worker());
+    }
+    @Test void anAppendedSourceCanBypassAnOlderPendingCargoRoute() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(1, 1);
+        var pending = PedestrianRoutePlanning.prepare((g, a, b) -> pending(), () -> selector.advance(PedestrianTransferSelectionTest::cargo,
+                () -> List.of(1), (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        assertTrue(pending.observation().result().isEmpty());
+        selector.extendChoices(2); selector.reconsiderChoices();
+        var resumed = PedestrianRoutePlanning.prepare((g, a, b) -> a.equals(at(10)) ? pending() : found(a, b),
+                () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(1),
+                        (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        assertEquals(1, resumed.observation().result().orElseThrow().orElseThrow().cargo());
+    }
+    @Test void reconsideringWorkersKeepsTheOtherCargoSearchSubscribed() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(2, 1);
+        PedestrianRoutePlanning.prepareCursor((g, a, b) -> b.equals(at(20)) ? a.equals(at(10)) ? found(a, b) : pending() : denied(),
+                PedestrianCalculationMemory.empty(), () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(1),
+                        (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        var next = PedestrianRoutePlanning.prepareCursor((g, a, b) -> b.equals(at(20)) && a.equals(at(10)) ? found(a, b) : pending(),
+                PedestrianCalculationMemory.empty(), () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(2),
+                        (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        assertTrue(next.observation().result().isEmpty());
+        assertTrue(next.observation().requests().stream().anyMatch(request -> request.start().equals(at(11)) && request.target().equals(at(20))));
+        assertTrue(next.observation().requests().stream().anyMatch(request -> request.start().equals(at(2)) && request.target().equals(at(10))));
+    }
+    @Test void changedGeometryRevalidatesTheSharedLegBeforeUsingAReadyWorker() throws Exception {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(1, 2);
+        try (var binding = PedestrianRoutePlanning.bind((g, a, b) -> found(a, b))) {
+            selector.advance(PedestrianTransferSelectionTest::cargo, List::of,
+                    (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10))), PreparationSliceBudget.bounded(32));
+        }
+        PedestrianRouteGeometry changed = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return GROUND.bounds(); }
+            public SurfaceAnchor supportAt(int x, int z) { return GROUND.supportAt(x, z); }
+            public boolean blocked(SurfaceAnchor point) { return point.equals(at(15)); }
+        };
+        var approaches = new AtomicInteger();
+        var result = PedestrianRoutePlanning.prepare((g, a, b) -> { if (!b.equals(at(20))) approaches.incrementAndGet(); return denied(); },
+                () -> selector.advance(index -> Optional.of(new PedestrianRouteCandidates.Choice<>(0, PedestrianRouteRequest.of(changed, at(10), at(20)))),
+                        () -> List.of(2), (worker, value) -> Optional.of(PedestrianRouteRequest.of(changed, at(worker), at(10))), PreparationSliceBudget.bounded(32)));
+        assertTrue(result.observation().result().orElseThrow().isEmpty());
+        assertEquals(0, approaches.get(), "a participant cannot authorize a cargo leg invalidated by a new obstruction");
+    }
+}

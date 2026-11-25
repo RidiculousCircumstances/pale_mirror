@@ -59,7 +59,8 @@ final class FrontierV3OwnedLogistics {
         final FrontierV3OwnedCargo cargo;
         final FrontierV3OwnedEquipmentTransactions equipment;
         final List<SubjectId> people;
-        final Map<SubjectId, FrontierV3OwnedLogisticsPlanning> planning = new HashMap<>();
+        final FrontierV3OwnedLogisticsPlanning planning;
+        boolean preparationTurn = true;
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final Set<SubjectId> rejectedReceivers = new HashSet<>();
         final Set<SubjectId> rejectedSources = new HashSet<>();
@@ -75,13 +76,21 @@ final class FrontierV3OwnedLogistics {
         Map<SubjectId, StationFuelReceiving.Requirement> fuelRequirements = Map.of();
         long nextDemands;
         final FrontierV3FairTurn<SubjectId> turns = new FrontierV3FairTurn<>();
-        final FrontierV3FairTurn<FrontierV3OwnedLogisticsPlanning.RequestOrder> requestTurns = new FrontierV3FairTurn<>();
         LogisticsOwnerState traced;
         ServerLevel nativeLevel;
         FrontierV3ResidentEnvironment nativeEnvironment;
         Home(FrontierV3SecurityOwners.LogisticsHandle owner) {
             this.owner = owner; ready = bindings.economicContinuation(owner.owner, FrontierV3OwnedLogistics.this.ready); stock = bindings.resources().get(owner.owner.subject());
             people = bootstrap.settlements().stream().filter(value -> value.id().equals(owner.owner.subject())).findFirst().orElseThrow().residents().stream().map(Resident::id).sorted().toList();
+            planning = new FrontierV3OwnedLogisticsPlanning(ready, () -> bindings.economicCompletionReady(owner.owner), event -> {
+                if (nativeLevel == null) return;
+                var scope = FrontierV3ActivityTrace.scope(nativeLevel, owner.owner.subject());
+                if (!ActivityTrace.enabled(scope)) return;
+                var details = new TreeMap<String, Object>(event.facts());
+                details.put("economyRevision", bindings.economies().get(owner.owner.subject()).state().map(SettlementEconomyState::revision).orElse(-1L));
+                ActivityTrace.record(scope, null, "logistics-preparation", ActivityTrace.Kind.DECISION, event.phase(), event.reason(),
+                        owner.owner.subject().value(), nativeLevel.getGameTime(), owner.state().map(LogisticsOwnerState::revision).orElse(-1L), "ADVISORY", details);
+            });
             cargo = new FrontierV3OwnedCargo(owner.owner, () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()), this::admitted, stock, bindings, residents, system, ready, actor -> ready.run());
             equipment = new FrontierV3OwnedEquipmentTransactions(bindings, system, ready, actor -> Optional.ofNullable(residents.get(actor)).flatMap(FrontierV3ResidentOwners.ResidentHandle::actuationFacts));
         }
@@ -94,17 +103,17 @@ final class FrontierV3OwnedLogistics {
             var entity = nativeLevel == null ? null : nativeLevel.getEntity(ActorBodyId.entityId(bootstrap.worldId(), job.actor()));
             return !(entity instanceof Villager resident) || FrontierV3SemanticMovement.arrived(nativeLevel, resident, job.target());
         }
-        private boolean available(SubjectId actor) {
-            var person = residents.get(actor);
-            if (person == null || person.failed() || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return false;
-            var authority = person.authorityView().orElseThrow().state();
-            return authority.alive() && authority.current().isEmpty() && authority.pending().isEmpty() && authority.continuations().isEmpty();
-        }
         private boolean hasReadyPreparation(LogisticsOwnerState state) {
-            if (state.stock().isPresent()) return false;
-            var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null);
-            return economy != null && economy.permissions().workers(ResidentWorkKind.LOGISTICS).stream().anyMatch(actor ->
-                    !state.jobs().containsKey(actor) && available(actor) && planning.containsKey(actor) && planning.get(actor).readyContinuation());
+            return state.stock().isEmpty() && planning.readyContinuation();
+        }
+        private FrontierV3OwnedLogisticsPlanning.Input preparationInput(FrontierV3ResidentEnvironment environment,
+                LogisticsOwnerState state, ResourceStockState resources, SettlementEconomyState economy) {
+            var workers = economy.permissions().workers(ResidentWorkKind.LOGISTICS).stream().sorted().map(residents::get)
+                    .filter(person -> person != null && !person.failed() && person.authorityView().isPresent() && person.actuationFacts().isPresent())
+                    .map(person -> new FrontierV3OwnedLogisticsPlanning.Worker(person.authorityView().orElseThrow().state(), person.actuationFacts().orElseThrow()))
+                    .filter(worker -> worker.authority().alive()).toList();
+            return new FrontierV3OwnedLogisticsPlanning.Input(environment.geometry(), state, resources, stock.sources,
+                    bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(), workers, owner.demands);
         }
         void adoptCompleted(ServerLevel level) {
             if (reply != null) {
@@ -121,18 +130,15 @@ final class FrontierV3OwnedLogistics {
             var current = owner.state().orElse(null); var resources = stock.state().orElse(null);
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null);
             if (current == null || resources == null || economy == null || current.stock().isPresent()) return;
-            var finished = economy.permissions().workers(ResidentWorkKind.LOGISTICS).stream()
-                    .filter(actor -> !current.jobs().containsKey(actor) && available(actor)
-                        && planning.containsKey(actor) && planning.get(actor).readyContinuation()).toList();
-            var selected = turns.next(finished, java.util.function.Function.identity());
-            if (selected.isEmpty()) return;
-            var actor = selected.orElseThrow(); var person = residents.get(actor);
-            var authority = person.authorityView().orElseThrow().state(); var body = person.bodyView().orElseThrow().state();
-            var offer = planning.get(actor).advanceCompleted(nativeEnvironment, new FrontierV3OwnedLogisticsPlanning.Input(nativeEnvironment.geometry(), current,
-                    authority, person.actuationFacts().orElseThrow(), resources, stock.sources,
-                    bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(), owner.demands), level.getGameTime());
-            offer.ifPresent(job -> submitOffer(level, current, economy, authority, body, job));
+            if (!planning.readyContinuation()) return;
+            var offer = planning.advanceCompleted(nativeEnvironment, preparationInput(nativeEnvironment, current, resources, economy), level.getGameTime());
+            offer.ifPresent(job -> submitPreparedOffer(level, current, economy, job));
             if (reply == null && hasReadyPreparation(current)) bindings.economicCompletionReady(owner.owner);
+        }
+        private void submitPreparedOffer(ServerLevel level, LogisticsOwnerState state, SettlementEconomyState economy, LogisticsJob offer) {
+            var person = residents.get(offer.actor());
+            if (person == null || person.authorityView().isEmpty() || person.bodyView().isEmpty()) return;
+            submitOffer(level, state, economy, person.authorityView().orElseThrow().state(), person.bodyView().orElseThrow().state(), offer);
         }
         private void submitOffer(ServerLevel level, LogisticsOwnerState state, SettlementEconomyState economy,
                 ResidentAuthorityState authority, ActorBodyOwnerState body, LogisticsJob offer) {
@@ -169,51 +175,22 @@ final class FrontierV3OwnedLogistics {
             if (reply != null) { adoptCompleted(level); suppressReview = false; return; }
             if (suppressReview) { suppressReview = false; return; }
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null); if (economy == null) return;
-            var eligible = economy.permissions().workers(ResidentWorkKind.LOGISTICS);
-            planning.entrySet().removeIf(entry -> {
-                if (eligible.contains(entry.getKey()) && !state.jobs().containsKey(entry.getKey()) && available(entry.getKey())) return false;
-                entry.getValue().clear(state.jobs().containsKey(entry.getKey()) ? "OWN_JOB_APPEARED"
-                        : !eligible.contains(entry.getKey()) ? "PERMISSION_WITHDRAWN" : "AUTHORITY_UNAVAILABLE"); return true;
-            });
-            var candidates = java.util.stream.Stream.concat(state.jobs().keySet().stream(), eligible.stream()).distinct()
-                    .filter(actor -> {
-                        var person = residents.get(actor);
-                        if (person == null || person.failed() || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return false;
-                        if (state.jobs().containsKey(actor)) return true;
-                        return available(actor);
-                    }).sorted().toList();
-            if (candidates.isEmpty()) return;
-            // A coalesced owner wake must still reach the courier whose future
-            // completed. Keep the stock holder's exclusive closing turn intact.
-            var actor = state.stock().map(value -> LogisticsOwnerState.access(value).activity().execution().actorId())
-                    .orElseGet(() -> turns.nextReady(candidates, java.util.function.Function.identity(), value ->
-                            planning.containsKey(value) && planning.get(value).completed()).orElseThrow());
-            if (hasReadyPreparation(state)) ready.run();
-            var person = residents.get(actor); if (person == null || person.failed() || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
-            var authority = person.authorityView().orElseThrow().state(); var body = person.bodyView().orElseThrow().state(); var facts = person.actuationFacts().orElseThrow();
-            var job = state.jobs().get(actor); var offer = Optional.<LogisticsJob>empty();
-            if (job == null) {
-                if (!economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor) || authority.current().isPresent() || authority.pending().isPresent() || !authority.continuations().isEmpty() || !authority.alive()) return;
-                offer = planning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedLogisticsPlanning(ready, () -> bindings.economicCompletionReady(owner.owner), requestTurns, event -> {
-                    if (nativeLevel == null) return;
-                    var scope = FrontierV3ActivityTrace.scope(nativeLevel, owner.owner.subject());
-                    if (!ActivityTrace.enabled(scope)) return;
-                    var details = new TreeMap<String, Object>(event.facts());
-                    details.put("economyRevision", bindings.economies().get(owner.owner.subject()).state().map(SettlementEconomyState::revision).orElse(-1L));
-                    ActivityTrace.record(scope, null, "logistics-preparation", ActivityTrace.Kind.DECISION, event.phase(), event.reason(),
-                            actor.value(), nativeLevel.getGameTime(), owner.state().map(LogisticsOwnerState::revision).orElse(-1L), "ADVISORY", details);
-                })).advance(environment,
-                        new FrontierV3OwnedLogisticsPlanning.Input(environment.geometry(), state, authority, facts, stock.state().orElseThrow(), stock.sources,
-                                bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(), owner.demands), level.getGameTime());
+            if (state.stock().isEmpty() && (preparationTurn || state.jobs().isEmpty() || planning.readyContinuation())) {
+                preparationTurn = false;
+                var offer = planning.advance(environment, preparationInput(environment, state, stock.state().orElseThrow(), economy), level.getGameTime());
                 var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
                 if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "logistics-selection", ActivityTrace.Kind.DECISION,
-                        offer.isPresent() ? "OFFER" : "PREPARING", "", actor.value(), level.getGameTime(), state.revision(), "ADVISORY", planning.get(actor).observation());
-                if (offer.isEmpty()) return;
-                submitOffer(level, state, economy, authority, body, offer.orElseThrow()); return;
-            } else {
-                var old = planning.remove(actor); if (old != null) old.clear();
-                navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, owner.owner, new FrontierV3ResidentBodyActivities(() -> bindings), ready)).advance(level, environment);
-            }
+                        offer.isPresent() ? "OFFER" : "PREPARING", "", owner.owner.subject().value(), level.getGameTime(), state.revision(), "ADVISORY", planning.observation());
+                if (offer.isPresent()) { submitPreparedOffer(level, state, economy, offer.orElseThrow()); return; }
+            } else preparationTurn = true;
+            var actor = state.stock().map(value -> LogisticsOwnerState.access(value).activity().execution().actorId())
+                    .orElseGet(() -> turns.next(state.jobs().keySet(), java.util.function.Function.identity()).orElse(null));
+            if (actor == null) return;
+            var person = residents.get(actor);
+            if (person == null || person.failed() || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
+            var authority = person.authorityView().orElseThrow().state(); var body = person.bodyView().orElseThrow().state(); var facts = person.actuationFacts().orElseThrow();
+            var job = state.jobs().get(actor); if (job == null) return;
+            navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, owner.owner, new FrontierV3ResidentBodyActivities(() -> bindings), ready)).advance(level, environment);
             var hot = actuation(level, person, facts);
             var coldActor = hot.isEmpty() && body.travel().isEmpty() ? FrontierV3BodyVacancy.read(level, body).map(value -> new ResourceStockColdChange.Actor(body, value)) : Optional.<ResourceStockColdChange.Actor>empty();
             var arrival = Optional.<ActorStationArrival>empty(); var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
@@ -336,9 +313,8 @@ final class FrontierV3OwnedLogistics {
                 }
             }
             var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy, hot, arrival, coldActor, cold, sourceAction, transfer,
-                    owner.refusedStock(), offer, receiving, exact.item(), exactAction, exact.rejected(), publicClearance, unavailable,
-                    offer.flatMap(offered -> owner.demands.stream().filter(need -> need.requester().equals(offered.requester()) && need.id().equals(offered.request())
-                        && need.materialDestination().isPresent()).findFirst()), level.getGameTime(), receivingPending);
+                    owner.refusedStock(), Optional.empty(), receiving, exact.item(), exactAction, exact.rejected(), publicClearance, unavailable,
+                    Optional.empty(), level.getGameTime(), receivingPending);
             var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (job != null && ActivityTrace.enabled(traceScope)) {
                 var diagnostic = new TreeMap<String, Object>();
