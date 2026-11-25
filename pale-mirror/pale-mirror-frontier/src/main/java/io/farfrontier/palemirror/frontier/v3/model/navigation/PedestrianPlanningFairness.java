@@ -38,7 +38,7 @@ final class PedestrianPlanningFairness {
         if (order != null) waiting.get(lane).put(order, request);
     }
     Lane lane(PedestrianRouteRequest request) { return Objects.requireNonNull(lanes.get(request)); }
-    private int quota(Lane lane) {
+    int quota(Lane lane) {
         // Keep eight protected searches. Contact/worker selection must not own
         // the slots needed to execute already admitted movement. Every other
         // class retains a minimum and can borrow unused capacity as before.
@@ -61,16 +61,33 @@ final class PedestrianPlanningFairness {
         if (order != null) waiting.get(lane(request)).remove(order);
     }
     PedestrianRouteRequest nextAdmission(Collection<PedestrianRouteRequest> active) {
+        return nextAdmission(active, eligibleHeads(request -> true));
+    }
+    /** Only retained cursors can fail eligibility while allocation is open,
+     * so head discovery skips at most the bounded cursor inventory. */
+    Collection<PedestrianRouteRequest> eligibleHeads(java.util.function.Predicate<PedestrianRouteRequest> eligible) {
+        return eligibleHeads(eligible, lane -> true);
+    }
+    Collection<PedestrianRouteRequest> eligibleHeads(java.util.function.Predicate<PedestrianRouteRequest> eligible,
+            java.util.function.Predicate<Lane> allowedLane) {
+        var heads = new ArrayList<PedestrianRouteRequest>();
+        for (var lane : Lane.values()) {
+            if (!allowedLane.test(lane)) continue;
+            for (var request : waiting.get(lane).values()) if (eligible.test(request)) { heads.add(request); break; }
+        }
+        return heads;
+    }
+    PedestrianRouteRequest nextAdmission(Collection<PedestrianRouteRequest> active, Collection<PedestrianRouteRequest> eligible) {
+        var heads = new EnumMap<Lane, PedestrianRouteRequest>(Lane.class);
+        for (var request : eligible) {
+            if (!waitingOrder.containsKey(request)) continue;
+            var old = heads.get(lane(request));
+            if (old == null || waitingOrder.get(request) < waitingOrder.get(old)) heads.put(lane(request), request);
+        }
         // Each service head is indexed. Re-reading a pending calculation must
         // not scan every deferred demand, especially for an empty priority lane.
-        for (var lane : Lane.values()) if (count(active, lane) < quota(lane) && !waiting.get(lane).isEmpty())
-            return waiting.get(lane).firstEntry().getValue();
-        Map.Entry<Long, PedestrianRouteRequest> oldest = null;
-        for (var lane : Lane.values()) if (!waiting.get(lane).isEmpty()) {
-            var head = waiting.get(lane).firstEntry();
-            if (oldest == null || head.getKey() < oldest.getKey()) oldest = head;
-        }
-        return oldest == null ? null : oldest.getValue();
+        for (var lane : Lane.values()) if (count(active, lane) < quota(lane) && heads.containsKey(lane)) return heads.get(lane);
+        return heads.values().stream().min(Comparator.comparingLong(waitingOrder::get)).orElse(null);
     }
     boolean needsQuota(PedestrianRouteRequest demand, Collection<PedestrianRouteRequest> active) {
         return count(active, lane(demand)) < quota(lane(demand));
@@ -107,9 +124,6 @@ final class PedestrianPlanningFairness {
         // A worker CPU yield can precede its algorithm's work quantum. Do not
         // evict that partial prefix as if the full borrowed service was delivered.
         if (completed == quantum) served.add(request);
-    }
-    PedestrianRouteRequest newest(Collection<PedestrianRouteRequest> requests) {
-        return requests.stream().max(Comparator.comparingLong(arrivalOrder::get)).orElseThrow();
     }
     PedestrianRouteRequest take(Deque<PedestrianRouteRequest> ready) {
         for (int i = 0; i < ROTATION.size(); i++) {

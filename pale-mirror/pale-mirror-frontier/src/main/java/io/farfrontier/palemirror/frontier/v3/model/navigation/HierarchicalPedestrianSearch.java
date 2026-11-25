@@ -47,7 +47,7 @@ public final class HierarchicalPedestrianSearch {
     private SurfaceAnchor refinementStart;
     private final List<SurfaceAnchor> route = new ArrayList<>();
     private long work;
-    private boolean initialized, unknown, heavyRetention;
+    private boolean initialized, unknown, heavyRetention, localReuseChecked;
     private PedestrianRegion nearestUnknown;
     private PedestrianRouteResult terminal;
     private Candidate expanding;
@@ -115,11 +115,8 @@ public final class HierarchicalPedestrianSearch {
                     dependencies.put(tile, this.geometry.regionalRevision().map(revision -> revision.at(tile.x(), tile.z()))
                             .orElse(this.geometry.version()));
                 };
-            sharedLocal = regionCache.sharedLocal(geometry, start, target);
-            if (sharedLocal == null) {
-                localSearch = new PedestrianLocalSearch(geometry, start, target, observe, false, OPTIMISTIC_LOCAL_WORK);
-                reverseLocalSearch = new PedestrianLocalSearch(geometry, target, start, observe, true, OPTIMISTIC_LOCAL_WORK);
-            } else { observe.accept(start); heavyRetention = true; }
+            localSearch = new PedestrianLocalSearch(geometry, start, target, observe, false, OPTIMISTIC_LOCAL_WORK);
+            reverseLocalSearch = new PedestrianLocalSearch(geometry, target, start, observe, true, OPTIMISTIC_LOCAL_WORK);
         }
     }
 
@@ -248,9 +245,14 @@ public final class HierarchicalPedestrianSearch {
     }
     /** The host may yield calculation, never change route semantics or canonical time. */
     public synchronized PedestrianRouteResult advance(int budget, java.util.function.BooleanSupplier mayContinue) {
+        return advance(budget, mayContinue, true);
+    }
+    /** CPU admission does not grant memory for regional/corridor graphs. */
+    synchronized PedestrianRouteResult advance(int budget, java.util.function.BooleanSupplier mayContinue, boolean allowHeavy) {
         this.mayContinue = Objects.requireNonNull(mayContinue);
         if (budget < MIN_SLICE_WORK) throw new IllegalArgumentException("navigation slice cannot fit one bounded regional expansion");
         if (terminal != null) return terminal;
+        if (allowHeavy) prepareLocalReuse();
         if (!coverageChecked) {
             coverageChecked = true;
             var coverage = geometry.knownRegionCoverage();
@@ -330,6 +332,8 @@ public final class HierarchicalPedestrianSearch {
             reverseLocalSearch = null;
             if (work >= limit || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
         }
+        if (!heavyRetention && !allowHeavy)
+            return result(PedestrianRouteResult.Status.PLANNING, "PLANNING_HEAVY_CAPACITY");
         if (itineraryJoin != null && !advanceItinerary(limit))
             return result(PedestrianRouteResult.Status.PLANNING, "ITINERARY_CONNECTION_IN_PROGRESS");
         if (!initialized) {
@@ -476,7 +480,12 @@ public final class HierarchicalPedestrianSearch {
     /** Called by the planning owner between slices, never against a running worker.
      * Workers receive a fixed candidate, not a race against other workers' publications. */
     synchronized void prepareReuse() {
+        prepareReuse(true);
+    }
+    synchronized void prepareReuse(boolean allowHeavy) {
         if (terminal != null || itinerary != null || rewind != null) return;
+        if (!allowHeavy) return;
+        prepareLocalReuse();
         // Complete the existing bounded local phase before capturing shared
         // corridor/macro graphs. An unused global hint must not turn every
         // small local continuation into a heavy retained search under pressure.
@@ -500,6 +509,17 @@ public final class HierarchicalPedestrianSearch {
                 heavyRetention = true;
                 itineraryJoin = new PedestrianMacroSearch(candidates, geometry, regionCache, start, target, dependencies::put);
                 warmItinerary = itineraryJoin.warmCandidate();
+            }
+        }
+    }
+    private void prepareLocalReuse() {
+        if (!localReuseChecked && localSearch != null && work == 0) {
+            localReuseChecked = true;
+            sharedLocal = regionCache.sharedLocal(geometry, start, target);
+            if (sharedLocal != null) {
+                localSearch = null; reverseLocalSearch = null; heavyRetention = true;
+                var tile = PedestrianRegion.Tile.at(start);
+                dependencies.put(tile, geometry.regionalRevision().map(value -> value.at(tile.x(), tile.z())).orElse(geometry.version()));
             }
         }
     }

@@ -116,7 +116,9 @@ final class FrontierV3OwnedMealPlanning {
                 + ",\"mealPlanningPendingContacts\":" + (task == null || task.alternatives == null ? 0 : task.alternatives.pendingCount())
                 + ",\"mealPlanningRejectedSources\":" + rejectedSources.size() + ",\"mealPlanningRejectedDining\":" + rejectedDining.size()
                 + ",\"mealPlanningLastReset\":" + JSON.toJson(lastReset)
-                + ",\"mealPlanningRouteWait\":" + JSON.toJson(supply.diagnostic());
+                + ",\"mealPlanningRouteWait\":" + JSON.toJson(supply.diagnostic())
+                + ",\"mealPlanningDiningWait\":" + JSON.toJson(task == null || task.key == null ? Map.of("registered", false)
+                        : FrontierV3ResidentNavigation.diagnostic(task.key));
     }
     // Rejections range only over this resident's finite declared source/dining contacts.
     // A new geometry/profile discards the evidence; workers receive immutable copies.

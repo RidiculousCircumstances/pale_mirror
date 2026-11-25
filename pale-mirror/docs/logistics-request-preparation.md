@@ -36,3 +36,32 @@ This changes volatile calculation state only. Save formats, recipe costs,
 nutrition, resource production and trade consent are unchanged. The sustained
 regional food balance and completed trade require connected runtime evidence;
 focused route-selection checks alone do not establish them.
+
+## Search CPU and memory admission
+
+The shared route executor bounds CPU slots separately from retained search memory.
+Eight worker slots can service bounded local probes while existing regional searches
+are suspended. A total of sixteen heavy reservations covers running, saved and
+canceled-but-still-returning worker slices: the former eight-active/eight-saved
+worst case. Memory minima use the existing service classes, with the remaining
+reservations shared. An ordinary flood cannot borrow the memory needed by a new
+reaction or admitted movement. This is a bound on search state, not a new pool.
+
+A worker reserves a heavy permit before shared-field, corridor or region allocation.
+Without a permit it can finish the bounded initial local phase. If that phase is
+inconclusive, it yields as `PLANNING_HEAVY_CAPACITY`, retaining its exact cursor,
+dependencies and arrival age. It releases the CPU slot immediately, even before a
+full work quantum; the unresolved route remains an ordinary wait, never `NO_PATH`.
+The existing fairness index skips these parked cursors until memory is available.
+At the total cursor bound (128), new demands wait before allocation; eligible
+retained work continues. Cursor inventory also protects the service minima, so
+a flood of ordinary parked probes cannot block a new reaction from even starting.
+An urgency promotion updates the live reservation lane without replacing its cursor. Neither limit evicts a still-needed partial calculation.
+Canceled in-flight slices retain their worker slot and heavy reservation until
+actual completion is polled. Geometry changes and abandoned subscriptions still
+use ordinary invalidation/cancellation; capacity is not an invalidation.
+
+Passive diagnostics distinguish actual heavy graphs, reserved graph capacity,
+promotion waits, retained cursors and capacity evictions. Meal diagnostics include
+both source-approach and pickup-to-dining wait dependencies. These observations
+are evidence of calculation progress, not proof that nutrition or trade succeeded.

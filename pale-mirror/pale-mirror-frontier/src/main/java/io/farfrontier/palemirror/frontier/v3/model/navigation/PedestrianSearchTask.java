@@ -20,7 +20,10 @@ final class PedestrianSearchTask {
     private HierarchicalPedestrianSearch.Progress progress;
     private volatile boolean cancelled;
     private boolean lightweight;
+    private boolean heavyPermit;
     boolean lightweightRetention() { return lightweight; }
+    boolean holdsHeavyPermit() { return heavyPermit; }
+    boolean awaitingHeavyPermit() { return !heavyPermit && stage.equals("PLANNING_HEAVY_CAPACITY"); }
 
     PedestrianSearchTask(PedestrianRouteRequest request, Function<PedestrianRouteRequest, HierarchicalPedestrianSearch> factory) {
         this.request = request; this.factory = factory; reset();
@@ -60,17 +63,26 @@ final class PedestrianSearchTask {
         request = next; searchGeometry = next.geometry(); return true;
     }
     Step advance(int budget, BooleanSupplier mayContinue) {
-        search.prepareReuse();
-        return adopt(calculate(search, budget, mayContinue));
+        return advance(budget, mayContinue, true);
+    }
+    Step advance(int budget, BooleanSupplier mayContinue, boolean allowHeavy) {
+        heavyPermit |= allowHeavy;
+        search.prepareReuse(heavyPermit);
+        return adopt(calculate(search, budget, mayContinue, heavyPermit));
     }
     void submit(Executor executor, int budget, Runnable ready) {
+        submit(executor, budget, ready, true);
+    }
+    void submit(Executor executor, int budget, Runnable ready, boolean allowHeavy) {
         if (flight != null || cancelled) throw new IllegalStateException("pedestrian slice already running or retired");
-        search.prepareReuse();
+        heavyPermit |= allowHeavy;
+        search.prepareReuse(heavyPermit);
         var result = new CompletableFuture<Step>(); flight = result;
         var captured = search;
+        boolean capturedPermit = heavyPermit;
         try {
             executor.execute(() -> {
-                try { result.complete(calculate(captured, budget, () -> !cancelled)); }
+                try { result.complete(calculate(captured, budget, () -> !cancelled, capturedPermit)); }
                 catch (Throwable failure) { result.completeExceptionally(failure); }
                 finally { ready.run(); } // Notification only; publication stays with the owner.
             });
@@ -85,6 +97,7 @@ final class PedestrianSearchTask {
     /** Same publication boundary for synchronous and asynchronous calculations. */
     private Step adopt(Step step) {
         work += step.spent(); stage = step.result().reason(); progress = step.progress(); lightweight = step.lightweight();
+        if (lightweight) heavyPermit = false;
         if (cancelled) return step;
         if (searchGeometry != request.geometry() && step.result().status() == PedestrianRouteResult.Status.PLANNING) {
             if (search.rebase(request.geometry())) searchGeometry = request.geometry();
@@ -110,10 +123,10 @@ final class PedestrianSearchTask {
     java.util.Optional<PedestrianCalculationMemory.Read> preparedRead() { return search.preparedRead(); }
     void cancel() { cancelled = true; }
     private void reset() { search = factory.apply(request); searchGeometry = request.geometry(); progress = search.progress(); lightweight = search.lightweightRetention(); }
-    private static Step calculate(HierarchicalPedestrianSearch search, int budget, BooleanSupplier mayContinue) {
+    private static Step calculate(HierarchicalPedestrianSearch search, int budget, BooleanSupplier mayContinue, boolean allowHeavy) {
         long before = search.workUnits();
         var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(Integer.MAX_VALUE);
-        var result = search.advance(budget, () -> mayContinue.getAsBoolean() && grant.tryAcquire());
+        var result = search.advance(budget, () -> mayContinue.getAsBoolean() && grant.tryAcquire(), allowHeavy);
         search.preparePublication();
         int spent = Math.toIntExact(result.workUnits() - before);
         if (spent < 0 || spent > budget) throw new IllegalStateException("pedestrian search exceeded its slice: " + spent + "/" + budget);

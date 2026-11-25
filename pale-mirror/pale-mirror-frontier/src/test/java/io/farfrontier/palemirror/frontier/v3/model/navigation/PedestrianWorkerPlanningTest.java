@@ -27,6 +27,102 @@ class PedestrianWorkerPlanningTest {
         void drain() { while (!queue.isEmpty()) run(0); }
     }
 
+    @Test void anOverflowBatchFinishesWithoutRestartingNeededSearchesAndKeepsReactionCapacity() {
+        var workers = new ManualWorkers(); workers.grantChecks = 4096;
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 8192, 4); }
+            public SurfaceAnchor supportAt(int x, int z) { assertTrue(workers.calculating); return SurfaceAnchor.at(x, 63 + x / 8 % 2, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        var start = SurfaceAnchor.at(1, 63, 1);
+        var goals = new ArrayList<SurfaceAnchor>();
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            for (int n = 0; n < 24; n++) {
+                int x = 6000 + n * 8; var goal = SurfaceAnchor.at(x, 63 + x / 8 % 2, 1); goals.add(goal);
+                planner.query(geometry, start, goal, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
+            }
+            planner.retainDemands(goals.stream().map(goal -> PedestrianRouteRequest.of(geometry, start, goal)).toList());
+            for (int turn = 0; turn < 256 && planner.searchRetentionDiagnostic().get("promotionWaiting") == 0; turn++) { planner.advance(BUDGET * 4); workers.drain(); }
+            assertTrue(planner.searchRetentionDiagnostic().get("promotionWaiting") > 0,
+                    "this check must exhaust the normal lane's graph admission, not just test CPU rotation");
+            var shortGoal = SurfaceAnchor.at(3, 63, 1);
+            planner.query(geometry, start, shortGoal, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
+            var reactionGoal = SurfaceAnchor.at(7600, 63, 1);
+            planner.query(geometry, start, reactionGoal, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.IMMEDIATE_REACTION);
+            var work = new HashMap<SurfaceAnchor, Long>(); boolean reactionProgress = false;
+            var all = new ArrayList<>(goals); all.add(shortGoal); all.add(reactionGoal);
+            var finished = new HashSet<SurfaceAnchor>();
+            planner.retainDemands(all.stream().map(goal -> PedestrianRouteRequest.of(geometry, start, goal)).toList());
+            for (int turn = 0; turn < 4096; turn++) {
+                planner.advance(BUDGET * 4); workers.drain();
+                var retained = planner.searchRetentionDiagnostic();
+                assertEquals(0L, retained.get("evictions"));
+                assertTrue(retained.get("reservedHeavy") <= 16 && retained.get("heavy") <= 16 && retained.get("cursors") <= 128);
+                assertTrue(workers.queue.size() <= 8);
+                for (var observed : planner.waitingDiagnostics(128)) {
+                    long before = work.getOrDefault(observed.target(), 0L);
+                    assertTrue(observed.searchWorkUnits() >= before, "retained immutable search work cannot restart under capacity pressure");
+                    work.put(observed.target(), observed.searchWorkUnits());
+                    if (observed.target().equals(reactionGoal) && observed.searchWorkUnits() > 0) reactionProgress = true;
+                }
+                for (var goal : all) if (!finished.contains(goal)) planner.peek(geometry, start, goal)
+                        .filter(result -> result.status() == PedestrianRouteResult.Status.FOUND).ifPresent(result -> finished.add(goal));
+                // Real consumers acknowledge deliveries rather than pinning all
+                // long completed paths in the finite publication buffer forever.
+                planner.retainDemands(all.stream().filter(goal -> !finished.contains(goal))
+                        .map(goal -> PedestrianRouteRequest.of(geometry, start, goal)).toList());
+                if (turn == 64) {
+                    assertTrue(finished.contains(shortGoal));
+                    assertTrue(reactionProgress || finished.contains(reactionGoal),
+                            "ordinary full-graph work cannot borrow the reaction's minimum memory reservation");
+                }
+                if (finished.containsAll(all)) break;
+            }
+            assertTrue(finished.containsAll(all), "every subscribed route must deliver, including the overflow cohort");
+        }
+        workers.drain();
+    }
+
+    @Test void aFullCursorInventoryStillAdmitsNewReactionAndMovementProbes() {
+        var workers = new ManualWorkers(); workers.grantChecks = 4096;
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 65536, 4); }
+            public SurfaceAnchor supportAt(int x, int z) { assertTrue(workers.calculating); return SurfaceAnchor.at(x, 63 + x / 8 % 2, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        var start = SurfaceAnchor.at(1, 63, 1);
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            for (int n = 0; n < 160; n++) {
+                int x = 60000 + n * 8;
+                planner.query(geometry, start, SurfaceAnchor.at(x, 63 + x / 8 % 2, 1),
+                        PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
+            }
+            for (int turn = 0; turn < 1024 && planner.searchRetentionDiagnostic().get("cursors") < 121; turn++) {
+                planner.advance(BUDGET * 4); workers.drain();
+            }
+            assertEquals(121L, planner.searchRetentionDiagnostic().get("cursors"), "ordinary work must fill only its shared capacity and own minimum");
+            var reaction = SurfaceAnchor.at(3, 63, 1); var movement = SurfaceAnchor.at(5, 63, 1);
+            planner.query(geometry, start, reaction, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.IMMEDIATE_REACTION);
+            planner.query(geometry, start, movement, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.MOVEMENT_EXECUTION);
+            for (int turn = 0; turn < 128 && (planner.peek(geometry, start, reaction).orElseThrow().awaitable()
+                    || planner.peek(geometry, start, movement).orElseThrow().awaitable()); turn++) {
+                planner.advance(BUDGET * 4); workers.drain();
+                assertTrue(planner.searchRetentionDiagnostic().get("cursors") <= 128);
+                assertTrue(planner.searchRetentionDiagnostic().get("reservedHeavy") <= 16);
+            }
+            assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, reaction).orElseThrow().status());
+            assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, movement).orElseThrow().status());
+            assertEquals(0L, planner.searchRetentionDiagnostic().get("evictions"));
+        }
+        workers.drain();
+    }
+
     @Test void aLaterShortRouteAccumulatesCpuYieldedSlicesWhileOlderLongRoutesRemainPending() {
         var workers = new ManualWorkers(); workers.grantChecks = 256;
         var revision = PedestrianGeometryRevision.initial();
@@ -52,7 +148,7 @@ class PedestrianWorkerPlanningTest {
                     if (priorWork > current) restarted = true;
                     priorWork = Math.max(priorWork, current);
                 }
-                assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 128 && planner.searchRetentionDiagnostic().get("heavy") <= 8 && workers.queue.size() <= 8);
+                assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 128 && planner.searchRetentionDiagnostic().get("heavy") <= 16 && workers.queue.size() <= 8);
             }
             assertFalse(restarted, "a CPU-yielded prefix of the same immutable short demand cannot be discarded before receiving its algorithm work quantum");
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, shortGoal).orElseThrow().status(),
@@ -81,15 +177,15 @@ class PedestrianWorkerPlanningTest {
             for (int n = 0; n < 16; n++) planner.query(geometry, start,
                     SurfaceAnchor.at(60000 + n * 8, 63 + (60000 + n * 8) / 8 % 2, 1),
                     PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
-            for (int turn = 0; turn < 256 && planner.searchRetentionDiagnostic().get("heavy") < 8; turn++) { planner.advance(BUDGET * 4); workers.drain(); }
-            assertEquals(8, planner.pendingCount()); assertEquals(8L, planner.searchRetentionDiagnostic().get("heavy"));
-            var oldest = planner.activeDiagnostics().stream().min(Comparator.comparingInt(value -> value.target().x())).orElseThrow();
+            for (int turn = 0; turn < 256 && planner.searchRetentionDiagnostic().get("promotionWaiting") == 0; turn++) { planner.advance(BUDGET * 4); workers.drain(); }
+            assertTrue(planner.searchRetentionDiagnostic().get("promotionWaiting") > 0);
+            var oldest = planner.waitingDiagnostics(128).stream().min(Comparator.comparingInt(value -> value.target().x())).orElseThrow();
             long priorWork = oldest.searchWorkUnits();
             planner.query(geometry, start, goal, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
             for (int turn = 0; turn < 64 && planner.peek(geometry, start, goal).orElseThrow().status() == PedestrianRouteResult.Status.PLANNING; turn++) {
                 planner.advance(BUDGET * 4); workers.drain();
                 assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 128);
-                assertTrue(planner.searchRetentionDiagnostic().get("heavy") <= 8 && workers.queue.size() <= 8);
+                assertTrue(planner.searchRetentionDiagnostic().get("heavy") <= 16 && workers.queue.size() <= 8);
             }
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, goal).orElseThrow().status());
             for (int turn = 0; turn < 32; turn++) { planner.advance(BUDGET * 4); workers.drain(); }
@@ -124,7 +220,7 @@ class PedestrianWorkerPlanningTest {
                 for (int turn = 0; turn < 64; turn++) {
                     planner.advance(BUDGET * 4); workers.drain();
                     saved |= planner.suspendedCount() > 0;
-                    assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 128 && planner.searchRetentionDiagnostic().get("heavy") <= 8 && workers.queue.size() <= 8);
+                    assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 128 && planner.searchRetentionDiagnostic().get("heavy") <= 16 && workers.queue.size() <= 8);
                 }
                 assertTrue(saved, "the check must exercise saved continuation rotation");
                 assertTrue(planner.workUnits() > BUDGET * 8L, "searches must actually execute, not just remain queued");
@@ -222,6 +318,8 @@ class PedestrianWorkerPlanningTest {
                 planner.advance(BUDGET * 8);
                 assertEquals(8, workers.queue.size(), "unreturned cancelled slices still consume the bounded executor capacity");
                 assertEquals(8, planner.inFlightCount());
+                assertEquals(8L, planner.searchRetentionDiagnostic().get("reservedHeavy"),
+                        "cancellation cannot release a memory permit before its already accepted slice returns");
                 assertTrue(planner.drainChanges().stream().noneMatch(c -> c.kind() == PedestrianPlanningChange.Kind.RESULT_AVAILABLE));
             }
             for (int turn = 0; turn < 100 && planner.completedCount() < targets.size(); turn++) {
@@ -373,7 +471,7 @@ class PedestrianWorkerPlanningTest {
             assertTrue(planner.pendingCount() + planner.deferredCount() > 0, "local requests cannot wait for the distant batch to drain");
             for (int turn = 0; turn < 1000 && planner.pendingCount() + planner.deferredCount() > 0; turn++) {
                 workers.drain(); planner.advance(BUDGET * 4);
-                assertTrue(planner.pendingCount() <= 8); assertTrue(planner.suspendedCount() <= 128 && planner.searchRetentionDiagnostic().get("heavy") <= 8);
+                assertTrue(planner.pendingCount() <= 8); assertTrue(planner.suspendedCount() <= 128 && planner.searchRetentionDiagnostic().get("heavy") <= 16);
                 assertTrue(workers.queue.size() <= 8);
             }
             assertEquals(18, planner.completedCount(), "distant demand retains eventual service");
@@ -418,7 +516,7 @@ class PedestrianWorkerPlanningTest {
                     "admitted movement must reclaim a slot while contact searches are still pending");
             for (int turn = 0; turn < 256 && planner.peek(geometry, start, destination, request.extent()).orElseThrow().awaitable(); turn++) {
                 planner.advance(BUDGET * 4); workers.drain();
-                assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 128 && planner.searchRetentionDiagnostic().get("heavy") <= 8 && workers.queue.size() <= 8);
+                assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 128 && planner.searchRetentionDiagnostic().get("heavy") <= 16 && workers.queue.size() <= 8);
             }
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, destination, request.extent()).orElseThrow().status());
             assertTrue(planner.activeDiagnostics().stream().anyMatch(value -> value.target().x() >= 6000 && value.searchWorkUnits() > 256),
@@ -461,7 +559,7 @@ class PedestrianWorkerPlanningTest {
                 prepared.acquire();
                 assertTrue(planner.activeDiagnostics().stream().anyMatch(value -> value.target().equals(destination)),
                         "an explicit operation needs service before unfinished previews, including nearby ordinary searches");
-                assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 128 && planner.searchRetentionDiagnostic().get("heavy") <= 8);
+                assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 128 && planner.searchRetentionDiagnostic().get("heavy") <= 16);
             }
             for (int turn = 0; turn < 32 && planner.peek(geometry, start, destination, request.extent()).orElseThrow().status() == PedestrianRouteResult.Status.PLANNING; turn++) {
                 planner.advance(BUDGET * 4); workers.drain();
@@ -490,7 +588,7 @@ class PedestrianWorkerPlanningTest {
             planner.query(geometry, start, crossing);
             for (int turn = 0; turn < 32 && planner.peek(geometry, start, crossing).orElseThrow().status() == PedestrianRouteResult.Status.PLANNING; turn++) {
                 workers.drain(); planner.advance(BUDGET * 4);
-                assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 128 && planner.searchRetentionDiagnostic().get("heavy") <= 8 && workers.queue.size() <= 8);
+                assertTrue(planner.pendingCount() <= 8 && planner.suspendedCount() <= 128 && planner.searchRetentionDiagnostic().get("heavy") <= 16 && workers.queue.size() <= 8);
             }
             assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, crossing).orElseThrow().status(),
                     "a finite town crossing must not wait for the earlier intertown batch to finish");
