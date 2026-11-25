@@ -74,14 +74,16 @@ final class FrontierV3OwnedLogisticsPlanning {
     private record Contact(ShipmentEndpoint pickup, SurfaceAnchor source, ShipmentEndpoint receiving, SurfaceAnchor destination) { }
     private record Transfer(ShipmentEndpoint pickup, SurfaceAnchor source, ShipmentEndpoint receiving, SurfaceAnchor destination,
             Optional<FungibleResourceCustodySupport.LotSelection> portion) { }
+    private record CatalogProgress(int source, int sourceCount, int receiver, int receiverCount,
+            int contact, int contactCount, int pairSource, int pairReceiver) { }
     private record Observation(String phase, int sources, int receivers, Optional<PedestrianRouteCandidates.Progress> transfer,
-            Optional<PedestrianRouteCandidates.Progress> approach, long choices, int ranges, long catalogRebuilds, long catalogReviews) { }
+            Optional<PedestrianRouteCandidates.Progress> approach, long choices, int ranges, long catalogRebuilds, long catalogReviews, CatalogProgress catalog) { }
     private final class Planning {
         final long lifetime = LIFETIMES.incrementAndGet();
         final Need selected;
         final PedestrianPreparationWaitIndex.Key key;
         volatile Completion completed;
-        volatile Observation observation = new Observation("PREPARING_ENDPOINTS", 0, 0, Optional.empty(), Optional.empty(), 0, 0, 0, 0);
+        volatile Observation observation = new Observation("PREPARING_ENDPOINTS", 0, 0, Optional.empty(), Optional.empty(), 0, 0, 0, 0, new CatalogProgress(0, 0, 0, 0, 0, 0, 0, 0));
         volatile Input latest;
         volatile Input workerWaitBasis;
         Input input;
@@ -147,6 +149,26 @@ final class FrontierV3OwnedLogisticsPlanning {
             return source == null ? List.of() : StorageInteractionStations.potential(source.surface().position(), endpoint.station());
         }
         Optional<Step> advance() {
+            try { return advancePortion(); }
+            finally {
+                // Publish the actual CPU checkpoint, including early prefix yields;
+                // an old selection phase is not evidence that selection ran again.
+                var endpoint = sources != null && sourceIndex < sources.size() ? sources.get(sourceIndex)
+                        : receivers != null && receiverIndex < receivers.size() ? receivers.get(receiverIndex) : null;
+                var contact = endpoint == null ? null : support.get(endpoint);
+                var catalog = new CatalogProgress(sourceIndex, sources == null ? 0 : sources.size(),
+                        receiverIndex, receivers == null ? 0 : receivers.size(), contact == null ? 0 : contact.next,
+                        contact == null ? 0 : contact.potential.size(), pairSource, pairReceiver);
+                String phase = exhausted ? "EXHAUSTED"
+                        : sources == null || sourceIndex < sources.size() || receiverIndex < receivers.size() ? "PREPARING_ENDPOINTS"
+                        : pairSource < pickups.size() ? "PREPARING_PAIRS" : selection == null ? "SELECTING_TRANSFER" : selection.phase();
+                observation = new Observation(phase, pickups.size(), destinations.size(),
+                        selection == null ? Optional.empty() : Optional.of(selection.transferProgress()),
+                        selection == null ? Optional.empty() : selection.approachProgress(),
+                        choiceCount, choices.size(), catalogRebuilds, catalogReviews, catalog);
+            }
+        }
+        private Optional<Step> advancePortion() {
             // A new CPU portion is not proof that its worker check was reached.
             // Endpoint projection may yield before the retained selection runs.
             workerWaitBasis = null;
@@ -183,7 +205,6 @@ final class FrontierV3OwnedLogisticsPlanning {
             }
             catalogGeometry = geometry;
             while (sourceIndex < sources.size() || receiverIndex < receivers.size()) {
-                if (!budget.tryAcquire()) { if (selection != null) selection.prefetchPending(); return Optional.empty(); }
                 if (sourceIndex < sources.size()) {
                     var endpoint = supportedEndpoint(sources.get(sourceIndex), budget);
                     if (endpoint.isEmpty()) { if (selection != null) selection.prefetchPending(); return Optional.empty(); }
@@ -207,7 +228,6 @@ final class FrontierV3OwnedLogisticsPlanning {
             publishChoices(added);
             var result = selection.advance(this::transfer, this::availableWorkers, this::approach, budget);
             if (selection.awaitingWorkers()) workerWaitBasis = input;
-            observation = new Observation(selection.phase(), pickups.size(), destinations.size(), Optional.of(selection.transferProgress()), selection.approachProgress(), choiceCount, choices.size(), catalogRebuilds, catalogReviews);
             if (result.isEmpty()) return Optional.empty();
             if (result.orElseThrow().isEmpty()) { exhausted = true; return Optional.of(new Step(Optional.empty())); }
             var chosen = result.orElseThrow().orElseThrow();
@@ -241,6 +261,11 @@ final class FrontierV3OwnedLogisticsPlanning {
                 cached.accepted.clear(); cached.next = 0; cached.ready = null;
             }
             cached.geometry = geometry;
+            // One checkpoint buys a retained transition: either inspect a contact
+            // below, or adopt an already filtered/empty endpoint. Charging both
+            // wrapper and contact before advancing either cursor can livelock
+            // forever when the immutable-input prefix spends the host grant.
+            if (cached.next == cached.potential.size() && !budget.tryAcquire()) return Optional.empty();
             // Filter each endpoint once, resumably. Pairing unfiltered reach
             // envelopes would multiply hundreds of impossible contacts per side.
             while (cached.next < cached.potential.size()) {
@@ -440,6 +465,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         facts.put("requests", tasks.size()); facts.put("requester", cursor.selected.value().requester()); facts.put("request", cursor.selected.value().id());
         facts.put("profile", cursor.selected.profile()); facts.put("sources", view.sources()); facts.put("receivers", view.receivers());
         facts.put("contactChoices", view.choices()); facts.put("contactRanges", view.ranges()); facts.put("catalogRebuilds", view.catalogRebuilds()); facts.put("catalogReviews", view.catalogReviews());
+        facts.put("catalogProgress", view.catalog());
         facts.put("waiting", cursor.waiting); facts.put("preparationPending", cursor.future != null && !cursor.future.isDone());
         facts.put("workerWaitProven", cursor.workerWaitBasis != null);
         facts.put("routeWait", FrontierV3ResidentNavigation.diagnostic(cursor.key));

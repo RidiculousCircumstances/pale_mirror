@@ -88,6 +88,46 @@ class FrontierV3LogisticsPlanningDemandTest {
         assertFalse(original.pendingDestination(before.requester(), new ResourceCustody.Container(DESTINATION), "minecraft:wheat"),
                 "independent OUTPUT collections must not serialize on an ordinary receiving warehouse");
     }
+    @Test void endpointFilteringProgressesWhenThePreparationPrefixHasSpentItsHostGrant() throws Exception {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("test:logistics-contact-progress"), 140);
+        var state = FrontierWorldState.initial(bootstrap);
+        var source = FrontierV3InitialResources.from(bootstrap, state.inventory()).stock().stream().flatMap(seed -> seed.sources().stream())
+                .filter(value -> value.container().storage().isPresent()).findFirst().orElseThrow();
+        var container = source.container();
+        var endpoint = container.storage().orElseThrow().endpoint();
+        var home = container.ownerId();
+        var owner = LogisticsOwnerState.fresh(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.LOGISTICS, home), Set.of(ACTOR));
+        var stock = new ResourceStockGenesis(home, FungibleResourceLedger.empty(), List.of()).initial(bootstrap.worldId());
+        // No receiving warehouse: after checking the actual source contacts,
+        // the real calculation must conclusively exhaust, without any route or stock grant.
+        var request = new CargoDeliveryNeed(owner.owner(), new SubjectId("delivery:contact-progress"),
+                new CargoDeliveryNeed.Collect(endpoint), new CargoDeliveryNeed.Material("minecraft:stick", 1));
+        var withdrawalOnly = ContainerRecord.storage(container.id(), home, 27, StorageBlockKind.BARREL,
+                new ResourceStoragePolicy(endpoint, ResourceStorageFilter.all().excluding(Set.of("minecraft:stick")), 0, ResourceStorageRole.WAREHOUSE));
+        var input = new FrontierV3OwnedLogisticsPlanning.Input(state, owner, stock,
+                Map.of(container.id(), new ResourceStockGenesis.Source(withdrawalOnly, source.surface(), source.custody())), List.of(), List.of(), List.of(request));
+        var host = new FrontierV3OwnedLogisticsPlanning(() -> {}, () -> {}, event -> {});
+        var needType = Arrays.stream(FrontierV3OwnedLogisticsPlanning.class.getDeclaredClasses()).filter(type -> type.getSimpleName().equals("Need")).findFirst().orElseThrow();
+        var needConstructor = needType.getDeclaredConstructor(CargoDeliveryNeed.class, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.class);
+        needConstructor.setAccessible(true);
+        var need = needConstructor.newInstance(request, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);
+        var planningType = Arrays.stream(FrontierV3OwnedLogisticsPlanning.class.getDeclaredClasses()).filter(type -> type.getSimpleName().equals("Planning")).findFirst().orElseThrow();
+        var constructor = planningType.getDeclaredConstructor(FrontierV3OwnedLogisticsPlanning.class, FrontierV3OwnedLogisticsPlanning.Input.class, needType);
+        constructor.setAccessible(true); var cursor = constructor.newInstance(host, input, need);
+        var advance = planningType.getDeclaredMethod("advance"); advance.setAccessible(true);
+        int contacts = StorageInteractionStations.potential(state.inventory().surfaces().get(container.id()).position(), endpoint.station()).size();
+        assertTrue(contacts > 0, "exercise actual contact filtering, not an absent endpoint");
+        boolean exhausted = false;
+        for (int turn = 0; turn < contacts + 5 && !exhausted; turn++) {
+            // A renewed portion guarantees one actual checkpoint even when its
+            // immutable-input prefix has consumed the host's CPU lease.
+            try (var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bind(() -> false)) {
+                exhausted = ((Optional<?>) advance.invoke(cursor)).isPresent();
+            }
+        }
+        assertTrue(exhausted, "nested wrapper checkpoints must not consume the only progress opportunity before inspecting a contact");
+        assertTrue(owner.jobs().isEmpty()); assertTrue(stock.resources().lots().isEmpty());
+    }
     private static final WorldId WORLD = new WorldId("test:logistics-remaining-demand");
     private static final SubjectId HOME = new SubjectId("settlement:one"), ACTOR = new SubjectId("resident:one"), SOURCE = new SubjectId("container:source"), DESTINATION = new SubjectId("container:destination");
     private static final SurfaceAnchor FROM = SurfaceAnchor.at(0, 64, 0), TO = SurfaceAnchor.at(3, 64, 0);
