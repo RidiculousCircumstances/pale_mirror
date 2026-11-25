@@ -160,7 +160,12 @@ public final class OwnedProductionDemand {
         // already promised output may supply its dependencies; real station fit
         // and stock-owner admission still require actual inventory.
         var forecast = new TreeMap<>(present());
-        anticipated.forEach((kind, count) -> forecast.merge(kind, count, Math::addExact));
+        anticipated.forEach((kind, count) -> {
+            // Carried/output custody may also contain decoration, seeds and
+            // other items outside this economy's declared commodity domain.
+            // Keep them in real custody, not in a supply graph with no price.
+            if (forecast.containsKey(kind)) forecast.merge(kind, count, Math::addExact);
+        });
         return new ScopedAllocation(new ProductionChainAllocation(expanded, forecast, Map.of(), labour(candidates), Map.of(),
                 referencesForPresent(), locals), Map.copyOf(aliases), List.copyOf(expanded), Map.copyOf(locals));
     }

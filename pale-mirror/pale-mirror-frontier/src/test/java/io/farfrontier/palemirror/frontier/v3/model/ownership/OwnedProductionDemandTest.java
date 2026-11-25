@@ -513,4 +513,26 @@ class OwnedProductionDemandTest {
         assertEquals(0, f.stock().resources().totalQuantity(HOME, "minecraft:wheat"));
     }
 
+    @Test void unrelatedCarriedItemsStayInCustodyWithoutBecomingUnpricedSupplyNodes() {
+        String decoration = "minecraft:poppy";
+        assertFalse(RULES.goodsTrade().supplyPlanning().commodities().containsKey(decoration));
+        var f = batchStock(Map.of(decoration, 1, "minecraft:wheat", 3, "minecraft:coal", 1));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var ledger = f.stock().resources(); var accounts = new TreeMap<>(ledger.accounts());
+        var lot = ledger.lots().values().stream().filter(value -> value.itemKind().equals(decoration)).findFirst().orElseThrow().id();
+        for (var account : List.copyOf(accounts.values())) if (account.lotQuantities().containsKey(lot)) {
+            var remainder = new TreeMap<>(account.lotQuantities()); remainder.remove(lot);
+            accounts.put(account.id(), new CustodyAccount(account.id(), account.custody(), remainder, Map.of()));
+        }
+        var account = new SubjectId("custody:carried-decoration");
+        accounts.put(account, new CustodyAccount(account, new ResourceCustody.Actor(worker.id()), Map.of(lot, 1), Map.of(), Optional.of(new ActorItemSlot.Pocket(0))));
+        var stock = OwnedStockFixtures.fresh(STOCK, new FungibleResourceLedger(ledger.lots(), Map.of(), accounts, Map.of()), Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, stock, f.stores(), List.of(), List.of(), SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife()),
+                List.of(station("floweroven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING)), List.of(worker), Map.of(FoodCatalog.BREAD, 1L), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+        var plan = OwnedProductionDemand.calculate(input);
+        assertTrue(plan.chain().stream().anyMatch(value -> value.product().equals(FoodCatalog.BREAD)));
+        assertFalse(plan.supply().demands().containsKey(decoration));
+        assertEquals(1, stock.resources().totalQuantity(HOME, decoration));
+    }
+
 }
