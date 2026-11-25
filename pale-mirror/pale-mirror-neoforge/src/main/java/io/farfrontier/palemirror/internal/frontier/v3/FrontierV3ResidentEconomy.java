@@ -56,7 +56,13 @@ final class FrontierV3ResidentEconomy {
     private final FrontierV3OwnedTrade trade;
     private final FrontierV3OwnedTransport transport;
     FrontierV3OwnedFieldSources fieldSources() { return cultivation.sources(); }
-    void finishTemporalEvidence() { if (foodPilot.enabled()) logistics.finishTemporalEvidence(); cultivation.finishTemporalEvidence(); }
+    void finishTemporalEvidence() {
+        if (foodPilot.enabled()) {
+            homes.forEach(home -> home.home.state().ifPresent(state -> state.people().keySet().forEach(actor -> foodPilot.mealDelivered(state, actor))));
+            logistics.finishTemporalEvidence();
+        }
+        cultivation.finishTemporalEvidence();
+    }
     void releaseNativeSources(ServerLevel level) {
         cultivation.releaseNativeSources(level);logistics.releaseNativeSources(level);homes.forEach(home -> home.resources.releaseNativeSources(level));
     }
@@ -84,6 +90,10 @@ final class FrontierV3ResidentEconomy {
         homes = bindings.activities().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
         homes.forEach(home -> residents.values().stream().filter(person -> person.declaration().settlementId().equals(home.home.owner.subject()))
                 .forEach(person -> residentHomes.put(person.declaration().id(), home)));
+        foodPilot.onOutputReady(homeId -> homes.stream().filter(value -> value.home.owner.subject().equals(homeId)).forEach(value -> {
+            value.outputStockRevision = -1;
+            value.plans.keySet().forEach(this::wake);
+        }));
         mining = new FrontierV3OwnedMining(bootstrap, bindings, residents, system, ready);
         forestry = new FrontierV3OwnedForestry(bootstrap, bindings, residents, system, ready);
         var registered = new LinkedHashMap<CanonicalOwnerId, RegisteredStep>();
@@ -183,7 +193,7 @@ final class FrontierV3ResidentEconomy {
             demandOwnersRecovered = true;
         }
         logistics.adoptTemporalEvidence();
-        foodPilot.advance(level, bindings, logistics::temporalEvidencePending);
+        foodPilot.advance(level, bindings, homeId -> logistics.temporalEvidencePending(homeId) || mealOutputEvidencePending(homeId));
         fieldPilot.advance(level, bindings, system);
         if (steps.isEmpty()) return;
         int count = audit ? steps.size() : 0;
@@ -223,6 +233,15 @@ final class FrontierV3ResidentEconomy {
     private void wake(SubjectId actor) {
         if (continuationQueued.add(actor)) continuations.offer(actor);
         ready.run();
+    }
+    private boolean mealOutputEvidencePending(SubjectId homeId) {
+        return homes.stream().filter(value -> value.home.owner.subject().equals(homeId))
+                .flatMap(value -> value.home.state().stream()).anyMatch(state -> state.stock().stream()
+                    .flatMap(use -> Optional.ofNullable(state.people().get(use.resident())).stream())
+                    .flatMap(person -> person.meal().stream()).anyMatch(meal -> !meal.activity().carriesFood()
+                        && meal.storageSupply().isPresent()
+                        && meal.supply().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation pickup
+                        && pickup.port() == ActorContainerItemOrder.StationPort.OUTPUT));
     }
 
     String diagnostic(SubjectId actor) {
@@ -312,6 +331,8 @@ final class FrontierV3ResidentEconomy {
         final FrontierV3OwnedResourceExecutor resources;
         final FrontierV3DueQueue<SubjectId> due = new FrontierV3DueQueue<>(Comparator.naturalOrder());
         final Map<SubjectId, FrontierV3OwnedMealPlanning> plans = new HashMap<>();
+        long outputStockRevision = -1;
+        Map<SubjectId, Map<SubjectId, Integer>> withheldOutput = Map.of();
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final Set<SubjectId> revisitAfterReview = java.util.concurrent.ConcurrentHashMap.newKeySet();
         FrontierV3OwnedResourceExecutor.Step stockStep;
@@ -446,7 +467,8 @@ final class FrontierV3ResidentEconomy {
         }
         private void publishReview(SubjectId actor, CompletableFuture<PersistentSettlementActivity.Receipt> future, long tick) {
             try {
-                var receipt = future.join(); home.published(new PersistentSettlementActivity.Projection(receipt.state().revision(), receipt.state()));
+                var receipt = future.join(); foodPilot.mealDelivered(receipt.state(), actor);
+                home.published(new PersistentSettlementActivity.Projection(receipt.state().revision(), receipt.state()));
                 var pin = coldPins.get(actor);
                 var nativePin=sourcePins.get(actor);
                 if(nativePin!=null && receipt.state().stock().filter(value -> value.request().equals(nativePin)).isEmpty()) {
@@ -472,11 +494,30 @@ final class FrontierV3ResidentEconomy {
             });
         }
         void schedule(SubjectId actor, long tick) { due.schedule(actor, tick); }
+        private Map<SubjectId, Map<SubjectId, Integer>> unavailableMealPortions(SettlementActivityState state) {
+            var current = stock.state().orElseThrow();
+            if (outputStockRevision != current.revision()) {
+                withheldOutput = foodPilot.withheldOutput(current, machines.stream().flatMap(value -> value.state().stream())
+                        .map(ProductionStationOwnerState::station).toList());
+                outputStockRevision = current.revision();
+            }
+            var pending = SettlementMealReview.pendingStoragePortions(state);
+            if (withheldOutput.isEmpty()) return pending;
+            var result = new HashMap<SubjectId, Map<SubjectId, Integer>>(pending);
+            withheldOutput.forEach((account, lots) -> {
+                var blocked = new HashMap<>(result.getOrDefault(account, Map.of()));
+                // Withholding covers the whole lot, including any pending portion.
+                lots.forEach((lot, count) -> blocked.merge(lot, count, Math::max));
+                result.put(account, Map.copyOf(blocked));
+            });
+            return Map.copyOf(result);
+        }
         void sync(long tick) {
             var state = home.state().orElse(null); if (state == null || state == previous) return;
             var economy = bindings.economies().get(home.owner.subject()).state().orElse(null);
             state.people().forEach((actor, person) -> {
                 if (previous != null && person.equals(previous.people().get(actor))) return;
+                foodPilot.mealDelivered(state, actor);
                 if (person.production().filter(value -> value.stage() == SettlementActivityState.Stage.ACTIVE && value.phase() == HouseholdProductionJob.Phase.WORK).isEmpty()) {
                     var fuel = refuelling.remove(actor); if (fuel != null) fuel.clear();
                 }
@@ -560,7 +601,8 @@ final class FrontierV3ResidentEconomy {
                     // just as for carried food. The planner carries the exact predecessor.
                     if (offer.isEmpty()) offer = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor))).advance(environment,
                             new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, nutrition, occupied,
-                                    SettlementMealReview.pendingStoragePortions(state)), level.getGameTime());
+                                    unavailableMealPortions(state)), level.getGameTime());
+                    offer = offer.filter(value -> value.storageSupply().isEmpty() || foodPilot.allowsPickup(home.owner.world(), value.supply()));
                     if (offer.isPresent() && offer.orElseThrow().meal().source() instanceof ResidentFoodSource.Storage && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident) {
                         var selected = offer.orElseThrow(); var planner = plans.get(actor);
                         boolean sourceLoaded = loadedContact(level, selected.supply().station()), diningLoaded = loadedContact(level, selected.dining());
@@ -572,6 +614,14 @@ final class FrontierV3ResidentEconomy {
                     }
                 }
             }
+            // An unprepared output visit waits for its workflow publication.
+            // Already prepared/applied effects continue settling normally.
+            var waitingMeal = activity.meal().filter(value -> value.stage() == SettlementActivityState.Stage.ACTIVE
+                    && value.activity().phase() == ResidentMeal.Phase.TAKE && value.storageSupply().isPresent()
+                    && authority.permitsActuation(value.admission().successor())
+                    && !foodPilot.allowsPickup(home.owner.world(), value.supply()));
+            var currentUse = state.stock().filter(value -> value.resident().equals(actor));
+            if (waitingMeal.isPresent() && (currentUse.isEmpty() || currentUse.orElseThrow().request() instanceof ResourceStockChange.Borrow)) return;
             var step = Optional.<ActorItemTransferStep>empty(); boolean unavailable = false;
             // Only an executable/admitted meal outranks ordinary work. A stock
             // count or an unfinished food search is not an eating activity.
@@ -615,7 +665,7 @@ final class FrontierV3ResidentEconomy {
                             var preparation=this.resources.prepareSourceTransfer(level,bindings,stock,access,meal.supply(),coldActor.orElseThrow(),
                                     () -> meal(actor).filter(current -> current.stage() == SettlementActivityState.Stage.ACTIVE
                                         && current.activity().executionId().equals(access.activity().execution()) && current.activity().phase() == ResidentMeal.Phase.TAKE
-                                        && current.supply().equals(meal.supply())).isPresent());
+                                        && current.supply().equals(meal.supply()) && foodPilot.allowsPickup(home.owner.world(), current.supply())).isPresent());
                             sourceAction=preparation.request(); unavailable=preparation.unavailable();
                             sourceAction.ifPresent(request -> {stock.prepareSourceTransfer(request);sourcePins.put(actor,request);});
                         }
@@ -780,7 +830,8 @@ final class FrontierV3ResidentEconomy {
                         var occupied = state.people().values().stream().flatMap(value -> value.meal().stream()).map(SettlementActivityState.Meal::dining).collect(java.util.stream.Collectors.toSet());
                         var mealPlan = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor)));
                         meal = mealPlan.advance(environment, new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, nutrition,
-                                        occupied, SettlementMealReview.pendingStoragePortions(state)), level.getGameTime());
+                                        occupied, unavailableMealPortions(state)), level.getGameTime());
+                        meal = meal.filter(value -> value.storageSupply().isEmpty() || foodPilot.allowsPickup(home.owner.world(), value.supply()));
                         mealPreparing = meal.isEmpty() && mealPlan.preparing();
                     }
                     mealReady = meal.isPresent();

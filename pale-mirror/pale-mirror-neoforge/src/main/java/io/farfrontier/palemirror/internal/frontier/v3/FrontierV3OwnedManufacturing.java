@@ -26,7 +26,7 @@ final class FrontierV3OwnedManufacturing {
         OwnedProductionDemand.Result calculate() { return calculate(SourcingMarket.none()); }
         OwnedProductionDemand.Result calculate(SourcingMarket market) {
             var rules = rules();
-            var food = HouseholdFoodDemand.calculate(rules, living, activities, stock, stations.size(), tick);
+            var food = HouseholdFoodDemand.calculate(rules, living, activities, stock, tick);
             var initialCrops = OwnedCropDemand.read(rules, food, Map.of());
             var fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, initialCrops, economy.permissions())).orElse(List.of());
             var sources = new ArrayList<>(forest.map(this::timberCapacity).orElse(List.of()));

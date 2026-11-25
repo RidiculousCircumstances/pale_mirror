@@ -7,8 +7,17 @@ import java.util.*;
 /** Actual resident metabolism supplies the same reserve arithmetic used by
  * procurement. No initial human population or artificial production order. */
 public final class HouseholdFoodDemand {
-    public record Demand(long breadTarget, long breadMissing, long wheatTarget, long wheatMissing, int bakers, SupplyReservePlanner.Rate wheatConsumption) { }
+    public record Demand(long breadTarget, long breadMissing, long wheatTarget, long wheatMissing, SupplyReservePlanner.Rate wheatConsumption) { }
     private HouseholdFoodDemand() { }
+    /** Real distinct work positions for the adopted attended bread recipe.
+     * A forge, automatic machine or duplicate publication is not a baker's slot. */
+    public static int attendedBakeries(FrontierRuleset rules, Collection<ProductionStationOwnerState> stations) {
+        var recipe = rules.production().require(BakeryRecipes.BREAD);
+        if (recipe.processingMode() != ProductionRecipe.ProcessingMode.ATTENDED) return 0;
+        return Math.toIntExact(stations.stream().map(ProductionStationOwnerState::station)
+                .filter(station -> OwnedProductionDemand.supports(rules.production(), station, recipe))
+                .map(ProductionStationSpec::id).distinct().count());
+    }
     /** The same real metabolism rate drives reserve sizing and competition for
      * production capacity. Passing only a target erases the shortage deadline. */
     public static SupplyReservePlanner.Rate breadConsumption(FrontierRuleset rules, Collection<ResidentProfile> living, long tick) {
@@ -19,7 +28,7 @@ public final class HouseholdFoodDemand {
                 resident.characteristics().effectiveMetabolismPermille(tick), Math.multiplyExact(life.satietyUnitTicks(), 1000L)));
         return nutrition.times(SupplyReservePlanner.Rate.of(yield.items(), yield.usefulNutrition()));
     }
-    public static Demand calculate(FrontierRuleset rules, List<ResidentProfile> living, SettlementActivityState household, ResourceStockState stock, int attendedBakeries, long tick) {
+    public static Demand calculate(FrontierRuleset rules, List<ResidentProfile> living, SettlementActivityState household, ResourceStockState stock, long tick) {
         var life = rules.residentLife(); var food = life.foods().require(FoodCatalog.BREAD);
         if (!household.owner().subject().equals(stock.owner().subject()) || !household.owner().world().equals(stock.owner().world()))
             throw new IllegalArgumentException("food demand lost its actual household/stock owner");
@@ -52,16 +61,6 @@ public final class HouseholdFoodDemand {
         long wheatTarget = Math.max(targets.get("minecraft:wheat").quantity(), Math.multiplyExact(
                 Math.ceilDiv(breadMissing, recipe.product().quantity()), inputs.get("minecraft:wheat")));
         long wheatMissing = Math.max(0, wheatTarget - stock.resources().totalQuantity(home, "minecraft:wheat"));
-        int workers = 0;
-        boolean input = stock.resources().totalQuantity(home, "minecraft:wheat") >= recipe.inputUnitsPerBatch()
-                && (!recipe.requiresCombustion() || rules.production().fuels().stream().anyMatch(fuel -> stock.resources().totalQuantity(home, fuel.itemKind()) > 0));
-        if (breadMissing > 0 && input && attendedBakeries > 0) {
-            long dailyWork = Math.multiplyExact(bread.over(life.dayTicks()), workPerBread);
-            workers = Math.min(attendedBakeries, Math.toIntExact(Math.max(1, Math.ceilDiv(dailyWork, Math.max(1, life.workTicks())))));
-        }
-        boolean collect = stock.resources().accounts().values().stream().filter(account -> account.custody() instanceof ResourceCustody.Container container
-                && container.section().equals(ContainerSectionId.OUTPUT)).anyMatch(account -> account.lotQuantities().keySet().stream().anyMatch(id -> stock.resources().lots().get(id).itemKind().equals(FoodCatalog.BREAD)));
-        if (collect && attendedBakeries > 0) workers = Math.max(1, workers);
-        return new Demand(targets.get(FoodCatalog.BREAD).quantity(), breadMissing, wheatTarget, wheatMissing, workers, targets.get("minecraft:wheat").consumption());
+        return new Demand(targets.get(FoodCatalog.BREAD).quantity(), breadMissing, wheatTarget, wheatMissing, targets.get("minecraft:wheat").consumption());
     }
 }

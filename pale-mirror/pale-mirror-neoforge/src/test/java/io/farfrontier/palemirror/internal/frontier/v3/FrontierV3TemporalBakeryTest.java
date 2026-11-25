@@ -17,6 +17,45 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3TemporalBakeryTest {
+    @Test void onlyConfirmedDirectTakesCountAndReplayCannotDeliverTheSamePortionTwice(@TempDir Path directory) throws Exception {
+        try (var bridge = new Bridge()) {
+            var path = directory.resolve("direct-meal.json"); var state = station(0); var output = order(state, "lot:direct-meal");
+            var actor = new SubjectId("resident:direct-diner");
+            var pilot = pilot(path, bridge); pilot.submit(state, output);
+            pilot.mealDelivered(directMeal(state, output, actor, ResidentMeal.Phase.TAKE), actor); pilot.close();
+            assertEquals(0, JSON.fromJson(java.nio.file.Files.readString(path), com.google.gson.JsonArray.class)
+                    .get(0).getAsJsonObject().get("stored").getAsInt(), "a TAKE intention is not delivery");
+            var carried = directMeal(state, output, actor, ResidentMeal.Phase.CLEAR_ACCESS);
+            var resumed = pilot(path, bridge); resumed.mealDelivered(carried, actor); resumed.mealDelivered(carried, actor); resumed.close();
+            var replayed = pilot(path, bridge); replayed.mealDelivered(carried, actor); replayed.close();
+            var saved = JSON.fromJson(java.nio.file.Files.readString(path), com.google.gson.JsonArray.class).get(0).getAsJsonObject();
+            assertEquals(2, saved.get("stored").getAsInt());
+            assertEquals(1, saved.getAsJsonArray("receipts").size());
+        }
+    }
+    private static SettlementActivityState directMeal(ProductionStationOwnerState station, StationSupplyOrder output, SubjectId actor, ResidentMeal.Phase phase) {
+        var house = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME);
+        var authority = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor);
+        var claim = new SubjectId("claim:direct-meal");
+        var admission = new ResidentAuthorityChange.Acquire(authority, new OwnerOperationId(house, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                0, Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, claim,
+                    ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var custody = station.station().custody(ActorContainerItemOrder.StationPort.OUTPUT);
+        var account = ContainerResourceAccounts.id(custody); var pocket = new ActorItemSlot.Pocket(0);
+        var cargo = new SubjectId("custody:direct-diner"); var lots = Map.of(output.output(), 2);
+        var endpoint = new ShipmentEndpoint.ProductionPort(HOME, station.station(), ActorContainerItemOrder.StationPort.OUTPUT, station.station().workerStation());
+        var supply = new ActorContainerItemOrder(claim, actor, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(account, custody, cargo, new ResourceCustody.Actor(actor), Optional.empty(), FoodCatalog.BREAD, lots),
+                endpoint.pickupPort(), station.station().workerStation(), pocket, 1, 1);
+        var meal = new ResidentMeal(actor, HOME, new ResidentFoodSource.Storage(HOME, station.station().containerId(), account, pocket),
+                station.station().workerStation(), new MealDestination.DiningArea(BOOT.settlements().getFirst().structures().getFirst().id(), "main"), cargo,
+                new FoodPortion(FoodCatalog.BREAD, BOOT.ruleset().residentLife().foods().require(FoodCatalog.BREAD).nutritionPerItem(), lots),
+                claim, Optional.empty(), phase, 0, Optional.empty(), Optional.empty(), Optional.empty(), admission.successor());
+        var activity = new SettlementActivityState.Meal(admission, meal, supply, SettlementActivityState.Stage.ACTIVE, 0,
+                station.station().workerStation(), station.station().workerStation(), Optional.empty());
+        return new SettlementActivityState(house, 1, Map.of(actor, new SettlementActivityState.Person(
+                ResidentNutrition.nourishedAtTick(0, BOOT.ruleset().residentLife()), Optional.of(activity), 0)), Optional.empty());
+    }
     @Test void nextSupplyDoesNotHideThePreviousOutputGrant(@TempDir Path directory) throws Exception {
         try (var bridge = new Bridge()) {
             var pilot = pilot(directory.resolve("prefetch.json"), bridge);
@@ -51,10 +90,16 @@ class FrontierV3TemporalBakeryTest {
                 assertTrue(pilot.allowsOutputLots(staged.owner(), Set.of(a.output())), "an old exact manifest is still permitted");
                 assertFalse(pilot.allowsOutputLots(staged.owner(), Set.of(a.output(), b.output())),
                         "a prepared offer must recheck its manifest after a newer resource publication");
+                var stock = OwnedStockFixtures.fresh(new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME),
+                        outputStock(staged, Set.of(a.output(), b.output())), Map.of(house, Set.of(ActorActivityKind.MEAL)));
+                var outputAccount = ContainerResourceAccounts.id(staged.station().custody(ActorContainerItemOrder.StationPort.OUTPUT));
+                assertEquals(Map.of(b.output(), 1), pilot.withheldOutput(stock, List.of(staged.station())).get(outputAccount),
+                        "a direct diner may use confirmed old output while newer unconfirmed output remains withheld");
                 assertFalse(pilot.allowsNeed(staged, collect(staged), outputStock(staged, Set.of(a.output(), b.output()))),
                         "a resource publication ahead of machine adoption must not expose unconfirmed BAKE output");
                 bridge.stages.put(b.output().value(), Stage.STORE);
                 await(pilot, () -> pilot.allowsNeed(staged, collect(staged), outputStock(staged, Set.of(a.output(), b.output()))));
+                assertTrue(pilot.withheldOutput(stock, List.of(staged.station())).isEmpty());
 
                 var wrongPort = new CargoDeliveryNeed(staged.owner(), delivery.id(), new CargoDeliveryNeed.Supply(new ShipmentEndpoint.ProductionPort(
                         HOME, staged.station(), ActorContainerItemOrder.StationPort.OUTPUT, staged.station().workerStation())), delivery.payload());

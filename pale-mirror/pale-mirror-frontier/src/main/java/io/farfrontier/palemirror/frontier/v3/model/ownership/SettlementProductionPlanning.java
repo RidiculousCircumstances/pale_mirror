@@ -19,7 +19,7 @@ public final class SettlementProductionPlanning {
         var accepted = new OwnedProductionDemand.Result(requests, demand.rawShortfalls(), demand.blocked(), demand.toolDeficits(), demand.supply(), demand.valuation(), demand.chain());
         var remaining = new HashMap<String, Long>(); selected.forEach((id, process) -> remaining.put(id, process.batches()));
         var budget = new TreeMap<>(OwnedStockAvailability.stored(stock, stores));
-        var food = HouseholdFoodDemand.calculate(rules, List.copyOf(living), activity, stock, stations.size(), tick);
+        var food = HouseholdFoodDemand.calculate(rules, List.copyOf(living), activity, stock, tick);
         var steps = new ArrayList<SettlementProductionPlan.Step>();
         var ordered = stations.stream().sorted(Comparator.comparing(value -> value.station().id())).toList();
         // Retained orders are commitments, including material still in transit.

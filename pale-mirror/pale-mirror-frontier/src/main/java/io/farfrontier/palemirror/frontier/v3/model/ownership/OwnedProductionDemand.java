@@ -181,7 +181,28 @@ public final class OwnedProductionDemand {
             long reserved = Math.min(fuel.getOrDefault(definition.itemKind(), 0L), Math.ceilDiv(committedHeat - heat, definition.burnTicks()));
             if (reserved > 0) { fuel.merge(definition.itemKind(), -reserved, Math::addExact); heat = Math.addExact(heat, Math.multiplyExact(reserved, definition.burnTicks())); }
         }
-        return new ProductionChainAllocation.ProcessStock(station.station().id().value(), materials, fuel, Math.max(0, heat - committedHeat));
+        long occupied = 0;
+        var operation = station.machine().operation();
+        if (running.isPresent()) {
+            var current = running.orElseThrow(); var recipe = input.rules().production().require(current.recipeId());
+            long required = Math.multiplyExact(Math.multiplyExact(input.rules().workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(),
+                    Math.ceilDiv(current.outputQuantity(), recipe.product().quantity())), 1000L);
+            long remaining = current.progress().map(progress -> progress.requiredMilliWork() - progress.completedAt(input.tick())).orElse(required);
+            occupied = processingTicks(recipe, remaining);
+        }
+        if (station.supply().filter(order -> operation.filter(current -> current.outputId().equals(order.output())).isEmpty()).isPresent()) {
+            var order = station.supply().orElseThrow(); var recipe = input.rules().production().require(order.recipe());
+            long required = Math.multiplyExact(Math.multiplyExact(input.rules().workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), order.batches()), 1000L);
+            occupied = Math.addExact(occupied, processingTicks(recipe, required));
+        }
+        // Machine calendars are wall-clock bounds. The distinct labour pool
+        // retains its scheduled work budget; finishing a batch may cross WORK.
+        return new ProductionChainAllocation.ProcessStock(station.station().id().value(), materials, fuel,
+                Math.max(0, heat - committedHeat), Math.max(0, input.window().ticks() - occupied));
+    }
+    private long processingTicks(ProductionRecipe recipe, long milliWork) {
+        int speed = StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers());
+        return speed == 0 ? input.window().ticks() : Math.ceilDiv(milliWork, speed);
     }
     private Map<String, Long> present() {
         var result = new TreeMap<String, Long>(); input.rules().goodsTrade().supplyPlanning().commodities().keySet().forEach(kind -> result.put(kind, (long) available.getOrDefault(kind, 0)));
@@ -233,7 +254,7 @@ public final class OwnedProductionDemand {
     private SupplyPlanner.Process process(ProductionRecipe recipe, Map<String, Integer> materials, Set<String> reachable) {
         var work = input.rules().workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE);
         boolean automatic = recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC;
-        long duration = work.workUnits(); var labour = new TreeMap<String, Long>();
+        long duration = processingTicks(recipe, Math.multiplyExact(work.workUnits(), 1000L)); var labour = new TreeMap<String, Long>();
         if (!automatic) input.workers().stream().filter(worker -> worker.capability(HumanCapability.INDUSTRY) > 0)
                 .forEach(worker -> labour.put(worker.id().value(), input.window().workTicks(SettlementDailySchedule.from(input.rules().residentLife()))));
         var fuels = new TreeMap<String, Long>();

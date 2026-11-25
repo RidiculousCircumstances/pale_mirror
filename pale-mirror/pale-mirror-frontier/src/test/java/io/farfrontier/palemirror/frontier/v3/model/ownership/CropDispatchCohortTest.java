@@ -10,7 +10,7 @@ class CropDispatchCohortTest {
     @Test void aggregateLeadReserveCanRequireSeveralBoundedProducerLoads() {
         var rules = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
         long lead = rules.goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks();
-        var food = new HouseholdFoodDemand.Demand(256, 256, 768, 768, 1, SupplyReservePlanner.Rate.of(128, lead));
+        var food = new HouseholdFoodDemand.Demand(256, 256, 768, 768, SupplyReservePlanner.Rate.of(128, lead));
         var production = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(),
                 new SupplyPlanner.Plan(Map.of()), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of());
         var reserve = OwnedCropDemand.deliveryBatches(rules, production, food).get(ResourceSiteKind.WHEAT_FIELD);

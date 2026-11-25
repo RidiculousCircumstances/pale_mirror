@@ -49,7 +49,10 @@ public final class ProductionFacilityLayout {
             throw new IllegalArgumentException("authored equipment differs from facility capability");
         var definition = Objects.requireNonNull(EQUIPMENT.get(mount.equipmentType()), "undeclared equipment");
         String suffix = facility.id().value().replace(':', '-');
-        if (facility.kind() == StructureKind.WORKSHOP) suffix += "-bakery";
+        if (facility.kind() == StructureKind.WORKSHOP) {
+            suffix += "-bakery";
+            if (!facility.definition().primaryWorkplace().filter(mount.id()::equals).isPresent()) suffix += "-" + mount.id();
+        }
         else if (facility.definition().workplaces().size() > 1) suffix += "-" + mount.id();
         return new ProductionStationSpec(new SubjectId("station:" + suffix), facility.id(),
                 new SubjectId("container:" + suffix + "-station"), mount.equipmentType(), definition.capability(),

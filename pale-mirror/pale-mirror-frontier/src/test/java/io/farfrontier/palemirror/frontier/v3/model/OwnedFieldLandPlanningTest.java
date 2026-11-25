@@ -48,7 +48,7 @@ class OwnedFieldLandPlanningTest {
         var stockOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home.id());
         var household = SettlementActivityState.fresh(activity, workers.stream().map(ResidentProfile::id).toList(), rules.residentLife());
         var stock = OwnedStockFixtures.fresh(stockOwner, FungibleResourceLedger.empty(), Map.of(activity, Set.of(ActorActivityKind.PRODUCTION)));
-        var demand = HouseholdFoodDemand.calculate(rules, workers, household, stock, 1, 0); assertTrue(demand.wheatMissing() > 0);
+        var demand = HouseholdFoodDemand.calculate(rules, workers, household, stock, 0); assertTrue(demand.wheatMissing() > 0);
         var registration = new WorldRegistration(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:root")), UUID.randomUUID(), bootstrap.seed(), "a".repeat(64));
         var fields = CultivationOwnerState.fresh(registration, home.id());
         var stores = geometry.inventory().containers().values().stream().filter(value -> ResourceStorageSelection.permits(value, home.id(), "minecraft:wheat",
@@ -94,7 +94,7 @@ class OwnedFieldLandPlanningTest {
                 Map.of(bread.id(), bread.quantity(), grain.id(), grain.quantity()), Map.of());
         var supplied = OwnedStockFixtures.fresh(stockOwner, new FungibleResourceLedger(Map.of(bread.id(), bread, grain.id(), grain), Map.of(), Map.of(account.id(), account), Map.of()),
                 Map.of(activity, Set.of(ActorActivityKind.PRODUCTION)));
-        var covered = HouseholdFoodDemand.calculate(rules, workers, household, supplied, 1, 0);
+        var covered = HouseholdFoodDemand.calculate(rules, workers, household, supplied, 0);
         assertEquals(0, covered.wheatMissing());
         assertTrue(covered.wheatConsumption().compareTo(Rate.ZERO) > 0);
         assertFalse(finish(new CultivationLandPlanning(input, fields, ResourceSiteKind.WHEAT_FIELD, covered.wheatMissing(), covered.wheatConsumption(), workers,

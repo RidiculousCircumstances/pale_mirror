@@ -166,7 +166,7 @@ final class FrontierV3OwnedCultivation {
         var geometry = environment.geometry(); var rights = land.state().orElseThrow().rights(); var layouts = bindings.managedFields(); long tick = level.getGameTime();
         if (current.fields().cycles().entrySet().stream().anyMatch(entry -> !entry.getValue().layout().equals(layouts.get(entry.getKey())))) return;
         task = new Task(current, () -> {
-            var demand = HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, household, stock, 0, tick);
+            var demand = HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, household, stock, tick);
             var input = FieldDevelopmentLand.Input.owned(geometry, current.fields(), rights, layouts);
             var needed = OwnedCropDemand.read(bootstrap.ruleset(), demand, manufacturing.calculate().rawShortfalls());
             return new CultivationLandPlanning(input, current, crop, needed.getOrDefault(crop, 0L), OwnedCropDemand.consumption(bootstrap.ruleset(), demand).get(crop), workers, SettlementDailySchedule.from(bootstrap.ruleset().residentLife()), stores);

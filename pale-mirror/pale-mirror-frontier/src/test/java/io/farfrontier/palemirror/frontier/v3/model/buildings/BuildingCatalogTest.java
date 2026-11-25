@@ -11,6 +11,20 @@ import org.junit.jupiter.api.Test;
 import java.util.*;
 
 class BuildingCatalogTest {
+    @Test void bakeryWorkplacesHaveDistinctMachinesPortsAndReachableServiceContacts() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:parallel-bakery"), 139);
+        var bakery = bootstrap.settlements().stream().flatMap(home -> home.structures().stream())
+                .filter(facility -> facility.kind() == StructureKind.WORKSHOP
+                    && facility.definition().id().value().equals("pale_mirror:medieval_spruce/bakery_5")).findFirst().orElseThrow();
+        var stations = ProductionFacilityLayout.stations(bakery);
+        assertEquals(3, stations.size());
+        assertEquals(3, stations.stream().map(ProductionStationSpec::id).distinct().count());
+        assertEquals(3, stations.stream().map(ProductionStationSpec::containerId).distinct().count());
+        assertEquals(3, stations.stream().map(ProductionStationSpec::workerStation).distinct().count());
+        BuildingGeometryValidation.validate(bakery.definition(), block -> BuildingCollisionCatalog.standard(block)
+                .flatMap(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation::cell),
+                ignored -> io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID);
+    }
     @Test void undergroundSourceRoomsSurviveTheCompleteSettlementFabricPlan() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:cellar"),139));
         var fabric = FrontierGrayboxPlan.compileInitialSettlementFabric(state.bootstrap());

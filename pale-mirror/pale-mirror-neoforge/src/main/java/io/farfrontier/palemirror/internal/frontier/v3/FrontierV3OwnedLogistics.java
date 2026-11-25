@@ -402,7 +402,7 @@ final class FrontierV3OwnedLogistics {
             environment.<DemandPreparation>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()), ScheduledExecutionUrgency.ORDINARY, () -> {
                 var result = new ArrayList<CargoDeliveryNeed>();
                 var heat = new HashMap<SubjectId, StationFuelReceiving.Requirement>();
-                var food = household.map(value -> HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, value, resources, stations.size(), tick));
+                var food = household.map(value -> HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, value, resources, tick));
                 for (var station : stations) {
                     var facility = FrontierWorldStateSupport.settlement(bootstrap, station.home()).structures().stream().filter(value -> value.id().equals(station.station().facilityId())).findFirst().orElseThrow();
                     int speed = speeds.getOrDefault(station.station().id(), 1000);

@@ -32,7 +32,7 @@ final class FrontierV3EconomyGraph {
         storedInputs();
         if (complete) {
             try { food = HouseholdFoodDemand.calculate(snapshot.rules(), snapshot.living(), snapshot.household().orElseThrow(),
-                    snapshot.stock().orElseThrow(), snapshot.stations().size(), snapshot.tick()); }
+                    snapshot.stock().orElseThrow(), snapshot.tick()); }
             catch (IllegalArgumentException gap) { demandProblem = gap.getMessage(); }
         }
         for (var recipe : snapshot.rules().production().recipes().stream().sorted(Comparator.comparing(value -> value.id().value())).toList()) recipe(recipe);
@@ -152,7 +152,9 @@ final class FrontierV3EconomyGraph {
     }
     private void nutrition() {
         var facts = row("livingResidents", snapshot.living().size(), "demandKnown", food != null);
-        if (food != null) facts.putAll(row("breadTarget", food.breadTarget(), "breadMissing", food.breadMissing(), "wheatTarget", food.wheatTarget(), "wheatMissing", food.wheatMissing()));
+        if (food != null) facts.putAll(row("breadTarget", food.breadTarget(), "breadMissing", food.breadMissing(), "wheatTarget", food.wheatTarget(), "wheatMissing", food.wheatMissing(),
+                "bakingWorkplaces", HouseholdFoodDemand.attendedBakeries(snapshot.rules(), snapshot.stations()),
+                "dailyBreadMaintenance", HouseholdFoodDemand.breadConsumption(snapshot.rules(), snapshot.living(), snapshot.tick()).over(snapshot.rules().residentLife().dayTicks())));
         if (!demandProblem.isEmpty()) facts.put("demandReadFailure", demandProblem);
         node("need:nutrition", "CONSUMER", "resident nutrition", service(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY) ? "CONNECTED" : "NOT_CONNECTED",
                 food == null ? "UNKNOWN" : food.breadMissing() > 0 ? "DEMAND" : "SATISFIED", food == null ? List.of("DEMAND_PUBLICATION_UNKNOWN") : List.of(), facts);

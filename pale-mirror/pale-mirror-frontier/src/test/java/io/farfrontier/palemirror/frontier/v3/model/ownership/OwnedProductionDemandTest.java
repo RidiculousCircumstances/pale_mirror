@@ -200,7 +200,7 @@ class OwnedProductionDemandTest {
         var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var recipe = RULES.production().require(BakeryRecipes.BREAD);
         oven = oven.prepared(new StationSupplyOrder(oven.owner(), 1, recipe.id(), 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:next-food"))).apply(oven);
-        var food = new HouseholdFoodDemand.Demand(100, 100, 300, 300, 1, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
+        var food = new HouseholdFoodDemand.Demand(100, 100, 300, 300, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
         long floor = HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, f.stock(), List.of(oven), oven, f.stores(), 1000);
         var ordinary = StationDeliveryNeeds.read(RULES, oven, f.stock(), f.stores(), List.of(), FLOOR, 1000, 0);
         var buffered = StationDeliveryNeeds.read(RULES, oven, f.stock(), f.stores(), List.of(), FLOOR, 1000, 0, floor);
@@ -211,7 +211,7 @@ class OwnedProductionDemandTest {
         var other = station("another_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, f.stock(), List.of(oven, other), oven, f.stores(), 1000), "two ovens cannot both prefetch against the same grain");
         other = other.prepared(new StationSupplyOrder(other.owner(), 1, recipe.id(), 21, Map.of("minecraft:wheat", 63), Optional.empty(), new SubjectId("lot:other-food"))).apply(other);
-        var covered = new HouseholdFoodDemand.Demand(22, 22, 66, 66, 1, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
+        var covered = new HouseholdFoodDemand.Demand(22, 22, 66, 66, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
         assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, covered, f.stock(), List.of(oven, other), other, f.stores(), 1000), "a fulfilled target cannot create another next-load obligation");
         var competing = station("z_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         competing = competing.prepared(new StationSupplyOrder(competing.owner(), 1, recipe.id(), 21, Map.of("minecraft:wheat", 63), Optional.empty(), new SubjectId("lot:competing-food"))).apply(competing);
@@ -220,7 +220,7 @@ class OwnedProductionDemandTest {
     }
     @Test void nextGrainLoadOverlapsBakingWithoutCountingItsCurrentIngredientsTwice() {
         var recipe = RULES.production().require(BakeryRecipes.BREAD);
-        var food = new HouseholdFoodDemand.Demand(100, 100, 300, 300, 1, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
+        var food = new HouseholdFoodDemand.Demand(100, 100, 300, 300, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
         for (int[] example : List.of(new int[]{3, 3, 0, 0}, new int[]{9, 3, 2, 6}, new int[]{9, 6, 2, 3}, new int[]{6, 6, 1, 0}, new int[]{126, 63, 21, 63, 63})) {
             var f = batchStock(Map.of("minecraft:wheat", example[0]));
             var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
@@ -310,7 +310,7 @@ class OwnedProductionDemandTest {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var input = batchStock(Map.of("minecraft:oak_planks", 1));
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
-        var food = HouseholdFoodDemand.calculate(RULES, List.of(worker), household, input.stock(), 1, 0);
+        var food = HouseholdFoodDemand.calculate(RULES, List.of(worker), household, input.stock(), 0);
         var production = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, input.stock(), input.stores(), List.of(), List.of(), household,
                 List.of(station("bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING),
                         station("spinning", ProductionEquipment.SPINNING, ProductionStationSpec.Capability.SPINNING)), List.of(worker),

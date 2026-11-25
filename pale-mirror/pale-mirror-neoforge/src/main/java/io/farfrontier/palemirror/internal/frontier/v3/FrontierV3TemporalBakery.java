@@ -32,6 +32,8 @@ public final class FrontierV3TemporalBakery {
     private final Path path;
     private final FrontierBootstrap bootstrap;
     private final Runnable ready;
+    private java.util.function.Consumer<SubjectId> outputReady = ignored -> { };
+    void onOutputReady(java.util.function.Consumer<SubjectId> listener) { outputReady = Objects.requireNonNull(listener); }
     private final java.util.function.Supplier<java.util.UUID> incarnation;
     private final FrontierV3TemporalRequests http;
     private boolean closed;
@@ -144,11 +146,27 @@ public final class FrontierV3TemporalBakery {
                             && port.port() == ActorContainerItemOrder.StationPort.INPUT);
     }
     boolean allowsPickup(LogisticsJob job) {
-        if (!(job.cargo() instanceof LogisticsJob.Materials material)
-                || !(material.trip().take().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation pickup)
+        return !(job.cargo() instanceof LogisticsJob.Materials material) || allowsPickup(job.requester().world(), material.trip().take());
+    }
+    /** The same finished-output boundary applies to couriers and direct consumers. */
+    boolean allowsPickup(io.farfrontier.palemirror.frontier.v3.api.WorldId world, ActorContainerItemOrder order) {
+        if (!(order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation pickup)
                 || pickup.port() != ActorContainerItemOrder.StationPort.OUTPUT) return true;
-        var producer = new CanonicalOwnerId(job.requester().world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, pickup.spec().id());
-        return allowsOutputLots(producer, ((ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion()).lotQuantities().keySet());
+        var producer = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.PRODUCTION_STATION, pickup.spec().id());
+        return allowsOutputLots(producer, ((ActorContainerItemOrder.Portion.Fungible) order.portion()).lotQuantities().keySet());
+    }
+    /** Immutable unavailable-lot advice, not a second stock authority. */
+    Map<SubjectId, Map<SubjectId, Integer>> withheldOutput(ResourceStockState stock, Collection<ProductionStationSpec> stations) {
+        var result = new HashMap<SubjectId, Map<SubjectId, Integer>>();
+        for (var station : stations) {
+            var account = stock.resources().accounts().get(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.OUTPUT)));
+            if (account == null) continue;
+            var producer = new CanonicalOwnerId(stock.owner().world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, station.id());
+            var blocked = new HashMap<SubjectId, Integer>();
+            account.lotQuantities().forEach((lot, count) -> { if (!allowsOutputLots(producer, List.of(lot))) blocked.put(lot, count); });
+            if (!blocked.isEmpty()) result.put(account.id(), Map.copyOf(blocked));
+        }
+        return Map.copyOf(result);
     }
     boolean allowsOutputLots(CanonicalOwnerId producer, Collection<SubjectId> lots) {
         var grants = GRANTS.get(new Key(producer.world().value(), producer.subject().value()));
@@ -159,6 +177,10 @@ public final class FrontierV3TemporalBakery {
     }
     void advance(long tick, FrontierV3SecurityOwners.Bindings bindings, java.util.function.Predicate<SubjectId> evidencePending) {
         if (closed || home.isEmpty()) return;
+        // Owner publications can precede adoption of their review futures.
+        // Reconcile confirmed takes before considering terminal dispatch.
+        var household = bindings.activities().get(new SubjectId(home));
+        if (household != null) household.state().ifPresent(state -> state.people().keySet().forEach(actor -> mealDelivered(state, actor)));
         for (var entry : orders.values()) {
             if (!entry.order.world().equals(bootstrap.worldId().value() + "@" + incarnation.get())) throw new IllegalStateException("food order belongs to another world incarnation");
             var handle = bindings.stations().get(new SubjectId(entry.order.station()));
@@ -169,6 +191,7 @@ public final class FrontierV3TemporalBakery {
             if (entry.grantChanged) {
                 var activity = bindings.activities().get(state.home());
                 if (activity != null) activity.actor.tell(new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementActivity.StationChanged(state));
+                outputReady.accept(state.home());
                 LOG.info("PM_TEMPORAL_BREAD stage={} workflow={} tick={}", entry.remote, entry.order.workflowId(), tick);
                 entry.grantChanged = false;
             }
@@ -253,6 +276,27 @@ public final class FrontierV3TemporalBakery {
                 }
             }
         }
+    }
+    /** carriesFood is the household's confirmed TAKE consequence, not a
+     * proposal or an inventory count. A direct diner closes the same dispatch
+     * obligation as a courier, once per meal claim and exact output lot. */
+    void mealDelivered(SettlementActivityState household, SubjectId actor) {
+        var person = household.people().get(actor); if (person == null) return;
+        var meal = person.meal().orElse(null);
+        if (meal == null || !meal.activity().carriesFood() || meal.storageSupply().isEmpty()
+                || !(meal.supply().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation pickup)
+                || pickup.port() != ActorContainerItemOrder.StationPort.OUTPUT) return;
+        var portion = (ActorContainerItemOrder.Portion.Fungible) meal.supply().portion();
+        portion.lotQuantities().forEach((lot, count) -> {
+            var entry = orders.get(lot);
+            if (entry != null && entry.order.home().equals(household.owner().subject().value())
+                    && entry.order.station().equals(pickup.spec().id().value())
+                    && entry.receipts.add("meal:" + meal.activity().claimId().value())) {
+                entry.stored = Math.addExact(entry.stored, count);
+                LOG.info("PM_TEMPORAL_BREAD directMeal={} produced={} workflow={} receipt={}", entry.stored, entry.baked,
+                        entry.order.workflowId(), meal.activity().claimId().value());
+            }
+        });
     }
     void close() {
         if (closed) return; closed = true;

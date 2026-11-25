@@ -5,6 +5,31 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void machineCalendarIsSharedByRecipesAndIndependentFromTheNumberOfWorkers() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("wheat", 3), 0, Map.of(), 0, 10, 10, 100, 10, Map.of("crew", 10000L));
+        var alternative = new SupplyPlanner.Process("cake", "cake", 1, Map.of("wheat", 1), 0, Map.of(), 0, 10, 10, 100, 10, Map.of("crew", 10000L));
+        var second = new SupplyPlanner.Process("second", "bread", 1, Map.of("wheat", 3), 0, Map.of(), 0, 10, 10, 100, 10, Map.of("crew", 10000L));
+        var stock = Map.of("bread", 0L, "cake", 0L, "wheat", 90L);
+        var firstScope = new ProductionChainAllocation.ProcessStock("oven:one", Map.of(), Map.of(), 0, 20);
+        var otherScope = new ProductionChainAllocation.ProcessStock("oven:two", Map.of(), Map.of(), 0, 20);
+        var planner = new ProductionChainAllocation(List.of(bake, alternative, second), stock, Map.of(), Map.of("crew", 10000L), Map.of(),
+                Map.of("bread", 1L, "cake", 1L, "wheat", 1L), Map.of(bake.id(), firstScope, alternative.id(), firstScope, second.id(), otherScope));
+        var one = planner.allocate("bread", 10, Long.MAX_VALUE, Set.of(bake.id()));
+        assertEquals(2, one.quantity(), "extra people cannot turn one oven into parallel machines");
+        assertEquals(0, one.next().allocate("cake", 1, Long.MAX_VALUE, Set.of(alternative.id())).quantity());
+        assertEquals(2, one.next().allocate("bread", 2, Long.MAX_VALUE, Set.of(second.id())).quantity());
+        assertEquals(1, planner.allocate("cake", 1, Long.MAX_VALUE, Set.of(alternative.id())).quantity(), "a trial leaves the original calendar untouched");
+    }
+    @Test void aSecondRecipeInTheSameOperationDoesNotChargeMachineTimeTwice() {
+        var batch = new SupplyPlanner.Process("batch", "bread", 1, Map.of("wheat", 1), 0, Map.of(), 0,
+                10, 10, 100, 0, Map.of(), 2);
+        var scope = new ProductionChainAllocation.ProcessStock("oven", Map.of(), Map.of(), 0, 10);
+        var planner = new ProductionChainAllocation(List.of(batch), Map.of("bread", 0L, "wheat", 3L), Map.of(), Map.of(), Map.of(),
+                Map.of("bread", 1L, "wheat", 1L), Map.of(batch.id(), scope));
+        var first = planner.allocate("bread", 1, Long.MAX_VALUE, Set.of(batch.id())); assertEquals(1, first.quantity());
+        var second = first.next().allocate("bread", 1, Long.MAX_VALUE, Set.of(batch.id())); assertEquals(1, second.quantity());
+        assertEquals(0, second.next().allocate("bread", 1, Long.MAX_VALUE, Set.of(batch.id())).quantity());
+    }
     @Test void downstreamDemandIncludesFuelAndTransitiveIngredientsWithoutInventingUnrelatedUse() {
         var oven = new SupplyPlanner.Process("oven", "food", 1, Map.of("grain", 2), 1, Map.of("fuel", 10L), 0, 5, 1, 20, 3);
         var mill = new SupplyPlanner.Process("mill", "grain", 2, Map.of("crop", 1), 0, Map.of(), 0, 5, 1, 20, 3);

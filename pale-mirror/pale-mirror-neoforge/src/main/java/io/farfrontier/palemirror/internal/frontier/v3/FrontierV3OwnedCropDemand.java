@@ -13,7 +13,7 @@ final class FrontierV3OwnedCropDemand {
             Map<ResourceSiteKind, OwnedCropDemand.DeliveryBatch> batches, long atTick) {
         Advice { missing = Map.copyOf(missing); deadlines = Map.copyOf(deadlines); batches = Map.copyOf(batches); }
         static Advice calculate(FrontierV3OwnedManufacturing.Input input) {
-            var food = HouseholdFoodDemand.calculate(input.rules(), input.living(), input.activities(), input.stock(), input.stations().size(), input.tick());
+            var food = HouseholdFoodDemand.calculate(input.rules(), input.living(), input.activities(), input.stock(), input.tick());
             var production = input.calculate();
             return new Advice(OwnedCropDemand.read(input.rules(), food, production.rawShortfalls()),
                     OwnedCropDemand.deadlines(input.rules(), food, production), OwnedCropDemand.deliveryBatches(input.rules(), production, food), input.tick());

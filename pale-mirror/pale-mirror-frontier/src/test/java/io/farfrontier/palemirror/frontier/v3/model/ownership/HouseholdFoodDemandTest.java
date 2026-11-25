@@ -29,10 +29,10 @@ class HouseholdFoodDemandTest {
     }
     @Test void reserveCoversReplenishmentAndStopsOnceFiniteFoodCoversDemand() {
         var living = residents(); var home = SettlementActivityState.fresh(HOUSE, living.stream().map(ResidentProfile::id).toList(), RULES.residentLife());
-        var demand = HouseholdFoodDemand.calculate(RULES, living, home, stock(1), 1, 0);
+        var demand = HouseholdFoodDemand.calculate(RULES, living, home, stock(1), 0);
         assertTrue(demand.breadMissing() > 0, "one loaf cannot cover the declared supply horizon of 37 residents");
-        var supplied = HouseholdFoodDemand.calculate(RULES, living, home, stock(demand.breadTarget()), 1, 0);
-        assertEquals(0, supplied.breadMissing()); assertEquals(0, supplied.bakers(), "covered demand must not create an artificial production order");
+        var supplied = HouseholdFoodDemand.calculate(RULES, living, home, stock(demand.breadTarget()), 0);
+        assertEquals(0, supplied.breadMissing());
     }
     @Test void currentNutritionIsAccruedAndOnlyLivingMembersGenerateDemand() {
         var living = residents(); long now = RULES.residentLife().dayTicks() * 4L;
@@ -40,18 +40,18 @@ class HouseholdFoodDemandTest {
         var fedPeople = new LinkedHashMap<SubjectId, SettlementActivityState.Person>();
         for (var person : living) fedPeople.put(person.id(), new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(now, RULES.residentLife()), Optional.empty(), 1));
         var fed = new SettlementActivityState(HOUSE, 1, fedPeople, Optional.empty());
-        var before = HouseholdFoodDemand.calculate(RULES, living, hungry, stock(0), 1, now);
-        var after = HouseholdFoodDemand.calculate(RULES, living, fed, stock(0), 1, now);
+        var before = HouseholdFoodDemand.calculate(RULES, living, hungry, stock(0), now);
+        var after = HouseholdFoodDemand.calculate(RULES, living, fed, stock(0), now);
         assertTrue(before.breadMissing() >= after.breadMissing() + living.size(), "unpublished hunger still creates real current food need");
         assertTrue(before.wheatMissing() >= before.breadMissing() * 3, "current hunger must reach the upstream grain requirement");
-        var none = HouseholdFoodDemand.calculate(RULES, List.of(), hungry, stock(0), 1, now);
+        var none = HouseholdFoodDemand.calculate(RULES, List.of(), hungry, stock(0), now);
         assertEquals(0, none.breadTarget()); assertEquals(0, none.wheatTarget());
         assertThrows(IllegalArgumentException.class, () -> HouseholdFoodDemand.calculate(RULES, living,
-                SettlementActivityState.fresh(HOUSE, List.of(living.getFirst().id()), RULES.residentLife()), stock(0), 1, now));
+                SettlementActivityState.fresh(HOUSE, List.of(living.getFirst().id()), RULES.residentLife()), stock(0), now));
     }
     @Test void fuelDemandRequiresRealAccessibleGrainAndDeductsExistingHeatInsteadOfOrderingAWoodReserve() {
         var living = residents(); var household = SettlementActivityState.fresh(HOUSE, living.stream().map(ResidentProfile::id).toList(), RULES.residentLife());
-        var food = HouseholdFoodDemand.calculate(RULES, living, household, stock(0), 1, 0);
+        var food = HouseholdFoodDemand.calculate(RULES, living, household, stock(0), 0);
         assertEquals(0, HouseholdFuelDemand.missingBurnTicks(RULES, food, stock(0), List.of(), List.of(), Set.of(), Map.of(), 0), "hunger without grain is not a logging order");
         var depot = new SubjectId("container:ingredients"); var at = new SurfaceAnchor(BOOTSTRAP.settlements().getFirst().anchor());
         var container = ContainerRecord.storage(depot, HOME, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(
