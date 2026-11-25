@@ -66,6 +66,21 @@ promotion waits, retained cursors and capacity evictions. Meal diagnostics inclu
 both source-approach and pickup-to-dining wait dependencies. These observations
 are evidence of calculation progress, not proof that nutrition or trade succeeded.
 
+## Warm route reuse before repeated cell probes
+
+With an existing heavy reservation, a request can connect to a previously proven
+corridor before repeating its two optimistic cell searches. Both endpoint graphs
+must already be complete and contain the actual request and corridor endpoints
+in the same respective components. Macro reuse similarly requires warm endpoints
+and actual source membership. Cold or unrelated hints retain the cheap local
+path first. A selected hint is still validated cooperatively against its complete
+dependencies; rejection preserves the ordinary local/regional fallback. Cache
+publication cannot repeatedly replace an already adopted hint.
+
+Exact subscriber diagnostics resolve retained same-demand calculations even when
+the subscriber's historical immutable view has no current cache entry. They expose
+saved progress and capacity waiting without starting or advancing a query.
+
 ## Stable permission scopes and continued description
 
 Journey, settlement and field-departure permission keys retain the complete

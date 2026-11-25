@@ -486,10 +486,11 @@ public final class HierarchicalPedestrianSearch {
         if (terminal != null || itinerary != null || rewind != null) return;
         if (!allowHeavy) return;
         prepareLocalReuse();
-        // Complete the existing bounded local phase before capturing shared
-        // corridor/macro graphs. An unused global hint must not turn every
-        // small local continuation into a heavy retained search under pressure.
-        if (localSearch != null || reverseLocalSearch != null || sharedLocal != null) return;
+        if (sharedLocal != null || corridorJoin != null) return;
+        // An actually warm source connection can avoid repeating both cell
+        // probes for every nearby contact. Unrelated/cold hints still cannot
+        // capture memory or build endpoint graphs ahead of the cheap walk.
+        boolean localPending = localSearch != null || reverseLocalSearch != null;
         // An absent hint is not a permanent snapshot. A neighbour may publish
         // the first compatible trunk after this search has already begun.
         // Adopt at most one actual corridor: churn cannot repeatedly restart
@@ -497,20 +498,26 @@ public final class HierarchicalPedestrianSearch {
         if (!corridorPrepared && !extent.estimateOnly() && corridors != null) {
             var candidate = corridors.find(geometry, start, target);
             if (candidate != null) {
-                corridorPrepared = true; heavyRetention = true;
-                corridorJoin = new PedestrianCorridorJoin(candidate, geometry, regionCache, start, target, dependencies::put, extent);
+                var join = new PedestrianCorridorJoin(candidate, geometry, regionCache, start, target, dependencies::put, extent);
+                if (!localPending || join.warmCandidate()) {
+                    corridorPrepared = true; heavyRetention = true; corridorJoin = join;
+                    return;
+                }
             }
         }
         if (reusePrepared) return;
-        reusePrepared = true;
         if (itineraries != null) {
             var candidates = itineraries.snapshot(geometry);
             if (!candidates.isEmpty()) {
-                heavyRetention = true;
-                itineraryJoin = new PedestrianMacroSearch(candidates, geometry, regionCache, start, target, dependencies::put);
-                warmItinerary = itineraryJoin.warmCandidate();
+                var join = new PedestrianMacroSearch(candidates, geometry, regionCache, start, target, dependencies::put);
+                boolean warm = join.warmCandidate();
+                if (!localPending || warm) {
+                    reusePrepared = true; heavyRetention = true;
+                    itineraryJoin = join; warmItinerary = warm;
+                }
             }
         }
+        if (!localPending) reusePrepared = true;
     }
     private void prepareLocalReuse() {
         if (!localReuseChecked && localSearch != null && work == 0) {

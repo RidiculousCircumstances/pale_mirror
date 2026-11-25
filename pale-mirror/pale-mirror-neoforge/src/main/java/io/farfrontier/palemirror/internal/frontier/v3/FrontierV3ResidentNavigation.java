@@ -91,6 +91,7 @@ final class FrontierV3ResidentNavigation {
                     Map.entry("readDelivered", reads.holdsReadFor(request)),
                     Map.entry("readCurrent", reads.completedReads().stream().anyMatch(read -> read.matches(request))),
                     Map.entry("liveStatus", live.map(value -> value.status().name()).orElse("ABSENT")),
+                    Map.entry("calculation", planner.demandDiagnostics(request)),
                     Map.entry("liveReason", live.map(PedestrianRouteResult::reason).orElse(""))));
         }
         return Map.of("key", key.command().value(), "registered", waits.contains(key), "ready", waits.ready(key),

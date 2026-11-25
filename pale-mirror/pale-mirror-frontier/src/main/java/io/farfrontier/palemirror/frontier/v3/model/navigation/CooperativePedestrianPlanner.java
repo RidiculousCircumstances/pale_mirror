@@ -684,6 +684,13 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     public synchronized java.util.List<WaitingDiagnostic> activeDiagnostics() {
         return pending.keySet().stream().map(this::waitingDiagnostic).toList();
     }
+    /** Resolve a subscriber's old immutable view to its retained calculation.
+     * A missing exact-view cache entry does not mean that its current same-demand
+     * search disappeared. This lookup never rebases, admits or advances it. */
+    public synchronized java.util.List<WaitingDiagnostic> demandDiagnostics(PedestrianRouteRequest request) {
+        return calculationAddresses.getOrDefault(PedestrianDemandKey.of(request), java.util.Set.of()).stream()
+                .filter(admittedAt::containsKey).limit(4).map(this::waitingDiagnostic).toList();
+    }
     private WaitingDiagnostic waitingDiagnostic(PedestrianRouteRequest request) {
         var search = pending.get(request);
         boolean deferred = search == null;

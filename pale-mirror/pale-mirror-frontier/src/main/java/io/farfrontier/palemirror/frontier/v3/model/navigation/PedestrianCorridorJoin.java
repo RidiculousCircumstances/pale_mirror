@@ -31,6 +31,17 @@ final class PedestrianCorridorJoin {
     }
     void rebase(PedestrianRouteGeometry geometry) { this.geometry = geometry; }
 
+    /** Pure completed lookups: a useful trunk must not force a cheap local
+     * walk to construct endpoint graphs just to discover unrelated components. */
+    boolean warmCandidate() {
+        var origin = cache.completed(geometry, PedestrianRegion.Tile.at(start));
+        var destination = cache.completed(geometry, PedestrianRegion.Tile.at(target));
+        return origin != null && destination != null && origin.component(start) >= 0
+                && origin.component(start) == origin.component(corridor.route().getFirst())
+                && destination.component(target) >= 0
+                && destination.component(target) == destination.component(corridor.route().getLast());
+    }
+
     int advance(int budget, BooleanSupplier mayContinue) {
         int work = 0;
         while (!finished && work < budget && mayContinue.getAsBoolean()) {
