@@ -658,8 +658,13 @@ final class FrontierV3SecurityOwners {
         private final java.util.concurrent.ConcurrentLinkedQueue<EconomicReady> economyReady = new java.util.concurrent.ConcurrentLinkedQueue<>();
         private long economicReadyTaken, economicReadyWaitNanos, economicReadyMaxWaitNanos;
         private volatile Set<CanonicalOwnerId> economicAdapters = Set.of();
+        private volatile Set<CanonicalOwnerId> currentActivityAdapters = Set.of();
         void registerEconomicAdapters(Set<CanonicalOwnerId> owners) { economicAdapters = Set.copyOf(owners); }
-        void economicClientReady(CanonicalOwnerId owner) { if (economicAdapters.contains(owner)) economyReady(owner); }
+        void registerCurrentActivityAdapters(Set<CanonicalOwnerId> owners) { currentActivityAdapters = Set.copyOf(owners); }
+        void economicClientReady(CanonicalOwnerId owner) {
+            if (economicAdapters.contains(owner)) economyReady(owner);
+            if (currentActivityAdapters.contains(owner)) economicCompletionReady(owner);
+        }
         void staffingReady(SubjectId home) {
             var economy = economies.get(home);
             if (economy != null) economicClientReady(economy.owner);

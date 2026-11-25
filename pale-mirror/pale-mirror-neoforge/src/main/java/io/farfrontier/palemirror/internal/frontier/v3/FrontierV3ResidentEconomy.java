@@ -132,6 +132,7 @@ final class FrontierV3ResidentEconomy {
         }
         completionSteps = Map.copyOf(completed);
         currentSteps = Map.copyOf(current);
+        bindings.registerCurrentActivityAdapters(currentSteps.keySet());
         bindings.registerEconomicAdapters(stepsByOwner.keySet());
         bindingsView = registered.values().stream().map(RegisteredStep::binding).toList();
     }
