@@ -21,6 +21,7 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
     private List<Worker> workers = List.of();
     private PedestrianRouteCandidates<Worker> approaches;
     private String phase = "SELECTING_TRANSFER";
+    private boolean awaitingWorkers;
 
     public PedestrianTransferSelection(long choices, int window) {
         this(choices, window, java.util.function.Function.identity());
@@ -30,6 +31,8 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
         this.workerIdentity = Objects.requireNonNull(workerIdentity);
     }
     public String phase() { return phase; }
+    /** True only after this advance actually checked its current worker pool. */
+    public boolean awaitingWorkers() { return awaitingWorkers; }
     /** Describers read current facts on each visit. A publication must not
      * rewind a partly inspected window; retry rejected alternatives after the
      * current pass, while keeping all existing route subscriptions alive. */
@@ -67,6 +70,7 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
             Supplier<List<Worker>> availableWorkers,
             BiFunction<Worker, Cargo, Optional<PedestrianRouteRequest>> describeApproach,
             PreparationSliceBudget budget) {
+        awaitingWorkers = false;
         while (true) {
             var currentWorkers = List.copyOf(availableWorkers.get());
             var currentKeys = currentWorkers.stream().map(workerIdentity).toList();
@@ -116,7 +120,7 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                 if (approaches != null) approaches.reconsiderDescriptions();
             }
             transfer = new Indexed<>(transfer.index(), choice.value(), choice.request());
-            if (workers.isEmpty()) { phase = "WAITING_WORKER"; prefetchPending(); return Optional.empty(); }
+            if (workers.isEmpty()) { awaitingWorkers = true; phase = "WAITING_WORKER"; prefetchPending(); return Optional.empty(); }
             if (approaches == null) approaches = new PedestrianRouteCandidates<>(workers.size(), window);
             phase = "SELECTING_WORKER";
             var result = approaches.advance(index -> {

@@ -83,6 +83,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         volatile Completion completed;
         volatile Observation observation = new Observation("PREPARING_ENDPOINTS", 0, 0, Optional.empty(), Optional.empty(), 0, 0, 0, 0);
         volatile Input latest;
+        volatile Input workerWaitBasis;
         Input input;
         CargoDeliveryNeed currentNeed;
         FrontierWorldState geometry;
@@ -145,6 +146,9 @@ final class FrontierV3OwnedLogisticsPlanning {
             return source == null ? List.of() : StorageInteractionStations.potential(source.surface().position(), endpoint.station());
         }
         Optional<Step> advance() {
+            // A new CPU portion is not proof that its worker check was reached.
+            // Endpoint projection may yield before the retained selection runs.
+            workerWaitBasis = null;
             var budget = PreparationSliceBudget.bounded(128);
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest.geometry())) {
                 geometry = latest.geometry(); if (selection != null) selection.refreshDescriptions();
@@ -200,6 +204,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             }
             publishChoices(added);
             var result = selection.advance(this::transfer, this::availableWorkers, this::approach, budget);
+            if (selection.awaitingWorkers()) workerWaitBasis = input;
             observation = new Observation(selection.phase(), pickups.size(), destinations.size(), Optional.of(selection.transferProgress()), selection.approachProgress(), choiceCount, choices.size(), catalogRebuilds, catalogReviews);
             if (result.isEmpty()) return Optional.empty();
             if (result.orElseThrow().isEmpty()) { exhausted = true; return Optional.of(new Step(Optional.empty())); }
@@ -347,8 +352,10 @@ final class FrontierV3OwnedLogisticsPlanning {
         if (tick < retryAfter.getOrDefault(need.key(), Long.MIN_VALUE)) return false;
         var cursor = tasks.get(need.key()); if (cursor == null) return true;
         if (completed(cursor)) return true;
+        var checked = cursor.workerWaitBasis;
+        if (checked != null && checked.workers().equals(witness.workers()) && checked.stock().revision() == witness.stock().revision()
+                && checked.owner().jobs().equals(witness.owner().jobs())) return false;
         boolean poolChanged = !cursor.latest.workers().equals(witness.workers()) || cursor.latest.stock().revision() != witness.stock().revision();
-        if (cursor.observation.phase().equals("WAITING_WORKER") && !poolChanged) return false;
         return cursor.future == null && (!cursor.waiting || FrontierV3ResidentNavigation.nativeReady(cursor.key)
                 || poolChanged || !KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, witness.geometry()));
     }
@@ -360,12 +367,11 @@ final class FrontierV3OwnedLogisticsPlanning {
             // Continue the same runnable CPU cursor with one bounded enqueue.
             // This method does not execute its preparation on the native thread.
         }
-        cursor.latest = input; cursor.waiting = false;
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY,
                 () -> PedestrianRoutePlanning.forLocalActivityPreparation(() -> FrontierV3ResidentNavigation.captureStep(view, reads,
-                        () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance)))))
-                .ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, error) -> { cursor.completed = new Completion(future, System.nanoTime()); signalContinuation(); }); });
+                        () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() -> { cursor.latest = input; return cursor.advance(); })))))
+                .ifPresent(future -> { cursor.waiting = false; cursor.future = future; future.whenComplete((ignored, error) -> { cursor.completed = new Completion(future, System.nanoTime()); signalContinuation(); }); });
         return Optional.empty();
     }
     private Optional<LogisticsJob> harvest(Input input, long tick, Planning cursor) {
@@ -430,6 +436,25 @@ final class FrontierV3OwnedLogisticsPlanning {
         facts.put("profile", cursor.selected.profile()); facts.put("sources", view.sources()); facts.put("receivers", view.receivers());
         facts.put("contactChoices", view.choices()); facts.put("contactRanges", view.ranges()); facts.put("catalogRebuilds", view.catalogRebuilds()); facts.put("catalogReviews", view.catalogReviews());
         facts.put("waiting", cursor.waiting); facts.put("preparationPending", cursor.future != null && !cursor.future.isDone());
+        facts.put("workerWaitProven", cursor.workerWaitBasis != null);
+        var current = witness;
+        if (current != null) {
+            facts.put("workerPoolSize", current.workers().size());
+            facts.put("workerPool", current.workers().stream().limit(32).map(worker -> {
+                var actor = worker.body().actorId();
+                boolean pocket = ActorConsumables.freePocket(current.stock().resources(), actor).isPresent();
+                var carried = pocket ? List.of() : ActorCarriedResources.accounts(current.stock().resources(), actor).stream().map(account -> Map.of(
+                        "account", account.id().value(), "slot", account.actorPresentation().map(Object::toString).orElse("NONE"),
+                        "items", account.lotQuantities().entrySet().stream().map(lot ->
+                                current.stock().resources().lots().get(lot.getKey()).itemKind() + " x" + lot.getValue()).toList())).toList();
+                return Map.of("actor", actor.value(), "vacant", worker.available(),
+                        "current", worker.authority().current().map(value -> value.execution().activityKind().name()).orElse("NONE"),
+                        "handoff", worker.authority().pending().isPresent(), "continuations", worker.authority().continuations().size(),
+                        "job", current.owner().jobs().containsKey(actor),
+                        "profileMatches", worker.body().location().navigationProfile().equals(cursor.selected.profile()),
+                        "freePocket", pocket, "blockedPockets", carried);
+            }).toList());
+        }
         view.transfer().ifPresent(value -> facts.put("transferProgress", value)); view.approach().ifPresent(value -> facts.put("workerProgress", value));
         return Map.copyOf(facts);
     }

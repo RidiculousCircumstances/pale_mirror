@@ -164,6 +164,19 @@ class PedestrianTransferSelectionTest {
         assertTrue(selected.isPresent(), "body observation updates are not new worker identities");
         assertEquals(new WorkerFacts(1, last), selected.orElseThrow().worker());
     }
+    @Test void anOldWorkerWaitCannotDescribeAYieldBeforeTheNewWorkerCheck() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(1, 1);
+        PedestrianRoutePlanning.prepare((g, a, b) -> found(a, b), () -> selector.advance(PedestrianTransferSelectionTest::cargo,
+                List::of, (worker, cargo) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10))), PreparationSliceBudget.bounded(8)));
+        assertTrue(selector.awaitingWorkers());
+        assertThrows(KnownPedestrianNavigation.RouteUnavailable.class, () -> selector.advance(index -> {
+                    throw new KnownPedestrianNavigation.RouteUnavailable(PedestrianRouteResult.Status.PLANNING, "new contact evidence pending");
+                }, () -> List.of(2), (worker, cargo) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10))), PreparationSliceBudget.bounded(1)));
+        assertFalse(selector.awaitingWorkers(), "the new pass did not finish its worker check; the old displayed phase is no wait proof");
+        var ready = PedestrianRoutePlanning.prepare((g, a, b) -> found(a, b), () -> selector.advance(PedestrianTransferSelectionTest::cargo,
+                () -> List.of(2), (worker, cargo) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10))), PreparationSliceBudget.bounded(8)));
+        assertEquals(2, ready.observation().result().orElseThrow().orElseThrow().worker());
+    }
     @Test void changedGeometryRevalidatesTheSharedLegBeforeUsingAReadyWorker() throws Exception {
         var selector = new PedestrianTransferSelection<Integer, Integer>(1, 2);
         try (var binding = PedestrianRoutePlanning.bind((g, a, b) -> found(a, b))) {
