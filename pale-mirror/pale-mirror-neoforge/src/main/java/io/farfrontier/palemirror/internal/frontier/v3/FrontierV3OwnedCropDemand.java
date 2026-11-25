@@ -15,7 +15,7 @@ final class FrontierV3OwnedCropDemand {
         static Advice calculate(FrontierV3OwnedManufacturing.Input input) {
             var food = HouseholdFoodDemand.calculate(input.rules(), input.living(), input.activities(), input.stock(), input.tick());
             var production = input.calculate();
-            return new Advice(OwnedCropDemand.read(input.rules(), food, production.rawShortfalls()),
+            return new Advice(OwnedCropDemand.read(input.rules(), food, production.rawShortfalls(), input.sourceChoice(production)),
                     OwnedCropDemand.deadlines(input.rules(), food, production), OwnedCropDemand.deliveryBatches(input.rules(), production, food), input.tick());
         }
     }
@@ -47,6 +47,7 @@ final class FrontierV3OwnedCropDemand {
                 && a.equipment().equals(b.equipment()) && a.stations().equals(b.stations()) && a.living().equals(b.living())
                 && a.clinical() == b.clinical() && a.economy().permissions().equals(b.economy().permissions())
                 && a.economy().guardTarget() == b.economy().guardTarget()
+                && a.economy().production().equals(b.economy().production())
                 && a.security() == b.security() && a.incoming().equals(b.incoming())
                 && a.field().map(CultivationOwnerState::fields).orElse(null) == b.field().map(CultivationOwnerState::fields).orElse(null)
                 && a.forest().map(ForestryOwnerState::sources).orElse(null) == b.forest().map(ForestryOwnerState::sources).orElse(null)

@@ -127,7 +127,7 @@ class ActivityTraceTest {
                     SettlementProductionPlan.Phase.SUPPLY, new ResourceCustody.Container(container, ContainerSectionId.INPUT), Optional.empty(),
                     needs, Optional.empty(), Map.of(), Optional.empty(), 0, 0, Map.of("minecraft:wheat", 30L)));
         }
-        var plan = new SettlementProductionPlan(economy, 1, Set.of(), needs.keySet(), steps, Map.of(), List.of());
+        var plan = new SettlementProductionPlan(economy, 1, Set.of(), needs.keySet(), steps, Map.of(), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of());
         var stock = ResourceStockState.fresh(stockOwner, FungibleResourceLedger.empty(),
                 Map.of(new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, SCOPE.settlement()), Set.of(ActorActivityKind.PRODUCTION)), ResourceStockSources.fresh(sources))
                 .apply(new ResourceAllocationChanged(stockOwner, new OwnerOperationId(economy, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan));

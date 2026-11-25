@@ -29,7 +29,7 @@ class TradeJourneyTest {
         String ore = "minecraft:raw_iron";
         demands.put(ore, new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(34, 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty()));
         var supply = new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(demands);
-        var needs = new OwnedProductionDemand.Result(List.of(), Map.of(ore, 34L), Map.of(), List.of(), supply, new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of());
+        var needs = new OwnedProductionDemand.Result(List.of(), Map.of(ore, 34L), Map.of(), List.of(), supply, new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
         var quote = TradeQuotePlanning.calculate(rules, f.buyer, f.destination, List.of(), f.finance, needs, 1);
         var purchase = quote.intents().stream().filter(value -> value.itemKind().equals(ore)).findFirst().orElseThrow();
         var commodity = rules.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream().filter(value -> value.itemKind().equals(ore)).findFirst().orElseThrow();
@@ -38,7 +38,7 @@ class TradeJourneyTest {
         assertTrue(purchase.limit().compareTo(commodity.minimumSellPrice()) > 0,
                 "a real unbacked input shortage must reach the existing price policy; a zero raw-material reserve must not hide it");
         demands.put(ore, new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(0, 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty()));
-        var covered = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(demands), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of());
+        var covered = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(demands), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
         assertTrue(TradeQuotePlanning.calculate(rules, f.buyer, f.destination, List.of(), f.finance, covered, 1).intents().stream()
                 .noneMatch(value -> value.itemKind().equals(ore)), "a cleared shortage cannot create another purchase");
     }

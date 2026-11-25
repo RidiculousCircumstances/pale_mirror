@@ -35,8 +35,8 @@ public final class OwnedProductionDemand {
     private record EquipmentChoice(ProductionRecipe recipe, Optional<ExactItemStack> target, long useful, int units) { }
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
-            List<ProductionChainAllocation.PlannedProcess> chain) {
-        public Result { Objects.requireNonNull(valuation); requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked); toolDeficits = List.copyOf(toolDeficits); chain = List.copyOf(chain); }
+            List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets) {
+        public Result { targets = Map.copyOf(targets); Objects.requireNonNull(valuation); requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked); toolDeficits = List.copyOf(toolDeficits); chain = List.copyOf(chain); }
     }
     private final Input input;
     private final Map<String, Integer> available;
@@ -46,7 +46,9 @@ public final class OwnedProductionDemand {
     private final List<SupplyPlanner.Process> processes, valuationProcesses;
     private final Map<String, Long> costs;
     private final SourcingMarket sourcing;
-    private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming) {
+    private final Optional<SettlementProductionPlan> accepted;
+    private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming, Optional<SettlementProductionPlan> accepted) {
+        this.accepted = Objects.requireNonNull(accepted);
         this.input = input; available = OwnedStockAvailability.stored(input.stock(), input.stores());
         input.rules().goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).forEach(value -> references.put(value.itemKind(), value.minimumSellPrice().raw()));
         collectCoverage();
@@ -122,7 +124,8 @@ public final class OwnedProductionDemand {
             return List.copyOf(result.values());
         }
     }
-    private ScopedAllocation allocation(List<SupplyPlanner.Process> candidates) {
+    private ScopedAllocation allocation(List<SupplyPlanner.Process> candidates) { return allocation(candidates, Map.of()); }
+    private ScopedAllocation allocation(List<SupplyPlanner.Process> candidates, Map<String, Long> anticipated) {
         var expanded = new ArrayList<SupplyPlanner.Process>(); var aliases = new TreeMap<String, String>();
         var locals = new TreeMap<String, ProductionChainAllocation.ProcessStock>();
         var stationStocks = new HashMap<SubjectId, ProductionChainAllocation.ProcessStock>();
@@ -140,7 +143,12 @@ public final class OwnedProductionDemand {
                 aliases.put(id, process.id()); locals.put(id, stationStocks.computeIfAbsent(station.station().id(), ignored -> localStock(station)));
             }
         }
-        return new ScopedAllocation(new ProductionChainAllocation(expanded, present(), Map.of(), labour(candidates), Map.of(),
+        // This finite branch is advice, not physical backing. Chosen imports and
+        // already promised output may supply its dependencies; real station fit
+        // and stock-owner admission still require actual inventory.
+        var forecast = new TreeMap<>(present());
+        anticipated.forEach((kind, count) -> forecast.merge(kind, count, Math::addExact));
+        return new ScopedAllocation(new ProductionChainAllocation(expanded, forecast, Map.of(), labour(candidates), Map.of(),
                 referencesForPresent(), locals), Map.copyOf(aliases));
     }
     private Map<String, Long> port(ProductionStationOwnerState station, ActorContainerItemOrder.StationPort port) {
@@ -277,7 +285,12 @@ public final class OwnedProductionDemand {
     }
     public static Result calculate(Input input) { return calculate(input, SourcingMarket.none(), Map.of()); }
     public static Result calculate(Input input, SourcingMarket market, Map<String, Long> incoming) {
-        return new OwnedProductionDemand(input, Objects.requireNonNull(market), Map.copyOf(incoming)).calculate();
+        return new OwnedProductionDemand(input, Objects.requireNonNull(market), Map.copyOf(incoming), Optional.empty()).calculate();
+    }
+    /** Re-evaluate executable work against current stock without choosing another
+     * source portfolio behind the economic owner's accepted decision. */
+    public static Result calculate(Input input, SettlementProductionPlan accepted, Map<String, Long> incoming) {
+        return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming), Optional.of(accepted)).calculate();
     }
     private Result calculate() {
         var units = equipment.values().stream().sorted(Comparator.comparingInt((EquipmentStockProjection.Unit value) -> value.condition().remaining()).reversed()
@@ -345,13 +358,16 @@ public final class OwnedProductionDemand {
                 missingUnits = Math.max(0, missingUnits - choice.units()); missingWear = Math.max(0, missingWear - choice.useful());
             }
         }
-        // Inputs assigned to a pre-worker order are no longer free stock after
-        // delivery. Keep their still-undelivered demand visible to upstream chains.
+        // Freeze consumer roots separately from transient station obligations.
+        // Every independent current order contributes its own still-undelivered
+        // inputs once; completed or already delivered obligations disappear.
+        var roots = new TreeMap<>(accepted.map(SettlementProductionPlan::targets).orElse(targets));
+        targets.clear(); targets.putAll(roots);
         for (var station : input.stations()) station.supply().ifPresent(order -> {
             var account = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.INPUT));
             order.materials().forEach((kind, count) -> {
-                int present = input.stock().resources().accounts().containsKey(account) ? input.stock().resources().unclaimedQuantity(account, input.home(), kind) : 0;
-                targets.merge(kind, (long) Math.max(0, count - present), Math::addExact);
+                int held = input.stock().resources().accounts().containsKey(account) ? input.stock().resources().unclaimedQuantity(account, input.home(), kind) : 0;
+                targets.merge(kind, (long) Math.max(0, count - held), Math::addExact);
             });
         });
         var facts = new TreeMap<String, SupplyPlanner.Stock>();
@@ -363,16 +379,19 @@ public final class OwnedProductionDemand {
                     promised.getOrDefault(kind, 0L), targets.getOrDefault(kind, 0L), 0,
                     consumption.numerator().longValueExact(), consumption.denominator().longValueExact(), policy));
         });
-        var plan = new SupplyPlanner().plan(facts, processes, List.of(), sourcing);
+        var plan = accepted.map(value -> remaining(value, facts, targets)).orElseGet(() -> new SupplyPlanner().plan(facts, processes, List.of(), sourcing));
         var byId = recipes.stream().collect(java.util.stream.Collectors.toMap(recipe -> recipe.id().value(), recipe -> recipe));
         // Select a single finite branch across roots. Retain its actual recursive
         // fuel choices: per-station advice must not independently spend the same
         // conversion feedstock as raw fuel.
-        var scoped = allocation(processes); var shared = scoped.planner();
+        var anticipated = new TreeMap<>(incoming);
+        promised.forEach((kind, count) -> anticipated.merge(kind, count, Math::addExact));
+        plan.preferredPurchaseQuantities().forEach((kind, count) -> anticipated.merge(kind, count, Math::addExact));
+        var scoped = allocation(processes, anticipated); var shared = scoped.planner();
         for (var root : targets.entrySet().stream().sorted(Comparator
                 .<Map.Entry<String, Long>>comparingInt(entry -> input.consumableTargets().containsKey(entry.getKey()) ? 0 : 1)
                 .thenComparing(Map.Entry::getKey)).toList()) {
-            long wanted = Math.max(0, root.getValue() - incoming.getOrDefault(root.getKey(), 0L) - promised.getOrDefault(root.getKey(), 0L));
+            long wanted = root.getValue();
             if (wanted == 0) continue;
             var alternatives = processes.stream().filter(process -> process.product().equals(root.getKey()))
                     .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
@@ -388,7 +407,7 @@ public final class OwnedProductionDemand {
                         plan.backedRecipes().getOrDefault(recipe.id().value(), 0L) > 0 || input.stations().stream().anyMatch(station ->
                             ready(input.rules(), input.stock(), input.stores(), station, recipe, 1000, input.tick()))));
             else if (recipe == null) {
-                long missing = Math.max(demand.purchase(), Math.addExact(demand.production(), demand.recoveryProduction()));
+                long missing = Math.max(Math.max(0, demand.purchase() - plan.preferredPurchaseQuantities().getOrDefault(entry.getKey(), 0L)), Math.addExact(demand.production(), demand.recoveryProduction()));
                 if (missing > 0) raw.put(entry.getKey(), missing);
             }
         }
@@ -408,7 +427,53 @@ public final class OwnedProductionDemand {
         raw.putAll(selectedSources);
         requests.sort(Comparator.comparing(Request::inputsReady).reversed().thenComparing(value -> value.recipe().id().value()));
         return new Result(requests, raw, blocked, deficits, plan,
-                GoodsProductionPricing.assess(valuationProcesses.stream().map(ProductionCost::from).toList(), processes, plan, costs), selectedChain);
+                GoodsProductionPricing.assess(valuationProcesses.stream().map(ProductionCost::from).toList(), processes, plan, costs), selectedChain, roots);
+    }
+    /** Reconcile a chosen portfolio with actual current coverage. Accepted
+     * quantities are not added again after their contract or delivery arrives. */
+    private SupplyPlanner.Plan remaining(SettlementProductionPlan decision, Map<String, SupplyPlanner.Stock> facts, Map<String, Long> roots) {
+        var selected = decision.supply();
+        var required = new TreeMap<String, Long>(); var covered = new TreeMap<String, Long>();
+        facts.forEach((item, stock) -> { required.put(item, roots.getOrDefault(item, 0L)); covered.put(item, stock.covered()); });
+        var flows = new ArrayList<SupplyReservePlanner.Flow>();
+        var outputs = new TreeMap<String, Long>(); var ingredients = new TreeMap<String, Map<String, Long>>();
+        for (var branch : decision.chain()) {
+            var source = processes.stream().filter(value -> value.id().equals(branch.process())).findFirst();
+            if (source.isEmpty() || branch.inputs().isEmpty() && branch.fuels().isEmpty()) continue;
+            outputs.merge(branch.product(), Math.multiplyExact(branch.batches(), source.orElseThrow().outputPerBatch()), Math::addExact);
+            var materials = ingredients.computeIfAbsent(branch.product(), ignored -> new TreeMap<>());
+            branch.inputs().forEach((kind, count) -> materials.merge(kind, count, Math::addExact));
+            branch.fuels().forEach((kind, count) -> materials.merge(kind, count, Math::addExact));
+        }
+        ingredients.forEach((product, materials) -> {
+            var ratios = new TreeMap<String, SupplyReservePlanner.Rate>();
+            materials.forEach((kind, count) -> ratios.put(kind, SupplyReservePlanner.Rate.of(count, outputs.get(product))));
+            flows.add(new SupplyReservePlanner.Flow(product, ratios));
+        });
+        for (var entry : selected.demands().entrySet()) entry.getValue().process().flatMap(id -> processes.stream().filter(value -> value.id().equals(id)).findFirst()).ifPresent(process -> {
+            if (!process.inputs().isEmpty() && !ingredients.containsKey(process.product())) {
+                var ratios = new TreeMap<String, SupplyReservePlanner.Rate>();
+                process.inputs().forEach((item, count) -> ratios.put(item, SupplyReservePlanner.Rate.of(count, process.outputPerBatch())));
+                flows.add(new SupplyReservePlanner.Flow(process.product(), ratios));
+            }
+        });
+        var projection = new io.farfrontier.palemirror.frontier.v3.model.economy.EconomicRequirements().net(required, covered, flows, selected.preferredPurchaseQuantities());
+        var purchases = new TreeMap<String, Long>(); var spending = new TreeMap<String, Long>(); var demands = new TreeMap<String, SupplyPlanner.Demand>();
+        selected.demands().forEach((item, previous) -> {
+            long missing = projection.missing().get(item);
+            long prior = selected.preferredPurchaseQuantities().getOrDefault(item, 0L);
+            long purchase = Math.min(prior, missing);
+            if (purchase > 0) {
+                purchases.put(item, purchase);
+                spending.put(item, BigInteger.valueOf(selected.preferredPurchaseSpending().get(item)).multiply(BigInteger.valueOf(purchase))
+                        .add(BigInteger.valueOf(prior - 1)).divide(BigInteger.valueOf(prior)).longValueExact());
+            }
+            long local = Math.max(0, missing - purchase); long production = Math.min(local, previous.production());
+            long buying = Math.min(missing, previous.purchase());
+            demands.put(item, new SupplyPlanner.Demand(buying, production, Math.min(local - production, previous.recoveryProduction()),
+                    previous.protectedInput(), previous.deadlineTicks(), previous.reasons(), previous.process(), Math.min(buying, previous.urgentPurchase())));
+        });
+        return new SupplyPlanner.Plan(demands, selected.reserves(), spending, purchases, selected.inputRequirements(), selected.economy(), selected.backedRecipes());
     }
     private Map<String, Long> labour() { return labour(processes); }
     private static Map<String, Long> labour(List<SupplyPlanner.Process> processes) {

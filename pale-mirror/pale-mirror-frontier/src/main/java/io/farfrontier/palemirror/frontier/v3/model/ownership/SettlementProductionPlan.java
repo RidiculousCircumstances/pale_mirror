@@ -9,7 +9,7 @@ import java.util.*;
  * requirements; only the stock owner can admit assignments against real stock. */
 public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         Set<SubjectId> stores, Set<String> managedItems, List<Step> steps, Map<String, Long> shortfalls,
-        List<ProductionChainAllocation.PlannedProcess> chain) {
+        List<ProductionChainAllocation.PlannedProcess> chain, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply, Map<String, Long> targets) {
     public enum Phase { SUPPLY, WORK, DISPATCH }
     public record Step(SubjectId id, CanonicalOwnerId producer, ProductionRecipe.Id recipe,
             Phase phase, ResourceCustody.Container input, Optional<ResourceCustody.Container> fuelPort,
@@ -29,9 +29,9 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         }
     }
     public SettlementProductionPlan {
-        Objects.requireNonNull(owner); stores = Set.copyOf(stores); managedItems = Set.copyOf(managedItems); steps = List.copyOf(steps); shortfalls = Map.copyOf(shortfalls); chain = List.copyOf(chain);
+        targets = Map.copyOf(targets); Objects.requireNonNull(supply); Objects.requireNonNull(owner); stores = Set.copyOf(stores); managedItems = Set.copyOf(managedItems); steps = List.copyOf(steps); shortfalls = Map.copyOf(shortfalls); chain = List.copyOf(chain);
         if (owner.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY || sequence < 1 || steps.size() > 4096 || managedItems.size() > 256 || stores.size() > 4096
-                || chain.size() > 256 || shortfalls.size() > 256 || shortfalls.values().stream().anyMatch(value -> value < 0)
+                || targets.size() > 256 || targets.values().stream().anyMatch(value -> value < 0) || chain.size() > 256 || shortfalls.size() > 256 || shortfalls.values().stream().anyMatch(value -> value < 0)
                 || steps.stream().map(Step::id).distinct().count() != steps.size()
                 || steps.stream().anyMatch(step -> !step.producer().world().equals(owner.world())))
             throw new IllegalArgumentException("invalid settlement production decision");
@@ -41,6 +41,6 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
     }
     public boolean sameDecision(SettlementProductionPlan other) {
         return owner.equals(other.owner) && stores.equals(other.stores) && managedItems.equals(other.managedItems)
-                && steps.equals(other.steps) && shortfalls.equals(other.shortfalls) && chain.equals(other.chain);
+                && steps.equals(other.steps) && shortfalls.equals(other.shortfalls) && chain.equals(other.chain) && supply.equals(other.supply) && targets.equals(other.targets);
     }
 }

@@ -368,7 +368,9 @@ final class FrontierV3OwnedGroupTradePlanning {
             var offered = new SourcingMarket.Offer(tradeId.value(), choice.ask().itemKind(), quantity, choice.ask().limit().raw(), choice.ask().limit().raw(), forecast.durationTicks(), tripCost, freightCash);
             var calculated = input.manufacturing().calculate(new SourcingMarket(input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw(),
                     sourcing.switchingSavingsPermille(), Map.of(), List.of(offered))).supply();
-            var demand = calculated.preferredPurchaseQuantities().getOrDefault(choice.ask().itemKind(), 0L);
+            var accepted = input.manufacturing().economy().production().isPresent()
+                    ? input.manufacturing().calculate().supply().preferredPurchaseQuantities().getOrDefault(choice.ask().itemKind(), 0L) : 0L;
+            var demand = Math.min(accepted, calculated.preferredPurchaseQuantities().getOrDefault(choice.ask().itemKind(), 0L));
             var valued = new HashMap<String, Object>(valuation); valued.put("preferredPurchase", demand);
             valued.put("deadlineTicks", calculated.require(choice.ask().itemKind()).deadlineTicks()); valuation = Map.copyOf(valued);
             quantity = Math.toIntExact(Math.min(quantity, demand)); if (quantity < 1) { lastRefusal = "MAKE_OR_BUY_NO_FUNDED_PURCHASE"; return Optional.empty(); }

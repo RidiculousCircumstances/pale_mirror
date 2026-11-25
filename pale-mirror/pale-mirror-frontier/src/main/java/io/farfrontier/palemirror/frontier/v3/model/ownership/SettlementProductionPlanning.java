@@ -16,7 +16,7 @@ public final class SettlementProductionPlanning {
         var requests = demand.requests().stream().filter(request -> request.maintenance().isPresent() || selected.containsKey(request.recipe().id().value()))
                 .map(request -> request.maintenance().isPresent() ? request : new OwnedProductionDemand.Request(request.recipe(),
                         Math.min(request.batches(), selected.get(request.recipe().id().value()).batches()), request.inputsReady())).toList();
-        var accepted = new OwnedProductionDemand.Result(requests, demand.rawShortfalls(), demand.blocked(), demand.toolDeficits(), demand.supply(), demand.valuation(), demand.chain());
+        var accepted = new OwnedProductionDemand.Result(requests, demand.rawShortfalls(), demand.blocked(), demand.toolDeficits(), demand.supply(), demand.valuation(), demand.chain(), demand.targets());
         var remaining = new HashMap<String, Long>(); selected.forEach((id, process) -> remaining.put(id, process.batches()));
         var budget = new TreeMap<>(OwnedStockAvailability.stored(stock, stores));
         var food = HouseholdFoodDemand.calculate(rules, List.copyOf(living), activity, stock, tick);
@@ -41,7 +41,7 @@ public final class SettlementProductionPlanning {
                 var candidates = accepted.requests().stream().filter(request -> request.maintenance().isPresent() || remaining.getOrDefault(request.recipe().id().value(), 0L) > 0)
                         .map(request -> request.maintenance().isPresent() ? request : new OwnedProductionDemand.Request(request.recipe(),
                                 Math.min(request.batches(), remaining.get(request.recipe().id().value())), request.inputsReady())).toList();
-                var stationDemand = new OwnedProductionDemand.Result(candidates, accepted.rawShortfalls(), accepted.blocked(), accepted.toolDeficits(), accepted.supply(), accepted.valuation(), accepted.chain());
+                var stationDemand = new OwnedProductionDemand.Result(candidates, accepted.rawShortfalls(), accepted.blocked(), accepted.toolDeficits(), accepted.supply(), accepted.valuation(), accepted.chain(), accepted.targets());
                 var proposed = StationSupplyPlanning.prepare(rules, state, stock, stores, equipment, living, stationDemand, tick);
                 if (proposed.isPresent()) {
                     order = fit(rules.production().require(proposed.orElseThrow().recipe()), proposed.orElseThrow(), budget, stock, state.station()).orElse(null);
@@ -60,7 +60,7 @@ public final class SettlementProductionPlanning {
         });
         return new SettlementProductionPlan(economy.owner(), economy.production().map(SettlementProductionPlan::sequence).orElse(0L) + 1,
                 stores.stream().filter(store -> ResourceStorageSelection.permitsWithdrawal(store, economy.owner().subject(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
-                        .map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet()), managed, steps, demand.rawShortfalls(), demand.chain());
+                        .map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet()), managed, steps, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets());
     }
     private static Optional<StationSupplyOrder> fit(ProductionRecipe recipe, StationSupplyOrder proposed, Map<String, Integer> budget,
             ResourceStockState stock, ProductionStationSpec station) {

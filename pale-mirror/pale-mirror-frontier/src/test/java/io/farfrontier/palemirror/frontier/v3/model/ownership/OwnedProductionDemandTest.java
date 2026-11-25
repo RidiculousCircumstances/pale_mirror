@@ -153,7 +153,7 @@ class OwnedProductionDemandTest {
         var f = batchStock(Map.of("minecraft:wheat", 2, "minecraft:coal", 4), Map.of("minecraft:wheat", 1));
         var recipe = RULES.production().require(BakeryRecipes.BREAD); var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
-        var demand = new OwnedProductionDemand.Result(List.of(new OwnedProductionDemand.Request(recipe, 20, true)), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of());
+        var demand = new OwnedProductionDemand.Result(List.of(new OwnedProductionDemand.Request(recipe, 20, true)), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
         var order = StationSupplyPlanning.prepare(RULES, oven, f.stock(), f.stores(), List.of(), List.of(worker), demand, 0).orElseThrow();
         assertEquals(1, order.batches()); assertEquals(Map.of("minecraft:wheat", 3), order.materials());
         assertEquals(3, f.stock().resources().totalQuantity(HOME, "minecraft:wheat"));
@@ -200,7 +200,7 @@ class OwnedProductionDemandTest {
         var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var recipe = RULES.production().require(BakeryRecipes.BREAD);
         oven = oven.prepared(new StationSupplyOrder(oven.owner(), 1, recipe.id(), 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:next-food"))).apply(oven);
-        var food = new HouseholdFoodDemand.Demand(100, 100, 300, 300, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
+        var food = new HouseholdFoodDemand.Demand(100, 100, 300, 300, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO, 0);
         long floor = HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, f.stock(), List.of(oven), oven, f.stores(), 1000);
         var ordinary = StationDeliveryNeeds.read(RULES, oven, f.stock(), f.stores(), List.of(), FLOOR, 1000, 0);
         var buffered = StationDeliveryNeeds.read(RULES, oven, f.stock(), f.stores(), List.of(), FLOOR, 1000, 0, floor);
@@ -211,7 +211,7 @@ class OwnedProductionDemandTest {
         var other = station("another_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, f.stock(), List.of(oven, other), oven, f.stores(), 1000), "two ovens cannot both prefetch against the same grain");
         other = other.prepared(new StationSupplyOrder(other.owner(), 1, recipe.id(), 21, Map.of("minecraft:wheat", 63), Optional.empty(), new SubjectId("lot:other-food"))).apply(other);
-        var covered = new HouseholdFoodDemand.Demand(22, 22, 66, 66, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
+        var covered = new HouseholdFoodDemand.Demand(22, 22, 66, 66, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO, 0);
         assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, covered, f.stock(), List.of(oven, other), other, f.stores(), 1000), "a fulfilled target cannot create another next-load obligation");
         var competing = station("z_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         competing = competing.prepared(new StationSupplyOrder(competing.owner(), 1, recipe.id(), 21, Map.of("minecraft:wheat", 63), Optional.empty(), new SubjectId("lot:competing-food"))).apply(competing);
@@ -220,7 +220,7 @@ class OwnedProductionDemandTest {
     }
     @Test void nextGrainLoadOverlapsBakingWithoutCountingItsCurrentIngredientsTwice() {
         var recipe = RULES.production().require(BakeryRecipes.BREAD);
-        var food = new HouseholdFoodDemand.Demand(100, 100, 300, 300, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO);
+        var food = new HouseholdFoodDemand.Demand(100, 100, 300, 300, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO, 0);
         for (int[] example : List.of(new int[]{3, 3, 0, 0}, new int[]{9, 3, 2, 6}, new int[]{9, 6, 2, 3}, new int[]{6, 6, 1, 0}, new int[]{126, 63, 21, 63, 63})) {
             var f = batchStock(Map.of("minecraft:wheat", example[0]));
             var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
@@ -431,6 +431,70 @@ class OwnedProductionDemandTest {
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), ResidentWorkPermissions.none());
         var plan = SettlementProductionPlanning.choose(RULES, economy, stock, List.of(store), List.of(), List.of(worker), household, bakeries, List.of(), demand, 0);
         return plan.steps().stream().flatMap(step -> step.preparation().stream()).filter(order -> order.recipe().equals(BakeryRecipes.BREAD)).mapToInt(StationSupplyOrder::batches).sum();
+    }
+
+    @Test void chosenBreadImportDoesNotRestartTheLocalChainAndLosingItRestoresProduction() {
+        var f = batchStock(Map.of("minecraft:wheat", 30, "minecraft:oak_planks", 20, FoodCatalog.BREAD, 1));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("importbakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var input = new OwnedProductionDemand.Input(RULES, HOME, f.stock(), f.stores(), List.of(), List.of(), household,
+                List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 10L), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+        var market = new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket(1_000_000_000L, 0, Map.of(),
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer("offer:bread", FoodCatalog.BREAD, 10, 1, 1, 1, 0)));
+        var selected = OwnedProductionDemand.calculate(input, market, Map.of());
+        assertEquals(9L, selected.supply().preferredPurchaseQuantities().get(FoodCatalog.BREAD));
+        assertTrue(selected.chain().stream().noneMatch(value -> value.product().equals(FoodCatalog.BREAD)), "the finite branch must respect import selection");
+        var economy = guardEconomy(0);
+        var program = SettlementProductionPlanning.choose(RULES, economy, f.stock(), f.stores(), List.of(), List.of(worker), household, List.of(oven), List.of(), selected, 0);
+        var accepted = OwnedProductionDemand.calculate(input, program, Map.of());
+        assertTrue(program.steps().isEmpty(), "executors must not manufacture the same imported loaves");
+        var event = new io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementEconomyEvent.ProductionPlanned(0, program);
+        var persisted = io.farfrontier.palemirror.frontier.v3.persistence.SettlementEconomyCodec.event(io.farfrontier.palemirror.frontier.v3.persistence.SettlementEconomyCodec.event(event));
+        assertEquals(event, persisted, "source selection must survive the same durable boundary as its execution plan");
+        var inTransit = OwnedProductionDemand.calculate(input, program, Map.of(FoodCatalog.BREAD, 9L));
+        assertEquals(0L, inTransit.supply().preferredPurchaseQuantities().getOrDefault(FoodCatalog.BREAD, 0L), "the same contracted loaves cannot remain a second purchase");
+        assertTrue(inTransit.chain().stream().noneMatch(value -> value.product().equals(FoodCatalog.BREAD)));
+        var restored = OwnedProductionDemand.calculate(input);
+        assertTrue(restored.chain().stream().anyMatch(value -> value.product().equals(FoodCatalog.BREAD)), "a lost offer must permit local recovery");
+        assertEquals(1, f.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD), "a selected offer is not inventory");
+        assertEquals(30, f.stock().resources().totalQuantity(HOME, "minecraft:wheat"));
+        var food = new HouseholdFoodDemand.Demand(9, 9, 27, 27, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.of(30, 24000), 0);
+        assertEquals(0, OwnedCropDemand.read(RULES, food, accepted.rawShortfalls(), program.supply()).get(ResourceSiteKind.WHEAT_FIELD));
+        var hungry = new HouseholdFoodDemand.Demand(9, 9, 27, 27, food.wheatConsumption(), 6);
+        assertEquals(6, OwnedCropDemand.read(RULES, hungry, Map.of(), program.supply()).get(ResourceSiteKind.WHEAT_FIELD), "unconfirmed imports cannot erase emergency recovery");
+        assertTrue(OwnedCropDemand.read(RULES, food, restored.rawShortfalls(), restored.supply()).get(ResourceSiteKind.WHEAT_FIELD) > 0);
+        assertTrue(OwnedCropDemand.consumption(RULES, food, selected.supply()).get(ResourceSiteKind.WHEAT_FIELD).compareTo(food.wheatConsumption()) < 0);
+    }
+
+    @Test void aContractedIngredientReducesRemainingImportWithoutInventingExecutableStock() {
+        var f = batchStock(Map.of("minecraft:oak_planks", 20));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("importgrain", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var input = new OwnedProductionDemand.Input(RULES, HOME, f.stock(), f.stores(), List.of(), List.of(), household,
+                List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 10L), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+        var market = new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket(1_000_000_000L, 0, Map.of(),
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer("offer:grain", "minecraft:wheat", 30, 1, 1, 1, 0)));
+        var selected = OwnedProductionDemand.calculate(input, market, Map.of());
+        assertEquals(30L, selected.supply().preferredPurchaseQuantities().get("minecraft:wheat"));
+        var program = SettlementProductionPlanning.choose(RULES, guardEconomy(0), f.stock(), f.stores(), List.of(), List.of(worker), household, List.of(oven), List.of(), selected, 0);
+        assertTrue(program.steps().isEmpty(), "quoted ingredients cannot admit an actual station load");
+        for (long arriving : List.of(0L, 15L, 30L)) {
+            var current = OwnedProductionDemand.calculate(input, program, Map.of("minecraft:wheat", arriving));
+            assertEquals(30L - arriving, current.supply().preferredPurchaseQuantities().getOrDefault("minecraft:wheat", 0L));
+            var physical = SettlementProductionPlanning.choose(RULES, guardEconomy(0), f.stock(), f.stores(), List.of(), List.of(worker), household, List.of(oven), List.of(), current, 0);
+            assertTrue(physical.steps().isEmpty(), "even a contracted arrival remains unavailable to inventory admission");
+        }
+        var delivered = batchStock(Map.of("minecraft:oak_planks", 20, "minecraft:wheat", 6));
+        var second = station("importgrainsecond", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var firstOrder = new StationSupplyOrder(oven.owner(), 1, BakeryRecipes.BREAD, 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:first-order"));
+        var secondOrder = new StationSupplyOrder(second.owner(), 1, BakeryRecipes.BREAD, 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:second-order"));
+        var nextInput = new OwnedProductionDemand.Input(RULES, HOME, delivered.stock(), delivered.stores(), List.of(), List.of(), household,
+                List.of(oven.prepared(firstOrder).apply(oven), second.prepared(secondOrder).apply(second)), List.of(worker), input.consumableTargets(), List.of(), 0, input.window());
+        var outstanding = OwnedProductionDemand.calculate(nextInput, program, Map.of());
+        assertEquals(24L, outstanding.supply().preferredPurchaseQuantities().get("minecraft:wheat"), "two promised loaves still require both independent station loads");
+        assertEquals(0, f.stock().resources().totalQuantity(HOME, "minecraft:wheat"));
     }
 
 }

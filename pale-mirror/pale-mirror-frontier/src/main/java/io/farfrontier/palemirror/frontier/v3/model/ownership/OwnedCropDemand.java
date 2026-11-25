@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 
 /** Registered crop shortfalls from the existing production plan plus the food reserve. */
 public final class OwnedCropDemand {
@@ -11,6 +12,32 @@ public final class OwnedCropDemand {
         var result = new EnumMap<ResourceSiteKind, Long>(ResourceSiteKind.class);
         for (var crop : rules.fields().cultivationCrops()) result.put(crop, raw.getOrDefault(crop.resourceKind(), 0L));
         result.merge(ResourceSiteKind.WHEAT_FIELD, food.wheatMissing(), Math::max);
+        return Map.copyOf(result);
+    }
+    /** Selected imports change the local reserve/renewal intention, never
+     * physical coverage. A merely quoted delivery cannot erase today's hunger. */
+    public static Map<ResourceSiteKind, Long> read(FrontierRuleset rules, HouseholdFoodDemand.Demand food,
+            Map<String, Long> raw, SupplyPlanner.Plan selected) {
+        var result = new EnumMap<ResourceSiteKind, Long>(ResourceSiteKind.class);
+        result.putAll(read(rules, food, raw));
+        result.put(ResourceSiteKind.WHEAT_FIELD, Math.max(raw.getOrDefault("minecraft:wheat", 0L),
+                Math.max(food.wheatSafety(), Math.max(0, food.wheatMissing() - importedWheat(rules, selected)))));
+        return Map.copyOf(result);
+    }
+    private static long importedWheat(FrontierRuleset rules, SupplyPlanner.Plan plan) {
+        var recipe = rules.production().require(BakeryRecipes.BREAD);
+        return Math.addExact(plan.preferredPurchaseQuantities().getOrDefault("minecraft:wheat", 0L),
+                Math.multiplyExact(Math.ceilDiv(plan.preferredPurchaseQuantities().getOrDefault(FoodCatalog.BREAD, 0L),
+                        recipe.product().quantity()), recipe.inputUnitsPerBatch()));
+    }
+    public static Map<ResourceSiteKind, SupplyReservePlanner.Rate> consumption(FrontierRuleset rules,
+            HouseholdFoodDemand.Demand food, SupplyPlanner.Plan selected) {
+        var result = new EnumMap<ResourceSiteKind, SupplyReservePlanner.Rate>(ResourceSiteKind.class);
+        result.putAll(consumption(rules, food));
+        long horizon = Math.multiplyExact(rules.residentLife().dayTicks(), rules.goodsTrade().supplyPlanning().economics().orElseThrow().horizonDays());
+        var total = food.wheatConsumption(); var period = java.math.BigInteger.valueOf(horizon);
+        var own = total.numerator().multiply(period).subtract(java.math.BigInteger.valueOf(importedWheat(rules, selected)).multiply(total.denominator())).max(java.math.BigInteger.ZERO);
+        result.put(ResourceSiteKind.WHEAT_FIELD, new SupplyReservePlanner.Rate(own, total.denominator().multiply(period)));
         return Map.copyOf(result);
     }
     /** The food owner already propagated its actual metabolic flow through

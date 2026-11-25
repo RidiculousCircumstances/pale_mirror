@@ -16,11 +16,11 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedProductionAllocation {
     private record StationBasis(SubjectId station, Object supply, Object output, boolean transformed, boolean needsFuel, long idleRevision) { }
     private record Basis(Object resources, Object field, Object forest, Object mine, Object permissions,
-            List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming) {
+            List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market) {
         boolean same(Basis other) {
             return other != null && resources == other.resources && field == other.field && forest == other.forest && mine == other.mine
                     && permissions == other.permissions && equipment.equals(other.equipment) && living.equals(other.living)
-                    && stations.equals(other.stations) && incoming.equals(other.incoming);
+                    && stations.equals(other.stations) && incoming.equals(other.incoming) && market.equals(other.market);
         }
     }
     private final class Home {
@@ -37,8 +37,11 @@ final class FrontierV3OwnedProductionAllocation {
     private final ActorSystem<?> system;
     private final Runnable ready;
     private final List<Home> homes;
+    private final java.util.function.BiFunction<SubjectId, Long, FrontierV3OwnedManufacturing.Market> market;
     FrontierV3OwnedProductionAllocation(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
-            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
+            java.util.function.BiFunction<SubjectId, Long, FrontierV3OwnedManufacturing.Market> market) {
+        this.market = Objects.requireNonNull(market);
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         homes = bootstrap.settlements().stream().map(settlement -> new Home(settlement.id())).toList();
     }
@@ -77,12 +80,13 @@ final class FrontierV3OwnedProductionAllocation {
         var stations = bindings.homeStations(home.id).stream().flatMap(station -> station.state().stream()).toList();
         var stores = stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
         var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.id, state, stores, activity, stations, living, level.getGameTime());
+        var sourcing = market.apply(home.id, level.getGameTime());
         var basis = new Basis(state.resources(), input.field().map(CultivationOwnerState::fields).orElse(null), input.forest().map(ForestryOwnerState::sources).orElse(null),
                 input.mining().map(ExtractionOwnerState::sources).orElse(null), economic.permissions(), input.equipment(), living,
                 stations.stream().map(station -> new StationBasis(station.station().id(), station.supply(), station.machine().operation().map(ProductionOperation::outputId),
                         station.machine().operation().filter(ProductionOperation::transformed).isPresent(),
                         station.machine().operation().filter(operation -> !operation.complete() && !operation.transformed() && station.machine().burnRemaining(level.getGameTime()) == 0).isPresent(),
-                        station.canPrepare() ? station.revision() : -1L)).toList(), input.incoming());
+                        station.canPrepare() ? station.revision() : -1L)).toList(), input.incoming(), sourcing.basis());
         if (basis.same(home.acceptedBasis) && level.getGameTime() < home.nextAudit) return;
         var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
         home.preparedBasis = basis;
@@ -90,7 +94,7 @@ final class FrontierV3OwnedProductionAllocation {
         environment.<Optional<SettlementProductionPlan>>prepareOwnerSlices(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
                 io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
                 io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY, () -> {
-                    var result = input.calculate();
+                    var result = sourcing.calculate(input);
                     return Optional.of(Optional.of(SettlementProductionPlanning.choose(bootstrap.ruleset(), economic, state, stores, input.equipment(), living, activity, stations, couriers, result, tick)));
                 }).ifPresent(future -> {
                     home.preparing = future; home.nextAudit = tick + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());

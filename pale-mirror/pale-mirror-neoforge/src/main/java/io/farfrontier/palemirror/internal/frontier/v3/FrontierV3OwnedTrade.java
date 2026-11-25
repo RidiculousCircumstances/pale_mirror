@@ -33,6 +33,12 @@ final class FrontierV3OwnedTrade {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.actors = actors; this.system = system; this.ready = ready;
         homes = bindings.trades().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
     }
+    FrontierV3OwnedManufacturing.Market market(SubjectId home, long tick) {
+        var policy = bootstrap.ruleset().goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        long cash = bindings.finance().state().map(value -> value.ledger().availableToReserve(home).raw()).orElse(0L);
+        return new FrontierV3OwnedManufacturing.Market(cash, homes.stream().map(value -> value.group.priceRevision()).toList(),
+                homes.stream().map(value -> value.group.pricing(tick)).toList(), tick, policy.switchingSavingsPermille(), policy.labourValuePerTick());
+    }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
     private final class Home {
         final Runnable ready;
@@ -212,12 +218,9 @@ final class FrontierV3OwnedTrade {
             environment.<TradeQuotePlanning.Quote>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()), ScheduledExecutionUrgency.ORDINARY,
                     () -> {
                         var offers = priceSnapshots.stream().flatMap(snapshot -> snapshot.get().stream()).toList();
-                        var domestic = input.calculate();
-                        var sources = TradeMarketPricing.sourcingOffers(domestic.supply(), owner.owner.subject(), offers,
-                                bootstrap.ruleset().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick(), tick);
-                        var sourcing = new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket(finance.ledger().availableToReserve(owner.owner.subject()).raw(),
-                                bootstrap.ruleset().goodsTrade().supplyPlanning().sourcing().orElseThrow().switchingSavingsPermille(), Map.of(), sources);
-                        var needs = sources.isEmpty() ? domestic : input.calculate(sourcing);
+                        // The economic owner selects the portfolio. A quote may
+                        // update prices, but cannot secretly select a second one.
+                        var needs = input.calculate();
                         return Optional.of(TradeQuotePlanning.calculate(bootstrap.ruleset(), state, stock, input.stores(), finance, needs, offers, Map.copyOf(peers), tick));
                     }).ifPresent(value -> { quoteRevision = state.revision(); pendingMarketRevision = marketRevision; quotation = value;
                             value.whenComplete((ignored, failure) ->

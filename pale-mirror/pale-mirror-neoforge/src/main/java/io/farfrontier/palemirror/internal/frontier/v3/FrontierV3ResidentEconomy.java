@@ -79,9 +79,9 @@ final class FrontierV3ResidentEconomy {
         this.foodPilot = foodPilot;
         this.fieldPilot = fieldPilot;
         staffing = new FrontierV3ResidentStaffing(bootstrap, bindings, residents, system, ready);
-        allocations = new FrontierV3OwnedProductionAllocation(bootstrap, bindings, residents, system, ready);
         stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture, ownerDeadlines::schedule, foodPilot);
         trade = new FrontierV3OwnedTrade(bootstrap, bindings, residents, actors, system, ready);
+        allocations = new FrontierV3OwnedProductionAllocation(bootstrap, bindings, residents, system, ready, trade::market);
         transport = new FrontierV3OwnedTransport(bootstrap, bindings, actors, system, ready);
         logistics = new FrontierV3OwnedLogistics(bootstrap, bindings, residents, system, ready, foodPilot);
         behaviours = new FrontierV3OwnedResidentBehaviour(bootstrap, bindings, residents, system, ready);

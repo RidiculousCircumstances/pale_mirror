@@ -31,7 +31,7 @@ class EconomicResourceAllocationTest {
                 Map.of(LOG, 8), Optional.of(order), Map.of(), Optional.empty(), 0, 0, Map.of(LOG, 8L));
     }
     private static SettlementProductionPlan decision(long sequence, List<SettlementProductionPlan.Step> steps) {
-        return new SettlementProductionPlan(ECONOMY, sequence, Set.of(STORE), Set.of(LOG, PLANK), steps, Map.of(), List.of());
+        return new SettlementProductionPlan(ECONOMY, sequence, Set.of(STORE), Set.of(LOG, PLANK), steps, Map.of(), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of());
     }
     private static ResourceStockState admit(ResourceStockState stock, SettlementProductionPlan plan) {
         var event = new ResourceAllocationChanged(STOCK, new OwnerOperationId(ECONOMY, OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan);

@@ -23,6 +23,7 @@ final class SettlementProductionPlanCodec {
             quantities(out, step.fuels()); out.writeBoolean(step.preferredFuel().isPresent()); if (step.preferredFuel().isPresent()) out.writeUTF(step.preferredFuel().orElseThrow());
             out.writeLong(step.heat()); out.writeLong(step.currentHeat()); quantities(out, step.dependencies());
         }
+        SupplyPlanCodec.write(out, value.supply()); quantities(out, value.targets());
         quantities(out, value.shortfalls());
         out.writeInt(value.chain().size());
         for (var process : value.chain()) {
@@ -43,9 +44,10 @@ final class SettlementProductionPlanCodec {
             var fuels = quantities(in); var preferred = in.readBoolean() ? Optional.of(in.readUTF()) : Optional.<String>empty();
             steps.add(new SettlementProductionPlan.Step(id, producer, recipe, phase, input, fuel, materials, preparation, fuels, preferred, in.readLong(), in.readLong(), quantities(in)));
         }
+        var supply = SupplyPlanCodec.read(in); var targets = quantities(in);
         var shortfalls = quantities(in); var chain = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess>();
         for (int i = 0, n = count(in, 256); i < n; i++) chain.add(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(in.readUTF(), in.readUTF(), in.readLong(), quantities(in), quantities(in)));
-        return new SettlementProductionPlan(owner, sequence, stores, items, steps, shortfalls, chain);
+        return new SettlementProductionPlan(owner, sequence, stores, items, steps, shortfalls, chain, supply, targets);
     }
     static void use(DataOutputStream out, EconomicResourceUse use) throws IOException {
         out.writeUTF(use.step().value()); ResidentAuthorityCodec.owner(out, use.producer());

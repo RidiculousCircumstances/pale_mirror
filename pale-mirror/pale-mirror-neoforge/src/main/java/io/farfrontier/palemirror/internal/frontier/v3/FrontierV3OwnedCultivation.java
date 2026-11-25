@@ -27,7 +27,7 @@ final class FrontierV3OwnedCultivation {
     }
     private record Validation(FrontierWorldState geometry, io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState rights,
             Map<SubjectId, ResourceFieldLayout> layouts) { }
-    private record Review(long stock, long household, long next) { }
+    private record Review(long stock, long household, long decision, long next) { }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
@@ -144,7 +144,8 @@ final class FrontierV3OwnedCultivation {
         var resource = bindings.resources().get(id); var activity = bindings.activities().get(id);
         if (resource == null || resource.state().isEmpty() || activity == null || activity.state().isEmpty()) return;
         var stock = resource.state().orElseThrow(); var household = activity.state().orElseThrow(); var prior = reviews.get(id);
-        if (prior != null && prior.stock() == stock.revision() && prior.household() == household.revision() && level.getGameTime() < prior.next()) return;
+        long decision = bindings.economies().get(id).state().flatMap(SettlementEconomyState::production).map(SettlementProductionPlan::sequence).orElse(0L);
+        if (prior != null && prior.stock() == stock.revision() && prior.household() == household.revision() && prior.decision() == decision && level.getGameTime() < prior.next()) return;
         var living = new ArrayList<ResidentProfile>();
         for (var person : household.people().keySet()) {
             var resident = residents.get(person); if (resident == null || resident.authorityView().isEmpty() || resident.bodyView().isEmpty()) return;
@@ -168,11 +169,12 @@ final class FrontierV3OwnedCultivation {
         task = new Task(current, () -> {
             var demand = HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, household, stock, tick);
             var input = FieldDevelopmentLand.Input.owned(geometry, current.fields(), rights, layouts);
-            var needed = OwnedCropDemand.read(bootstrap.ruleset(), demand, manufacturing.calculate().rawShortfalls());
-            return new CultivationLandPlanning(input, current, crop, needed.getOrDefault(crop, 0L), OwnedCropDemand.consumption(bootstrap.ruleset(), demand).get(crop), workers, SettlementDailySchedule.from(bootstrap.ruleset().residentLife()), stores);
+            var production = manufacturing.calculate();
+            var needed = OwnedCropDemand.read(bootstrap.ruleset(), demand, production.rawShortfalls(), manufacturing.sourceChoice(production));
+            return new CultivationLandPlanning(input, current, crop, needed.getOrDefault(crop, 0L), OwnedCropDemand.consumption(bootstrap.ruleset(), demand, manufacturing.sourceChoice(production)).get(crop), workers, SettlementDailySchedule.from(bootstrap.ruleset().residentLife()), stores);
         });
         cropCursors.put(id, cropIndex + 1);
-        tasks.put(id, task); reviews.put(id, new Review(stock.revision(), household.revision(), level.getGameTime() + bootstrap.ruleset().cadence().strategicReviewInterval()));
+        tasks.put(id, task); reviews.put(id, new Review(stock.revision(), household.revision(), decision, level.getGameTime() + bootstrap.ruleset().cadence().strategicReviewInterval()));
         prepare(environment, home, task);
     }
     private void prepare(FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.CultivationHandle home, Task task) {
