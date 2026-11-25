@@ -32,27 +32,48 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
             throw new IllegalArgumentException("invalid bounded sourcing market");
     }
     public static SourcingMarket none() { return new SourcingMarket(0, 0, Map.of(), List.of()); }
-    public Allocation allocate() { return new Allocation(this); }
+    public Allocation allocate() { return new Allocation(this, Optional.empty()); }
+    /** Reconsider quantities within an accepted portfolio without inventing
+     * offers, arrival dates or another source-selection decision. */
+    public static Allocation retained(SupplyPlanner.Plan selected, Map<String, Long> costs) {
+        long budget = selected.preferredPurchaseSpending().values().stream().reduce(0L, Math::addExact);
+        return new Allocation(new SourcingMarket(budget, 0, costs, List.of()), Optional.of(selected));
+    }
 
     /** One planning invocation shares the budget and offer capacity across every dependency. */
     public static final class Allocation {
         private final SourcingMarket market;
+        private final Optional<SupplyPlanner.Plan> retained;
         private final Map<String, Long> used = new HashMap<>();
         private final Map<String, LotTransportCost.Cost> transport = new HashMap<>();
         private final Map<String, Long> spending = new TreeMap<>();
         private final Map<String, Long> purchased = new TreeMap<>();
+        private final Map<String, Long> retainedLimits = new HashMap<>();
         private long remaining;
-        private Allocation(SourcingMarket market) { this.market = market; remaining = market.availableMoney(); }
+        private Allocation(SourcingMarket market, Optional<SupplyPlanner.Plan> retained) { this.market = market; this.retained = retained; remaining = market.availableMoney(); }
         /** Cheap negative before pricing another local recovery alternative.
          * This is quote capacity, not reserved cash or incoming goods. */
         boolean hasAvailableOffer(String item) {
+            if (retained.isPresent()) return purchased.getOrDefault(item, 0L) < retained.orElseThrow().preferredPurchaseQuantities().getOrDefault(item, 0L);
             return remaining > 0 && market.offers().stream().anyMatch(offer -> offer.item().equals(item)
                     && used.getOrDefault(offer.id(), 0L) < offer.quantity());
+        }
+        void limitToUncovered(String item, long uncovered) {
+            if (retained.isPresent()) retainedLimits.put(item, uncovered);
         }
         public long processCost(SupplyPlanner.Process process) {
             return market.processUnitCosts().getOrDefault(process.id(), Long.MAX_VALUE);
         }
         public long preferPurchase(String item, long quantity, long deadline, Optional<SupplyPlanner.Process> process) {
+            if (retained.isPresent()) {
+                var selected = retained.orElseThrow(); long limit = selected.preferredPurchaseQuantities().getOrDefault(item, 0L);
+                long previous = purchased.getOrDefault(item, 0L); long take = Math.min(quantity, Math.max(0, Math.min(limit, retainedLimits.getOrDefault(item, limit)) - previous));
+                if (take == 0) return 0;
+                long total = Math.addExact(previous, take); purchased.put(item, total);
+                long cost = BigInteger.valueOf(selected.preferredPurchaseSpending().get(item)).multiply(BigInteger.valueOf(total))
+                        .add(BigInteger.valueOf(limit - 1)).divide(BigInteger.valueOf(limit)).longValueExact();
+                remaining -= cost - spending.getOrDefault(item, 0L); spending.put(item, cost); return take;
+            }
             if (process.isPresent() && !market.processUnitCosts().containsKey(process.orElseThrow().id())) return 0;
             long ownCost = process.map(this::processCost).orElse(Long.MAX_VALUE);
             long bought = 0;

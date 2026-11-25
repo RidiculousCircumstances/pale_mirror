@@ -245,9 +245,20 @@ public final class SupplyPlanner {
      * the same unit that the owner already needs for another selected service. */
     public Assessment assess(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
                              SourcingMarket market, Map<String, Long> directUses) {
+        return assess(facts, capacities, commitments, directUses, market.allocate(), Map.of());
+    }
+    public Assessment assessScoped(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
+            SourcingMarket market, Map<String, ProductionChainAllocation.ProcessStock> local, Map<String, Long> directUses) {
+        return assess(facts, capacities, commitments, directUses, market.allocate(), local);
+    }
+    public Assessment reconcileScoped(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
+            Plan selected, Map<String, Long> costs, Map<String, ProductionChainAllocation.ProcessStock> local, Map<String, Long> directUses) {
+        return assess(facts, capacities, commitments, directUses, SourcingMarket.retained(selected, costs), local);
+    }
+    private Assessment assess(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
+            Map<String, Long> directUses, SourcingMarket.Allocation sourcing, Map<String, ProductionChainAllocation.ProcessStock> local) {
         var observed = Map.copyOf(facts); var processes = List.copyOf(capacities);
         directUses = Map.copyOf(directUses);
-        var sourcing = market.allocate();
         commitments = List.copyOf(commitments);
         if (observed.isEmpty() || observed.size() > 256 || processes.size() > 256
                 || commitments.size() > 4096
@@ -262,7 +273,7 @@ public final class SupplyPlanner {
             process.fuels().keySet().forEach(item -> requireStock(observed, item));
         }
         validateDependencies(observed, processes, commitments);
-        var resources = new SupplyResources(observed, processes, directUses);
+        var resources = new SupplyResources(observed, processes, directUses, local);
         var unsecured = resources.retain(commitments);
         var pendingUnsecured = new HashMap<String, Long>();
         var backed = new HashMap<>(observed);
@@ -348,9 +359,14 @@ public final class SupplyPlanner {
         if (selected.isEmpty()) selected = capacities.stream().filter(p -> p.product().equals(item)
                         && potentialBatches(p, allocatedBatches.getOrDefault(p.id(), 0L), selectionAmount, resources) > 0)
                 .sorted(Comparator.comparingLong(sourcing::processCost).thenComparingLong((Process p) -> firstOutput(p, stocks)).thenComparing(Process::id)).findFirst();
+        var chosen = selected;
+        boolean backedPeer = selected.isPresent() && capacities.stream().anyMatch(value -> value.product().equals(item)
+                && !value.id().equals(chosen.orElseThrow().id()) && feasibleBatches(value, resources,
+                        allocatedBatches.getOrDefault(value.id(), 0L), selectionAmount, Long.MAX_VALUE) > 0);
+        sourcing.limitToUncovered(item, Math.max(0, Math.max(stock.target(), resources.inputRequired(item)) - stock.covered()));
         long purchased = sourcing.preferPurchase(item, amount, deadline, selected);
         amount -= purchased;
-        if (amount > 0 && sourcing.hasAvailableOffer(item)) {
+        if (amount > 0 && !backedPeer && sourcing.hasAvailableOffer(item)) {
             // Preserve every backed local batch, timely or recovering. A merely
             // potential restart is not a cheaper executable supplier for the
             // remaining shortage. In particular, an exhausted stock's deadline=0
@@ -379,30 +395,32 @@ public final class SupplyPlanner {
             long batches = potentialBatches(process, allocated, amount, resources);
             long secured = feasibleBatches(process, resources, allocated, amount, deadline);
             long backed = feasibleBatches(process, resources, allocated, amount, Long.MAX_VALUE);
+            if (backedPeer) { batches = Math.min(batches, backed); secured = Math.min(secured, batches); }
             // A wish to recover the entire reserve is not an inventory hold. Protect
             // backed production (even if late) and one restart batch, not every
             // hypothetical batch whose complementary inputs have not been secured.
             long protectedBatches = Math.min(batches, Math.max(1, backed));
             // Coverage and intent are separate even for a partially funded batch plan.
-            var fuel = resources.fuel(process, batches, allocated);
-            var protectedFuel = resources.fuel(process, protectedBatches, allocated);
+            var required = resources.requirements(process, batches, allocated);
+            var protectedRequired = resources.requirements(process, protectedBatches, allocated);
+            var fuel = required.fuel(); var protectedFuel = protectedRequired.fuel();
             if (batches > 0) {
-                process.inputs().forEach((input, quantity) -> resources.protect(item, input,
-                        Math.multiplyExact(protectedBatches, quantity)));
+                protectedRequired.inputs().forEach((input, quantity) -> { if (quantity > 0) resources.protect(item, input, quantity); });
                 protectedFuel.ifPresent(fuelInput -> resources.protect(item, fuelInput.item(), fuelInput.quantity()));
             }
-            resources.allocate(process, backed, allocated);
+            resources.commit(process, batches, backed, allocated);
             resources.allocateLabour(process, batches, allocated);
             allocatedBatches.put(process.id(), Math.addExact(allocated, batches));
             produced = Math.multiplyExact(secured, process.outputPerBatch());
             recovery = Math.multiplyExact(batches - secured, process.outputPerBatch());
             if (batches > 0) {
                 for (var input : process.inputs().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
+                    long external = required.inputs().get(input.getKey()); if (external == 0) continue;
                     var timing = ProductionInputTiming.assess(stock, stocks.get(input.getKey()), process, allocated, batches,
                             resources.inputRequired(input.getKey()), deadline, input.getValue(), 1, 0);
-                    dependency(stocks, capacities, demands, allocatedBatches, resources, input.getKey(), Math.multiplyExact(batches, input.getValue()),
-                            Math.multiplyExact(protectedBatches, input.getValue()),
-                            timing.deadline(), timing.urgentRequired(), reasons, Reason.PRODUCTION_INPUT, ancestors, sourcing);
+                    dependency(stocks, capacities, demands, allocatedBatches, resources, input.getKey(), external,
+                            protectedRequired.inputs().getOrDefault(input.getKey(), 0L),
+                            timing.deadline(), Math.min(external, timing.urgentRequired()), reasons, Reason.PRODUCTION_INPUT, ancestors, sourcing);
                 }
                 if (fuel.isPresent()) {
                     var timing = ProductionInputTiming.assess(stock, stocks.get(fuel.orElseThrow().item()), process, allocated, batches,
@@ -411,7 +429,7 @@ public final class SupplyPlanner {
                             Math.max(0, process.availableFuelTicks() - Math.multiplyExact(allocated, process.burnTicksPerBatch())));
                     dependency(stocks, capacities, demands, allocatedBatches, resources, fuel.orElseThrow().item(), fuel.orElseThrow().quantity(),
                             protectedFuel.map(FuelRequirement::quantity).orElse(0L),
-                            timing.deadline(), timing.urgentRequired(), reasons, Reason.PRODUCTION_FUEL, ancestors, sourcing);
+                            timing.deadline(), Math.min(fuel.orElseThrow().quantity(), timing.urgentRequired()), reasons, Reason.PRODUCTION_FUEL, ancestors, sourcing);
                 }
             }
         }
@@ -427,6 +445,20 @@ public final class SupplyPlanner {
                 Math.min(Math.addExact(previous.purchase(), Math.max(0, requested - produced)), Math.max(previous.urgentPurchase(),
                         consumptionShortfall(stock, Math.addExact(previous.production(), produced))))));
         ancestors.remove(item);
+        long remaining = Math.max(0, requested - purchased - produced - recovery);
+        if (remaining > 0 && selected.isPresent()) {
+            // One physical workplace is not the capacity of an entire product.
+            // Continue across independent workplaces/alternatives, sharing the
+            // same material, labour, source-money and machine budgets.
+            String used = selected.orElseThrow().id();
+            var alternatives = capacities.stream().filter(value -> !value.id().equals(used)).toList();
+            if (alternatives.stream().anyMatch(value -> value.product().equals(item))) {
+                var current = demands.get(item); long buying = Math.max(0, current.purchase() - remaining);
+                demands.put(item, new Demand(buying, current.production(), current.recoveryProduction(), current.protectedInput(),
+                        current.deadlineTicks(), current.reasons(), current.process(), Math.min(buying, current.urgentPurchase())));
+                expand(stocks, alternatives, demands, allocatedBatches, resources, item, remaining, deadline, reasons, ancestors, sourcing);
+            }
+        }
     }
     private static long consumptionShortfall(Stock stock, long produced) {
         if (stock.consumptionUnits() == 0) return 0;

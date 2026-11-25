@@ -486,6 +486,22 @@ class OwnedProductionDemandTest {
             var physical = SettlementProductionPlanning.choose(RULES, guardEconomy(0), f.stock(), f.stores(), List.of(), List.of(worker), household, List.of(oven), List.of(), current, 0);
             assertTrue(physical.steps().isEmpty(), "even a contracted arrival remains unavailable to inventory admission");
         }
+        var stocked = batchStock(Map.of("minecraft:oak_planks", 20, "minecraft:wheat", 30));
+        var ledger = stocked.stock().resources(); var accounts = new TreeMap<>(ledger.accounts());
+        var lot = ledger.lots().values().stream().filter(value -> value.itemKind().equals("minecraft:wheat")).findFirst().orElseThrow().id();
+        for (var account : List.copyOf(accounts.values())) if (account.lotQuantities().containsKey(lot)) {
+            var remainder = new TreeMap<>(account.lotQuantities()); remainder.remove(lot);
+            accounts.put(account.id(), new CustodyAccount(account.id(), account.custody(), remainder, Map.of()));
+        }
+        var port = oven.station().custody(ActorContainerItemOrder.StationPort.INPUT); var account = ContainerResourceAccounts.id(port);
+        accounts.put(account, new CustodyAccount(account, port, Map.of(lot, 30), Map.of()));
+        var portStock = OwnedStockFixtures.fresh(STOCK, new FungibleResourceLedger(ledger.lots(), Map.of(), accounts, Map.of()), Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var portInput = new OwnedProductionDemand.Input(RULES, HOME, portStock, stocked.stores(), List.of(), List.of(), household,
+                List.of(oven), List.of(worker), input.consumableTargets(), List.of(), 0, input.window());
+        assertEquals(0L, OwnedProductionDemand.calculate(portInput, program, Map.of()).supply().preferredPurchaseQuantities().getOrDefault("minecraft:wheat", 0L),
+                "moving the shipment into its idle oven cannot recreate its import demand");
+        assertEquals(0L, OwnedProductionDemand.calculate(portInput, market, Map.of()).supply().preferredPurchaseQuantities().getOrDefault("minecraft:wheat", 0L),
+                "fresh source choice and retained choice must use the same scoped ingredients");
         var delivered = batchStock(Map.of("minecraft:oak_planks", 20, "minecraft:wheat", 6));
         var second = station("importgrainsecond", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var firstOrder = new StationSupplyOrder(oven.owner(), 1, BakeryRecipes.BREAD, 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:first-order"));

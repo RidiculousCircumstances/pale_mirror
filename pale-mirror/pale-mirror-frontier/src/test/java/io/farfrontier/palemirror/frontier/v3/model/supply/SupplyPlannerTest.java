@@ -234,4 +234,27 @@ class SupplyPlannerTest {
                 List.of(new SupplyPlanner.Arrival(105, 50000)), 23000, 400),
                 "a late incoming shipment cannot cover consumption before its arrival");
     }
+    @Test void independentStockedWorkplacesFinishBeforeAnUnbackedRecoveryOrdersMoreIngredients() {
+        var stocks = Map.of("bread", stock(0, 0, 3, 0, FOOD), "wheat", stock(0, 0, 0, 0, MATERIAL), "coal", stock(0, 0, 0, 0, MATERIAL));
+        var first = new SupplyPlanner.Process("oven-a", "bread", 1, Map.of("wheat", 3), 80, Map.of("coal", 1600L), 0, 100, 100, 3);
+        var second = new SupplyPlanner.Process("oven-b", "bread", 1, Map.of("wheat", 3), 80, Map.of("coal", 1600L), 0, 100, 100, 3);
+        var local = Map.of(first.id(), new ProductionChainAllocation.ProcessStock("a", Map.of("wheat", 3L), Map.of("coal", 1L), 0, 1000),
+                second.id(), new ProductionChainAllocation.ProcessStock("b", Map.of("wheat", 6L), Map.of("coal", 1L), 0, 1000));
+        var plan = new SupplyPlanner().assessScoped(stocks, List.of(first, second), List.of(), SourcingMarket.none(), local, Map.of()).plan();
+        assertEquals(3, plan.require("bread").production());
+        assertEquals(0, plan.require("wheat").purchase());
+        assertEquals(0, plan.require("coal").purchase());
+    }
+    @Test void dedicatedFuelIsUsedBeforeAnAbundantWarehouseAlternative() {
+        var stocks = Map.of("bread", stock(0, 0, 1, 0, FOOD), "wheat", stock(0, 0, 0, 0, MATERIAL),
+                "log", stock(0, 0, 0, 0, MATERIAL), "planks", stock(100, 0, 0, 0, MATERIAL));
+        var oven = new SupplyPlanner.Process("oven", "bread", 1, Map.of("wheat", 3), 80, Map.of("log", 300L, "planks", 300L), 0, 100, 100, 1);
+        var local = Map.of(oven.id(), new ProductionChainAllocation.ProcessStock("oven", Map.of("wheat", 3L), Map.of("log", 1L), 0, 1000));
+        var plan = new SupplyPlanner().assessScoped(stocks, List.of(oven), List.of(), SourcingMarket.none(), local, Map.of()).plan();
+        assertEquals(1, plan.require("bread").production());
+        assertEquals(0, plan.require("planks").protectedInput());
+        assertEquals(0, plan.inputRequirements().getOrDefault("planks", 0L));
+        assertEquals(100, stocks.get("planks").available());
+    }
+
 }

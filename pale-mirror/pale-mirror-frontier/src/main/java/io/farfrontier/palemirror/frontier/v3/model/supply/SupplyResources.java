@@ -27,6 +27,15 @@ final class SupplyResources {
         restartInputs.forEach((product, inputs) -> result.add(new SupplyPlanner.Restart(product, inputs)));
         return List.copyOf(result);
     }
+    private final Map<String, ProductionChainAllocation.ProcessStock> local;
+    private final Map<String, Map<String, Long>> localInputs = new HashMap<>(), localFuels = new HashMap<>();
+    private final Map<String, Long> localHeat = new HashMap<>(), operating = new HashMap<>();
+    record Requirements(Map<String, Long> inputs, Optional<FuelRequirement> fuel,
+            Map<String, Long> localInputs, Map<String, Long> localFuels) {
+        Map<String, Long> external() {
+            var result = new TreeMap<>(inputs); fuel.ifPresent(value -> result.merge(value.item(), value.quantity(), Math::addExact)); return result;
+        }
+    }
     private final Map<String, Long> backedRecipes = new TreeMap<>();
     Map<String, Long> backedRecipes() { return Map.copyOf(backedRecipes); }
 
@@ -43,8 +52,16 @@ final class SupplyResources {
     }
 
     SupplyResources(Map<String, SupplyPlanner.Stock> stocks, List<SupplyPlanner.Process> processes,
-                    Map<String, Long> directUses) {
-        this.directUses = Map.copyOf(directUses); finite = new FiniteProductionCapacity.Budget(processes);
+                    Map<String, Long> directUses, Map<String, ProductionChainAllocation.ProcessStock> local) {
+        this.directUses = Map.copyOf(directUses); this.local = Map.copyOf(local);
+        var scopes = new HashMap<String, ProductionChainAllocation.ProcessStock>();
+        local.values().forEach(value -> {
+            var before = scopes.putIfAbsent(value.scope(), value);
+            if (before != null && !before.equals(value)) throw new IllegalArgumentException("inconsistent scoped supply stock");
+            localInputs.computeIfAbsent(value.scope(), ignored -> new TreeMap<>(value.inputs()));
+            localFuels.computeIfAbsent(value.scope(), ignored -> new TreeMap<>(value.fuels()));
+            localHeat.put(value.scope(), value.heat()); operating.put(value.scope(), value.operatingTicks());
+        }); finite = new FiniteProductionCapacity.Budget(processes);
         for (var process : processes) process.labourCapacity().forEach((worker, ticks) -> {
             var previous = labour.putIfAbsent(worker, ticks);
             if (previous != null && !previous.equals(ticks)) throw new IllegalArgumentException("inconsistent shared labour horizon");
@@ -63,10 +80,18 @@ final class SupplyResources {
     long labourBatches(SupplyPlanner.Process process, long allocated) {
         long work = process.labourCapacity().isEmpty() ? process.maximumBatches()
                 : process.recipesForLabour(process.labourCapacity().keySet().stream().mapToLong(labour::get).reduce(0L, Math::addExact));
-        return finite.maximum(process, allocated, Math.min(work, process.maximumBatches() - allocated));
+        long maximum = finite.maximum(process, allocated, Math.min(work, process.maximumBatches() - allocated));
+        var scope = local.get(process.id()); if (scope == null) return maximum;
+        long low = 0, high = maximum;
+        while (low < high) {
+            long middle = low + Math.ceilDiv(high - low, 2);
+            if (operatingTicks(process, allocated, middle) <= operating.get(scope.scope())) low = middle; else high = middle - 1;
+        }
+        return low;
     }
     void allocateLabour(SupplyPlanner.Process process, long batches, long allocated) {
         finite.consume(process, allocated, batches);
+        var scope = local.get(process.id()); if (scope != null) operating.merge(scope.scope(), -operatingTicks(process, allocated, batches), Math::addExact);
         if (process.labourCapacity().isEmpty()) return;
         long needed = process.labourTicks(batches);
         for (var worker : process.labourCapacity().keySet().stream().sorted().toList()) {
@@ -89,29 +114,43 @@ final class SupplyResources {
         return Set.copyOf(unsecured);
     }
 
-    Optional<FuelRequirement> fuel(SupplyPlanner.Process process, long batches, long allocated) {
+    private static long operatingTicks(SupplyPlanner.Process process, long allocated, long batches) {
+        return Math.multiplyExact(Math.ceilDiv(allocated + batches, process.recipesPerOperation()) - Math.ceilDiv(allocated, process.recipesPerOperation()), process.operationTicks());
+    }
+    Requirements requirements(SupplyPlanner.Process process, long batches, long allocated) {
+        var scope = local.get(process.id()); String id = scope == null ? "" : scope.scope();
+        var heldInputs = localInputs.getOrDefault(id, Map.of()); var heldFuels = localFuels.getOrDefault(id, Map.of());
+        var inputs = new TreeMap<String, Long>(); var takenInputs = new TreeMap<String, Long>();
+        process.inputs().forEach((item, quantity) -> {
+            long wanted = Math.multiplyExact(batches, quantity); long taken = Math.min(wanted, heldInputs.getOrDefault(item, 0L));
+            inputs.put(item, wanted - taken); if (taken > 0) takenInputs.put(item, taken);
+        });
         long heat = Math.max(0, Math.multiplyExact(batches, process.burnTicksPerBatch())
                 - Math.max(0, process.availableFuelTicks() - Math.multiplyExact(allocated, process.burnTicksPerBatch())));
-        if (heat == 0) return Optional.empty();
-        // Keep the chosen alternative stable during one process allocation, including binary search.
-        String item = fuels.computeIfAbsent(process.id(), ignored -> process.fuels().keySet().stream()
-                .sorted(Comparator.<String>comparingLong(key -> Math.multiplyExact(available.get(key).values().stream()
-                                .reduce(0L, Math::addExact), process.fuels().get(key)))
-                        .reversed().thenComparing(Comparator.<String>comparingLong(key -> Math.multiplyExact(undated.get(key), process.fuels().get(key))).reversed())
-                        .thenComparing(java.util.function.Function.identity())).findFirst().orElseThrow());
-        return Optional.of(new FuelRequirement(item, Math.ceilDiv(heat, process.fuels().get(item))));
+        long retainedHeat = Math.min(heat, localHeat.getOrDefault(id, 0L)); heat -= retainedHeat;
+        var takenFuels = new TreeMap<String, Long>(); var fuel = Optional.<FuelRequirement>empty();
+        // A station's existing fuel is already in its dedicated port. Use it
+        // before choosing any external alternative, as the finite allocator does.
+        for (var entry : new TreeMap<>(process.fuels()).entrySet()) {
+            if (heat == 0) break;
+            long taken = Math.min(heldFuels.getOrDefault(entry.getKey(), 0L), Math.ceilDiv(heat, entry.getValue()));
+            if (taken > 0) {
+                takenFuels.put(entry.getKey(), taken);
+                heat = Math.max(0, heat - Math.multiplyExact(taken, entry.getValue()));
+            }
+        }
+        if (heat > 0) {
+            String item = fuels.computeIfAbsent(process.id(), ignored -> process.fuels().keySet().stream()
+                    .sorted(Comparator.<String>comparingLong(key -> Math.multiplyExact(available.get(key).values().stream().reduce(0L, Math::addExact), process.fuels().get(key))).reversed()
+                            .thenComparing(Comparator.<String>comparingLong(key -> Math.multiplyExact(undated.get(key), process.fuels().get(key))).reversed())
+                            .thenComparing(java.util.function.Function.identity())).findFirst().orElseThrow());
+            fuel = Optional.of(new FuelRequirement(item, Math.ceilDiv(heat, process.fuels().get(item))));
+        }
+        return new Requirements(inputs, fuel, takenInputs, takenFuels);
     }
-
-    private Map<String, Long> required(SupplyPlanner.Process process, long batches, long allocated) {
-        var result = new HashMap<String, Long>();
-        process.inputs().forEach((item, quantity) -> result.put(item, Math.multiplyExact(batches, quantity)));
-        fuel(process, batches, allocated).ifPresent(value -> result.merge(value.item(), value.quantity(), Math::addExact));
-        return result;
-    }
-
     OptionalLong readyAt(SupplyPlanner.Process process, long batches, long allocated) {
         long ready = processReady.getOrDefault(process.id(), 0L);
-        for (var entry : required(process, batches, allocated).entrySet()) {
+        for (var entry : requirements(process, batches, allocated).external().entrySet()) {
             long missing = entry.getValue();
             for (var tranche : available.get(entry.getKey()).entrySet()) {
                 if (missing <= 0) break;
@@ -121,13 +160,21 @@ final class SupplyResources {
         }
         return OptionalLong.of(ready);
     }
-
-    void allocate(SupplyPlanner.Process process, long batches, long allocated) {
-        if (batches == 0) return;
-        long ready = readyAt(process, batches, allocated).orElseThrow(() -> new IllegalArgumentException("unbacked production coverage"));
-        processReady.put(process.id(), ready);
-        required(process, batches, allocated).forEach(this::consume);
-        backedRecipes.merge(process.id(), batches, Math::addExact);
+    void commit(SupplyPlanner.Process process, long planned, long backed, long allocated) {
+        var intended = requirements(process, planned, allocated); var secured = requirements(process, backed, allocated);
+        if (backed > 0) {
+            long ready = readyAt(process, backed, allocated).orElseThrow(() -> new IllegalArgumentException("unbacked production coverage"));
+            processReady.put(process.id(), ready); secured.external().forEach(this::consume);
+            backedRecipes.merge(process.id(), backed, Math::addExact);
+        }
+        var scope = local.get(process.id()); if (scope == null) return;
+        intended.localInputs().forEach((item, quantity) -> localInputs.get(scope.scope()).merge(item, -quantity, Math::addExact));
+        intended.localFuels().forEach((item, quantity) -> localFuels.get(scope.scope()).merge(item, -quantity, Math::addExact));
+        long generated = intended.localFuels().entrySet().stream().mapToLong(entry -> Math.multiplyExact(entry.getValue(), process.fuels().get(entry.getKey()))).sum();
+        generated = Math.addExact(generated, secured.fuel().map(value -> Math.multiplyExact(value.quantity(), process.fuels().get(value.item()))).orElse(0L));
+        long requiredHeat = Math.max(0, Math.multiplyExact(planned, process.burnTicksPerBatch())
+                - Math.max(0, process.availableFuelTicks() - Math.multiplyExact(allocated, process.burnTicksPerBatch())));
+        localHeat.put(scope.scope(), Math.max(0, Math.addExact(localHeat.get(scope.scope()), generated) - requiredHeat));
     }
     private void consume(String item, long quantity) {
         for (var entry : available.get(item).entrySet()) {
