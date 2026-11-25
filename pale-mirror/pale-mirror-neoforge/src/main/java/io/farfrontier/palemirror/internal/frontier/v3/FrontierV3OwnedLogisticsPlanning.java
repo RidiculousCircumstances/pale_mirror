@@ -42,7 +42,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         }
     }
     private record Step(Optional<LogisticsJob> job) { }
-    record PreparationEvent(String phase, String reason, Map<String, Object> facts) { }
+    record PreparationEvent(String phase, String reason, java.util.function.Supplier<Map<String, Object>> facts) { }
     private record Completion(Object future, long atNanos) { }
     private static final java.util.concurrent.atomic.AtomicLong LIFETIMES = new java.util.concurrent.atomic.AtomicLong();
     private record PickupEffort(int quantity, long distance) { }
@@ -459,7 +459,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         return Map.copyOf(facts);
     }
     private void retire(Planning cursor) { if (cursor.future != null) cursor.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(cursor.key); }
-    private void event(String phase, String reason, Planning cursor) { observer.accept(new PreparationEvent(phase, reason, observation(cursor))); }
+    private void event(String phase, String reason, Planning cursor) { observer.accept(new PreparationEvent(phase, reason, () -> observation(cursor))); }
     void clear() { clear("OWNER_RELEASED"); }
     void clear(String reason) { tasks.values().forEach(cursor -> { event("RETIRED", reason, cursor); retire(cursor); }); tasks.clear(); retryAfter.clear(); witness = null; observed = null; }
 }

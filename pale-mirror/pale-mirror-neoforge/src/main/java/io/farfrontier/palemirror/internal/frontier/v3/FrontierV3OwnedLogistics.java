@@ -86,7 +86,7 @@ final class FrontierV3OwnedLogistics {
                 if (nativeLevel == null) return;
                 var scope = FrontierV3ActivityTrace.scope(nativeLevel, owner.owner.subject());
                 if (!ActivityTrace.enabled(scope)) return;
-                var details = new TreeMap<String, Object>(event.facts());
+                var details = new TreeMap<String, Object>(event.facts().get());
                 details.put("economyRevision", bindings.economies().get(owner.owner.subject()).state().map(SettlementEconomyState::revision).orElse(-1L));
                 ActivityTrace.record(scope, null, "logistics-preparation", ActivityTrace.Kind.DECISION, event.phase(), event.reason(),
                         owner.owner.subject().value(), nativeLevel.getGameTime(), owner.state().map(LogisticsOwnerState::revision).orElse(-1L), "ADVISORY", details);
