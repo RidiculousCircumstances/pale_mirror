@@ -156,7 +156,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 var removed = pending.remove(prior); removed.cancel(); ready.remove(prior); invalidated(prior);
             }
             for (var prior : java.util.List.copyOf(completed.keySet())) if (prior.geometry().regionalRevision().isEmpty()) {
-                removeCompleted(prior); invalidated(prior);
+                invalidateCompleted(prior);
             }
             for (var prior : java.util.List.copyOf(deferred.keySet())) if (prior.geometry().regionalRevision().isEmpty()) {
                 deferred.remove(prior); discardSuspended(prior); invalidated(prior);
@@ -296,7 +296,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                     trace(request, "PUBLICATION_WAIT", result.status().name(), search.workUnits());
                 return; // Ready results belong to their waiting consumers, not an evictable cache.
             }
-            var oldest = reusable.orElseThrow(); removeCompleted(oldest); invalidated(oldest);
+            var oldest = reusable.orElseThrow(); invalidateCompleted(oldest);
         }
         awaitingPublication.remove(search); pending.remove(request);
         if (!traceIds.isEmpty()) trace(request, "RESULT_PUBLISHED", result.status().name() + ":" + result.reason(), search.workUnits());
@@ -502,7 +502,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             var result = entry.getValue().result();
             if (result.status() == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY
                     && result.missingGeometry().stream().anyMatch(positions::contains)) {
-                removeCompleted(entry.getKey()); invalidated(entry.getKey());
+                invalidateCompleted(entry.getKey());
             }
         }
     }
@@ -511,7 +511,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     public synchronized void coverageObserved() {
         for (var entry : java.util.List.copyOf(completed.entrySet()))
             if (entry.getValue().result().reason().equals("DISCONNECTED_KNOWN_REGION_COVERAGE")) {
-                removeCompleted(entry.getKey()); invalidated(entry.getKey());
+                invalidateCompleted(entry.getKey());
             }
     }
     @Override public synchronized boolean hasCalculation(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
@@ -524,6 +524,9 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     /** Diagnostic counter only. Addressed changes, not this global counter, wake continuations. */
     public synchronized long progressRevision() { return progressRevision; }
     private void rememberAddress(PedestrianRouteRequest request, long since) {
+        // A refresh can move a live cursor into an address already occupied
+        // by a cached answer. Cache eviction must never retire that cursor.
+        if (completed.containsKey(request)) removeCompleted(request);
         if (admittedAt.putIfAbsent(request, since) == null)
             calculationAddresses.computeIfAbsent(PedestrianDemandKey.of(request), ignored -> new java.util.LinkedHashSet<>()).add(request);
     }
@@ -546,6 +549,10 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         var address = fairness.capture(request);
         forgetAddress(request); fairness.restore(replacement, address);
         if (!request.sameDemand(replacement)) changes.put(request, PedestrianPlanningChange.Kind.INVALIDATED);
+    }
+    private void invalidateCompleted(PedestrianRouteRequest request) {
+        removeCompleted(request);
+        changes.put(request, PedestrianPlanningChange.Kind.INVALIDATED);
     }
     private void removeCompleted(PedestrianRouteRequest request) {
         knowledgeDemandCache = null;
@@ -635,7 +642,10 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                     retainedSurfaces += result.result().route().size();
                     retainedRegions += result.dependencies().revisions().size();
                 }
-            } else { scopeResultInvalidations++; invalidated(request); }
+            } else {
+                scopeResultInvalidations++;
+                changes.put(request, PedestrianPlanningChange.Kind.INVALIDATED);
+            }
             progressRevision++;
         }
         if (synchronizedScopes.size() >= MAX_RESULTS && !synchronizedScopes.containsKey(scope))
