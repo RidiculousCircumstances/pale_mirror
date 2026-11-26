@@ -8,7 +8,7 @@ import java.util.function.*;
  * resumable calculation, not a worker appointment, stock claim or executor. */
 public final class PedestrianTransferSelection<Cargo, Worker> {
     public record Selected<Cargo, Worker>(Cargo cargo, Worker worker) { }
-    private record Indexed<T>(long index, T value, PedestrianRouteRequest request) { }
+    private record Indexed<T>(long index, long cursorIndex, boolean retry, T value, PedestrianRouteRequest request) { }
     private final PedestrianRouteCandidates<Indexed<Cargo>> transfers;
     private final int window;
     private final java.util.function.Function<Worker, ?> workerIdentity;
@@ -94,7 +94,7 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                 var result = enumerator.advance(index -> {
                     long actual = retry ? retryIndices.get(Math.toIntExact(index)) : index;
                     return describeTransfer.apply(actual).map(choice -> new PedestrianRouteCandidates.Choice<>(
-                            new Indexed<>(actual, choice.value(), choice.request()), choice.request()));
+                            new Indexed<>(actual, index, retry, choice.value(), choice.request()), choice.request()));
                 }, budget);
                 if (result.isEmpty()) { retryTurn = !retry; prefetchPending(); return Optional.empty(); }
                 if (result.orElseThrow().isEmpty()) {
@@ -114,14 +114,20 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
             var choice = current.orElseThrow();
             if (!transfer.request().sameDemand(choice.request()) || !transfer.request().version().equals(choice.request().version())) {
                 var request = choice.request();
-                var route = KnownPedestrianNavigation.queryBetween(request.geometry(), request.start(), request.target());
-                if (route.status() != PedestrianRouteResult.Status.FOUND) {
-                    if (route.awaitable()) { phase = "WAITING_TRANSFER"; PedestrianRoutePlanning.await(request); prefetchPending(); return Optional.empty(); }
+                var ready = PedestrianRoutePlanning.peek(request.geometry(), request.start(), request.target(), request.extent())
+                        .filter(result -> result.status() == PedestrianRouteResult.Status.FOUND);
+                var currentRoute = ready.map(ignored -> KnownPedestrianNavigation.queryBetween(request.geometry(), request.start(), request.target()));
+                if (currentRoute.isEmpty() || currentRoute.orElseThrow().status() != PedestrianRouteResult.Status.FOUND) {
+                    // A changed completed leg is an alternative again. Do not
+                    // acquire it outside the bounded window and pin all other
+                    // current ready transfers behind its new calculation.
+                    var enumerator = transfer.retry() ? workerRetries : transfers;
+                    enumerator.reconsiderSelected(transfer.cursorIndex()); retryTurn = transfer.retry();
                     transfer = null; approaches = null; continue;
                 }
                 if (approaches != null) approaches.reconsiderDescriptions();
             }
-            transfer = new Indexed<>(transfer.index(), choice.value(), choice.request());
+            transfer = new Indexed<>(transfer.index(), transfer.cursorIndex(), transfer.retry(), choice.value(), choice.request());
             if (workers.isEmpty()) { awaitingWorkers = true; phase = "WAITING_WORKER"; prefetchPending(); return Optional.empty(); }
             if (approaches == null) approaches = new PedestrianRouteCandidates<>(workers.size(), window);
             phase = "SELECTING_WORKER";

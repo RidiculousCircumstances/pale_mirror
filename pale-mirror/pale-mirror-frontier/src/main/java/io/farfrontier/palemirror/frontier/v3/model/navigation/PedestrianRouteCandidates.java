@@ -51,6 +51,15 @@ public final class PedestrianRouteCandidates<T> {
         if (deferFallbackAcquisition && !defer) reconsiderDescriptions();
         deferFallbackAcquisition = defer;
     }
+    /** A selected, previously completed candidate needs a fresh route. Return
+     * it to this same bounded window; a metadata-only winner has no acquired
+     * prefix to lose and waits for room while existing calculations continue. */
+    public void reconsiderSelected(long index) {
+        if (index < 0 || index >= size) throw new IllegalArgumentException("foreign selected candidate");
+        if (!pending.contains(index) && pending.size() < window) pending.add(index);
+        else { prefer(List.of(index)); reconsiderDescriptions(); }
+        inspected = 0;
+    }
     /** A different phase can revisit metadata without abandoning this window. */
     public void prefetchPending() { waiting.values().forEach(PedestrianRoutePlanning::prefetch); }
     public record Progress(long next, long discovered, int pending, int inspected, String lastStatus, String lastReason) { }

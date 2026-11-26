@@ -177,6 +177,52 @@ class PedestrianTransferSelectionTest {
                 () -> List.of(2), (worker, cargo) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10))), PreparationSliceBudget.bounded(8)));
         assertEquals(2, ready.observation().result().orElseThrow().orElseThrow().worker());
     }
+    @Test void refreshingAFormerlyReadyLegDoesNotHideAnotherCurrentReadyTransfer() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(2, 2);
+        var initial = PedestrianRoutePlanning.prepareCursor((g, from, to) -> to.equals(at(20)) ? found(from, to) : pending(),
+                PedestrianCalculationMemory.empty(), () -> selector.advance(PedestrianTransferSelectionTest::cargo,
+                        () -> List.of(2), (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        assertTrue(initial.observation().result().isEmpty());
+        PedestrianRouteGeometry changed = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return GROUND.bounds(); }
+            public SurfaceAnchor supportAt(int x, int z) { return GROUND.supportAt(x, z); }
+            public boolean blocked(SurfaceAnchor point) { return false; }
+        };
+        java.util.function.LongFunction<Optional<PedestrianRouteCandidates.Choice<Integer>>> describe = index -> Optional.of(
+                new PedestrianRouteCandidates.Choice<>((int) index, PedestrianRouteRequest.of(changed, at(10 + (int) index), at(20))));
+        var waiting = PedestrianRoutePlanning.prepareCursor((g, from, to) -> to.equals(at(20)) && from.equals(at(11)) ? found(from, to) : pending(),
+                PedestrianCalculationMemory.empty(), () -> selector.advance(describe, () -> List.of(2),
+                        (worker, value) -> Optional.of(PedestrianRouteRequest.of(changed, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        assertTrue(waiting.observation().result().isEmpty());
+        assertTrue(waiting.observation().requests().stream().anyMatch(request -> request.start().equals(at(10)) && request.target().equals(at(20))),
+                "retain the old leg while the alternative still awaits its worker");
+        assertTrue(waiting.observation().requests().stream().anyMatch(request -> request.start().equals(at(2)) && request.target().equals(at(11))),
+                "the ready alternative must reach worker selection before the old leg finishes");
+        var ready = PedestrianRoutePlanning.prepareCursor((g, from, to) -> from.equals(at(10)) && to.equals(at(20)) ? pending() : found(from, to),
+                PedestrianCalculationMemory.empty(), () -> selector.advance(describe, () -> List.of(2),
+                        (worker, value) -> Optional.of(PedestrianRouteRequest.of(changed, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        assertEquals(1, ready.observation().result().orElseThrow().orElseThrow().cargo());
+    }
+    @Test void refreshingAMetadataOnlyWinnerKeepsTheFullAcquiredWindowInsteadOfAddingAnotherSearch() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(2, 1);
+        PedestrianRoutePlanning.prepareCursor((g, from, to) -> to.equals(at(20)) && from.equals(at(11)) ? found(from, to) : pending(),
+                PedestrianCalculationMemory.empty(), () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(2),
+                        (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        PedestrianRouteGeometry changed = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return GROUND.bounds(); }
+            public SurfaceAnchor supportAt(int x, int z) { return GROUND.supportAt(x, z); }
+            public boolean blocked(SurfaceAnchor point) { return false; }
+        };
+        var extra = new AtomicInteger();
+        var ready = PedestrianRoutePlanning.prepareCursor((g, from, to) -> {
+            if (from.equals(at(11)) && to.equals(at(20))) { extra.incrementAndGet(); return pending(); }
+            return found(from, to);
+        }, PedestrianCalculationMemory.empty(), () -> selector.advance(index -> Optional.of(new PedestrianRouteCandidates.Choice<>((int) index,
+                        PedestrianRouteRequest.of(changed, at(10 + (int) index), at(20)))), () -> List.of(2),
+                (worker, value) -> Optional.of(PedestrianRouteRequest.of(changed, at(worker), at(10 + value))), PreparationSliceBudget.bounded(32)));
+        assertEquals(0, ready.observation().result().orElseThrow().orElseThrow().cargo());
+        assertEquals(0, extra.get(), "a formerly cached metadata candidate must not acquire outside the full retained window");
+    }
     @Test void changedGeometryRevalidatesTheSharedLegBeforeUsingAReadyWorker() throws Exception {
         var selector = new PedestrianTransferSelection<Integer, Integer>(1, 2);
         try (var binding = PedestrianRoutePlanning.bind((g, a, b) -> found(a, b))) {
