@@ -31,7 +31,7 @@ public final class StationDeliveryNeeds {
             long backedHeatFloor, Map<String, Integer> successorInputs, Collection<CargoDeliveryNeed> previous, Collection<LogisticsJob> couriers) {
         var result = new ArrayList<>(readPorts(rules, state, stock, stores, equipment, exterior, speed, tick, backedHeatFloor, successorInputs, previous));
         var accepted = stock.allocations().plan().flatMap(plan -> plan.step(state.owner()));
-        if (accepted.isEmpty()) return List.copyOf(result);
+        if (accepted.isEmpty()) return prioritizeActiveHeat(rules, state, stock, tick, couriers, result);
         var step = accepted.orElseThrow();
         for (var entry : stock.allocations().remaining().entrySet()) {
             var use = entry.getKey();
@@ -48,7 +48,26 @@ public final class StationDeliveryNeeds {
             if (quantity > 0) result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, (target == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + use.item()),
                     new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity)))));
         }
-        return List.copyOf(result);
+        return prioritizeActiveHeat(rules, state, stock, tick, couriers, result);
+    }
+    private static List<CargoDeliveryNeed> prioritizeActiveHeat(FrontierRuleset rules, ProductionStationOwnerState station,
+            ResourceStockState stock, long tick, Collection<LogisticsJob> couriers, List<CargoDeliveryNeed> needs) {
+        var operation = station.machine().operation().orElse(null);
+        if (operation == null || operation.transformed() || !rules.production().require(operation.recipeId()).requiresCombustion()
+                || station.machine().burnRemaining(tick) > 0 || !operation.materialsPresent(stock.resources()))
+            return List.copyOf(needs);
+        var fuel = station.station().custody(ActorContainerItemOrder.StationPort.FUEL);
+        var fuelAccount = stock.resources().accounts().get(ContainerResourceAccounts.id(fuel));
+        if (fuelAccount != null && !fuelAccount.lotQuantities().isEmpty()) return List.copyOf(needs);
+        boolean fuelDeliveryNeeded = needs.stream().filter(need -> need.materialDestination().filter(fuel::equals).isPresent())
+                .anyMatch(need -> couriers.stream().noneMatch(need::acceptsPart));
+        if (!fuelDeliveryNeeded) return List.copyOf(needs);
+        // The running batch already holds its exact inputs. Refill the resource
+        // that can resume it before creating extra courier work for its successor.
+        // An admitted input courier retains its own request and custody.
+        var input = station.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+        return needs.stream().filter(need -> need.materialDestination().filter(input::equals).isEmpty()
+                || couriers.stream().anyMatch(need::acceptsPart)).toList();
     }
     private static List<CargoDeliveryNeed> readPorts(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
             List<ContainerRecord> stores, Collection<ExactEquipmentState> equipment, SurfaceAnchor exterior, int speed, long tick,

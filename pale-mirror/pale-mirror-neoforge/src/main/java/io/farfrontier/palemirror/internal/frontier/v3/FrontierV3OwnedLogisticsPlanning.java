@@ -116,11 +116,13 @@ final class FrontierV3OwnedLogisticsPlanning {
         Object catalogResources, catalogJobs, catalogEquipment, catalogSources;
         long readyWaitMillis = -1;
         boolean waiting, exhausted, catalogRefresh, consumerTurn, initialCatalogComplete;
-        boolean compactedCatalog, allContacts;
+        boolean compactedCatalog, allContacts, primaryCatalog;
         String portionPhase = "PREPARING_ENDPOINTS";
         PedestrianTransferSelection<Transfer, Worker> selection;
         Planning(Input input, Need selected) {
             this.input = input; latest = input; geometry = input.geometry(); this.selected = selected;
+            primaryCatalog = selected.value().route() instanceof CargoDeliveryNeed.Supply supply
+                    && supply.receiving() instanceof ShipmentEndpoint.ProductionPort;
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.owner().owner().subject()),
                     new CommandId("executor:delivery-plan/" + UUID.nameUUIDFromBytes(selected.key().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))));
         }
@@ -214,7 +216,14 @@ final class FrontierV3OwnedLogisticsPlanning {
                 catalogResources = input.stock().resources(); catalogJobs = input.owner().jobs(); catalogEquipment = equipmentBasis; catalogSources = input.sources();
             }
             if (sources == null) beginCatalog();
-            if (catalogFinished()) initialCatalogComplete = true;
+            if (catalogFinished()) {
+                if (primaryCatalog) {
+                    // The declared contacts have already been published. Discover alternatives
+                    // while their searches run, without reopening those acquired requests.
+                    primaryCatalog = false;
+                    catalogRefresh = true;
+                } else initialCatalogComplete = true;
+            }
             boolean producerRunnable = !catalogFinished() || catalogRefresh;
             if (selection != null && (!producerRunnable || consumerTurn)) {
                 consumerTurn = false;
@@ -351,6 +360,14 @@ final class FrontierV3OwnedLogisticsPlanning {
                 int maxZ = points.stream().mapToInt(SurfaceAnchor::z).max().orElse(value.station().z());
                 return new ContactSupport(points, new WorldBounds(minX - halo, minZ - halo, maxX - minX + 1 + 2 * halo, maxZ - minZ + 1 + 2 * halo));
             });
+            if (primaryCatalog) {
+                if (!budget.tryAcquire()) return Optional.empty();
+                var point = endpoint.station();
+                var knowledge = ShipmentEndpointComposition.knowledge(catalogGeometry, List.of(endpoint)).forProfile(selected.profile());
+                if (cached.potential.contains(point) && supported(knowledge, point))
+                    return Optional.of(new Endpoint(endpoint, List.of(point), List.of(PedestrianContactComponents.Component.single(point))));
+                return Optional.of(new Endpoint(endpoint, List.of(), List.of()));
+            }
             if (cached.geometry == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(cached.geometry, catalogGeometry, cached.area)) {
                 cached.knowledge = ShipmentEndpointComposition.knowledge(catalogGeometry, List.of(endpoint)).forProfile(selected.profile());
                 cached.accepted.clear(); cached.next = 0; cached.ready = null;

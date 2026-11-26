@@ -59,7 +59,8 @@ public record ResidentBehaviourState(CanonicalOwnerId owner, long revision, Set<
                     || (routine.filter(value -> value == ResidentRoutine.Kind.SIT).isPresent()) != seat.isPresent()
                     || seat.filter(value -> !value.execution().equals(admission.successor())).isPresent()
                     || release.filter(value -> !value.execution().equals(admission.successor())).isPresent()
-                    || phase == Phase.ESCAPING && (purpose != Purpose.SAFETY || routeHint.filter(path -> path.edges() == 1).isEmpty())
+                    || phase == Phase.ESCAPING && (purpose != Purpose.SAFETY || routeHint.filter(path -> path.edges() > 0
+                            && path.edges() <= io.farfrontier.palemirror.frontier.v3.model.combat.EvasionDestinations.MAX_INITIAL_EDGES).isEmpty())
                     || (phase == Phase.RELEASING) != release.isPresent()) throw new IllegalArgumentException("inconsistent personal purpose declaration");
         }
         public SubjectId actor() { return admission.target().subject(); }

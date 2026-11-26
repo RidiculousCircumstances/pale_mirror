@@ -182,7 +182,7 @@ final class FrontierV3OwnedResidentBehaviour {
             } else if (job != null && job.purpose() == Purpose.SAFETY && danger && authority.permitsActuation(job.admission().successor())
                     && (job.phase() == Phase.SELECTING || job.phase() == Phase.ESCAPING || job.phase() == Phase.PAUSING && threat.flatMap(Threat::visibleTarget)
                         .filter(point -> EvasionDestinations.distance(facts.location().supportingSurface(), point) < bootstrap.ruleset().evasion().safeRadius()).isPresent())) {
-                if (job.phase() == Phase.SELECTING && job.goalRevision() == 1 && hot.isPresent()) {
+                if (hot.isPresent() && (job.phase() == Phase.SELECTING && job.goalRevision() == 1 || job.phase() == Phase.PAUSING)) {
                     var observedThreat = sight.map(ResidentBehaviourReview.Sight::target).or(() -> threat.flatMap(Threat::visibleTarget));
                     escapeStep = observedThreat.flatMap(point -> firstEscapeStep(level, nativeBody, facts.location().supportingSurface(), point));
                 }
@@ -247,14 +247,26 @@ final class FrontierV3OwnedResidentBehaviour {
     }
     private Optional<PedestrianPathProof> firstEscapeStep(ServerLevel level, Mob body, SurfaceAnchor origin, SurfaceAnchor threat) {
         if (!FrontierV3SurfaceObservation.at(body, origin)) return Optional.empty();
-        return Arrays.stream(FacilityFacing.values())
-                .map(direction -> SurfaceAnchor.at(origin.x() + direction.x(), origin.y(), origin.z() + direction.z()))
-                .filter(next -> bootstrap.bounds().contains(next.support()) && EvasionDestinations.startsAway(origin, next, threat))
-                .sorted(Comparator.comparingDouble((SurfaceAnchor next) -> EvasionDestinations.distance(next, threat)).reversed())
-                .filter(next -> FrontierV3LoadedWorld.ready(level, new net.minecraft.core.BlockPos(next.x(), next.y() + 1, next.z())))
-                .filter(next -> FrontierV3SemanticMovement.targetIsNavigable(level, body, next))
-                .filter(next -> FrontierV3PathClearance.move(level, body, body.position(), FrontierV3SemanticMovement.point(level, next, body.getBbWidth())))
-                .findFirst().map(next -> PedestrianPathProof.from(List.of(origin, next)));
+        var path = new ArrayList<SurfaceAnchor>();
+        path.add(origin);
+        var collision = new FrontierV3PathClearance.Query(level, body);
+        var from = body.position();
+        for (int edge = 0; edge < EvasionDestinations.MAX_INITIAL_EDGES; edge++) {
+            var here = path.getLast();
+            var currentFeet = from;
+            var next = Arrays.stream(FacilityFacing.values())
+                    .map(direction -> SurfaceAnchor.at(here.x() + direction.x(), here.y(), here.z() + direction.z()))
+                    .filter(point -> bootstrap.bounds().contains(point.support()) && EvasionDestinations.startsAway(here, point, threat))
+                    .sorted(Comparator.comparingDouble((SurfaceAnchor point) -> EvasionDestinations.distance(point, threat)).reversed())
+                    .filter(point -> FrontierV3LoadedWorld.ready(level, new net.minecraft.core.BlockPos(point.x(), point.y() + 1, point.z())))
+                    .filter(point -> FrontierV3SemanticMovement.targetIsNavigable(level, body, point))
+                    .filter(point -> collision.move(currentFeet, FrontierV3SemanticMovement.point(level, point, body.getBbWidth())))
+                    .findFirst();
+            if (next.isEmpty()) break;
+            path.add(next.orElseThrow());
+            from = FrontierV3SemanticMovement.point(level, path.getLast(), body.getBbWidth());
+        }
+        return path.size() == 1 ? Optional.empty() : Optional.of(PedestrianPathProof.from(path));
     }
     private static Optional<ActorActuationId> hot(ActorActuationFacts facts, Mob actor) {
         if (actor == null || !actor.isAlive() || !facts.executionAdmitted()) return Optional.empty();

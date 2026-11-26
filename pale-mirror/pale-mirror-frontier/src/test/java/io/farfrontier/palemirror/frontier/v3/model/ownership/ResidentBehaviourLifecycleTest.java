@@ -203,7 +203,7 @@ class ResidentBehaviourLifecycleTest {
         assertEquals(west, state.jobs().get(PERSON).target());
         assertEquals(acquire.successor(), state.jobs().get(PERSON).admission().successor());
         assertEquals(state, ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(state)));
-        state = review(state, person, Optional.empty(), Optional.empty(), false, 1001 + 2L * rules.reviewTicks());
+        state = review(state, person, Optional.empty(), Optional.empty(), false, 1001 + 3L * rules.reviewTicks());
         assertEquals(Phase.SELECTING, state.jobs().get(PERSON).phase());
         assertTrue(ResidentBehaviourReview.review(state, ROUTINES, rules, move).isEmpty(),
                 "an expired local leg must not be reissued while selecting shelter");

@@ -125,8 +125,8 @@ public final class ResidentBehaviourReview {
                     var release = new ResidentAuthorityChange.Release(authority.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE, ++sequence), authority.generation(), currentJob.admission().successor());
                     jobs.put(actor, currentJob.releasing(release, tick));
                 } else if (!finish && authority.pending().isEmpty() && currentJob.purpose() == Purpose.SAFETY
-                        && currentJob.phase() == Phase.SELECTING && currentJob.goalRevision() == 1
-                        && acceptedEscapeStep(input, current, actor)) {
+                        && (currentJob.phase() == Phase.SELECTING && currentJob.goalRevision() == 1 || currentJob.phase() == Phase.PAUSING)
+                        && input.escapeStep().isPresent() && acceptedEscapeStep(input, current, actor)) {
                     jobs.put(actor, currentJob.escapeStep(input.escapeStep().orElseThrow(), tick));
                 } else if (!finish && authority.pending().isEmpty() && currentJob.purpose() == Purpose.SAFETY
                         && (currentJob.phase() == Phase.SELECTING || currentJob.phase() == Phase.PAUSING || currentJob.phase() == Phase.ESCAPING) &&
@@ -135,9 +135,11 @@ public final class ResidentBehaviourReview {
                         && !EvasionDestinations.rank(person.body().body().location().supportingSurface(), Optional.ofNullable(threats.get(actor)).flatMap(Threat::visibleTarget),
                             List.of(input.saferTarget().orElseThrow()), List.of(), safety).isEmpty())
                     jobs.put(actor, currentJob.target(input.saferTarget().orElseThrow(), input.saferRouteHint(), tick));
-                else if (!finish && currentJob.phase() == Phase.ESCAPING
-                        && (person.arrived(currentJob) || tick >= currentJob.phaseAt() + 2L * safety.reviewTicks()))
-                    jobs.put(actor, currentJob.phase(Phase.SELECTING, tick));
+                else if (!finish && currentJob.phase() == Phase.ESCAPING) {
+                    if (person.arrived(currentJob)) jobs.put(actor, currentJob.phase(Phase.PAUSING, tick));
+                    else if (tick >= currentJob.phaseAt() + safety.reviewTicks() * (2 + currentJob.routeHint().orElseThrow().edges()))
+                        jobs.put(actor, currentJob.phase(Phase.SELECTING, tick));
+                }
                 else if (!finish && currentJob.phase() == Phase.WALKING && person.arrived(currentJob))
                     jobs.put(actor, currentJob.phase(currentJob.seat().isPresent() ? Phase.SEATING : Phase.PAUSING, tick));
             }
@@ -148,12 +150,19 @@ public final class ResidentBehaviourReview {
     private static boolean acceptedEscapeStep(Input input, ResidentBehaviourState state, SubjectId actor) {
         var threat = state.threats().get(actor);
         var origin = input.person().body().body().location().supportingSurface();
-        return threat != null && input.escapeStep().filter(step -> step.edges() == 1 && step.origin().equals(origin))
-                .filter(step -> step.destination().y() == origin.y()
-                        && Math.abs(step.destination().x() - origin.x()) + Math.abs(step.destination().z() - origin.z()) == 1)
-                .filter(step -> threat.visibleTarget().filter(target -> EvasionDestinations.startsAway(origin, step.destination(), target)).isPresent())
-                .isPresent();
+        if (threat == null || threat.visibleTarget().isEmpty()) return false;
+        var target = threat.visibleTarget().orElseThrow();
+        var proof = input.escapeStep().orElseThrow();
+        if (!proof.origin().equals(origin) || proof.edges() < 1 || proof.edges() > EvasionDestinations.MAX_INITIAL_EDGES) return false;
+        var previous = origin;
+        for (var step : proof.surfaces().subList(1, Math.toIntExact(proof.edges()) + 1)) {
+            if (step.y() != previous.y() || Math.abs(step.x() - previous.x()) + Math.abs(step.z() - previous.z()) != 1
+                    || !EvasionDestinations.startsAway(previous, step, target)) return false;
+            previous = step;
+        }
+        return true;
     }
+
     private static boolean admissible(Job job, ResidentAuthorityState authority) {
         var current = authority.current(); var admission = job.admission().admission();
         if (current.isEmpty()) return admission == ResidentAuthorityChange.Admission.VACANT && authority.continuations().isEmpty();

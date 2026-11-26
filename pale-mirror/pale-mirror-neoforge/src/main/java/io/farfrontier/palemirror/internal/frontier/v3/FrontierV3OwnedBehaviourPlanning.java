@@ -30,6 +30,7 @@ final class FrontierV3OwnedBehaviourPlanning {
         SeatPlace routeSeat;
         List<SurfaceAnchor> candidates; Map<SurfaceAnchor, SeatPlace> seats = Map.of();
         final EvasionCandidateCursor safetyColumns;
+        final WorldBounds safetyArea;
         List<SurfaceAnchor> enumerated = new ArrayList<>(); int candidate;
         volatile Map<String, Object> observation = Map.of("stage", "STARTING");
         boolean waiting, refusedOrigin;
@@ -40,6 +41,7 @@ final class FrontierV3OwnedBehaviourPlanning {
             basis = input; geometry = input.geometry(); latest = geometry;
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.owner().subject()),
                     new CommandId("executor:personal-destination/" + input.authority().owner().subject().value().replace(':', '/') + "/" + input.purpose().wireTag()));
+            safetyArea = input.purpose() == ResidentBehaviourState.Purpose.SAFETY ? safetyArea(input) : null;
             safetyColumns = input.purpose() == ResidentBehaviourState.Purpose.SAFETY ? new EvasionCandidateCursor(input.facts().location().supportingSurface(),
                     input.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget), geometry.bootstrap().ruleset().evasion().searchRadius()) : null;
         }
@@ -50,7 +52,7 @@ final class FrontierV3OwnedBehaviourPlanning {
                 return Optional.of(new Step(Optional.of(new Selection(Optional.of(basis.routine()), origin, Optional.empty(), PedestrianPathProof.from(List.of(origin)), false))));
             var budget = PreparationSliceBudget.bounded(8);
             try {
-                if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
+                if (!samePlanningGeometry(geometry, latest, safetyArea)) {
                     // Consume an already completed exact read before replacing its advisory basis.
                     // Without that read, acquire new work only against the newer geometry.
                     var completed = completedCandidate(origin, safety); if (completed.isPresent()) return completed;
@@ -173,10 +175,11 @@ final class FrontierV3OwnedBehaviourPlanning {
     FrontierV3OwnedBehaviourPlanning(Runnable ready) { this.ready = ready; }
     Optional<Selection> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         if (task != null && !matches(task.basis, input)) clear();
-        if (negative != null && matches(negative, input) && KnownPedestrianRouteKnowledge.sameGeometryInputs(negative.geometry(), input.geometry()) && tick < retryAfter) return Optional.empty();
+        if (negative != null && matches(negative, input) && samePlanningGeometry(negative.geometry(), input.geometry(),
+                input.purpose() == ResidentBehaviourState.Purpose.SAFETY ? safetyArea(input) : null) && tick < retryAfter) return Optional.empty();
         if (task == null) task = new Planning(input); var current = task;
         if (current.future == null) current.latest = input.geometry();
-        if (current.waiting && !FrontierV3ResidentNavigation.nativeReady(current.key) && KnownPedestrianRouteKnowledge.sameGeometryInputs(current.geometry, current.latest)) return Optional.empty();
+        if (current.waiting && !FrontierV3ResidentNavigation.nativeReady(current.key) && samePlanningGeometry(current.geometry, current.latest, current.safetyArea)) return Optional.empty();
         current.waiting = false;
         if (current.future != null) {
             if (!current.future.isDone()) return Optional.empty(); var step = current.future.join(); current.future = null;
@@ -207,6 +210,16 @@ final class FrontierV3OwnedBehaviourPlanning {
         var current = task; if (current == null) return Map.of("stage", negative == null ? "IDLE" : "NO_DESTINATION");
         var values = new HashMap<String, Object>(current.observation); values.put("waitingNative", current.waiting);
         values.put("computing", current.future != null && !current.future.isDone()); return Map.copyOf(values);
+    }
+    private static WorldBounds safetyArea(Input input) {
+        var origin = input.facts().location().supportingSurface();
+        int radius = input.geometry().bootstrap().ruleset().evasion().searchRadius()
+                + input.facts().location().navigationProfile().footprintRadius() + 3;
+        return new WorldBounds(origin.x() - radius, origin.z() - radius, 2 * radius + 1, 2 * radius + 1);
+    }
+    private static boolean samePlanningGeometry(FrontierWorldState old, FrontierWorldState current, WorldBounds area) {
+        return area == null ? KnownPedestrianRouteKnowledge.sameGeometryInputs(old, current)
+                : KnownPedestrianRouteKnowledge.sameGeometryInputs(old, current, area);
     }
     private static boolean acceptableCurrentEscape(Input input, Selection selection) {
         if (input.purpose() != ResidentBehaviourState.Purpose.SAFETY) return true;

@@ -3,6 +3,7 @@ import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import java.util.*;
 /** Pure bounded ranking; shared known geometry/routes supply the candidates. */
 public final class EvasionDestinations {
+    public static final int MAX_INITIAL_EDGES = 4;
     public static List<SurfaceAnchor> rank(SurfaceAnchor origin,Optional<SurfaceAnchor> threat,List<SurfaceAnchor> candidates,List<SurfaceAnchor> protection,EvasionRules rules){
         return candidates.stream().distinct().filter(p->!p.equals(origin))
                 .filter(p->threat.isEmpty() || ((double)p.x()-origin.x())*(threat.orElseThrow().x()-(double)origin.x())
