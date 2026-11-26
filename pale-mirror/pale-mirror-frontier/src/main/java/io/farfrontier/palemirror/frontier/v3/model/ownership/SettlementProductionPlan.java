@@ -9,8 +9,26 @@ import java.util.*;
  * requirements; only the stock owner can admit assignments against real stock. */
 public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         Set<SubjectId> stores, Set<String> managedItems, List<Step> steps, Map<String, Long> shortfalls,
-        List<ProductionChainAllocation.PlannedProcess> chain, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply, Map<String, Long> targets) {
+        List<ProductionChainAllocation.PlannedProcess> chain, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply, Map<String, Long> targets,
+        List<Allocation> allocations) {
     public enum Phase { SUPPLY, WORK, DISPATCH }
+    /** One indivisible group of target quantities at a producer's ports. */
+    public record Allocation(SubjectId step, boolean required, Map<String, Long> materials, Map<String, Long> fuel) {
+        public Allocation {
+            Objects.requireNonNull(step);
+            materials = Map.copyOf(materials);
+            fuel = Map.copyOf(fuel);
+            if (materials.size() > 256 || fuel.size() > 1 || materials.isEmpty() && fuel.isEmpty()
+                    || materials.values().stream().anyMatch(count -> count < 1)
+                    || fuel.values().stream().anyMatch(count -> count < 1 || count > 64))
+                throw new IllegalArgumentException("invalid economic allocation group");
+        }
+        boolean matches(Step operation) {
+            return operation.phase() != Phase.DISPATCH && step.equals(operation.id())
+                    && materials.entrySet().stream().allMatch(entry -> entry.getValue() <= operation.materials().getOrDefault(entry.getKey(), 0))
+                    && (fuel.isEmpty() || operation.fuelPort().isPresent() && operation.fuels().keySet().containsAll(fuel.keySet()));
+        }
+    }
     public record Step(SubjectId id, CanonicalOwnerId producer, ProductionRecipe.Id recipe,
             Phase phase, ResourceCustody.Container input, Optional<ResourceCustody.Container> fuelPort,
             Map<String, Integer> materials, Optional<StationSupplyOrder> preparation,
@@ -29,18 +47,27 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         }
     }
     public SettlementProductionPlan {
-        targets = Map.copyOf(targets); Objects.requireNonNull(supply); Objects.requireNonNull(owner); stores = Set.copyOf(stores); managedItems = Set.copyOf(managedItems); steps = List.copyOf(steps); shortfalls = Map.copyOf(shortfalls); chain = List.copyOf(chain);
+        targets = Map.copyOf(targets); Objects.requireNonNull(supply); Objects.requireNonNull(owner); stores = Set.copyOf(stores); managedItems = Set.copyOf(managedItems); steps = List.copyOf(steps); shortfalls = Map.copyOf(shortfalls); chain = List.copyOf(chain); allocations = List.copyOf(allocations);
         if (owner.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY || sequence < 1 || steps.size() > 4096 || managedItems.size() > 256 || stores.size() > 4096
                 || targets.size() > 256 || targets.values().stream().anyMatch(value -> value < 0) || chain.size() > 256 || shortfalls.size() > 256 || shortfalls.values().stream().anyMatch(value -> value < 0)
                 || steps.stream().map(Step::id).distinct().count() != steps.size()
                 || steps.stream().anyMatch(step -> !step.producer().world().equals(owner.world())))
             throw new IllegalArgumentException("invalid settlement production decision");
+        var byId = new HashMap<SubjectId, Step>(); steps.forEach(step -> byId.put(step.id(), step));
+        for (var allocation : allocations) {
+            var operation = byId.get(allocation.step());
+            if (operation == null || !allocation.matches(operation) || !managedItems.containsAll(allocation.materials().keySet())
+                    || !managedItems.containsAll(allocation.fuel().keySet()))
+                throw new IllegalArgumentException("economic allocation has no matching managed step");
+        }
+        if (allocations.size() > 8192) throw new IllegalArgumentException("too many economic allocation groups");
     }
     public Optional<Step> step(CanonicalOwnerId producer) {
         return steps.stream().filter(step -> step.producer().equals(producer) && step.phase() != Phase.DISPATCH).findFirst();
     }
     public boolean sameDecision(SettlementProductionPlan other) {
         return owner.equals(other.owner) && stores.equals(other.stores) && managedItems.equals(other.managedItems)
-                && steps.equals(other.steps) && shortfalls.equals(other.shortfalls) && chain.equals(other.chain) && supply.equals(other.supply) && targets.equals(other.targets);
+                && steps.equals(other.steps) && shortfalls.equals(other.shortfalls) && chain.equals(other.chain) && supply.equals(other.supply) && targets.equals(other.targets)
+                && allocations.equals(other.allocations);
     }
 }

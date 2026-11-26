@@ -9,16 +9,17 @@ import java.util.*;
  * Native admission spends permission before execution; its retained request
  * remains authoritative through observation even if the plan changes. */
 public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
-        Map<EconomicResourceUse, Long> remaining, Map<String, Long> unassigned) {
+        Map<EconomicResourceUse, Long> remaining, Map<String, Long> unassigned, Set<SubjectId> shortfalls) {
     public ResourceAllocationState {
         Objects.requireNonNull(plan); remaining = Map.copyOf(remaining); unassigned = Map.copyOf(unassigned);
-        if (remaining.size() > 8192 || unassigned.size() > 256
+        shortfalls = Set.copyOf(shortfalls);
+        if (remaining.size() > 8192 || unassigned.size() > 256 || shortfalls.size() > 4096
                 || remaining.values().stream().anyMatch(value -> value < 0)
                 || unassigned.values().stream().anyMatch(value -> value < 0)
-                || plan.isEmpty() && (!remaining.isEmpty() || !unassigned.isEmpty()))
+                || plan.isEmpty() && (!remaining.isEmpty() || !unassigned.isEmpty() || !shortfalls.isEmpty()))
             throw new IllegalArgumentException("invalid bounded economic assignments");
     }
-    public static ResourceAllocationState fresh() { return new ResourceAllocationState(Optional.empty(), Map.of(), Map.of()); }
+    public static ResourceAllocationState fresh() { return new ResourceAllocationState(Optional.empty(), Map.of(), Map.of(), Set.of()); }
     public long sequence() { return plan.map(SettlementProductionPlan::sequence).orElse(0L); }
     public boolean manages(String kind) { return plan.filter(value -> value.managedItems().contains(kind)).isPresent(); }
     public long available(String kind, Optional<EconomicResourceUse> use) {
@@ -37,58 +38,85 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
                 .sorted(Comparator.comparing(entry -> entry.getKey().item())).findFirst()
                 .map(entry -> new io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement(entry.getKey().item(), Math.min(64, entry.getValue()))));
     }
+    public boolean acceptsPreparation(StationSupplyOrder order) {
+        return plan.isEmpty() || !shortfalls.contains(order.output())
+                && plan.orElseThrow().step(order.producer()).flatMap(SettlementProductionPlan.Step::preparation).filter(order::equals).isPresent();
+    }
     public ResourceAllocationState admit(ResourceStockState stock, SettlementProductionPlan decision) {
         if (!stock.owner().world().equals(decision.owner().world()) || !stock.owner().subject().equals(decision.owner().subject()) || decision.sequence() <= sequence())
             throw new IllegalArgumentException("economic allocation lost its settlement or predecessor");
-        var free = stored(stock, decision);
-        // Already admitted HOT effects keep their real source portion. The new
-        // decision cannot assign those still-visible units a second time.
-        for (var pending : stock.pending().values()) {
-            var order = transfer(pending.request());
-            if (order != null && order.direction() == ActorContainerItemOrder.Direction.TAKE
-                    && order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion && warehouse(portion.sourceCustody()))
-                subtract(free, portion.itemKind(), quantity(portion));
+        var budget = new Budget(stock, decision.stores(), decision.managedItems());
+        var steps = new HashMap<SubjectId, SettlementProductionPlan.Step>();
+        decision.steps().forEach(step -> steps.put(step.id(), step));
+        var shortfalls = new HashSet<SubjectId>();
+        for (var group : decision.allocations()) {
+            if (shortfalls.contains(group.step())) continue;
+            if (!budget.assign(steps.get(group.step()), group) && group.required()) shortfalls.add(group.step());
         }
-        var grants = new LinkedHashMap<EconomicResourceUse, Long>();
-        // Preserve a borrower already at the source. Its exact purpose survives
-        // generation changes; unused grants disappear when that access closes.
-        for (var access : stock.access().values()) access.economicUse().ifPresent(use -> {
-            long keep = Math.min(free.getOrDefault(use.item(), 0L), remaining.getOrDefault(use, 0L));
-            if (keep > 0 && !grants.containsKey(use)) { grants.put(use, keep); subtract(free, use.item(), keep); }
-        });
-        // Conversion inputs are assigned before fuel. A fallback can use only
-        // the residue; it cannot burn the material allocated to its supplier.
-        for (var step : decision.steps()) for (var material : new TreeMap<>(step.materials()).entrySet()) {
-            var use = new EconomicResourceUse(step.id(), step.producer(), step.input(), material.getKey());
-            long needed = Math.max(0, material.getValue() - present(stock, step.input(), material.getKey()) - grants.getOrDefault(use, 0L) - pinned(stock, use));
-            grant(grants, free, use, needed);
-        }
-        for (var step : decision.steps()) if (step.fuelPort().isPresent() && !step.fuels().isEmpty() && step.heat() > 0) {
-            var destination = step.fuelPort().orElseThrow();
-            var kinds = new TreeSet<String>(); long backed = 0;
-            for (var fuel : step.fuels().entrySet()) {
-                long count = present(stock, destination, fuel.getKey());
-                if (count > 0) kinds.add(fuel.getKey());
-                var key = new EconomicResourceUse(step.id(), step.producer(), destination, fuel.getKey());
-                backed = Math.addExact(backed, Math.multiplyExact(count + pinned(stock, key) + grants.getOrDefault(key, 0L), fuel.getValue()));
-            }
-            long missing = Math.max(0, step.heat() - backed);
-            var candidates = step.fuels().keySet().stream().sorted(Comparator
-                    .<String>comparingInt(kind -> step.preferredFuel().filter(kind::equals).isPresent() ? 0 : 1).thenComparing(java.util.function.Function.identity())).toList();
-            for (var kind : candidates) {
-                if (!kinds.isEmpty() && !kinds.contains(kind) && step.preferredFuel().filter(kind::equals).isEmpty()) continue;
-                // Drain a previous kind rather than perpetually refilling it
-                // while the chosen conversion fuel is already available.
-                if (step.preferredFuel().filter(preferred -> !preferred.equals(kind) && free.getOrDefault(preferred, 0L) > 0).isPresent() && backed > 0) continue;
-                long heat = step.preferredFuel().filter(kind::equals).isPresent() ? missing : Math.max(0, Math.min(missing, step.currentHeat() - backed));
-                long wanted = Math.min(64 - present(stock, destination, kind), Math.ceilDiv(heat, step.fuels().get(kind)));
-                var use = new EconomicResourceUse(step.id(), step.producer(), destination, kind);
-                long assigned = grant(grants, free, use, Math.max(0, wanted - grants.getOrDefault(use, 0L)));
-                if (assigned > 0 || grants.getOrDefault(use, 0L) > 0) break; // PLACE retains the actual mixed-kind capacity wait.
-            }
-        }
-        return new ResourceAllocationState(Optional.of(decision), grants, free);
+        return new ResourceAllocationState(Optional.of(decision), budget.grants, budget.free, shortfalls);
     }
+
+    /** Actual warehouse residue after commitments, shared by planning and confirmation. */
+    static final class Budget {
+        private final ResourceStockState stock;
+        private final Map<String, Long> free;
+        private final Map<EconomicResourceUse, Long> grants = new LinkedHashMap<>();
+        private final Map<EconomicResourceUse, Long> pending = new HashMap<>();
+
+        Budget(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed) {
+            this.stock = stock;
+            free = stored(stock, stores, managed);
+            // An unobserved native TAKE still appears in the ledger. Its units
+            // are unavailable to other work but already cover its own target.
+            for (var retained : stock.pending().values()) {
+                if (retained.observed().isPresent()) continue;
+                var order = transfer(retained.request());
+                if (order == null || order.direction() != ActorContainerItemOrder.Direction.TAKE
+                        || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
+                        || !warehouse(portion.sourceCustody()) || !stores.contains(((ResourceCustody.Container) portion.sourceCustody()).containerId())
+                        || portion.claimId().isPresent()) continue;
+                long units = quantity(portion);
+                subtract(free, portion.itemKind(), units);
+                retained.request().access().economicUse().ifPresent(use -> pending.merge(use, units, Math::addExact));
+            }
+            var accesses = stock.access().values().stream().flatMap(access -> access.economicUse().stream()).distinct()
+                    .sorted(Comparator.comparing(EconomicResourceUse::toString)).toList();
+            for (var use : accesses) {
+                long keep = Math.min(free(use.item()), stock.allocations().remaining().getOrDefault(use, 0L));
+                if (keep > 0) {
+                    grants.put(use, keep);
+                    subtract(free, use.item(), keep);
+                }
+            }
+        }
+
+        long free(String item) { return free.getOrDefault(item, 0L); }
+
+        long covered(EconomicResourceUse use) {
+            return present(stock, use.destination(), use.item()) + reserved(use);
+        }
+        long reserved(EconomicResourceUse use) { return pending.getOrDefault(use, 0L) + grants.getOrDefault(use, 0L); }
+
+        boolean assign(SettlementProductionPlan.Step step, SettlementProductionPlan.Allocation group) {
+            var wanted = new LinkedHashMap<EconomicResourceUse, Long>();
+            group.materials().forEach((item, count) -> need(wanted, step, step.input(), item, count));
+            group.fuel().forEach((item, count) -> need(wanted, step, step.fuelPort().orElseThrow(), item, count));
+            var combined = new HashMap<String, Long>();
+            wanted.forEach((use, count) -> combined.merge(use.item(), count, Math::addExact));
+            if (combined.entrySet().stream().anyMatch(entry -> entry.getValue() > free(entry.getKey()))) return false;
+            wanted.forEach((use, count) -> grants.merge(use, count, Math::addExact));
+            combined.forEach((item, count) -> subtract(free, item, count));
+            return true;
+        }
+
+        private void need(Map<EconomicResourceUse, Long> wanted, SettlementProductionPlan.Step step, ResourceCustody.Container port,
+                String item, long target) {
+            var use = new EconomicResourceUse(step.id(), step.producer(), port, item);
+            long missing = target - covered(use);
+            if (missing > 0) wanted.put(use, missing);
+        }
+    }
+
     public ResourceAllocationState spend(ResourceStockState stock, ResourceStockChange.Borrow access, ActorResourceItemOrder instruction) {
         if (!(instruction instanceof ActorContainerItemOrder order) || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)) return this;
         if (plan.isPresent() && order.direction() == ActorContainerItemOrder.Direction.PLACE && portion.destinationCustody() instanceof ResourceCustody.Container destination
@@ -111,10 +139,10 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         if (quantity < 1 || available(kind, use) < quantity) throw new IllegalArgumentException("ECONOMIC_ALLOCATION_REQUIRED " + kind);
         if (use.isPresent()) {
             var next = new HashMap<>(remaining); next.put(use.orElseThrow(), next.get(use.orElseThrow()) - quantity);
-            return new ResourceAllocationState(plan, next, unassigned);
+            return new ResourceAllocationState(plan, next, unassigned, shortfalls);
         }
         var next = new HashMap<>(unassigned); next.put(kind, next.get(kind) - quantity);
-        return new ResourceAllocationState(plan, remaining, next);
+        return new ResourceAllocationState(plan, remaining, next, shortfalls);
     }
     public void require(StationStockUse use) {
         if (plan.isEmpty()) return;
@@ -132,17 +160,12 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         if (request instanceof ResourceStockChange.Transfer transfer && transfer.order() instanceof ActorContainerItemOrder order) return order;
         return request instanceof ResourceStockSourceTransfer transfer ? transfer.order() : null;
     }
-    private static long grant(Map<EconomicResourceUse, Long> grants, Map<String, Long> free, EconomicResourceUse use, long wanted) {
-        long count = Math.min(wanted, free.getOrDefault(use.item(), 0L));
-        if (count > 0) { grants.merge(use, count, Math::addExact); subtract(free, use.item(), count); }
-        return count;
-    }
-    private static Map<String, Long> stored(ResourceStockState stock, SettlementProductionPlan decision) {
-        var result = new TreeMap<String, Long>(); decision.managedItems().forEach(kind -> result.put(kind, 0L));
+    private static Map<String, Long> stored(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed) {
+        var result = new TreeMap<String, Long>(); managed.forEach(kind -> result.put(kind, 0L));
         for (var account : stock.resources().accounts().values()) if (account.custody() instanceof ResourceCustody.Container container
-                && warehouse(container) && decision.stores().contains(container.containerId())) {
+                && warehouse(container) && stores.contains(container.containerId())) {
             var kinds = account.lotQuantities().keySet().stream().map(id -> stock.resources().lots().get(id).itemKind()).collect(java.util.stream.Collectors.toSet());
-            for (var kind : kinds) if (decision.managedItems().contains(kind))
+            for (var kind : kinds) if (managed.contains(kind))
                 result.merge(kind, (long) stock.resources().unclaimedQuantity(account.id(), stock.owner().subject(), kind), Math::addExact);
         }
         return result;
@@ -155,10 +178,5 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         return custody instanceof ResourceCustody.Container container && container.section().equals(ContainerSectionId.STOCK);
     }
     private static long quantity(ActorContainerItemOrder.Portion.Fungible portion) { return portion.lotQuantities().values().stream().mapToLong(Integer::longValue).sum(); }
-    private static long pinned(ResourceStockState stock, EconomicResourceUse use) {
-        return stock.pending().values().stream().filter(value -> value.request().access().economicUse().equals(Optional.of(use)))
-                .map(value -> transfer(value.request())).filter(Objects::nonNull).filter(order -> order.direction() == ActorContainerItemOrder.Direction.TAKE)
-                .mapToLong(order -> quantity((ActorContainerItemOrder.Portion.Fungible) order.portion())).sum();
-    }
     private static void subtract(Map<String, Long> quantities, String kind, long count) { quantities.computeIfPresent(kind, (ignored, value) -> Math.max(0, value - count)); }
 }

@@ -29,6 +29,11 @@ final class SettlementProductionPlanCodec {
         for (var process : value.chain()) {
             out.writeUTF(process.process()); out.writeUTF(process.product()); out.writeLong(process.batches()); quantities(out, process.inputs()); quantities(out, process.fuels());
         }
+        out.writeInt(value.allocations().size());
+        for (var allocation : value.allocations()) {
+            out.writeUTF(allocation.step().value()); out.writeBoolean(allocation.required());
+            quantities(out, allocation.materials()); quantities(out, allocation.fuel());
+        }
     }
     static SettlementProductionPlan plan(DataInputStream in) throws IOException {
         var owner = ResidentAuthorityCodec.owner(in); long sequence = in.readLong();
@@ -47,7 +52,10 @@ final class SettlementProductionPlanCodec {
         var supply = SupplyPlanCodec.read(in); var targets = quantities(in);
         var shortfalls = quantities(in); var chain = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess>();
         for (int i = 0, n = count(in, 256); i < n; i++) chain.add(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(in.readUTF(), in.readUTF(), in.readLong(), quantities(in), quantities(in)));
-        return new SettlementProductionPlan(owner, sequence, stores, items, steps, shortfalls, chain, supply, targets);
+        var allocations = new ArrayList<SettlementProductionPlan.Allocation>();
+        for (int i = 0, n = count(in, 8192); i < n; i++)
+            allocations.add(new SettlementProductionPlan.Allocation(new SubjectId(in.readUTF()), in.readBoolean(), quantities(in), quantities(in)));
+        return new SettlementProductionPlan(owner, sequence, stores, items, steps, shortfalls, chain, supply, targets, allocations);
     }
     static void use(DataOutputStream out, EconomicResourceUse use) throws IOException {
         out.writeUTF(use.step().value()); ResidentAuthorityCodec.owner(out, use.producer());
@@ -61,11 +69,16 @@ final class SettlementProductionPlanCodec {
         out.writeInt(value.remaining().size());
         for (var use : value.remaining().keySet().stream().sorted(Comparator.comparing(EconomicResourceUse::toString)).toList()) { use(out, use); out.writeLong(value.remaining().get(use)); }
         quantities(out, value.unassigned());
+        out.writeInt(value.shortfalls().size());
+        for (var step : new TreeSet<>(value.shortfalls())) out.writeUTF(step.value());
     }
     static ResourceAllocationState assignments(DataInputStream in) throws IOException {
         var plan = in.readBoolean() ? Optional.of(plan(in)) : Optional.<SettlementProductionPlan>empty();
         var remaining = new HashMap<EconomicResourceUse, Long>(); for (int i = 0, n = count(in, 8192); i < n; i++) unique(remaining, use(in), in.readLong());
-        return new ResourceAllocationState(plan, remaining, quantities(in));
+        var unassigned = quantities(in);
+        var shortfalls = new HashSet<SubjectId>();
+        for (int i = 0, n = count(in, 4096); i < n; i++) if (!shortfalls.add(new SubjectId(in.readUTF()))) throw new IOException("duplicate stock shortfall");
+        return new ResourceAllocationState(plan, remaining, unassigned, shortfalls);
     }
     private static ResourceCustody.Container container(DataInputStream in) throws IOException {
         if (!(FungibleResourceStateCodec.readResourceCustody(in) instanceof ResourceCustody.Container value)) throw new IOException("economic endpoint must be a container");

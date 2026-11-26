@@ -57,9 +57,8 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), receipt(true, state)))
                 .onCommand(Prepare.class, (state, command) -> {
                     if (state.supply().equals(Optional.of(command.order()))) return Effect().reply(command.reply(), receipt(true, state));
-                    if (resources != null && resources.allocations().plan().isPresent()
-                            && resources.allocations().plan().flatMap(plan -> plan.step(state.owner())).flatMap(SettlementProductionPlan.Step::preparation)
-                                .filter(command.order()::equals).isEmpty()) return Effect().reply(command.reply(), receipt(false, state));
+                    if (resources != null && !resources.allocations().acceptsPreparation(command.order()))
+                        return Effect().reply(command.reply(), receipt(false, state));
                     ProductionStationOwnerState.Changed change;
                     try { command.order().require(recipes, state.station()); change = state.prepared(command.order(), command.basis()); change.apply(state); }
                     catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), receipt(false, state)); }

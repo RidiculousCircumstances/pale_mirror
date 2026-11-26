@@ -213,8 +213,10 @@ public final class FrontierV3TemporalBakery {
                     boolean running = state.machine().operation().filter(operation -> operation.outputId().value().equals(entry.order.output()))
                             .flatMap(ProductionOperation::progress).filter(WorkProgress::running).isPresent();
                     boolean assigned = stock.allocations().remaining().entrySet().stream().anyMatch(value -> value.getKey().step().equals(step.id()) && value.getValue() > 0);
-                    kind = running || entry.remote == Stage.STORE ? ProgressKind.RUNNING : assigned ? ProgressKind.ALLOCATED : ProgressKind.WAITING_RESOURCES;
+                    boolean shortfall = stock.allocations().shortfalls().contains(step.id());
+                    kind = running || entry.remote == Stage.STORE ? ProgressKind.RUNNING : assigned && !shortfall ? ProgressKind.ALLOCATED : ProgressKind.WAITING_RESOURCES;
                     reason = running ? "station work clock running" : entry.remote == Stage.STORE ? "dispatching confirmed output"
+                            : shortfall ? "stock changed before confirming the complete assignment"
                             : assigned ? "stock-admitted materials; awaiting delivery or execution"
                             : "awaiting physical inputs or upstream output: " + String.join(",", new TreeSet<>(step.dependencies().keySet()));
                 }

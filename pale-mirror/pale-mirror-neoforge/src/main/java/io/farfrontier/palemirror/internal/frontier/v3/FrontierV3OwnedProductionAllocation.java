@@ -15,10 +15,11 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
  * coalesced preparation and independent actor delivery; no world-wide barrier. */
 final class FrontierV3OwnedProductionAllocation {
     private record StationBasis(SubjectId station, Object supply, Object output, boolean transformed, boolean needsFuel, long idleRevision) { }
-    private record Basis(Object resources, Object field, Object forest, Object mine, Object permissions,
+    private record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine, Object permissions,
             List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market, List<SettlementProductionPlanning.PickupCommitment> pickups) {
         boolean same(Basis other) {
-            return other != null && resources == other.resources && field == other.field && forest == other.forest && mine == other.mine
+            return other != null && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
+                    && field == other.field && forest == other.forest && mine == other.mine
                     && permissions == other.permissions && equipment.equals(other.equipment) && living.equals(other.living)
                     && stations.equals(other.stations) && incoming.equals(other.incoming) && market.equals(other.market) && pickups.equals(other.pickups);
         }
@@ -82,7 +83,8 @@ final class FrontierV3OwnedProductionAllocation {
         var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.id, state, stores, activity, stations, living, level.getGameTime());
         var sourcing = market.apply(home.id, level.getGameTime());
         var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
-        var basis = new Basis(state.resources(), input.field().map(CultivationOwnerState::fields).orElse(null), input.forest().map(ForestryOwnerState::sources).orElse(null),
+        var basis = new Basis(state.resources(), state.access(), state.pending(),
+                input.field().map(CultivationOwnerState::fields).orElse(null), input.forest().map(ForestryOwnerState::sources).orElse(null),
                 input.mining().map(ExtractionOwnerState::sources).orElse(null), economic.permissions(), input.equipment(), living,
                 stations.stream().map(station -> new StationBasis(station.station().id(), station.supply(), station.machine().operation().map(ProductionOperation::outputId),
                         station.machine().operation().filter(ProductionOperation::transformed).isPresent(),

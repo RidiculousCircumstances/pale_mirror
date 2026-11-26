@@ -13,14 +13,16 @@ public final class ActivityTraceOwners {
         var plan = state.allocations().plan().orElseThrow();
         allocation(scope, state.revision(), plan.sequence(), "ADMITTED", "decision", Map.of(
                 "sequence", plan.sequence(), "steps", plan.steps().size(), "processes", plan.chain().size(),
-                "assignments", state.allocations().remaining().values().stream().filter(count -> count > 0).count()));
+                "assignments", state.allocations().remaining().values().stream().filter(count -> count > 0).count(),
+                "stockShortfalls", state.allocations().shortfalls().size()));
         // Keep each semantic fact bounded. A whole multi-station plan exceeds
         // the recorder's4KiB event limit even for ordinary settlements.
         for (var step : plan.steps()) {
             String id = "step/" + step.id().value();
             allocation(scope, state.revision(), plan.sequence(), "STEP", id, Map.of(
                     "id", step.id().value(), "producer", step.producer().subject().value(), "recipe", step.recipe().value(),
-                    "phase", step.phase().name(), "preferredFuel", step.preferredFuel().orElse(""), "heat", step.heat(), "currentHeat", step.currentHeat()));
+                    "phase", step.phase().name(), "preferredFuel", step.preferredFuel().orElse(""), "heat", step.heat(), "currentHeat", step.currentHeat(),
+                    "stockShortfall", state.allocations().shortfalls().contains(step.id())));
             step.materials().forEach((item, count) -> allocation(scope, state.revision(), plan.sequence(), "MATERIAL", id + "/" + item, Map.of("item", item, "quantity", count)));
             step.dependencies().forEach((item, count) -> allocation(scope, state.revision(), plan.sequence(), "DEPENDENCY", id + "/" + item, Map.of("item", item, "quantity", count)));
         }

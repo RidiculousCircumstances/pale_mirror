@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPriority;
 import java.util.*;
 
 /** One bounded economic decision over all installed stations. Work preparation
@@ -20,9 +21,7 @@ public final class SettlementProductionPlanning {
                             new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities()));
                 }).toList();
     }
-    /** Keep an already accepted compatible pickup executable while the actual
-     * source exists. The stock owner still allocates finite quantities and gives
-     * conversion inputs precedence over fuel; this cannot reserve absent stock. */
+    /** Preserve the destination target for an accepted pickup with a live source. */
     static SettlementProductionPlan.Step retainPickups(SettlementProductionPlan.Step step, ResourceStockState stock, List<PickupCommitment> commitments) {
         if (step.phase() == SettlementProductionPlan.Phase.DISPATCH) return step;
         var applicable = commitments.stream().filter(value -> value.use().step().equals(step.id()) && value.use().producer().equals(step.producer()))
@@ -58,69 +57,123 @@ public final class SettlementProductionPlanning {
                         Math.min(request.batches(), selected.get(request.recipe().id().value()).batches()), request.inputsReady())).toList();
         var accepted = new OwnedProductionDemand.Result(requests, demand.rawShortfalls(), demand.blocked(), demand.toolDeficits(), demand.supply(), demand.valuation(), demand.chain(), demand.targets());
         var remaining = new HashMap<String, Long>(); selected.forEach((id, process) -> remaining.put(id, process.batches()));
-        var budget = new TreeMap<>(OwnedStockAvailability.stored(stock, stores));
         var food = HouseholdFoodDemand.calculate(rules, List.copyOf(living), activity, stock, tick);
         var steps = new ArrayList<SettlementProductionPlan.Step>();
+        var retained = new HashSet<SubjectId>();
         var ordered = stations.stream().sorted(Comparator.comparing(value -> value.station().id())).toList();
-        // Retained orders are commitments, including material still in transit.
-        for (var state : ordered) state.supply().or(() -> economy.production().flatMap(plan -> plan.step(state.owner()))
-                .flatMap(SettlementProductionPlan.Step::preparation).filter(order -> state.canPrepare() && order.sequence() == state.revision() + 1)).ifPresent(order -> {
-            order.materials().forEach((kind, quantity) -> budget.computeIfPresent(kind, (ignored, count) -> Math.max(0,
-                    count - Math.max(0, quantity - present(stock, state.station().custody(ActorContainerItemOrder.StationPort.INPUT), kind)
-                        - incoming(couriers, state.owner(), state.station().custody(ActorContainerItemOrder.StationPort.INPUT), kind)))));
-        });
+        var priorities = priorities(rules, demand);
+        var ranked = accepted.requests().stream()
+                .sorted(Comparator.comparing(request -> priorities.get(request.recipe().product().itemKind()),
+                        Comparator.nullsLast(Comparator.naturalOrder()))).toList();
+        var stationDemand = new OwnedProductionDemand.Result(ranked, accepted.rawShortfalls(), accepted.blocked(),
+                accepted.toolDeficits(), accepted.supply(), accepted.valuation(), accepted.chain(), accepted.targets());
+        var priorOrders = new HashMap<CanonicalOwnerId, StationSupplyOrder>();
+        var repairTargets = new HashSet<SubjectId>();
+        for (var state : ordered) {
+            var prior = state.supply().or(() -> economy.production().flatMap(plan -> plan.step(state.owner()))
+                    .flatMap(SettlementProductionPlan.Step::preparation)
+                    .filter(order -> state.canPrepare() && order.sequence() == state.revision() + 1));
+            prior.ifPresent(order -> {
+                priorOrders.put(state.owner(), order);
+                if (order.maintenance().isPresent()) repairTargets.add(order.output());
+            });
+            state.machine().operation().filter(operation -> rules.production().require(operation.recipeId()).outcome() instanceof ProductionRecipeOutcome.Repair)
+                    .ifPresent(operation -> repairTargets.add(operation.outputId()));
+        }
         for (var state : ordered) {
             var operation = state.machine().operation().orElse(null);
             if (operation != null) steps.add(step(rules, state, operation.outputId(), operation.recipeId(),
                     operation.transformed() ? SettlementProductionPlan.Phase.DISPATCH : SettlementProductionPlan.Phase.WORK,
                     Map.of(), Optional.empty(), stock, living, couriers, demand, food, stations, stores, tick));
-            var order = state.supply().orElse(null);
-            if (order == null && state.canPrepare()) order = economy.production().flatMap(plan -> plan.step(state.owner()))
-                    .flatMap(SettlementProductionPlan.Step::preparation).filter(retained -> retained.sequence() == state.revision() + 1).orElse(null);
-            if (order == null && state.canPrepare()) {
-                var candidates = accepted.requests().stream().filter(request -> request.maintenance().isPresent() || remaining.getOrDefault(request.recipe().id().value(), 0L) > 0)
-                        .map(request -> request.maintenance().isPresent() ? request : new OwnedProductionDemand.Request(request.recipe(),
-                                Math.min(request.batches(), remaining.get(request.recipe().id().value())), request.inputsReady())).toList();
-                var stationDemand = new OwnedProductionDemand.Result(candidates, accepted.rawShortfalls(), accepted.blocked(), accepted.toolDeficits(), accepted.supply(), accepted.valuation(), accepted.chain(), accepted.targets());
-                var proposed = StationSupplyPlanning.prepare(rules, state, stock, stores, equipment, living, stationDemand, tick);
-                if (proposed.isPresent()) {
-                    order = fit(rules.production().require(proposed.orElseThrow().recipe()), proposed.orElseThrow(), budget, stock, state.station()).orElse(null);
-                    if (order != null && order.maintenance().isEmpty()) remaining.merge(order.recipe().value(), -(long) order.batches(), Math::addExact);
-                }
-            }
+            var order = priorOrders.get(state.owner());
+            if (order != null) retained.add(order.output());
+            if (order == null && state.canPrepare())
+                order = StationSupplyPlanning.prepare(rules, state, stock, stores, equipment, living, stationDemand, tick)
+                        .filter(proposed -> proposed.maintenance().isEmpty() || repairTargets.add(proposed.output())).orElse(null);
             if (order != null) steps.add(step(rules, state, order.output(), order.recipe(), SettlementProductionPlan.Phase.SUPPLY,
                     order.materials(), Optional.of(order), stock, living, couriers, demand, food, stations, stores, tick));
         }
         var managed = new TreeSet<String>();
-        // External consumers may use only the free residue acknowledged by the
-        // stock owner. A new output cannot slip into that residue before review.
         rules.production().fuels().forEach(fuel -> managed.add(fuel.itemKind()));
         rules.production().recipes().forEach(recipe -> {
             managed.add(recipe.product().itemKind()); recipe.ingredients().forEach(input -> managed.addAll(input.acceptedItems()));
         });
+        var warehouses = stores.stream().filter(store -> ResourceStorageSelection.permitsWithdrawal(store, economy.owner().subject(),
+                Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(ContainerRecord::id)
+                .collect(java.util.stream.Collectors.toSet());
         var commitments = pickupCommitments(couriers);
-        var executable = steps.stream().map(step -> retainPickups(step, stock, commitments)).toList();
+        var candidates = steps.stream().map(step -> retainPickups(step, stock, commitments))
+                .sorted(Comparator.comparing((SettlementProductionPlan.Step step) ->
+                        priorities.get(rules.production().require(step.recipe()).product().itemKind()), Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(step -> step.phase() != SettlementProductionPlan.Phase.WORK)
+                        .thenComparing(step -> !retained.contains(step.id()))
+                        .thenComparing(step -> step.id().value())).toList();
+        var allocation = new SettlementWorkAllocation(stock, warehouses, managed);
+        allocation.retainPickups(candidates, commitments);
+        var ready = new HashSet<SubjectId>();
+        var stationStates = ordered.stream().collect(java.util.stream.Collectors.toMap(ProductionStationOwnerState::owner, state -> state));
+        for (var step : candidates) {
+            if (step.phase() == SettlementProductionPlan.Phase.DISPATCH) continue;
+            if (step.phase() == SettlementProductionPlan.Phase.WORK) {
+                if (allocation.resume(step)) ready.add(step.id());
+                continue;
+            }
+            var order = step.preparation().orElseThrow();
+            boolean existing = retained.contains(step.id());
+            int limit = existing || order.maintenance().isPresent() ? order.batches()
+                    : Math.toIntExact(Math.min(order.batches(), remaining.getOrDefault(step.recipe().value(), 0L)));
+            var recipe = rules.production().require(step.recipe());
+            var supplied = allocation.prepare(step, recipe, limit, existing || order.maintenance().isPresent() || allocation.hasPickup(step.id()), couriers);
+            if (supplied.isEmpty()) continue;
+            var batch = supplied.orElseThrow();
+            ready.add(step.id());
+            if (existing || order.maintenance().isPresent()) continue;
+            remaining.merge(step.recipe().value(), -(long) batch.batches(), Math::addExact);
+            var resized = new StationSupplyOrder(order.producer(), order.sequence(), order.recipe(), batch.batches(),
+                    batch.materials(), order.maintenance(), order.output());
+            var station = stationStates.get(step.producer());
+            allocation.resize(step(rules, station, step.id(), step.recipe(), step.phase(), resized.materials(), Optional.of(resized),
+                    stock, living, couriers, demand, food, stations, stores, tick), step);
+        }
+        var executable = candidates.stream().filter(step -> step.phase() != SettlementProductionPlan.Phase.SUPPLY
+                || retained.contains(step.id()) || ready.contains(step.id()) || allocation.hasPickup(step.id()))
+                .map(allocation::resized).toList();
+        executable.stream().filter(step -> ready.contains(step.id())).forEach(allocation::replenish);
         return new SettlementProductionPlan(economy.owner(), economy.production().map(SettlementProductionPlan::sequence).orElse(0L) + 1,
-                stores.stream().filter(store -> ResourceStorageSelection.permitsWithdrawal(store, economy.owner().subject(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
-                        .map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet()), managed, executable, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets());
+                warehouses, managed, executable, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups());
     }
-    private static Optional<StationSupplyOrder> fit(ProductionRecipe recipe, StationSupplyOrder proposed, Map<String, Integer> budget,
-            ResourceStockState stock, ProductionStationSpec station) {
-        var available = new TreeMap<>(budget);
-        var port = stock.resources().accounts().get(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.INPUT)));
-        if (port != null) for (var lot : port.lotQuantities().keySet()) {
-            String kind = stock.resources().lots().get(lot).itemKind();
-            available.put(kind, Math.addExact(budget.getOrDefault(kind, 0), stock.resources().unclaimedQuantity(port.id(), stock.owner().subject(), kind)));
+
+    /** The earliest downstream shortage also sets the priority of its selected inputs. */
+    private static Map<String, SupplyPriority> priorities(FrontierRuleset rules, OwnedProductionDemand.Result demand) {
+        var priorities = new HashMap<String, SupplyPriority>();
+        demand.supply().demands().forEach((item, need) -> {
+            long missing = Math.addExact(need.purchase(), Math.addExact(need.production(), need.recoveryProduction()));
+            if (missing == 0) return;
+            var policy = rules.goodsTrade().supplyPlanning().commodities().get(item);
+            priorities.put(item, SupplyPriority.from(missing, demand.targets().getOrDefault(item, missing),
+                    Optional.of(need), policy == null ? 0 : policy.leadTicks()));
+        });
+        var inputs = new HashMap<String, Set<String>>();
+        demand.chain().forEach(process -> {
+            var dependencies = inputs.computeIfAbsent(process.product(), key -> new TreeSet<>());
+            dependencies.addAll(process.inputs().keySet());
+            dependencies.addAll(process.fuels().keySet());
+        });
+        var changed = new ArrayDeque<>(priorities.keySet());
+        while (!changed.isEmpty()) {
+            String item = changed.removeFirst();
+            var priority = priorities.get(item);
+            for (String dependency : inputs.getOrDefault(item, Set.of())) {
+                var previous = priorities.get(dependency);
+                if (previous == null || priority.compareTo(previous) < 0) {
+                    priorities.put(dependency, priority);
+                    changed.addLast(dependency);
+                }
+            }
         }
-        for (int count = proposed.batches(); count > 0; count--) {
-            var materials = recipe.allocate(available, count); if (materials.isEmpty()) continue;
-            materials.orElseThrow().quantities().forEach((kind, quantity) -> budget.computeIfPresent(kind, (ignored, amount) -> Math.max(0,
-                    amount - Math.max(0, quantity - present(stock, station.custody(ActorContainerItemOrder.StationPort.INPUT), kind)))));
-            return Optional.of(new StationSupplyOrder(proposed.producer(), proposed.sequence(), proposed.recipe(), count,
-                    materials.orElseThrow().quantities(), proposed.maintenance(), proposed.output()));
-        }
-        return Optional.empty();
+        return priorities;
     }
+
     private static SettlementProductionPlan.Step step(FrontierRuleset rules, ProductionStationOwnerState station, SubjectId id, ProductionRecipe.Id recipeId,
             SettlementProductionPlan.Phase phase, Map<String, Integer> materials, Optional<StationSupplyOrder> preparation,
             ResourceStockState stock, Collection<ResidentProfile> living, Collection<LogisticsJob> couriers, OwnedProductionDemand.Result demand,
@@ -167,12 +220,12 @@ public final class SettlementProductionPlanning {
         return new SettlementProductionPlan.Step(id, station.owner(), recipeId, phase, input, fuelPort,
                 outstanding, preparation, fuels, preferred, heat, currentHeat, dependencies);
     }
-    private static int incoming(Collection<LogisticsJob> jobs, CanonicalOwnerId owner, ResourceCustody destination, String kind) {
+    static int incoming(Collection<LogisticsJob> jobs, CanonicalOwnerId owner, ResourceCustody destination, String kind) {
         return Math.toIntExact(jobs.stream().filter(job -> !job.pendingPickup() && job.pendingDestination(owner, destination, kind))
                 .map(job -> (LogisticsJob.Materials) job.cargo()).mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion())
                         .lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum());
     }
-    private static int present(ResourceStockState stock, ResourceCustody.Container custody, String kind) {
+    static int present(ResourceStockState stock, ResourceCustody.Container custody, String kind) {
         var account = ContainerResourceAccounts.id(custody); return stock.resources().accounts().containsKey(account) ? stock.resources().unclaimedQuantity(account, stock.owner().subject(), kind) : 0;
     }
 }

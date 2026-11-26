@@ -1,0 +1,154 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.FungibleResourceCustodySupport;
+import io.farfrontier.palemirror.frontier.v3.model.ProductionRecipe;
+import io.farfrontier.palemirror.frontier.v3.model.ResourceCustody;
+import java.util.*;
+
+/** Selects concrete port assignments against one settlement's finite stock. */
+final class SettlementWorkAllocation {
+    private final ResourceStockState stock;
+    private final ResourceAllocationState.Budget budget;
+    private final List<SettlementProductionPlan.Allocation> groups = new ArrayList<>();
+    private final Set<SubjectId> pickups = new HashSet<>();
+    private final Map<SubjectId, SettlementProductionPlan.Step> resized = new HashMap<>();
+
+    SettlementWorkAllocation(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed) {
+        this.stock = stock;
+        budget = new ResourceAllocationState.Budget(stock, stores, managed);
+    }
+
+    List<SettlementProductionPlan.Allocation> groups() { return List.copyOf(groups); }
+    boolean hasPickup(SubjectId step) { return pickups.contains(step); }
+
+    SettlementProductionPlan.Step resized(SettlementProductionPlan.Step step) {
+        return resized.getOrDefault(step.id(), step);
+    }
+
+    void resize(SettlementProductionPlan.Step step, SettlementProductionPlan.Step original) {
+        // Existing pickups target the same output identity even if the newly
+        // chosen preparation is smaller than the earlier upper bound.
+        var targets = new TreeMap<>(step.materials());
+        if (hasPickup(step.id())) original.materials().forEach((kind, count) -> targets.merge(kind, count, Math::max));
+        resized.put(step.id(), new SettlementProductionPlan.Step(step.id(), step.producer(), step.recipe(), step.phase(),
+                step.input(), step.fuelPort(), targets, step.preparation(), step.fuels(), original.preferredFuel(),
+                step.heat(), step.currentHeat(), step.dependencies()));
+    }
+
+    void retainPickups(List<SettlementProductionPlan.Step> steps, List<SettlementProductionPlanning.PickupCommitment> commitments) {
+        var byId = new HashMap<SubjectId, SettlementProductionPlan.Step>();
+        steps.forEach(step -> byId.put(step.id(), step));
+        var requested = new LinkedHashMap<EconomicResourceUse, Long>();
+        for (var pickup : commitments) {
+            var use = pickup.use();
+            var step = byId.get(use.step());
+            if (step != null && step.producer().equals(use.producer()) && step.phase() != SettlementProductionPlan.Phase.DISPATCH
+                    && FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(), pickup.source()))
+                requested.merge(use, (long) pickup.source().quantity(), Math::addExact);
+        }
+        requested.forEach((use, count) -> {
+            var step = byId.get(use.step());
+            long target = SettlementProductionPlanning.present(stock, use.destination(), use.item()) + count;
+            if (use.destination().equals(step.input()) && target <= step.materials().getOrDefault(use.item(), 0)
+                    && assign(step, Map.of(use.item(), target), Map.of())) pickups.add(step.id());
+            if (step.fuelPort().filter(use.destination()::equals).isPresent() && step.preferredFuel().filter(use.item()::equals).isPresent()
+                    && target <= 64 && assign(step, Map.of(), Map.of(use.item(), target))) pickups.add(step.id());
+        });
+    }
+
+    boolean resume(SettlementProductionPlan.Step step) {
+        return support(step, Map.of());
+    }
+
+    Optional<StationSupplyOrder.ReadyBatch> prepare(SettlementProductionPlan.Step step, ProductionRecipe recipe,
+            int maximum, boolean retained, Collection<LogisticsJob> couriers) {
+        var order = step.preparation().orElseThrow();
+        var arrivedOrEnRoute = new HashMap<String, Integer>();
+        var available = new HashMap<String, Integer>();
+        var allowed = new TreeMap<>(order.materials());
+        if (!retained) recipe.ingredients().forEach(ingredient -> ingredient.acceptedItems().forEach(item -> allowed.put(item, 64)));
+        allowed.forEach((item, count) -> {
+            int incoming = SettlementProductionPlanning.incoming(couriers, step.producer(), step.input(), item);
+            arrivedOrEnRoute.put(item, incoming);
+            var use = use(step, step.input(), item);
+            available.put(item, Math.toIntExact(Math.min(count, incoming + budget.covered(use) + budget.free(item))));
+        });
+        for (int count = maximum; count > 0; count--) {
+            var inputs = recipe.allocate(available, count);
+            if (inputs.isEmpty()) continue;
+            var quantities = inputs.orElseThrow().quantities();
+            var targets = new TreeMap<String, Long>();
+            quantities.forEach((item, quantity) -> {
+                long target = (long) quantity - arrivedOrEnRoute.get(item);
+                if (target > 0) targets.put(item, target);
+            });
+            if (support(step, targets)) return Optional.of(new StationSupplyOrder.ReadyBatch(count, quantities));
+        }
+        return Optional.empty();
+    }
+
+    private boolean support(SettlementProductionPlan.Step step, Map<String, Long> materials) {
+        var fuel = fuel(step, materials, true);
+        if (fuel.isEmpty() && step.currentHeat() > 0 && coveredHeat(step) == 0) return false;
+        return assign(step, materials, fuel);
+    }
+
+    void replenish(SettlementProductionPlan.Step step) {
+        // Stock beyond the next usable batch is offered only after other
+        // ready work has had its claim on the same stock.
+        var materials = new TreeMap<String, Long>();
+        step.materials().forEach((item, count) -> materials.put(item, (long) count));
+        assign(step, false, materials, Map.of());
+        assign(step, false, Map.of(), fuel(step, Map.of(), false));
+    }
+
+    private Map<String, Long> fuel(SettlementProductionPlan.Step step, Map<String, Long> materials, boolean firstUnit) {
+        if (step.fuelPort().isEmpty() || step.heat() == 0) return Map.of();
+        var port = step.fuelPort().orElseThrow();
+        long backed = coveredHeat(step);
+        if (firstUnit && (step.currentHeat() == 0 || backed > 0)) return Map.of();
+        var reserved = step.fuels().keySet().stream().filter(item -> budget.reserved(use(step, port, item)) > 0).min(String::compareTo);
+        var present = step.fuels().keySet().stream().filter(item -> SettlementProductionPlanning.present(stock, port, item) > 0).min(String::compareTo);
+        var candidates = step.fuels().keySet().stream().sorted(Comparator
+                .comparing((String kind) -> step.preferredFuel().filter(kind::equals).isEmpty()).thenComparing(kind -> kind)).toList();
+        for (String kind : candidates) {
+            if (reserved.filter(item -> !item.equals(kind)).isPresent()) continue;
+            boolean preferred = step.preferredFuel().filter(kind::equals).isPresent();
+            if (!preferred && present.filter(item -> !item.equals(kind)).isPresent()) continue;
+            long missing = (preferred ? step.heat() : step.currentHeat()) - backed;
+            if (missing <= 0) continue;
+            long incomingMaterial = Math.max(0, materials.getOrDefault(kind, 0L) - budget.covered(use(step, step.input(), kind)));
+            long onPort = budget.covered(use(step, port, kind));
+            long wanted = firstUnit ? 1 : Math.ceilDiv(missing, step.fuels().get(kind));
+            long units = Math.min(Math.min(wanted, 64 - onPort), budget.free(kind) - incomingMaterial);
+            if (units > 0) return Map.of(kind, onPort + units);
+        }
+        return Map.of();
+    }
+
+    private long coveredHeat(SettlementProductionPlan.Step step) {
+        if (step.fuelPort().isEmpty()) return 0;
+        var port = step.fuelPort().orElseThrow();
+        return step.fuels().entrySet().stream().mapToLong(entry ->
+                Math.multiplyExact(budget.covered(use(step, port, entry.getKey())), entry.getValue())).reduce(0, Math::addExact);
+    }
+
+    private boolean assign(SettlementProductionPlan.Step step, Map<String, Long> materials, Map<String, Long> fuel) {
+        return assign(step, true, materials, fuel);
+    }
+
+    private boolean assign(SettlementProductionPlan.Step step, boolean required, Map<String, Long> materials, Map<String, Long> fuel) {
+        if (materials.isEmpty() && fuel.isEmpty()) return true;
+        if (!required && fuel.isEmpty() && materials.entrySet().stream().allMatch(entry ->
+                budget.covered(use(step, step.input(), entry.getKey())) >= entry.getValue())) return true;
+        var group = new SettlementProductionPlan.Allocation(step.id(), required, materials, fuel);
+        if (!budget.assign(step, group)) return false;
+        groups.add(group);
+        return true;
+    }
+
+    private static EconomicResourceUse use(SettlementProductionPlan.Step step, ResourceCustody.Container port, String kind) {
+        return new EconomicResourceUse(step.id(), step.producer(), port, kind);
+    }
+}

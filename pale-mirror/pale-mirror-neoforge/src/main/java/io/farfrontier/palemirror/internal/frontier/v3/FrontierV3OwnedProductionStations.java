@@ -111,7 +111,7 @@ final class FrontierV3OwnedProductionStations {
             var state = handle.state().orElse(null); var stock = handle.stock.state().orElse(null);
             if (state == null || stock == null) return;
             if (state.supply().isPresent()) handle.preparingSuccessorOf = Optional.empty();
-            var authorizedSupply = foodPilot.prepare(state);
+            var authorizedSupply = foodPilot.prepare(state).filter(stock.allocations()::acceptsPreparation);
             if (authorizedSupply.isPresent()) {
                 reply = AskPattern.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
                         answer -> new PersistentProductionStation.Prepare(authorizedSupply.orElseThrow(), foodPilot.preparationBasis(authorizedSupply.orElseThrow()), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
@@ -227,7 +227,7 @@ final class FrontierV3OwnedProductionStations {
                     && stock.allocations().plan().equals(Optional.of(value))).orElse(null);
             if (plan == null) return false;
             var order = plan.step(state.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElse(null);
-            if (order == null) { preparationFinished(); return false; }
+            if (order == null || !stock.allocations().acceptsPreparation(order)) { preparationFinished(); return false; }
             ProductionStationOwnerState.Changed preparation;
             try { preparation = state.prepared(order); }
             catch (IllegalArgumentException changed) {

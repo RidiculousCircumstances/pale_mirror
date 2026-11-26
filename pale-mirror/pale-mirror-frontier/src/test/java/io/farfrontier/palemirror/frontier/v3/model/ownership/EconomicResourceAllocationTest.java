@@ -31,7 +31,13 @@ class EconomicResourceAllocationTest {
                 Map.of(LOG, 8), Optional.of(order), Map.of(), Optional.empty(), 0, 0, Map.of(LOG, 8L));
     }
     private static SettlementProductionPlan decision(long sequence, List<SettlementProductionPlan.Step> steps) {
-        return new SettlementProductionPlan(ECONOMY, sequence, Set.of(STORE), Set.of(LOG, PLANK), steps, Map.of(), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of());
+        var groups = steps.stream().filter(step -> !step.materials().isEmpty())
+                .map(step -> new SettlementProductionPlan.Allocation(step.id(), true,
+                        step.materials().entrySet().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().longValue())), Map.of())).toList();
+        return decision(sequence, steps, groups);
+    }
+    private static SettlementProductionPlan decision(long sequence, List<SettlementProductionPlan.Step> steps, List<SettlementProductionPlan.Allocation> groups) {
+        return new SettlementProductionPlan(ECONOMY, sequence, Set.of(STORE), Set.of(LOG, PLANK), steps, Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), groups);
     }
     private static ResourceStockState admit(ResourceStockState stock, SettlementProductionPlan plan) {
         var event = new ResourceAllocationChanged(STOCK, new OwnerOperationId(ECONOMY, OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan);
@@ -39,11 +45,16 @@ class EconomicResourceAllocationTest {
         return recovered(stock.apply(event));
     }
     private static ResourceStockState initial(boolean prefetch) {
+        return initial(prefetch ? 4 : 0, prefetch);
+    }
+    private static ResourceStockState initial(int boards, boolean firewoodInOven) {
         var lots = new HashMap<SubjectId, ResourceLot>(); var accounts = new HashMap<SubjectId, CustodyAccount>();
         lots.put(LOGS, new ResourceLot(LOGS, HOME, LOG, 8, "finite-timber", List.of()));
         var stored = new HashMap<SubjectId, Integer>(); stored.put(LOGS, 8);
-        if (prefetch) {
-            var planks = new SubjectId("lot:planks"); lots.put(planks, new ResourceLot(planks, HOME, PLANK, 4, "actual-planks", List.of())); stored.put(planks, 4);
+        if (boards > 0) {
+            var planks = new SubjectId("lot:planks"); lots.put(planks, new ResourceLot(planks, HOME, PLANK, boards, "actual-planks", List.of())); stored.put(planks, boards);
+        }
+        if (firewoodInOven) {
             var fuel = new SubjectId("lot:last-fuel"); lots.put(fuel, new ResourceLot(fuel, HOME, LOG, 1, "actual-fuel", List.of()));
             accounts.put(ContainerResourceAccounts.id(FUEL), new CustodyAccount(ContainerResourceAccounts.id(FUEL), FUEL, Map.of(fuel, 1), Map.of()));
         }
@@ -128,7 +139,11 @@ class EconomicResourceAllocationTest {
         var oven = new SettlementProductionPlan.Step(new SubjectId("lot:bread-order"), OVEN, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,
                 new ResourceCustody.Container(FUEL.containerId(), new ContainerSectionId("input")), Optional.of(FUEL), Map.of(), Optional.empty(),
                 Map.of(LOG, 300L, PLANK, 300L), Optional.of(PLANK), 1500, 1500, Map.of(PLANK, 4L));
-        var assigned = admit(initial(true), decision(1, List.of(oven)));
+        var stock = initial(true);
+        var allocation = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK));
+        assertTrue(allocation.resume(oven));
+        allocation.replenish(oven);
+        var assigned = admit(stock, decision(1, List.of(oven), allocation.groups()));
         assertEquals(new FuelRequirement(PLANK, 4), assigned.allocations().fuel(OVEN).orElseThrow());
         assertEquals(1, assigned.resources().unclaimedQuantity(ContainerResourceAccounts.id(FUEL), HOME, LOG));
         assertEquals(0, assigned.resources().unclaimedQuantity(ContainerResourceAccounts.id(FUEL), HOME, PLANK));
@@ -142,17 +157,53 @@ class EconomicResourceAllocationTest {
                 new EconomicResourceUse(output, OVEN, FUEL, LOG), new FungibleResourceCustodySupport.LotSelection(ACCOUNT, Map.of(LOGS, 5)));
         var stock = initial(true);
         var executable = SettlementProductionPlanning.retainPickups(oven, stock, List.of(pickup));
-        var assigned = admit(stock, decision(1, List.of(executable)));
+        var allocation = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK));
+        allocation.retainPickups(List.of(executable), List.of(pickup));
+        var assigned = admit(stock, decision(1, List.of(executable), allocation.groups()));
         assertEquals(new FuelRequirement(LOG, 5), assigned.allocations().fuel(OVEN).orElseThrow(),
                 "the exact accepted manifest remains withdrawable even if the next optimization prefers another kind or a smaller load");
         assertEquals(stock.resources(), assigned.resources(), "accepted travel is still warehouse stock, not a delivered or consumed quantity");
         assertEquals(1, assigned.resources().unclaimedQuantity(ContainerResourceAccounts.id(FUEL), HOME, LOG));
-        var again = admit(assigned, decision(2, List.of(SettlementProductionPlanning.retainPickups(oven, assigned, List.of(pickup)))));
+        var again = admit(assigned, decision(2, List.of(executable), allocation.groups()));
         assertEquals(new FuelRequirement(LOG, 5), again.allocations().fuel(OVEN).orElseThrow());
-        var conversionFirst = admit(stock, decision(1, List.of(mill(), executable)));
-        assertEquals(8, conversionFirst.allocations().available(LOG, Optional.of(purpose())));
-        assertEquals(0, conversionFirst.allocations().available(LOG, Optional.of(pickup.use())),
-                "a retained fuel trip cannot burn the logs assigned to its higher-priority conversion input");
+        var millGroup = new SettlementProductionPlan.Allocation(STEP, true, Map.of(LOG, 8L), Map.of());
+        var competing = new ArrayList<>(allocation.groups());
+        competing.add(millGroup);
+        var confirmed = admit(stock, decision(1, List.of(mill(), executable), competing));
+        assertEquals(5, confirmed.allocations().available(LOG, Optional.of(pickup.use())));
+        assertEquals(0, confirmed.allocations().available(LOG, Optional.of(purpose())));
+        assertEquals(3, confirmed.allocations().available(LOG, Optional.empty()));
+        assertEquals(Set.of(STEP), confirmed.allocations().shortfalls(), "the warehouse cannot split an indivisible allocation");
+    }
+    @Test void dryOvenTakesOneBoardAndTheSamePlanCanSupplyTwoWholeStickBatches() {
+        var stock = initial(6, false);
+        var oven = new SettlementProductionPlan.Step(new SubjectId("lot:dry-bread"), OVEN, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,
+                new ResourceCustody.Container(FUEL.containerId(), new ContainerSectionId("input")), Optional.of(FUEL), Map.of(), Optional.empty(),
+                Map.of(PLANK, 300L), Optional.of(PLANK), 230, 230, Map.of(PLANK, 1L));
+        var recipe = new ProductionRecipe(new ProductionRecipe.Id("pale_mirror:sticks"), ProductionStationSpec.Capability.WOODWORKING,
+                new ProductionRecipe.Ingredient(Set.of(PLANK), 2), new ProductionRecipe.Product("minecraft:stick", 4), false,
+                ProductionRecipe.ProcessingMode.ATTENDED);
+        var order = new StationSupplyOrder(MILL, 1, recipe.id(), 3, Map.of(PLANK, 6), Optional.empty(), STEP);
+        var sticks = new SettlementProductionPlan.Step(STEP, MILL, recipe.id(), SettlementProductionPlan.Phase.SUPPLY,
+                INPUT, Optional.empty(), order.materials(), Optional.of(order), Map.of(), Optional.empty(), 0, 0, Map.of());
+        var allocation = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK));
+        assertTrue(allocation.resume(oven));
+        assertEquals(2, allocation.prepare(sticks, recipe, 3, false, List.of()).orElseThrow().batches());
+        var confirmed = admit(stock, decision(1, List.of(sticks, oven), allocation.groups()));
+        assertEquals(new FuelRequirement(PLANK, 1), confirmed.allocations().fuel(OVEN).orElseThrow());
+        assertEquals(4, confirmed.allocations().available(PLANK, Optional.of(new EconomicResourceUse(STEP, MILL, INPUT, PLANK))));
+        assertEquals(1, confirmed.allocations().available(PLANK, Optional.empty()));
+    }
+    @Test void stockDriftRejectsTheWholeBundleAndDoesNotReserveItsAvailableInput() {
+        var oven = new SettlementProductionPlan.Step(new SubjectId("lot:unbacked-bread"), OVEN, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.SUPPLY,
+                new ResourceCustody.Container(FUEL.containerId(), new ContainerSectionId("input")), Optional.of(FUEL), Map.of(LOG, 3), Optional.empty(),
+                Map.of(PLANK, 300L), Optional.of(PLANK), 230, 230, Map.of(PLANK, 1L));
+        var pair = new SettlementProductionPlan.Allocation(oven.id(), true, Map.of(LOG, 3L), Map.of(PLANK, 1L));
+        var prefetch = new SettlementProductionPlan.Allocation(oven.id(), false, Map.of(LOG, 3L), Map.of());
+        var confirmed = admit(initial(false), decision(1, List.of(oven), List.of(pair, prefetch)));
+        assertEquals(Set.of(oven.id()), confirmed.allocations().shortfalls());
+        assertTrue(confirmed.allocations().remaining().isEmpty());
+        assertEquals(8, confirmed.allocations().available(LOG, Optional.empty()));
     }
     @Test void obsoleteStepAndMissingSourceDoNotPinFuelOrResurrectCancelledDelivery() {
         var oven = new SettlementProductionPlan.Step(new SubjectId("lot:current-bread"), OVEN, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,
