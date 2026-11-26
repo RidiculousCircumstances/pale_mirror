@@ -55,14 +55,17 @@ final class FrontierV3OwnedLogisticsPlanning {
             throw new IllegalArgumentException("invalid bounded pickup offer");
         return Long.compare(Math.multiplyExact(Math.max(1L, leftDistance), rightQuantity), Math.multiplyExact(Math.max(1L, rightDistance), leftQuantity));
     }
-    private record Endpoint(ShipmentEndpoint value, List<SurfaceAnchor> contacts) {
+    private record Endpoint(ShipmentEndpoint value, List<SurfaceAnchor> contacts,
+                            List<PedestrianContactComponents.Component> groups) {
         Endpoint { contacts = List.copyOf(contacts); }
     }
-    private record ContactRange(Endpoint source, Endpoint receiving) {
-        long size() { return receiving.contacts().isEmpty() ? 0 : source.contacts().size(); }
-        Contact at(long index) {
-            return new Contact(source.value(), source.contacts().get(Math.toIntExact(index)),
-                    receiving.value(), receiving.contacts());
+    private record ContactRange(Endpoint source, Endpoint receiving, boolean grouped) {
+        long size() {
+            return receiving.contacts().isEmpty() ? 0 : grouped ? source.groups().size() : source.contacts().size();
+        }
+        PedestrianContactComponents.Component pickupAt(long index) {
+            int contact = Math.toIntExact(index);
+            return grouped ? source.groups().get(contact) : PedestrianContactComponents.Component.single(source.contacts().get(contact));
         }
     }
     private static final class ContactSupport {
@@ -72,12 +75,11 @@ final class FrontierV3OwnedLogisticsPlanning {
         FrontierWorldState geometry;
         KnownPedestrianRouteKnowledge knowledge;
         int next;
-        Endpoint ready, compact;
+        Endpoint ready;
         PedestrianContactComponents components;
         ContactSupport(List<SurfaceAnchor> potential, WorldBounds area) { this.potential = potential; this.area = area; }
     }
-    private record Contact(ShipmentEndpoint pickup, SurfaceAnchor source, ShipmentEndpoint receiving, List<SurfaceAnchor> destinations) { }
-    private record Transfer(ShipmentEndpoint pickup, SurfaceAnchor source, ShipmentEndpoint receiving,
+    private record Transfer(ShipmentEndpoint pickup, PedestrianContactComponents.Component pickupContacts, ShipmentEndpoint receiving,
             Optional<FungibleResourceCustodySupport.LotSelection> portion) { }
     private record CatalogProgress(int source, int sourceCount, int receiver, int receiverCount,
             int contact, int contactCount, int pairSource, int pairReceiver) { }
@@ -111,14 +113,11 @@ final class FrontierV3OwnedLogisticsPlanning {
         Object catalogResources, catalogJobs, catalogEquipment, catalogSources;
         long readyWaitMillis = -1;
         boolean waiting, exhausted, catalogRefresh, consumerTurn, initialCatalogComplete;
-        final boolean compactStationSupply;
         boolean compactedCatalog, allContacts;
         String portionPhase = "PREPARING_ENDPOINTS";
         PedestrianTransferSelection<Transfer, Worker> selection;
         Planning(Input input, Need selected) {
             this.input = input; latest = input; geometry = input.geometry(); this.selected = selected;
-            compactStationSupply = selected.value().route() instanceof CargoDeliveryNeed.Supply supply
-                    && supply.receiving() instanceof ShipmentEndpoint.ProductionPort;
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.owner().owner().subject()),
                     new CommandId("executor:delivery-plan/" + UUID.nameUUIDFromBytes(selected.key().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))));
         }
@@ -238,10 +237,21 @@ final class FrontierV3OwnedLogisticsPlanning {
                 }
                 var chosen = result.orElseThrow().orElseThrow();
                 int halo = selected.profile().footprintRadius() + 3;
+                var chosenPickup = chosen.approach().getLast();
+                var transfer = chosen.cargo();
+                var bridge = transfer.pickupContacts().bridge(chosenPickup, cargoKnowledge(transfer.pickup(), transfer.receiving()));
+                if (bridge.isEmpty()) {
+                    // Recover only this request. Older grouped choices cannot supply a split component.
+                    allContacts = true;
+                    catalogRefresh = true;
+                    selection.reconsiderChoices();
+                    return Optional.empty();
+                }
                 var regions = new HashSet<>(KnownPedestrianRouteKnowledge.geometryFootprint(chosen.cargoRoute(), halo));
+                regions.addAll(KnownPedestrianRouteKnowledge.geometryFootprint(bridge, halo));
                 regions.addAll(KnownPedestrianRouteKnowledge.geometryFootprint(chosen.approach(), halo));
                 return Optional.of(new Step(Optional.of(new PreparedJob(
-                        job(chosen.cargo(), chosen.worker(), chosen.destination()), geometry, Set.copyOf(regions)))));
+                        job(transfer, chosen.worker(), chosenPickup, chosen.destination()), geometry, Set.copyOf(regions)))));
             }
             consumerTurn = true;
             if (catalogFinished() && catalogRefresh) beginCatalog();
@@ -277,7 +287,8 @@ final class FrontierV3OwnedLogisticsPlanning {
                 while (pairReceiver < destinations.size()) {
                     if (!budget.tryAcquire()) return;
                     if (pairSource == pickups.size()) { pairReceiver++; pairSource = 0; continue; }
-                    var range = new ContactRange(pickups.get(pairSource++), destinations.get(pairReceiver));
+                    var range = new ContactRange(pickups.get(pairSource++), destinations.get(pairReceiver), !allContacts);
+                    compactedCatalog |= range.grouped() && range.source().groups().size() < range.source().contacts().size();
                     if (range.size() > 0 && indexed.add(range)) {
                         newRangeHeads.add(choiceCount); choices.put(choiceCount, range);
                         choiceCount = Math.addExact(choiceCount, range.size()); publishChoices(true); return;
@@ -316,8 +327,8 @@ final class FrontierV3OwnedLogisticsPlanning {
             });
             if (cached.geometry == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(cached.geometry, catalogGeometry, cached.area)) {
                 cached.knowledge = ShipmentEndpointComposition.knowledge(catalogGeometry, List.of(endpoint)).forProfile(selected.profile());
-                cached.accepted.clear(); cached.next = 0; cached.ready = null; cached.compact = null;
-                cached.components = compactStationSupply && !allContacts ? new PedestrianContactComponents() : null;
+                cached.accepted.clear(); cached.next = 0; cached.ready = null;
+                cached.components = new PedestrianContactComponents();
             }
             cached.geometry = catalogGeometry;
             // One checkpoint buys a retained transition: either inspect a contact
@@ -333,22 +344,25 @@ final class FrontierV3OwnedLogisticsPlanning {
                 boolean valid = supported(cached.knowledge, point);
                 if (valid) {
                     cached.accepted.add(point);
-                    if (cached.components != null) cached.components.add(point, cached.knowledge);
+                    cached.components.add(point, cached.knowledge);
                 }
                 cached.next++;
             }
-            if (cached.ready == null) cached.ready = new Endpoint(endpoint, cached.accepted);
-            if (allContacts || cached.components == null) return Optional.of(cached.ready);
-            if (cached.compact == null) cached.compact = new Endpoint(endpoint, cached.components.representatives());
-            compactedCatalog |= cached.compact.contacts().size() < cached.ready.contacts().size();
-            return Optional.of(cached.compact);
+            if (cached.ready == null) cached.ready = new Endpoint(endpoint, cached.accepted, cached.components.components());
+            return Optional.of(cached.ready);
+        }
+        private KnownPedestrianRouteKnowledge cargoKnowledge(ShipmentEndpoint pickup, ShipmentEndpoint receiver) {
+            return ShipmentEndpointComposition.knowledge(geometry, List.of(pickup, receiver)).forProfile(selected.profile());
         }
         private Optional<PedestrianRouteCandidates.Choice<Transfer>> transfer(long index) {
             var range = choices.floorEntry(index);
             if (range == null || index >= choiceCount) throw new IllegalArgumentException("unknown delivery contact index");
-            var pair = range.getValue(); var contact = pair.at(index - range.getKey());
-            if (!currentSources.contains(contact.pickup()) || !currentReceivers.contains(contact.receiving())) return Optional.empty();
-            var pickup = contact.pickup(); var receiver = contact.receiving();
+            var pair = range.getValue();
+            if (allContacts && pair.grouped()) return Optional.empty();
+            var pickup = pair.source().value();
+            var receiver = pair.receiving().value();
+            if (!currentSources.contains(pickup) || !currentReceivers.contains(receiver)) return Optional.empty();
+            var contacts = pair.pickupAt(index - range.getKey());
             var portion = Optional.<FungibleResourceCustodySupport.LotSelection>empty();
             if (currentNeed.payload() instanceof CargoDeliveryNeed.Material material) {
                 var account = FungibleResourceCustodySupport.accountsAt(input.stock().resources(), pickup.custody()).stream()
@@ -363,21 +377,21 @@ final class FrontierV3OwnedLogisticsPlanning {
                         .flatMap(value -> value.currentItem().stream()).noneMatch(value -> value.custody() instanceof InventoryCustody.ContainerSlot slot
                             && slot.containerId().equals(pickup.containerId()))) return Optional.empty();
             }
-            var from = contact.source();
-            var knowledge = ShipmentEndpointComposition.knowledge(geometry, List.of(pickup, receiver)).forProfile(selected.profile());
+            var from = contacts.representative();
+            var knowledge = cargoKnowledge(pickup, receiver);
             if (!supported(knowledge, from)) return Optional.empty();
-            var targets = contact.destinations().stream().filter(point -> supported(knowledge, point)).toList();
+            var targets = pair.receiving().contacts().stream().filter(point -> supported(knowledge, point)).toList();
             if (targets.isEmpty()) return Optional.empty();
             // All contacts deliver to the same endpoint and need the same worker approach.
-            return Optional.of(new PedestrianRouteCandidates.Choice<>(new Transfer(pickup, from, receiver, portion),
+            return Optional.of(new PedestrianRouteCandidates.Choice<>(new Transfer(pickup, contacts, receiver, portion),
                     knowledge.routeToAnyRequest(from, targets)));
         }
         private Optional<PedestrianRouteRequest> approach(Worker worker, Transfer transfer) {
             var passages = ShipmentEndpointComposition.passages(geometry, transfer.pickup());
             var knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, worker.authority().profile().orElseThrow(), worker.body(), passages);
-            return Optional.of(knowledge.routeRequest(worker.body().location().supportingSurface(), transfer.source(), PedestrianRouteExtent.COMPLETE));
+            return Optional.of(knowledge.routeToAnyRequest(worker.body().location().supportingSurface(), transfer.pickupContacts().contacts()));
         }
-        private LogisticsJob job(Transfer transfer, Worker worker, SurfaceAnchor destination) {
+        private LogisticsJob job(Transfer transfer, Worker worker, SurfaceAnchor pickup, SurfaceAnchor destination) {
             var actor = worker.body().actorId(); long sequence = worker.authority().acceptedSequences().getOrDefault(input.owner().owner(), 0L) + 1;
             var claim = new SubjectId("work:courier-" + actor.value().replace(':', '-') + "-" + sequence);
             var cargoAccount = new SubjectId("custody:courier-" + actor.value().replace(':', '-') + "-" + sequence);
@@ -389,12 +403,12 @@ final class FrontierV3OwnedLogisticsPlanning {
                 var pocket = ActorConsumables.freePocket(input.stock().resources(), actor).orElseThrow(); var portion = transfer.portion().orElseThrow(); var carried = new ResourceCustody.Actor(actor);
                 var take = new ActorContainerItemOrder(claim, actor, ActorContainerItemOrder.Direction.TAKE,
                         new ActorContainerItemOrder.Portion.Fungible(portion.accountId(), transfer.pickup().custody(), cargoAccount, carried, Optional.empty(), material.kind(), portion.lotQuantities()),
-                        transfer.pickup().pickupPort(), transfer.source(), pocket, 2, 1);
+                        transfer.pickup().pickupPort(), pickup, pocket, 2, 1);
                 var place = new ActorContainerItemOrder(claim, actor, ActorContainerItemOrder.Direction.PLACE,
                         new ActorContainerItemOrder.Portion.Fungible(cargoAccount, carried, ContainerResourceAccounts.id(container(transfer.receiving())), transfer.receiving().custody(), Optional.empty(), material.kind(), portion.lotQuantities()),
                         transfer.receiving().receivingPort(), destination, pocket, 4, 1);
                 cargo = new LogisticsJob.Materials(new CargoTrip(take, place));
-            } else cargo = new LogisticsJob.Equipment(((CargoDeliveryNeed.Equipment) selected.value().payload()).item(), transfer.pickup().withStation(transfer.source()), transfer.receiving().withStation(destination), Optional.empty(), Optional.empty());
+            } else cargo = new LogisticsJob.Equipment(((CargoDeliveryNeed.Equipment) selected.value().payload()).item(), transfer.pickup().withStation(pickup), transfer.receiving().withStation(destination), Optional.empty(), Optional.empty());
             return new LogisticsJob(admission, selected.value().requester(), selected.value().id(), cargo, LogisticsJob.Phase.ADMITTING,
                     worker.body().location().supportingSurface(), Optional.empty(), 1);
         }

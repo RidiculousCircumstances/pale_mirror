@@ -42,13 +42,12 @@ final class FrontierV3OwnedEquipmentReceiving {
                     .filter(selected -> !input.excluded().contains(selected.container().id()) && ResourceStorageSelection.permits(selected.container(),
                             input.item().item().economicOwnerId(), input.item().item().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE))).toList(),
                     selected -> StorageInteractionStations.potential(selected.surface().position(), selected.container().storage().orElseThrow().endpoint().station()), 8);
-            var chosen = approaches.advance(candidate -> {
-                var point = candidate.station();
-                return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point)
-                        ? Optional.of(knowledge.routeRequest(input.actor().location().supportingSurface(), point, PedestrianRouteExtent.COMPLETE)) : Optional.empty();
-            }, PreparationSliceBudget.bounded(128));
+            var chosen = approaches.advance(knowledge::routeToAnyRequest, input.actor().location().supportingSurface(),
+                    point -> knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point),
+                    PreparationSliceBudget.bounded(128));
             progress = approaches.progress();
-            return chosen.flatMap(value -> value).map(value -> value.value().alternative().container().storage().orElseThrow().endpoint().withStation(value.value().station()));
+            return chosen.flatMap(value -> value).map(value -> value.value().container().storage().orElseThrow()
+                    .endpoint().withStation(value.route().route().getLast()));
         }
     }
     private final Runnable ready; private Planning task; private long retryAfter;

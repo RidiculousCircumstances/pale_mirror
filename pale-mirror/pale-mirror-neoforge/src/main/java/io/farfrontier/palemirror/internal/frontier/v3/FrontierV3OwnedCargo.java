@@ -19,11 +19,18 @@ import org.apache.pekko.actor.typed.ActorSystem;
  * selection and the shared resource executor do not interpret that domain's jobs. */
 final class FrontierV3OwnedCargo {
     private final FrontierV3SecurityOwners.Bindings bindings;
-    record Job(ResidentAuthorityChange.Acquire admission, SubjectId cargoAccount, List<SurfaceAnchor> retainedStations, boolean nativeSourceExecution) {
+    record Job(ResidentAuthorityChange.Acquire admission, SubjectId cargoAccount, List<SurfaceAnchor> retainedStations,
+               boolean nativeSourceExecution, Optional<ActorContainerItemOrder> onward) {
         Job(ResidentAuthorityChange.Acquire admission, SubjectId cargoAccount, List<SurfaceAnchor> retainedStations) {
             this(admission, cargoAccount, retainedStations, false);
         }
-        Job { Objects.requireNonNull(admission); Objects.requireNonNull(cargoAccount); retainedStations = List.copyOf(retainedStations); }
+        Job(ResidentAuthorityChange.Acquire admission, SubjectId cargoAccount, List<SurfaceAnchor> retainedStations, boolean nativeSourceExecution) {
+            this(admission, cargoAccount, retainedStations, nativeSourceExecution, Optional.empty());
+        }
+        Job {
+            Objects.requireNonNull(admission); Objects.requireNonNull(cargoAccount); Objects.requireNonNull(onward);
+            retainedStations = List.copyOf(retainedStations);
+        }
         SubjectId id() { return admission.successor().activityOwnerId(); }
         SubjectId actor() { return admission.successor().actorId(); }
     }
@@ -41,6 +48,8 @@ final class FrontierV3OwnedCargo {
         final Optional<ActorContainerItemOrder> fixedTemplate;
         KnownPedestrianRouteKnowledge knowledge;
         PedestrianAlternativeRoutes<ResourceStockGenesis.Source> approaches;
+        final Set<SurfaceAnchor> disconnectedPickups = new HashSet<>();
+        PedestrianRouteCandidates.Selected<ResourceStockGenesis.Source> pickup;
         Plan(FrontierWorldState geometry, Job job, CustodyAccount cargo, String kind, ActorActuationFacts facts, Optional<ResidentProfile> profile, ActorItemSlot slot,
                 List<ResourceStockGenesis.Source> stores, boolean cold, Set<SurfaceAnchor> excludedContacts, Optional<ActorContainerItemOrder> fixedTemplate) {
             this.cold = cold; this.geometry = geometry; latestGeometry = geometry;
@@ -51,6 +60,8 @@ final class FrontierV3OwnedCargo {
             var latest = latestGeometry;
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
                 geometry = latest; knowledge = null;
+                pickup = null;
+                disconnectedPickups.clear();
                 if (approaches != null) approaches.refreshDescriptions();
             }
             if (knowledge == null) {
@@ -65,30 +76,43 @@ final class FrontierV3OwnedCargo {
                     value.container().productionStation().ifPresent(station -> passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry,
                             job.admission().operation().producer().subject(), station.workerStation())));
                 });
+                job.onward().ifPresent(order -> {
+                    var receiver = geometry.inventory().containers().get(order.containerEndpoint().containerId());
+                    if (receiver != null) receiver.storage().ifPresent(storage ->
+                            passages.addAll(ShipmentEndpointComposition.passages(geometry, storage.endpoint())));
+                    if (order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation station)
+                        passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, job.admission().operation().producer().subject(),
+                                station.spec().workerStation()));
+                });
                 knowledge = profile.map(value -> PedestrianLocalDeparture.forOwnedResident(geometry, value, facts, passages))
                         .orElseGet(() -> PedestrianLocalDeparture.departure(geometry, facts.location().supportingSurface(), passages).forOwnedActor(facts));
             }
             if (approaches == null) approaches = new PedestrianAlternativeRoutes<>(stores, selected -> fixedTemplate.filter(order -> order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation)
                     .map(order -> ProductionInteractionStations.potential(((ActorContainerItemOrder.ContainerEndpoint.FungibleStation) order.containerEndpoint()).spec(), facts.location().navigationProfile()))
                     .orElseGet(() -> StorageInteractionStations.potential(selected.surface().position(), selected.container().storage().orElseThrow().endpoint().station())), 8);
-            var selectedContact = approaches.advance(candidate -> {
-                var point = candidate.station();
-                if (excludedContacts.contains(point) || !knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point))
-                    return Optional.empty();
-                try {
-                    return Optional.of(knowledge.routeRequest(facts.location().supportingSurface(), point, PedestrianRouteExtent.COMPLETE));
-                } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                    if (unavailable.awaitable()) throw unavailable;
-                    // A lost departure image is a negative contact in this
-                    // geometry generation. The existing retry re-captures facts;
-                    // it is not an exception of the cargo/world owner.
+            if (pickup == null) {
+                var selectedContact = approaches.advance(knowledge::routeToAnyRequest, facts.location().supportingSurface(),
+                        point -> !excludedContacts.contains(point) && !disconnectedPickups.contains(point)
+                                && knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point),
+                        PreparationSliceBudget.bounded(128));
+                if (selectedContact.isEmpty()) return Optional.empty();
+                if (selectedContact.orElseThrow().isEmpty()) return Optional.of(Optional.empty());
+                pickup = selectedContact.orElseThrow().orElseThrow();
+            }
+            var selected = pickup.value();
+            var point = pickup.route().route().getLast();
+            if (job.onward().isPresent()) {
+                try { knowledge.plannedBetween(point, job.onward().orElseThrow().station()); }
+                catch (KnownPedestrianNavigation.RouteUnavailable wait) {
+                    if (!wait.awaitable()) {
+                        disconnectedPickups.add(point);
+                        pickup = null;
+                        approaches.refreshDescriptions();
+                        PedestrianRoutePlanning.retireCompletedReadPhase();
+                    }
                     return Optional.empty();
                 }
-            }, PreparationSliceBudget.bounded(128));
-            if (selectedContact.isEmpty()) return Optional.empty();
-            if (selectedContact.orElseThrow().isEmpty()) return Optional.of(Optional.empty());
-            var chosen = selectedContact.orElseThrow().orElseThrow().value();
-            var selected = chosen.alternative(); var point = chosen.station();
+            }
             if (fixedTemplate.isPresent()) {
                 var original = fixedTemplate.orElseThrow();
                 if (original.direction() == ActorContainerItemOrder.Direction.PLACE) {

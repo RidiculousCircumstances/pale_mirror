@@ -3,53 +3,75 @@ package io.farfrontier.palemirror.frontier.v3.model.navigation;
 import io.farfrontier.palemirror.frontier.v3.model.FacilityFacing;
 import io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianRouteKnowledge;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Incremental positive connectivity for eligible contacts with the same action
- * and immutable access scope, as decided by the caller. The first discovered
- * contact in each component represents it in the initial route selection. */
+/** Positive connectivity between contacts of the same action and access scope. */
 public final class PedestrianContactComponents {
-    private final Map<SurfaceAnchor, Integer> indices = new LinkedHashMap<>();
-    private final List<Integer> parents = new ArrayList<>();
-    private int merged;
+    public record Component(SurfaceAnchor representative, List<SurfaceAnchor> contacts,
+                            Map<SurfaceAnchor, SurfaceAnchor> towardsRepresentative) {
+        public Component {
+            contacts = List.copyOf(contacts);
+            towardsRepresentative = Map.copyOf(towardsRepresentative);
+        }
 
-    /** The result can change after a later contact connects two components. */
-    public boolean add(SurfaceAnchor contact, KnownPedestrianRouteKnowledge knowledge) {
-        var existing = indices.get(contact);
-        if (existing != null) return root(existing) == existing;
-        int index = parents.size();
-        indices.put(contact, index);
-        parents.add(index);
+        public static Component single(SurfaceAnchor contact) {
+            return new Component(contact, List.of(contact), Map.of());
+        }
+
+        /** Recheck the actual recorded edges against the current cargo scope. */
+        public List<SurfaceAnchor> bridge(SurfaceAnchor from, KnownPedestrianRouteKnowledge knowledge) {
+            var path = new ArrayList<SurfaceAnchor>();
+            path.add(from);
+            while (!from.equals(representative)) {
+                var next = towardsRepresentative.get(from);
+                if (next == null || !knowledge.mutuallyAdjacentStations(from, next)) return List.of();
+                path.add(next);
+                from = next;
+            }
+            return List.copyOf(path);
+        }
+    }
+
+    private final Map<SurfaceAnchor, List<SurfaceAnchor>> edges = new LinkedHashMap<>();
+
+    public void add(SurfaceAnchor contact, KnownPedestrianRouteKnowledge knowledge) {
+        if (edges.containsKey(contact)) return;
+        var neighbors = new ArrayList<SurfaceAnchor>();
         for (var direction : FacilityFacing.values()) {
             var neighbor = contact.offset(direction.x(), 0, direction.z());
-            var adjacent = indices.get(neighbor);
-            if (adjacent == null) continue;
-            int a = root(index), b = root(adjacent);
-            if (a == b || !knowledge.mutuallyAdjacentStations(contact, neighbor)) continue;
-            parents.set(Math.max(a, b), Math.min(a, b));
-            merged++;
+            var adjacent = edges.get(neighbor);
+            if (adjacent == null || !knowledge.mutuallyAdjacentStations(contact, neighbor)) continue;
+            neighbors.add(neighbor);
+            adjacent.add(contact);
         }
-        return root(index) == index;
+        edges.put(contact, neighbors);
     }
 
-    public int mergedCount() { return merged; }
-
-    public List<SurfaceAnchor> representatives() {
-        return indices.entrySet().stream().filter(entry -> root(entry.getValue()) == entry.getValue())
-                .map(Map.Entry::getKey).toList();
-    }
-
-    private int root(int index) {
-        int parent = parents.get(index);
-        while (parent != index) {
-            int grandparent = parents.get(parent);
-            parents.set(index, grandparent);
-            index = parent;
-            parent = grandparent;
+    public List<Component> components() {
+        var parent = new LinkedHashMap<SurfaceAnchor, SurfaceAnchor>();
+        var groups = new ArrayList<Component>();
+        for (var point : edges.keySet()) {
+            if (parent.containsKey(point)) continue;
+            parent.put(point, point);
+            var contacts = new ArrayList<SurfaceAnchor>();
+            var links = new LinkedHashMap<SurfaceAnchor, SurfaceAnchor>();
+            var pending = new ArrayDeque<SurfaceAnchor>();
+            pending.add(point);
+            while (!pending.isEmpty()) {
+                var current = pending.removeFirst();
+                contacts.add(current);
+                for (var neighbor : edges.get(current)) {
+                    if (parent.putIfAbsent(neighbor, current) != null) continue;
+                    links.put(neighbor, current);
+                    pending.add(neighbor);
+                }
+            }
+            groups.add(new Component(point, contacts, links));
         }
-        return index;
+        return List.copyOf(groups);
     }
 }

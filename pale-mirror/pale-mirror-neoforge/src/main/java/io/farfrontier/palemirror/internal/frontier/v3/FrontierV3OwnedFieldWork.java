@@ -37,6 +37,9 @@ final class FrontierV3OwnedFieldWork {
         volatile FrontierWorldState latestGeometry;
         FrontierWorldState geometry;
         boolean rejectedRoute;
+        private record ToolApproach(SubjectId worker, ShipmentEndpoint endpoint) { }
+        private final com.google.common.cache.Cache<ToolApproach, List<SurfaceAnchor>> pickupContacts =
+                com.google.common.cache.CacheBuilder.newBuilder().maximumSize(64).build();
         PedestrianRouteCandidates<Choice> routes;
         volatile ActivityTrace.Scope traceScope;
         String traceGate = "FILTERING";
@@ -60,7 +63,8 @@ final class FrontierV3OwnedFieldWork {
         private Optional<Result> advanceStep() {
             var latest = latestGeometry;
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
-                geometry = latest; knowledge = null;
+                geometry = latest; knowledge = null; pickupContacts.invalidateAll();
+                if (routes != null) routes.reconsiderDescriptions();
             }
             var home = input.field().owner().subject(); var rules = input.geometry().bootstrap().ruleset();
             if (people == null) {
@@ -91,7 +95,7 @@ final class FrontierV3OwnedFieldWork {
             if (result.orElseThrow().isEmpty()) { traceGate = "CANDIDATES_EXHAUSTED"; return Optional.of(new Result(Optional.empty())); }
             var selected = result.orElseThrow().orElseThrow().value();
             var worker = selected.worker(); var id = selected.site(); var source = selected.source();
-            var item = source.state(); var endpoint = selected.endpoint();
+            var item = source.state(); var endpoint = selected.endpoint().withStation(result.orElseThrow().orElseThrow().route().route().getLast());
             var slot = (InventoryCustody.ContainerSlot) item.item().custody();
             var returnEndpoint = source.returning().container().storage().orElseThrow().endpoint();
             var returnSlot = slot.containerId().equals(returnEndpoint.containerId()) ? slot : new InventoryCustody.ContainerSlot(returnEndpoint.containerId(), 0);
@@ -127,7 +131,15 @@ final class FrontierV3OwnedFieldWork {
             passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint));
             knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, worker.authority().profile().orElseThrow(), worker.facts(), passages);
             try {
-                var request = knowledge.routeRequest(worker.body().body().location().supportingSurface(), endpoint.station(), PedestrianRouteExtent.COMPLETE);
+                var key = new ToolApproach(worker.authority().owner().subject(), endpoint);
+                var contacts = pickupContacts.getIfPresent(key);
+                if (contacts == null) {
+                    contacts = EquipmentSourceAccess.pickupContacts(source.storage(), endpoint)
+                            .stream().filter(knowledge::clearStation).toList();
+                    pickupContacts.put(key, contacts);
+                }
+                if (contacts.isEmpty()) return Optional.empty();
+                var request = knowledge.routeToAnyRequest(worker.body().body().location().supportingSurface(), contacts);
                 return Optional.of(new PedestrianRouteCandidates.Choice<>(new Choice(worker, id, source, endpoint), request));
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                 if (unavailable.awaitable()) throw unavailable;

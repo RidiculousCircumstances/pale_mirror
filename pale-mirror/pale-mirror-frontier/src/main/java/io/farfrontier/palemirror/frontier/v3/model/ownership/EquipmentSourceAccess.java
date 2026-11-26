@@ -22,6 +22,14 @@ public final class EquipmentSourceAccess {
             }
         };
     }
+    /** Candidate approaches for the same exact item, slot and declared provider. */
+    public static List<SurfaceAnchor> pickupContacts(EquipmentContainerMove.Source source, ShipmentEndpoint endpoint) {
+        // Exact machine visits carry the one declared work contact in their endpoint.
+        return endpoint instanceof ShipmentEndpoint.ProductionPort port
+                ? List.of(port.station())
+                : StorageInteractionStations.potential(source.surface().position(), endpoint.station());
+    }
+
     public static boolean permits(ContainerRecord container, ExactItemStack item, ShipmentEndpoint endpoint, int slot, boolean taking) {
         if (!endpoint.settlementId().equals(item.economicOwnerId()) || !container.id().equals(endpoint.containerId()) || !container.ownerId().equals(item.economicOwnerId()) || slot < 0 || slot >= container.slotCount()) return false;
         return switch (endpoint) {

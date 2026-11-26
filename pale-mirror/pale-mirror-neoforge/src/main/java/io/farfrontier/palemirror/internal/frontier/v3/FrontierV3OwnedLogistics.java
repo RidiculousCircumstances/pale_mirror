@@ -312,7 +312,8 @@ final class FrontierV3OwnedLogistics {
                 // on a transient HOT rejection to refresh the receiving order.
                 boolean changedPortion = carried != null && !carried.lotQuantities().equals(declared.lotQuantities());
                 if (job.phase() == LogisticsJob.Phase.TO_SOURCE && (sharedWorkContact(material.trip().take()) || rejectedSources.contains(actor))) {
-                    var endpoint = cargo.fixedContact(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), declared.sourceAccountId(), List.of(job.returnTo(), job.target()), true), material.trip().take(), hot.isEmpty());
+                    var endpoint = cargo.fixedContact(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), declared.sourceAccountId(), List.of(job.returnTo(), job.target()), true,
+                            Optional.of(material.trip().place())), material.trip().take(), hot.isEmpty());
                     if (endpoint.isPresent()) {
                         var replacement = new LogisticsJob.Materials(new CargoTrip(endpoint.orElseThrow(), material.trip().place()));
                         receiving = Optional.of(replacement);

@@ -206,7 +206,16 @@ class FrontierV3LogisticsPlanningDemandTest {
         var activity = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, resident.id());
         var authority = ResidentAuthorityState.vacant(activity, Map.of(owner.owner(), Set.of(ActorActivityKind.COURIER)))
                 .withInitialProfile(OwnedActorDeclaration.of(bootstrap).get(resident.id()).profile().orElseThrow());
-        var location = ActorLocation.standingOn(source.container().storage().orElseThrow().endpoint().station(), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER);
+        var pickup = source.container().storage().orElseThrow().endpoint();
+        var access = ShipmentEndpointComposition.knowledge(geometry, List.of(pickup)).forProfile(UnitNavigationProfile.VILLAGER);
+        var connected = new PedestrianContactComponents();
+        StorageInteractionStations.potential(source.surface().position(), pickup.station()).stream()
+                .filter(point -> access.surfacesAt(point.x(), point.z()).contains(point) && access.clearStation(point))
+                .forEach(point -> connected.add(point, access));
+        var group = connected.components().getFirst();
+        assertTrue(group.contacts().size() > 1, "the first cargo proof has an interchangeable pickup");
+        var actualPickup = group.contacts().get(1);
+        var location = ActorLocation.standingOn(actualPickup, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER);
         var worker = new FrontierV3OwnedLogisticsPlanning.Worker(authority,
                 new ActorActuationFacts(bootstrap.worldId(), resident.id(), location, Optional.empty(), Optional.empty(), false));
         var latest = cursor.getClass().getDeclaredField("latest"); latest.setAccessible(true);
@@ -227,6 +236,8 @@ class FrontierV3LogisticsPlanningDemandTest {
         assertEquals(expected.invoke(prepared), offered, "the completed route needs no new preparation grant");
         assertEquals(request.id(), offered.request());
         assertEquals(resident.id(), offered.actor());
+        assertEquals(actualPickup, ((LogisticsJob.Materials) offered.cargo()).trip().take().station(),
+                "TAKE uses the contact reached by the worker rather than the cargo proof representative");
     }
 
     private static Object advanceUntilPublished(Object cursor, PedestrianRoutePlanner routes) {
