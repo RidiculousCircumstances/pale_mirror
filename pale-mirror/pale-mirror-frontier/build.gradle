@@ -13,76 +13,6 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-// Library-selection experiment only: absent from main, test and packaged runtime.
-sourceSets {
-    pekkoExperiment {
-        compileClasspath += sourceSets.main.output + sourceSets.test.output + sourceSets.testFixtures.output
-        runtimeClasspath += sourceSets.test.runtimeClasspath
-    }
-    reactorExperiment {
-        compileClasspath += sourceSets.main.output + sourceSets.testFixtures.output
-        runtimeClasspath += sourceSets.main.output + sourceSets.testFixtures.output
-    }
-    tradeCostDiagnostic {
-        compileClasspath += sourceSets.main.output + sourceSets.testFixtures.output
-        runtimeClasspath += sourceSets.main.output + sourceSets.testFixtures.output
-    }
-}
-// Isolated library-selection executable. Reuses actual custody fixtures and the
-// packaged filesystem store; none of these dependencies enter the mod runtime.
-dependencies {
-    pekkoExperimentImplementation 'org.apache.pekko:pekko-actor-typed_2.13:2.0.0'
-    pekkoExperimentImplementation files(project(':pale-mirror-neoforge').layout.buildDirectory.file("libs/pale_mirror-${project.version}.jar"))
-    pekkoExperimentRuntimeOnly 'org.slf4j:slf4j-simple:2.0.17'
-}
-tasks.named('compilePekkoExperimentJava') { dependsOn ':pale-mirror-neoforge:jar', tasks.named('testClasses') }
-tasks.register('frontierV3PekkoExperiment', JavaExec) {
-    group = 'verification'
-    description = 'Offline Java/Pekko isolation, real resident planning and durable custody comparison; no server writes.'
-    classpath = sourceSets.pekkoExperiment.runtimeClasspath
-    mainClass = 'io.farfrontier.palemirror.frontier.v3.model.PekkoIsolationExperiment'
-    maxHeapSize = '2g'
-    systemProperty 'pale_mirror.pekko.phase', providers.gradleProperty('pekkoPhase').getOrElse('ALL')
-    workingDir = rootProject.layout.projectDirectory.asFile
-    def snapshot = providers.gradleProperty('pekkoSnapshot')
-    def output = providers.gradleProperty('pekkoOutput')
-    doFirst { args(snapshot.get(), output.get()) }
-}
-// Offline attribution reuses the accepted-WAL reader, without a Reactor dependency.
-tasks.named('compileTradeCostDiagnosticJava', JavaCompile) {
-    source('src/reactorExperiment/java/io/farfrontier/palemirror/frontier/v3/process/CommittedTradeCorpus.java')
-    source('src/reactorExperiment/java/io/farfrontier/palemirror/internal/frontier/v3/ExperimentSealedWalReader.java')
-    source(project(':pale-mirror-neoforge').file('src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierWalSegment.java'))
-}
-def tradeOverlaySources = layout.buildDirectory.dir('trade-cost-attribution/sources')
-def tradeOverlayClasses = layout.buildDirectory.dir('trade-cost-attribution/classes')
-tasks.register('prepareTradeCostOverlay', Exec) {
-    commandLine 'python3', rootProject.file('tools/performance/trade_cost_overlay.py'),
-            file('src/main/java'), tradeOverlaySources.get().asFile
-    inputs.dir('src/main/java')
-    inputs.file(rootProject.file('tools/performance/trade_cost_overlay.py'))
-    outputs.dir(tradeOverlaySources)
-}
-tasks.register('compileTradeCostOverlay', JavaCompile) {
-    dependsOn tasks.named('prepareTradeCostOverlay'), tasks.named('tradeCostDiagnosticClasses')
-    source(tradeOverlaySources)
-    classpath = sourceSets.tradeCostDiagnostic.runtimeClasspath
-    destinationDirectory = tradeOverlayClasses
-}
-tasks.register('frontierV3TradeCostAttribution', JavaExec) {
-    group = 'verification'
-    description = 'Offline method/phase CPU and allocation attribution; no live instrumentation.'
-    def overlay = providers.gradleProperty('tradeCostOverlay').getOrElse('false').toBoolean()
-    if (overlay) dependsOn tasks.named('compileTradeCostOverlay')
-    classpath = overlay ? files(tradeOverlayClasses) + sourceSets.tradeCostDiagnostic.runtimeClasspath : sourceSets.tradeCostDiagnostic.runtimeClasspath
-    mainClass = 'io.farfrontier.palemirror.frontier.v3.process.TradeCostAttribution'
-    maxHeapSize = '4g'
-    workingDir = rootProject.layout.projectDirectory.asFile
-    systemProperty 'pale_mirror.tradeCost.overlay', overlay
-    def corpus = providers.gradleProperty('tradeCostCorpus')
-    def output = providers.gradleProperty('tradeCostOutput')
-    doFirst { args(corpus.get(), output.get()) }
-}
 tasks.register('frontierV3OwnerFactsDiagnostic', JavaExec) {
     group = 'verification'
     description = 'Measures actual public valuation reads and exports exact answers on a retained checkpoint.'
@@ -94,39 +24,6 @@ tasks.register('frontierV3OwnerFactsDiagnostic', JavaExec) {
     def output = providers.gradleProperty('ownerFactsOutput')
     doFirst { args(snapshot.get(), output.get()) }
 }
-configurations.reactorExperimentImplementation.extendsFrom(configurations.implementation)
-dependencies {
-    reactorExperimentImplementation 'io.projectreactor:reactor-core:3.8.8'
-}
-// Compile the exact pure-Java native segment reader into the offline experiment
-// only. No duplicate framing implementation or dependency on the NeoForge module.
-tasks.named('compileReactorExperimentJava', JavaCompile) {
-    source(project(':pale-mirror-neoforge').file('src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierWalSegment.java'))
-}
-tasks.register('frontierV3ReactorCommittedFlow', JavaExec) {
-    group = 'verification'
-    description = 'Offline accepted-WAL Java/Reactor comparison; no server writes.'
-    classpath = sourceSets.reactorExperiment.runtimeClasspath
-    mainClass = 'io.farfrontier.palemirror.frontier.v3.process.CommittedTradeFlowExperiment'
-    maxHeapSize = '4g'
-    workingDir = rootProject.layout.projectDirectory.asFile
-    def corpus = providers.gradleProperty('reactorCorpus')
-    def output = providers.gradleProperty('reactorOutput')
-    doFirst { args(corpus.get(), output.get()) }
-}
-tasks.register('frontierV3ReactorExperiment', JavaExec) {
-    group = 'verification'
-    description = 'Offline A/B/C valuation experiment; never starts or mutates a server.'
-    classpath = sourceSets.reactorExperiment.runtimeClasspath
-    mainClass = 'io.farfrontier.palemirror.frontier.v3.model.ReactorValuationExperiment'
-    maxHeapSize = '4g'
-    workingDir = rootProject.layout.projectDirectory.asFile
-    systemProperty 'pale_mirror.reactorExperiment.checksOnly', providers.gradleProperty('reactorChecksOnly').getOrElse('false')
-    def snapshot = providers.gradleProperty('reactorSnapshot')
-    def output = providers.gradleProperty('reactorOutput')
-    doFirst { args(snapshot.get(), output.get()) }
-}
-
 sourceSets.named('test') {
     compileClasspath += sourceSets.testFixtures.output
     runtimeClasspath += sourceSets.testFixtures.output
@@ -144,13 +41,6 @@ tasks.withType(Test).configureEach {
             excludeTags 'scale-audit'
         }
     }
-}
-
-tasks.register('frontierV3WalTailDiagnostic', JavaExec) {
-    group = 'verification'
-    description = 'Prints at most sixteen decoded records from a retained Frontier v3 disposable WAL tail.'
-    classpath = sourceSets.testFixtures.runtimeClasspath
-    mainClass = 'io.farfrontier.palemirror.frontier.v3.persistence.FrontierV3WalTailDiagnostic'
 }
 
 tasks.register('frontierV3AnnualAudit', Test) {

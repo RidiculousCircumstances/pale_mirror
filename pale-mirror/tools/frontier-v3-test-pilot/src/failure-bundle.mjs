@@ -11,7 +11,7 @@ const MAX_TAIL_BYTES = 32 * 1024;
  */
 export async function writeFailureBundle({ project, output, scenarioPath, runId, timing, failure,
   serverLog, clientLog, serverLogText, clientLogText, tracePath, worldDirectory, process = {}, build = undefined,
-  crash = undefined, decodedWalTail = undefined, termination = undefined, diagnosticSnapshots = [], lifecycleDirectory = undefined,
+  crash = undefined, termination = undefined, diagnosticSnapshots = [], lifecycleDirectory = undefined,
   zeroPlayerIntervals = undefined }) {
   const root = resolve(project, 'build');
   const target = resolve(project, output.replace(/\.json$/i, '') + '.failure');
@@ -43,7 +43,6 @@ export async function writeFailureBundle({ project, output, scenarioPath, runId,
       trace: await correlatedTrace(project, tracePath, runId),
       serverLog: await tailArtifact(project, serverLog, serverLogText),
       clientLog: await tailArtifact(project, clientLog, clientLogText),
-      decodedWalTail: decodedWalTail ?? { missing: true },
       lifecycle: await lifecycleArtifact(project, lifecycleDirectory)
     }
   };

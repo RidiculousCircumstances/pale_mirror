@@ -15,22 +15,22 @@ public final class SettlementProductionReview {
     public record Input(SettlementActivityState.Person expected, ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources,
             SettlementEconomyState economy, Optional<ProductionStationOwnerState> station, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival,
             Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction, Optional<HouseholdProductionJob> offer,
-            Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick, Optional<HouseholdProductionJob.Trip> refuel,
+            Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick,
             Optional<StationEquipmentOrigin> produced, Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
             Optional<AttendancePlan> attendancePlan) {
         public Input(SettlementActivityState.Person expected, ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources,
                 SettlementEconomyState economy, Optional<ProductionStationOwnerState> station, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival,
                 Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction, Optional<HouseholdProductionJob> offer,
-                Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick, Optional<HouseholdProductionJob.Trip> refuel,
+                Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick,
                 Optional<StationEquipmentOrigin> produced, Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected) {
-            this(expected, authority, body, resources, economy, station, actuation, arrival, coldActor, coldAction, offer, transfer, unavailable, tick, refuel,
+            this(expected, authority, body, resources, economy, station, actuation, arrival, coldActor, coldAction, offer, transfer, unavailable, tick,
                     produced, equipment, equipmentAction, equipmentRejected, Optional.empty());
         }
         public Input(SettlementActivityState.Person expected, ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources,
                 SettlementEconomyState economy, Optional<ProductionStationOwnerState> station, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival,
                 Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction, Optional<HouseholdProductionJob> offer,
-                Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick, Optional<HouseholdProductionJob.Trip> refuel) {
-            this(expected, authority, body, resources, economy, station, actuation, arrival, coldActor, coldAction, offer, transfer, unavailable, tick, refuel, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick) {
+            this(expected, authority, body, resources, economy, station, actuation, arrival, coldActor, coldAction, offer, transfer, unavailable, tick, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         }
     }
     public static Optional<SettlementActivityState.Changed> review(SettlementActivityState state, Input input) {
@@ -162,17 +162,6 @@ public final class SettlementProductionReview {
                 }
                 return Optional.empty();
             }
-            if (machine != null && machine.operation().filter(value -> value.id().equals(retained.operation().id()) && !value.transformed() && !value.complete()).isPresent()
-                    && machine.burnRemaining(input.tick()) == 0 && input.station().orElseThrow().pending().isEmpty()
-                    && input.refuel().isPresent() && state.stock().isEmpty() && !stock.access().containsKey(state.owner()) && !stock.pending().containsKey(state.owner()))
-                try {
-                    var take = input.refuel().orElseThrow().take(); var portion = (ActorContainerItemOrder.Portion.Fungible) take.portion();
-                    var source = stock.resources().accounts().get(portion.sourceAccountId());
-                    if (source == null || !source.custody().equals(portion.sourceCustody()) || portion.lotQuantities().keySet().stream().anyMatch(id -> {
-                        var lot = stock.resources().lots().get(id); return lot == null || !lot.economicOwnerId().equals(state.owner().subject()) || !lot.itemKind().equals(portion.itemKind());
-                    }) || !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(), new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities()))) return Optional.empty();
-                    return changed(state, actor, person.withProduction(Optional.of(job.refuel(input.refuel().orElseThrow(), input.tick()))), state.stock());
-                } catch (IllegalArgumentException changed) { return Optional.empty(); }
             if (job.output() instanceof HouseholdProductionJob.Delivery && machine != null && machine.operation().filter(value -> value.id().equals(retained.operation().id()) && value.transformed()).isPresent())
                 return changed(state, actor, person.withProduction(Optional.of(job.active(HouseholdProductionJob.Phase.TO_SOURCE, job.trip(), input.tick()))), state.stock());
             return Optional.empty();

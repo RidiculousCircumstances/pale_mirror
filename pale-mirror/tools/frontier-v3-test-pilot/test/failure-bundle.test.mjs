@@ -22,7 +22,7 @@ test('failure bundle retains bounded causal evidence and names the preserved wor
       runId: '00000000-0000-0000-0000-000000000001', timing: { totalMillis: 1 }, failure: new Error('expected'),
       serverLog: join(project, 'server.log'), tracePath: join(project, 'trace.jsonl'), worldDirectory: join(project, 'world'),
       process: { serverPid: 42 }, clientLog: join(project, 'client.log'), build: { sourceCommit: 'abc' },
-      crash: { boundary: 'hot_checkpoint_durable_before_release' }, decodedWalTail: [{ sequence: 7, revision: 9 }],
+      crash: { boundary: 'hot_checkpoint_durable_before_release' },
       termination: { portClosed: true }, diagnosticSnapshots: [{ value: { kind: 'process', id: 'job:test', revision: 9, status: 'ok',
         family: 'frontier.test', identity: { job: 'job:test', worker: 'resident:test' }, claims: { intent: 'intent:test', lease: { id: 'lease:test' } },
         conservation: { outputItem: 'item:test', completedCropSlots: 3 }, schedule: { count: 1 }, cursor: { index: 3 },
@@ -38,7 +38,6 @@ test('failure bundle retains bounded causal evidence and names the preserved wor
     assert.equal(bundle.process.serverPid, 42);
     assert.equal(bundle.build.sourceCommit, 'abc');
     assert.equal(bundle.process.crash.boundary, 'hot_checkpoint_durable_before_release');
-    assert.deepEqual(bundle.artifacts.decodedWalTail, [{ sequence: 7, revision: 9 }]);
     assert.equal(bundle.artifacts.clientLog.tail, 'client tail\n');
     assert.equal(bundle.artifacts.serverLog.truncated, true);
     assert.ok(bundle.artifacts.serverLog.tail.length <= 32 * 1024);

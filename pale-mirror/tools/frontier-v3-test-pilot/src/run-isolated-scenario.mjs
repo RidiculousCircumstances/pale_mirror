@@ -7,8 +7,8 @@ import { promisify } from 'node:util';
 import { createConnection } from 'node:net';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defaultPilotProfile, jfrCaptureRequest, loadScenario, pilotCrashBoundary, restartSegments, scenarioDeadlineMs } from './scenario.mjs';
-import { requestRconAdvance, requestRconQuery, requestRconSaveFlush, requestRconStop } from './rcon.mjs';
+import { defaultPilotProfile, jfrCaptureRequest, loadScenario, pilotCrashBoundary, requireCurrentScenario, restartSegments, scenarioDeadlineMs } from './scenario.mjs';
+import { requestRconQuery, requestRconSaveFlush, requestRconStop } from './rcon.mjs';
 import { PhaseTiming } from './timing.mjs';
 import { writeFailureBundle } from './failure-bundle.mjs';
 import { boundedCleanupFailures, finalizeFailurePath } from './failure-finalization.mjs';
@@ -25,16 +25,6 @@ import { assertRecoveryCarrierManifest } from './f02b-native-semantic.mjs';
 import { persistentRecoveryMetadata, resolveIsolatedScenarioOuterAttempt } from './isolated-scenario-attempt.mjs';
 import { armNaturalDemandEpisode, awaitNaturalDemandEpisodeArmed, stopPilotNaturalDemandCarrier } from './natural-demand-episode.mjs';
 import { snapshotPlayerSave } from './player-save-snapshot.mjs';
-import { zeroPlayerBoundedness } from './zero-player-boundedness.mjs';
-import { zeroPlayerPerformance, zeroPlayerRequestReceipt } from './zero-player-receipt.mjs';
-
-class ZeroPlayerPreludeTimeout extends Error {
-  constructor(evidence) {
-    super(`zero-player prelude timed out with request=${evidence.terminalReceipt.requestId} status=${evidence.terminalReceipt.status}`);
-    this.name = 'ZeroPlayerPreludeTimeout'; this.evidence = evidence;
-  }
-}
-
 
 const [scenarioPath, outputPath = `build/frontier-v3-scenarios/${basename(process.argv[2] ?? 'scenario.json', '.json')}-${Date.now()}.json`] = process.argv.slice(2);
 if (!scenarioPath) throw new Error('usage: npm run scenario:isolated -- <scenario.json> [manifest.json]');
@@ -46,6 +36,7 @@ const sourcePath = resolve(scenarioPath);
 // client connection.  Keep the checked-in declaration digest alongside the
 // runtime-scenario digest so an evidence consumer never has to conflate them.
 const { scenario, sha256: scenarioDeclarationSha256 } = await loadScenario(sourcePath);
+requireCurrentScenario(scenario);
 if (scenario.isolation?.mode !== 'disposable_lite') throw new Error('isolated runner requires isolation.mode=disposable_lite');
 const recoveryCarrier = scenario.id === 'disposable_f02b_normal_product_recovery';
 // F0.3 needs a real durable player/container recovery boundary.  Its pilot-only
@@ -63,10 +54,6 @@ if (scenario.crash?.phase === 'after_restart') {
   throw new Error('F0.V crash scenarios currently require phase=before_restart with one non-replayed recovery half');
 }
 if (!process.env.DISPLAY) throw new Error('a native visible pilot requires DISPLAY=:0');
-const initialCanonicalHold = process.env.FRONTIER_V3_PILOT_INITIAL_CANONICAL_HOLD === 'true';
-if (process.env.FRONTIER_V3_PILOT_INITIAL_CANONICAL_HOLD !== undefined && !initialCanonicalHold) {
-  throw new Error('FRONTIER_V3_PILOT_INITIAL_CANONICAL_HOLD must be true when declared');
-}
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const ownerObservationRequirement = await admitSaveOwnerObserverContract({ project,
   requirement: process.env.FRONTIER_V3_F02B_SAVE_OWNER_OBSERVER_REQUIREMENT,
@@ -128,12 +115,10 @@ const world = `v3-${scenario.id.replace(/[^a-z0-9_-]/g, '-').slice(0, 36)}-${run
 const output = resolve(project, outputPath);
 const ephemeralScenario = resolve(project, `build/frontier-v3-scenarios/${runId}-scenario.json`);
 const beforeRestartScenario = resolve(project, `build/frontier-v3-scenarios/${runId}-before-restart.json`);
-const middleRestartScenario = resolve(project, `build/frontier-v3-scenarios/${runId}-middle-restart.json`);
 const afterRestartScenario = resolve(project, `build/frontier-v3-scenarios/${runId}-after-restart.json`);
 const sessionDirectory = resolve(project, `build/frontier-v3-scenarios/${runId}-persistent-session`);
 const sessionScenario = resolve(sessionDirectory, 'runtime-scenario.json');
 const beforeRestartManifest = output.replace(/\.json$/i, '') + '.before-restart.json';
-const middleRestartManifest = output.replace(/\.json$/i, '') + '.middle-restart.json';
 const disposableWorld = resolve(project, `pale-mirror-neoforge/build/runs/frontier-v3-pilot-server/${world}`);
 const serverLog = resolve(project, 'pale-mirror-neoforge/build/runs/frontier-v3-pilot-server/logs/latest.log');
 const clientLog = resolve(project, 'pale-mirror-neoforge/build/runs/frontier-v3-pilot-client/logs/latest.log');
@@ -151,21 +136,17 @@ let abruptStopAttempted = false;
 const clientSegments = [];
 let recoveryMetadata = null;
 const recoveryCheckpoints = {};
-let restartZeroPlayerInterlude = null;
-let secondaryRestartZeroPlayerInterlude = null;
 // A crash intentionally destroys the socket. Its recovery uses a fresh ordinary client; the
 // one-client persistent-restart proof stays a separate F0.V.4 scenario.
 // A second ordinary release/restart has three real player segments.  The persistent pilot is
 // intentionally a one-restart client-reuse proof, so route this declared multi-boundary
 // carrier through fresh ordinary clients rather than pretending its single resume nonce covers
 // another durable server lifetime.
-const usePersistentClient = process.env.FRONTIER_V3_PILOT_USE_PERSISTENT_CLIENT !== 'false' && scenario.crash === undefined
-  && scenario.restart?.secondary === undefined;
+const usePersistentClient = process.env.FRONTIER_V3_PILOT_USE_PERSISTENT_CLIENT !== 'false' && scenario.crash === undefined;
 let crashEvidence = null;
 let preStopSaveAllFlush = null;
 let failure = null;
 let terminalCleanup = null;
-let zeroPlayerPrelude = null;
 const gracefulSaveGateReceipts = [];
 // Native F0.3 receipts bind the actual all-holder server-thread admission that
 // preceded each ordinary durable halt.  This remains pilot-only evidence and
@@ -182,7 +163,6 @@ try {
   // runner asks Minecraft to perform its normal graceful stop without adding
   // any artificial chunk/ticket/quiescence authority.
   server = await startServer(true);
-  if (scenario.zeroPlayerPrelude !== undefined) zeroPlayerPrelude = await runZeroPlayerPrelude(server, scenario.zeroPlayerPrelude);
   if (jfr !== undefined) await startJfrCapture(server, jfr);
   if (recovery == null) {
     await writeScenario(ephemeralScenario, scenario);
@@ -205,16 +185,9 @@ try {
         // the normal stop immediately after its own client segment.  Waiting
         // for a separate demand-loss release changes the save carrier into a
         // global vanilla-generation proof and can reject unrelated work.
-        awaitNormalDemandLoss: !recoveryCarrier && scenario.restart.zeroPlayerAdvanceTicks === undefined
+        awaitNormalDemandLoss: !recoveryCarrier
       });
-      if (scenario.restart.zeroPlayerAdvanceTicks !== undefined) {
-        await awaitNormalDemandLoss(server, 'before_restart');
-        if (scenario.restart.zeroPlayerSettleMs !== undefined) await noPlayerSettle(scenario.restart.zeroPlayerSettleMs);
-        restartZeroPlayerInterlude = await runZeroPlayerPrelude(server, {
-          advanceTicks: scenario.restart.zeroPlayerAdvanceTicks,
-          timeoutMs: scenario.restart.zeroPlayerTimeoutMs
-        });
-      }
+
     }
     console.log(`PMV3_ISOLATED recovery=before-complete mode=${recovery.mode}`);
     if (server !== null) {
@@ -249,28 +222,9 @@ try {
     // ordinary durable stop path if the after-restart pilot fails.
     abruptStopAttempted = false;
     await writeScenario(afterRestartScenario, recovery.after);
-    if (recovery.middle === undefined) {
-      await runPilot(afterRestartScenario, output, server, clientSegments, 'after_restart');
-    } else {
-      await writeScenario(middleRestartScenario, recovery.middle);
-      await runPilot(middleRestartScenario, middleRestartManifest, server, clientSegments, 'middle_restart', { awaitNormalDemandLoss: false });
-      await awaitNormalDemandLoss(server, 'middle_restart');
-      if (recovery.secondary.zeroPlayerSettleMs !== undefined) await noPlayerSettle(recovery.secondary.zeroPlayerSettleMs);
-      secondaryRestartZeroPlayerInterlude = await runZeroPlayerPrelude(server, {
-        advanceTicks: recovery.secondary.zeroPlayerAdvanceTicks,
-        timeoutMs: recovery.secondary.zeroPlayerTimeoutMs
-      });
-      await timedStop('secondary_graceful_save_and_port_close', () => stopServerSafely(server, port));
-      await publishLifecycleBarrier(lifecycle, LifecycleBarrier.DURABLE_SERVER_SAVE, { serverRunId: server.serverRunId, boundary: 'secondary' });
-      await publishLifecycleBarrier(lifecycle, LifecycleBarrier.GAME_PORT_CLOSED, { port, boundary: 'secondary' });
-      server = null;
-      server = await startServer(false);
-      await writeScenario(afterRestartScenario, recovery.after);
-      await runPilot(afterRestartScenario, output, server, clientSegments, 'after_restart');
-    }
+    await runPilot(afterRestartScenario, output, server, clientSegments, 'after_restart');
     console.log('PMV3_ISOLATED recovery=after-complete');
     recoveryMetadata = { mode: recovery.mode, world, splitAfterAction: scenario.restart.afterAction, beforeRestartManifest,
-      ...(recovery.middle === undefined ? {} : { middleRestartManifest, secondarySplitAfterAction: recovery.secondary.afterAction }),
       ...(recoveryCarrier ? { checkpoints: recoveryCheckpoints } : {}),
       ...(preStopSaveAllFlush === null ? {} : { preStopSaveAllFlush }),
       crash: crashEvidence };
@@ -294,14 +248,7 @@ try {
       persistentPilot.ingressResponsiveness.push(await assertOrdinaryIngressResponsiveness(
         persistentPilot.initialServerLogStart, scenario.pilot.username, 'before_restart'));
     }
-    if (naturalDemandStop || scenario.restart.zeroPlayerAdvanceTicks !== undefined) await awaitNormalDemandLoss(server, 'before_restart');
-    if (scenario.restart.zeroPlayerAdvanceTicks !== undefined) {
-      if (scenario.restart.zeroPlayerSettleMs !== undefined) await noPlayerSettle(scenario.restart.zeroPlayerSettleMs);
-      restartZeroPlayerInterlude = await runZeroPlayerPrelude(server, {
-        advanceTicks: scenario.restart.zeroPlayerAdvanceTicks,
-        timeoutMs: scenario.restart.zeroPlayerTimeoutMs
-      });
-    }
+    if (naturalDemandStop) await awaitNormalDemandLoss(server, 'before_restart');
     console.log(`PMV3_ISOLATED recovery=before-complete mode=${recovery.mode} client=persistent`);
     if (recovery.mode === 'graceful') {
       await timedStop('graceful_save_and_port_close', () => stopServerSafely(server, port));
@@ -352,9 +299,6 @@ try {
   if (jfr !== undefined) await awaitJfrEvidence(jfr);
   completed = true;
 } catch (error) {
-  // The runner's top-level body reaches this catch before later class declarations initialize.
-  // Preserve the typed evidence without making ordinary early failures hit that TDZ.
-  if (error?.name === 'ZeroPlayerPreludeTimeout') zeroPlayerPrelude = error.evidence;
   failure = error;
   throw error;
 } finally {
@@ -379,7 +323,7 @@ try {
         }
       });
       const scenariosRemoved = await attempt('ephemeral_scenarios', async () => {
-        await Promise.all([ephemeralScenario, beforeRestartScenario, middleRestartScenario, afterRestartScenario].map((path) => rm(path, { force: true })));
+        await Promise.all([ephemeralScenario, beforeRestartScenario, afterRestartScenario].map((path) => rm(path, { force: true })));
       });
       // A failed recovery run is diagnostic evidence. In particular, never erase the
       // session.lock/world that prevented the next server from starting or the world that
@@ -392,7 +336,6 @@ try {
       }
     },
     emitFailureBundle: async ({ terminalFailure, cleanupFailures }) => {
-      const decodedWalTail = await decodeWalTail(disposableWorld);
       const diagnosticSnapshots = await retainedDiagnostics([output, beforeRestartManifest]);
       const bundle = await writeFailureBundle({ project, output, scenarioPath: sourcePath, runId,
         timing: timing.snapshot({ runner: 'isolated-native', status: 'failed' }), failure: terminalFailure, serverLog,
@@ -406,9 +349,8 @@ try {
           ownerObservationRequirement: ownerObservationRequirementFact(ownerObservationRequirement,
             server?.ownerObservation ?? lastServerAttempt?.ownerObservation ?? retainedOwnerObservation),
           cleanupFailures: boundedCleanupFailures(cleanupFailures) },
-        termination: { portClosed: !await portOpen(port), abruptStopAttempted }, decodedWalTail, diagnosticSnapshots,
-        lifecycleDirectory: lifecycle.directory, serverLogText: lastServerAttempt?.output(), zeroPlayerIntervals: {
-          prelude: zeroPlayerPrelude, restart: restartZeroPlayerInterlude, secondaryRestart: secondaryRestartZeroPlayerInterlude } });
+        termination: { portClosed: !await portOpen(port), abruptStopAttempted }, diagnosticSnapshots,
+        lifecycleDirectory: lifecycle.directory, serverLogText: lastServerAttempt?.output() });
       console.error(`PMV3_ISOLATED failure_bundle=${bundle}`);
       return bundle;
     }
@@ -436,9 +378,6 @@ if (completed) {
   manifest.clientSegments = clientSegments;
   manifest.gracefulSaveGate = gracefulSaveGateReceipts;
   manifest.naturalDemandStops = naturalDemandStops;
-  manifest.zeroPlayerPrelude = zeroPlayerPrelude;
-  manifest.restartZeroPlayerInterlude = restartZeroPlayerInterlude;
-  manifest.secondaryRestartZeroPlayerInterlude = secondaryRestartZeroPlayerInterlude;
   manifest.terminalCleanup = terminalCleanup;
   manifest.ownerObservation = ownerObservationFact(server?.ownerObservation ?? lastServerAttempt?.ownerObservation ?? retainedOwnerObservation);
   manifest.ownerObservationRequirement = ownerObservationRequirementFact(ownerObservationRequirement,
@@ -447,7 +386,6 @@ if (completed) {
     requireSaveOwnerObserverEvidence(ownerObservationRequirement,
       server?.ownerObservation ?? lastServerAttempt?.ownerObservation ?? retainedOwnerObservation);
   }
-  manifest.initialCanonicalHold = initialCanonicalHold;
   manifest.timing = timing.finish({ runner: 'isolated-native', restartMode: recoveryMetadata?.mode ?? 'none' });
   if (recoveryCarrier) {
     const beforeRestart = JSON.parse(await readFile(resolve(manifest.recovery.beforeRestartManifest), 'utf8'));
@@ -525,7 +463,6 @@ async function startServer(reset) {
     'pale_mirror.frontier_v3.pilot.lifecycle_control_directory': lifecycle.directory,
     'pale_mirror.frontier_v3.pilot.profile': scenario.server.profile ?? defaultPilotProfile(),
     ...(recoveryCarrier ? { 'pale_mirror.frontier_v3.pilot.recovery_checkpoint': 'true' } : {}),
-    ...(reset && initialCanonicalHold ? { 'pale_mirror.frontier_v3.pilot.initial_canonical_hold': 'true' } : {}),
     ...(crash === undefined ? {} : {
       'pale_mirror.frontier_v3.pilot.crash.boundary': crash.boundary,
       'pale_mirror.frontier_v3.pilot.crash.owner': crash.owner,
@@ -569,89 +506,6 @@ async function startServer(reset) {
   }
   session.startupLifecycle = 'READY';
   return session;
-}
-
-/**
- * Executes one server-owned canonical interval while no client process has even been launched.
- * The receipt is intentionally narrow: it records the exact RCON admission and the server's
- * own completion log, rather than pretending a later client diagnostic observed COLD time.
- */
-async function runZeroPlayerPrelude(server, declaration) {
-  const absolute = Number.isSafeInteger(declaration.targetInstant);
-  const command = absolute ? `pale_mirror v3 advance_to ${declaration.targetInstant}` : `pale_mirror v3 advance ${declaration.advanceTicks}`;
-  const expectedTerminalStatus = declaration.expectTerminalStatus ?? 'COMPLETED';
-  // This receipt is specifically about this server-owned interval, not the number of client
-  // segments that occurred earlier in the same multi-restart carrier.  Keeping the prior count
-  // separately prevents a completed earlier ordinary visit from falsifying a genuine COLD window.
-  const clientSegmentsAtAdmission = clientSegments.length;
-  let before = server.outputRevision();
-  const outputOffset = server.output().length;
-  const admission = await requestRconAdvance({ port: server.rconPort, password: server.rconPassword, command });
-  const requestId = Number(/request=([0-9]+)/.exec(admission)[1]);
-  const readReceipt = async () => {
-    const receipt = zeroPlayerRequestReceipt(await requestRconQuery({ port: server.rconPort, password: server.rconPassword,
-      command: 'pale_mirror v3 inspect status' }));
-    if (receipt.requestId !== requestId) throw new Error('zero-player interval lost its exact admitted request');
-    return receipt;
-  };
-  const deadline = Date.now() + declaration.timeoutMs;
-  while (Date.now() < deadline) {
-    // A restart COLD interlude is the second such request in one server lifetime.  Only the
-    // output appended after this exact RCON admission can acknowledge it; a prior bootstrap
-    // completion marker must not manufacture an elapsed no-player interval.
-    if (server.output().slice(outputOffset).includes('Frontier v3 completed operator fast-forward')) {
-      if (expectedTerminalStatus !== 'COMPLETED') throw new Error('zero-player prelude completed when its declared terminal receipt required rejection');
-      const clientSegmentsDuringInterval = clientSegments.length - clientSegmentsAtAdmission;
-      if (clientSegmentsDuringInterval !== 0) {
-        throw new Error('ordinary client segment started during zero-player canonical interval');
-      }
-      const terminalReceipt = await readReceipt();
-      if (!['COMPLETED', 'HELD'].includes(terminalReceipt.status)) throw new Error('completion log lacks its terminal server receipt');
-      const performance = zeroPlayerPerformance(await requestRconQuery({ port: server.rconPort, password: server.rconPassword,
-        command: 'pale_mirror v3 inspect performance' }));
-      return Object.freeze({ status: absolute ? 'held' : 'completed', ...(absolute ? { targetInstant: declaration.targetInstant, holdAtTarget: true }
-        : { advanceTicks: declaration.advanceTicks }), command,
-        clientSegmentsBeforeCompletion: clientSegmentsDuringInterval,
-        clientSegmentsBeforeAdmission: clientSegmentsAtAdmission, serverPid: server.serverPid, terminalReceipt,
-        boundedness: zeroPlayerBoundedness(server.output().slice(outputOffset)), performance });
-    }
-    // A physically pending operation is a truthful COLD boundary, never a reason to leave a
-    // relative request silently queued until this carrier's wall-clock timeout.  Preserve the
-    // server-owned reason in the failure bundle so the caller can distinguish a genuine
-    // physical hand-off from a missing completion marker.
-    const appended = server.output().slice(outputOffset);
-    if (appended.includes('Frontier v3 rejected relative fast-forward because physical work became pending')
-        || appended.includes('Frontier v3 rejected relative fast-forward at admission because physical work is pending')
-        || appended.includes('Frontier v3 rejected absolute fast-forward target because physical work became pending')) {
-      if (expectedTerminalStatus !== 'REJECTED') {
-        throw new Error('zero-player prelude was rejected because physical work was pending at the canonical interval boundary');
-      }
-      const terminal = await readReceipt();
-      if (terminal.status !== 'REJECTED' || (declaration.expectReasonContains !== undefined && !terminal.reason.includes(declaration.expectReasonContains))) {
-        throw new Error('zero-player prelude rejection lacks its declared causal terminal receipt');
-      }
-      return Object.freeze({ status: 'rejected', ...(absolute ? { targetInstant: declaration.targetInstant, holdAtTarget: true }
-        : { advanceTicks: declaration.advanceTicks }), command, clientSegmentsBeforeCompletion: clientSegments.length - clientSegmentsAtAdmission,
-        clientSegmentsBeforeAdmission: clientSegmentsAtAdmission, serverPid: server.serverPid, terminalReceipt: terminal,
-        boundedness: zeroPlayerBoundedness(appended), performance: zeroPlayerPerformance(await requestRconQuery({ port: server.rconPort,
-          password: server.rconPassword, command: 'pale_mirror v3 inspect performance' })) });
-    }
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) break;
-    await awaitWithin(server.outputAfter(before), Math.min(remaining, 1_000), 'zero-player prelude server output').catch(() => undefined);
-    before = server.outputRevision();
-  }
-  // Vanilla's RCON command bridge is one server-thread control plane.  These are distinct
-  // bounded diagnostics, so serialise them rather than letting two simultaneous TCP clients
-  // manufacture a missing response while the request itself remains observable.
-  const terminalReceipt = await readReceipt();
-  const performanceResponse = await requestRconQuery({ port: server.rconPort, password: server.rconPassword,
-    command: 'pale_mirror v3 inspect performance' });
-  const performance = zeroPlayerPerformance(performanceResponse);
-  throw new ZeroPlayerPreludeTimeout(Object.freeze({ status: 'timeout', ...(absolute ? { targetInstant: declaration.targetInstant, holdAtTarget: true }
-    : { advanceTicks: declaration.advanceTicks }), command, clientSegmentsBeforeCompletion: clientSegments.length - clientSegmentsAtAdmission,
-    clientSegmentsBeforeAdmission: clientSegmentsAtAdmission, serverPid: server.serverPid, terminalReceipt,
-    boundedness: zeroPlayerBoundedness(server.output().slice(outputOffset)), performance }));
 }
 
 /** Declared no-player wall interval lets vanilla retire the departed client's ordinary holders. */
@@ -1274,19 +1128,6 @@ function directoryChange(directory, deadline) {
   const remaining = deadline - Date.now();
   if (remaining <= 0) finish(false); else timer = setTimeout(() => finish(false), remaining);
   return Object.freeze({ wait, close: () => finish(false) });
-}
-
-/** Test-fixture-only read of the retained WAL tail after all server processes have stopped. */
-async function decodeWalTail(worldDirectory) {
-  const directory = resolve(worldDirectory, 'frontier-v3/frontier_graybox');
-  const execute = promisify(execFile);
-  try {
-    const { stdout } = await execute(gradle, [':pale-mirror-frontier:frontierV3WalTailDiagnostic', '--quiet', `--args=${directory}`],
-      { cwd: project, maxBuffer: 256 * 1024 });
-    return stdout.split('\n').filter((line) => line.startsWith('PMV3_WAL_TAIL ')).map((line) => JSON.parse(line.slice('PMV3_WAL_TAIL '.length)));
-  } catch (error) {
-    return { unavailable: true, reason: String(error?.message ?? error).slice(0, 2048) };
-  }
 }
 
 /** Reads only the bounded pilot diagnostics already written by the failed native attempt. */

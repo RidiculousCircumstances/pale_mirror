@@ -98,8 +98,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                     if (current != null && !current.equals(input.authority()) || economy == null
                             || !economy.owner().equals(input.economy().owner())
                             || economy.permissions().permits(ResidentWorkKind.PRODUCTION, actor) != input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, actor)
-                            || state.stock().filter(value -> value.resident().equals(actor)).isPresent() && resources != null && !sameClient(state.owner(), resources, input.resources())
-                            || input.refuel().isPresent() && input.station().filter(value -> value.equals(machines.get(value.station().id()))).isEmpty())
+                            || state.stock().filter(value -> value.resident().equals(actor)).isPresent() && resources != null && !sameClient(state.owner(), resources, input.resources()))
                         return Effect().reply(command.reply(), new Receipt(false, state));
                     var changed = SettlementProductionReview.review(state, input);
                     if (changed.isEmpty()) return Effect().reply(command.reply(), new Receipt(true, state));

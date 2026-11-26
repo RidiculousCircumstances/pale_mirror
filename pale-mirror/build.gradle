@@ -426,6 +426,7 @@ tasks.register('verifyFrontierV3ArchitectureDebt', Exec) {
     description = 'Prevents known Frontier v3 architecture debt from spreading or growing.'
     inputs.files(frontierV3ArchitectureDebtPolicy, frontierV3ArchitectureDebtValidator,
             fileTree('pale-mirror-frontier/src/main/java') { include '**/*.java' },
+            fileTree('pale-mirror-frontier/src/testFixtures/java') { include '**/*.java' },
             fileTree('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3') { include '**/*.java' })
     commandLine 'python3', frontierV3ArchitectureDebtValidator.absolutePath,
             frontierV3ArchitectureDebtPolicy.absolutePath, '--root', layout.projectDirectory.asFile.absolutePath

@@ -213,11 +213,6 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
                 stage == SettlementActivityState.Stage.RELEASING ? SettlementActivityState.Stage.CLEARING : stage,
                 trip, phase, returnTo, Optional.empty(), tick, Math.incrementExact(transitionSequence), refuelling, maintenance);
     }
-    public HouseholdProductionJob refuel(Trip delivery, long tick) {
-        if (stage != SettlementActivityState.Stage.ACTIVE || phase != Phase.WORK || refuelling.isPresent()) throw new IllegalArgumentException("production is not awaiting a new fuel trip");
-        return changed(stage, Phase.TO_SOURCE, trip, Optional.empty(), Optional.of(delivery), tick);
-    }
-    /** Only a confirmed unused TAKE may abandon a fuel trip; carried material is never discarded. */
     public HouseholdProductionJob refuelUnused(long tick) {
         if (refuelling.isEmpty() || phase != Phase.TAKE) throw new IllegalArgumentException("fuel trip has no unused pickup");
         return changed(SettlementActivityState.Stage.ACTIVE, Phase.WORK, trip, Optional.empty(), Optional.empty(), tick);

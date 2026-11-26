@@ -8,7 +8,7 @@ import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { correlation, diagnosticForAssertion, diagnosticFromPilotLine, hasDiagnosticResponses, loadScenario, newManifest, pilotDiagnosticActionStep, saveManifest, scenarioDeadlineMs, traceRecord } from './scenario.mjs';
+import { correlation, diagnosticForAssertion, diagnosticFromPilotLine, hasDiagnosticResponses, loadScenario, newManifest, pilotDiagnosticActionStep, requireCurrentScenario, saveManifest, scenarioDeadlineMs, traceRecord } from './scenario.mjs';
 import { SemanticProgressMonitor } from './semantic-progress.mjs';
 import { PhaseTiming } from './timing.mjs';
 import { requirePreparedF0vBuild } from './prepared-build.mjs';
@@ -56,6 +56,8 @@ let { scenario, sha256 } = await loadScenario(scenarioFile);
 // the assertion contract, but every client connection must consume that exact
 // runtime endpoint rather than falling back to the contract's default port.
 const runtimeScenario = runtimeScenarioFile === scenarioFile ? scenario : (await loadScenario(runtimeScenarioFile)).scenario;
+requireCurrentScenario(scenario);
+requireCurrentScenario(runtimeScenario);
 const sessionControlDirectory = process.env.FRONTIER_V3_PILOT_SESSION_CONTROL_DIRECTORY
   ? resolve(process.env.FRONTIER_V3_PILOT_SESSION_CONTROL_DIRECTORY) : undefined;
 const lifecycleControlDirectory = process.env.FRONTIER_V3_PILOT_LIFECYCLE_CONTROL_DIRECTORY

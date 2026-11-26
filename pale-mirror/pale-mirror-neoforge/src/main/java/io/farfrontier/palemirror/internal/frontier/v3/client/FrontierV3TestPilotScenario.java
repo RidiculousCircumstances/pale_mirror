@@ -12,8 +12,7 @@ import java.util.Set;
 final class FrontierV3TestPilotScenario {
     private static final Set<String> ACTION_TYPES = Set.of(
             "destroy_equipment_carrier", "attempt_player_drop", "exercise_ranged_cover", "bind_combat_actor", "wait", "wait_until_block", "wait_until_player_health", "wait_until_diagnostic", "wait_until_harvest_result", "observe_harvest_semantics",
-            "assert_complete_resource_site", "fast_forward", "fast_forward_to_instant",
-            "release_fast_forward_hold", "command", "inspect", "inspect_client_chunks", "look", "look_nearest_entity",
+            "assert_complete_resource_site", "command", "inspect", "inspect_client_chunks", "look", "look_nearest_entity",
             "visit_nearest_entity", "walk", "break", "place", "use_item_on", "assert_fixture", "visit", "assert_visible_block", "assert_visible_board",
             "observe_entity_motion", "observe_settlement_population", "open_container", "quick_move_from_inventory",
             "quick_move_from_container", "split_move_from_container", "move_within_container", "click_menu_button", "close_container",
@@ -59,7 +58,7 @@ final class FrontierV3TestPilotScenario {
             String type = element.getAsJsonObject().get("type").getAsString();
             if (!ACTION_TYPES.contains(type)) throw new IllegalArgumentException("unsupported test-pilot action: " + type);
             JsonObject action = element.getAsJsonObject();
-            if (!validCausalMilestone(action, causalMilestones) || (type.equals("release_fast_forward_hold") && action.size() != 1) ||
+            if (!validCausalMilestone(action, causalMilestones) ||
                     (type.equals("command") && !validCommand(action,section)) ||
                     (type.equals("visit") && !validVisit(action)) ||
                     (type.equals("visit_nearest_entity") && !validLookNearestEntity(action)) ||
@@ -90,8 +89,6 @@ final class FrontierV3TestPilotScenario {
                     (type.equals("interact_board") && !validBoardInteraction(action)) ||
                     (type.equals("interact_nearest_entity") && !validEntityInteraction(action)) ||
                     (type.equals("attack_nearest_entity") && !validEntityAttack(action)) ||
-                    (type.equals("fast_forward") && !validRelativeFastForward(action)) ||
-                    (type.equals("fast_forward_to_instant") && (!wholeTarget(action) || !positiveTimeout(action, 180_000L))) ||
                     (type.equals("open_container") && (!resolvablePosition(action, "position") || !timeout(action, 120_000L))) ||
                     (type.equals("click_menu_button") && !wholeWithin(action, "button", 0, 255)) ||
                     (type.equals("close_container") && action.keySet().stream()
@@ -163,15 +160,6 @@ final class FrontierV3TestPilotScenario {
                 && expected.get("phase").getAsString().equals("HARVESTING")
                 && expected.has("growthEpoch") && expected.get("growthEpoch").isJsonPrimitive()
                 && expected.get("growthEpoch").getAsLong() > 0L;
-    }
-
-    private static boolean validRelativeFastForward(JsonObject action) {
-        if (!wholeTicks(action, 24_000L) || !positiveTimeout(action, 180_000L)) return false;
-        if (!action.has("expectTerminalStatus")) return !action.has("expectReasonContains");
-        String status = action.get("expectTerminalStatus").getAsString();
-        if (!Set.of("COMPLETED", "REJECTED").contains(status)) return false;
-        return !action.has("expectReasonContains") || status.equals("REJECTED")
-                && action.get("expectReasonContains").isJsonPrimitive() && !action.get("expectReasonContains").getAsString().isBlank();
     }
 
     private static boolean validCausalMilestone(JsonObject action, java.util.Set<String> values) {
@@ -284,13 +272,6 @@ final class FrontierV3TestPilotScenario {
                 || !action.get("completedCropSlots").getAsJsonPrimitive().isNumber()) return false;
         int completed = action.get("completedCropSlots").getAsInt();
         return completed >= 0 && completed <= 64 && timeout(action, 120_000L);
-    }
-
-    private static boolean wholeTarget(JsonObject action) {
-        if (!action.has("targetInstant") || !action.get("targetInstant").isJsonPrimitive()
-                || !action.get("targetInstant").getAsJsonPrimitive().isNumber()) return false;
-        try { return action.get("targetInstant").getAsLong() > 0L; }
-        catch (NumberFormatException ignored) { return false; }
     }
 
     private static boolean timeout(JsonObject action, long maximum) {
@@ -592,11 +573,5 @@ final class FrontierV3TestPilotScenario {
     private static boolean requiredId(JsonObject action, String field, String prefix) {
         return action.has(field) && action.get(field).isJsonPrimitive()
                 && action.get(field).getAsString().startsWith(prefix) && action.get(field).getAsString().length() > prefix.length();
-    }
-
-    private static boolean wholeTicks(JsonObject action, long maximum) {
-        if (!action.has("ticks") || !action.get("ticks").isJsonPrimitive() || !action.get("ticks").getAsJsonPrimitive().isNumber()) return false;
-        Number value = action.get("ticks").getAsNumber(); long whole = value.longValue();
-        return whole >= 1L && whole <= maximum && value.doubleValue() == (double) whole;
     }
 }

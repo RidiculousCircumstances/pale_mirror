@@ -65,10 +65,7 @@ public final class FrontierV3TestPilotClient {
     private static boolean quickMoveAttempted;
     private static FrontierV3PilotInventoryActions.QuickMoveAttempt quickMoveState;
     private static boolean inspectSent;
-    static boolean fastForwardSent;
     private static ObservedDiagnostic inspectBaseline;
-    static ObservedDiagnostic fastForwardBaseline;
-    static ObservedDiagnostic releaseProjectionBaseline;
     private static ObservedDiagnostic diagnosticWaitBaseline;
     static long diagnosticWaitRequestNanos;
     /**
@@ -110,7 +107,7 @@ public final class FrontierV3TestPilotClient {
                     visitChunkReadyTick = -1L; visitChunkReadyNanos = -1L; visitIngress = null; visitHandshakeArmed = false;
                     visitHandshakeBaseline = null;
             containerOpenAttempted = false; quickMoveAttempted = false; quickMoveState=null;
-            inspectSent = false; inspectBaseline = null; fastForwardSent = false; fastForwardBaseline = null; releaseProjectionBaseline = null;
+            inspectSent = false; inspectBaseline = null;
             diagnosticWaitBaseline = null; diagnosticWaitRequestNanos = 0L; currentCausalMilestone = null;
             boardInteractionAttempted = false;
             entityInteractionAttempted = false;
@@ -306,9 +303,6 @@ public final class FrontierV3TestPilotClient {
                 case "interact_board" -> interactBoard(minecraft, action);
                 case "interact_nearest_entity" -> interactNearestEntity(minecraft, action);
                 case "attack_nearest_entity" -> attackNearestEntity(minecraft, action);
-                case "fast_forward" -> waitForFastForward(minecraft, action);
-                case "fast_forward_to_instant" -> waitForAbsoluteFastForward(minecraft, action);
-                case "release_fast_forward_hold" -> releaseAbsoluteFastForwardHold(minecraft);
                 case "destroy_equipment_carrier" -> {
                     var observed=diagnostics.get(new DiagnosticIdentity("actor",action.get("workerId").getAsString()));
                     if(observed==null)throw new IllegalStateException("exact destruction needs the preceding actor observation");
@@ -742,16 +736,6 @@ public final class FrontierV3TestPilotClient {
         long timeoutMs = action.get("timeoutMs").getAsLong();
         if (elapsedWallMillis() >= timeoutMs) throw new IllegalStateException("timed out waiting for diagnostic " + view + " " + id + " predicate=" + action.get("expect") + " lastObserved=" + (observed == null ? "UNOBSERVED" : observed.value()));
     }
-    /** Waits for the server-owned terminal receipt before allowing a following visible action. */
-    private static void waitForFastForward(Minecraft minecraft, JsonObject action) {
-        FrontierV3PilotFastForwardActions.waitForFastForward(minecraft, action);
-    }
-    private static void waitForAbsoluteFastForward(Minecraft minecraft, JsonObject action) {
-        FrontierV3PilotFastForwardActions.waitForAbsoluteFastForward(minecraft, action);
-    }
-    private static void releaseAbsoluteFastForwardHold(Minecraft minecraft) {
-        FrontierV3PilotFastForwardActions.releaseAbsoluteFastForwardHold(minecraft);
-    }
     private static void inspect(Minecraft minecraft, JsonObject action) {
         String view = action.get("view").getAsString(); String id = action.get("id").getAsString();
         ObservedDiagnostic observed = diagnostics.get(new DiagnosticIdentity(view, id));
@@ -926,7 +910,6 @@ public final class FrontierV3TestPilotClient {
                     visitIngress = null; visitHandshakeArmed = false; visitHandshakeBaseline = null; containerOpenAttempted = false;
                     quickMoveAttempted =
                 false; inspectSent = false; inspectBaseline = null;
-        fastForwardSent = false; fastForwardBaseline = null; releaseProjectionBaseline = null;
         diagnosticWaitBaseline = null; diagnosticWaitRequestNanos = 0L;
         boardInteractionAttempted = false; entityInteractionAttempted = false;
         attackedEntityRuntimeId = -1; entityAttackAttempts = 0; attackedEntityInitialHealth = Float.NaN; lastEntityAttackTick = Long.MIN_VALUE; lastAttackedEntityPosition = null;
@@ -993,7 +976,7 @@ public final class FrontierV3TestPilotClient {
                 false; inspectSent = false; inspectBaseline = null;
         boardInteractionAttempted = false; entityInteractionAttempted = false; attackedEntityRuntimeId = -1; entityAttackAttempts = 0; attackedEntityInitialHealth = Float.NaN; lastEntityAttackTick = Long.MIN_VALUE;
         diagnostics.clear(); PLAYER_HEALTH.clear(); FrontierV3PilotMotionObserver.reset(); FrontierV3PilotSettlementPopulationObserver.reset(); FrontierV3PilotSessionControl.reset();
-        fastForwardSent = false; fastForwardBaseline = null; releaseProjectionBaseline = null; currentCausalMilestone = null; diagnosticWaitBaseline = null; diagnosticWaitRequestNanos = 0L;
+        currentCausalMilestone = null; diagnosticWaitBaseline = null; diagnosticWaitRequestNanos = 0L;
     }
     private static void clearExpectedLossTransientState() {
         Minecraft.getInstance().options.keyUp.setDown(false); Minecraft.getInstance().options.keyJump.setDown(false);
@@ -1002,7 +985,7 @@ public final class FrontierV3TestPilotClient {
         placementAttempted = false; itemUse = null; visitSent = false; FrontierV3PilotEntityVisit.reset(); visitChunkReadyTick = -1L; visitChunkReadyNanos = -1L; visitIngress = null;
         visitHandshakeArmed = false; visitHandshakeBaseline = null; containerOpenAttempted = false;
         quickMoveAttempted = false; quickMoveState=null; inspectSent = false; inspectBaseline = null;
-        fastForwardSent = false; fastForwardBaseline = null; releaseProjectionBaseline = null; boardInteractionAttempted = false; diagnosticWaitBaseline = null; diagnosticWaitRequestNanos = 0L;
+        boardInteractionAttempted = false; diagnosticWaitBaseline = null; diagnosticWaitRequestNanos = 0L;
         entityInteractionAttempted = false; attackedEntityRuntimeId = -1; entityAttackAttempts = 0; attackedEntityInitialHealth = Float.NaN; lastEntityAttackTick = Long.MIN_VALUE; lastAttackedEntityPosition = null;
         diagnostics.clear(); PLAYER_HEALTH.clear(); FrontierV3PilotMotionObserver.reset(); FrontierV3PilotSettlementPopulationObserver.reset(); inspectBaseline = null;
     }

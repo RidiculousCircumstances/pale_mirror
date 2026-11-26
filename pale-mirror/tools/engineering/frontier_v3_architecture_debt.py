@@ -46,14 +46,15 @@ NEOFORGE_MAIN = Path(
 NEOFORGE_PILOT = Path(
     "pale-mirror-neoforge/src/pilot/java/io/farfrontier/palemirror/internal/frontier/v3"
 )
-RUNTIME_DEFINITION = FRONTIER_MAIN / "runtime/FrontierWorldRuntimeDefinition.java"
+FRONTIER_FIXTURES = Path(str(FRONTIER_MAIN).replace("/src/main/", "/src/testFixtures/"))
+RUNTIME_DEFINITION = FRONTIER_FIXTURES / "runtime/FrontierWorldRuntimeDefinition.java"
 COMMAND_PLANNER = FRONTIER_MAIN / "process/FrontierWorldCommandPlanner.java"
-EVENT_REDUCER = FRONTIER_MAIN / "process/FrontierWorldEventReducer.java"
+EVENT_REDUCER = FRONTIER_FIXTURES / "process/FrontierWorldEventReducer.java"
 PROCESS_CATALOG = FRONTIER_MAIN / "process/FrontierWorldProcessCatalog.java"
 SERVER_LIFECYCLE = NEOFORGE_MAIN / "FrontierV3ServerLifecycle.java"
-ENGINE_LIMITS = FRONTIER_MAIN / "kernel/EngineLimits.java"
-ENGINE = FRONTIER_MAIN / "kernel/InMemoryFrontierEngine.java"
-SCHEDULE_QUEUE = FRONTIER_MAIN / "kernel/ScheduledActionQueue.java"
+ENGINE_LIMITS = FRONTIER_FIXTURES / "kernel/EngineLimits.java"
+ENGINE = FRONTIER_FIXTURES / "kernel/InMemoryFrontierEngine.java"
+SCHEDULE_QUEUE = FRONTIER_FIXTURES / "kernel/ScheduledActionQueue.java"
 GENERIC_SCENE_PREDICATE_SOURCES = (
     FRONTIER_MAIN / "model/FrontierSceneAdmission.java",
     FRONTIER_MAIN / "model/FrontierSceneOwnerSupport.java",

@@ -141,21 +141,6 @@ class FrontierV3TestPilotScenarioTest {
         assertThrows(IllegalArgumentException.class, () -> FrontierV3TestPilotScenario.parse(
                 declaration.replace("firstAdjacentSource", "arbitraryPrivateState")));
     }
-    @Test void actualFarmerMealDeclarationAndDiagnosticNamesAreAcceptedBeforeAnyClientRun() throws java.io.IOException {
-        var declaration = java.nio.file.Files.readString(java.nio.file.Path.of("..", "tools", "frontier-v3-test-pilot",
-                "scenarios", "disposable-resident-worker-meal.json"));
-        assertEquals(12, FrontierV3TestPilotScenario.parse(declaration).actionCount());
-        assertThrows(IllegalArgumentException.class, () -> FrontierV3TestPilotScenario.parse(
-                declaration.replace("\"field\":\"name\"", "\"field\":\"privateAuthority\"")));
-    }
-    @Test void actualShipmentDeclarationIsAcceptedByTheNativeParserBeforeLaunchingAClient() throws java.io.IOException {
-        var declaration = java.nio.file.Files.readString(java.nio.file.Path.of("..", "tools", "frontier-v3-test-pilot",
-                "scenarios", "disposable-goods-shipment-hot-cold-restart.json"));
-        assertEquals(17, FrontierV3TestPilotScenario.parse(declaration).actionCount());
-        assertThrows(IllegalArgumentException.class, () -> FrontierV3TestPilotScenario.parse(
-                declaration.replace("\"field\": \"actorBody\"", "\"field\": \"undeclaredPosition\"")));
-    }
-
     @Test
     void crossDimensionVisitAlwaysBindsTheExactPlayerAsTheTeleportExecutor() {
         assertEquals("execute as PMTestPilot in pale_mirror:frontier_graybox run tp @s 137 65 14",
@@ -346,37 +331,6 @@ class FrontierV3TestPilotScenarioTest {
                 {"schema":1,"actions":[{"type":"look","position":{"diagnostic":{"view":"site","id":"site:7-wheat-field",
                 "field":"terminalHarvest.terminalBody"}}}]}""");
         assertEquals(1, parsed.actionCount());
-    }
-
-    @Test
-    void acceptsOnlyBoundedWholeTickFastForwardActions() {
-        FrontierV3TestPilotScenario.Parsed parsed = FrontierV3TestPilotScenario.parse("""
-                {"schema":1,"actions":[{"type":"fast_forward","ticks":24000,"timeoutMs":180000}]}""");
-        assertEquals(1, parsed.actionCount());
-        assertThrows(IllegalArgumentException.class, () -> FrontierV3TestPilotScenario.parse("""
-                {"schema":1,"actions":[{"type":"fast_forward","ticks":24001,"timeoutMs":180000}]}"""));
-        assertThrows(IllegalArgumentException.class, () -> FrontierV3TestPilotScenario.parse("""
-                {"schema":1,"actions":[{"type":"fast_forward","ticks":1.5,"timeoutMs":180000}]}"""));
-        assertThrows(IllegalArgumentException.class, () -> FrontierV3TestPilotScenario.parse("""
-                {"schema":1,"actions":[{"type":"fast_forward","ticks":24000}]}"""));
-    }
-
-    @Test
-    void acceptsOnlyBoundedPositiveAbsoluteFastForwardTargets() {
-        FrontierV3TestPilotScenario.Parsed parsed = FrontierV3TestPilotScenario.parse("""
-                {"schema":1,"actions":[{"type":"fast_forward_to_instant","targetInstant":24623,"timeoutMs":180000}]}""");
-        assertEquals(1, parsed.actionCount());
-        assertThrows(IllegalArgumentException.class, () -> FrontierV3TestPilotScenario.parse("""
-                {"schema":1,"actions":[{"type":"fast_forward_to_instant","targetInstant":0,"timeoutMs":180000}]}"""));
-    }
-
-    @Test
-    void acceptsOnlyParameterlessAbsoluteFastForwardHoldRelease() {
-        FrontierV3TestPilotScenario.Parsed parsed = FrontierV3TestPilotScenario.parse("""
-                {"schema":1,"actions":[{"type":"release_fast_forward_hold"}]}""");
-        assertEquals(1, parsed.actionCount());
-        assertThrows(IllegalArgumentException.class, () -> FrontierV3TestPilotScenario.parse("""
-                {"schema":1,"actions":[{"type":"release_fast_forward_hold","targetInstant":1}]}"""));
     }
 
     @Test

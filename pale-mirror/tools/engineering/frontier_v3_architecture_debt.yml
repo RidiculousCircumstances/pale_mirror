@@ -6,9 +6,9 @@ audit: docs/frontier-v3-architecture-audit.md
 # amendment with a new finding and exit gate.
 hotspot_line_ceiling:
   pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierWorldState.java: 960
-  pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/runtime/FrontierWorldRuntimeDefinition.java: 80
+  pale-mirror-frontier/src/testFixtures/java/io/farfrontier/palemirror/frontier/v3/runtime/FrontierWorldRuntimeDefinition.java: 80
   pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/FrontierWorldCommandPlanner.java: 48
-  pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/FrontierWorldEventReducer.java: 32
+  pale-mirror-frontier/src/testFixtures/java/io/farfrontier/palemirror/frontier/v3/process/FrontierWorldEventReducer.java: 32
   pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/persistence/FrontierWorldPayloadCodecs.java: 833
   pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/persistence/FrontierWorldStateCodec.java: 808
 

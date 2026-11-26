@@ -348,7 +348,6 @@ final class FrontierV3ResidentEconomy {
         final List<FrontierV3SecurityOwners.StationHandle> machines;
         final FrontierV3OwnedEquipmentTransactions equipmentTransactions;
         final Map<SubjectId,FrontierV3OwnedProductionPlanning> producers = new HashMap<>();
-        final Map<SubjectId,FrontierV3OwnedFuelPlanning> refuelling = new HashMap<>();
         final Map<SubjectId, Long> reviewedAt = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange> coldPins = new HashMap<>();
         final Map<SubjectId, ResourceStockSourceTransfer> sourcePins = new HashMap<>();
@@ -526,7 +525,6 @@ final class FrontierV3ResidentEconomy {
                 if (person.meal().isPresent() || person.production().isPresent()) clearProductionPreparation(actor);
                 foodPilot.mealDelivered(state, actor);
                 if (person.production().filter(value -> value.stage() == SettlementActivityState.Stage.ACTIVE && value.phase() == HouseholdProductionJob.Phase.WORK).isEmpty()) {
-                    var fuel = refuelling.remove(actor); if (fuel != null) fuel.clear();
                 }
                 var authority = residents.get(actor).authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
                 if (authority == null) { schedule(actor, tick); return; }
@@ -783,9 +781,6 @@ final class FrontierV3ResidentEconomy {
                 var socket = job.station().socketSurface(); FrontierV3WorkPresentation.face(resident, new net.minecraft.world.phys.Vec3(socket.x() + .5, socket.y() + 1.5, socket.z() + .5));
                 FrontierV3WorkPresentation.pulse(resident, io.farfrontier.palemirror.internal.network.ResidentWorkGesture.HANDLE);
             }
-            var fuel = Optional.<HouseholdProductionJob.Trip>empty();
-            if (job != null && !(job.output() instanceof HouseholdProductionJob.StationOutput) && station.isPresent()) fuel = refuelling.computeIfAbsent(actor, ignored -> new FrontierV3OwnedFuelPlanning(() -> wake(actor))).advance(environment,
-                    new FrontierV3OwnedFuelPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, job, station.orElseThrow()), level.getGameTime());
             var produced = Optional.<StationEquipmentOrigin>empty();
             var equipment = new FrontierV3OwnedEquipmentTransactions.Facts(Optional.empty(), Optional.empty());
             var equipmentAction = Optional.<ExactEquipmentChange>empty();
@@ -855,7 +850,7 @@ final class FrontierV3ResidentEconomy {
             }
             var attendance = new SettlementProductionReview.AttendancePlan(bootstrap.ruleset(), machine == null ? Optional.empty() : machine.preparingSuccessorOf, mealReady, mealPreparing);
             var input = new SettlementProductionReview.Input(activity, authority, body, stock.state().orElseThrow(), economy, station, hot, arrival, coldActor, cold, offer, step,
-                    unavailable, level.getGameTime(), fuel, produced, equipment.item(), equipmentAction, equipment.rejected(), Optional.of(attendance));
+                    unavailable, level.getGameTime(), produced, equipment.item(), equipmentAction, equipment.rejected(), Optional.of(attendance));
             var future = AskPattern.<PersistentSettlementActivity.Command,PersistentSettlementActivity.Receipt>ask(home.actor,
                     reply -> new PersistentSettlementActivity.ProductionReview(input, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             awaitReview(actor, state, future);

@@ -19,7 +19,7 @@ const VISIT_TIMEOUT_MS = 120_000;
 const INSPECT_TIMEOUT_MS = 30_000;
 const PILOT_CATALOG = resolve(dirname(new URL(import.meta.url).pathname), '../../../pale-mirror-frontier/src/testFixtures/resources/io/farfrontier/palemirror/frontier/v3/model/frontier-v3-pilot-profiles.properties');
 const { profiles: PILOT_PROFILES, defaultProfile: PILOT_DEFAULT_PROFILE } = loadPilotProfiles(PILOT_CATALOG);
-const EVIDENCE_ACTIONS = new Set(['destroy_equipment_carrier', 'attempt_player_drop', 'exercise_ranged_cover', 'walk', 'look', 'look_nearest_entity', 'break', 'place', 'use_item_on', 'open_container', 'click_menu_button', 'close_container', 'quick_move_from_inventory', 'quick_move_from_container', 'split_move_from_container', 'move_within_container', 'wait_until_container_item', 'wait', 'wait_until_block', 'wait_until_player_health', 'wait_until_diagnostic', 'wait_until_harvest_result', 'observe_harvest_semantics', 'assert_complete_resource_site', 'fast_forward', 'fast_forward_to_instant', 'release_fast_forward_hold', 'inspect', 'inspect_client_chunks', 'assert_visible_block', 'assert_visible_board', 'assert_visible_entity', 'observe_entity_motion', 'observe_settlement_population', 'interact_board', 'interact_nearest_entity', 'attack_nearest_entity', 'visit', 'visit_nearest_entity']);
+const EVIDENCE_ACTIONS = new Set(['assert_fixture', 'destroy_equipment_carrier', 'attempt_player_drop', 'exercise_ranged_cover', 'walk', 'look', 'look_nearest_entity', 'break', 'place', 'use_item_on', 'open_container', 'click_menu_button', 'close_container', 'quick_move_from_inventory', 'quick_move_from_container', 'split_move_from_container', 'move_within_container', 'wait_until_container_item', 'wait', 'wait_until_block', 'wait_until_player_health', 'wait_until_diagnostic', 'wait_until_harvest_result', 'observe_harvest_semantics', 'assert_complete_resource_site', 'fast_forward', 'fast_forward_to_instant', 'release_fast_forward_hold', 'inspect', 'inspect_client_chunks', 'assert_visible_block', 'assert_visible_board', 'assert_visible_entity', 'observe_entity_motion', 'observe_settlement_population', 'interact_board', 'interact_nearest_entity', 'attack_nearest_entity', 'visit', 'visit_nearest_entity']);
 const SETUP_ACTIONS = new Set(['bind_combat_actor', 'command', 'observe', 'assert_fixture', 'visit', 'visit_nearest_entity']);
 
 /** Resolves only the unambiguous Xwayland session cookie name; it never reads the secret. */
@@ -85,6 +85,17 @@ export async function loadScenario(path) {
   const scenario = JSON.parse(source);
   validateScenario(scenario);
   return { scenario, sha256: createHash('sha256').update(source).digest('hex') };
+}
+
+/** Historical declarations remain readable by offline evidence tools. */
+export function requireCurrentScenario(scenario) {
+  const retiredActions = new Set(['fast_forward', 'fast_forward_to_instant', 'release_fast_forward_hold']);
+  if (scenario.zeroPlayerPrelude !== undefined || scenario.restart?.zeroPlayerAdvanceTicks !== undefined
+      || scenario.restart?.secondary !== undefined
+      || [...(scenario.setup ?? []), ...(scenario.actions ?? []), ...(scenario.restart?.resumeSetup ?? [])]
+        .some(action => retiredActions.has(action.type))) {
+    throw new Error(`Scenario ${scenario.id} requires the retired Frontier advance commands`);
+  }
 }
 
 export function validateScenario(scenario) {

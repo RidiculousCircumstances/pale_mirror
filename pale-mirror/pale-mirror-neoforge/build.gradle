@@ -549,7 +549,8 @@ tasks.register('verifyPackagedJar') {
             [
                     'io/farfrontier/palemirror/api/IntegrationAdapter.class',
                     'io/farfrontier/palemirror/domain/WorldState.class',
-                    'io/farfrontier/palemirror/frontier/v3/persistence/FrontierStore.class',
+                    'io/farfrontier/palemirror/frontier/v3/model/ownership/ResourceStockState.class',
+                    'io/farfrontier/palemirror/internal/frontier/v3/FrontierV3CheckpointStop.class',
                     'io/farfrontier/palemirror/internal/effect/EffectLeaseLedger.class',
                     'io/farfrontier/palemirror/internal/combat/ThreatCombatLedger.class',
                     'io/farfrontier/palemirror/internal/combat/PmProjectileRuntime.class',
