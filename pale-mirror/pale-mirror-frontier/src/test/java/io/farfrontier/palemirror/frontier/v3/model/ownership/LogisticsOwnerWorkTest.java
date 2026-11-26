@@ -543,6 +543,14 @@ class LogisticsOwnerWorkTest {
                         Optional.empty(), carried.itemKind(), carried.lotQuantities()), new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(machine, ActorContainerItemOrder.StationPort.INPUT), machine.workerStation(), trip.place().actorSlot(), 4, 1);
         job = job.cargo(new LogisticsJob.Materials(new CargoTrip(trip.take(), refused)), LogisticsJob.Phase.TO_DESTINATION);
         var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);
+        var atRefusedPort = input(ACTOR, authority(ACTOR, true), stock, machine.workerStation(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), true);
+        assertEquals(state, review(state, atRefusedPort), "arrival cannot advance to PLACE at a refused receiver");
+        var attemptingPlace = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER),
+                Map.of(ACTOR, job.advance(LogisticsJob.Phase.PLACE)), Optional.empty(), 1);
+        var seekingReceiver = review(attemptingPlace, atRefusedPort);
+        assertEquals(LogisticsJob.Phase.TO_DESTINATION, seekingReceiver.jobs().get(ACTOR).phase());
+        assertTrue(seekingReceiver.stock().isEmpty(), "a refused receiver cannot open a stock loan");
         var destination = new ResourceCustody.Container(SOURCE);
         var returned = new ActorContainerItemOrder(job.id(), ACTOR, ActorContainerItemOrder.Direction.PLACE,
                 new ActorContainerItemOrder.Portion.Fungible(carried.sourceAccountId(), carried.sourceCustody(), ContainerResourceAccounts.id(destination), destination,

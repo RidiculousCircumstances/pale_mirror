@@ -31,15 +31,18 @@ public record StationSupplyOrder(CanonicalOwnerId producer, long sequence, Produ
      * Keep the retained item choices and output identity; do not borrow another
      * order's material or count warehouse/in-transit stock as supplied. */
     public Optional<ReadyBatch> readyBatch(ProductionRecipe definition, ResourceStockState stock, ProductionStationSpec station, SubjectId home) {
+        return readyBatch(definition, stock.resources(), station, home);
+    }
+    Optional<ReadyBatch> readyBatch(ProductionRecipe definition, FungibleResourceLedger stock, ProductionStationSpec station, SubjectId home) {
         if (!recipe.equals(definition.id())) throw new IllegalArgumentException("supply batch has a foreign recipe");
         var account = ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.INPUT));
-        if (!stock.resources().accounts().containsKey(account)) return Optional.empty();
+        if (!stock.accounts().containsKey(account)) return Optional.empty();
         var actual = new TreeMap<String, Integer>();
-        materials.forEach((kind, quantity) -> actual.put(kind, Math.min(quantity, Math.toIntExact(stock.resources().unclaimedQuantity(account, home, kind)))));
+        materials.forEach((kind, quantity) -> actual.put(kind, Math.min(quantity, Math.toIntExact(stock.unclaimedQuantity(account, home, kind)))));
         int maximum = Math.min(batches, actual.values().stream().mapToInt(Integer::intValue).sum() / definition.inputUnitsPerBatch());
         if (definition.outcome() instanceof ProductionRecipeOutcome.Fungible)
-            maximum = Math.min(maximum, StationOutputCapacity.remaining(stock.resources(), station, home, definition.product().itemKind()) / definition.product().quantity());
-        else if (stock.resources().accounts().containsKey(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.OUTPUT))))
+            maximum = Math.min(maximum, StationOutputCapacity.remaining(stock, station, home, definition.product().itemKind()) / definition.product().quantity());
+        else if (stock.accounts().containsKey(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.OUTPUT))))
             return Optional.empty();
         for (int count = maximum; count > 0; count--) {
             var allocation = definition.allocate(actual, count);

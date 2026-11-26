@@ -126,9 +126,8 @@ final class FrontierV3OwnedLogistics {
                 suppressReview = !receipt.accepted() && !prepared;
                 if (receipt.accepted() || prepared) ready.run();
             }
-            // Completed preparation uses the same bounded owner-completion lane.
-            // It may enqueue the same cursor's next slice on the worker service;
-            // it never surveys, calculates or actuates a native item inline.
+            // Consume finished offers in the bounded owner-completion lane.
+            // Ordinary dispatch admits further slices when requests compete.
             if (reply != null || nativeEnvironment == null || owner.failed() || stock.failed()) return;
             var current = owner.state().orElse(null); var resources = stock.state().orElse(null);
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null);
@@ -224,16 +223,18 @@ final class FrontierV3OwnedLogistics {
                 }
                 if (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE) {
                     var place = material.trip().place();
+                    var fuelReception = StationFuelReceiving.Decision.ORDINARY;
                     if (place.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port) {
                         var station = bindings.stations().get(port.spec().id());
-                        receivingPending = station != null && station.state().filter(value -> StationFuelReceiving.pending(value,
+                        if (station != null) fuelReception = station.state().map(value -> StationFuelReceiving.decide(value,
                                 stock.state().orElseThrow().resources(), place, Optional.ofNullable(fuelRequirements.get(port.spec().id())),
-                                bootstrap.ruleset().production(), level.getGameTime())).isPresent();
+                                bootstrap.ruleset().production(), level.getGameTime())).orElse(StationFuelReceiving.Decision.ORDINARY);
                     }
-                    boolean stationFull = cargo.stationReceiverFull(place, hot.isEmpty());
+                    boolean stationFull = fuelReception == StationFuelReceiving.Decision.SELECT_STORAGE || cargo.stationReceiverFull(place, hot.isEmpty());
                     var contactJob = new FrontierV3OwnedCargo.Job(job.admission(), declared.sourceAccountId(), List.of(job.returnTo(), job.target()), true);
-                    var advice = cargo.retainedContact(level, environment, contactJob, material.trip().place(), hot.isEmpty(),
-                            rejectedReceivers.contains(actor) || sharedWorkContact(material.trip().place()), receivingPending);
+                    var advice = cargo.retainedContact(level, environment, contactJob, place, hot.isEmpty(),
+                            rejectedReceivers.contains(actor) || sharedWorkContact(place), stationFull,
+                            fuelReception == StationFuelReceiving.Decision.WAIT_FOR_CAPACITY);
                     receivingPending = advice.capacityPending(); unavailable = stationFull || receivingPending;
                     var endpoint = advice.refreshed();
                     if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && advice.action() == CargoReceivingRules.Action.SELECT_RECEIVER)
@@ -252,7 +253,8 @@ final class FrontierV3OwnedLogistics {
                 }
                 var access = state.stock().filter(value -> value instanceof ResourceStockChange.Borrow).map(ResourceStockChange.Borrow.class::cast)
                         .filter(value -> value.activity().execution().actorId().equals(actor) && stock.state().orElseThrow().accepted(value)).orElse(null);
-                if (access != null && !receivingPending && (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE && !changedPortion)) {
+                if (access != null && (job.phase() == LogisticsJob.Phase.TAKE
+                        || job.phase() == LogisticsJob.Phase.PLACE && !unavailable && !changedPortion)) {
                     var order = job.interaction();
                     if (hot.isPresent() && arrival.isPresent()) {
                         transfer = cargo.step(level, order, hot.orElseThrow(), body.sequence()); unavailable = transfer.isEmpty();
@@ -392,8 +394,8 @@ final class FrontierV3OwnedLogistics {
                     var recipe = order != null ? bootstrap.ruleset().production().require(order.recipe()) : station.machine().operation()
                             .filter(operation -> !operation.transformed()).map(operation -> bootstrap.ruleset().production().require(operation.recipeId())).orElse(null);
                     long required = recipe == null ? 0 : ProductionFuelPolicy.requiredBurnTicks(bootstrap.ruleset().workCatalog(), recipe,
-                            station.machine(), order == null ? 1 : order.batches(), speed, tick, fuelFloor);
-                    heat.put(station.station().id(), new StationFuelReceiving.Requirement(StationFuelReceiving.Plan.read(station), required, fuelFloor));
+                            station.machine(), order == null ? 1 : order.batches(), speed, tick, 0);
+                    heat.put(station.station().id(), new StationFuelReceiving.Requirement(StationFuelReceiving.Plan.read(station), required));
                     int nextBatches = food.map(value -> HouseholdFoodBuffer.nextBatches(bootstrap.ruleset(), value, resources, stations, station, stores)).orElse(0);
                     var nextInput = nextBatches == 0 ? Map.<String, Integer>of() : Map.of("minecraft:wheat", Math.multiplyExact(nextBatches,
                             bootstrap.ruleset().production().require(BakeryRecipes.BREAD).inputUnitsPerBatch()));

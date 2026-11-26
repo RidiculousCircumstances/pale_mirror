@@ -208,7 +208,7 @@ final class FrontierV3OwnedCargo {
                 .map(capacity -> capacity.remaining(read.resources(), destination, portion.itemKind()) < CargoManifestRefresh.read(read, place).remaining().values().stream().mapToInt(Integer::intValue).sum()).orElse(false);
     }
     RetainedReceiving retainedContact(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job,
-            ActorContainerItemOrder place, boolean cold, boolean rejected, boolean capacityPending) {
+            ActorContainerItemOrder place, boolean cold, boolean rejected, boolean stationFull, boolean capacityPending) {
         var choice = choices.computeIfAbsent(job.actor(), ignored -> new Choice());
         if (choice.receivingRules == null || !job.admission().successor().equals(choice.receivingVisit)) {
             if (choice.receivingRules != null) choice.receivingRules.close();
@@ -228,7 +228,7 @@ final class FrontierV3OwnedCargo {
         boolean present = declared && source != null && source.phase() != ResourceStockSource.Phase.CONFLICT
                 && unavailable.getOrDefault(target, 0L) <= level.getGameTime();
         boolean pendingCapacity = present && capacityPending;
-        boolean usable = present && !pendingCapacity && !stationReceiverFull(place, cold);
+        boolean usable = present && !pendingCapacity && !stationFull;
         var rejectedGeometry = unavailableContacts.get(place.station());
         boolean contact = !rejected && (rejectedGeometry == null
                 || !KnownPedestrianRouteKnowledge.sameGeometryInputs(rejectedGeometry, environment.geometry()));

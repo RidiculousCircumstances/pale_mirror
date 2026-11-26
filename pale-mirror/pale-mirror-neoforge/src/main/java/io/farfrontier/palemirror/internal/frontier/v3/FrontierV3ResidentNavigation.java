@@ -97,10 +97,14 @@ final class FrontierV3ResidentNavigation {
     static synchronized PedestrianCalculationMemory nativeReads(PedestrianPreparationWaitIndex.Key key) { return waits.reads(key); }
     static synchronized boolean nativeReady(PedestrianPreparationWaitIndex.Key key) { return waits.ready(key); }
     /** Exact passive dependency evidence, requested only by an enabled activity capture. */
-    static synchronized Map<String, Object> diagnostic(PedestrianPreparationWaitIndex.Key key) {
+    static Map<String, Object> diagnostic(PedestrianPreparationWaitIndex.Key key) {
+        return diagnostic(key, 8);
+    }
+    static synchronized Map<String, Object> diagnostic(PedestrianPreparationWaitIndex.Key key, int sampleLimit) {
         if (planner == null) return Map.of("registered", false);
         var reads = waits.reads(key); var dependencies = new ArrayList<Map<String, Object>>();
-        for (var request : waits.requests(key).stream().limit(8).toList()) {
+        var requests = waits.requests(key);
+        for (var request : requests.stream().limit(sampleLimit).toList()) {
             var live = planner.peek(request);
             dependencies.add(Map.ofEntries(Map.entry("start", request.start().toString()), Map.entry("target", request.targets().getFirst().toString()),
                     Map.entry("targetCount", request.targets().size()), Map.entry("extent", request.extent().toString()), Map.entry("version", request.version().hashCode()),
@@ -111,7 +115,7 @@ final class FrontierV3ResidentNavigation {
                     Map.entry("liveReason", live.map(PedestrianRouteResult::reason).orElse(""))));
         }
         return Map.of("key", key.command().value(), "registered", waits.contains(key), "ready", waits.ready(key),
-                "retainedReads", reads.completedReads().size(), "dependencies", List.copyOf(dependencies));
+                "retainedReads", reads.completedReads().size(), "dependencyCount", requests.size(), "dependencies", List.copyOf(dependencies));
     }
     /** A cursor's completed phase is a publication even without a final result or new route wait. */
     static <T> Optional<PedestrianRoutePlanning.Prepared<Optional<T>>> captureStep(PedestrianRoutePlanner view, PedestrianCalculationMemory reads,

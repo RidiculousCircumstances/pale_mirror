@@ -406,6 +406,7 @@ final class FrontierV3OwnedLogisticsPlanning {
     private final Map<Key, Planning> tasks = new LinkedHashMap<>();
     private final Map<Key, Long> retryAfter = new HashMap<>();
     private final FrontierV3FairTurn<Key> turns = new FrontierV3FairTurn<>();
+    private final FrontierV3FairTurn<Key> completions = new FrontierV3FairTurn<>();
     private Input witness;
     private Planning observed;
     FrontierV3OwnedLogisticsPlanning(Runnable ready, Runnable preparedReady, java.util.function.Consumer<PreparationEvent> observer) {
@@ -429,20 +430,23 @@ final class FrontierV3OwnedLogisticsPlanning {
         var selected = turns.nextReady(runnable, Need::key, need -> completed(tasks.get(need.key())));
         if (selected.isEmpty()) return Optional.empty();
         var need = selected.orElseThrow(); var cursor = tasks.computeIfAbsent(need.key(), ignored -> new Planning(input, need)); observed = cursor;
-        try { return advance(environment, input, tick, cursor); }
+        try { return advance(environment, input, tick, cursor, true); }
         finally { if (needs.stream().anyMatch(value -> runnable(value, tick))) ready.run(); }
     }
     Optional<LogisticsJob> advanceCompleted(FrontierV3ResidentEnvironment environment, Input input, long tick) {
-        var needs = currentNeeds(input); var selected = turns.next(needs.stream().filter(need -> continuationReady(tasks.get(need.key()))).toList(), Need::key);
-        if (selected.isEmpty()) return Optional.empty(); var need = selected.orElseThrow(); var cursor = tasks.get(need.key()); observed = cursor;
-        try { return advance(environment, input, tick, cursor); }
+        var needs = currentNeeds(input);
+        var selected = completions.next(needs.stream().filter(need -> completed(tasks.get(need.key()))).toList(), Need::key);
+        if (selected.isEmpty()) return Optional.empty();
+        var need = selected.orElseThrow(); var cursor = tasks.get(need.key()); observed = cursor;
+        // A completion can deliver an offer immediately. Further CPU slices
+        // rejoin discovery when another request is ready to make progress.
+        boolean continueHere = needs.stream().noneMatch(other -> !need.key().equals(other.key()) && runnable(other, tick));
+        try { return advance(environment, input, tick, cursor, continueHere); }
         finally { if (readyContinuation()) preparedReady.run(); if (needs.stream().anyMatch(value -> runnable(value, tick))) ready.run(); }
     }
     private static boolean completed(Planning cursor) { return cursor != null && cursor.future != null && cursor.future.isDone(); }
-    private static boolean continuationReady(Planning cursor) { return completed(cursor) || cursor != null && cursor.future == null && cursor.waiting && FrontierV3ResidentNavigation.nativeReady(cursor.key); }
-    boolean readyContinuation() { return tasks.values().stream().anyMatch(FrontierV3OwnedLogisticsPlanning::continuationReady); }
-    boolean completed() { return tasks.values().stream().anyMatch(FrontierV3OwnedLogisticsPlanning::completed); }
-    private void signalContinuation() { preparedReady.run(); ready.run(); }
+    boolean readyContinuation() { return tasks.values().stream().anyMatch(FrontierV3OwnedLogisticsPlanning::completed); }
+    private void signalCompleted() { preparedReady.run(); ready.run(); }
     private boolean runnable(Need need, long tick) {
         if (tick < retryAfter.getOrDefault(need.key(), Long.MIN_VALUE)) return false;
         var cursor = tasks.get(need.key()); if (cursor == null) return true;
@@ -452,8 +456,8 @@ final class FrontierV3OwnedLogisticsPlanning {
         return cursor.future == null && (!cursor.waiting || FrontierV3ResidentNavigation.nativeReady(cursor.key)
                 || poolChanged || !KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, witness.geometry()));
     }
-    private Optional<LogisticsJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick, Planning cursor) {
-        if (!FrontierV3DelayTrace.pointsEnabled()) return advancePreparation(environment, input, tick, cursor);
+    private Optional<LogisticsJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick, Planning cursor, boolean continueHere) {
+        if (!FrontierV3DelayTrace.pointsEnabled()) return advancePreparation(environment, input, tick, cursor, continueHere);
         var request = cursor.selected.value();
         try (var scope = FrontierV3DelayTrace.operation(request.requester(), request.id(), tick, input.owner().revision())) {
             if (cursor.trace.id == 0) {
@@ -462,16 +466,16 @@ final class FrontierV3OwnedLogisticsPlanning {
             }
             return cursor.trace.call(() -> {
                 try (var current = FrontierV3DelayTrace.operation(request.requester(), request.id(), tick, input.owner().revision())) {
-                    return advancePreparation(environment, input, tick, cursor);
+                    return advancePreparation(environment, input, tick, cursor, continueHere);
                 }
             });
         }
     }
-    private Optional<LogisticsJob> advancePreparation(FrontierV3ResidentEnvironment environment, Input input, long tick, Planning cursor) {
+    private Optional<LogisticsJob> advancePreparation(FrontierV3ResidentEnvironment environment, Input input, long tick, Planning cursor, boolean continueHere) {
         if (cursor.future != null) {
             if (!cursor.future.isDone()) return Optional.empty();
             var offered = harvest(input, tick, cursor);
-            if (offered.isPresent() || tasks.get(cursor.selected.key()) != cursor || !runnable(cursor.selected, tick)) return offered;
+            if (offered.isPresent() || !continueHere || tasks.get(cursor.selected.key()) != cursor || !runnable(cursor.selected, tick)) return offered;
             // Continue the same runnable CPU cursor with one bounded enqueue.
             // This method does not execute its preparation on the native thread.
         }
@@ -482,7 +486,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                 .ifPresent(future -> {
                     if (cursor.waitingForWorker) cursor.trace.mark("WORKER_WAIT_RESUMED");
                     cursor.waiting = false; cursor.waitingForWorker = false; cursor.future = future;
-                    future.whenComplete((ignored, error) -> { cursor.completed = new Completion(future, System.nanoTime()); signalContinuation(); });
+                    future.whenComplete((ignored, error) -> { cursor.completed = new Completion(future, System.nanoTime()); signalCompleted(); });
                 });
         return Optional.empty();
     }
@@ -514,7 +518,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             cursor.trace.mark("OFFERED", offered.id().value(), 0);
             event("OFFER", "WORKER_MATCHED", cursor); return current;
         }
-        cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, prepared, this::signalContinuation); return Optional.empty();
+        cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, prepared, ready); return Optional.empty();
     }
     private boolean sourceCurrent(LogisticsJob job, ResourceStockState stock) {
         if (job.cargo() instanceof LogisticsJob.Materials material) {
@@ -559,16 +563,16 @@ final class FrontierV3OwnedLogisticsPlanning {
         facts.put("catalogProgress", view.catalog());
         facts.put("waiting", cursor.waiting); facts.put("preparationPending", cursor.future != null && !cursor.future.isDone());
         facts.put("workerWaitProven", cursor.waitingForWorker);
-        facts.put("routeWait", FrontierV3ResidentNavigation.diagnostic(cursor.key));
+        facts.put("routeWait", FrontierV3ResidentNavigation.diagnostic(cursor.key, 2));
         var current = witness;
         if (current != null) {
             facts.put("workerPoolSize", current.workers().size());
-            facts.put("workerPool", current.workers().stream().limit(32).map(worker -> {
+            facts.put("workerPool", current.workers().stream().limit(6).map(worker -> {
                 var actor = worker.body().actorId();
                 boolean pocket = ActorConsumables.freePocket(current.stock().resources(), actor).isPresent();
-                var carried = pocket ? List.of() : ActorCarriedResources.accounts(current.stock().resources(), actor).stream().map(account -> Map.of(
+                var carried = pocket ? List.of() : ActorCarriedResources.accounts(current.stock().resources(), actor).stream().limit(2).map(account -> Map.of(
                         "account", account.id().value(), "slot", account.actorPresentation().map(Object::toString).orElse("NONE"),
-                        "items", account.lotQuantities().entrySet().stream().map(lot ->
+                        "items", account.lotQuantities().entrySet().stream().limit(4).map(lot ->
                                 current.stock().resources().lots().get(lot.getKey()).itemKind() + " x" + lot.getValue()).toList())).toList();
                 return Map.of("actor", actor.value(), "vacant", worker.available(),
                         "current", worker.authority().current().map(value -> value.execution().activityKind().name()).orElse("NONE"),

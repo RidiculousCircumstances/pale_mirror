@@ -13,31 +13,48 @@ public final class StationFuelReceiving {
                     station.supply().map(StationSupplyOrder::output));
         }
     }
-    public record Requirement(Plan plan, long requiredHeat, long successorHeat) {
-        public Requirement { Objects.requireNonNull(plan); if (successorHeat < 0 || requiredHeat < successorHeat) throw new IllegalArgumentException("invalid producer fuel requirement"); }
+    public record Requirement(Plan plan, long requiredHeat) {
+        public Requirement { Objects.requireNonNull(plan); if (requiredHeat < 0) throw new IllegalArgumentException("invalid producer fuel requirement"); }
     }
-    public static boolean pending(ProductionStationOwnerState station, FungibleResourceLedger stock,
+    public enum Decision { ORDINARY, WAIT_FOR_CAPACITY, SELECT_STORAGE }
+
+    public static Decision decide(ProductionStationOwnerState station, FungibleResourceLedger stock,
             ActorContainerItemOrder delivery, Optional<Requirement> requirement, ProductionCatalog catalog, long tick) {
         if (delivery.direction() != ActorContainerItemOrder.Direction.PLACE || !(delivery.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port)
                 || port.port() != ActorContainerItemOrder.StationPort.FUEL || !port.spec().equals(station.station())
-                || catalog.fuels().stream().noneMatch(fuel -> fuel.itemKind().equals(delivery.portion().itemKind()))) return false;
-        var current = requirement.filter(value -> value.plan().equals(Plan.read(station)));
-        boolean consuming = station.machine().operation().filter(operation -> !operation.transformed()
-                && catalog.require(operation.recipeId()).requiresCombustion()).isPresent()
-                || station.supply().filter(order -> catalog.require(order.recipe()).requiresCombustion()).isPresent();
-        if (!consuming && current.map(value -> value.successorHeat() == 0).orElse(true)
-                || current.map(value -> value.requiredHeat() == 0).orElse(false)) return false;
+                || catalog.fuels().stream().noneMatch(fuel -> fuel.itemKind().equals(delivery.portion().itemKind()))) return Decision.ORDINARY;
         var account = stock.accounts().get(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL)));
-        if (account == null) return false;
-        var kinds = new HashSet<String>(); long backed = station.machine().burnRemaining(tick);
+        if (account == null) return Decision.ORDINARY;
+        var kinds = new HashSet<String>();
+        long backed = station.machine().burnRemaining(tick);
         for (var id : account.lotQuantities().keySet()) {
             var lot = stock.lots().get(id);
-            if (!lot.economicOwnerId().equals(station.home()) || catalog.fuels().stream().noneMatch(fuel -> fuel.itemKind().equals(lot.itemKind()))) return false;
+            if (!lot.economicOwnerId().equals(station.home()) || catalog.fuels().stream().noneMatch(fuel -> fuel.itemKind().equals(lot.itemKind())))
+                return Decision.ORDINARY;
             kinds.add(lot.itemKind());
             backed = Math.addExact(backed, Math.multiplyExact(account.lotQuantities().get(id), catalog.requireFuel(lot.itemKind()).burnTicks()));
         }
+        if (kinds.size() != 1 || kinds.contains(delivery.portion().itemKind())) return Decision.ORDINARY;
+
+        var current = requirement.filter(value -> value.plan().equals(Plan.read(station)));
+        var operation = station.machine().operation().filter(value -> !value.transformed()).orElse(null);
+        boolean canConsume;
+        if (operation != null) {
+            canConsume = !operation.complete() && operation.materialsPresent(stock) && catalog.require(operation.recipeId()).requiresCombustion();
+        } else {
+            // A supplied successor must be able to consume the old fuel with
+            // its present inputs. Another delivery cannot be the prerequisite
+            // for releasing the courier already occupying this delivery slot.
+            canConsume = station.pending().isEmpty() && station.supply().filter(order -> order.maintenance().isEmpty())
+                    .filter(order -> {
+                        var recipe = catalog.require(order.recipe());
+                        return recipe.requiresCombustion() && order.readyBatch(recipe, stock, station.station(), station.home())
+                                .filter(batch -> batch.batches() == order.batches()).isPresent();
+                    }).isPresent();
+        }
         long availableHeat = backed;
-        return current.map(value -> value.requiredHeat() > availableHeat).orElse(true)
-                && kinds.size() == 1 && !kinds.contains(delivery.portion().itemKind());
+        boolean exhaustsOldFuel = current.map(value -> value.requiredHeat() > availableHeat).orElse(true);
+        return canConsume && account.claimQuantities().isEmpty() && exhaustsOldFuel
+                ? Decision.WAIT_FOR_CAPACITY : Decision.SELECT_STORAGE;
     }
 }

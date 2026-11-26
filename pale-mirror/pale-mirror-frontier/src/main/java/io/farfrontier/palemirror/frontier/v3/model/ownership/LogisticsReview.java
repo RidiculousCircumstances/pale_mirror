@@ -177,6 +177,9 @@ public final class LogisticsReview {
         // Movement remains owned by the body. A declared capacity wait cannot
         // acquire a stock loan or turn physical arrival into permission to place.
         if (input.receivingPending() && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)) return Optional.empty();
+        if (input.unavailable() && job.phase() == LogisticsJob.Phase.TO_DESTINATION) return Optional.empty();
+        if (input.unavailable() && job.phase() == LogisticsJob.Phase.PLACE)
+            return change(state, state.changed(job.advance(LogisticsJob.Phase.TO_DESTINATION), state.stock()));
         if (job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TO_DESTINATION) {
             if (arrived(input, job.target())) return change(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TO_SOURCE ? LogisticsJob.Phase.TAKE : LogisticsJob.Phase.PLACE), state.stock()));
             return Optional.empty();
