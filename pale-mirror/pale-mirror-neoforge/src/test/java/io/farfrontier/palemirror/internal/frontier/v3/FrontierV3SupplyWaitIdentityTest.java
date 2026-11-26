@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import java.util.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.SettlementActivityCodec;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentResourceStock;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -90,6 +91,61 @@ class FrontierV3SupplyWaitIdentityTest {
             throw new IllegalStateException("unexpected calculation failure");
         }), "unexpected errors must remain visible");
     }
+    @Test void groupedPickupCanReachAnOriginalContactAfterTheRepresentativeFails() throws Exception {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("test:meal-pickup-contact-fallback"), 140);
+        var geometry = FrontierWorldState.initial(bootstrap);
+        var seed = FrontierV3InitialResources.from(bootstrap, geometry.inventory()).stock().getFirst();
+        var stock = seed.initial(bootstrap.worldId());
+        var source = seed.sources().stream().filter(value -> value.container().storage().isPresent()).findFirst().orElseThrow();
+        var endpoint = source.container().storage().orElseThrow().endpoint();
+        var account = FungibleResourceCustodySupport.accountsAt(stock.resources(), endpoint.custody()).stream()
+                .filter(value -> stock.resources().unclaimedQuantity(value.id(), seed.settlement(), "minecraft:wheat") > 0)
+                .findFirst().orElseThrow();
+        var indexed = new PersistentResourceStock.SupplyAccount(account, Map.of(), Map.of(), List.of());
+        var stockView = new PersistentResourceStock.Indexed(stock, List.of(account), Map.of(), Map.of(), Set.of(), Set.of(), Map.of(),
+                new PersistentResourceStock.SupplyView(Map.of(account.id(), indexed), Set.of()), List.of());
+        var profile = UnitNavigationProfile.VILLAGER;
+        var knowledge = ShipmentEndpointComposition.knowledge(geometry, List.of(endpoint)).forProfile(profile);
+        var components = new PedestrianContactComponents();
+        var fallback = StorageInteractionStations.potential(source.surface().position(), endpoint.station()).stream()
+                .filter(point -> knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point))
+                .filter(point -> !components.add(point, knowledge)).findFirst().orElseThrow();
+        var actor = new SubjectId("resident:diner");
+        var execution = new ActorExecutionId(actor, ActorActivityKind.MEAL, new SubjectId("claim:pickup"), 1);
+        var body = new ActorActuationFacts(bootstrap.worldId(), actor, ActorLocation.standingOn(fallback, ActorKind.RESIDENT, profile),
+                Optional.empty(), Optional.empty(), false);
+        var input = new FrontierV3OwnedSupplyPlanning.Input(geometry, seed.settlement(), execution, 1, 1,
+                new SubjectId("custody:test-meal"), "minecraft:wheat", body, stockView, Map.of(source.container().id(), source), current -> knowledge,
+                1, 1, Set.of(), Optional.empty());
+        var clazz = Arrays.stream(FrontierV3OwnedSupplyPlanning.class.getDeclaredClasses())
+                .filter(type -> type.getSimpleName().equals("Planning")).findFirst().orElseThrow();
+        var constructor = clazz.getDeclaredConstructor(FrontierV3OwnedSupplyPlanning.Input.class, boolean.class);
+        constructor.setAccessible(true);
+        var cursor = constructor.newInstance(input, true);
+        var advance = clazz.getDeclaredMethod("advance"); advance.setAccessible(true);
+        var grouping = clazz.getDeclaredField("components"); grouping.setAccessible(true);
+        var seen = new ArrayList<Boolean>();
+        PedestrianRoutePlanner routes = (world, from, to) -> {
+            if (!to.equals(fallback)) return new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 1, 0, "blocked in test");
+            try { seen.add(grouping.get(cursor) != null); }
+            catch (IllegalAccessException failure) { throw new AssertionError(failure); }
+            return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, List.of(to), 1, 0, "already at contact");
+        };
+        Optional<FrontierV3OwnedSupplyPlanning.Result> result = Optional.empty();
+        for (int portion = 0; portion < 64 && result.isEmpty(); portion++) {
+            var prepared = PedestrianRoutePlanning.prepareCursor(routes, PedestrianCalculationMemory.empty(), () -> {
+                try { return (Optional<?>) advance.invoke(cursor); }
+                catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+            });
+            result = prepared.observation().result().map(FrontierV3OwnedSupplyPlanning.Result.class::cast);
+        }
+        assertEquals(List.of(false), seen, "only the original-contact pass should need this exact route");
+        var order = result.orElseThrow().selected().orElseThrow().order();
+        assertEquals(fallback, order.station());
+        assertEquals(source.container().id(), order.containerEndpoint().containerId());
+        assertEquals(account.id(), ((ActorContainerItemOrder.Portion.Fungible) order.portion()).sourceAccountId());
+    }
+
     @Test void abandoningHungryResidentsMealSearchCannotDeleteTheirProductionWait() {
         var world = new WorldId("test:independent-supply-waits"); var home = new SubjectId("settlement:one"); var actor = new SubjectId("resident:one");
         var meal = new ActorExecutionId(actor, ActorActivityKind.MEAL, new SubjectId("claim:meal"), 7);

@@ -57,42 +57,6 @@ final class FrontierV3OwnedLogisticsPlanning {
     private record Endpoint(ShipmentEndpoint value, List<SurfaceAnchor> contacts) {
         Endpoint { contacts = List.copyOf(contacts); }
     }
-    private static final class ContactComponents {
-        private final Map<SurfaceAnchor, Integer> indices = new LinkedHashMap<>();
-        private final List<Integer> parents = new ArrayList<>();
-
-        void add(SurfaceAnchor contact, KnownPedestrianRouteKnowledge knowledge) {
-            int index = parents.size();
-            indices.put(contact, index);
-            parents.add(index);
-            for (var direction : FacilityFacing.values()) {
-                var neighbor = contact.offset(direction.x(), 0, direction.z());
-                var adjacent = indices.get(neighbor);
-                if (adjacent == null || root(index) == root(adjacent)) continue;
-                // Both directions are positive proofs in the endpoint's access
-                // scope. A wall or an unobserved edge leaves separate candidates.
-                if (!knowledge.mutuallyAdjacentStations(contact, neighbor)) continue;
-                int a = root(index), b = root(adjacent);
-                parents.set(Math.max(a, b), Math.min(a, b));
-            }
-        }
-
-        private int root(int index) {
-            int parent = parents.get(index);
-            while (parent != index) {
-                int grandparent = parents.get(parent);
-                parents.set(index, grandparent);
-                index = parent;
-                parent = grandparent;
-            }
-            return index;
-        }
-
-        List<SurfaceAnchor> representatives() {
-            return indices.entrySet().stream().filter(entry -> root(entry.getValue()) == entry.getValue())
-                    .map(Map.Entry::getKey).toList();
-        }
-    }
     private record ContactRange(Endpoint source, Endpoint receiving) {
         long size() { return Math.multiplyExact((long) source.contacts().size(), receiving.contacts().size()); }
         Contact at(long index) {
@@ -108,7 +72,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         KnownPedestrianRouteKnowledge knowledge;
         int next;
         Endpoint ready, compact;
-        ContactComponents components;
+        PedestrianContactComponents components;
         ContactSupport(List<SurfaceAnchor> potential, WorldBounds area) { this.potential = potential; this.area = area; }
     }
     private record Contact(ShipmentEndpoint pickup, SurfaceAnchor source, ShipmentEndpoint receiving, SurfaceAnchor destination) { }
@@ -347,7 +311,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             if (cached.geometry == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(cached.geometry, catalogGeometry, cached.area)) {
                 cached.knowledge = ShipmentEndpointComposition.knowledge(catalogGeometry, List.of(endpoint)).forProfile(selected.profile());
                 cached.accepted.clear(); cached.next = 0; cached.ready = null; cached.compact = null;
-                cached.components = compactStationSupply && !allContacts ? new ContactComponents() : null;
+                cached.components = compactStationSupply && !allContacts ? new PedestrianContactComponents() : null;
             }
             cached.geometry = catalogGeometry;
             // One checkpoint buys a retained transition: either inspect a contact

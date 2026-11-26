@@ -63,6 +63,7 @@ final class FrontierV3OwnedSupplyPlanning {
     private static final class Planning {
         final Input input;
         final PedestrianPreparationWaitIndex.Key key;
+        final boolean groupContacts;
         PriorityQueue<CustodyAccount> accounts;
         Iterator<PersistentResourceStock.SupplyAccount> initializing;
         CustodyAccount currentAccount;
@@ -72,13 +73,17 @@ final class FrontierV3OwnedSupplyPlanning {
         int contact;
         List<SurfaceAnchor> contacts;
         PedestrianRouteCandidates<SurfaceAnchor> alternatives;
+        PedestrianContactComponents components;
+        volatile int mergedContacts;
         SurfaceAnchor chosenContact;
         FungibleResourceCustodySupport.LotSelection load;
         ResourceStockGenesis.Source source;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> future;
         boolean waiting;
-        Planning(Input input) {
-            this.input = input; geometry = input.geometry(); latestGeometry = geometry;
+        Planning(Input input, boolean groupContacts) {
+            this.input = input;
+            this.groupContacts = groupContacts;
+            geometry = input.geometry(); latestGeometry = geometry;
             key = waitKey(input.body().world(), input.home(), input.execution(), input.goalOrdinal(), input.goalRevision());
         }
         private void initialize() {
@@ -108,6 +113,11 @@ final class FrontierV3OwnedSupplyPlanning {
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
                 geometry = latest; knowledge = null;
                 if (alternatives != null) alternatives.refreshDescriptions();
+                if (components != null) {
+                    components = new PedestrianContactComponents();
+                    mergedContacts = 0;
+                    alternatives.reconsiderDescriptions();
+                }
             }
             var resources = input.stock().resources();
             if (accounts == null) { initialize(); return Optional.empty(); }
@@ -146,6 +156,8 @@ final class FrontierV3OwnedSupplyPlanning {
                             ? ProductionInteractionStations.potential(station.spec(), input.body().location().navigationProfile())
                             : StorageInteractionStations.potential(source.surface().position(), origin.station());
                     contact = 0; alternatives = new PedestrianRouteCandidates<>(contacts.size(), 8); chosenContact = null;
+                    components = groupContacts ? new PedestrianContactComponents() : null;
+                    mergedContacts = 0;
                 }
                 if (knowledge == null) knowledge = input.knowledge().apply(geometry);
                 // Validate only a considered contact. A usable declared station
@@ -157,11 +169,23 @@ final class FrontierV3OwnedSupplyPlanning {
                             if (input.excludedStations().contains(point)
                                     || !knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point))
                                 return Optional.empty();
+                            if (components != null) {
+                                boolean representative = components.add(point, knowledge);
+                                mergedContacts = components.mergedCount();
+                                if (!representative) return Optional.empty();
+                            }
                             return Optional.of(new PedestrianRouteCandidates.Choice<>(point,
                                     knowledge.routeRequest(input.body().location().supportingSurface(), point, PedestrianRouteExtent.COMPLETE)));
                         }, budget);
                         if (choice.isEmpty()) return Optional.empty();
-                        if (choice.orElseThrow().isEmpty()) break;
+                        if (choice.orElseThrow().isEmpty()) {
+                            if (components == null || mergedContacts == 0) break;
+                            // Exhaustion of the representative search opens
+                            // every original contact before trying another account.
+                            components = null;
+                            alternatives = new PedestrianRouteCandidates<>(contacts.size(), 8);
+                            return Optional.empty();
+                        }
                         chosenContact = choice.orElseThrow().orElseThrow().value();
                     }
                     var point = chosenContact; long onwardEdges = 0;
@@ -189,10 +213,15 @@ final class FrontierV3OwnedSupplyPlanning {
         }
     }
     private final Runnable ready;
+    private final boolean groupContacts;
     private Planning task;
     private Input negative;
     private long retryAfter;
-    FrontierV3OwnedSupplyPlanning(Runnable ready) { this.ready = ready; }
+    FrontierV3OwnedSupplyPlanning(Runnable ready) { this(ready, false); }
+    FrontierV3OwnedSupplyPlanning(Runnable ready, boolean groupContacts) {
+        this.ready = ready;
+        this.groupContacts = groupContacts;
+    }
     Map<String, Object> diagnostic() {
         var selected = task;
         return selected == null ? Map.of("active", false) : Map.of("active", true, "waiting", selected.waiting,
@@ -200,6 +229,7 @@ final class FrontierV3OwnedSupplyPlanning {
                 "futureState", selected.future == null ? "ABSENT" : selected.future.isDone() ? "COMPLETED" : "RUNNING",
                 "contact", selected.contact, "contacts", selected.contacts == null ? -1 : selected.contacts.size(),
                 "pendingContacts", selected.alternatives == null ? 0 : selected.alternatives.pendingCount(),
+                "mergedContacts", selected.mergedContacts,
                 "route", FrontierV3ResidentNavigation.diagnostic(selected.key));
     }
     Result advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
@@ -207,7 +237,7 @@ final class FrontierV3OwnedSupplyPlanning {
         if (negative != null && sameIntent(negative, input) && negative.unavailable().equals(input.unavailable()) && negative.read().supply().equals(input.read().supply())
                 && negative.sources().equals(input.sources()) && KnownPedestrianRouteKnowledge.sameGeometryInputs(negative.geometry(), input.geometry())
                 && tick < retryAfter) return new Result(Optional.empty(), "WAITING_STOCK_SOURCE_CHANGE", true);
-        if (task == null) task = new Planning(input);
+        if (task == null) task = new Planning(input, groupContacts);
         var selected = task;
         // The worker adopts immutable geometry at its next slice. Native
         // observations rebase route dependencies, not the account/contact cursor.
