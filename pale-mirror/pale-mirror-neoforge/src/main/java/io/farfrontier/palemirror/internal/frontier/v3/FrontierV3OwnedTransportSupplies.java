@@ -59,8 +59,12 @@ final class FrontierV3OwnedTransportSupplies {
         }
         // Unrelated terrain publication cannot restart this finite contact list.
         // Mode exclusions are checked against current native demand, not a revision.
-        geometry = environment.geometry(); excluded.removeIf(compatible);
-        if (waiting && !FrontierV3ResidentNavigation.nativeReady(key)) return new Result(Optional.empty(), false); waiting = false;
+        var current = environment.geometry();
+        if (waiting && !FrontierV3ResidentNavigation.nativeReady(key)
+                && KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, current,
+                    KnownPedestrianRouteKnowledge.geometryFootprint(List.of(recipient.supportingSurface(), donor.supportingSurface()), 5)))
+            return new Result(Optional.empty(), false);
+        geometry = current; excluded.removeIf(compatible); waiting = false;
         if (future != null) {
             if (!future.isDone()) return new Result(Optional.empty(), false);
             var prepared = future.join(); future = null;
@@ -86,7 +90,7 @@ final class FrontierV3OwnedTransportSupplies {
                     var knowledge = KnownPedestrianRouteKnowledge.forJourney(captured, passages).forProfile(from.navigationProfile());
                     return Optional.of(new Contact(MobileContainerAccess.station(rest.recipient(), job.asset().orElseThrow().containerId(), from, source, knowledge, refused)));
                 } catch (KnownPedestrianNavigation.RouteUnavailable pending) {
-                    return pending.status() == PedestrianRouteResult.Status.NO_PATH ? Optional.of(new Contact(Optional.empty())) : Optional.empty();
+                    return pending.awaitable() ? Optional.empty() : Optional.of(new Contact(Optional.empty()));
                 }
             });
             return PedestrianRoutePlanning.completedStep(prepared);

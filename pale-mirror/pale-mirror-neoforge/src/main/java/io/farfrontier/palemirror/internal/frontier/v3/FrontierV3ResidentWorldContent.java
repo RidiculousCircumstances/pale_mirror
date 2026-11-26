@@ -79,7 +79,9 @@ final class FrontierV3ResidentWorldContent {
             grants.put(grant.area(), grant);
         }));
         var rights = new SiteUseState(land.rights().revision(), land.rights().areas(), grants, operations);
-        geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().siteUses(rights).extractionSites(next));
+        var nav = geometry.navigationGeometry();
+        var publication = new NavigationGeometryState(Math.incrementExact(nav.revision()), nav.cells(), nav.definitions(), nav.surveys());
+        geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().siteUses(rights).extractionSites(next).navigationGeometry(publication));
         miningSources.putAll(seenSources);
         changed.addAll(blocked);
         if (!changed.isEmpty()) FrontierV3ResidentNavigation.geometryObserved(environment, changed);

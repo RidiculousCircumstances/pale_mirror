@@ -168,6 +168,12 @@ final class FrontierV3OwnedRoutePatrol {
             }
             if (assembly == null || !assembly.selection.equals(selection)) assembly = new Preparation(selection, bodies, environment.geometry());
             var work = assembly;
+            var geometry = environment.geometry();
+            if (work.future == null) {
+                if (work.waiting && !KnownPedestrianRouteKnowledge.sameGeometryInputs(work.geometry, geometry, work.endpoints))
+                    work.waiting = false;
+                work.latest = geometry;
+            }
             if (work.waiting) {
                 if (!FrontierV3ResidentNavigation.nativeReady(work.key)) { gate = "WAITING_ASSEMBLY_GEOMETRY"; return; }
                 work.waiting = false;
@@ -185,7 +191,11 @@ final class FrontierV3OwnedRoutePatrol {
             if (step.observation().result().isEmpty()) {
                 work.waiting = FrontierV3ResidentNavigation.awaitNative(work.key, step, ready); gate = "WAITING_ASSEMBLY_GEOMETRY"; return;
             }
-            var outcome = step.observation().result().orElseThrow(); assembly = null; FrontierV3ResidentNavigation.releaseNative(work.key);
+            var outcome = step.observation().result().orElseThrow();
+            if (!work.routesCurrent(geometry)) {
+                work.latest = geometry; ready.run(); gate = "ASSEMBLY_GEOMETRY_CHANGED"; return;
+            }
+            assembly = null; FrontierV3ResidentNavigation.releaseNative(work.key);
             if (outcome.selected().isEmpty()) { send(new GuardRecruitmentEvent.RouteSelectionFailed(selection, work.blockReason), bodies); return; }
             var selected = RoutePatrol.selected(work.task, work.home, outcome.selected().orElseThrow(), selection.cause().route());
             send(new GuardRecruitmentEvent.RouteStarted(new GuardRoutePatrol(selection.cause(), selected, selection.members(), 1, GuardRoutePatrol.Mode.ACTIVE)), bodies);
@@ -267,8 +277,10 @@ final class FrontierV3OwnedRoutePatrol {
         final Map<SubjectId, PatrolAssemblyPreparation.Person> people;
         final Settlement home;
         final StrategicTask task;
-        final FrontierWorldState geometry;
+        FrontierWorldState geometry, latest;
         final Map<SubjectId, ActorActuationFacts> bodies;
+        final Set<PedestrianGeometryRevision.Region> endpoints;
+        final Set<PedestrianGeometryRevision.Region> routeRegions = new HashSet<>();
         final Map<SubjectId, List<SurfaceAnchor>> approaches = new LinkedHashMap<>();
         final PedestrianPreparationWaitIndex.Key key;
         PatrolAssemblyPreparation.Pair pair;
@@ -276,7 +288,12 @@ final class FrontierV3OwnedRoutePatrol {
         boolean waiting;
         RoutePatrolBlockReason blockReason = RoutePatrolBlockReason.OCCUPIED_NEXT_BODY;
         Preparation(GuardPatrolSelection selection, Map<SubjectId, ActorActuationFacts> bodies, FrontierWorldState geometry) {
-            this.selection = selection; this.geometry = geometry; this.bodies = Map.copyOf(bodies);
+            this.selection = selection; this.geometry = this.latest = geometry; this.bodies = Map.copyOf(bodies);
+            var contacts = new ArrayList<SurfaceAnchor>();
+            selection.origins().values().forEach(origin -> contacts.add(origin.supportingSurface()));
+            contacts.addAll(selection.cause().route().linearCorridorSurfaces().subList(0, 2));
+            endpoints = KnownPedestrianRouteKnowledge.geometryFootprint(contacts, 4);
+            routeRegions.addAll(endpoints);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, selection.cause().owner().subject()),
                     new CommandId("executor:group-route-assembly/" + selection.cause().id().value().replace(':', '/')));
             home = FrontierWorldStateSupport.settlement(bootstrap, selection.cause().owner().subject());
@@ -287,7 +304,19 @@ final class FrontierV3OwnedRoutePatrol {
             task = new StrategicTask(selection.cause().id(), new SubjectId("objective:" + selection.cause().id().value().replace(':', '-')),
                     home.id(), StrategicTaskKind.PATROL_OBSTRUCTED_ROUTE, Optional.empty(), List.of(StrategicTaskRequirement.AVAILABLE_GUARD), List.of(), StrategicTaskStatus.PENDING);
         }
+        boolean routesCurrent(FrontierWorldState current) {
+            if (KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, current)) return true;
+            return routeRegions.size() <= PedestrianGeometryRevision.MAX_REGIONS
+                    && KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, current, routeRegions);
+        }
         Optional<PatrolAssemblyPreparation.Outcome> advance() {
+            if (!routesCurrent(latest)) {
+                approaches.clear();
+                routeRegions.clear(); routeRegions.addAll(endpoints);
+                pair = null;
+                PedestrianRoutePlanning.retireCompletedReadPhase();
+            }
+            geometry = latest;
             for (var actor : selection.unit().memberIds()) if (!approaches.containsKey(actor)) {
                 try {
                     var person = people.get(actor);
@@ -306,7 +335,9 @@ final class FrontierV3OwnedRoutePatrol {
                         if (blocked.awaitable()) return Optional.empty();
                         path = knowledge.plannedBetween(person.location().supportingSurface(), destination);
                     }
-                    approaches.put(actor, path); PedestrianRoutePlanning.retireCompletedReadPhase(); return Optional.empty();
+                    approaches.put(actor, path);
+                    routeRegions.addAll(KnownPedestrianRouteKnowledge.geometryFootprint(path, person.location().navigationProfile().footprintRadius() + 3));
+                    PedestrianRoutePlanning.retireCompletedReadPhase(); return Optional.empty();
                 } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                     if (unavailable.awaitable()) return Optional.empty();
                     blockReason = RoutePatrolBlockReason.NO_OPEN_RETAINED_EDGE;

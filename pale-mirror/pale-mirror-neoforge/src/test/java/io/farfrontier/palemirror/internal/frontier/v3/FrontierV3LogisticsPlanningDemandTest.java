@@ -196,7 +196,8 @@ class FrontierV3LogisticsPlanningDemandTest {
                 new CargoDeliveryNeed.Relocate(source.container().storage().orElseThrow().endpoint(),
                         destination.container().storage().orElseThrow().endpoint()), new CargoDeliveryNeed.Material("minecraft:wheat", 1));
         var basis = new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock, byId, List.of(), List.of(), List.of(request));
-        var cursor = planningCursor(basis, request);
+        var host = new FrontierV3OwnedLogisticsPlanning(() -> {}, () -> {}, event -> {});
+        var cursor = planningCursor(host, basis, request);
         var routes = PedestrianRoutePlanning.readView();
         var waiting = advanceUntilPublished(cursor, routes);
         var job = waiting.getClass().getDeclaredMethod("job"); job.setAccessible(true);
@@ -209,8 +210,21 @@ class FrontierV3LogisticsPlanningDemandTest {
         var worker = new FrontierV3OwnedLogisticsPlanning.Worker(authority,
                 new ActorActuationFacts(bootstrap.worldId(), resident.id(), location, Optional.empty(), Optional.empty(), false));
         var latest = cursor.getClass().getDeclaredField("latest"); latest.setAccessible(true);
-        latest.set(cursor, new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock, byId, List.of(), List.of(worker), List.of(request)));
-        var offered = (LogisticsJob) ((Optional<?>) job.invoke(advanceUntilPublished(cursor, routes))).orElseThrow();
+        var workerInput = new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock, byId, List.of(), List.of(worker), List.of(request));
+        latest.set(cursor, workerInput);
+        var prepared = ((Optional<?>) job.invoke(advanceUntilPublished(cursor, routes))).orElseThrow();
+        var expected = prepared.getClass().getDeclaredMethod("job"); expected.setAccessible(true);
+        var offer = cursor.getClass().getDeclaredField("offer"); offer.setAccessible(true); offer.set(cursor, prepared);
+        var selected = cursor.getClass().getDeclaredField("selected"); selected.setAccessible(true);
+        var need = selected.get(cursor); var key = need.getClass().getDeclaredMethod("key"); key.setAccessible(true);
+        var tasks = host.getClass().getDeclaredField("tasks"); tasks.setAccessible(true);
+        @SuppressWarnings("unchecked") var retained = (Map<Object,Object>) tasks.get(host);
+        retained.put(key.invoke(need), cursor);
+        assertFalse(host.readyContinuation(false), "a guarded offer cannot continually wake a busy warehouse");
+        assertEquals(Optional.empty(), host.advanceCompleted(null, workerInput, 1, false));
+        assertSame(prepared, offer.get(cursor), "the grouped route remains prepared until admission opens");
+        var offered = host.advanceCompleted(null, workerInput, 2, true).orElseThrow();
+        assertEquals(expected.invoke(prepared), offered, "the completed route needs no new preparation grant");
         assertEquals(request.id(), offered.request());
         assertEquals(resident.id(), offered.actor());
     }
@@ -282,7 +296,9 @@ class FrontierV3LogisticsPlanningDemandTest {
     }
 
     private static Object planningCursor(FrontierV3OwnedLogisticsPlanning.Input input, CargoDeliveryNeed request) throws Exception {
-        var host = new FrontierV3OwnedLogisticsPlanning(() -> {}, () -> {}, event -> {});
+        return planningCursor(new FrontierV3OwnedLogisticsPlanning(() -> {}, () -> {}, event -> {}), input, request);
+    }
+    private static Object planningCursor(FrontierV3OwnedLogisticsPlanning host, FrontierV3OwnedLogisticsPlanning.Input input, CargoDeliveryNeed request) throws Exception {
         var needType = Arrays.stream(FrontierV3OwnedLogisticsPlanning.class.getDeclaredClasses()).filter(type -> type.getSimpleName().equals("Need")).findFirst().orElseThrow();
         var nc = needType.getDeclaredConstructor(CargoDeliveryNeed.class, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.class); nc.setAccessible(true);
         var need = nc.newInstance(request, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);

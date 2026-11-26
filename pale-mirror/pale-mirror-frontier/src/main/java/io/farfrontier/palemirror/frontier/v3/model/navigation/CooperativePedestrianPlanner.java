@@ -48,6 +48,10 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     /** Listener queues the owner; it must never execute world/planner work inline. */
     public void onReady(Runnable listener) { readiness = java.util.Objects.requireNonNull(listener); }
     private void signalReady() { readiness.run(); }
+    public synchronized void demandOwners(java.util.function.Function<PedestrianDemandKey,
+            io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner> owners) {
+        fairness.owners(request -> owners.apply(PedestrianDemandKey.of(request)));
+    }
     private final Map<PedestrianRouteRequest, Completed> completed = new LinkedHashMap<>();
     private PedestrianRoutePlanner completedView;
     private final Map<PedestrianRouteRequest, PedestrianRouteResult> deferred = new LinkedHashMap<>();
@@ -130,7 +134,18 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     @Override public synchronized PedestrianRouteResult query(PedestrianRouteRequest request, PedestrianPlanningService service) {
         if (closed) throw new IllegalStateException("pedestrian planner is closed");
         var geometry = request.geometry();
-        if (geometry.regionalRevision().isPresent()) synchronizeScope(geometry);
+        var regional = geometry.regionalRevision();
+        if (regional.isPresent()) {
+            var revision = regional.orElseThrow();
+            var latest = synchronizedScopes.get(revision.scope());
+            if (latest != null && revision.publicationOrder() >= 0
+                    && latest.regionalRevision().orElseThrow().publicationOrder() > revision.publicationOrder()) {
+                // A detached preparation can finish after a newer query. It
+                // joins the current scope and may never rebase peers backward.
+                geometry = latest;
+                request = request.readdress(latest);
+            } else synchronizeScope(geometry);
+        }
         else if (version != geometry.version()) {
             for (var prior : java.util.List.copyOf(pending.keySet())) if (prior.geometry().regionalRevision().isEmpty()) {
                 var removed = pending.remove(prior); removed.cancel(); ready.remove(prior); invalidated(prior);
@@ -345,7 +360,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 // calculation is never evicted merely to admit another one.
                 deferred.put(victim, waiting("PLANNING_SERVICE_YIELD")); fairness.defer(victim);
             }
-            deferred.remove(admitted); fairness.admit(admitted);
+            deferred.remove(admitted); fairness.rememberAdmission(admitted); fairness.admit(admitted);
             var incoming = retained == null ? task(admitted) : retained;
             if (retained == null) inventory.add(incoming, fairness.lane(admitted));
             pending.put(admitted, incoming);
@@ -534,8 +549,12 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         retainedSurfaces -= removed.result().route().size(); retainedRegions -= removed.dependencies().revisions().size();
     }
     private static boolean sameScope(PedestrianRouteRequest request, PedestrianRouteGeometry geometry) {
-        return request.geometry().regionalRevision().isPresent()
-                && request.geometry().regionalRevision().orElseThrow().scope().equals(geometry.regionalRevision().orElseThrow().scope());
+        var previous = request.geometry().regionalRevision();
+        if (previous.isEmpty()) return false;
+        var next = geometry.regionalRevision().orElseThrow();
+        var prior = previous.orElseThrow();
+        return prior.scope().equals(next.scope())
+                && (next.publicationOrder() < 0 || prior.publicationOrder() <= next.publicationOrder());
     }
     /** No surveying/search here: compare at most the bounded retained regional dependency tokens. */
     private void synchronizeScope(PedestrianRouteGeometry geometry) {

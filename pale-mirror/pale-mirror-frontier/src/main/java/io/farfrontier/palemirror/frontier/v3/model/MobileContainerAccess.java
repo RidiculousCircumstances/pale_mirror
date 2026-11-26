@@ -31,14 +31,13 @@ public final class MobileContainerAccess {
                 if (candidateStation(candidate, center, source.body(), geometry, excluded)) candidates.add(candidate);
             }
         }
-        candidates.sort(Comparator.comparingLong((SurfaceAnchor s) -> squared(s.standingBody(), recipient.body())).thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z));
-        for (var candidate : candidates) try {
-            knowledge.plannedPath(origin, new MovementOrder(containerId, actorId, 0, 1, List.of(candidate), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION));
-            return Optional.of(candidate);
+        if (candidates.isEmpty()) return Optional.empty();
+        try {
+            return Optional.of(knowledge.plannedToAny(origin, candidates).getLast());
         } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-            if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) throw unavailable;
+            if (unavailable.awaitable()) throw unavailable;
+            return Optional.empty();
         }
-        return Optional.empty();
     }
     /** Current interaction facts only. A reducer must not repeat the planner's route choice. */
     public static boolean permitsStation(FrontierWorldState state, SubjectId actorId, SubjectId containerId,

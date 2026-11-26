@@ -11,17 +11,24 @@ import java.util.concurrent.CompletableFuture;
 
 /** Retained common route preparation for the actual surviving roster. */
 final class FrontierV3OwnedTransportPlanning {
-    private record Step(Optional<UnitGroup.Journey> journey) { }
+    private record Step(Optional<UnitGroup.Journey> journey, Set<PedestrianGeometryRevision.Region> regions) {
+        static final Step NO_ROUTE = new Step(Optional.empty(), Set.of());
+    }
     private static final class Task {
-        final TransportJob job; final Map<SubjectId, TransportReview.Member> members; final Map<SubjectId, SurfaceAnchor> origins;
+        final TransportJob job; final Map<SubjectId, TransportReview.Member> members;         final Map<SubjectId, SurfaceAnchor> origins;
+        final Set<PedestrianGeometryRevision.Region> endpoints;
         final PedestrianPreparationWaitIndex.Key key;
         volatile FrontierWorldState geometry, latest;
         KnownPedestrianRouteKnowledge knowledge;
+        UnitNavigationProfile profile;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         boolean waiting, blocked;
         Task(TransportJob job, Map<SubjectId, TransportReview.Member> members, FrontierWorldState geometry) {
             this.job = job; this.members = Map.copyOf(members); this.geometry = geometry; latest = geometry;
             origins = origins(members);
+            var points = new ArrayList<>(origins.values());
+            points.add(TransportReview.target(job));
+            endpoints = KnownPedestrianRouteKnowledge.geometryFootprint(points, 4);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, job.controller().subject()),
                     new CommandId("executor:transport-route/" + job.id().value().replace(':', '/') + "/" + job.phase().tag() + "/" + job.group().revision()));
         }
@@ -33,20 +40,22 @@ final class FrontierV3OwnedTransportPlanning {
                     passages.addAll(ShipmentEndpointComposition.passages(geometry, permit.pickup()));
                     if (permit.receipt() instanceof ResourceCargoPermit.Stored stored) passages.addAll(ShipmentEndpointComposition.passages(geometry, stored.endpoint()));
                 });
-                knowledge = KnownPedestrianRouteKnowledge.forJourney(geometry, passages).forProfile(UnitNavigationProfile.enclosing(members.values().stream()
-                        .filter(value -> value.authority().alive()).map(value -> value.body().body().location().navigationProfile()).toList()));
+                profile = UnitNavigationProfile.enclosing(members.values().stream()
+                        .filter(value -> value.authority().alive()).map(value -> value.body().body().location().navigationProfile()).toList());
+                knowledge = KnownPedestrianRouteKnowledge.forJourney(geometry, passages).forProfile(profile);
             }
             var destination = TransportReview.target(job); var living = job.group().members().stream().filter(member -> members.get(member.actorId()).authority().alive()).toList();
             var departure = living.stream().filter(member -> knowledge.clearStation(origins.get(member.actorId())))
                     .max(Comparator.comparingLong((UnitGroup.Member member) -> distance(origins.get(member.actorId()), destination)).thenComparing(UnitGroup.Member::actorId)).orElse(null);
-            if (departure == null) return Optional.of(new Step(Optional.empty()));
+            if (departure == null) return Optional.of(Step.NO_ROUTE);
             var order = new MovementOrder(job.id(), departure.actorId(), job.group().goalOrdinal() + 1, job.group().revision() + 1, List.of(destination),
                     TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
             try {
                 var route = knowledge.plannedSegment(origins.get(departure.actorId()), order);
-                return Optional.of(new Step(Optional.of(GroupFormation.first(living, destination, route, knowledge, geometry.bootstrap().ruleset().expedition().formationSpacing()))));
+                var journey = GroupFormation.first(living, destination, route, knowledge, geometry.bootstrap().ruleset().expedition().formationSpacing());
+                return Optional.of(new Step(Optional.of(journey), KnownPedestrianRouteKnowledge.geometryFootprint(journey.route(), profile.footprintRadius() + 3)));
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                return unavailable.awaitable() ? Optional.empty() : Optional.of(new Step(Optional.empty()));
+                return unavailable.awaitable() ? Optional.empty() : Optional.of(Step.NO_ROUTE);
             }
         }
     }
@@ -60,6 +69,8 @@ final class FrontierV3OwnedTransportPlanning {
         var cursor = task;
         if (cursor.future == null) {
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.latest, geometry)) cursor.blocked = false;
+            if (cursor.waiting && !KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, geometry, cursor.endpoints))
+                cursor.waiting = false;
             cursor.latest = geometry;
         }
         if (cursor.blocked) return Optional.empty();
@@ -67,8 +78,14 @@ final class FrontierV3OwnedTransportPlanning {
         if (cursor.future != null) {
             if (!cursor.future.isDone()) return Optional.empty(); var result = cursor.future.join(); cursor.future = null;
             if (result.observation().result().isPresent()) {
-                var journey = result.observation().result().orElseThrow().journey();
-                if (journey.isPresent()) { clear(); return journey; }
+                var step = result.observation().result().orElseThrow();
+                if (step.journey().isPresent()) {
+                    if (KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, geometry, step.regions())) {
+                        clear(); return step.journey();
+                    }
+                    cursor.latest = geometry;
+                    ready.run(); return Optional.empty();
+                }
                 FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result); cursor.blocked = true; return Optional.empty();
             }
             cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); return Optional.empty();

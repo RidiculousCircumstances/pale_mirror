@@ -1,6 +1,8 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 import java.util.*;
+import java.util.function.Function;
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner;
 
 /** Bounded, work-conserving admission and weighted rotation; no resident or job knowledge. */
 final class PedestrianPlanningFairness {
@@ -14,6 +16,12 @@ final class PedestrianPlanningFairness {
     private final Map<PedestrianRouteRequest, Integer> returnedWork = new HashMap<>();
     private final EnumMap<Lane, NavigableMap<Long, PedestrianRouteRequest>> waiting = new EnumMap<>(Lane.class);
     private final EnumMap<Lane, NavigableMap<Long, PedestrianRouteRequest>> localWaiting = new EnumMap<>(Lane.class);
+    private static final Comparator<ScheduledExecutionOwner> OWNER_ORDER = Comparator.nullsFirst(
+            Comparator.comparing(ScheduledExecutionOwner::kind).thenComparing(ScheduledExecutionOwner::subject));
+    private Function<PedestrianRouteRequest, ScheduledExecutionOwner> ownerOf = request -> null;
+    private final EnumMap<Lane, ScheduledExecutionOwner> lastGrant = new EnumMap<>(Lane.class);
+    private final EnumMap<Lane, ScheduledExecutionOwner> lastAdmission = new EnumMap<>(Lane.class);
+    void owners(Function<PedestrianRouteRequest, ScheduledExecutionOwner> ownerOf) { this.ownerOf = Objects.requireNonNull(ownerOf); }
     private long nextOrder;
     private int cursor;
     PedestrianPlanningFairness() { for (var lane : Lane.values()) { waiting.put(lane, new TreeMap<>()); localWaiting.put(lane, new TreeMap<>()); } }
@@ -86,7 +94,13 @@ final class PedestrianPlanningFairness {
         var heads = new ArrayList<PedestrianRouteRequest>();
         for (var lane : Lane.values()) {
             if (!allowedLane.test(lane)) continue;
-            for (var request : index.get(lane).values()) if (eligible.test(request)) { heads.add(request); break; }
+            // A bounded view of new requests complements the complete set of
+            // already retained cursors. Pure callers still use FIFO.
+            int lookahead = 8;
+            for (var request : index.get(lane).values()) if (eligible.test(request)) {
+                heads.add(request);
+                if (--lookahead == 0) break;
+            }
         }
         return heads;
     }
@@ -95,7 +109,10 @@ final class PedestrianPlanningFairness {
         for (var request : eligible) {
             if (!waitingOrder.containsKey(request)) continue;
             var old = heads.get(lane(request));
-            if (old == null || waitingOrder.get(request) < waitingOrder.get(old)) heads.put(lane(request), request);
+            if (old == null) { heads.put(lane(request), request); continue; }
+            int ownerPriority = compareOwners(request, old, lastAdmission.get(lane(request)));
+            if (ownerPriority < 0 || ownerPriority == 0 && waitingOrder.get(request) < waitingOrder.get(old))
+                heads.put(lane(request), request);
         }
         // Each service head is indexed. Re-reading a pending calculation must
         // not scan every deferred demand, especially for an empty priority lane.
@@ -145,13 +162,25 @@ final class PedestrianPlanningFairness {
     PedestrianRouteRequest take(Deque<PedestrianRouteRequest> ready) {
         for (int i = 0; i < ROTATION.size(); i++) {
             var lane = ROTATION.get(cursor); cursor = (cursor + 1) % ROTATION.size();
-            for (var iterator = ready.iterator(); iterator.hasNext();) {
-                var request = iterator.next();
-                if (lane(request) == lane) { iterator.remove(); return request; }
+            PedestrianRouteRequest selected = null;
+            for (var request : ready) if (lane(request) == lane
+                    && (selected == null || compareOwners(request, selected, lastGrant.get(lane)) < 0))
+                selected = request;
+            if (selected != null) {
+                ready.remove(selected);
+                lastGrant.put(lane, ownerOf.apply(selected));
+                return selected;
             }
         }
         throw new IllegalStateException("nonempty planning rotation lost its declared lane");
     }
+    private int compareOwners(PedestrianRouteRequest left, PedestrianRouteRequest right, ScheduledExecutionOwner previous) {
+        var first = ownerOf.apply(left); var second = ownerOf.apply(right);
+        if (Objects.equals(first, second)) return 0;
+        int wrapped = Boolean.compare(OWNER_ORDER.compare(first, previous) <= 0, OWNER_ORDER.compare(second, previous) <= 0);
+        return wrapped == 0 ? OWNER_ORDER.compare(first, second) : wrapped;
+    }
+    void rememberAdmission(PedestrianRouteRequest request) { lastAdmission.put(lane(request), ownerOf.apply(request)); }
     void restore(PedestrianRouteRequest request, Address address) {
         lanes.put(request, Objects.requireNonNull(address.lane()));
         arrivalOrder.put(request, address.arrivalOrder());
@@ -164,5 +193,5 @@ final class PedestrianPlanningFairness {
         }
     }
     void remove(PedestrianRouteRequest request) { admit(request); lanes.remove(request); arrivalOrder.remove(request); }
-    void clear() { lanes.clear(); arrivalOrder.clear(); waitingOrder.clear(); served.clear(); returnedWork.clear(); waiting.values().forEach(Map::clear); localWaiting.values().forEach(Map::clear); nextOrder = 0; cursor = 0; }
+    void clear() { lastGrant.clear(); lastAdmission.clear(); lanes.clear(); arrivalOrder.clear(); waitingOrder.clear(); served.clear(); returnedWork.clear(); waiting.values().forEach(Map::clear); localWaiting.values().forEach(Map::clear); nextOrder = 0; cursor = 0; }
 }

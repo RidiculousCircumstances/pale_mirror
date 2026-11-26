@@ -40,9 +40,10 @@ final class KnownPedestrianGeometryScopes {
             changed.addAll(hard.changesFrom(basis.hard())); changed.addAll(overlay.changesFrom(basis.overlay()));
             changed.addAll(accessRestrictions.changesFrom(basis.accessRestrictions()));
             if (prior != null && changed.isEmpty()) {
-                working.compositionBasis = new Scope(hard, overlay, accessRestrictions, ground, prior.revision());
+                var revision = prior.revision().publishedAt(ground.publicationOrder());
+                working.compositionBasis = new Scope(hard, overlay, accessRestrictions, ground, revision);
                 working.scopes.put(key, working.compositionBasis);
-                return prior.revision();
+                return revision;
             }
         } else {
             changed.addAll(hard.regions());
@@ -66,6 +67,7 @@ final class KnownPedestrianGeometryScopes {
         var revision = prior != null ? prior.revision().withRevisions(tokens.with(updates))
                 : new PedestrianGeometryRevision(new ScopeIdentity(ground.scope(), key),
                 ground.geometryScope(), ground.baseline(), tokens.with(updates));
+        revision = revision.publishedAt(ground.publicationOrder());
         if (working.scopes.size() >= MAX_SCOPES && !working.scopes.containsKey(key)) working.scopes.remove(working.scopes.keySet().iterator().next());
         working.compositionBasis = new Scope(hard, overlay, accessRestrictions, ground, revision);
         working.scopes.put(key, working.compositionBasis); return revision;

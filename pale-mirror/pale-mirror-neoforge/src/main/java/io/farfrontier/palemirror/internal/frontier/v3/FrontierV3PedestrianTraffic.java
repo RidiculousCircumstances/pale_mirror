@@ -297,7 +297,8 @@ final class FrontierV3PedestrianTraffic {
             passage.add(new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(feet.getX(), feet.getY() - 1, feet.getZ()));
             for (var other : routePeers) {
                 if (!nativeNodeBodyAt(actor, feet).intersects(other.getBoundingBox())) continue;
-                if (blockers.size() >= MAX_BODIES) return new Query(null, List.of(), List.of(), true);
+                if (blockers.size() >= MAX_BODIES && !blockers.containsKey(other.getUUID()))
+                    return new Query(null, List.of(), List.of(), true);
                 blockers.putIfAbsent(other.getUUID(), new Body(other.getUUID(), other.getBoundingBox()));
             }
         }

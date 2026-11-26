@@ -26,7 +26,7 @@ public final class ObservedDepartureGeometry implements PedestrianRouteGeometry 
                 updates.put(region,Optional.of(new Region(base.at(region.x(),region.z()),pose)));
             }
             return new PedestrianGeometryRevision(new Version(base.scope(),pose),base.geometryScope(),base.baseline(),
-                    ImmutableRegionMap.copyOf(base.revisions()).with(updates));
+                    ImmutableRegionMap.copyOf(base.revisions()).with(updates)).publishedAt(base.publicationOrder());
         });
     }
     private SurfaceAnchor origin(){return pose.contact().support();}

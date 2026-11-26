@@ -731,6 +731,47 @@ class PedestrianWorkerPlanningTest {
         }
     }
 
+    @Test void delayedPreparationCannotRebaseAnActiveRouteToAnOlderPublication() {
+        var workers = new ManualWorkers();
+        var revision = PedestrianGeometryRevision.initial();
+        var prior = geometry(workers, revision.publishedAt(4), -1);
+        var current = geometry(workers, revision.changed(Set.of(new PedestrianGeometryRevision.Region(0, 0))).publishedAt(5), 4);
+        var from = SurfaceAnchor.at(1, 63, 1);
+        var target = SurfaceAnchor.at(8, 63, 1);
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            var result = planner.query(current, from, target);
+            for (int turn = 0; turn < 512 && result.awaitable(); turn++) {
+                planner.advance(BUDGET);
+                workers.drain();
+                result = planner.query(current, from, target);
+            }
+            assertEquals(PedestrianRouteResult.Status.NO_PATH, result.status());
+            assertEquals(result, planner.query(prior, from, target), "a delayed acquisition must use the newer known scope");
+            assertEquals(result, planner.peek(current, from, target).orElseThrow());
+        }
+        workers.drain();
+    }
+
+    @Test void severalSearchesFromOneOwnerCannotTakeConsecutiveGrantsAheadOfItsPeer() {
+        var workers = new ManualWorkers();
+        var view = geometry(workers, PedestrianGeometryRevision.initial(), -1);
+        var origin = SurfaceAnchor.at(1, 63, 1);
+        var first = PedestrianRouteRequest.of(view, origin, SurfaceAnchor.at(5, 63, 1));
+        var second = PedestrianRouteRequest.of(view, origin, SurfaceAnchor.at(6, 63, 1));
+        var other = PedestrianRouteRequest.of(view, origin, SurfaceAnchor.at(7, 63, 1));
+        var fairness = new PedestrianPlanningFairness();
+        var a = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:a"));
+        var b = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:b"));
+        fairness.owners(request -> request.equals(other) ? b : a);
+        var queued = new ArrayDeque<>(List.of(first, second, other));
+        for (var request : queued) fairness.requested(request, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
+        assertEquals(first, fairness.take(queued));
+        assertEquals(other, fairness.take(queued));
+        assertEquals(second, fairness.take(queued));
+    }
+
     @Test void shutdownRejectsLateResultsWithoutWaitingForTheWorkerOrLosingABound() {
         var workers = new ManualWorkers(); var geometry = geometry(workers, PedestrianGeometryRevision.initial(), -1);
         var planner = new CooperativePedestrianPlanner(workers);

@@ -154,9 +154,12 @@ public final class KnownPedestrianNavigation {
 
     /** Geometry-only admission: no fictitious actor/order is needed to request a supported leg. */
     public static List<SurfaceAnchor> plannedBetween(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target) {
-        var result = queryBetween(geometry, start, target);
-        if (result.awaitable())
-            PedestrianRoutePlanning.await(PedestrianRouteRequest.of(geometry, start, target));
+        return plannedToAny(PedestrianRouteRequest.of(geometry, start, target));
+    }
+
+    public static List<SurfaceAnchor> plannedToAny(PedestrianRouteRequest request) {
+        var result = queryBetween(request);
+        if (result.awaitable()) PedestrianRoutePlanning.await(request);
         if (result.status() != PedestrianRouteResult.Status.FOUND)
             throw new RouteUnavailable(result);
         return result.route();

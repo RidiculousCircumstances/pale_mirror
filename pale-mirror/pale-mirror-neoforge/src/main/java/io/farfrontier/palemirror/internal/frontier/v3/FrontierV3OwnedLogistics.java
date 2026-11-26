@@ -103,8 +103,8 @@ final class FrontierV3OwnedLogistics {
             var entity = nativeLevel == null ? null : nativeLevel.getEntity(ActorBodyId.entityId(bootstrap.worldId(), job.actor()));
             return !(entity instanceof Villager resident) || FrontierV3SemanticMovement.arrived(nativeLevel, resident, job.target());
         }
-        private boolean hasReadyPreparation(LogisticsOwnerState state) {
-            return state.stock().isEmpty() && planning.readyContinuation();
+        private boolean canAdmit(LogisticsOwnerState state) {
+            return reply == null && state.stock().isEmpty();
         }
         private FrontierV3OwnedLogisticsPlanning.Input preparationInput(FrontierV3ResidentEnvironment environment,
                 LogisticsOwnerState state, ResourceStockState resources, SettlementEconomyState economy) {
@@ -116,26 +116,22 @@ final class FrontierV3OwnedLogistics {
                     bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(), workers, owner.demands);
         }
         void adoptCompleted(ServerLevel level) {
-            if (reply != null) {
-                if (!reply.isDone()) return;
+            if (reply != null && reply.isDone()) {
                 var receipt = reply.join();
                 tracePlacement(replyBasis, receipt.state(), replyStock, level.getGameTime());
                 foodPilot.delivered(replyBasis, receipt.state(), replyStock, stock.sources);
                 replyBasis = null; replyStock = null; owner.published(new PersistentLogistics.Projection(receipt.state().revision(), receipt.state(), owner.refusedStock(), owner.refusedEquipment())); reply = null;
-                boolean prepared = hasReadyPreparation(receipt.state());
+                boolean prepared = planning.readyContinuation(canAdmit(receipt.state()));
                 suppressReview = !receipt.accepted() && !prepared;
                 if (receipt.accepted() || prepared) ready.run();
             }
-            // Consume finished offers in the bounded owner-completion lane.
-            // Ordinary dispatch admits further slices when requests compete.
-            if (reply != null || nativeEnvironment == null || owner.failed() || stock.failed()) return;
+            if (nativeEnvironment == null || owner.failed() || stock.failed()) return;
             var current = owner.state().orElse(null); var resources = stock.state().orElse(null);
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null);
-            if (current == null || resources == null || economy == null || current.stock().isPresent()) return;
-            if (!planning.readyContinuation()) return;
-            var offer = planning.advanceCompleted(nativeEnvironment, preparationInput(nativeEnvironment, current, resources, economy), level.getGameTime());
+            if (current == null || resources == null || economy == null || !planning.readyContinuation(canAdmit(current))) return;
+            var offer = planning.advanceCompleted(nativeEnvironment, preparationInput(nativeEnvironment, current, resources, economy),
+                    level.getGameTime(), canAdmit(current));
             offer.ifPresent(job -> submitPreparedOffer(level, current, economy, job));
-            if (reply == null && hasReadyPreparation(current)) bindings.economicCompletionReady(owner.owner);
         }
         private void submitPreparedOffer(ServerLevel level, LogisticsOwnerState state, SettlementEconomyState economy, LogisticsJob offer) {
             var person = residents.get(offer.actor());
@@ -174,17 +170,20 @@ final class FrontierV3OwnedLogistics {
             });
             trace(level, state);
             updateDemands(level, environment);
-            if (reply != null) { adoptCompleted(level); suppressReview = false; return; }
-            if (suppressReview) { suppressReview = false; return; }
+            if (reply != null && reply.isDone()) { adoptCompleted(level); suppressReview = false; return; }
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null); if (economy == null) return;
-            if (state.stock().isEmpty() && (preparationTurn || state.jobs().isEmpty() || planning.readyContinuation())) {
+            boolean canAdmit = canAdmit(state);
+            if (preparationTurn || state.jobs().isEmpty() || planning.readyContinuation(canAdmit)) {
                 preparationTurn = false;
-                var offer = planning.advance(environment, preparationInput(environment, state, stock.state().orElseThrow(), economy), level.getGameTime());
+                var offer = planning.advance(environment, preparationInput(environment, state, stock.state().orElseThrow(), economy),
+                        level.getGameTime(), canAdmit);
                 var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
                 if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "logistics-selection", ActivityTrace.Kind.DECISION,
                         offer.isPresent() ? "OFFER" : "PREPARING", "", owner.owner.subject().value(), level.getGameTime(), state.revision(), "ADVISORY", planning.observation());
                 if (offer.isPresent()) { submitPreparedOffer(level, state, economy, offer.orElseThrow()); return; }
             } else preparationTurn = true;
+            if (reply != null) return;
+            if (suppressReview) { suppressReview = false; return; }
             var actor = state.stock().map(value -> LogisticsOwnerState.access(value).activity().execution().actorId())
                     .orElseGet(() -> turns.next(state.jobs().keySet(), java.util.function.Function.identity()).orElse(null));
             if (actor == null) return;

@@ -49,22 +49,14 @@ final class FrontierV3OwnedBodyTravel {
             Set<PedestrianGeometryRevision.Region> regions, Optional<PedestrianRouteResult.Status> failure, String reason,
             Optional<ActorBodyOwnerEvent.ColdSettled> settling) {
         Route(Goal goal, List<SurfaceAnchor> path, UnitNavigationProfile profile) {
-            this(goal, List.copyOf(path), profile, regions(path, profile.footprintRadius() + 3), Optional.empty(), "", Optional.empty());
+            this(goal, List.copyOf(path), profile, KnownPedestrianRouteKnowledge.geometryFootprint(path, profile.footprintRadius() + 3), Optional.empty(), "", Optional.empty());
         }
         Route(Goal goal, UnitNavigationProfile profile, PedestrianRouteResult.Status failure, String reason) {
             this(goal, List.of(), profile, Set.of(), Optional.of(failure), reason, Optional.empty());
         }
         Route(Goal goal, ActorBodyOwnerEvent.ColdSettled settling, UnitNavigationProfile profile) {
-            this(goal, List.of(), profile, regions(List.of(settling.from().supportingSurface(), settling.landing()),
+            this(goal, List.of(), profile, KnownPedestrianRouteKnowledge.geometryFootprint(List.of(settling.from().supportingSurface(), settling.landing()),
                     profile.footprintRadius() + 3), Optional.empty(), "", Optional.of(settling));
-        }
-        private static Set<PedestrianGeometryRevision.Region> regions(List<SurfaceAnchor> path, int halo) {
-            var result = new HashSet<PedestrianGeometryRevision.Region>();
-            for (var point : path)
-                for (int x = (point.x() - halo) >> 4; x <= (point.x() + halo) >> 4; x++)
-                    for (int z = (point.z() - halo) >> 4; z <= (point.z() + halo) >> 4; z++)
-                        result.add(new PedestrianGeometryRevision.Region(x, z));
-            return Set.copyOf(result);
         }
     }
     private record Blocked(Goal goal, SurfaceAnchor origin, FrontierWorldState geometry, PedestrianRouteResult.Status failure, String reason) { }

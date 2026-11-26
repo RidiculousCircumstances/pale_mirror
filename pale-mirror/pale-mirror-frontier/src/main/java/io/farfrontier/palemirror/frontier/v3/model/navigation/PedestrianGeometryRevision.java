@@ -9,6 +9,7 @@ import java.util.Set;
 /** Immutable derived regional knowledge, never task/arrival/custody authority. */
 public final class PedestrianGeometryRevision {
     private final Object scope, geometryScope, baseline;
+    private final long publicationOrder;
     private volatile ImmutableRegionMap<Object> revisions;
     private volatile Integer hash;
     private record ProfileExpansion(ImmutableRegionMap<Object> terrain, ProfileSeed seed) { }
@@ -48,7 +49,7 @@ public final class PedestrianGeometryRevision {
     }
     private PedestrianGeometryRevision(Object scope, Object geometryScope, Object baseline,
             Map<Region, Object> revisions, Map<UnitNavigationProfile, ProfileSeed> profileSeeds) {
-        this.profileSeeds = profileSeeds; this.expansion = null;
+        this.profileSeeds = profileSeeds; this.expansion = null; this.publicationOrder = -1;
         this.scope = Objects.requireNonNull(scope); this.geometryScope = Objects.requireNonNull(geometryScope);
         this.baseline = Objects.requireNonNull(baseline);
         // The spatial directory grows with observed world regions and collision
@@ -74,6 +75,7 @@ public final class PedestrianGeometryRevision {
                         new ProfileScope(geometryScope, profile), baseline, source)
                 : new PedestrianGeometryRevision(new ProfileScope(scope, profile),
                         new ProfileScope(geometryScope, profile), baseline, new ProfileExpansion(source, seed));
+        result = result.publishedAt(publicationOrder);
         synchronized (profileViews) {
             var prior = profileViews.get(profile); if (prior != null) return prior;
             if (profileViews.size() >= MAX_PROFILE_VIEWS) profileViews.remove(profileViews.keySet().iterator().next());
@@ -82,7 +84,7 @@ public final class PedestrianGeometryRevision {
     }
     private PedestrianGeometryRevision(Object scope, Object geometryScope, Object baseline, ProfileExpansion expansion) {
         this.scope = scope; this.geometryScope = geometryScope; this.baseline = baseline;
-        this.expansion = expansion; this.profileSeeds = Map.of();
+        this.expansion = expansion; this.profileSeeds = Map.of(); this.publicationOrder = -1;
     }
     /** Exact neighbour tuple, in the same lexical order as the complete projection.
      * A local read does not allocate, hash or retain remote expanded regions. */
@@ -139,9 +141,19 @@ public final class PedestrianGeometryRevision {
             });
             while (seeds.size() > MAX_PROFILE_VIEWS) seeds.remove(seeds.keySet().iterator().next());
             return new PedestrianGeometryRevision(scope, geometryScope, baseline, next,
-                    java.util.Collections.unmodifiableMap(seeds));
+                    java.util.Collections.unmodifiableMap(seeds)).publishedAt(publicationOrder);
         }
     }
+    private PedestrianGeometryRevision(PedestrianGeometryRevision source, long publicationOrder) {
+        scope = source.scope; geometryScope = source.geometryScope; baseline = source.baseline;
+        revisions = source.revisions; expansion = source.expansion; profileSeeds = source.profileSeeds;
+        hash = source.hash; this.publicationOrder = publicationOrder;
+    }
+    /** Authoritative snapshot order is independent of the regional facts used as cache identity. */
+    public PedestrianGeometryRevision publishedAt(long order) {
+        return order == publicationOrder ? this : new PedestrianGeometryRevision(this, order);
+    }
+    public long publicationOrder() { return publicationOrder; }
     public Object scope() { return scope; }
     public Object geometryScope() { return geometryScope; }
     public Object baseline() { return baseline; }

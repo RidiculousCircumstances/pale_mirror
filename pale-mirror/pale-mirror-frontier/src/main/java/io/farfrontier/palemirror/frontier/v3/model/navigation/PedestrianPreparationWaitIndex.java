@@ -48,8 +48,9 @@ public final class PedestrianPreparationWaitIndex {
         var retained = retainedKeys();
         return previous.requests().stream().filter(request -> !retained.contains(PedestrianDemandKey.of(request))).toList();
     }
-    public void changed(List<PedestrianPlanningChange> changes,
+    public Set<Key> changed(List<PedestrianPlanningChange> changes,
             Function<PedestrianRouteRequest,Optional<PedestrianCalculationMemory.Read>> facts) {
+        var notified = new LinkedHashSet<Key>();
         for (var change : changes) {
             var keys = Set.copyOf(subscribers.getOrDefault(PedestrianDemandKey.of(change.request()), Set.of()));
             if (keys.isEmpty()) continue;
@@ -62,9 +63,11 @@ public final class PedestrianPreparationWaitIndex {
                 }
                 releasePending(wait);
                 var next = new Wait(wait.requests(), reads);
-                waits.put(key, next); retainPending(next); ready.add(key);
+                waits.put(key, next); retainPending(next);
+                if (ready.add(key)) notified.add(key);
             }
         }
+        return notified;
     }
     private void unsubscribe(Key key, Wait wait) {
         releasePending(wait);
@@ -91,6 +94,11 @@ public final class PedestrianPreparationWaitIndex {
         }
     }
     /** Consumers that still lack a read for this exact demand. */
+    public ScheduledExecutionOwner firstPendingOwner(PedestrianDemandKey demand) {
+        for (var key : subscribers.getOrDefault(demand, Set.of()))
+            if (waits.get(key).pending().contains(demand)) return key.owner();
+        return null;
+    }
     public List<Key> pendingConsumers(PedestrianDemandKey demand) {
         return subscribers.getOrDefault(demand, Set.of()).stream()
                 .filter(key -> waits.get(key).pending().contains(demand)).toList();

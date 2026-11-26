@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockSet;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalSurfaceMap;
@@ -328,7 +329,8 @@ public final class KnownPedestrianRouteKnowledge {
             var supports = cache.groundSupports.replace(GroundSource.SITES, RegionalSurfaceMap.copyOf(sites.supports()));
             cache.selectedGround = cache.groundVersions.capture(state.bootstrap(), cache.obstacleIndex.groundChanges(), supports,
                     sites.withdrawnSupports(), sites.unknown(), PhysicalDeltaGeometry.unknown(state),
-                    RetainedNavigationGeometry.facts(state.navigationGeometry(), sites.retainedBlocks()), natural);
+                    RetainedNavigationGeometry.facts(state.navigationGeometry(), sites.retainedBlocks()), natural)
+                    .publishedAt(state.navigationGeometry().revision());
             cache.viewNatural = natural;
             cache.viewNavigation = state.navigationGeometry();
             cache.journeys.clear();
@@ -389,6 +391,14 @@ public final class KnownPedestrianRouteKnowledge {
                         || a.navigationGeometry().surveys().get(region) != b.navigationGeometry().surveys().get(region)) return false;
             }
         return true;
+    }
+    public static Set<PedestrianGeometryRevision.Region> geometryFootprint(List<SurfaceAnchor> path, int halo) {
+        var result = new HashSet<PedestrianGeometryRevision.Region>();
+        for (var point : path)
+            for (int x = (point.x() - halo) >> 4; x <= (point.x() + halo) >> 4; x++)
+                for (int z = (point.z() - halo) >> 4; z <= (point.z() + halo) >> 4; z++)
+                    result.add(new PedestrianGeometryRevision.Region(x, z));
+        return Set.copyOf(result);
     }
     /** Exact captured route footprint, including the producer's collision halo.
      * Structural/access changes remain conservative; remote native observations
@@ -452,6 +462,10 @@ public final class KnownPedestrianRouteKnowledge {
     public List<SurfaceAnchor> retainedPath(SurfaceAnchor start, MovementOrder order) {
         return KnownPedestrianNavigation.retainedRoute(geometryFrom(start), start, order);
     }
+    public List<SurfaceAnchor> plannedToAny(SurfaceAnchor start, java.util.Collection<SurfaceAnchor> targets) {
+        return KnownPedestrianNavigation.plannedToAny(routeToAnyRequest(start, targets));
+    }
+
     public List<SurfaceAnchor> plannedBetween(SurfaceAnchor start, SurfaceAnchor target) {
         return KnownPedestrianNavigation.plannedBetween(geometryFrom(start), start, target);
     }

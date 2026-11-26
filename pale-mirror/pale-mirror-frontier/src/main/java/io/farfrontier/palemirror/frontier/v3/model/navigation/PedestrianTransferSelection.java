@@ -8,17 +8,19 @@ import java.util.function.*;
 /** Shared cargo legs and bounded lookahead over complete cargo/participant pairs.
  * Owns calculation cursors only, never worker appointments or resource claims. */
 public final class PedestrianTransferSelection<Cargo, Worker> {
-    public record Selected<Cargo, Worker>(Cargo cargo, Worker worker, SurfaceAnchor destination) { }
+    public record Selected<Cargo, Worker>(Cargo cargo, Worker worker, List<SurfaceAnchor> cargoRoute, List<SurfaceAnchor> approach) {
+        public SurfaceAnchor destination() { return cargoRoute.getLast(); }
+    }
     private record Indexed<T>(long index, T value, PedestrianRouteRequest request) { }
     private final class Match {
         Indexed<Cargo> transfer;
-        SurfaceAnchor destination;
+        List<SurfaceAnchor> cargoRoute;
         PedestrianRouteCandidates<Worker> approaches;
         final boolean metadataOnly;
         boolean blocked;
         Match(PedestrianRouteCandidates.Selected<Indexed<Cargo>> selected, boolean metadataOnly) {
             this.transfer = selected.value();
-            this.destination = selected.route().route().getLast();
+            this.cargoRoute = selected.route().route();
             this.metadataOnly = metadataOnly;
         }
     }
@@ -186,7 +188,7 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                         transfers.reconsiderSelected(transfer.index()); producerExhausted = producerBlocked = false;
                         release(match); continue;
                     }
-                    match.destination = route.orElseThrow().route().getLast();
+                    match.cargoRoute = route.orElseThrow().route();
                     if (match.approaches != null) match.approaches.reconsiderDescriptions();
                 }
                 match.transfer = new Indexed<>(transfer.index(), choice.value(), choice.request());
@@ -216,7 +218,8 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                     if (match.metadataOnly && match.blocked) release(match);
                 } else if (result.orElseThrow().isPresent()) {
                     phase = "READY";
-                    return Optional.of(Optional.of(new Selected<>(match.transfer.value(), result.orElseThrow().orElseThrow().value(), match.destination)));
+                    var worker = result.orElseThrow().orElseThrow();
+                    return Optional.of(Optional.of(new Selected<>(match.transfer.value(), worker.value(), match.cargoRoute, worker.route().route())));
                 } else {
                     if (!match.metadataOnly) workerRejected.add(match.transfer.index());
                     release(match);

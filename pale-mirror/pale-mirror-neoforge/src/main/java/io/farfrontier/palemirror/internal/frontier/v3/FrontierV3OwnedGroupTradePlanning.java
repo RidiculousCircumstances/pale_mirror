@@ -15,6 +15,9 @@ import java.util.concurrent.CompletableFuture;
 /** Capacity and provisions are evaluated before economic dispatch. This is
  * retained worker preparation over actual published quotes, actors and stock. */
 final class FrontierV3OwnedGroupTradePlanning {
+    // Every buyer gets a small window before admitting additional regional
+    // forecasts. The remaining options retain their position in the rotation.
+    private static final int MAX_ACTIVE_OPTIONS = 4;
     record Participant(ResidentAuthorityState authority, ActorActuationFacts body, Optional<ResidentNutrition> nutrition) {
         Participant {
             Objects.requireNonNull(authority); Objects.requireNonNull(body); Objects.requireNonNull(nutrition);
@@ -31,6 +34,12 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     private record Candidate(FrontierV3OwnedTrade.Seller seller, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
             Home home, List<Participant> crew, Optional<TransportAsset> asset) { Candidate { crew = List.copyOf(crew); } }
+    private record OptionKey(CanonicalOwnerId seller, String item, CanonicalOwnerId dispatcher, int crew, Optional<SubjectId> asset) {
+        static OptionKey of(Candidate value) {
+            return new OptionKey(value.seller().trade().owner(), value.ask().itemKind(), value.home().transport().owner(),
+                    value.crew().size(), value.asset().map(TransportAsset::actorId));
+        }
+    }
     private record SelectedPath(Candidate choice, ShipmentEndpoint pickup, ShipmentEndpoint receiving, SurfaceAnchor home) { }
     private record Step(Optional<GroupTradeJob> job, boolean exhausted, Optional<Priced> pricing, boolean awaitingPrice) {
         Step(Optional<GroupTradeJob> job, boolean exhausted) { this(job, exhausted, Optional.empty(), false); }
@@ -239,8 +248,10 @@ final class FrontierV3OwnedGroupTradePlanning {
             var endpoint = receiver.container().storage().orElseThrow().endpoint().withStation(receivingPoints.get(receivingPoint));
             if (!supported(endpoint.station())) { receivingPoint++; return empty(); }
             gate = "DELIVERY_RETURN_ROUTE";
-            long delivery, returning;
-            try { delivery = knowledge.estimateBetween(pickup.station(), endpoint.station()).estimatedEdges(); returning = knowledge.estimateBetween(endpoint.station(), homePoint).estimatedEdges(); }
+            try {
+                knowledge.estimateBatch(List.of(new PedestrianRouteLeg(pickup.station(), endpoint.station()),
+                        new PedestrianRouteLeg(endpoint.station(), homePoint)));
+            }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); PedestrianRoutePlanning.retireCompletedReadPhase(); receivingPoint++; return empty(); }
             routeReason = "CONNECTED_ESTIMATE";
             // A found road is technical progress, not current economic consent.
@@ -293,10 +304,10 @@ final class FrontierV3OwnedGroupTradePlanning {
                     .max(Comparator.comparingInt(value -> merchandise.unclaimedQuantity(value.id(), seller.trade().owner().subject(), ask.itemKind()))).orElse(null);
             available = account == null ? 0 : merchandise.unclaimedQuantity(account.id(), seller.trade().owner().subject(), ask.itemKind());
             if (available == 0) return Optional.empty(); sourceAccount = account.id();
-            long outbound = knowledge.estimateBetween(homePoint, pickup.station()).estimatedEdges()
-                    + knowledge.estimateBetween(pickup.station(), endpoint.station()).estimatedEdges();
-            long returning = knowledge.estimateBetween(endpoint.station(), homePoint).estimatedEdges();
-            return prepare(choice, homePoint, endpoint, outbound, returning);
+            var legs = knowledge.estimateBatch(List.of(new PedestrianRouteLeg(homePoint, pickup.station()),
+                    new PedestrianRouteLeg(pickup.station(), endpoint.station()), new PedestrianRouteLeg(endpoint.station(), homePoint)));
+            long outbound = Math.addExact(legs.get(0).estimatedEdges(), legs.get(1).estimatedEdges());
+            return prepare(choice, homePoint, endpoint, outbound, legs.get(2).estimatedEdges());
         }
         private record ProvisioningFacts(Map<SubjectId, List<ActorItemSlot.Pocket>> free,
                 List<ExpeditionProvisioning.Member> roster, int foodAvailable) { }
@@ -532,6 +543,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         var currentOptions = reconcile(input);
         if (tasks.isEmpty()) return Optional.empty();
+        long active = tasks.stream().filter(cursor -> cursor.waiting || cursor.future != null).count();
         // Waiting for one route never prevents another market option from being
         // admitted. Inspect only a bounded rotation, and submit at most one slice.
         for (int inspected = 0; inspected < Math.min(8, tasks.size()); inspected++) {
@@ -540,8 +552,9 @@ final class FrontierV3OwnedGroupTradePlanning {
             int selectedIndex = nextTask;
             for (int offset = 0; offset < tasks.size(); offset++) {
                 int index = (nextTask + offset) % tasks.size();
-                var pending = tasks.get(index).future;
-                if (pending != null && pending.isDone()) { selectedIndex = index; break; }
+                var option = tasks.get(index);
+                if (option.future != null && option.future.isDone() || option.waiting
+                        && FrontierV3ResidentNavigation.nativeReady(option.key)) { selectedIndex = index; break; }
             }
             var chosen = tasks.get(selectedIndex); nextTask = (selectedIndex + 1) % tasks.size();
             if (chosen.complete) {
@@ -554,6 +567,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                 chosen = replacement;
             }
             var cursor = chosen;
+            if (active >= MAX_ACTIVE_OPTIONS && !cursor.waiting && cursor.future == null) continue;
+            if (cursor.waiting || cursor.future != null) active--;
             task = cursor;
             if (cursor.priceWait != null && cursor.advice != null && cursor.advice.offer().expires() <= tick) cursor.priceWait = null;
             if (cursor.priceWait != null) {
@@ -564,11 +579,12 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (cursor.waiting) {
                 if (!FrontierV3ResidentNavigation.nativeReady(cursor.key)
                         && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, input.geometry())
-                        && tick < cursor.provisioningReviewAfter) continue;
-                cursor.waiting = false;
+                        && tick < cursor.provisioningReviewAfter) { active++; continue; }
+                // Keep the addressed wake until the owner actually grants a
+                // replacement portion. A full worker lane is not a consumed wait.
             }
             if (cursor.future != null) {
-                if (!cursor.future.isDone()) continue;
+                if (!cursor.future.isDone()) { active++; continue; }
                 var result = cursor.future.join(); cursor.future = null;
                 if (result.observation().result().isPresent()) {
                     var step = result.observation().result().orElseThrow();
@@ -590,6 +606,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
                 } else {
                     cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready);
+                    if (cursor.waiting) active++;
                     continue;
                 }
             }
@@ -599,30 +616,36 @@ final class FrontierV3OwnedGroupTradePlanning {
                 return PedestrianRoutePlanning.completedStep(result);
             });
             if (admitted.isPresent()) {
+                cursor.waiting = false;
                 cursor.future = admitted.orElseThrow(); cursor.future.whenComplete((ignored, failure) -> ready.run());
                 if (tasks.stream().anyMatch(pending -> pending.future != null && pending.future.isDone())) ready.run();
                 return Optional.empty();
             }
+            if (cursor.waiting) active++;
         }
         // Completion callbacks can coalesce into the visit just consumed. A
         // bounded drain must arrange another visit for its remaining results.
-        if (tasks.stream().anyMatch(cursor -> cursor.future != null && cursor.future.isDone())) ready.run();
+        if (tasks.stream().anyMatch(cursor -> cursor.future != null && cursor.future.isDone()
+                || cursor.waiting && FrontierV3ResidentNavigation.nativeReady(cursor.key))) ready.run();
         if (tasks.stream().allMatch(cursor -> cursor.complete)) { clear(); retryAfter = tick + retryInterval(input); }
         return Optional.empty();
     }
     List<Candidate> reconcile(Input input) {
-        var current = Task.choices(input); var options = new ArrayList<>(current); var retained = new ArrayList<Task>();
+        var current = Task.choices(input);
+        var options = new LinkedHashMap<OptionKey, Candidate>();
+        for (var choice : current) options.putIfAbsent(OptionKey.of(choice), choice);
+        var retained = new ArrayList<Task>();
         for (var cursor : tasks) {
             cursor.latestInput = input;
-            var fresh = options.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value)).findFirst();
-            if (fresh.isPresent()) { retained.add(cursor); options.remove(fresh.orElseThrow()); }
+            var fresh = options.remove(OptionKey.of(cursor.candidates.getFirst()));
+            if (fresh != null) retained.add(cursor);
             else if (commerciallyCurrent(input, cursor.candidates.getFirst())) retained.add(cursor);
             else {
                 if (cursor.future != null) cursor.future.cancel(false);
                 FrontierV3ResidentNavigation.releaseNative(cursor.key);
             }
         }
-        for (var choice : options) retained.add(new Task(input, choice, nextOrdinal++));
+        for (var choice : options.values()) retained.add(new Task(input, choice, nextOrdinal++));
         tasks = List.copyOf(retained); if (task != null && !tasks.contains(task)) task = null;
         nextTask = tasks.isEmpty() ? 0 : nextTask % tasks.size();
         return current;
@@ -638,9 +661,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 && value.itemKind().equals(ask.itemKind()) );
     }
     private static boolean sameOption(Candidate left, Candidate right) {
-        return left.seller().trade().owner().equals(right.seller().trade().owner()) && left.ask().itemKind().equals(right.ask().itemKind())
-                && left.home().transport().owner().equals(right.home().transport().owner()) && left.crew().size() == right.crew().size()
-                && left.asset().map(TransportAsset::actorId).equals(right.asset().map(TransportAsset::actorId));
+        return OptionKey.of(left).equals(OptionKey.of(right));
     }
     private static long retryInterval(Input input) { return Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()); }
     boolean complete() { return tasks.isEmpty(); }

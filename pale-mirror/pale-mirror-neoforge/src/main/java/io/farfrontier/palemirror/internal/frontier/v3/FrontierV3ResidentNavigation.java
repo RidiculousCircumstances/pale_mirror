@@ -38,6 +38,7 @@ final class FrontierV3ResidentNavigation {
         });
         var traceWorld = environment.geometry().bootstrap().worldId().value();
         planner = new CooperativePedestrianPlanner(sliced, routeObserver(traceWorld));
+        planner.demandOwners(waits::firstPendingOwner);
         binding = PedestrianRoutePlanning.bind(planner); owner = environment; ready = Objects.requireNonNull(signal);
         planner.onReady(() -> { calculationReady.set(true); signal.run(); });
     }
@@ -73,8 +74,7 @@ final class FrontierV3ResidentNavigation {
         try {
             planner.retainDemandKeys(waits.retainedKeys());
             planner.advance(allowance, () -> System.nanoTime() - started < remainingNanos);
-            waits.changed(planner.drainChanges(), planner::readFact);
-            for (var entry : List.copyOf(wakes.entrySet())) if (waits.ready(entry.getKey())) entry.getValue().run();
+            notifyReady(waits.changed(planner.drainChanges(), planner::readFact));
         } finally { remainingNanos = Math.max(0L, remainingNanos - (System.nanoTime() - started)); }
     }
     static synchronized boolean available() { return owner != null; }
@@ -147,11 +147,16 @@ final class FrontierV3ResidentNavigation {
             };
         }
         wakes.put(key, signal); waits.retain(key, step).forEach(planner::discardUnobserved);
-        trace.run(() -> waits.changed(step.acquire(waits.reads(key)), PedestrianRoutePlanning::readFact));
-        if (waits.ready(key)) signal.run();
-        else if (!step.observation().awaitsDependency()) wake.run();
+        trace.run(() -> notifyReady(waits.changed(step.acquire(waits.reads(key)), PedestrianRoutePlanning::readFact)));
+        if (!waits.ready(key) && !step.observation().awaitsDependency()) wake.run();
         calculationReady.set(true); ready.run();
         return step.observation().awaitsDependency();
+    }
+    private static void notifyReady(Set<PedestrianPreparationWaitIndex.Key> keys) {
+        for (var key : keys) {
+            var wake = wakes.remove(key);
+            if (wake != null) wake.run();
+        }
     }
     static synchronized void releaseNative(PedestrianPreparationWaitIndex.Key key) {
         wakes.remove(key); var requests = waits.remove(key);
