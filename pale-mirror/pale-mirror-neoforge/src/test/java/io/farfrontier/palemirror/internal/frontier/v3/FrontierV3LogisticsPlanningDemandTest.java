@@ -230,6 +230,47 @@ class FrontierV3LogisticsPlanningDemandTest {
         return fail("the ready route must publish the next owner-visible outcome");
     }
 
+    @Test void stationSupplyReopensOriginalContactsWhenItsRepresentativeRoutesCannotOffer() throws Exception {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("test:station-contact-representatives"), 140);
+        var geometry = FrontierWorldState.initial(bootstrap);
+        var home = bootstrap.settlements().getFirst();
+        var seed = FrontierV3InitialResources.from(bootstrap, geometry.inventory()).stock().stream()
+                .filter(value -> value.settlement().equals(home.id())).findFirst().orElseThrow();
+        var stock = seed.initial(bootstrap.worldId());
+        var storage = seed.sources().stream().filter(value -> value.container().storage().isPresent())
+                .filter(value -> {
+                    var endpoint = value.container().storage().orElseThrow().endpoint();
+                    return FungibleResourceCustodySupport.accountsAt(stock.resources(), endpoint.custody()).stream()
+                            .anyMatch(account -> stock.resources().unclaimedQuantity(account.id(), home.id(), "minecraft:wheat") > 0);
+                }).findFirst().orElseThrow();
+        var bakery = geometry.inventory().containers().values().stream().filter(value -> value.ownerId().equals(home.id()))
+                .flatMap(value -> value.productionStation().stream())
+                .filter(spec -> spec.capability() == ProductionStationSpec.Capability.BAKING).findFirst().orElseThrow();
+        var facility = home.structures().stream().filter(value -> value.id().equals(bakery.facilityId())).findFirst().orElseThrow();
+        var exterior = SettlementWorkshopServicePort.forWorkplace(facility, bakery.workplaceId()).exteriorApproach();
+        var receiving = new ShipmentEndpoint.ProductionPort(home.id(), bakery, ActorContainerItemOrder.StationPort.INPUT, exterior);
+        var owner = LogisticsOwnerState.fresh(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.LOGISTICS, home.id()), Set.of(ACTOR));
+        var request = new CargoDeliveryNeed(owner.owner(), new SubjectId("delivery:station-contacts"),
+                new CargoDeliveryNeed.Supply(receiving), new CargoDeliveryNeed.Material("minecraft:wheat", 1));
+        var cursor = planningCursor(new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock,
+                Map.of(storage.container().id(), storage), List.of(), List.of(), List.of(request)), request);
+        var fullCatalog = cursor.getClass().getDeclaredField("allContacts"); fullCatalog.setAccessible(true);
+        var firstPass = new HashSet<List<SurfaceAnchor>>();
+        var fallback = new HashSet<List<SurfaceAnchor>>();
+        for (int portion = 0; portion < 128; portion++) {
+            var attempts = fullCatalog.getBoolean(cursor) ? fallback : firstPass;
+            PedestrianRoutePlanner routes = (world, from, to) -> {
+                attempts.add(List.of(from, to));
+                return new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 1, 0, "blocked in test");
+            };
+            if (PedestrianRoutePlanning.prepareCursor(routes, PedestrianCalculationMemory.empty(), () -> advanceCursor(cursor))
+                    .observation().result().isPresent()) break;
+        }
+        assertFalse(firstPass.isEmpty(), "the positive static contact connections still need an exact cargo route");
+        assertTrue(fallback.stream().anyMatch(attempt -> !firstPass.contains(attempt)),
+                "reopening the full catalog must search original contacts omitted from the first pass");
+    }
+
     private static Object planningCursor(FrontierV3OwnedLogisticsPlanning.Input input, CargoDeliveryNeed request) throws Exception {
         var host = new FrontierV3OwnedLogisticsPlanning(() -> {}, () -> {}, event -> {});
         var needType = Arrays.stream(FrontierV3OwnedLogisticsPlanning.class.getDeclaredClasses()).filter(type -> type.getSimpleName().equals("Need")).findFirst().orElseThrow();

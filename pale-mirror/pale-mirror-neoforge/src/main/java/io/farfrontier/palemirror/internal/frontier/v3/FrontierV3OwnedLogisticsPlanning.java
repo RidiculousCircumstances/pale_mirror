@@ -57,6 +57,42 @@ final class FrontierV3OwnedLogisticsPlanning {
     private record Endpoint(ShipmentEndpoint value, List<SurfaceAnchor> contacts) {
         Endpoint { contacts = List.copyOf(contacts); }
     }
+    private static final class ContactComponents {
+        private final Map<SurfaceAnchor, Integer> indices = new LinkedHashMap<>();
+        private final List<Integer> parents = new ArrayList<>();
+
+        void add(SurfaceAnchor contact, KnownPedestrianRouteKnowledge knowledge) {
+            int index = parents.size();
+            indices.put(contact, index);
+            parents.add(index);
+            for (var direction : FacilityFacing.values()) {
+                var neighbor = contact.offset(direction.x(), 0, direction.z());
+                var adjacent = indices.get(neighbor);
+                if (adjacent == null || root(index) == root(adjacent)) continue;
+                // Both directions are positive proofs in the endpoint's access
+                // scope. A wall or an unobserved edge leaves separate candidates.
+                if (!knowledge.mutuallyAdjacentStations(contact, neighbor)) continue;
+                int a = root(index), b = root(adjacent);
+                parents.set(Math.max(a, b), Math.min(a, b));
+            }
+        }
+
+        private int root(int index) {
+            int parent = parents.get(index);
+            while (parent != index) {
+                int grandparent = parents.get(parent);
+                parents.set(index, grandparent);
+                index = parent;
+                parent = grandparent;
+            }
+            return index;
+        }
+
+        List<SurfaceAnchor> representatives() {
+            return indices.entrySet().stream().filter(entry -> root(entry.getValue()) == entry.getValue())
+                    .map(Map.Entry::getKey).toList();
+        }
+    }
     private record ContactRange(Endpoint source, Endpoint receiving) {
         long size() { return Math.multiplyExact((long) source.contacts().size(), receiving.contacts().size()); }
         Contact at(long index) {
@@ -71,7 +107,8 @@ final class FrontierV3OwnedLogisticsPlanning {
         FrontierWorldState geometry;
         KnownPedestrianRouteKnowledge knowledge;
         int next;
-        Endpoint ready;
+        Endpoint ready, compact;
+        ContactComponents components;
         ContactSupport(List<SurfaceAnchor> potential, WorldBounds area) { this.potential = potential; this.area = area; }
     }
     private record Contact(ShipmentEndpoint pickup, SurfaceAnchor source, ShipmentEndpoint receiving, SurfaceAnchor destination) { }
@@ -108,10 +145,14 @@ final class FrontierV3OwnedLogisticsPlanning {
         Object catalogResources, catalogJobs, catalogEquipment, catalogSources;
         long readyWaitMillis = -1;
         boolean waiting, exhausted, catalogRefresh, consumerTurn, initialCatalogComplete;
+        final boolean compactStationSupply;
+        boolean compactedCatalog, allContacts;
         String portionPhase = "PREPARING_ENDPOINTS";
         PedestrianTransferSelection<Transfer, Worker> selection;
         Planning(Input input, Need selected) {
             this.input = input; latest = input; geometry = input.geometry(); this.selected = selected;
+            compactStationSupply = selected.value().route() instanceof CargoDeliveryNeed.Supply supply
+                    && supply.receiving() instanceof ShipmentEndpoint.ProductionPort;
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.owner().owner().subject()),
                     new CommandId("executor:delivery-plan/" + UUID.nameUUIDFromBytes(selected.key().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))));
         }
@@ -217,8 +258,17 @@ final class FrontierV3OwnedLogisticsPlanning {
                 }
                 if (result.isEmpty()) return Optional.empty();
                 if (result.orElseThrow().isEmpty()) {
-                    if (!producerRunnable) { exhausted = true; return Optional.of(new Step(Optional.empty())); }
-                    return Optional.empty();
+                    if (producerRunnable) return Optional.empty();
+                    if (compactedCatalog && !allContacts) {
+                        // An exact search can be inconclusive, or no worker
+                        // can reach its proposed pickup under the departure
+                        // permission. Give every original contact its chance.
+                        allContacts = true;
+                        catalogRefresh = true;
+                        return Optional.empty();
+                    }
+                    exhausted = true;
+                    return Optional.of(new Step(Optional.empty()));
                 }
                 var chosen = result.orElseThrow().orElseThrow();
                 return Optional.of(new Step(Optional.of(job(chosen.cargo(), chosen.worker()))));
@@ -239,7 +289,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             sources = latestSources; receivers = latestReceivers; catalogGeometry = geometry; catalogSourcesView = input.sources();
             pickups.clear(); destinations.clear(); sourceIndex = receiverIndex = pairSource = pairReceiver = 0;
             support.keySet().removeIf(endpoint -> !currentSources.contains(endpoint) && !currentReceivers.contains(endpoint));
-            catalogRefresh = false; catalogRebuilds++;
+            catalogRefresh = false; compactedCatalog = false; catalogRebuilds++;
             if (selection != null) selection.reconsiderChoices();
         }
         private void advanceCatalog(PreparationSliceBudget budget) {
@@ -296,7 +346,8 @@ final class FrontierV3OwnedLogisticsPlanning {
             });
             if (cached.geometry == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(cached.geometry, catalogGeometry, cached.area)) {
                 cached.knowledge = ShipmentEndpointComposition.knowledge(catalogGeometry, List.of(endpoint)).forProfile(selected.profile());
-                cached.accepted.clear(); cached.next = 0; cached.ready = null;
+                cached.accepted.clear(); cached.next = 0; cached.ready = null; cached.compact = null;
+                cached.components = compactStationSupply && !allContacts ? new ContactComponents() : null;
             }
             cached.geometry = catalogGeometry;
             // One checkpoint buys a retained transition: either inspect a contact
@@ -310,11 +361,17 @@ final class FrontierV3OwnedLogisticsPlanning {
                 if (!budget.tryAcquire()) return Optional.empty();
                 var point = cached.potential.get(cached.next);
                 boolean valid = supported(cached.knowledge, point);
-                if (valid) cached.accepted.add(point);
+                if (valid) {
+                    cached.accepted.add(point);
+                    if (cached.components != null) cached.components.add(point, cached.knowledge);
+                }
                 cached.next++;
             }
             if (cached.ready == null) cached.ready = new Endpoint(endpoint, cached.accepted);
-            return Optional.of(cached.ready);
+            if (allContacts || cached.components == null) return Optional.of(cached.ready);
+            if (cached.compact == null) cached.compact = new Endpoint(endpoint, cached.components.representatives());
+            compactedCatalog |= cached.compact.contacts().size() < cached.ready.contacts().size();
+            return Optional.of(cached.compact);
         }
         private Optional<PedestrianRouteCandidates.Choice<Transfer>> transfer(long index) {
             var range = choices.floorEntry(index);

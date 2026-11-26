@@ -347,6 +347,13 @@ public final class KnownPedestrianRouteKnowledge {
     public boolean clearStation(SurfaceAnchor surface) {
         return geometry.clearStation(surface);
     }
+    /** Positive equivalence for adjacent stationary contacts in this exact
+     * profile and access scope. Unknown or asymmetric edges prove nothing. */
+    public boolean mutuallyAdjacentStations(SurfaceAnchor a, SurfaceAnchor b) {
+        return geometry.clearanceKnown(a) && geometry.clearanceKnown(b)
+                && geometry.canTraverse(a, b) && geometry.canTraverse(b, a);
+    }
+
     /** Work families receive real supported/body-clear candidates, never a guessed constant Y. */
     public List<SurfaceAnchor> interactionStations(BlockPosition target,
             io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach reach) {
