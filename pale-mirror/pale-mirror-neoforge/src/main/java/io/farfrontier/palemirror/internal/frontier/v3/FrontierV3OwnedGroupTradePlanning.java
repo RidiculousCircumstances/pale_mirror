@@ -220,10 +220,13 @@ final class FrontierV3OwnedGroupTradePlanning {
                 available = account == null ? 0 : merchandise.unclaimedQuantity(account.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind());
                 var point = sourcePoints.get(sourcePoint);
                 if (available == 0 || !supported(point)) { sourcePoint++; return empty(); }
+                // Quotes need connected endpoints and journey cost advice.
+                // The movement owner refines the selected trip into cell paths;
+                // materializing them here repeats that work for every quotation.
                 gate = "OUTWARD_ROUTE";
-                try { outward = knowledge.plannedItinerary(homePoint, point).edges(); }
+                try { outward = knowledge.estimateBetween(homePoint, point).estimatedEdges(); }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); sourcePoint++; return empty(); }
-                routeReason = "FOUND";
+                routeReason = "CONNECTED_ESTIMATE";
                 sourceAccount = account.id(); pickup = store.container().storage().orElseThrow().endpoint().withStation(point); return empty();
             }
             if (receiving >= receivers.size()) { sourcePoint++; pickup = null; receiving = 0; receivingPoint = 0; receivingPoints = null; return empty(); }
@@ -236,9 +239,9 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (!supported(endpoint.station())) { receivingPoint++; return empty(); }
             gate = "DELIVERY_RETURN_ROUTE";
             long delivery, returning;
-            try { delivery = knowledge.plannedItinerary(pickup.station(), endpoint.station()).edges(); returning = knowledge.plannedItinerary(endpoint.station(), homePoint).edges(); }
+            try { delivery = knowledge.estimateBetween(pickup.station(), endpoint.station()).estimatedEdges(); returning = knowledge.estimateBetween(endpoint.station(), homePoint).estimatedEdges(); }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); receivingPoint++; return empty(); }
-            routeReason = "FOUND";
+            routeReason = "CONNECTED_ESTIMATE";
             // A found road is technical progress, not current economic consent.
             // The original quote/crew may be old after asynchronous route waits.
             // Build the agreement only through refreshSelected on today's inputs.
@@ -289,9 +292,9 @@ final class FrontierV3OwnedGroupTradePlanning {
                     .max(Comparator.comparingInt(value -> merchandise.unclaimedQuantity(value.id(), seller.trade().owner().subject(), ask.itemKind()))).orElse(null);
             available = account == null ? 0 : merchandise.unclaimedQuantity(account.id(), seller.trade().owner().subject(), ask.itemKind());
             if (available == 0) return Optional.empty(); sourceAccount = account.id();
-            long outbound = knowledge.plannedItinerary(homePoint, pickup.station()).edges()
-                    + knowledge.plannedItinerary(pickup.station(), endpoint.station()).edges();
-            long returning = knowledge.plannedItinerary(endpoint.station(), homePoint).edges();
+            long outbound = knowledge.estimateBetween(homePoint, pickup.station()).estimatedEdges()
+                    + knowledge.estimateBetween(pickup.station(), endpoint.station()).estimatedEdges();
+            long returning = knowledge.estimateBetween(endpoint.station(), homePoint).estimatedEdges();
             return prepare(choice, homePoint, endpoint, outbound, returning);
         }
         private record ProvisioningFacts(Map<SubjectId, List<ActorItemSlot.Pocket>> free,
