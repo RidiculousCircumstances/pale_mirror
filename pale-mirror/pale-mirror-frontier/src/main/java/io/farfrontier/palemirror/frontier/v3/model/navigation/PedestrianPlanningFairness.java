@@ -159,7 +159,7 @@ final class PedestrianPlanningFairness {
         // grant can rotate normally without manufacturing lost search work.
         if (completed == quantum || cpuYielded) served.add(request);
     }
-    PedestrianRouteRequest take(Deque<PedestrianRouteRequest> ready) {
+    PedestrianRouteRequest take(Collection<PedestrianRouteRequest> ready) {
         for (int i = 0; i < ROTATION.size(); i++) {
             var lane = ROTATION.get(cursor); cursor = (cursor + 1) % ROTATION.size();
             PedestrianRouteRequest selected = null;

@@ -752,6 +752,36 @@ class PedestrianWorkerPlanningTest {
         workers.drain();
     }
 
+    @Test void evictingAScopeViewCannotGiveOneDemandTwoLiveCursors() {
+        var workers = new ManualWorkers();
+        var revision = PedestrianGeometryRevision.initial();
+        var old = geometry(workers, revision.publishedAt(3), -1);
+        var middle = geometry(workers, revision.publishedAt(4), -1);
+        var latest = geometry(workers, revision.publishedAt(5), -1);
+        var from = SurfaceAnchor.at(1, 63, 1);
+        var to = SurfaceAnchor.at(24, 63, 1);
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            planner.query(middle, from, to);
+            planner.advance(BUDGET);
+            for (int i = 0; i < 129; i++) {
+                var ephemeral = PedestrianRouteRequest.of(
+                        geometry(workers, PedestrianGeometryRevision.initial().publishedAt(5), -1), from, to);
+                planner.query(ephemeral, PedestrianPlanningService.ORDINARY);
+                planner.discardUnobserved(ephemeral);
+            }
+            planner.query(old, from, to);
+            assertEquals(1, planner.pendingCount() + planner.deferredCount());
+            planner.query(latest, from, to);
+            for (int turn = 0; turn < 512; turn++) {
+                workers.drain();
+                planner.advance(BUDGET);
+                if (planner.query(latest, from, to).status() == PedestrianRouteResult.Status.FOUND) break;
+            }
+            assertEquals(PedestrianRouteResult.Status.FOUND, planner.query(latest, from, to).status());
+        }
+        workers.drain();
+    }
+
     @Test void severalSearchesFromOneOwnerCannotTakeConsecutiveGrantsAheadOfItsPeer() {
         var workers = new ManualWorkers();
         var view = geometry(workers, PedestrianGeometryRevision.initial(), -1);
