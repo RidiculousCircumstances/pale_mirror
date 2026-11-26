@@ -12,7 +12,7 @@ public final class PedestrianRouteCandidates<T> {
     public record Choice<T>(T value, PedestrianRouteRequest request) {
         public Choice {
             Objects.requireNonNull(value);
-            if (Objects.requireNonNull(request).multipleTargets()) throw new IllegalArgumentException("each enumerated choice names one target");
+            Objects.requireNonNull(request);
         }
     }
     public record Selected<T>(T value, PedestrianRouteResult route) { }
@@ -134,7 +134,7 @@ public final class PedestrianRouteCandidates<T> {
         // Peek only the bounded retained window; describe/recheck the candidate
         // normally before accepting it, never grant a route from this probe.
         if (inspected == pending.size() && waiting.values().stream().anyMatch(request ->
-                PedestrianRoutePlanning.peek(request.geometry(), request.start(), request.target(), request.extent())
+                PedestrianRoutePlanning.peek(request)
                         .filter(result -> !result.awaitable()).isPresent())) inspected = 0;
         while (budget.tryAcquire()) {
             waitingForRoutes = false;
@@ -185,10 +185,10 @@ public final class PedestrianRouteCandidates<T> {
             var request = choice.orElseThrow().request();
             if (!request.extent().equals(PedestrianRouteExtent.COMPLETE))
                 throw new IllegalArgumentException("candidate selection requires a complete bounded route");
-            var retained = deferredFallback ? PedestrianRoutePlanning.peek(request.geometry(), request.start(), request.target(), request.extent()) : Optional.<PedestrianRouteResult>empty();
+            var retained = deferredFallback ? PedestrianRoutePlanning.peek(request) : Optional.<PedestrianRouteResult>empty();
             var result = deferredFallback && retained.filter(value -> !value.awaitable()).isEmpty()
                     ? new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, List.of(), 0, 0, "PLANNING_REPRESENTATIVE_DISCOVERY")
-                    : KnownPedestrianNavigation.queryBetween(request.geometry(), request.start(), request.target());
+                    : KnownPedestrianNavigation.queryBetween(request);
             last = result;
             if (result.status() == PedestrianRouteResult.Status.FOUND) {
                 if (retry) pending.remove(inspected);

@@ -58,10 +58,10 @@ final class FrontierV3OwnedLogisticsPlanning {
         Endpoint { contacts = List.copyOf(contacts); }
     }
     private record ContactRange(Endpoint source, Endpoint receiving) {
-        long size() { return Math.multiplyExact((long) source.contacts().size(), receiving.contacts().size()); }
+        long size() { return receiving.contacts().isEmpty() ? 0 : source.contacts().size(); }
         Contact at(long index) {
-            return new Contact(source.value(), source.contacts().get(Math.toIntExact(index / receiving.contacts().size())),
-                    receiving.value(), receiving.contacts().get(Math.toIntExact(index % receiving.contacts().size())));
+            return new Contact(source.value(), source.contacts().get(Math.toIntExact(index)),
+                    receiving.value(), receiving.contacts());
         }
     }
     private static final class ContactSupport {
@@ -75,8 +75,8 @@ final class FrontierV3OwnedLogisticsPlanning {
         PedestrianContactComponents components;
         ContactSupport(List<SurfaceAnchor> potential, WorldBounds area) { this.potential = potential; this.area = area; }
     }
-    private record Contact(ShipmentEndpoint pickup, SurfaceAnchor source, ShipmentEndpoint receiving, SurfaceAnchor destination) { }
-    private record Transfer(ShipmentEndpoint pickup, SurfaceAnchor source, ShipmentEndpoint receiving, SurfaceAnchor destination,
+    private record Contact(ShipmentEndpoint pickup, SurfaceAnchor source, ShipmentEndpoint receiving, List<SurfaceAnchor> destinations) { }
+    private record Transfer(ShipmentEndpoint pickup, SurfaceAnchor source, ShipmentEndpoint receiving,
             Optional<FungibleResourceCustodySupport.LotSelection> portion) { }
     private record CatalogProgress(int source, int sourceCount, int receiver, int receiverCount,
             int contact, int contactCount, int pairSource, int pairReceiver) { }
@@ -235,7 +235,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                     return Optional.of(new Step(Optional.empty()));
                 }
                 var chosen = result.orElseThrow().orElseThrow();
-                return Optional.of(new Step(Optional.of(job(chosen.cargo(), chosen.worker()))));
+                return Optional.of(new Step(Optional.of(job(chosen.cargo(), chosen.worker(), chosen.destination()))));
             }
             consumerTurn = true;
             if (catalogFinished() && catalogRefresh) beginCatalog();
@@ -357,18 +357,21 @@ final class FrontierV3OwnedLogisticsPlanning {
                         .flatMap(value -> value.currentItem().stream()).noneMatch(value -> value.custody() instanceof InventoryCustody.ContainerSlot slot
                             && slot.containerId().equals(pickup.containerId()))) return Optional.empty();
             }
-            var from = contact.source(); var to = contact.destination();
+            var from = contact.source();
             var knowledge = ShipmentEndpointComposition.knowledge(geometry, List.of(pickup, receiver)).forProfile(selected.profile());
-            if (!supported(knowledge, from) || !supported(knowledge, to)) return Optional.empty();
-            return Optional.of(new PedestrianRouteCandidates.Choice<>(new Transfer(pickup, from, receiver, to, portion),
-                    knowledge.routeRequest(from, to, PedestrianRouteExtent.COMPLETE)));
+            if (!supported(knowledge, from)) return Optional.empty();
+            var targets = contact.destinations().stream().filter(point -> supported(knowledge, point)).toList();
+            if (targets.isEmpty()) return Optional.empty();
+            // All contacts deliver to the same endpoint and need the same worker approach.
+            return Optional.of(new PedestrianRouteCandidates.Choice<>(new Transfer(pickup, from, receiver, portion),
+                    knowledge.routeToAnyRequest(from, targets)));
         }
         private Optional<PedestrianRouteRequest> approach(Worker worker, Transfer transfer) {
             var passages = ShipmentEndpointComposition.passages(geometry, transfer.pickup());
             var knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, worker.authority().profile().orElseThrow(), worker.body(), passages);
             return Optional.of(knowledge.routeRequest(worker.body().location().supportingSurface(), transfer.source(), PedestrianRouteExtent.COMPLETE));
         }
-        private LogisticsJob job(Transfer transfer, Worker worker) {
+        private LogisticsJob job(Transfer transfer, Worker worker, SurfaceAnchor destination) {
             var actor = worker.body().actorId(); long sequence = worker.authority().acceptedSequences().getOrDefault(input.owner().owner(), 0L) + 1;
             var claim = new SubjectId("work:courier-" + actor.value().replace(':', '-') + "-" + sequence);
             var cargoAccount = new SubjectId("custody:courier-" + actor.value().replace(':', '-') + "-" + sequence);
@@ -383,9 +386,9 @@ final class FrontierV3OwnedLogisticsPlanning {
                         transfer.pickup().pickupPort(), transfer.source(), pocket, 2, 1);
                 var place = new ActorContainerItemOrder(claim, actor, ActorContainerItemOrder.Direction.PLACE,
                         new ActorContainerItemOrder.Portion.Fungible(cargoAccount, carried, ContainerResourceAccounts.id(container(transfer.receiving())), transfer.receiving().custody(), Optional.empty(), material.kind(), portion.lotQuantities()),
-                        transfer.receiving().receivingPort(), transfer.destination(), pocket, 4, 1);
+                        transfer.receiving().receivingPort(), destination, pocket, 4, 1);
                 cargo = new LogisticsJob.Materials(new CargoTrip(take, place));
-            } else cargo = new LogisticsJob.Equipment(((CargoDeliveryNeed.Equipment) selected.value().payload()).item(), transfer.pickup().withStation(transfer.source()), transfer.receiving().withStation(transfer.destination()), Optional.empty(), Optional.empty());
+            } else cargo = new LogisticsJob.Equipment(((CargoDeliveryNeed.Equipment) selected.value().payload()).item(), transfer.pickup().withStation(transfer.source()), transfer.receiving().withStation(destination), Optional.empty(), Optional.empty());
             return new LogisticsJob(admission, selected.value().requester(), selected.value().id(), cargo, LogisticsJob.Phase.ADMITTING,
                     worker.body().location().supportingSurface(), Optional.empty(), 1);
         }

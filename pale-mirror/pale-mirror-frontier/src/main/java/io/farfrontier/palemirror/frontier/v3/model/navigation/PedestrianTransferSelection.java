@@ -1,20 +1,26 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
+import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import java.util.*;
 import java.util.function.*;
 
 /** Shared cargo legs and bounded lookahead over complete cargo/participant pairs.
  * Owns calculation cursors only, never worker appointments or resource claims. */
 public final class PedestrianTransferSelection<Cargo, Worker> {
-    public record Selected<Cargo, Worker>(Cargo cargo, Worker worker) { }
+    public record Selected<Cargo, Worker>(Cargo cargo, Worker worker, SurfaceAnchor destination) { }
     private record Indexed<T>(long index, T value, PedestrianRouteRequest request) { }
     private final class Match {
         Indexed<Cargo> transfer;
+        SurfaceAnchor destination;
         PedestrianRouteCandidates<Worker> approaches;
         final boolean metadataOnly;
         boolean blocked;
-        Match(Indexed<Cargo> transfer, boolean metadataOnly) { this.transfer = transfer; this.metadataOnly = metadataOnly; }
+        Match(PedestrianRouteCandidates.Selected<Indexed<Cargo>> selected, boolean metadataOnly) {
+            this.transfer = selected.value();
+            this.destination = selected.route().route().getLast();
+            this.metadataOnly = metadataOnly;
+        }
     }
     private final PedestrianRouteCandidates<Indexed<Cargo>> transfers;
     private final int window;
@@ -147,7 +153,7 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                     else if (workerRetries != null) retryTurn = true;
                     else producerExhausted = true;
                 } else {
-                    var match = new Match(result.orElseThrow().orElseThrow().value(), metadataOnly);
+                    var match = new Match(result.orElseThrow().orElseThrow(), metadataOnly);
                     if (metadataOnly) metadata = match; else matches.add(match);
                     observed = match; producerBlocked = false;
                     if (workers.isEmpty()) {
@@ -172,14 +178,15 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                 var choice = current.orElseThrow();
                 if (!transfer.request().sameDemand(choice.request()) || !transfer.request().version().equals(choice.request().version())) {
                     var request = choice.request();
-                    var ready = PedestrianRoutePlanning.peek(request.geometry(), request.start(), request.target(), request.extent())
+                    var ready = PedestrianRoutePlanning.peek(request)
                             .filter(result -> result.status() == PedestrianRouteResult.Status.FOUND);
-                    var route = ready.map(ignored -> KnownPedestrianNavigation.queryBetween(request.geometry(), request.start(), request.target()));
+                    var route = ready.map(ignored -> KnownPedestrianNavigation.queryBetween(request));
                     if (route.isEmpty() || route.orElseThrow().status() != PedestrianRouteResult.Status.FOUND) {
                         workerRejected.remove(transfer.index());
                         transfers.reconsiderSelected(transfer.index()); producerExhausted = producerBlocked = false;
                         release(match); continue;
                     }
+                    match.destination = route.orElseThrow().route().getLast();
                     if (match.approaches != null) match.approaches.reconsiderDescriptions();
                 }
                 match.transfer = new Indexed<>(transfer.index(), choice.value(), choice.request());
@@ -209,7 +216,7 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                     if (match.metadataOnly && match.blocked) release(match);
                 } else if (result.orElseThrow().isPresent()) {
                     phase = "READY";
-                    return Optional.of(Optional.of(new Selected<>(match.transfer.value(), result.orElseThrow().orElseThrow().value())));
+                    return Optional.of(Optional.of(new Selected<>(match.transfer.value(), result.orElseThrow().orElseThrow().value(), match.destination)));
                 } else {
                     if (!match.metadataOnly) workerRejected.add(match.transfer.index());
                     release(match);

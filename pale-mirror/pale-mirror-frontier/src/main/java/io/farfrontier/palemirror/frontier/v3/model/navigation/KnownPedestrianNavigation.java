@@ -228,18 +228,28 @@ public final class KnownPedestrianNavigation {
 
     /** Calculation result only. An alternatives owner decides which unresolved requests actually block its result. */
     private static PedestrianRouteResult completeBetween(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target) {
-        var result = PedestrianRoutePlanning.query(geometry, start, target);
+        return completeRoute(PedestrianRouteRequest.of(geometry, start, target));
+    }
+
+    private static PedestrianRouteResult completeRoute(PedestrianRouteRequest request) {
+        if (!request.extent().equals(PedestrianRouteExtent.COMPLETE))
+            throw new IllegalArgumentException("route must reach one of the requested endpoints");
+        var result = PedestrianRoutePlanning.query(request);
         if (result.status() == PedestrianRouteResult.Status.FOUND && (result.route().isEmpty()
-                || !result.route().getFirst().equals(start) || !result.route().getLast().equals(target)))
+                || !result.route().getFirst().equals(request.start()) || !request.targets().contains(result.route().getLast())))
             throw new IllegalArgumentException("planner returned a route with foreign endpoints");
         return result;
     }
 
     public static PedestrianRouteResult queryBetween(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target) {
-        var result = completeBetween(geometry, start, target);
+        return queryBetween(PedestrianRouteRequest.of(geometry, start, target));
+    }
+
+    static PedestrianRouteResult queryBetween(PedestrianRouteRequest request) {
+        var result = completeRoute(request);
         if (result.status() == PedestrianRouteResult.Status.FOUND && result.route().size() > TimedKnownRoute.MAX_SURFACES)
             return new PedestrianRouteResult(PedestrianRouteResult.Status.SAFETY_LIMIT, List.of(), result.workUnits(), result.regions(),
-                    "ADMISSION_ROUTE_EXCEEDS_BOUNDED_LEG: surfaces=" + result.route().size() + " start=" + start + " target=" + target);
+                    "ADMISSION_ROUTE_EXCEEDS_BOUNDED_LEG: surfaces=" + result.route().size() + " start=" + request.start() + " target=" + result.route().getLast());
         return result;
     }
 

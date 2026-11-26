@@ -149,12 +149,9 @@ class FrontierV3LogisticsPlanningDemandTest {
         var latest = cursor.getClass().getDeclaredField("latest"); latest.setAccessible(true);
         var receiverIndex = cursor.getClass().getDeclaredField("receiverIndex"); receiverIndex.setAccessible(true);
         var receivers = cursor.getClass().getDeclaredField("receivers"); receivers.setAccessible(true);
-        var queries = new java.util.concurrent.atomic.AtomicInteger();
         var demands = new HashSet<List<SurfaceAnchor>>(); boolean earlyQuery = false;
-        io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanner routes = (geometry, from, to) -> {
-            queries.incrementAndGet(); demands.add(List.of(from, to)); return new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult(
-                    io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.PLANNING, List.of(), 0, 0, "pending");
-        };
+        var routes = recordingRoutes(demands, new PedestrianRouteResult(
+                PedestrianRouteResult.Status.PLANNING, List.of(), 0, 0, "pending"));
         int sourceContacts = StorageInteractionStations.potential(source.surface().position()).size();
         // One source and the first receiver may be filtered one contact per
         // grant. Later receivers cannot be a prerequisite for the first query.
@@ -170,7 +167,7 @@ class FrontierV3LogisticsPlanningDemandTest {
                         io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianCalculationMemory.empty(), () -> advanceCursor(cursor));
                 assertFalse(prepared.observation().awaitsDependency(), "an acquired route cannot park independent catalog work");
             }
-            if (queries.get() > 0 && !earlyQuery) {
+            if (!demands.isEmpty() && !earlyQuery) {
                 assertTrue(receiverIndex.getInt(cursor) < ((List<?>) receivers.get(cursor)).size(), "do not wait for every receiver");
                 earlyQuery = true;
             }
@@ -259,16 +256,29 @@ class FrontierV3LogisticsPlanningDemandTest {
         var fallback = new HashSet<List<SurfaceAnchor>>();
         for (int portion = 0; portion < 128; portion++) {
             var attempts = fullCatalog.getBoolean(cursor) ? fallback : firstPass;
-            PedestrianRoutePlanner routes = (world, from, to) -> {
-                attempts.add(List.of(from, to));
-                return new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 1, 0, "blocked in test");
-            };
+            var routes = recordingRoutes(attempts, new PedestrianRouteResult(
+                    PedestrianRouteResult.Status.NO_PATH, List.of(), 1, 0, "blocked in test"));
             if (PedestrianRoutePlanning.prepareCursor(routes, PedestrianCalculationMemory.empty(), () -> advanceCursor(cursor))
                     .observation().result().isPresent()) break;
         }
         assertFalse(firstPass.isEmpty(), "the positive static contact connections still need an exact cargo route");
         assertTrue(fallback.stream().anyMatch(attempt -> !firstPass.contains(attempt)),
                 "reopening the full catalog must search original contacts omitted from the first pass");
+    }
+
+    private static PedestrianRoutePlanner recordingRoutes(Collection<List<SurfaceAnchor>> attempts, PedestrianRouteResult result) {
+        return new PedestrianRoutePlanner() {
+            @Override public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor from, SurfaceAnchor to) {
+                return query(PedestrianRouteRequest.of(geometry, from, to), PedestrianPlanningService.ORDINARY);
+            }
+            @Override public PedestrianRouteResult query(PedestrianRouteRequest request, PedestrianPlanningService service) {
+                var points = new ArrayList<SurfaceAnchor>();
+                points.add(request.start());
+                points.addAll(request.targets());
+                attempts.add(List.copyOf(points));
+                return result;
+            }
+        };
     }
 
     private static Object planningCursor(FrontierV3OwnedLogisticsPlanning.Input input, CargoDeliveryNeed request) throws Exception {

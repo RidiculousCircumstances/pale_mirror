@@ -87,7 +87,7 @@ class FrontierV3OwnedCropDemandTest {
         var source = new SupplyPlanner.Process("field-capacity:" + HOME.value() + "/cotton", cotton, 1, Map.of(), 0, Map.of(), 0,
                 1, 1, Math.toIntExact(Math.max(1L, shortfalls.getOrDefault(cotton, 0L))), 0, Map.of());
         var supply = new SupplyPlanner().plan(stocks, List.of(source), List.of());
-        var plan = new SettlementProductionPlan(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY), 1, Set.of(), Set.of(), List.of(), shortfalls, List.of(), supply, Map.of());
+        var plan = new SettlementProductionPlan(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY), 1, Set.of(), Set.of(), List.of(), shortfalls, List.of(), supply, Map.of(), List.of());
         var initial = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY), ResidentWorkPermissions.none());
         return new SettlementEconomyState(initial.owner(), initial.revision() + 1, initial.permissions(), initial.guardTarget(), initial.offerSequence(),
                 initial.pending(), initial.lastSettled(), Optional.of(plan), 1);
