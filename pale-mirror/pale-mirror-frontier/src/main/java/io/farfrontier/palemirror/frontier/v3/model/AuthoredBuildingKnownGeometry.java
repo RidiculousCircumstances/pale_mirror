@@ -95,10 +95,12 @@ final class AuthoredBuildingKnownGeometry implements KnownSpatialGeometry.Provid
         }
     }
 
-    private final ImmutableInputView<Image> images = new ImmutableInputView<>();
+    // Completed immutable fabric is shared when a continuation changes workers.
+    // Image's bounded declaration/column memos already support concurrent reads.
+    private final ImmutableResultView<String, Image> images = new ImmutableResultView<>(4);
     private final ImmutableInputView<RegionalBlockSet> mutations = new ImmutableInputView<>();
-    private final ImmutableInputView<KnownSpatialGeometry.Snapshot> snapshots =
-            new ImmutableInputView<>();
+    private final ImmutableResultView<String, KnownSpatialGeometry.Snapshot> snapshots =
+            new ImmutableResultView<>(4);
     private final ImmutableInputView<Set<NavigationBlockState>> palettes =
             new ImmutableInputView<>();
 
@@ -131,15 +133,16 @@ final class AuthoredBuildingKnownGeometry implements KnownSpatialGeometry.Provid
 
     @Override
     public KnownSpatialGeometry.Snapshot snapshot(FrontierWorldState state) {
-        var image = images.get(List.of(state.bootstrap()), () -> image(state.bootstrap()));
+        var image = images.get(List.of(state.bootstrap()), "authored-image", () -> image(state.bootstrap()));
         return snapshots.get(
                 List.of(
                         image,
                         state.structureConditions(),
                         state.navigationGeometry(),
-                        state.physicalDeltas()),
+                        state.physicalDeltas()), "authored-snapshot",
                 () ->
                         new Snapshot(
+                                state.bootstrap(),
                                 image,
                                 state.structureConditions(),
                                 state.navigationGeometry(),
@@ -175,6 +178,7 @@ final class AuthoredBuildingKnownGeometry implements KnownSpatialGeometry.Provid
     }
 
     private record Snapshot(
+            FrontierBootstrap bootstrap,
             Image image,
             Map<SubjectId, StructureCondition> conditions,
             NavigationGeometryState observations,
@@ -201,7 +205,8 @@ final class AuthoredBuildingKnownGeometry implements KnownSpatialGeometry.Provid
 
         @Override
         public Set<Region> changesFrom(KnownSpatialGeometry.Snapshot previous) {
-            if (!(previous instanceof Snapshot old) || image != old.image)
+            // The immutable world epoch owns lineage, not a disposable cache row.
+            if (!(previous instanceof Snapshot old) || bootstrap != old.bootstrap)
                 throw new IllegalArgumentException("building geometry requires one world lineage");
             if (conditions == old.conditions) return Set.of();
             var changed = new HashSet<Region>();

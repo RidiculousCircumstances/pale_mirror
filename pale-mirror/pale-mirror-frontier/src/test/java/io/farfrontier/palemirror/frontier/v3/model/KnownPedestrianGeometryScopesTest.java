@@ -9,6 +9,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class KnownPedestrianGeometryScopesTest {
+    @Test void immutableBuildingGeometryKeepsItsLineageWhenPreparationChangesWorkers() throws Exception {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(
+                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:worker-geometry-lineage"), 139L,
+                FrontierRulesets.installed("frontier-v3-leisure-seats-r37")));
+        var before = KnownSpatialGeometry.forState(state);
+        try (var worker = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            var after = worker.submit(() -> KnownSpatialGeometry.forState(state))
+                    .get(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertTrue(after.changesFrom(before).isEmpty(),
+                    "moving preparation between workers cannot manufacture a new building lineage");
+            assertSame(before, after,
+                    "unchanged physical facts must reuse the completed projection across workers");
+        }
+    }
     @Test void memoizedPristineBuildingFactsCannotHideActualObservationsOrUnknownDamage() {
         var state=FrontierWorldState.initial(FrontierBootstrapper.create(
                 new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:authored-memo-precedence"),139L,

@@ -10,7 +10,8 @@ import java.util.*;
 final class InstalledMachineKnownGeometry implements KnownSpatialGeometry.Provider {
     private record Image(RegionalBlockMap<NavigationCell> cells, Map<TerrainColumn, List<BlockPosition>> columns) { }
     private final ImmutableInputView<Image> images = new ImmutableInputView<>();
-    private final ImmutableInputView<KnownSpatialGeometry.Snapshot> snapshots = new ImmutableInputView<>();
+    private final BoundedValueMemo<Image, Image> publishedImages = new BoundedValueMemo<>(4);
+    private final ImmutableResultView<String, KnownSpatialGeometry.Snapshot> snapshots = new ImmutableResultView<>(4);
     private final ImmutableInputView<Set<NavigationBlockState>> palettes = new ImmutableInputView<>();
     public KnownSpatialGeometry.Key key() { return KnownSpatialGeometry.Key.INSTALLED_MACHINES; }
     public Set<NavigationBlockState> palette(FrontierWorldState state) {
@@ -19,8 +20,11 @@ final class InstalledMachineKnownGeometry implements KnownSpatialGeometry.Provid
                 .collect(java.util.stream.Collectors.toUnmodifiableSet()));
     }
     public KnownSpatialGeometry.Snapshot snapshot(FrontierWorldState state) {
-        var image = images.getPublished(List.of(state.bootstrap(), state.inventory().containers(), state.inventory().surfaces()), () -> image(state));
-        return snapshots.get(List.of(state.bootstrap(), image, state.navigationGeometry(), state.physicalDeltas()),
+        var localImage = images.getPublished(List.of(state.bootstrap(), state.inventory().containers(), state.inventory().surfaces()), () -> image(state));
+        // Stock/metadata publications may leave every installed cell unchanged.
+        // Preserve that cutoff across workers as well as within one worker.
+        var image = publishedImages.get(localImage, () -> localImage);
+        return snapshots.get(List.of(state.bootstrap(), image, state.navigationGeometry(), state.physicalDeltas()), "machine-snapshot",
                 () -> new Snapshot(state, image));
     }
     private static Image image(FrontierWorldState state) {
