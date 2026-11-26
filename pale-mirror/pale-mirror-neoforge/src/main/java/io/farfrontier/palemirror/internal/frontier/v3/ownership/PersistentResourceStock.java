@@ -284,7 +284,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
         var current=new SupplyView(Map.copyOf(sources),busy.stream().filter(sources::containsKey).collect(java.util.stream.Collectors.toUnmodifiableSet()));
         return current.equals(previous)?previous:current;
     }
-    @Override public RetentionCriteria retentionCriteria(){return RetentionCriteria.snapshotEvery(64,2);}
+    @Override public RetentionCriteria retentionCriteria(){return RetentionCriteria.snapshotEvery(64, 2).withDeleteEventsOnSnapshot();}
     @Override public EventAdapter<ResourceStockChange,byte[]> eventAdapter(){return new EventAdapter<>() {
         @Override public byte[] toJournal(ResourceStockChange event){return ResourceStockCodec.event(event);}
         // The pinned R2DBC journal replays an empty adapter manifest. The binary

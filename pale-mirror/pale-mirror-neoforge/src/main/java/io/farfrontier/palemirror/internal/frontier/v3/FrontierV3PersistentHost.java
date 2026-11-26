@@ -158,6 +158,10 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 || !config.getString("pekko.persistence.snapshot-store.plugin").equals("pekko.persistence.r2dbc.snapshot")
                 || !config.getString("pekko.persistence.r2dbc.dialect").equals("postgres"))
             throw new IllegalArgumentException("persistent host requires its declared PostgreSQL/R2DBC plugins");
+        var snapshots = config.getConfig("pekko.persistence.r2dbc.snapshot")
+                .withFallback(config.getConfig("pekko.persistence.snapshot-store-plugin-fallback"));
+        if (snapshots.getBoolean("snapshot-is-optional"))
+            throw new IllegalArgumentException("persistent host must load stored snapshots after event retention");
         database = config.getString("pekko.persistence.r2dbc.connection-factory.database");
         var setup = ActorSystemSetup.create(BootstrapSetup.create().withClassloader(loader).withConfig(config));
         var root = Behaviors.<Command>setup(context -> {
