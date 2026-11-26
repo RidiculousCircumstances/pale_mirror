@@ -70,6 +70,8 @@ final class FrontierV3NavigationQueueDiagnostic {
     private static String family(PedestrianPreparationWaitIndex.Key key) {
         String command = key.command().value();
         int prefix = command.indexOf(':') + 1;
+        // Cold movement and clinical commands put their family in the namespace.
+        if (!command.startsWith("executor:")) return command.substring(0, prefix - 1);
         int end = command.indexOf('/', prefix);
         if (end < 0) {
             return command.startsWith("executor:economic-employment-") ? "economic-employment" : command.substring(prefix);
