@@ -789,6 +789,7 @@ final class FrontierV3SecurityOwners {
         private final Map<SubjectId, CultivationHandle> cultivations = new LinkedHashMap<>();
         // Direct reply adoption may update a handle before its directory message.
         // Compare against delivered notifications, not that already updated projection.
+        private final Map<SubjectId, SettlementEconomyState> notifiedEconomies = new HashMap<>();
         private final Map<SubjectId, Map<SubjectId, LogisticsJob>> notifiedCouriers = new HashMap<>();
         private final Map<SubjectId, Map<SubjectId, CultivationJob>> notifiedFarmers = new HashMap<>();
         private final Map<SubjectId, Map<SubjectId, SettlementActivityState.Person>> notifiedHouseholds = new HashMap<>();
@@ -1053,13 +1054,20 @@ final class FrontierV3SecurityOwners {
                 bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(EconomyPublished.class, message -> {
                 var state = message.projection().state(); var owner = state.owner();
-                var prior = economies.get(owner.subject()).state();
+                // Native receipt adoption can precede this publication. Wake
+                // consumers against the last NOTIFIED state, not the handle
+                // which may already contain precisely this decision.
+                var prior = Optional.ofNullable(notifiedEconomies.put(owner.subject(), state));
                 economies.get(owner.subject()).published(message.projection()); bindings.responseReady(owner.subject());
                 if (prior.map(value -> value.productionAdmitted() != state.productionAdmitted()).orElse(true)) {
                     bindings.homeStations(owner.subject()).forEach(station -> bindings.economicClientReady(station.owner));
                     var logisticsOwner = logistics.get(owner.subject()); if (logisticsOwner != null) bindings.economicClientReady(logisticsOwner.owner);
                     var forestOwner = forestries.get(owner.subject()); if (forestOwner != null) bindings.economicClientReady(forestOwner.owner);
                     bindings.economicClientReady(owner);
+                }
+                if (prior.map(value -> !value.permissions().equals(state.permissions())).orElse(true)) {
+                    var dispatch = transports.get(owner.subject());
+                    if (dispatch != null) dispatch.offers.keySet().forEach(bindings::economicClientReady);
                 }
                 var personal = behaviours.get(owner.subject());
                 if (personal != null && prior.map(value -> !value.permissions().equals(state.permissions())).orElse(true)) {

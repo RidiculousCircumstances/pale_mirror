@@ -159,7 +159,7 @@ final class FrontierV3ResidentStaffing {
     /** Executable work and vacant workers, not every stock/body clock revision. */
     private record DeliveryKey(CanonicalOwnerId requester, SubjectId id) { }
     private record Readiness(Set<SubjectId> suppliedStations, Set<SubjectId> vacantResidents, Set<DeliveryKey> deliveries, Set<GuardStaffingAvailability.Weapon> weapons,
-            Set<String> rawNeeds, long timberSources) { }
+            Set<String> rawNeeds, long timberSources, int proposedCrew) { }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
@@ -241,7 +241,8 @@ final class FrontierV3ResidentStaffing {
         var rawNeeds = state.production().filter(decision -> decision.sequence() == state.productionAdmitted()).stream()
                 .flatMap(decision -> decision.shortfalls().entrySet().stream()).filter(entry -> entry.getValue() > 0).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
         long timberSources = bindings.forestries().get(home.id()).state().stream().flatMap(forest -> forest.sources().values().stream()).filter(source -> source.tree().remaining() > 0).count();
-        var readiness = new Readiness(supplied, vacant, deliveryNeeds, Set.copyOf(armament), rawNeeds, timberSources);
+        int proposedCrew = bindings.transports().get(home.id()).offers.values().stream().mapToInt(Set::size).max().orElse(0);
+        var readiness = new Readiness(supplied, vacant, deliveryNeeds, Set.copyOf(armament), rawNeeds, timberSources, proposedCrew);
         if (level.getGameTime() < nextReview.getOrDefault(home.id(), 0L) && readiness.equals(reviewedReadiness.get(home.id()))) return;
         var scope = FrontierV3ActivityTrace.scope(level, home.id());
         if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope))
@@ -264,7 +265,7 @@ final class FrontierV3ResidentStaffing {
                 Optional.ofNullable(bindings.forestries().get(home.id())).flatMap(FrontierV3SecurityOwners.ForestryHandle::state),
                 Optional.ofNullable(bindings.extractions().get(home.id())).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state),
                 bindings.logistics().get(home.id()).state().orElseThrow(), bindings.logistics().get(home.id()).demands.size(), bindings.trades().get(home.id()).state().orElseThrow(), bindings.trades().get(home.id()).opportunity,
-                        bindings.transports().get(home.id()).state().orElseThrow(), bindings.transports().get(home.id()).offers.values().stream().mapToInt(Set::size).max().orElse(0),
+                        bindings.transports().get(home.id()).state().orElseThrow(), proposedCrew,
                         level.getGameTime()), readiness));
     }
     private void send(SubjectId home, FrontierV3SecurityOwners.EconomyHandle economy, SettlementEconomyEvent.Staffed decision, Readiness readiness) {

@@ -31,6 +31,9 @@ final class FrontierV3OwnedGroupTrade {
     private boolean searched;
     private long retryAt;
     private TradeOwnerState traced;
+    private ResidentWorkPermissions staffingBasis;
+    private SubjectId staffingHome;
+    private long staffingReviewAfter, workforceExpires, staffingRetryTicks = 1;
     FrontierV3OwnedGroupTrade(FrontierV3SecurityOwners.TradeHandle owner, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready, FrontierV3TemporalBakery foodPilot) {
         this.owner = owner; this.bindings = bindings; this.actors = actors; this.system = system; this.ready = ready; this.foodPilot = foodPilot;
@@ -85,10 +88,17 @@ final class FrontierV3OwnedGroupTrade {
         send(level, state, input); trace(level, state); return true;
     }
     void prepare(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing) {
+        staffingRetryTicks = Math.max(1, environment.geometry().bootstrap().ruleset().cadence().strategicReviewInterval());
+        if (workforceExpires > 0 && level.getGameTime() >= workforceExpires) clearOffers();
+        if (staffingBasis != null) {
+            var economy = bindings.economies().get(staffingHome).state().orElseThrow();
+            if (staffingBasis.equals(economy.permissions()) && level.getGameTime() < staffingReviewAfter) return;
+            staffingBasis = null;
+        }
         if (prepared != null && (prepared.agreement().expiresAt() <= level.getGameTime() || !current(prepared))) {
             boolean expired = prepared.agreement().expiresAt() <= level.getGameTime();
             selection(level, state, "REJECTED", expired ? "QUOTE_EXPIRED" : currentGate(prepared));
-            prepared = null; searched = false; if (expired) planning.clear(); else planning.reconsider(); clearOffers();
+            prepared = null; searched = false; if (expired) { planning.clear(); clearOffers(); } else planning.reconsider();
         }
         if (searched && prepared == null && level.getGameTime() >= retryAt) searched = false;
         if (prepared != null || searched) return;
@@ -123,7 +133,13 @@ final class FrontierV3OwnedGroupTrade {
                 bindings.resources().get(owner.owner.subject()).sources, finance, manufacturing, sellers, level.getGameTime(), homes), level.getGameTime()).orElse(null);
         searched = planning.complete();
         if (searched) retryAt = level.getGameTime() + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().strategicReviewInterval());
-        if (prepared != null) bindings.transports().get(prepared.proposal().controller().subject()).offers.put(owner.owner, prepared.proposal().provisions().members().keySet());
+        if (prepared != null) {
+            var dispatch = bindings.transports().get(prepared.proposal().controller().subject());
+            var members = prepared.proposal().provisions().members().keySet();
+            var prior = dispatch.offers.put(owner.owner, members);
+            workforceExpires = prepared.agreement().expiresAt();
+            if (!members.equals(prior)) { bindings.staffingReady(dispatch.owner.subject()); ready.run(); }
+        } else if (searched) clearOffers();
         selection(level, state, prepared != null ? "OFFER" : searched ? "NONE" : "PREPARING", prepared == null ? "" : currentGate(prepared));
     }
     private void selection(ServerLevel level, TradeOwnerState state, String phase, String gate) {
@@ -140,13 +156,18 @@ final class FrontierV3OwnedGroupTrade {
         if (prepared == null) return false;
         if (!current(prepared)) {
             selection(level, state, "REJECTED", currentGate(prepared));
-            prepared = null; searched = false; planning.reconsider(); clearOffers(); return false;
+            prepared = null; searched = false; planning.reconsider(); return false;
         }
         var dispatch = bindings.transports().get(prepared.proposal().controller().subject()); var economy = bindings.economies().get(dispatch.owner.subject()).state().orElseThrow();
         if (prepared.proposal().provisions().members().keySet().stream().anyMatch(actor -> !economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor))) {
-            // Re-evaluate with the allocator's actual preferred workers. A
-            // prospective quote never grants or pins a particular worker itself.
-            prepared = null; searched = false; planning.reconsider(); clearOffers(); return false;
+            // The allocator needs a persistent count, not ownership of these
+            // prospective people. Refresh the selected route with its actual
+            // permitted crew when that allocation is published.
+            selection(level, state, "WAITING_FOR_STAFFING", "LOGISTICS_PERMISSION");
+            staffingHome = dispatch.owner.subject();
+            staffingBasis = planning.selectedPermissions(staffingHome).orElse(economy.permissions());
+            staffingReviewAfter = level.getGameTime() + Math.max(1, staffingRetryTicks);
+            prepared = null; searched = false; planning.reconsider(); return false;
         }
         var job = prepared; var seller = bindings.trades().get(job.agreement().seller().subject()).state().orElseThrow(); var publication = owner.view().orElseThrow();
         send(level, state, new GroupTradeReview.Input(dispatch.state().orElseThrow(), bindings.finance().state().orElseThrow(), seller,
@@ -168,7 +189,12 @@ final class FrontierV3OwnedGroupTrade {
         return "READY";
     }
     void clear() { prepared = null; searched = false; planning.clear(); clearOffers(); }
-    private void clearOffers() { bindings.transports().values().forEach(value -> value.offers.remove(owner.owner)); }
+    private void clearOffers() {
+        staffingBasis = null; staffingHome = null; workforceExpires = 0;
+        bindings.transports().values().forEach(value -> {
+            if (value.offers.remove(owner.owner) != null) { bindings.staffingReady(value.owner.subject()); ready.run(); }
+        });
+    }
     private void send(ServerLevel level, TradeOwnerState state, GroupTradeReview.Input input) {
         reply = FrontierV3RetainedOwnerAsk.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor,
                 answer -> new PersistentTrade.ReviewGroup(state.revision(), input, answer), system, FrontierV3StoredTerrainInspection.loadExecutor(level),

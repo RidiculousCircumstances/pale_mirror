@@ -496,7 +496,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     // Each quote/dispatch option owns only its pure cursor and route subscriptions.
     // They share the settlement's existing serial Pekko owner and CPU budget.
     private List<Task> tasks = List.of();
-    private Task task;
+    private Task task, selectedTask;
     private Input basis, currentInput;
     private final Map<String, Priced> prices = new LinkedHashMap<>();
     private long priceRevision;
@@ -576,7 +576,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     if (step.exhausted()) {
                         cursor.complete = true; cursor.retryAt = tick + retryInterval(input); FrontierV3ResidentNavigation.releaseNative(cursor.key);
                         var selected = step.job().filter(value -> value.agreement().expiresAt() > tick);
-                        if (selected.isPresent()) { clear(); return selected; }
+                        if (selected.isPresent()) { clear(); selectedTask = cursor; return selected; }
                         continue;
                     }
                     FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
@@ -632,7 +632,17 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     private static long retryInterval(Input input) { return Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()); }
     boolean complete() { return tasks.isEmpty(); }
-    void reconsider() { /* An unaccepted result leaves no selected preparation to revive. */ }
+    Optional<ResidentWorkPermissions> selectedPermissions(SubjectId dispatcher) {
+        return selectedTask == null ? Optional.empty() : selectedTask.input.homes().stream()
+                .filter(home -> home.transport().owner().subject().equals(dispatcher)).findFirst().map(home -> home.economy().permissions());
+    }
+    void reconsider() {
+        var selected = selectedTask;
+        if (selected == null) return;
+        clear();
+        selected.complete = false; selected.waiting = false; selected.priceWait = null;
+        tasks = List.of(selected); task = selected; basis = selected.latestInput;
+    }
     Map<String, Object> observation() {
         var current = task;
         var result = new HashMap<String, Object>(Map.of("active", !tasks.isEmpty(), "candidate", current == null ? 0 : tasks.indexOf(current),
@@ -661,7 +671,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (cursor.future != null) cursor.future.cancel(false);
             FrontierV3ResidentNavigation.releaseNative(cursor.key);
         }
-        tasks = List.of(); task = null; basis = null; nextTask = 0;
+        tasks = List.of(); task = null; selectedTask = null; basis = null; nextTask = 0;
     }
     static List<ActorItemSlot.Pocket> freePockets(FungibleResourceLedger resources, SubjectId actor) {
         var used = ActorCarriedResources.accounts(resources, actor).stream().flatMap(account -> account.actorPresentation().stream()).collect(java.util.stream.Collectors.toSet());
