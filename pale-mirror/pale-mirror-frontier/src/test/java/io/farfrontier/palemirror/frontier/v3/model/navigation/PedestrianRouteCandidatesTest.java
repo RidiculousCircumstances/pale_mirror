@@ -23,6 +23,21 @@ class PedestrianRouteCandidatesTest {
     private static PedestrianRouteResult found(SurfaceAnchor start, SurfaceAnchor target) {
         return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, java.util.stream.IntStream.rangeClosed(start.x(), target.x()).mapToObj(x -> GROUND.supportAt(x, 0)).toList(), 1, 1, "ready");
     }
+    @Test void sharedSlotsCanExhaustAfterAnEarlierUnacquiredMetadataWait() {
+        var candidates = new PedestrianRouteCandidates<Long>(2, 2);
+        var denied = new java.util.concurrent.atomic.AtomicBoolean();
+        PedestrianRoutePlanner routes = (g, from, to) -> denied.get()
+                ? new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 0, 0, "blocked") : pending();
+        PedestrianRoutePlanning.prepareCursor(routes, PedestrianCalculationMemory.empty(),
+                () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(8), 1, false));
+        denied.set(true);
+        Optional<Optional<PedestrianRouteCandidates.Selected<Long>>> result = Optional.empty();
+        for (int n = 0; n < 8 && result.isEmpty(); n++) {
+            result = PedestrianRoutePlanning.prepareCursor(routes, PedestrianCalculationMemory.empty(),
+                    () -> candidates.advance(PedestrianRouteCandidatesTest::choice, PreparationSliceBudget.bounded(1), 1, false)).observation().result();
+        }
+        assertTrue(result.isPresent() && result.orElseThrow().isEmpty(), "past metadata waits cannot survive current conclusive refusals");
+    }
     @Test void aLaterPublishedFamilyGetsAWindowSlotAndDeferredFallbacksRemainAvailable() throws Exception {
         var candidates = new PedestrianRouteCandidates<Long>(4, 4);
         candidates.prefer(List.of(0L)); candidates.deferFallbackAcquisition(true);

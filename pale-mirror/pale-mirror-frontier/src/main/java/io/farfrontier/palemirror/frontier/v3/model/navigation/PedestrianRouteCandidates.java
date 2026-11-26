@@ -23,7 +23,7 @@ public final class PedestrianRouteCandidates<T> {
     private long next;
     private long discovered;
     private int inspected;
-    private boolean reconsider, deferFallbackAcquisition;
+    private boolean reconsider, deferFallbackAcquisition, waitingForRoutes, unresolvedMetadata;
     private PedestrianRouteResult last;
     public PedestrianRouteCandidates(long size, int window) {
         if (size < 0 || window < 1) throw new IllegalArgumentException("invalid route candidate window");
@@ -74,20 +74,34 @@ public final class PedestrianRouteCandidates<T> {
     public void reconsiderDescriptions() { reconsider = true; }
     private boolean reconsiderRound() {
         if (!reconsider) return false;
-        reconsider = false; next = discovered = 0; nextPreferred = 0;
+        reconsider = false; unresolvedMetadata = false; next = discovered = 0; nextPreferred = 0;
         return true;
     }
     public Optional<PedestrianRouteResult> lastResult() { return Optional.ofNullable(last); }
-    private void awaitRound() {
+    boolean waitingForRoutes() { return waitingForRoutes; }
+    void awaitPending() { waiting.values().forEach(PedestrianRoutePlanning::await); }
+    private void awaitRound(boolean block) {
         PedestrianRoutePlanning.retireCompletedReadPhase();
         inspected = 0;
         if (reconsiderRound()) waiting.values().forEach(PedestrianRoutePlanning::prefetch);
-        else waiting.values().forEach(PedestrianRoutePlanning::await);
+        else {
+            waitingForRoutes = true;
+            if (block) awaitPending(); else prefetchPending();
+        }
     }
 
     /** Empty outer result means a CPU yield or an explicitly declared route wait;
      * a present empty result means every candidate was conclusively exhausted. */
     public Optional<Optional<Selected<T>>> advance(LongFunction<Optional<Choice<T>>> describe, PreparationSliceBudget budget) {
+        return advance(describe, budget, window, true);
+    }
+    /** A composed selection shares acquired slots across its child cursors.
+     * Existing pending work survives a smaller allowance; unacquired metadata
+     * can still provide a complete alternative without creating another search. */
+    Optional<Optional<Selected<T>>> advance(LongFunction<Optional<Choice<T>>> describe, PreparationSliceBudget budget,
+                                           int acquisitionLimit, boolean block) {
+        if (acquisitionLimit < 0 || acquisitionLimit > window) throw new IllegalArgumentException("foreign candidate allowance");
+        if (acquisitionLimit > 0) unresolvedMetadata = false;
         // A publication arriving after a completed round may revisit rejected
         // metadata now, without adding another idle grant before that rescan.
         if (reconsider && discovered == size && inspected == 0) reconsiderRound();
@@ -98,19 +112,26 @@ public final class PedestrianRouteCandidates<T> {
                 PedestrianRoutePlanning.peek(request.geometry(), request.start(), request.target(), request.extent())
                         .filter(result -> !result.awaitable()).isPresent())) inspected = 0;
         while (budget.tryAcquire()) {
+            waitingForRoutes = false;
             boolean retry = inspected < pending.size();
-            boolean priority = !retry && pending.size() < window && nextPreferred < preferred.size();
-            boolean discover = !retry && !priority && pending.size() == window && discovered < size;
+            boolean priority = !retry && pending.size() < acquisitionLimit && nextPreferred < preferred.size();
+            boolean discover = !retry && !priority && pending.size() >= acquisitionLimit && discovered < size;
             boolean deferredFallback = !retry && !priority && deferFallbackAcquisition;
-            if (!retry && !priority && !discover && (next == size || pending.size() == window)) {
+            if (!retry && !priority && !discover && (next == size || pending.size() >= acquisitionLimit)) {
                 if (pending.isEmpty()) {
                     if (reconsiderRound()) continue;
+                    if (unresolvedMetadata) {
+                        // Unacquired metadata is not a permanent negative or a
+                        // historical wait. Reinspect the next metadata pass.
+                        unresolvedMetadata = false; discovered = next;
+                        waitingForRoutes = true; return Optional.empty();
+                    }
                     PedestrianRoutePlanning.retireCompletedReadPhase();
                     return Optional.of(Optional.empty());
                 }
                 // Every remaining candidate in this round is still unresolved.
                 // Completed negative reads belong to discarded candidates only.
-                awaitRound(); return Optional.empty();
+                awaitRound(block); return Optional.empty();
             }
             long index = retry ? pending.get(inspected) : priority ? preferred.get(nextPreferred++) : discover ? discovered++ : next++;
             discovered = Math.max(discovered, next);
@@ -150,6 +171,7 @@ public final class PedestrianRouteCandidates<T> {
                 return Optional.of(Optional.of(new Selected<>(choice.orElseThrow().value(), result)));
             }
             if (result.awaitable()) {
+                if (acquisitionLimit == 0 && discover) unresolvedMetadata = true;
                 // Later unresolved choices keep their ordinary admission index.
                 // Discovery never acquires additional route/chunk demand and
                 // must not replace the retained primary window's subscriptions.
@@ -169,7 +191,7 @@ public final class PedestrianRouteCandidates<T> {
         // cooperatively. Publishing an empty replacement wait would cancel
         // existing searches; parking now would hide the unvisited choices.
         if (!pending.isEmpty() && inspected == pending.size()) {
-            if (next == size || pending.size() == window && discovered == size) awaitRound();
+            if (next == size || pending.size() >= acquisitionLimit && discovered == size) awaitRound(block);
             else waiting.values().forEach(PedestrianRoutePlanning::prefetch);
         }
         return Optional.empty();

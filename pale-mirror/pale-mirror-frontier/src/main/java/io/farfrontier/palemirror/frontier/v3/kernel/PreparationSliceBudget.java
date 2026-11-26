@@ -28,6 +28,9 @@ public final class PreparationSliceBudget {
     public static boolean hasGrant() { return GRANT.get() != null; }
     /** Legacy synchronous entry points cannot suspend their caller. */
     public static PreparationSliceBudget inline() { return new PreparationSliceBudget(Integer.MAX_VALUE,UNRESTRICTED); }
+    /** Non-consuming check for composed cursors. Only the child that actually
+     * advances its saved state consumes the first guaranteed checkpoint. */
+    public boolean hasCapacity() { return remaining > 0 && (first || grant.getAsBoolean()); }
     public boolean tryAcquire() {
         // One checkpoint always advances: an expensive prefix must not consume
         // every renewed grant before the retained cursor can move at all.

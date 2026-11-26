@@ -223,6 +223,59 @@ class PedestrianTransferSelectionTest {
         assertEquals(0, ready.observation().result().orElseThrow().orElseThrow().cargo());
         assertEquals(0, extra.get(), "a formerly cached metadata candidate must not acquire outside the full retained window");
     }
+    @Test void aPendingApproachCannotHideACompletePairAtAnotherPickup() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(2, 2);
+        Optional<PedestrianTransferSelection.Selected<Integer, Integer>> selected = Optional.empty();
+        PedestrianRoutePlanner routes = (g, from, to) -> to.equals(at(10)) ? pending() : found(from, to);
+        for (int turn = 0; turn < 24 && selected.isEmpty(); turn++) {
+            var result = PedestrianRoutePlanning.prepareCursor(routes, PedestrianCalculationMemory.empty(),
+                    () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(1),
+                            (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))),
+                            PreparationSliceBudget.bounded(1)));
+            selected = result.observation().result().orElse(Optional.empty());
+        }
+        assertEquals(1, selected.orElseThrow().cargo(), "a complete cargo/worker pair must not wait for the first pickup approach");
+    }
+    @Test void aFullApproachWindowStillDiscoversACompletedPairInTheMetadataTail() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(5, 2);
+        PedestrianRoutePlanner routes = new PedestrianRoutePlanner() {
+            public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor from, SurfaceAnchor to) {
+                return to.equals(at(20)) || to.equals(at(14)) ? found(from, to) : pending();
+            }
+            public Optional<PedestrianRouteResult> peek(PedestrianRouteGeometry geometry, SurfaceAnchor from, SurfaceAnchor to) {
+                return Optional.of(query(geometry, from, to));
+            }
+        };
+        Optional<PedestrianTransferSelection.Selected<Integer, Integer>> selected = Optional.empty();
+        for (int turn = 0; turn < 40 && selected.isEmpty(); turn++) {
+            var result = PedestrianRoutePlanning.prepareCursor(routes, PedestrianCalculationMemory.empty(),
+                    () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(1),
+                            (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))),
+                            PreparationSliceBudget.bounded(1)));
+            assertTrue(result.observation().requests().stream().filter(r -> !r.target().equals(at(20))).count() <= 2,
+                    "metadata discovery must not expand the acquired worker window");
+            selected = result.observation().result().orElse(Optional.empty());
+        }
+        assertEquals(4, selected.orElseThrow().cargo());
+    }
+    @Test void releasedWorkerCapacityReopensAnEarlierUnacquiredMetadataPickup() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(2, 1);
+        var stage = new AtomicInteger();
+        PedestrianRoutePlanner routes = (g, from, to) -> to.equals(at(20)) ? found(from, to)
+                : to.equals(at(10)) ? stage.get() == 0 ? pending() : denied()
+                : stage.get() < 2 ? pending() : found(from, to);
+        java.util.function.Supplier<PedestrianRoutePlanning.Prepared<Optional<Optional<PedestrianTransferSelection.Selected<Integer, Integer>>>>> step =
+                () -> PedestrianRoutePlanning.prepareCursor(routes, PedestrianCalculationMemory.empty(),
+                        () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(1),
+                                (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10 + value))), PreparationSliceBudget.bounded(1)));
+        for (int n = 0; n < 16; n++) step.get();
+        stage.set(1); boolean acquired = false;
+        for (int n = 0; n < 24 && !acquired; n++) acquired = step.get().observation().requests().stream().anyMatch(r -> r.target().equals(at(11)));
+        assertTrue(acquired, "capacity released by a rejected approach must acquire the previously metadata-only pickup");
+        stage.set(2); Optional<PedestrianTransferSelection.Selected<Integer, Integer>> selected = Optional.empty();
+        for (int n = 0; n < 16 && selected.isEmpty(); n++) selected = step.get().observation().result().orElse(Optional.empty());
+        assertEquals(1, selected.orElseThrow().cargo());
+    }
     @Test void changedGeometryRevalidatesTheSharedLegBeforeUsingAReadyWorker() throws Exception {
         var selector = new PedestrianTransferSelection<Integer, Integer>(1, 2);
         try (var binding = PedestrianRoutePlanning.bind((g, a, b) -> found(a, b))) {

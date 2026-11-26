@@ -4,51 +4,58 @@ import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
 import java.util.*;
 import java.util.function.*;
 
-/** Shared transfer leg followed by an actual participant's approach. This is a
- * resumable calculation, not a worker appointment, stock claim or executor. */
+/** Shared cargo legs and bounded lookahead over complete cargo/participant pairs.
+ * Owns calculation cursors only, never worker appointments or resource claims. */
 public final class PedestrianTransferSelection<Cargo, Worker> {
     public record Selected<Cargo, Worker>(Cargo cargo, Worker worker) { }
-    private record Indexed<T>(long index, long cursorIndex, boolean retry, T value, PedestrianRouteRequest request) { }
+    private record Indexed<T>(long index, T value, PedestrianRouteRequest request) { }
+    private final class Match {
+        Indexed<Cargo> transfer;
+        PedestrianRouteCandidates<Worker> approaches;
+        final boolean metadataOnly;
+        boolean blocked;
+        Match(Indexed<Cargo> transfer, boolean metadataOnly) { this.transfer = transfer; this.metadataOnly = metadataOnly; }
+    }
     private final PedestrianRouteCandidates<Indexed<Cargo>> transfers;
     private final int window;
-    private final java.util.function.Function<Worker, ?> workerIdentity;
+    private final Function<Worker, ?> workerIdentity;
     private List<?> workerKeys = List.of();
+    private List<Worker> workers = List.of();
     private final Set<Long> workerRejected = new LinkedHashSet<>();
     private List<Long> retryIndices = List.of();
     private PedestrianRouteCandidates<Indexed<Cargo>> workerRetries;
-    private boolean retryTurn;
-    private Indexed<Cargo> transfer;
-    private List<Worker> workers = List.of();
-    private PedestrianRouteCandidates<Worker> approaches;
+    private boolean retryTurn, producerBlocked, producerExhausted, producerTurn = true;
+    private final List<Match> matches = new ArrayList<>();
+    private Match metadata, observed;
+    private int nextMatch;
     private String phase = "SELECTING_TRANSFER";
     private boolean awaitingWorkers;
 
-    public PedestrianTransferSelection(long choices, int window) {
-        this(choices, window, java.util.function.Function.identity());
-    }
-    public PedestrianTransferSelection(long choices, int window, java.util.function.Function<Worker, ?> workerIdentity) {
+    public PedestrianTransferSelection(long choices, int window) { this(choices, window, Function.identity()); }
+    public PedestrianTransferSelection(long choices, int window, Function<Worker, ?> workerIdentity) {
         transfers = new PedestrianRouteCandidates<>(choices, window); this.window = window;
         this.workerIdentity = Objects.requireNonNull(workerIdentity);
     }
     public String phase() { return phase; }
-    /** True only after this advance actually checked its current worker pool. */
     public boolean awaitingWorkers() { return awaitingWorkers; }
-    /** Describers read current facts on each visit. A publication must not
-     * rewind a partly inspected window; retry rejected alternatives after the
-     * current pass, while keeping all existing route subscriptions alive. */
     public void refreshDescriptions() {
         reconsiderChoices();
-        if (approaches != null) approaches.reconsiderDescriptions();
+        for (var match : allMatches()) if (match.approaches != null) match.approaches.reconsiderDescriptions();
     }
-    public void extendChoices(long count) { transfers.extendTo(count); }
+    public void extendChoices(long count) { transfers.extendTo(count); producerExhausted = producerBlocked = false; }
     public void preferTransfers(Collection<Long> indices) { transfers.prefer(indices); }
     public void deferTransferFallbackAcquisition(boolean defer) { transfers.deferFallbackAcquisition(defer); }
+    private List<Match> allMatches() {
+        if (metadata == null) return List.copyOf(matches);
+        var all = new ArrayList<>(matches); all.add(metadata); return all;
+    }
     public void prefetchPending() {
         transfers.prefetchPending();
         if (workerRetries != null) workerRetries.prefetchPending();
-        if (approaches != null) approaches.prefetchPending();
+        for (var match : allMatches()) if (match.approaches != null) match.approaches.prefetchPending();
     }
     public void reconsiderChoices() {
+        producerExhausted = producerBlocked = false;
         transfers.reconsiderDescriptions();
         if (workerRetries != null) workerRetries.reconsiderDescriptions();
     }
@@ -63,90 +70,132 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
     }
     public PedestrianRouteCandidates.Progress transferProgress() { return transfers.progress(); }
     public Optional<PedestrianRouteCandidates.Progress> approachProgress() {
-        return Optional.ofNullable(approaches).map(PedestrianRouteCandidates::progress);
+        return observed == null ? Optional.empty() : Optional.ofNullable(observed.approaches).map(PedestrianRouteCandidates::progress);
     }
-    /** An empty participant pool is not evidence against a transfer. A changed
-     * pool restarts only approach selection; the shared transfer remains ready. */
+    private boolean retained(long index) {
+        return matches.stream().anyMatch(match -> match.transfer.index() == index)
+                || metadata != null && metadata.transfer.index() == index;
+    }
+    private void release(Match match) {
+        // Reopen metadata-only alternatives when actual retained capacity is
+        // released; merely rotating the metadata tail does not trigger a rescan.
+        if (matches.remove(match)) reconsiderChoices();
+        if (metadata == match) metadata = null;
+        if (observed == match) observed = null;
+    }
+    /** An outer empty means CPU work or an addressed wait. A present empty
+     * means no currently eligible complete pair remains. */
     public Optional<Optional<Selected<Cargo, Worker>>> advance(
             LongFunction<Optional<PedestrianRouteCandidates.Choice<Cargo>>> describeTransfer,
             Supplier<List<Worker>> availableWorkers,
             BiFunction<Worker, Cargo, Optional<PedestrianRouteRequest>> describeApproach,
             PreparationSliceBudget budget) {
+        if (awaitingWorkers) producerTurn = false;
         awaitingWorkers = false;
-        while (true) {
-            var currentWorkers = List.copyOf(availableWorkers.get());
-            var currentKeys = currentWorkers.stream().map(workerIdentity).toList();
-            if (!workerKeys.equals(currentKeys)) {
-                workerKeys = currentKeys; workers = currentWorkers; approaches = null;
-                reconsiderWorkers();
-            } else if (!workers.equals(currentWorkers)) {
-                workers = currentWorkers;
-                // New body observations update descriptions at retained indices.
-                if (approaches != null) approaches.reconsiderDescriptions();
-                reconsiderWorkers();
-            }
-            if (transfer == null) {
+        var currentWorkers = List.copyOf(availableWorkers.get());
+        var currentKeys = currentWorkers.stream().map(workerIdentity).toList();
+        if (!workerKeys.equals(currentKeys)) {
+            workerKeys = currentKeys; workers = currentWorkers;
+            for (var match : allMatches()) { match.approaches = null; match.blocked = false; }
+            reconsiderWorkers();
+        } else if (!workers.equals(currentWorkers)) {
+            workers = currentWorkers;
+            for (var match : allMatches()) if (match.approaches != null) { match.approaches.reconsiderDescriptions(); match.blocked = false; }
+            reconsiderWorkers();
+        }
+        // A zero-cost exhausted child cannot spin this wrapper indefinitely.
+        // Actual search/metadata transitions spend the shared caller budget.
+        for (int visits = 0; visits < 2 * (window + 2) && budget.hasCapacity(); visits++) {
+            boolean produce = metadata == null && (producerTurn || matches.isEmpty()) && !producerExhausted;
+            producerTurn = !producerTurn;
+            if (produce) {
                 phase = "SELECTING_TRANSFER";
-                // Both retained windows get turns. A reopened pickup can acquire
-                // fresh work without hiding a completed original cargo route.
                 boolean retry = workerRetries != null && retryTurn;
                 var enumerator = retry ? workerRetries : transfers;
+                boolean metadataOnly = matches.size() == window;
                 var result = enumerator.advance(index -> {
                     long actual = retry ? retryIndices.get(Math.toIntExact(index)) : index;
+                    if (retained(actual) || !retry && workerRejected.contains(actual)) return Optional.empty();
                     return describeTransfer.apply(actual).map(choice -> new PedestrianRouteCandidates.Choice<>(
-                            new Indexed<>(actual, index, retry, choice.value(), choice.request()), choice.request()));
-                }, budget);
-                if (result.isEmpty()) { retryTurn = !retry; prefetchPending(); return Optional.empty(); }
-                if (result.orElseThrow().isEmpty()) {
-                    if (retry) { workerRetries = null; retryIndices = List.of(); continue; }
-                    if (workerRetries != null) { retryTurn = true; continue; }
-                    phase = "EXHAUSTED"; return Optional.of(Optional.empty());
+                            new Indexed<>(actual, choice.value(), choice.request()), choice.request()));
+                }, budget, metadataOnly ? 0 : window, false);
+                producerBlocked = enumerator.waitingForRoutes();
+                if (result.isEmpty()) { retryTurn = !retry; }
+                else if (result.orElseThrow().isEmpty()) {
+                    if (retry) { workerRetries = null; retryIndices = List.of(); producerBlocked = false; }
+                    else if (workerRetries != null) retryTurn = true;
+                    else producerExhausted = true;
+                } else {
+                    var match = new Match(result.orElseThrow().orElseThrow().value(), metadataOnly);
+                    if (metadataOnly) metadata = match; else matches.add(match);
+                    observed = match; producerBlocked = false;
+                    if (workers.isEmpty()) {
+                        awaitingWorkers = true; phase = "WAITING_WORKER"; prefetchPending(); return Optional.empty();
+                    }
                 }
-                transfer = result.orElseThrow().orElseThrow().value(); approaches = null;
-            }
-            Optional<PedestrianRouteCandidates.Choice<Cargo>> current;
-            try { current = describeTransfer.apply(transfer.index()); }
-            catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                if (unavailable.awaitable()) throw unavailable;
-                current = Optional.empty();
-            }
-            if (current.isEmpty()) { transfer = null; approaches = null; continue; }
-            var choice = current.orElseThrow();
-            if (!transfer.request().sameDemand(choice.request()) || !transfer.request().version().equals(choice.request().version())) {
-                var request = choice.request();
-                var ready = PedestrianRoutePlanning.peek(request.geometry(), request.start(), request.target(), request.extent())
-                        .filter(result -> result.status() == PedestrianRouteResult.Status.FOUND);
-                var currentRoute = ready.map(ignored -> KnownPedestrianNavigation.queryBetween(request.geometry(), request.start(), request.target()));
-                if (currentRoute.isEmpty() || currentRoute.orElseThrow().status() != PedestrianRouteResult.Status.FOUND) {
-                    // A changed completed leg is an alternative again. Do not
-                    // acquire it outside the bounded window and pin all other
-                    // current ready transfers behind its new calculation.
-                    var enumerator = transfer.retry() ? workerRetries : transfers;
-                    enumerator.reconsiderSelected(transfer.cursorIndex()); retryTurn = transfer.retry();
-                    transfer = null; approaches = null; continue;
+            } else {
+                var all = allMatches();
+                if (all.isEmpty()) {
+                    if (producerExhausted) { phase = "EXHAUSTED"; return Optional.of(Optional.empty()); }
+                    continue;
                 }
-                if (approaches != null) approaches.reconsiderDescriptions();
+                var match = all.get(Math.floorMod(nextMatch++, all.size())); observed = match;
+                var transfer = match.transfer;
+                Optional<PedestrianRouteCandidates.Choice<Cargo>> current;
+                try { current = describeTransfer.apply(transfer.index()); }
+                catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                    if (unavailable.awaitable()) throw unavailable;
+                    current = Optional.empty();
+                }
+                if (current.isEmpty()) { release(match); continue; }
+                var choice = current.orElseThrow();
+                if (!transfer.request().sameDemand(choice.request()) || !transfer.request().version().equals(choice.request().version())) {
+                    var request = choice.request();
+                    var ready = PedestrianRoutePlanning.peek(request.geometry(), request.start(), request.target(), request.extent())
+                            .filter(result -> result.status() == PedestrianRouteResult.Status.FOUND);
+                    var route = ready.map(ignored -> KnownPedestrianNavigation.queryBetween(request.geometry(), request.start(), request.target()));
+                    if (route.isEmpty() || route.orElseThrow().status() != PedestrianRouteResult.Status.FOUND) {
+                        workerRejected.remove(transfer.index());
+                        transfers.reconsiderSelected(transfer.index()); producerExhausted = producerBlocked = false;
+                        release(match); continue;
+                    }
+                    if (match.approaches != null) match.approaches.reconsiderDescriptions();
+                }
+                match.transfer = new Indexed<>(transfer.index(), choice.value(), choice.request());
+                if (workers.isEmpty()) { awaitingWorkers = true; phase = "WAITING_WORKER"; prefetchPending(); return Optional.empty(); }
+                if (match.approaches == null) match.approaches = new PedestrianRouteCandidates<>(workers.size(), window);
+                phase = "SELECTING_WORKER";
+                int otherPending = matches.stream().filter(value -> value != match && value.approaches != null)
+                        .mapToInt(value -> value.approaches.pendingCount()).sum();
+                // Leave one approach slot for each not-yet-discovered cargo
+                // context. Once cargo discovery ends, idle slots may be borrowed.
+                int reserved = producerExhausted ? 0 : Math.max(0, window - matches.size());
+                int allowance = match.metadataOnly ? 0 : Math.max(0, window - otherPending - reserved);
+                var result = match.approaches.advance(index -> {
+                    var worker = workers.get(Math.toIntExact(index));
+                    return describeApproach.apply(worker, match.transfer.value()).map(request -> new PedestrianRouteCandidates.Choice<>(worker, request));
+                }, budget, allowance, false);
+                match.blocked = match.approaches.waitingForRoutes();
+                if (result.isEmpty()) {
+                    if (match.metadataOnly && match.blocked) release(match);
+                } else if (result.orElseThrow().isPresent()) {
+                    phase = "READY";
+                    return Optional.of(Optional.of(new Selected<>(match.transfer.value(), result.orElseThrow().orElseThrow().value())));
+                } else {
+                    if (!match.metadataOnly) workerRejected.add(match.transfer.index());
+                    release(match);
+                }
             }
-            transfer = new Indexed<>(transfer.index(), transfer.cursorIndex(), transfer.retry(), choice.value(), choice.request());
-            if (workers.isEmpty()) { awaitingWorkers = true; phase = "WAITING_WORKER"; prefetchPending(); return Optional.empty(); }
-            if (approaches == null) approaches = new PedestrianRouteCandidates<>(workers.size(), window);
-            phase = "SELECTING_WORKER";
-            var result = approaches.advance(index -> {
-                var worker = workers.get(Math.toIntExact(index));
-                return describeApproach.apply(worker, transfer.value()).map(request -> new PedestrianRouteCandidates.Choice<>(worker, request));
-            }, budget);
-            if (result.isEmpty()) { prefetchPending(); return Optional.empty(); }
-            if (result.orElseThrow().isPresent()) {
-                phase = "READY";
-                var worker = result.orElseThrow().orElseThrow().value();
-                approaches = null;
-                return Optional.of(Optional.of(new Selected<>(transfer.value(), worker)));
-            }
-            // Every actual participant was conclusively rejected. Continue the
-            // transfer alternatives rather than pinning this request forever.
-            workerRejected.add(transfer.index());
-            transfer = null; approaches = null;
-            PedestrianRoutePlanning.retireCompletedReadPhase();
         }
+        prefetchPending();
+        // Await only when all independent discovery/participant work has reached
+        // its own wait boundary. One pending approach cannot park its siblings.
+        if ((producerExhausted || producerBlocked) && metadata == null
+                && matches.stream().allMatch(match -> match.blocked)) {
+            transfers.awaitPending();
+            if (workerRetries != null) workerRetries.awaitPending();
+            for (var match : matches) if (match.approaches != null) match.approaches.awaitPending();
+        }
+        return Optional.empty();
     }
 }
