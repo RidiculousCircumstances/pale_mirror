@@ -15,7 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 final class FrontierV3OwnedBodyTravel {
     record Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
         FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint, Optional<TravelPace> pace,
-        Optional<java.util.function.Predicate<SurfaceAnchor>> checkpoint) {
+        Optional<java.util.function.Predicate<SurfaceAnchor>> checkpoint, Optional<LocalNavigationEnvelope> localEnvelope) {
         Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
                 FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge) {
             this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, List.of(), Optional.empty());
@@ -26,13 +26,16 @@ final class FrontierV3OwnedBodyTravel {
         }
         Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
                 FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint, Optional<TravelPace> pace) {
-            this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.empty());
+            this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.empty(), Optional.empty());
         }
         Goal withCheckpoint(java.util.function.Predicate<SurfaceAnchor> policy) {
-            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.of(policy));
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.of(policy), localEnvelope);
+        }
+        Goal within(LocalNavigationEnvelope envelope) {
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, Optional.of(envelope));
         }
         Goal {
-            routeHint = List.copyOf(routeHint); Objects.requireNonNull(pace); Objects.requireNonNull(checkpoint);
+            routeHint = List.copyOf(routeHint); Objects.requireNonNull(pace); Objects.requireNonNull(checkpoint); Objects.requireNonNull(localEnvelope);
             Objects.requireNonNull(grant); Objects.requireNonNull(order); Objects.requireNonNull(urgency); Objects.requireNonNull(locomotion); Objects.requireNonNull(geometry); Objects.requireNonNull(knowledge);
             if (!order.actorId().equals(grant.execution().actorId()) || !order.ownerId().equals(grant.execution().activityOwnerId()) || ticksPerEdge < 1)
                 throw new IllegalArgumentException("body goal lacks its exact admitted activity and pace");

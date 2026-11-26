@@ -21,8 +21,9 @@ public record ResidentBehaviourState(CanonicalOwnerId owner, long revision, Set<
         public static Purpose require(int tag) { return switch (tag) { case 1 -> LEISURE; case 2 -> SAFETY; default -> throw new IllegalArgumentException("unknown personal purpose"); }; }
     }
     public enum Phase {
-        ADMITTING(1), WALKING(2), PAUSING(3), SEATING(4), EXITING(5), CLEARING(6), RELEASING(7), SELECTING(8);
+        ADMITTING(1), WALKING(2), PAUSING(3), SEATING(4), EXITING(5), CLEARING(6), RELEASING(7), SELECTING(8), ESCAPING(9);
         private final int tag; Phase(int tag) { this.tag = tag; } public int wireTag() { return tag; }
+        public boolean isMovement() { return this == WALKING || this == ESCAPING; }
         public static Phase require(int tag) { for (var value : values()) if (value.tag == tag) return value; throw new IllegalArgumentException("unknown personal phase"); }
     }
     /** Confirmed perception supplied by its exact source publication, never an omniscient entity handle. */
@@ -58,10 +59,15 @@ public record ResidentBehaviourState(CanonicalOwnerId owner, long revision, Set<
                     || (routine.filter(value -> value == ResidentRoutine.Kind.SIT).isPresent()) != seat.isPresent()
                     || seat.filter(value -> !value.execution().equals(admission.successor())).isPresent()
                     || release.filter(value -> !value.execution().equals(admission.successor())).isPresent()
+                    || phase == Phase.ESCAPING && (purpose != Purpose.SAFETY || routeHint.filter(path -> path.edges() == 1).isEmpty())
                     || (phase == Phase.RELEASING) != release.isPresent()) throw new IllegalArgumentException("inconsistent personal purpose declaration");
         }
         public SubjectId actor() { return admission.target().subject(); }
         public ResidentAuthorityState.Grant grant() { return new ResidentAuthorityState.Grant(admission, admission.successor()); }
+        public Job escapeStep(PedestrianPathProof step, long tick) {
+            return new Job(purpose, routine, admission, step.destination(), origin, Phase.ESCAPING, startedAt, tick,
+                    goalRevision + 1, seat, Optional.empty(), Optional.of(step));
+        }
         public Job phase(Phase next, long tick) { return new Job(purpose, routine, admission, target, origin, next, startedAt, tick, goalRevision, seat, Optional.empty(), routeHint); }
         public Job target(SurfaceAnchor next, long tick) { return target(next, Optional.empty(), tick); }
         public Job target(SurfaceAnchor next, Optional<PedestrianPathProof> path, long tick) { return new Job(purpose, routine, admission, next, origin, Phase.WALKING, startedAt, tick, goalRevision + 1, seat, Optional.empty(), path); }
@@ -85,6 +91,11 @@ public record ResidentBehaviourState(CanonicalOwnerId owner, long revision, Set<
         });
     }
     public static ResidentBehaviourState fresh(CanonicalOwnerId owner, Set<SubjectId> residents) { return new ResidentBehaviourState(owner, 0, residents, Map.of(), Map.of(), Map.of(), 0); }
+    public boolean reviewBasisMatches(ResidentBehaviourState basis, SubjectId actor) {
+        return owner.equals(basis.owner()) && Objects.equals(jobs.get(actor), basis.jobs().get(actor))
+                && Objects.equals(threats.get(actor), basis.threats().get(actor))
+                && Objects.equals(cooldowns.get(actor), basis.cooldowns().get(actor));
+    }
     public ResidentBehaviourState changed(Map<SubjectId, Job> nextJobs, Map<SubjectId, Threat> nextThreats, Map<SubjectId, Cooldown> nextCooldowns, long nextSequence) {
         return new ResidentBehaviourState(owner, revision + 1, residents, nextJobs, nextThreats, nextCooldowns, nextSequence);
     }

@@ -16,6 +16,11 @@ public final class EvasionDestinations {
         double friendly=protection.stream().mapToDouble(p->distance(p,point)).min().orElse(rules.searchRadius());
         return -4*separation+distance(origin,point)+0.5*friendly;
     }
+    public static boolean startsAway(SurfaceAnchor origin, SurfaceAnchor step, SurfaceAnchor threat) {
+        double x = (double) step.x() - origin.x(), z = (double) step.z() - origin.z();
+        return x * ((double) origin.x() - threat.x()) + z * ((double) origin.z() - threat.z()) >= 0
+                && distance(step, threat) > distance(origin, threat);
+    }
     public static double distance(SurfaceAnchor a,SurfaceAnchor b){double dx=(double)a.x()-b.x(),dy=(double)a.y()-b.y(),dz=(double)a.z()-b.z();return Math.sqrt(dx*dx+dy*dy+dz*dz);}
     private EvasionDestinations(){}
 }

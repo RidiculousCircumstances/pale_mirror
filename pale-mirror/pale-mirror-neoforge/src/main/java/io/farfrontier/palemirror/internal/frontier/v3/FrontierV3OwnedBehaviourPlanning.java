@@ -182,7 +182,10 @@ final class FrontierV3OwnedBehaviourPlanning {
             if (!current.future.isDone()) return Optional.empty(); var step = current.future.join(); current.future = null;
             if (step.observation().result().isPresent()) {
                 var result = step.observation().result().orElseThrow().selected();
-                if (result.isPresent()) { clear(); return result; }
+                if (result.isPresent()) {
+                    clear();
+                    return result.filter(value -> acceptableCurrentEscape(input, value));
+                }
                 FrontierV3ResidentNavigation.retainNativeReads(current.key, step);
                 if (current.exhausted()) { clear(); negative = input; retryAfter = tick + input.geometry().bootstrap().ruleset().evasion().reviewTicks(); return Optional.empty(); }
                 // Continue the yielded calculation immediately. Only missing native evidence waits for an external wake.
@@ -205,13 +208,30 @@ final class FrontierV3OwnedBehaviourPlanning {
         var values = new HashMap<String, Object>(current.observation); values.put("waitingNative", current.waiting);
         values.put("computing", current.future != null && !current.future.isDone()); return Map.copyOf(values);
     }
+    private static boolean acceptableCurrentEscape(Input input, Selection selection) {
+        if (input.purpose() != ResidentBehaviourState.Purpose.SAFETY) return true;
+        var attacker = input.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget);
+        if (attacker.isEmpty()) return true;
+        var threat = attacker.orElseThrow();
+        var route = selection.routeHint().surfaces();
+        var origin = input.facts().location().supportingSurface();
+        double initial = EvasionDestinations.distance(origin, threat);
+        return EvasionDestinations.distance(selection.target(), threat) > initial + 1
+                && route.stream().limit(FrontierV3RouteNavigation.MAX_LEG_SUPPORTS)
+                        .noneMatch(step -> EvasionDestinations.distance(step, threat) + 1 < initial);
+    }
     private static boolean matches(Input left, Input right) {
         return left.owner().equals(right.owner()) && left.authority().generation() == right.authority().generation()
                 && left.authority().current().equals(right.authority().current()) && left.facts().location().supportingSurface().equals(right.facts().location().supportingSurface())
                 && left.facts().location().departurePose().equals(right.facts().location().departurePose()) && left.facts().location().navigationProfile().equals(right.facts().location().navigationProfile())
-                && left.purpose() == right.purpose() && left.routine() == right.routine() && left.threat().map(ResidentBehaviourState.Threat::observation).equals(right.threat().map(ResidentBehaviourState.Threat::observation))
-                && left.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget).equals(right.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget)) && left.reserved().equals(right.reserved())
+                && left.purpose() == right.purpose() && left.routine() == right.routine()
+                && sameThreat(left, right) && left.reserved().equals(right.reserved())
                 && left.geometry().bootstrap() == right.geometry().bootstrap();
+    }
+    private static boolean sameThreat(Input left, Input right) {
+        if (left.purpose() == ResidentBehaviourState.Purpose.SAFETY)
+            return left.threat().map(ResidentBehaviourState.Threat::target).equals(right.threat().map(ResidentBehaviourState.Threat::target));
+        return left.threat().equals(right.threat());
     }
     void clear() { var old = task; task = null; if (old != null) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }
 }

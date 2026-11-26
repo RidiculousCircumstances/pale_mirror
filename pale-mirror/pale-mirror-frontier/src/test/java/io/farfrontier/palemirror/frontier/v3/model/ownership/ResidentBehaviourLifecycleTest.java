@@ -178,4 +178,35 @@ class ResidentBehaviourLifecycleTest {
         state = review(state, person, Optional.empty(), Optional.empty(), false, 1101);
         assertEquals(Phase.RELEASING, state.jobs().get(PERSON).phase(), "last known threat position cannot keep a blocked civilian in safety forever after quiet");
     }
+    @Test void civilianCanCommitAnAwayStepBeforeTheShelterRouteAndResumesSelectingAfterItEnds() {
+        var authority = authority();
+        var acquire = request(authority, BEHAVIOUR, ActorActivityKind.SAFETY, 1, ResidentAuthorityChange.Admission.VACANT);
+        authority = complete(authority, acquire);
+        var person = person(authority, body(), Optional.empty());
+        var rules = EvasionRules.initial();
+        var state = state(job(acquire, Purpose.SAFETY, Phase.SELECTING));
+        var east = SurfaceAnchor.at(ORIGIN.x() + 1, ORIGIN.y(), ORIGIN.z());
+        var west = SurfaceAnchor.at(ORIGIN.x() - 1, ORIGIN.y(), ORIGIN.z());
+        var threat = new Threat(new CommandId("harm:local-step"), owner(CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME),
+                1, new ActorBodyId(PERSON, 1), new CombatTarget(CombatTarget.Kind.PLAYER, UUID.randomUUID(), "minecraft:overworld"),
+                ORIGIN, Optional.of(east), 1000, 1100);
+        state = ResidentBehaviourReview.threat(state, threat).orElseThrow().apply(state);
+        var towards = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof.from(List.of(ORIGIN, east));
+        var away = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof.from(List.of(ORIGIN, west));
+        var reject = new ResidentBehaviourReview.Input(person, Optional.empty(), Optional.empty(), false, Optional.empty(),
+                Optional.empty(), Set.of(), 1001, Optional.empty(), Optional.of(towards));
+        assertTrue(ResidentBehaviourReview.review(state, ROUTINES, rules, reject).isEmpty());
+        var move = new ResidentBehaviourReview.Input(person, Optional.empty(), Optional.empty(), false, Optional.empty(),
+                Optional.empty(), Set.of(), 1001, Optional.empty(), Optional.of(away));
+        state = ResidentBehaviourReview.review(state, ROUTINES, rules, move).orElseThrow().apply(state);
+        assertEquals(Phase.ESCAPING, state.jobs().get(PERSON).phase());
+        assertEquals(west, state.jobs().get(PERSON).target());
+        assertEquals(acquire.successor(), state.jobs().get(PERSON).admission().successor());
+        assertEquals(state, ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(state)));
+        state = review(state, person, Optional.empty(), Optional.empty(), false, 1001 + 2L * rules.reviewTicks());
+        assertEquals(Phase.SELECTING, state.jobs().get(PERSON).phase());
+        assertTrue(ResidentBehaviourReview.review(state, ROUTINES, rules, move).isEmpty(),
+                "an expired local leg must not be reissued while selecting shelter");
+    }
+
 }

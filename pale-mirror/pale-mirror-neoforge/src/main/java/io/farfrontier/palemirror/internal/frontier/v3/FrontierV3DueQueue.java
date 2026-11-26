@@ -30,5 +30,15 @@ final class FrontierV3DueQueue<K> {
         var selected = due.stream().takeWhile(entry -> entry.tick() <= tick).filter(entry -> preferred.test(entry.key())).findFirst().orElse(due.first());
         return Optional.of(take(selected));
     }
+    Optional<K> poll(long tick, Predicate<K> preferred, Predicate<K> eligible) {
+        Entry<K> fallback = null;
+        for (var entry : due) {
+            if (entry.tick() > tick) break;
+            if (!eligible.test(entry.key())) continue;
+            if (preferred.test(entry.key())) return Optional.of(take(entry));
+            if (fallback == null) fallback = entry;
+        }
+        return fallback == null ? Optional.empty() : Optional.of(take(fallback));
+    }
     private K take(Entry<K> entry) { due.remove(entry); scheduled.remove(entry.key()); return entry.key(); }
 }

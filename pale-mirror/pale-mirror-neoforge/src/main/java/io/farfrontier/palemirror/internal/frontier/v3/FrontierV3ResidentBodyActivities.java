@@ -168,19 +168,24 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var addresses = bindings.get(); if (addresses == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
         var handle = addresses.behaviours().get(grant.controller().subject());
         var job = handle == null || handle.failed() ? null : handle.state().map(state -> state.jobs().get(authority.owner().subject())).orElse(null);
-        if (job == null || !job.grant().equals(grant) || job.phase() != ResidentBehaviourState.Phase.WALKING) return Optional.empty();
+        if (job == null || !job.grant().equals(grant) || !job.phase().isMovement()) return Optional.empty();
         var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(grant.execution().activityOwnerId(), authority.owner().subject(),
                 job.goalRevision(), job.goalRevision(), List.of(job.target()), TraversalCapability.PEDESTRIAN,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         var locomotion = job.purpose() == ResidentBehaviourState.Purpose.SAFETY ? LocomotionMode.RUN : LocomotionMode.WALK;
         var urgency = job.purpose() == ResidentBehaviourState.Purpose.SAFETY ? ScheduledExecutionUrgency.COMBAT : ScheduledExecutionUrgency.BACKGROUND;
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), locomotion).blocksPerTick()));
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, locomotion, urgency, geometry, () ->
+        var goal = new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, locomotion, urgency, geometry, () ->
                 PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
                         ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(authority.owner().subject()))), authority),
                         job.seat().map(use -> io.farfrontier.palemirror.frontier.v3.model.seating.SeatContacts.passages(geometry, use.place()))
                             .orElseGet(() -> PedestrianLocalDeparture.interiorPassages(geometry, authority.profile().orElseThrow().settlementId(), body.location().supportingSurface()))),
-                job.routeHint().map(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof::surfaces).orElseGet(List::of)));
+                job.routeHint().map(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof::surfaces).orElseGet(List::of));
+        if (job.phase() == ResidentBehaviourState.Phase.ESCAPING) {
+            var path = job.routeHint().orElseThrow();
+            goal = goal.within(LocalNavigationEnvelope.around(path.origin().standingBody(), path.destination().standingBody()));
+        }
+        return Optional.of(goal);
     }
     private Optional<FrontierV3OwnedBodyTravel.Goal> presence(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
         if (grant.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY) throw new IllegalArgumentException("presence body capability has another controller");

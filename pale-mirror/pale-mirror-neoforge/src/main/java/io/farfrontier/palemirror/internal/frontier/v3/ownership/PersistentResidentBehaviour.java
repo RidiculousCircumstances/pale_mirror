@@ -15,7 +15,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** Addressed personal-purpose decisions; waiting for a grant never retains a worker thread. */
 public final class PersistentResidentBehaviour extends EventSourcedBehavior<PersistentResidentBehaviour.Command, ResidentBehaviourState.Changed, ResidentBehaviourState> {
     public sealed interface Command permits OwnerStop, Review, Read, Threatened, AuthorityChanged, Delivered, CheckpointDelivered, Retry { }
-    public record Review(long revision, ResidentBehaviourReview.Input input, ActorRef<Receipt> reply) implements Command { }
+    public record Review(ResidentBehaviourState basis, ResidentBehaviourReview.Input input, ActorRef<Receipt> reply) implements Command { }
     public record Read(ActorRef<Receipt> reply) implements Command { }
     public record Threatened(ResidentBehaviourState.Threat threat) implements Command { }
     public record AuthorityChanged(PersistentResidentAuthority.Projection publication) implements Command { }
@@ -58,9 +58,11 @@ public final class PersistentResidentBehaviour extends EventSourcedBehavior<Pers
                     return Effect().persist(event.orElseThrow()).thenRun(this::publishAndResume);
                 })
                 .onCommand(Review.class, (state, command) -> {
-                    if (command.revision() != state.revision()) return Effect().reply(command.reply(), new Receipt(false, state));
-                    var source = command.input(); var input = new ResidentBehaviourReview.Input(source.person(), source.offer(), source.saferTarget(), source.ordinaryNeed(),
-                            source.settledSeat(), source.sight(), rejected, source.tick(), source.saferRouteHint());
+                    var source = command.input(); var actor = source.person().authority().owner().subject();
+                    if (!state.reviewBasisMatches(command.basis(), actor))
+                        return Effect().reply(command.reply(), new Receipt(false, state));
+                    var input = new ResidentBehaviourReview.Input(source.person(), source.offer(), source.saferTarget(), source.ordinaryNeed(),
+                            source.settledSeat(), source.sight(), rejected, source.tick(), source.saferRouteHint(), source.escapeStep());
                     var event = ResidentBehaviourReview.review(state, routines, safety, input);
                     if (event.isEmpty()) { resume(state); return Effect().reply(command.reply(), new Receipt(false, state)); }
                     event.orElseThrow().apply(state); dirty.add(input.person().authority().owner().subject());

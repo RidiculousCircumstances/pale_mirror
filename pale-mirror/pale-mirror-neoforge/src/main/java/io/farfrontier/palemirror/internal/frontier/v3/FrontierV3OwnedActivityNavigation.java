@@ -107,6 +107,14 @@ final class FrontierV3OwnedActivityNavigation {
             FrontierV3GoalNavigation.stop(actor, actuation);
             gate = "WAITING_ACTIVITY_CLEARANCE"; return;
         }
+        if (current.localEnvelope().isPresent()) {
+            var scope = new FrontierV3NavigationScope.Restricted(current.localEnvelope().orElseThrow());
+            var order = current.order();
+            var goal = new FrontierV3GoalNavigation.Goal(order.legalStations(), order.capability(), scope, Optional.of(order), current.routeHint());
+            var result = FrontierV3GoalNavigation.pursue(level, actor, goal, actuation, current.pace());
+            gate = result.status() + ":" + result.reason();
+            return;
+        }
         boolean overtaken = false; long preparedRevision = -1;
         // A changed observation outside this journey cannot discard completed work.
         // Adopt first; at most one newer snapshot is prepared while native collision

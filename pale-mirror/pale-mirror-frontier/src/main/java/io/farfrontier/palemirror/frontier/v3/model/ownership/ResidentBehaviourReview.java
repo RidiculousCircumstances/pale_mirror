@@ -28,13 +28,14 @@ public final class ResidentBehaviourReview {
     }
     public record Input(Person person, Optional<Job> offer, Optional<SurfaceAnchor> saferTarget, boolean ordinaryNeed,
             Optional<ResidentSeatProgress> settledSeat, Optional<Sight> sight, Set<ResidentAuthorityChange> rejected, long tick,
-            Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof> saferRouteHint) {
+            Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof> saferRouteHint,
+            Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof> escapeStep) {
         public Input(Person person, Optional<Job> offer, Optional<SurfaceAnchor> saferTarget, boolean ordinaryNeed,
                 Optional<ResidentSeatProgress> settledSeat, Optional<Sight> sight, Set<ResidentAuthorityChange> rejected, long tick) {
-            this(person, offer, saferTarget, ordinaryNeed, settledSeat, sight, rejected, tick, Optional.empty());
+            this(person, offer, saferTarget, ordinaryNeed, settledSeat, sight, rejected, tick, Optional.empty(), Optional.empty());
         }
         public Input { Objects.requireNonNull(person); Objects.requireNonNull(offer); Objects.requireNonNull(saferTarget); Objects.requireNonNull(settledSeat); Objects.requireNonNull(sight);
-            rejected = Set.copyOf(rejected); Objects.requireNonNull(saferRouteHint);
+            rejected = Set.copyOf(rejected); Objects.requireNonNull(saferRouteHint); Objects.requireNonNull(escapeStep);
             if (tick < 0 || saferRouteHint.filter(path -> !saferTarget.equals(Optional.of(path.destination()))).isPresent()) throw new IllegalArgumentException("invalid personal clock or target/path correlation"); }
     }
     public static Optional<Changed> threat(ResidentBehaviourState state, Threat threat) {
@@ -123,18 +124,35 @@ public final class ResidentBehaviourReview {
                         && person.body().travel().isEmpty() && authority.pending().isEmpty()) {
                     var release = new ResidentAuthorityChange.Release(authority.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE, ++sequence), authority.generation(), currentJob.admission().successor());
                     jobs.put(actor, currentJob.releasing(release, tick));
-                } else if (!finish && authority.pending().isEmpty() && currentJob.purpose() == Purpose.SAFETY && (currentJob.phase() == Phase.SELECTING || currentJob.phase() == Phase.PAUSING) &&
+                } else if (!finish && authority.pending().isEmpty() && currentJob.purpose() == Purpose.SAFETY
+                        && currentJob.phase() == Phase.SELECTING && currentJob.goalRevision() == 1
+                        && acceptedEscapeStep(input, current, actor)) {
+                    jobs.put(actor, currentJob.escapeStep(input.escapeStep().orElseThrow(), tick));
+                } else if (!finish && authority.pending().isEmpty() && currentJob.purpose() == Purpose.SAFETY
+                        && (currentJob.phase() == Phase.SELECTING || currentJob.phase() == Phase.PAUSING || currentJob.phase() == Phase.ESCAPING) &&
                     input.saferTarget().isPresent() && !input.saferTarget().orElseThrow().equals(currentJob.target())
                         && input.saferRouteHint().filter(path -> !path.origin().equals(person.body().body().location().supportingSurface())).isEmpty()
                         && !EvasionDestinations.rank(person.body().body().location().supportingSurface(), Optional.ofNullable(threats.get(actor)).flatMap(Threat::visibleTarget),
                             List.of(input.saferTarget().orElseThrow()), List.of(), safety).isEmpty())
                     jobs.put(actor, currentJob.target(input.saferTarget().orElseThrow(), input.saferRouteHint(), tick));
+                else if (!finish && currentJob.phase() == Phase.ESCAPING
+                        && (person.arrived(currentJob) || tick >= currentJob.phaseAt() + 2L * safety.reviewTicks()))
+                    jobs.put(actor, currentJob.phase(Phase.SELECTING, tick));
                 else if (!finish && currentJob.phase() == Phase.WALKING && person.arrived(currentJob))
                     jobs.put(actor, currentJob.phase(currentJob.seat().isPresent() ? Phase.SEATING : Phase.PAUSING, tick));
             }
         }
         return threats.equals(state.threats()) && jobs.equals(state.jobs()) && cooldowns.equals(state.cooldowns()) && sequence == state.sequence() ? Optional.empty()
                 : Optional.of(new Changed(state.revision(), state.changed(jobs, threats, cooldowns, sequence)));
+    }
+    private static boolean acceptedEscapeStep(Input input, ResidentBehaviourState state, SubjectId actor) {
+        var threat = state.threats().get(actor);
+        var origin = input.person().body().body().location().supportingSurface();
+        return threat != null && input.escapeStep().filter(step -> step.edges() == 1 && step.origin().equals(origin))
+                .filter(step -> step.destination().y() == origin.y()
+                        && Math.abs(step.destination().x() - origin.x()) + Math.abs(step.destination().z() - origin.z()) == 1)
+                .filter(step -> threat.visibleTarget().filter(target -> EvasionDestinations.startsAway(origin, step.destination(), target)).isPresent())
+                .isPresent();
     }
     private static boolean admissible(Job job, ResidentAuthorityState authority) {
         var current = authority.current(); var admission = job.admission().admission();
