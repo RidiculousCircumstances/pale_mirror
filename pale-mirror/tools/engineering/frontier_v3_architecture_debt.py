@@ -57,8 +57,8 @@ SCHEDULE_QUEUE = FRONTIER_MAIN / "kernel/ScheduledActionQueue.java"
 GENERIC_SCENE_PREDICATE_SOURCES = (
     FRONTIER_MAIN / "model/FrontierSceneAdmission.java",
     FRONTIER_MAIN / "model/FrontierSceneOwnerSupport.java",
-    NEOFORGE_MAIN / "FrontierV3SceneExecutor.java",
-    NEOFORGE_MAIN / "FrontierV3SceneReadiness.java",
+    NEOFORGE_MAIN / "FrontierV3OwnedActivityNavigation.java",
+    NEOFORGE_MAIN / "FrontierV3PersistentHost.java",
 )
 FORCED_CHUNK_LOAD = re.compile(r"\.getChunkAt\s*\(")
 MODEL_FORBIDDEN_IMPORT = re.compile(

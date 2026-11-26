@@ -34,12 +34,10 @@ class FrontierV3ArchitectureDebtTest(unittest.TestCase):
         broken = copy.deepcopy(self.actual)
         generic = (
             "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/"
-            "internal/frontier/v3/FrontierV3SceneExecutor.java"
+            "internal/frontier/v3/FrontierV3OwnedActivityNavigation.java"
         )
-        broken["forbidden_scene_cause_predicates"][generic] = (
-            self.policy["forbidden_scene_cause_predicates"]["allowed_files"][generic] + 1
-        )
-        with self.assertRaisesRegex(DebtError, "per-file ceiling exceeded"):
+        broken["forbidden_scene_cause_predicates"][generic] = 1
+        with self.assertRaisesRegex(DebtError, "spread to unapproved files"):
             validate(ROOT, self.policy, broken)
 
     def test_rejects_more_positional_enum_tags(self) -> None:

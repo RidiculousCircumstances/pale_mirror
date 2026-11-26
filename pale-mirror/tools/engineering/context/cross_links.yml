@@ -1,8 +1,7 @@
 schema_version: 1
 
 # Navigation index only: canonical contract wording remains in governance docs.
-# Every architecture.yml component has one base mapping; narrower entries are
-# selected by longest prefix and make the active F0.6R3 ownership chain reviewable.
+# Component mappings are supplemented by paths to current implementation boundaries.
 contracts:
   - id: component-owner-runtime-libraries
     owner: owner_runtime_libraries
@@ -65,89 +64,53 @@ contracts:
     critical_flows: [agent-assist-feedback]
     verification_families: [focused-python]
 
-  - id: f06r3-canonical-work
+  - id: current-navigation
+    owner: neoforge
+    paths:
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResidentNavigation.java
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedActivityNavigation.java
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NativePathPreparations.java
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3MinecraftGoalNavigation.java
+    canonical_refs: [docs/frontier-v3-goal-navigation.md]
+    critical_flows: [frontier-v3-hot-cold-scene]
+    verification_families: [focused-java, critical-code]
+
+  - id: current-route-calculation
     owner: frontier_v3
     paths:
-      - pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierResourceSiteHarvestSceneSupport.java
-      - pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierResourceSitePlan.java
-      - pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/HumanAssignmentProjection.java
-      - pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ResourceSiteHarvestTraversal.java
-      - pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierSceneBehaviors.java
-      - pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/AmbientActorProcess.java
-    canonical_refs: [docs/frontier-v3-execution-semantics.md, docs/frontier-v3-materialization-completeness.md]
+      - pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/navigation/
+    canonical_refs: [docs/frontier-v3-goal-navigation.md]
+    critical_flows: [frontier-v3-hot-cold-scene]
+    verification_families: [focused-java]
+
+  - id: current-resident-economy
+    owner: neoforge
+    paths:
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResidentEconomy.java
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedMealPlanning.java
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedLogisticsPlanning.java
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedFieldWork.java
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedProductionStations.java
+    canonical_refs: [docs/agent-assist-toolchain.md, docs/frontier-v3-execution-semantics.md]
     critical_flows: [frontier-v3-hot-cold-scene]
     verification_families: [focused-java, critical-code]
-  - id: f06r3-hot-cold-driver
+
+  - id: current-native-diagnostics
     owner: neoforge
     paths:
-      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResourceSiteHarvestSceneExecutor.java
-      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ServerRuntime.java
-    canonical_refs: [docs/frontier-v3-execution-semantics.md, docs/frontier-v3-seamless-foundation.md]
-    critical_flows: [frontier-v3-hot-cold-scene]
-    verification_families: [focused-java, critical-code]
-  - id: f06r3-exact-actor-carrier
-    owner: neoforge
-    paths:
-      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3AmbientActorExecutor.java
-      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3AmbientCarrierLedger.java
-    canonical_refs: [docs/frontier-v3-execution-semantics.md, docs/frontier-v3-seamless-foundation.md]
-    critical_flows: [frontier-v3-exact-actor-unload-return, frontier-v3-hot-cold-scene]
-    verification_families: [focused-java, critical-code]
-  - id: f06r3-minecraft-adoption-reconciliation
-    owner: neoforge
-    paths:
-      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3SceneExecutor.java
-      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ScenePresentation.java
-      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResourceSiteExecutor.java
-      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3AmbientActorLocalTargets.java
-    canonical_refs: [docs/frontier-v3-execution-semantics.md, docs/frontier-v3-materialization-completeness.md]
-    critical_flows: [frontier-v3-hot-cold-scene, frontier-v3-exact-actor-unload-return]
-    verification_families: [focused-java, critical-code]
-  - id: f06r3-graybox-projection
-    owner: neoforge
-    paths:
-      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3GrayboxExecutor.java
-    canonical_refs: [docs/frontier-v3-diagnostic-plane.md, docs/frontier-v3-execution-semantics.md]
-    critical_flows: [frontier-v3-hot-cold-scene, frontier-v3-diagnostic-causality]
-    verification_families: [focused-java, critical-code]
-  - id: f06r3-diagnostic-adoption
-    owner: neoforge
-    paths:
-      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ProjectionWorkDiagnostic.java
-      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ServerLifecycle.java
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ServerDiagnostic.java
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NavigationQueueDiagnostic.java
     canonical_refs: [docs/frontier-v3-diagnostic-plane.md]
     critical_flows: [frontier-v3-diagnostic-causality]
-    verification_families: [focused-java, critical-code]
-  - id: f06r3-persistence-restart
+    verification_families: [focused-java]
+
+  - id: current-world-recovery
     owner: neoforge
     paths:
-      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierFileStore.java
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ServerLifecycle.java
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PersistentHost.java
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3CheckpointStop.java
+      - pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NaturalGenesis.java
     canonical_refs: [docs/frontier-v3-execution-semantics.md]
     critical_flows: [frontier-v3-restart-recovery]
-    verification_families: [focused-java, critical-code]
-  - id: f06r3-native-carrier
-    owner: frontier_v3_test_harness
-    paths:
-      - tools/frontier-v3-test-pilot/scenarios/disposable-f06r3-recovered-duty.json
-      - tools/frontier-v3-test-pilot/src/f06r3-recovered-duty-carrier.mjs
-    canonical_refs: [docs/frontier-v3-diagnostic-plane.md, docs/frontier-v3-materialization-completeness.md]
-    critical_flows: [frontier-v3-test-pilot-causality]
-    verification_families: [focused-node, native-causal]
-
-active_tasks:
-  f06r3:
-    order: docs/work-orders/PM-F06R3-SHARED-HOT-LOCOMOTION-DUTY-CYCLE-01.md
-    canonical_refs:
-      - docs/frontier-v3-execution-semantics.md
-      - docs/frontier-v3-seamless-foundation.md
-      - docs/frontier-v3-materialization-completeness.md
-      - docs/frontier-v3-diagnostic-plane.md
-    contract_ids:
-      - f06r3-canonical-work
-      - f06r3-hot-cold-driver
-      - f06r3-exact-actor-carrier
-      - f06r3-minecraft-adoption-reconciliation
-      - f06r3-graybox-projection
-      - f06r3-diagnostic-adoption
-      - f06r3-persistence-restart
-      - f06r3-native-carrier
+    verification_families: [critical-code]

@@ -33,29 +33,32 @@ class RepositoryContextContractTest(unittest.TestCase):
         self.assertNotIn("delete_project", context.READ_ONLY_TOOLS)
         self.assertIn("pm_context_task", context.READ_ONLY_TOOLS)
 
-    def test_declarative_index_covers_all_architecture_components_and_f06r3(self):
-        value = context.task_context("farmer last-cell HOT COLD restart re-entry")
+    def test_task_context_uses_current_checkout_and_explicit_paths(self):
         index = context.cross_links()
         declared = {component["name"] for component in context.architecture()["components"]}
         base = {contract["owner"] for contract in index["contracts"] if contract["id"].startswith("component-")}
         self.assertEqual(declared, base)
-        self.assertEqual(["frontier_v3"], next(anchor["owners"] for anchor in value["anchors"] if "FrontierResourceSiteHarvestSceneSupport" in anchor["path"]))
-        self.assertIn("neoforge", {owner for anchor in value["anchors"] for owner in anchor["owners"]})
-        self.assertIn("frontier_v3_test_harness", {owner for anchor in value["anchors"] for owner in anchor["owners"]})
-        self.assertTrue(any(anchor["path"].endswith("FrontierV3ServerRuntime.java") for anchor in value["anchors"]))
-        self.assertTrue(any(anchor["path"].endswith("FrontierV3ServerLifecycle.java") for anchor in value["anchors"]))
-        self.assertTrue(any(anchor["path"].endswith("FrontierV3ScenePresentation.java") for anchor in value["anchors"]))
-        self.assertEqual(declared, set(value["all_components"]))
-        self.assertEqual({"frontier-v3-hot-cold-scene", "frontier-v3-exact-actor-unload-return", "frontier-v3-diagnostic-causality", "frontier-v3-restart-recovery", "frontier-v3-test-pilot-causality"}, {flow["id"] for flow in value["critical_flows"]})
+        for contract in index["contracts"]:
+            for path in contract["paths"]:
+                self.assertTrue((context.IMPLEMENTATION / path).exists(), path)
+        current = context.task_context("current route preparation after an owner wake")
+        self.assertEqual(str(context.GOVERNANCE / "CONTINUITY.md"), current["active_context"])
+        self.assertEqual(str(context.IMPLEMENTATION), current["implementation"])
+        self.assertEqual(declared, set(current["all_components"]))
+        self.assertNotIn("governed", current)
+        path = "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedActivityNavigation.java"
+        routed = context.task_context("how bodies move", [path])
+        self.assertIn("current-navigation", routed["governed"]["contract_ids"])
 
     def test_generic_path_and_change_context_are_governed_and_unmapped_is_explicit(self):
-        graybox = context.context_for_path("pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3GrayboxExecutor.java")
-        self.assertIn("neoforge", graybox["owners"])
-        self.assertIn("f06r3-graybox-projection", graybox["contract_ids"])
-        self.assertIn("frontier-v3-diagnostic-causality", graybox["critical_flows"])
+        native = "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/"
+        diagnostic = context.context_for_path(native + "FrontierV3ServerDiagnostic.java")
+        self.assertIn("neoforge", diagnostic["owners"])
+        self.assertIn("current-native-diagnostics", diagnostic["contract_ids"])
+        self.assertIn("frontier-v3-diagnostic-causality", diagnostic["critical_flows"])
         change = context.context_for_change([
-            "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ProjectionWorkDiagnostic.java",
-            "tools/frontier-v3-test-pilot/src/f06r3-recovered-duty-carrier.mjs",
+            native + "FrontierV3PersistentHost.java",
+            "tools/frontier-v3-test-pilot/src/run-isolated-scenario.mjs",
         ])
         self.assertIn("neoforge", change["owners"])
         self.assertIn("frontier_v3_test_harness", change["owners"])

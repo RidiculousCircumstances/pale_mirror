@@ -43,6 +43,11 @@ historical_surface_active_references:
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/RouteConstructionStateSupport.java: 2
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/RouteMaintenanceStateSupport.java: 2
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/SettlementServiceInputIssueStateSupport.java: 1
+    # Current exact stock operations use ACTIVE alongside declaration and custody proof.
+    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/IndependentContainerSlotChanged.java: 1
+    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/EquipmentContainerMove.java: 2
+    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ManufacturedEquipmentOrigin.java: 1
+    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/StationEquipmentOrigin.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/ContainerSurfaceProcess.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/DecontaminationProcess.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/DefenderEquipmentProcess.java: 1
@@ -88,18 +93,13 @@ scene_cause_type_branches:
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/persistence/SceneCauseStateCodec.java: 8
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/persistence/SettlementServiceWorkPayloadCodecs.java: 1
 
-# The closed SceneBehavior registry is the only production dispatch boundary.
-# Direct `FrontierSceneBehaviors.isX(...)` predicates inside generic scene
-# infrastructure are a cause-specific branch leak. The retained baseline is
-# explicit and shrinking; in particular, adding harvest policy back to
-# FrontierV3SceneExecutor breaks this guard before runtime.
+# Common scene admission, host lifecycle and activity navigation must not
+# select a concrete activity policy through historical scene predicates.
 forbidden_scene_cause_predicates:
-  max_total: 6
+  max_total: 2
   allowed_files:
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierSceneAdmission.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierSceneOwnerSupport.java: 1
-    pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3SceneExecutor.java: 1
-    pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3SceneReadiness.java: 3
 
 v3_gametest_forced_chunk_loads:
   max_total: 0

@@ -422,7 +422,7 @@ def cross_links() -> dict[str, Any]:
         index = yaml.safe_load(CROSS_LINKS.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as exc:
         raise ContextError("cross-link index is unavailable") from exc
-    if not isinstance(index, dict) or index.get("schema_version") != 1 or not isinstance(index.get("contracts"), list) or not isinstance(index.get("active_tasks"), dict):
+    if not isinstance(index, dict) or index.get("schema_version") != 1 or not isinstance(index.get("contracts"), list):
         raise ContextError("cross-link index has an invalid shape")
     component_names = {component.get("name") for component in architecture().get("components", [])}
     covered = set()
@@ -443,15 +443,6 @@ def cross_links() -> dict[str, Any]:
         if str(contract["id"]).startswith("component-"): covered.add(contract["owner"])
     if covered != component_names:
         raise ContextError("cross-link index does not cover every architecture component")
-    for task in index["active_tasks"].values():
-        if not isinstance(task, dict) or set(task) != {"order", "canonical_refs", "contract_ids"}:
-            raise ContextError("cross-link active task is invalid")
-        if not isinstance(task["order"], str) or not (GOVERNANCE / task["order"]).is_file():
-            raise ContextError("cross-link active task order is unavailable")
-        if not all(isinstance(reference, str) and (GOVERNANCE / reference).is_file() for reference in task["canonical_refs"]):
-            raise ContextError("cross-link active task reference is unavailable")
-        if not all(isinstance(contract_id, str) for contract_id in task["contract_ids"]):
-            raise ContextError("cross-link active task contract is invalid")
     return index
 
 
@@ -503,26 +494,16 @@ def context_for_change(values: list[str]) -> dict[str, Any]:
             "paths": paths, "unmapped_paths": unmapped, "graph_states": graph_states, **summary}
 
 
-def task_context(query: str) -> dict[str, Any]:
-    if not query or len(query) > MAX_QUERY_CHARS:
+def task_context(query: str, paths: list[str] | None = None) -> dict[str, Any]:
+    if not query.strip() or len(query) > MAX_QUERY_CHARS:
         raise ContextError("task query is invalid")
-    index = cross_links(); task = index["active_tasks"].get("f06r3")
-    if not isinstance(task, dict) or not isinstance(task.get("contract_ids"), list):
-        raise ContextError("active F0.6R3 cross-link task is unavailable")
-    contracts = {contract["id"]: contract for contract in index["contracts"]}
-    selected = [contracts.get(contract_id) for contract_id in task["contract_ids"]]
-    if any(contract is None for contract in selected): raise ContextError("active F0.6R3 cross-link task references an unknown contract")
-    anchors = unique([path for contract in selected for path in contract["paths"]])
-    governed = context_for_change(anchors)
-    if governed["state"] == "unmapped": raise ContextError("active F0.6R3 task has an unmapped anchor")
-    flow_ids = unique([flow for contract in selected for flow in contract["critical_flows"]])
-    flows = [flow for flow in architecture().get("critical_flows", []) if flow.get("id") in flow_ids]
-    return {"state": governed["state"], "query": query, "active_context": str(GOVERNANCE / "CONTINUITY.md"),
-            "routing_template": "f06r3", "template_order": str(GOVERNANCE / task["order"]),
-            "contracts": [str(GOVERNANCE / path) for path in task["canonical_refs"]], "critical_flows": flows,
-            "anchors": governed["paths"], "all_components": [component["name"] for component in architecture().get("components", [])],
-            "governed": governed,
-            "advisory": "Verify graph suggestions in these source anchors and canonical documents."}
+    governed = context_for_change(paths) if paths is not None else None
+    return {"state": governed["state"] if governed else state()["state"],
+            "query": query, "active_context": str(GOVERNANCE / "CONTINUITY.md"),
+            "implementation": str(IMPLEMENTATION),
+            "all_components": [component["name"] for component in architecture().get("components", [])],
+            **({"governed": governed} if governed else {}),
+            "advisory": "Read the current continuity ledger and use code search to discover paths, then request governed path context."}
 
 
 def bounded_graph(operation: str, value: str | list[str]) -> dict[str, Any]:
@@ -577,15 +558,17 @@ def mcp_response(message: dict[str, Any]) -> dict[str, Any] | None:
     if method == "notifications/initialized": return None
     if method == "initialize": return {"jsonrpc": "2.0", "id": request_id, "result": {"protocolVersion": PROTOCOL, "serverInfo": {"name": "pale-mirror-context", "version": "1.0.0"}, "capabilities": {"tools": {}}}}
     if method == "tools/list":
-        descriptions = {"pm_context_status": "Current pinned graph and dirty-worktree freshness.", "pm_context_index": "Index only the fixed Pale Mirror implementation checkout.", "pm_context_task": "Current continuity plus bounded F0.6R3 template anchors; use path/change for other components.", "pm_context_path": "Governed owner/contract/flow routing for one fixed-repository path.", "pm_context_change": "Governed union routing for fixed-repository changed paths.", "pm_context_trace": "Bounded call trace and one-hop similarity/semantic neighbors.", "pm_context_impact": "Bounded graph hints joined to governed changed-path consequences.", "pm_context_search": "Bounded lexical, semantic and code search; labels stale graph hints without reindexing."}
-        return {"jsonrpc": "2.0", "id": request_id, "result": {"tools": [{"name": name, "description": descriptions[name], "inputSchema": {"type": "object", "additionalProperties": False, "properties": ({"query": {"type": "string", "maxLength": MAX_QUERY_CHARS}} if name in {"pm_context_task", "pm_context_search"} else {"path": {"type": "string", "maxLength": 512}} if name == "pm_context_path" else {"symbol": {"type": "string", "maxLength": MAX_QUERY_CHARS}} if name == "pm_context_trace" else {"paths": {"type": "array", "maxItems": MAX_RESULTS, "items": {"type": "string", "maxLength": 512}}} if name in {"pm_context_change", "pm_context_impact"} else {})}} for name in READ_ONLY_TOOLS]}}
+        descriptions = {"pm_context_status": "Current pinned graph and dirty-worktree freshness.", "pm_context_index": "Index only the fixed Pale Mirror implementation checkout.", "pm_context_task": "Current continuity and implementation checkout, with optional governed context for explicit paths.", "pm_context_path": "Governed owner/contract/flow routing for one fixed-repository path.", "pm_context_change": "Governed union routing for fixed-repository changed paths.", "pm_context_trace": "Bounded call trace and one-hop similarity/semantic neighbors.", "pm_context_impact": "Bounded graph hints joined to governed changed-path consequences.", "pm_context_search": "Bounded lexical, semantic and code search; labels stale graph hints without reindexing."}
+        return {"jsonrpc": "2.0", "id": request_id, "result": {"tools": [{"name": name, "description": descriptions[name], "inputSchema": {"type": "object", "additionalProperties": False, "properties": ({"query": {"type": "string", "maxLength": MAX_QUERY_CHARS},
+                                  "paths": {"type": "array", "minItems": 1, "maxItems": MAX_RESULTS, "items": {"type": "string", "maxLength": 512}}}
+                                 if name == "pm_context_task" else {"query": {"type": "string", "maxLength": MAX_QUERY_CHARS}} if name == "pm_context_search" else {"path": {"type": "string", "maxLength": 512}} if name == "pm_context_path" else {"symbol": {"type": "string", "maxLength": MAX_QUERY_CHARS}} if name == "pm_context_trace" else {"paths": {"type": "array", "maxItems": MAX_RESULTS, "items": {"type": "string", "maxLength": 512}}} if name in {"pm_context_change", "pm_context_impact"} else {})}} for name in READ_ONLY_TOOLS]}}
     if method != "tools/call" or not isinstance(message.get("params"), dict): raise ContextError("unsupported MCP operation")
     name = message["params"].get("name"); arguments = message["params"].get("arguments", {})
     if not isinstance(arguments, dict) or name not in READ_ONLY_TOOLS: raise ContextError("MCP operation is not in Pale Mirror read-only allowlist")
     activate_workspace()
     if name == "pm_context_status": result = state()
     elif name == "pm_context_index": result = index()
-    elif name == "pm_context_task": result = task_context(str(arguments.get("query", "")))
+    elif name == "pm_context_task": result = task_context(str(arguments.get("query", "")), arguments.get("paths"))
     elif name == "pm_context_path": result = context_for_path(str(arguments.get("path", "")))
     elif name == "pm_context_change": result = context_for_change(arguments.get("paths", []))
     elif name == "pm_context_trace": result = bounded_graph("trace", str(arguments.get("symbol", "")))
