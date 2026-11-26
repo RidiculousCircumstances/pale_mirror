@@ -50,6 +50,12 @@ public final class ImmutableRegionMap<V> extends AbstractMap<Region, V> {
         @Override public V get(Object key) { return key instanceof Region region ? get(region.x(), region.z()) : null; }
         @Override public int size() { return offsets.length; }
         @Override public int hashCode() { return hash; }
+        @Override public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof PageValues<?> page)) return super.equals(other);
+            return hash == page.hash && baseX == page.baseX && baseZ == page.baseZ
+                    && Arrays.equals(offsets, page.offsets) && Arrays.equals(values, page.values);
+        }
         @Override public Set<Entry<Region, V>> entrySet() {
             return Collections.unmodifiableSet(new AbstractSet<>() {
                 @Override public int size() { return offsets.length; }
@@ -70,9 +76,13 @@ public final class ImmutableRegionMap<V> extends AbstractMap<Region, V> {
     private static final class Part<V> {
         final PageValues<V> values;
         final int hash;
+        final RegionalFactVersion version;
         Part(Map<Region, V> values) { this(values, values.hashCode()); }
         Part(Map<Region, V> values, int hash) {
             this.values = new PageValues<>(values, hash); this.hash = hash;
+            // Canonicalize comparison evidence, preserving the caller's actual
+            // values: unchanged regional tokens retain their own identities.
+            version = RegionalFactVersion.of(this.values);
         }
     }
     private final Map<Page, Part<V>> pages;
@@ -172,7 +182,7 @@ public final class ImmutableRegionMap<V> extends AbstractMap<Region, V> {
         var changed = new HashSet<Region>(); var keys = new HashSet<>(pages.keySet()); keys.addAll(prior.pages.keySet());
         for (var page : keys) {
             var a = pages.get(page); var b = prior.pages.get(page);
-            if (a == b) continue;
+            if (a == b || a != null && b != null && a.version.equals(b.version)) continue;
             var before = b == null ? Map.<Region, Object>of() : b.values;
             var after = a == null ? Map.<Region, V>of() : a.values;
             var regions = new HashSet<>(before.keySet()); regions.addAll(after.keySet());
@@ -208,7 +218,7 @@ public final class ImmutableRegionMap<V> extends AbstractMap<Region, V> {
         if (size != map.size || hash != map.hash || !pages.keySet().equals(map.pages.keySet())) return false;
         for (var page : pages.keySet()) {
             var a = pages.get(page); var b = map.pages.get(page);
-            if (a != b && !a.values.equals(b.values)) return false;
+            if (a != b && !a.version.equals(b.version)) return false;
         }
         return true;
     }

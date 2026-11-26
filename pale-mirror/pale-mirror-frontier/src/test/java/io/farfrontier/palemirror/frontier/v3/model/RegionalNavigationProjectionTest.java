@@ -7,6 +7,30 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RegionalNavigationProjectionTest {
+    @Test void publishedEqualPagesDoNotRescanTheirFactsAndCollidingChangesStayDistinct() {
+        var comparisons = new java.util.concurrent.atomic.AtomicInteger();
+        var left = new HashMap<Region, CountedValue>();
+        var right = new HashMap<Region, CountedValue>();
+        for (int x = -16; x < 0; x++) for (int z = 16; z < 32; z++) {
+            left.put(new Region(x, z), new CountedValue("Aa", comparisons));
+            right.put(new Region(x, z), new CountedValue("Aa", comparisons));
+        }
+        var first = ImmutableRegionMap.copyOf(left);
+        var same = ImmutableRegionMap.copyOf(right);
+        comparisons.set(0);
+        for (int i = 0; i < 8; i++) {
+            assertEquals(first, same);
+            assertTrue(same.changesFrom(first).isEmpty());
+        }
+        assertEquals(0, comparisons.get(), "completed equal page facts must not be rescanned per route candidate");
+        var changed = new Region(-3, 20);
+        right.put(changed, new CountedValue("BB", comparisons));
+        var collision = ImmutableRegionMap.copyOf(right);
+        assertEquals(first.hashCode(), collision.hashCode());
+        assertNotEquals(first, collision);
+        assertEquals(Set.of(changed), collision.changesFrom(first));
+        assertTrue(first.changesFrom(same).isEmpty(), "publication cannot mutate an earlier page");
+    }
     @Test void pageRectangleMembershipMatchesOrdinaryRegionSetsAcrossSignedBoundariesAndRemoval() {
         var values = new HashMap<Region, Integer>();
         for (int x = -18; x <= 18; x++) for (int z = -18; z <= 18; z++)
