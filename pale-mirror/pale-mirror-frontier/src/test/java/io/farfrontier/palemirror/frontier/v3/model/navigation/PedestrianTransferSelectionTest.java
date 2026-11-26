@@ -327,6 +327,19 @@ class PedestrianTransferSelectionTest {
         }
         assertEquals(Set.of(at(1), at(2)), acquiredAfterMove, "the new origin acquires once its obsolete shared predecessor is released");
     }
+    @Test void unrelatedWorkersJoiningAndLeavingCannotRestartAStableParticipantsApproach() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(1, 2);
+        PedestrianRoutePlanner routes = (g, from, to) -> to.equals(at(20)) || from.equals(at(1)) ? found(from, to) : pending();
+        Optional<PedestrianTransferSelection.Selected<Integer, Integer>> selected = Optional.empty();
+        for (int turn = 0; turn < 24 && selected.isEmpty(); turn++) {
+            var pool = turn % 2 == 0 ? List.of(0, 1, 2) : List.of(0, 1);
+            var result = PedestrianRoutePlanning.prepareCursor(routes, PedestrianCalculationMemory.empty(),
+                    () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> pool,
+                            (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10))), PreparationSliceBudget.bounded(1)));
+            selected = result.observation().result().orElse(Optional.empty());
+        }
+        assertEquals(1, selected.orElseThrow().worker(), "unrelated membership changes must not discard another participants retained candidate position");
+    }
     @Test void changedGeometryRevalidatesTheSharedLegBeforeUsingAReadyWorker() throws Exception {
         var selector = new PedestrianTransferSelection<Integer, Integer>(1, 2);
         try (var binding = PedestrianRoutePlanning.bind((g, a, b) -> found(a, b))) {

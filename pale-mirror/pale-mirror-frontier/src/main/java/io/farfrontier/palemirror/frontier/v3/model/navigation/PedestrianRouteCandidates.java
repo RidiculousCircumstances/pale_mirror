@@ -30,6 +30,12 @@ public final class PedestrianRouteCandidates<T> {
         this.size = size; this.window = window;
     }
     public int pendingCount() { return pending.size(); }
+    /** The participant left this selection. Other saved positions stay intact. */
+    void retireChoice(long index) {
+        int position = pending.indexOf(index);
+        if (position >= 0) { pending.remove(position); if (position < inspected) inspected--; }
+        waiting.remove(index);
+    }
     boolean retainsDemand(long index, PedestrianDemandKey key) {
         var request = waiting.get(index);
         return request != null && key.equals(PedestrianDemandKey.of(request));

@@ -250,7 +250,7 @@ public final class HierarchicalPedestrianSearch {
     /** CPU admission does not grant memory for regional/corridor graphs. */
     synchronized PedestrianRouteResult advance(int budget, java.util.function.BooleanSupplier mayContinue, boolean allowHeavy) {
         this.mayContinue = Objects.requireNonNull(mayContinue);
-        if (budget < MIN_SLICE_WORK) throw new IllegalArgumentException("navigation slice cannot fit one bounded regional expansion");
+        if (budget < 1) throw new IllegalArgumentException("navigation slice work must be positive");
         if (terminal != null) return terminal;
         if (allowHeavy) prepareLocalReuse();
         if (!coverageChecked) {

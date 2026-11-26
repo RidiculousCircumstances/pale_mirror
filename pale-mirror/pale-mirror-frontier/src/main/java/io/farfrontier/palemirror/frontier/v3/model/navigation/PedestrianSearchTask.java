@@ -7,6 +7,10 @@ import java.util.function.Function;
 
 /** Server-owned generation and immutable worker slice. No worker publishes a result to callers. */
 final class PedestrianSearchTask {
+    // A flight rotates through the executor queue between short host grants.
+    // Bound its CPU quanta independently of coarse algorithm work, so a slow
+    // search cannot retain a scheduling slot until it accumulates MIN work.
+    private static final int MAX_CPU_QUANTA_PER_FLIGHT = 4;
     record Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress, boolean lightweight, boolean cpuYielded) { }
     private final Function<PedestrianRouteRequest, HierarchicalPedestrianSearch> factory;
     private PedestrianRouteRequest request;
@@ -83,10 +87,26 @@ final class PedestrianSearchTask {
         var captured = search;
         boolean capturedPermit = heavyPermit;
         try {
-            executor.execute(() -> {
-                try { result.complete(calculate(captured, budget, () -> !cancelled, capturedPermit)); }
-                catch (Throwable failure) { result.completeExceptionally(failure); }
-                finally { ready.run(); } // Notification only; publication stays with the owner.
+            executor.execute(new Runnable() {
+                int remaining = budget, spent, quanta;
+                boolean yielded;
+                @Override public void run() {
+                    Step completed = null; Throwable failure = null;
+                    try {
+                        var step = calculate(captured, remaining, () -> !cancelled, capturedPermit);
+                        spent = Math.addExact(spent, step.spent()); remaining -= step.spent();
+                        yielded |= step.cpuYielded();
+                        if (!cancelled && ++quanta < MAX_CPU_QUANTA_PER_FLIGHT && step.spent() > 0 && remaining > 0
+                                && step.cpuYielded() && step.result().status() == PedestrianRouteResult.Status.PLANNING
+                                && !step.result().reason().equals("PLANNING_HEAVY_CAPACITY")) {
+                            executor.execute(this); // A fresh host grant; peers already queued run first.
+                            return;
+                        }
+                        completed = new Step(step.result(), spent, step.progress(), step.lightweight(), yielded);
+                    } catch (Throwable problem) { failure = problem; }
+                    boolean published = failure == null ? result.complete(completed) : result.completeExceptionally(failure);
+                    if (published) ready.run(); // One notification, including an inline executor or requeue rejection.
+                }
             });
         } catch (RuntimeException rejected) { flight = null; throw rejected; }
     }

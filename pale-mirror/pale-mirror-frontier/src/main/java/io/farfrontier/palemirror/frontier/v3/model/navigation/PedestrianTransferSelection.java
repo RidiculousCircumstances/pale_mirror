@@ -19,8 +19,11 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
     private final PedestrianRouteCandidates<Indexed<Cargo>> transfers;
     private final int window;
     private final Function<Worker, ?> workerIdentity;
-    private List<?> workerKeys = List.of();
     private List<Worker> workers = List.of();
+    private final List<Object> workerSlots = new ArrayList<>();
+    private final Map<Object, Integer> workerIndices = new HashMap<>();
+    private final ArrayDeque<Integer> vacantWorkerSlots = new ArrayDeque<>();
+    private Map<Object, Worker> workerFacts = Map.of();
     private final Set<Long> workerRejected = new LinkedHashSet<>();
     private List<Long> retryIndices = List.of();
     private PedestrianRouteCandidates<Indexed<Cargo>> workerRetries;
@@ -68,6 +71,34 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
             retryTurn = true;
         }
     }
+    private void refreshWorkers(List<Worker> current) {
+        if (workers.equals(current)) return;
+        var facts = new LinkedHashMap<Object, Worker>();
+        for (var worker : current) {
+            var identity = Objects.requireNonNull(workerIdentity.apply(worker));
+            if (facts.put(identity, worker) != null) throw new IllegalArgumentException("duplicate participant identity");
+        }
+        // Reuse vacant slots, bounding metadata by the largest concurrent pool.
+        // An unrelated arrival/departure must not reset another worker's search.
+        for (var iterator = workerIndices.entrySet().iterator(); iterator.hasNext();) {
+            var entry = iterator.next();
+            if (facts.containsKey(entry.getKey())) continue;
+            int index = entry.getValue(); iterator.remove(); workerSlots.set(index, null); vacantWorkerSlots.addLast(index);
+            for (var match : allMatches()) if (match.approaches != null) match.approaches.retireChoice(index);
+        }
+        for (var identity : facts.keySet()) if (!workerIndices.containsKey(identity)) {
+            int index;
+            if (vacantWorkerSlots.isEmpty()) { index = workerSlots.size(); workerSlots.add(identity); }
+            else { index = vacantWorkerSlots.removeFirst(); workerSlots.set(index, identity); }
+            workerIndices.put(identity, index);
+        }
+        workers = current; workerFacts = Map.copyOf(facts);
+        for (var match : allMatches()) if (match.approaches != null) {
+            match.approaches.extendTo(workerSlots.size());
+            match.approaches.reconsiderDescriptions(); match.blocked = false;
+        }
+        reconsiderWorkers();
+    }
     public PedestrianRouteCandidates.Progress transferProgress() { return transfers.progress(); }
     public Optional<PedestrianRouteCandidates.Progress> approachProgress() {
         return observed == null ? Optional.empty() : Optional.ofNullable(observed.approaches).map(PedestrianRouteCandidates::progress);
@@ -92,17 +123,7 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
             PreparationSliceBudget budget) {
         if (awaitingWorkers) producerTurn = false;
         awaitingWorkers = false;
-        var currentWorkers = List.copyOf(availableWorkers.get());
-        var currentKeys = currentWorkers.stream().map(workerIdentity).toList();
-        if (!workerKeys.equals(currentKeys)) {
-            workerKeys = currentKeys; workers = currentWorkers;
-            for (var match : allMatches()) { match.approaches = null; match.blocked = false; }
-            reconsiderWorkers();
-        } else if (!workers.equals(currentWorkers)) {
-            workers = currentWorkers;
-            for (var match : allMatches()) if (match.approaches != null) { match.approaches.reconsiderDescriptions(); match.blocked = false; }
-            reconsiderWorkers();
-        }
+        refreshWorkers(List.copyOf(availableWorkers.get()));
         // A zero-cost exhausted child cannot spin this wrapper indefinitely.
         // Actual search/metadata transitions spend the shared caller budget.
         for (int visits = 0; visits < 2 * (window + 2) && budget.hasCapacity(); visits++) {
@@ -163,12 +184,14 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                 }
                 match.transfer = new Indexed<>(transfer.index(), choice.value(), choice.request());
                 if (workers.isEmpty()) { awaitingWorkers = true; phase = "WAITING_WORKER"; prefetchPending(); return Optional.empty(); }
-                if (match.approaches == null) match.approaches = new PedestrianRouteCandidates<>(workers.size(), workers.size());
+                if (match.approaches == null) match.approaches = new PedestrianRouteCandidates<>(workerSlots.size(), Integer.MAX_VALUE);
                 phase = "SELECTING_WORKER";
                 var result = match.approaches.advance(index -> {
-                    var worker = workers.get(Math.toIntExact(index));
+                    var identity = workerSlots.get(Math.toIntExact(index));
+                    var worker = identity == null ? null : workerFacts.get(identity);
+                    if (worker == null) return Optional.empty();
                     return describeApproach.apply(worker, match.transfer.value()).map(request -> new PedestrianRouteCandidates.Choice<>(worker, request));
-                }, budget, workers.size(), false, (index, request) -> {
+                }, budget, Integer.MAX_VALUE, false, (index, request) -> {
                     if (match.metadataOnly) return false;
                     var key = PedestrianDemandKey.of(request);
                     if (match.approaches.retainsDemand(index, key)) return true;
