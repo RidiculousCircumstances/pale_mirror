@@ -31,6 +31,14 @@ public final class PedestrianGeometryRevision {
     /** One retained calculation proof, not the shared world's knowledge directory. */
     public static final int MAX_REGIONS = 16_384;
     public record Region(int x, int z) {
+        /** Dense spatial sets need a dispersed hash. The record default 31*x+z
+         * makes adjacent rows collide and cluster in JDK immutable sets; building
+         * or querying a captured coverage set then approaches quadratic work.
+         * Coordinate equality remains the complete identity, including signs. */
+        @Override public int hashCode() {
+            return com.google.common.hash.Hashing.murmur3_32_fixed()
+                    .hashLong(((long) x << 32) | (z & 0xffff_ffffL)).asInt();
+        }
         public static Region at(BlockPosition position) {
             return new Region(Math.floorDiv(position.x(), 16), Math.floorDiv(position.z(), 16));
         }
