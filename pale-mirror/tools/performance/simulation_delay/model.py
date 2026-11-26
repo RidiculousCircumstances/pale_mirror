@@ -62,6 +62,8 @@ class Trace:
             self.edge(f.get("parent"),identifier,"created_by")
             if kind == "ClockTurn": self.edge(identifier,f.get("dependency"),"blocked_on")
             if kind == "DelayPoint":
+                if f.get("phase") == "DEPENDS_ON_ROUTE":
+                    self.edge(identifier,f.get("dependency"),"awaits_route")
                 if f.get("phase") == "COALESCED":
                     self.edge(f.get("causedBy"),identifier,"coalesced_notification")
                 if f.get("phase") in ("OBSERVED","ACCEPTED","REJECTED","OWNER_COMPLETION_BEGIN","RECEIPT_OBSERVED"):

@@ -36,9 +36,25 @@ final class FrontierV3ResidentNavigation {
                 action.run();
             }
         });
-        planner = new CooperativePedestrianPlanner(sliced);
+        var traceWorld = environment.geometry().bootstrap().worldId().value();
+        planner = new CooperativePedestrianPlanner(sliced, routeObserver(traceWorld));
         binding = PedestrianRoutePlanning.bind(planner); owner = environment; ready = Objects.requireNonNull(signal);
         planner.onReady(() -> { calculationReady.set(true); signal.run(); });
+    }
+    static CooperativePedestrianPlanner.Observer routeObserver(String traceWorld) {
+        return new CooperativePedestrianPlanner.Observer() {
+            @Override public boolean active() { return FrontierV3DelayTrace.pointsEnabled(); }
+            @Override public long request(PedestrianRouteRequest request, boolean newDemand) {
+                if (!FrontierV3DelayTrace.hasOperation()) return 0;
+                return FrontierV3DelayTrace.route(traceWorld, newDemand,
+                        request.start() + " → " + request.target() + " / " + request.extent());
+            }
+            @Override public void linked(long id) { FrontierV3DelayTrace.dependency(id, "DEPENDS_ON_ROUTE", ""); }
+            @Override public void phase(long id, String phase, String detail, long value) {
+                FrontierV3DelayTrace.routePhase(traceWorld, id, phase, detail, value);
+            }
+            @Override public void submit(long id, Runnable submission) { FrontierV3DelayTrace.underRoute(id, submission); }
+        };
     }
     static synchronized void beginTurn(FrontierV3ResidentEnvironment environment, long nativeTick) {
         require(environment);
@@ -115,9 +131,20 @@ final class FrontierV3ResidentNavigation {
             wake.run();
             return false;
         }
-        wakes.put(key, Objects.requireNonNull(wake)); waits.retain(key, step).forEach(planner::discardUnobserved);
-        waits.changed(step.acquire(waits.reads(key)), PedestrianRoutePlanning::readFact);
-        if (waits.ready(key) || !step.observation().awaitsDependency()) wake.run();
+        var trace = FrontierV3DelayTrace.hasOperation() ? FrontierV3DelayTrace.task("ROUTE_WAIT", owner.geometry().bootstrap().worldId().value()) : FrontierV3DelayTrace.Task.OFF;
+        trace.mark("DEPENDENCIES_DECLARED", key.command().value(), step.observation().requests().size());
+        Runnable signal = wake;
+        if (trace.id != 0 && step.observation().awaitsDependency()) {
+            var delivered = new AtomicBoolean();
+            signal = () -> {
+                if (delivered.compareAndSet(false, true)) trace.mark("DEPENDENCY_READY");
+                wake.run();
+            };
+        }
+        wakes.put(key, signal); waits.retain(key, step).forEach(planner::discardUnobserved);
+        trace.run(() -> waits.changed(step.acquire(waits.reads(key)), PedestrianRoutePlanning::readFact));
+        if (waits.ready(key)) signal.run();
+        else if (!step.observation().awaitsDependency()) wake.run();
         calculationReady.set(true); ready.run();
         return step.observation().awaitsDependency();
     }

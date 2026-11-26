@@ -32,15 +32,19 @@ final class FrontierV3ResidentCalculations implements AutoCloseable {
         return result;
     }
     <T> Optional<CompletableFuture<T>> prepareOwnerSlices(ScheduledExecutionOwner owner,ScheduledExecutionUrgency urgency,Supplier<Optional<T>> slice) {
-        requireOpen();var result=new CompletableFuture<T>();
-        var trace=FrontierV3DelayTrace.task("OWNER_PREPARATION",traceWorld,owner);trace.mark("QUEUED");
+        requireOpen();
+        var trace = FrontierV3DelayTrace.task("OWNER_PREPARATION", traceWorld, owner);
+        CompletableFuture<T> result = trace.id == 0 ? new CompletableFuture<>() : new FrontierV3DelayTrace.TracedFuture<>(trace);
+        trace.mark("QUEUED");
         trace.mark("URGENCY",urgency.name(),0);
-        result.whenComplete((done,failure)->{trace.mark(failure==null?"READY":"FAILED");trace.notifyReady(ready);});
-        return workers.queuedAdvice(owner,urgency,result,()->trace.run(()->{
+        result.whenComplete((done,failure)->{trace.mark(result.isCancelled() ? "CANCELLED" : failure==null?"READY":"FAILED");trace.notifyReady(ready);});
+        var admitted = workers.queuedAdvice(owner,urgency,result,()->trace.run(()->{
             trace.mark("RUNNING");
             try{slice.get().ifPresent(result::complete);trace.mark("SLICE_END");}
             catch(RuntimeException | Error failure){result.completeExceptionally(failure);}
         }));
+        if (admitted.isEmpty()) trace.mark("QUEUE_BUSY");
+        return admitted;
     }
     @Override public void close() { closed = true; workers.close(); }
 }

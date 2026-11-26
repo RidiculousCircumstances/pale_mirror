@@ -2,6 +2,10 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
+import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
+import io.farfrontier.palemirror.frontier.v3.model.WorldBounds;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
 import jdk.jfr.Recording;
 import jdk.jfr.consumer.RecordingFile;
 import org.junit.jupiter.api.Test;
@@ -30,6 +34,47 @@ class FrontierV3DelayTraceTest {
         } finally {
             Files.deleteIfExists(path); Files.deleteIfExists(path.resolveSibling(path.getFileName() + ".live"));
         }
+    }
+    @Test void twoDeliveryWaitsShareCalculationAndItsWorkerSlicesInJfr() throws Exception {
+        var path = Files.createTempFile("pm-delivery-route-", ".jfr");
+        var world = new WorldId("frontier:delivery-trace");
+        var requester = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:bakery"));
+        var ground = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 16, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor point) { return false; }
+        };
+        var start = SurfaceAnchor.at(1, 63, 1);
+        var end = SurfaceAnchor.at(7, 63, 1);
+        var queue = new ArrayDeque<Runnable>();
+        var executor = FrontierV3DelayTrace.executor(queue::add, "NAVIGATION_SLICE", world.value());
+        try (var recording = new Recording(); var planner = new CooperativePedestrianPlanner(executor, FrontierV3ResidentNavigation.routeObserver(world.value()))) {
+            recording.enable("pale_mirror.DelayPoint");
+            recording.start();
+            for (String name : List.of("fuel", "bread")) {
+                try (var scope = FrontierV3DelayTrace.operation(requester, new SubjectId("delivery:" + name), 100, 9)) {
+                    var wait = FrontierV3DelayTrace.task("ROUTE_WAIT", world.value());
+                    wait.mark("DEPENDENCIES_DECLARED");
+                    wait.run(() -> planner.query(ground, start, end));
+                }
+            }
+            for (int turn = 0; turn < 12 && planner.completedCount() == 0; turn++) {
+                planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+                while (!queue.isEmpty()) queue.remove().run();
+            }
+            assertEquals(1, planner.completedCount());
+            recording.stop();
+            recording.dump(path);
+            var points = RecordingFile.readAllEvents(path);
+            var route = points.stream().filter(e -> "REQUESTED".equals(e.getString("phase"))).findFirst().orElseThrow();
+            var routeId = route.getLong("id");
+            var links = points.stream().filter(e -> "DEPENDS_ON_ROUTE".equals(e.getString("phase"))).toList();
+            assertEquals(Set.of("delivery:fuel", "delivery:bread"), links.stream()
+                    .map(e -> e.getString("operation")).collect(java.util.stream.Collectors.toSet()));
+            assertTrue(links.stream().allMatch(e -> e.getLong("dependency") == routeId));
+            assertTrue(points.stream().anyMatch(e -> "NAVIGATION_SLICE".equals(e.getString("type")) && e.getLong("parent") == routeId));
+            assertTrue(points.stream().anyMatch(e -> "RESULT_PUBLISHED".equals(e.getString("phase")) && e.getLong("id") == routeId));
+        } finally { Files.deleteIfExists(path); }
     }
     @Test void notificationCoalescingAndNestedAdvanceRetainExplicitParentsAndRestoreOnFailure() throws Exception {
         var path = Files.createTempFile("pm-causal-trace-", ".jfr");

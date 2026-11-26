@@ -255,18 +255,12 @@ public final class FrontierV3TemporalBakery {
      * stock receipt or a meal consumes its deposited lot. Persist this evidence
      * only in the common stopped-world snapshot, never a per-effect journal. */
     void delivered(LogisticsOwnerState before, LogisticsOwnerState after, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources) {
-        var use = before.stock().orElse(null); if (use == null) return;
-        boolean applied = use instanceof ResourceStockColdChange.Transfer cold && stock.accepted(cold)
-                || use instanceof ResourceStockChange.Prepared prepared && Optional.ofNullable(stock.closed().get(before.owner()))
-                    .filter(value -> value.observed().request().equals(prepared) && value.observed().outcome() == ResourceStockChange.Outcome.APPLIED).isPresent();
-        if (!applied) return;
-        for (var job : before.jobs().values()) {
-            var next = after.jobs().get(job.actor());
-            if (job.phase() != LogisticsJob.Phase.PLACE || next == null || next.phase() != LogisticsJob.Phase.CLEARING || !(job.cargo() instanceof LogisticsJob.Materials materials)) continue;
+        FrontierV3OwnedLogistics.confirmedMaterialPlacement(before, after, stock).ifPresent(job -> {
+            var materials = (LogisticsJob.Materials) job.cargo();
             if (!(materials.trip().take().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation pickup)
-                    || pickup.port() != ActorContainerItemOrder.StationPort.OUTPUT) continue;
+                    || pickup.port() != ActorContainerItemOrder.StationPort.OUTPUT) return;
             var place = materials.trip().place(); var source = sources.get(place.containerEndpoint().containerId());
-            if (source == null || !ResourceStorageSelection.permitsWithdrawal(source.container(), before.owner().subject(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))) continue;
+            if (source == null || !ResourceStorageSelection.permitsWithdrawal(source.container(), before.owner().subject(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))) return;
             var portion = (ActorContainerItemOrder.Portion.Fungible) place.portion();
             for (var entry : orders.values()) {
                 int count = portion.lotQuantities().getOrDefault(new SubjectId(entry.order.output()), 0);
@@ -275,7 +269,7 @@ public final class FrontierV3TemporalBakery {
                     LOG.info("PM_TEMPORAL_BREAD placed={} produced={} workflow={} receipt={}", entry.stored, entry.baked, entry.order.workflowId(), job.id().value());
                 }
             }
-        }
+        });
     }
     /** carriesFood is the household's confirmed TAKE consequence, not a
      * proposal or an inventory count. A direct diner closes the same dispatch

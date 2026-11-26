@@ -118,7 +118,10 @@ final class FrontierV3OwnedLogistics {
         void adoptCompleted(ServerLevel level) {
             if (reply != null) {
                 if (!reply.isDone()) return;
-                var receipt = reply.join(); foodPilot.delivered(replyBasis, receipt.state(), replyStock, stock.sources); replyBasis = null; replyStock = null; owner.published(new PersistentLogistics.Projection(receipt.state().revision(), receipt.state(), owner.refusedStock(), owner.refusedEquipment())); reply = null;
+                var receipt = reply.join();
+                tracePlacement(replyBasis, receipt.state(), replyStock, level.getGameTime());
+                foodPilot.delivered(replyBasis, receipt.state(), replyStock, stock.sources);
+                replyBasis = null; replyStock = null; owner.published(new PersistentLogistics.Projection(receipt.state().revision(), receipt.state(), owner.refusedStock(), owner.refusedEquipment())); reply = null;
                 boolean prepared = hasReadyPreparation(receipt.state());
                 suppressReview = !receipt.accepted() && !prepared;
                 if (receipt.accepted() || prepared) ready.run();
@@ -353,6 +356,7 @@ final class FrontierV3OwnedLogistics {
                 if (!demands.isDone()) return;
                 var selected = demands.join(); demands = null;
                 if (!owner.demands.equals(selected.deliveries())) bindings.staffingReady(owner.owner.subject());
+                traceDemandChanges(owner.demands, selected.deliveries(), level.getGameTime());
                 owner.demands = selected.deliveries(); fuelRequirements = selected.fuel();
                 nextDemands = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()); return;
             }
@@ -399,12 +403,61 @@ final class FrontierV3OwnedLogistics {
                 return Optional.of(new DemandPreparation(result, heat));
             }).ifPresent(future -> { demands = future; future.whenComplete((ignored, failure) -> ready.run()); });
         }
+        private void traceDemandChanges(List<CargoDeliveryNeed> before, List<CargoDeliveryNeed> after, long tick) {
+            if (!FrontierV3DelayTrace.pointsEnabled()) return;
+            var previous = before.stream().map(FrontierV3OwnedLogisticsPlanning.RequestOrder::of).collect(java.util.stream.Collectors.toSet());
+            var current = after.stream().map(FrontierV3OwnedLogisticsPlanning.RequestOrder::of).collect(java.util.stream.Collectors.toSet());
+            var revision = owner.state().orElseThrow().revision();
+            current.stream().filter(request -> !previous.contains(request)).sorted()
+                    .forEach(request -> traceDemand(request, tick, revision, "AVAILABLE"));
+            previous.stream().filter(request -> !current.contains(request)).sorted()
+                    .forEach(request -> traceDemand(request, tick, revision, "WITHDRAWN"));
+        }
+        private void traceDemand(FrontierV3OwnedLogisticsPlanning.RequestOrder request, long tick, long revision, String phase) {
+            try (var scope = FrontierV3DelayTrace.operation(request.requester(), request.id(), tick, revision)) {
+                var executionOwner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject());
+                FrontierV3DelayTrace.task("DELIVERY_REQUEST", owner.owner.world().value(), executionOwner).mark(phase);
+            }
+        }
         void trace(ServerLevel level, LogisticsOwnerState state) {
-            if (traced == state) return; var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+            if (traced == state) return;
+            if (FrontierV3DelayTrace.pointsEnabled()) for (var job : state.jobs().values()) {
+                var previous = traced == null ? null : traced.jobs().get(job.actor());
+                if (previous == null || !previous.id().equals(job.id()) || previous.phase() != job.phase())
+                    traceJob(state, job, level.getGameTime(), job.phase().name(), 0);
+            }
+            var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (ActivityTrace.enabled(scope)) for (var job : state.jobs().values()) ActivityTrace.record(scope, job.admission().successor(), "logistics", ActivityTrace.Kind.STATE,
                     job.phase().name(), "", job.request().value(), level.getGameTime(), state.revision(), "OWNER_CURSOR", Map.of("requester", job.requester().subject().value(), "cargo", job.cargo() instanceof
                             LogisticsJob.Materials ? "MATERIAL" : "EQUIPMENT", "target", job.target().toString(), "stockPending", state.stock().isPresent()));
             traced = state;
+        }
+    }
+    static Optional<LogisticsJob> confirmedMaterialPlacement(LogisticsOwnerState before, LogisticsOwnerState after, ResourceStockState stock) {
+        var use = before.stock().orElse(null);
+        boolean applied = use instanceof ResourceStockColdChange.Transfer cold && stock.accepted(cold)
+                || use instanceof ResourceStockChange.Prepared prepared && Optional.ofNullable(stock.closed().get(before.owner()))
+                    .filter(value -> value.observed().request().equals(prepared) && value.observed().outcome() == ResourceStockChange.Outcome.APPLIED).isPresent();
+        if (!applied) return Optional.empty();
+        var actor = LogisticsOwnerState.access(use).activity().execution().actorId();
+        var job = before.jobs().get(actor);
+        var next = after.jobs().get(actor);
+        return Optional.ofNullable(job).filter(prior -> prior.phase() == LogisticsJob.Phase.PLACE
+                && prior.cargo() instanceof LogisticsJob.Materials && next != null
+                && next.id().equals(prior.id()) && next.phase() == LogisticsJob.Phase.CLEARING);
+    }
+    private static void tracePlacement(LogisticsOwnerState before, LogisticsOwnerState after, ResourceStockState stock, long tick) {
+        if (!FrontierV3DelayTrace.pointsEnabled()) return;
+        confirmedMaterialPlacement(before, after, stock).ifPresent(job -> {
+            var trip = ((LogisticsJob.Materials) job.cargo()).trip();
+            var portion = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
+            traceJob(after, job, tick, "PLACEMENT_CONFIRMED", portion.lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
+        });
+    }
+    private static void traceJob(LogisticsOwnerState state, LogisticsJob job, long tick, String phase, int quantity) {
+        try (var scope = FrontierV3DelayTrace.operation(job.requester(), job.request(), tick, state.revision())) {
+            var owner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, state.owner().subject());
+            FrontierV3DelayTrace.task("DELIVERY_JOB", state.owner().world().value(), owner).mark(phase, job.id().value(), quantity);
         }
     }
     private static boolean sharedWorkContact(ActorContainerItemOrder order) {

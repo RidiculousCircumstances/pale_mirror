@@ -67,3 +67,13 @@ nodes and 512 MiB normalized input; shorten a capture on capacity failure.
   reported independently. Arithmetic balance does not prove causal completeness.
 - Recording and CPU counters have overhead. A traced interval measures that
   instrumented run; it is not an untraced TPS baseline or an optimization result.
+
+The `deliveries` section of `report.json` groups events by world, requester and
+delivery request ID. It includes demand changes, separate preparation attempts,
+worker queue times, route dependencies and confirmed placements per trip. A
+route has one record even when several requests depend on it. Admission elapsed
+time requires a recorded request and admission. A capture that starts during
+a wait leaves the missing duration null. Search elapsed time can contain multiple
+worker slices and further admission waits. Route CPU sums only observed slices.
+Stock confirmation records the quantity actually placed by a trip. Requests can
+stay open for further trips. Search by delivery request ID in `timeline.html`.

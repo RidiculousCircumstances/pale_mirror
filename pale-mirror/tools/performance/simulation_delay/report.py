@@ -14,7 +14,7 @@ def lifecycle(trace):
         previous=None; node["terminal"]=False
         for e in points:
             phase=e["fields"].get("phase","")
-            if phase in ("COALESCED","MEMBER","NOTIFY_BEGIN"): continue
+            if phase in ("COALESCED","MEMBER","NOTIFY_BEGIN","DEPENDS_ON_ROUTE"): continue
             if previous:
                 old=previous["fields"].get("phase","")
                 if e["start"]>previous["start"]:
@@ -66,6 +66,78 @@ def samples(trace, spans, worlds):
             "ownerIntervalContext":{label:{"sampleCount":sum(rows.values()),"firstPmFrameSamples":dict(rows.most_common(12))} for label,rows in clock_context.items()}}
 
 
+def deliveries(trace):
+    """Measure transitions with paired observations; shared routes stay separate."""
+    groups = {}
+    requests = defaultdict(set)
+    slices = defaultdict(list)
+    for parent, child, relation in trace.edges:
+        if relation == "awaits_route":
+            requests[parent].add(child)
+        elif relation == "created_by" and trace.nodes.get(child, {}).get("type") == "NAVIGATION_SLICE":
+            slices[parent].append(child)
+
+    def ordered(node):
+        return sorted(node["points"], key=lambda e: (e["start"], e["fields"].get("sequence", 0)))
+
+    def phase_time(points, *phases):
+        return next((e["start"] for e in points if e["fields"].get("phase") in phases), None)
+
+    def elapsed(start, end):
+        return end - start if start is not None and end is not None and end >= start else None
+
+    routes = {}
+    for node in trace.nodes.values():
+        fields = node["fields"]
+        if node["type"] == "ROUTE_CALCULATION":
+            events = ordered(node)
+            requested = phase_time(events, "REQUESTED")
+            admitted = phase_time(events, "ADMITTED")
+            published = phase_time(events, "RESULT_PUBLISHED")
+            children = [trace.nodes[i] for i in sorted(slices[node["id"]])]
+            routes[node["id"]] = {
+                "id": node["id"],
+                "demand": next((e["fields"].get("reference") for e in events if e["fields"].get("phase") in ("REQUESTED", "OBSERVED_PENDING")), None),
+                "admissionWaitNs": elapsed(requested, admitted),
+                "admittedToPublishedNs": elapsed(admitted, published),
+                "sliceIds": [child["id"] for child in children],
+                "observedSliceCpuNs": sum(child["workerCpuNs"] for child in children if "workerCpuNs" in child) if any("workerCpuNs" in child for child in children) else None,
+                "result": next((e["fields"].get("reference") for e in events if e["fields"].get("phase") == "RESULT_PUBLISHED"), None),
+                "invalidated": phase_time(events, "INVALIDATED") is not None,
+            }
+        if not fields.get("operation") or node["type"] not in (
+                "DELIVERY_REQUEST", "DELIVERY_PREPARATION", "OWNER_PREPARATION", "ROUTE_WAIT", "DELIVERY_JOB"):
+            continue
+        key = (fields["world"], fields["requester"], fields["operation"])
+        result = groups.setdefault(key, {"world": key[0], "requester": key[1], "request": key[2],
+                                        "demandEvents": [], "preparations": [], "routeWaits": [], "jobs": {}, "attempts": []})
+        events = ordered(node)
+        if node["type"] == "DELIVERY_REQUEST":
+            result["demandEvents"].extend({"id": node["id"], "phase": e["fields"]["phase"],
+                                           "atNs": e["start"], "tick": e["fields"]["operationTick"]} for e in events)
+        elif node["type"] == "DELIVERY_PREPARATION":
+            result["attempts"].append(node["id"])
+        elif node["type"] == "OWNER_PREPARATION":
+            result["preparations"].append({"id": node["id"],
+                "queueNs": elapsed(phase_time(events, "QUEUED"), phase_time(events, "RUNNING")),
+                "readyToObservedNs": elapsed(phase_time(events, "READY"), phase_time(events, "OBSERVED"))})
+        elif node["type"] == "ROUTE_WAIT":
+            result["routeWaits"].append({"id": node["id"], "routes": sorted(requests[node["id"]]),
+                "waitNs": elapsed(phase_time(events, "DEPENDENCIES_DECLARED"), phase_time(events, "DEPENDENCY_READY"))})
+        else:
+            for event in events:
+                point = event["fields"]
+                job = result["jobs"].setdefault(point["reference"], {"id": point["reference"], "phases": []})
+                job["phases"].append({"atNs": event["start"], "tick": point["operationTick"],
+                                      "phase": point["phase"], "quantity": point.get("value", 0)})
+    for result in groups.values():
+        result["demandEvents"].sort(key=lambda event: event["atNs"])
+        result["jobs"] = list(result["jobs"].values())
+        for job in result["jobs"]:
+            job["phases"].sort(key=lambda phase: phase["atNs"])
+    return {"requests": list(groups.values()), "routes": routes}
+
+
 def build(trace):
     trace.join_wal()
     worlds=[analyze_world(trace,name,data) for name,data in sorted(trace.worlds.items()) if name]
@@ -80,7 +152,7 @@ def build(trace):
     correlations=any(w["turns"] for w in trace.worlds.values()) and all(e["fields"].get("id",0)>0 for w in trace.worlds.values() for e in w["turns"]+w["attempts"])
     states=all(bool(w["states"]) for w in trace.worlds.values() if w["turns"] or w["attempts"] or w["states"])
     return {"schema":2,"clockUnit":"canonical_tick","timeUnit":"nanosecond","worlds":worlds,
-            "wal":trace.wal,"graph":{"nodes":graph,"edges":[{"from":a,"to":b,"relation":kind} for a,b,kind in sorted(trace.edges)],
+            "wal":trace.wal,"deliveries":deliveries(trace),"graph":{"nodes":graph,"edges":[{"from":a,"to":b,"relation":kind} for a,b,kind in sorted(trace.edges)],
                      "missingNodes":trace.missing},"phaseSpans":phases,"stackSamples":cpu,
             "quality":{"jfrDataLossEvents":trace.loss,"graphReferencesClosed":not trace.missing,"clockCorrelationsPresent":correlations,
                        "dependencyLinksClosed":not trace.missing and not trace.loss and not trace.wal["missingAppends"] and correlations and states,

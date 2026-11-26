@@ -80,10 +80,33 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     private final Map<PedestrianDemandKey, java.util.Set<PedestrianRouteRequest>> calculationAddresses = new java.util.HashMap<>();
     private final Map<Object, PedestrianRouteGeometry> synchronizedScopes = new LinkedHashMap<>();
 
-    public CooperativePedestrianPlanner() { executor = null; }
+    /** Observes exact calculation addresses. The adapter retains only a numeric
+     * diagnostic ID for each traced live address, which follows a compatible rebase. */
+    public interface Observer {
+        default boolean active() { return false; }
+        default long request(PedestrianRouteRequest request, boolean newDemand) { return 0; }
+        default void linked(long id) { }
+        default void phase(long id, String phase, String detail, long value) { }
+        default void submit(long id, Runnable submission) { submission.run(); }
+    }
+    private static final Observer NO_OBSERVER = new Observer() { };
+    private final Observer observer;
+    private final Map<PedestrianRouteRequest, Long> traceIds = new LinkedHashMap<>();
+
+    public CooperativePedestrianPlanner() { executor = null; observer = NO_OBSERVER; }
     /** The adapter owns a bounded executor. This planner owns deterministic admission/publication. */
     public CooperativePedestrianPlanner(java.util.concurrent.Executor executor) {
+        this(executor, NO_OBSERVER);
+    }
+    public CooperativePedestrianPlanner(java.util.concurrent.Executor executor, Observer observer) {
         this.executor = java.util.Objects.requireNonNull(executor);
+        this.observer = java.util.Objects.requireNonNull(observer);
+    }
+    private void trace(PedestrianRouteRequest request, String phase, String detail, long value) {
+        if (!traceIds.isEmpty()) {
+            var id = traceIds.get(request);
+            if (id != null) observer.phase(id, phase, detail, value);
+        }
     }
     private PedestrianSearchTask task(PedestrianRouteRequest request) {
         var task = new PedestrianSearchTask(request, value -> new HierarchicalPedestrianSearch(value.geometry(), value.start(),
@@ -136,6 +159,14 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         // dependencies wakes the existing bounded advance, which admits work
         // after publishing completed slices. Re-reading one demand must not
         // redistribute every other retained search outside that budget.
+        if (observer != NO_OBSERVER) {
+            var id = traceIds.get(request);
+            if (id == null) {
+                long started = observer.request(request, newDemand);
+                if (started != 0) { traceIds.put(request, started); id = started; }
+            }
+            if (id != null) observer.linked(id);
+        }
         if (newDemand) signalReady();
         return waiting(pending.containsKey(request) ? "PLANNING_QUEUED" : "PLANNING_QUEUE_CAPACITY");
     }
@@ -152,6 +183,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         java.util.Objects.requireNonNull(mayContinue); java.util.Objects.requireNonNull(allowance);
         if (closed) throw new IllegalStateException("pedestrian planner is closed");
         turns++;
+        if (!traceIds.isEmpty() && !observer.active()) traceIds.clear();
         for (var entry : java.util.List.copyOf(awaitingPublication.entrySet())) {
             if (!mayContinue.getAsBoolean()) break;
             var task = entry.getKey();
@@ -208,7 +240,10 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         while (allowance.available() >= slice && !ready.isEmpty() && inFlight.size() < MAX_PENDING && mayContinue.getAsBoolean()) {
             var request = fairness.take(ready); var task = pending.get(request);
             allowance.reserve(slice); reservations.put(task, new Reservation(allowance, slice));
-            task.submit(executor, slice, this::signalReady, inventory.reserveHeavy(task)); inFlight.addLast(task);
+            var id = traceIds.isEmpty() ? null : traceIds.get(request);
+            var worker = id == null ? executor : (java.util.concurrent.Executor) work ->
+                    observer.submit(id, () -> executor.execute(work));
+            task.submit(worker, slice, this::signalReady, inventory.reserveHeavy(task)); inFlight.addLast(task);
         }
     }
     private void settle(PedestrianSearchTask task, int spent) {
@@ -227,12 +262,14 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                     || !retainedDemands.contains(PedestrianDemandKey.of(entry.getKey())))
                     .map(Map.Entry::getKey).findFirst();
             if (reusable.isEmpty()) {
-                awaitingPublication.put(search, result);
+                if (awaitingPublication.put(search, result) == null)
+                    trace(request, "PUBLICATION_WAIT", result.status().name(), search.workUnits());
                 return; // Ready results belong to their waiting consumers, not an evictable cache.
             }
             var oldest = reusable.orElseThrow(); removeCompleted(oldest); invalidated(oldest);
         }
         awaitingPublication.remove(search); pending.remove(request);
+        if (!traceIds.isEmpty()) trace(request, "RESULT_PUBLISHED", result.status().name() + ":" + result.reason(), search.workUnits());
         forgetAddress(request); completedCount++;
         completedOutcomes.merge(result.status(), 1L, Math::addExact);
         corridors.remember(request.geometry(), result, dependency);
@@ -254,6 +291,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             var task = pending.get(request);
             if (task.awaitingHeavyPermit() && !inventory.heavyAvailable(fairness.lane(request))) {
                 ready.remove(request); pending.remove(request); suspended.put(request, task);
+                trace(request, "ADMISSION_WAIT", "HEAVY_CAPACITY", task.workUnits());
                 deferred.put(request, waiting("PLANNING_HEAVY_CAPACITY")); fairness.defer(request);
             }
         }
@@ -290,6 +328,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             // outgoing one. A new admission instead applies the bounded trim.
             var retained = suspended.remove(admitted);
             if (victim != null) {
+                trace(victim, "ADMISSION_WAIT", "SERVICE_YIELD", pending.get(victim).workUnits());
                 suspended.put(victim, pending.remove(victim)); ready.remove(victim);
                 // Admission is backpressured before allocation. A still-needed
                 // calculation is never evicted merely to admit another one.
@@ -299,6 +338,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             var incoming = retained == null ? task(admitted) : retained;
             if (retained == null) inventory.add(incoming, fairness.lane(admitted));
             pending.put(admitted, incoming);
+            trace(admitted, "ADMITTED", fairness.lane(admitted).name(), incoming.workUnits());
             ready.addLast(admitted);
             progressRevision++;
         }
@@ -457,13 +497,18 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             calculationAddresses.computeIfAbsent(PedestrianDemandKey.of(request), ignored -> new java.util.LinkedHashSet<>()).add(request);
     }
     private void forgetAddress(PedestrianRouteRequest request) {
+        if (!traceIds.isEmpty()) traceIds.remove(request);
         if (admittedAt.remove(request) != null) {
             var key = PedestrianDemandKey.of(request); var addresses = calculationAddresses.get(key);
             addresses.remove(request); if (addresses.isEmpty()) calculationAddresses.remove(key);
         }
         fairness.remove(request);
     }
-    private void invalidated(PedestrianRouteRequest request) { forgetAddress(request); changes.put(request, PedestrianPlanningChange.Kind.INVALIDATED); }
+    private void invalidated(PedestrianRouteRequest request) {
+        trace(request, "INVALIDATED", "", 0);
+        forgetAddress(request);
+        changes.put(request, PedestrianPlanningChange.Kind.INVALIDATED);
+    }
     /** A compatible immutable view is neither a result nor a lost dependency.
      * Consumers subscribe by complete demand scope and still revalidate current geometry. */
     private void readdress(PedestrianRouteRequest request, PedestrianRouteRequest replacement) {
@@ -488,9 +533,11 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         for (var request : java.util.List.copyOf(pending.keySet())) if (request.geometry() != geometry && sameScope(request, geometry)) {
             long since = admittedAt.get(request);
             var replacement = PedestrianRouteRequest.of(geometry, request.start(), request.target(), request.extent());
+            var traceId = traceIds.isEmpty() ? null : traceIds.get(request);
             var search = pending.remove(request); readdress(request, replacement);
             if (search.rebase(replacement)) {
                 pending.put(replacement, search);
+                if (traceId != null) traceIds.put(replacement, traceId);
                 // Replacing an immutable view is not a new calculation turn.
                 // Preserve round-robin position: rebuilding views every tick
                 // must not reset rotation and starve all but its first search.
@@ -499,6 +546,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 ready.clear(); ready.addAll(rotation);
                 rememberAddress(replacement, since);
             } else {
+                if (traceId != null) observer.phase(traceId, "INVALIDATED", "GEOMETRY_CHANGED", search.workUnits());
                 scopeSearchInvalidations++;
                 if (scopeInvalidations.size() == 8) scopeInvalidations.removeFirst();
                 scopeInvalidations.addLast(new ScopeInvalidation(request.start(), request.target(), request.extent(), search.workUnits(),
@@ -524,12 +572,14 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             }
             long since = admittedAt.get(request);
             var replacement = PedestrianRouteRequest.of(geometry, request.start(), request.target(), request.extent());
+            var traceId = traceIds.isEmpty() ? null : traceIds.get(request);
             readdress(request, replacement);
             var retained = suspended.remove(request);
             if (retained != null) {
                 if (retained.rebase(replacement)) suspended.put(replacement, retained);
                 else retained.cancel();
             }
+            if (traceId != null) traceIds.put(replacement, traceId);
             rebasedDeferred.put(replacement, entry.getValue()); rememberAddress(replacement, since); progressRevision++;
         }
         // A refreshed view is the same demand, not a new arrival at the end of the queue.
@@ -781,7 +831,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         closed = true; readiness = () -> { }; reservations.clear(); pending.values().forEach(PedestrianSearchTask::cancel);
         inFlight.forEach(PedestrianSearchTask::cancel);
         suspended.values().forEach(PedestrianSearchTask::cancel); suspended.clear(); fairness.clear();
-        pending.clear(); inFlight.clear(); reservationLanes.clear(); ready.clear(); completed.clear(); deferred.clear(); admittedAt.clear(); calculationAddresses.clear(); changes.clear();
+        pending.clear(); inFlight.clear(); reservationLanes.clear(); ready.clear(); completed.clear(); deferred.clear(); admittedAt.clear(); calculationAddresses.clear(); traceIds.clear(); changes.clear();
         completedView = null;
         awaitingPublication.clear(); retainedDemands = java.util.Set.of();
         regions.clear(); corridors.clear(); itineraries.clear(); estimates.clear(); retainedSurfaces = 0; retainedRegions = 0;

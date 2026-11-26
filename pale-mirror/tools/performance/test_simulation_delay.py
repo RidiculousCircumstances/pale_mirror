@@ -15,6 +15,34 @@ def point(identifier,at,phase,kind="EXACT",**fields):
     return event("DelayPoint",at,id=identifier,phase=phase,type=kind,world="w",**fields)
 
 class DelayAnalysisTest(unittest.TestCase):
+    def test_shared_route_and_partial_placement_keep_distinct_boundaries(self):
+        first = dict(operation="fuel", requester="station/a", operationTick=1)
+        second = dict(operation="bread", requester="station/b", operationTick=2)
+        rows = [point(1, 1, "DEPENDENCIES_DECLARED", "ROUTE_WAIT", **first),
+                point(1, 2, "DEPENDS_ON_ROUTE", "ROUTE_WAIT", dependency=3, **first),
+                point(2, 3, "DEPENDENCIES_DECLARED", "ROUTE_WAIT", **second),
+                point(2, 4, "DEPENDS_ON_ROUTE", "ROUTE_WAIT", dependency=3, **second),
+                point(3, 0, "REQUESTED", "ROUTE_CALCULATION"),
+                point(3, 5, "ADMITTED", "ROUTE_CALCULATION"),
+                point(3, 9, "RESULT_PUBLISHED", "ROUTE_CALCULATION", reference="FOUND"),
+                point(1, 10, "DEPENDENCY_READY", "ROUTE_WAIT", **first),
+                point(4, 20, "PLACEMENT_CONFIRMED", "DELIVERY_JOB", reference="trip-1", value=2, **first),
+                point(5, 30, "PLACEMENT_CONFIRMED", "DELIVERY_JOB", reference="trip-2", value=1, **first)]
+        result = build(Trace(reversed(rows)))
+        deliveries = result["deliveries"]
+        routes = deliveries["routes"]
+        self.assertEqual({"3"}, set(routes))
+        self.assertEqual(5, routes["3"]["admissionWaitNs"])
+        self.assertEqual(4, routes["3"]["admittedToPublishedNs"])
+        requests = {r["request"]: r for r in deliveries["requests"]}
+        self.assertEqual(["3"], requests["fuel"]["routeWaits"][0]["routes"])
+        self.assertEqual(9, requests["fuel"]["routeWaits"][0]["waitNs"])
+        self.assertEqual(["3"], requests["bread"]["routeWaits"][0]["routes"])
+        self.assertIsNone(requests["bread"]["routeWaits"][0]["waitNs"])
+        self.assertEqual({"trip-1": 2, "trip-2": 1}, {
+            job["id"]: job["phases"][0]["quantity"] for job in requests["fuel"]["jobs"]})
+        self.assertFalse(result["quality"]["causalClosureComplete"])
+
     def test_overlapping_work_is_not_added_to_wall_and_refilled_budget_ends_wait(self):
         rows=[turn(1,0,10,"EXACT_CALCULATION",2),turn(3,50,60,"BUDGET"),turn(4,90,100),
               point(2,5,"QUEUED"),point(2,15,"RUNNING"),point(2,30,"READY"),

@@ -82,6 +82,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         final long lifetime = LIFETIMES.incrementAndGet();
         final Need selected;
         final PedestrianPreparationWaitIndex.Key key;
+        FrontierV3DelayTrace.Task trace = FrontierV3DelayTrace.Task.OFF;
         volatile Completion completed;
         volatile Observation observation = new Observation("PREPARING_ENDPOINTS", 0, 0, Optional.empty(), Optional.empty(), 0, 0, 0, 0, new CatalogProgress(0, 0, 0, 0, 0, 0, 0, 0));
         volatile Input latest;
@@ -425,6 +426,21 @@ final class FrontierV3OwnedLogisticsPlanning {
                 || poolChanged || !KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, witness.geometry()));
     }
     private Optional<LogisticsJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick, Planning cursor) {
+        if (!FrontierV3DelayTrace.pointsEnabled()) return advancePreparation(environment, input, tick, cursor);
+        var request = cursor.selected.value();
+        try (var scope = FrontierV3DelayTrace.operation(request.requester(), request.id(), tick, input.owner().revision())) {
+            if (cursor.trace.id == 0) {
+                cursor.trace = FrontierV3DelayTrace.task("DELIVERY_PREPARATION", request.requester().world().value(), cursor.key.owner());
+                cursor.trace.mark("OBSERVED_PREPARATION", cursor.key.command().value(), cursor.lifetime);
+            }
+            return cursor.trace.call(() -> {
+                try (var current = FrontierV3DelayTrace.operation(request.requester(), request.id(), tick, input.owner().revision())) {
+                    return advancePreparation(environment, input, tick, cursor);
+                }
+            });
+        }
+    }
+    private Optional<LogisticsJob> advancePreparation(FrontierV3ResidentEnvironment environment, Input input, long tick, Planning cursor) {
         if (cursor.future != null) {
             if (!cursor.future.isDone()) return Optional.empty();
             var offered = harvest(input, tick, cursor);
@@ -441,6 +457,7 @@ final class FrontierV3OwnedLogisticsPlanning {
     }
     private Optional<LogisticsJob> harvest(Input input, long tick, Planning cursor) {
         var prepared = cursor.future.join(); var completion = cursor.completed;
+        FrontierV3DelayTrace.observed(cursor.future);
         cursor.readyWaitMillis = completion != null && completion.future() == cursor.future ? Math.max(0, (System.nanoTime() - completion.atNanos()) / 1_000_000) : -1;
         cursor.future = null; event("COMPLETED", "RESULT_READY", cursor);
         if (prepared.observation().result().isPresent()) {
@@ -456,6 +473,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                     .filter(value -> RequestKey.of(value).equals(cursor.selected.key().request())).findFirst();
             var current = need.flatMap(value -> forCurrentNeed(cursor.selected.value(), value, offered));
             if (current.isEmpty() || !sourceCurrent(current.orElseThrow(), input.stock())) { retry(cursor, input, tick, "NEED_OR_SOURCE_CHANGED"); return Optional.empty(); }
+            cursor.trace.mark("OFFERED", offered.id().value(), 0);
             event("OFFER", "WORKER_MATCHED", cursor); return current;
         }
         cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, prepared, this::signalContinuation); return Optional.empty();
@@ -525,7 +543,11 @@ final class FrontierV3OwnedLogisticsPlanning {
         view.transfer().ifPresent(value -> facts.put("transferProgress", value)); view.approach().ifPresent(value -> facts.put("workerProgress", value));
         return Map.copyOf(facts);
     }
-    private void retire(Planning cursor) { if (cursor.future != null) cursor.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(cursor.key); }
+    private void retire(Planning cursor) {
+        cursor.trace.mark("PREPARATION_RETIRED");
+        if (cursor.future != null) cursor.future.cancel(false);
+        FrontierV3ResidentNavigation.releaseNative(cursor.key);
+    }
     private void event(String phase, String reason, Planning cursor) { observer.accept(new PreparationEvent(phase, reason, () -> observation(cursor))); }
     void clear() { clear("OWNER_RELEASED"); }
     void clear(String reason) { tasks.values().forEach(cursor -> { event("RETIRED", reason, cursor); retire(cursor); }); tasks.clear(); retryAfter.clear(); witness = null; observed = null; }
