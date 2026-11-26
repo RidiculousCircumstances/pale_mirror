@@ -163,18 +163,24 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                 }
                 match.transfer = new Indexed<>(transfer.index(), choice.value(), choice.request());
                 if (workers.isEmpty()) { awaitingWorkers = true; phase = "WAITING_WORKER"; prefetchPending(); return Optional.empty(); }
-                if (match.approaches == null) match.approaches = new PedestrianRouteCandidates<>(workers.size(), window);
+                if (match.approaches == null) match.approaches = new PedestrianRouteCandidates<>(workers.size(), workers.size());
                 phase = "SELECTING_WORKER";
-                int otherPending = matches.stream().filter(value -> value != match && value.approaches != null)
-                        .mapToInt(value -> value.approaches.pendingCount()).sum();
-                // Leave one approach slot for each not-yet-discovered cargo
-                // context. Once cargo discovery ends, idle slots may be borrowed.
-                int reserved = producerExhausted ? 0 : Math.max(0, window - matches.size());
-                int allowance = match.metadataOnly ? 0 : Math.max(0, window - otherPending - reserved);
                 var result = match.approaches.advance(index -> {
                     var worker = workers.get(Math.toIntExact(index));
                     return describeApproach.apply(worker, match.transfer.value()).map(request -> new PedestrianRouteCandidates.Choice<>(worker, request));
-                }, budget, allowance, false);
+                }, budget, workers.size(), false, (index, request) -> {
+                    if (match.metadataOnly) return false;
+                    var key = PedestrianDemandKey.of(request);
+                    if (match.approaches.retainsDemand(index, key)) return true;
+                    var occupied = new HashSet<PedestrianDemandKey>();
+                    for (var other : matches) if (other.approaches != null)
+                        occupied.addAll(other.approaches.pendingDemandsExcept(other == match ? index : -1));
+                    // Shared pickups and colocated participants can reuse one
+                    // calculation. Check the CURRENT replacement request too,
+                    // before it becomes an acquired dependency.
+                    int reserved = producerExhausted ? 0 : Math.max(0, window - matches.size());
+                    return occupied.contains(key) || occupied.size() < window - reserved;
+                });
                 match.blocked = match.approaches.waitingForRoutes();
                 if (result.isEmpty()) {
                     if (match.metadataOnly && match.blocked) release(match);

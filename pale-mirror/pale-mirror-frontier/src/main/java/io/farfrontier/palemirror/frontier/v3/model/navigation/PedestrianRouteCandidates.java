@@ -30,6 +30,16 @@ public final class PedestrianRouteCandidates<T> {
         this.size = size; this.window = window;
     }
     public int pendingCount() { return pending.size(); }
+    boolean retainsDemand(long index, PedestrianDemandKey key) {
+        var request = waiting.get(index);
+        return request != null && key.equals(PedestrianDemandKey.of(request));
+    }
+    /** Bounded composition reads; excluding an index accounts for replacing its old request. */
+    Set<PedestrianDemandKey> pendingDemandsExcept(long excluded) {
+        var demands = new HashSet<PedestrianDemandKey>();
+        waiting.forEach((index, request) -> { if (index != excluded) demands.add(PedestrianDemandKey.of(request)); });
+        return Set.copyOf(demands);
+    }
     /** Stable existing indices; a producer may append newly available choices. */
     public void extendTo(long count) {
         if (count < size) throw new IllegalArgumentException("route candidate indices cannot shrink");
@@ -83,6 +93,9 @@ public final class PedestrianRouteCandidates<T> {
     private void awaitRound(boolean block) {
         PedestrianRoutePlanning.retireCompletedReadPhase();
         inspected = 0;
+        if (unresolvedMetadata) {
+            unresolvedMetadata = false; next = discovered = 0; nextPreferred = 0;
+        }
         if (reconsiderRound()) waiting.values().forEach(PedestrianRoutePlanning::prefetch);
         else {
             waitingForRoutes = true;
@@ -100,8 +113,11 @@ public final class PedestrianRouteCandidates<T> {
      * can still provide a complete alternative without creating another search. */
     Optional<Optional<Selected<T>>> advance(LongFunction<Optional<Choice<T>>> describe, PreparationSliceBudget budget,
                                            int acquisitionLimit, boolean block) {
+        return advance(describe, budget, acquisitionLimit, block, (index, request) -> true);
+    }
+    Optional<Optional<Selected<T>>> advance(LongFunction<Optional<Choice<T>>> describe, PreparationSliceBudget budget,
+            int acquisitionLimit, boolean block, java.util.function.BiPredicate<Long, PedestrianRouteRequest> retain) {
         if (acquisitionLimit < 0 || acquisitionLimit > window) throw new IllegalArgumentException("foreign candidate allowance");
-        if (acquisitionLimit > 0) unresolvedMetadata = false;
         // A publication arriving after a completed round may revisit rejected
         // metadata now, without adding another idle grant before that rescan.
         if (reconsider && discovered == size && inspected == 0) reconsiderRound();
@@ -123,7 +139,7 @@ public final class PedestrianRouteCandidates<T> {
                     if (unresolvedMetadata) {
                         // Unacquired metadata is not a permanent negative or a
                         // historical wait. Reinspect the next metadata pass.
-                        unresolvedMetadata = false; discovered = next;
+                        unresolvedMetadata = false; next = discovered = 0; nextPreferred = 0;
                         waitingForRoutes = true; return Optional.empty();
                     }
                     PedestrianRoutePlanning.retireCompletedReadPhase();
@@ -176,8 +192,16 @@ public final class PedestrianRouteCandidates<T> {
                 // Discovery never acquires additional route/chunk demand and
                 // must not replace the retained primary window's subscriptions.
                 if (!discover && !deferredFallback) {
-                    if (!retry) pending.add(index);
-                    waiting.put(index, request); inspected++;
+                    if (retain.test(index, request)) {
+                        if (!retry) pending.add(index);
+                        waiting.put(index, request); inspected++;
+                    } else {
+                        // The old request can be obsolete (e.g. a moved worker).
+                        // Capacity denial is not a negative route proof. Revisit
+                        // metadata after this round, retaining other live requests.
+                        if (retry) pending.remove(inspected);
+                        waiting.remove(index); unresolvedMetadata = true;
+                    }
                 }
             } else {
                 if (retry) pending.remove(inspected);

@@ -276,6 +276,57 @@ class PedestrianTransferSelectionTest {
         for (int n = 0; n < 16 && selected.isEmpty(); n++) selected = step.get().observation().result().orElse(Optional.empty());
         assertEquals(1, selected.orElseThrow().cargo());
     }
+    @Test void cargoVariantsSharingAPickupDoNotSpendTheWorkerWindowOnTheSameApproach() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(4, 4);
+        var acquired = new HashSet<SurfaceAnchor>();
+        PedestrianRoutePlanner routes = (g, from, to) -> to.x() >= 20 ? found(from, to) : pending();
+        for (int n = 0; n < 48; n++) {
+            var step = PedestrianRoutePlanning.prepareCursor(routes, PedestrianCalculationMemory.empty(),
+                    () -> selector.advance(index -> Optional.of(new PedestrianRouteCandidates.Choice<>((int) index,
+                                    PedestrianRouteRequest.of(GROUND, at(10), at(20 + (int) index)))),
+                            () -> List.of(0, 1, 2, 3),
+                            (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10))), PreparationSliceBudget.bounded(1)));
+            step.observation().requests().stream().filter(request -> request.target().equals(at(10)))
+                    .map(PedestrianRouteRequest::start).forEach(acquired::add);
+        }
+        assertEquals(Set.of(at(0), at(1), at(2), at(3)), acquired,
+                "different receiving contacts must share an identical worker approach instead of reserving it repeatedly");
+    }
+    @Test void colocatedWorkersShareOneCalculationAndLeaveRoomForAnotherOrigin() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(1, 2);
+        var acquired = new HashSet<SurfaceAnchor>();
+        PedestrianRoutePlanner routes = (g, from, to) -> to.equals(at(20)) ? found(from, to) : pending();
+        for (int n = 0; n < 24; n++) {
+            var step = PedestrianRoutePlanning.prepareCursor(routes, PedestrianCalculationMemory.empty(),
+                    () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(0, 1, 2, 3),
+                            (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker < 3 ? 0 : 3), at(10))),
+                            PreparationSliceBudget.bounded(1)));
+            step.observation().requests().stream().filter(request -> request.target().equals(at(10)))
+                    .map(PedestrianRouteRequest::start).forEach(acquired::add);
+        }
+        assertEquals(Set.of(at(0), at(3)), acquired);
+    }
+    @Test void aMovedParticipantCannotReplaceASharedRequestOutsideTheUniqueWindow() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(2, 2);
+        var stage = new AtomicInteger(); var acquiredAfterMove = new HashSet<SurfaceAnchor>();
+        PedestrianRoutePlanner routes = (g, from, to) -> to.x() >= 20 ? found(from, to) : pending();
+        for (int phase = 0; phase < 3; phase++) {
+            stage.set(phase);
+            for (int n = 0; n < 40; n++) {
+                var step = PedestrianRoutePlanning.prepareCursor(routes, PedestrianCalculationMemory.empty(),
+                        () -> selector.advance(index -> Optional.of(new PedestrianRouteCandidates.Choice<>((int) index,
+                                        PedestrianRouteRequest.of(GROUND, at(10), at(20 + (int) index)))), () -> List.of(0, 1),
+                                (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND,
+                                        at(worker == 1 ? 1 : stage.get() == 0 || value == 1 && stage.get() == 1 ? 0 : 2), at(10))),
+                                PreparationSliceBudget.bounded(1)));
+                var requests = step.observation().requests().stream().filter(request -> request.target().equals(at(10))).toList();
+                assertTrue(requests.stream().map(PedestrianDemandKey::of).distinct().count() <= 2,
+                        "replacement admission must include the old key still held by another cargo context");
+                if (phase == 2) requests.stream().map(PedestrianRouteRequest::start).forEach(acquiredAfterMove::add);
+            }
+        }
+        assertEquals(Set.of(at(1), at(2)), acquiredAfterMove, "the new origin acquires once its obsolete shared predecessor is released");
+    }
     @Test void changedGeometryRevalidatesTheSharedLegBeforeUsingAReadyWorker() throws Exception {
         var selector = new PedestrianTransferSelection<Integer, Integer>(1, 2);
         try (var binding = PedestrianRoutePlanning.bind((g, a, b) -> found(a, b))) {
