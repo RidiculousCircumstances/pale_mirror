@@ -100,7 +100,9 @@ final class FrontierV3MinecraftGoalNavigation {
             return new Result(Status.AMBIGUOUS, "multiple-legal-stations-observed");
         }
         if (observedStations.size() == 1) {
+            boolean retainedLeg = preparation != null || ACTIVE.containsKey(actor);
             finishStation(actor, brakeOnArrival);
+            if (brakeOnArrival && retainedLeg) permission.stationReached(actor);
             return new Result(Status.ARRIVED, "physical-goal-observed", Optional.empty(),
                     Optional.of(observedStations.getFirst()));
         }
@@ -352,6 +354,15 @@ final class FrontierV3MinecraftGoalNavigation {
             stop(actor);
             return true;
         }
+        // Physical centering can complete without a new integer body position.
+        // Retire the terminal leg before notifying its still-current activity.
+        if (FrontierV3SemanticMovement.arrived(level, actor, control.target())) {
+            if (control.brakeOnArrival()) {
+                finishStation(actor, true);
+                control.permission().stationReached(actor);
+            } else actor.getNavigation().stop(); // The next local leg keeps this provider.
+            return true;
+        }
         if (actor.getNavigation().isDone() || actor.getNavigation().getPath() == null) {
             // Native node tolerance is looser than station arrival. Keep the physical bridge
             // alive through final landing and centering, under the same exact permission.
@@ -378,11 +389,6 @@ final class FrontierV3MinecraftGoalNavigation {
             control = control.observed(actor, path, actor.position(), level.getGameTime())
                     .withCorridor(FrontierV3PhysicalPathPolicy.corridor(path, control.target()));
             ACTIVE.put(actor, control);
-        }
-        if (FrontierV3SemanticMovement.arrived(level, actor, control.target())) {
-            if (control.brakeOnArrival()) finishStation(actor, true);
-            else actor.getNavigation().stop(); // Keep provider/ordinary travel until the next local leg is installed.
-            return true;
         }
         actor.setNoAi(true);
         // The owned isEffectiveAi bridge enables LivingEntity.travel below, which

@@ -52,6 +52,7 @@ public final class LogisticsReview {
         var adopting = adoptResumption(state, input.authority()); if (adopting.isPresent()) return adopting;
         var use = state.stock().filter(value -> LogisticsOwnerState.access(value).activity().execution().actorId().equals(actor)).orElse(null);
         if (use != null) {
+            if (!stockResponseReady(stock, use, input.rejectedStock())) return Optional.empty();
             if (use instanceof ResourceStockChange.Release release && stock.accepted(release)) return change(state, state.changed(job, Optional.empty()));
             if (use instanceof ResourceStockColdChange.Transfer cold && stock.accepted(cold)) return change(state, state.changed(transferred(job, true), release(state, stock, use)));
             if (input.rejectedStock().equals(Optional.of(use))) {
@@ -233,6 +234,20 @@ public final class LogisticsReview {
                 access.operation().sequence() + 1), access));
     }
     private static Optional<LogisticsOwnerState.Changed> change(LogisticsOwnerState state, LogisticsOwnerState next) { return Optional.of(new LogisticsOwnerState.Changed(state.revision(), next)); }
+    /** A prepared native transfer needs a terminal response. Its installation
+     * in pending stock only authorizes the separate native effects service. */
+    public static boolean stockResponseReady(ResourceStockState stock, ResourceStockChange request,
+            Optional<ResourceStockChange> refused) {
+        if (refused.filter(request::equals).isPresent()) return true;
+        if (request instanceof ResourceStockChange.Prepared prepared) {
+            var client = prepared.access().client();
+            var closed = stock.closed().get(client);
+            var unused = stock.unattempted().get(client);
+            return closed != null && closed.observed().request().equals(prepared)
+                    || unused != null && unused.request().equals(prepared);
+        }
+        return stock.accepted(request);
+    }
     private static boolean arrived(Input input, SurfaceAnchor target) {
         if (!input.body().body().owner().equals(new CanonicalOwnerId(input.authority().owner().world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, input.authority().owner().subject()))
                 || input.body().travel().isPresent() || !input.body().body().location().supportingSurface().equals(target)) return false;

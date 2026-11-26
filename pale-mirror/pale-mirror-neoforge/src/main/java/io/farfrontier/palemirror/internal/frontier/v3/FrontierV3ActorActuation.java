@@ -108,6 +108,10 @@ record FrontierV3ActorActuation(ActorActuationId id, Source source) {
         return state.orElseThrow().navigation().permitsActivityGoal(order);
     }
 
+    void movementChangedIfCurrent(Mob body) {
+        source.current().filter(read -> current(read.authority(), id, body))
+                .ifPresent(read -> read.navigation().movementChanged());
+    }
     Optional<FrontierV3ActuationNavigation> navigation() {
         return source.current().map(read -> { read.authority().require(id); return read.navigation(); });
     }

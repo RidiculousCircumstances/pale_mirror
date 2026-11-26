@@ -30,6 +30,7 @@ final class FrontierV3GoalNavigation {
         Optional<TravelPace> pace() { return Optional.empty(); }
         double followingSpacing() { return 0; }
         boolean requiresPeriodicRefresh() { return true; }
+        void stationReached(Mob actor) { }
         Optional<io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianRouteKnowledge> routeKnowledge(Goal goal) {
             return Optional.empty();
         }
@@ -65,6 +66,9 @@ final class FrontierV3GoalNavigation {
             if (retainedOrder.isPresent() && activityOrder.isPresent())
                 throw new IllegalArgumentException("native continuation has competing order authorities");
             this.profile = actuation.navigationProfile().orElseThrow(() -> new IllegalArgumentException("navigation lost its declared profile"));
+        }
+        @Override void stationReached(Mob candidate) {
+            if (activityOrder.isPresent() && current(candidate)) actuation.movementChangedIfCurrent(candidate);
         }
         @Override boolean current(Mob candidate) {
             return candidate == actor.get() && actuation.current(candidate) && actuation.navigationProfile().equals(Optional.of(profile))

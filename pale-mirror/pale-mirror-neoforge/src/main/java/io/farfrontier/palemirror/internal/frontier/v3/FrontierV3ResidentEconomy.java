@@ -136,7 +136,10 @@ final class FrontierV3ResidentEconomy {
             int index = i; completed.put(bindings.stations().get(stationOwners.get(i)).owner, level -> stations.adoptCompleted(level, index));
         }
         for (int i = 0; i < courierOwners.size(); i++) {
-            int index = i; completed.put(bindings.logistics().get(courierOwners.get(i)).owner, level -> logistics.adoptCompleted(level, index));
+            int index = i;
+            var owner = bindings.logistics().get(courierOwners.get(i)).owner;
+            completed.put(owner, level -> logistics.adoptCompleted(level, index));
+            current.put(owner, (level, environment, budget) -> logistics.resumeCurrent(level, environment, index, budget));
         }
         for (int i = 0; i < bootstrap.settlements().size(); i++) {
             int index = i; completed.put(bindings.economies().get(bootstrap.settlements().get(i).id()).owner, level -> allocations.adoptCompleted(index));
