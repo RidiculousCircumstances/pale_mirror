@@ -535,7 +535,15 @@ final class FrontierV3OwnedGroupTradePlanning {
         // Waiting for one route never prevents another market option from being
         // admitted. Inspect only a bounded rotation, and submit at most one slice.
         for (int inspected = 0; inspected < Math.min(8, tasks.size()); inspected++) {
-            var chosen = tasks.get(nextTask); nextTask = (nextTask + 1) % tasks.size();
+            // Consume ready results before admitting another market option;
+            // readiness must not wait for an entire rotation of new work.
+            int selectedIndex = nextTask;
+            for (int offset = 0; offset < tasks.size(); offset++) {
+                int index = (nextTask + offset) % tasks.size();
+                var pending = tasks.get(index).future;
+                if (pending != null && pending.isDone()) { selectedIndex = index; break; }
+            }
+            var chosen = tasks.get(selectedIndex); nextTask = (selectedIndex + 1) % tasks.size();
             if (chosen.complete) {
                 if (tick < chosen.retryAt) continue;
                 var previous = chosen.candidates.getFirst();
@@ -592,9 +600,13 @@ final class FrontierV3OwnedGroupTradePlanning {
             });
             if (admitted.isPresent()) {
                 cursor.future = admitted.orElseThrow(); cursor.future.whenComplete((ignored, failure) -> ready.run());
+                if (tasks.stream().anyMatch(pending -> pending.future != null && pending.future.isDone())) ready.run();
                 return Optional.empty();
             }
         }
+        // Completion callbacks can coalesce into the visit just consumed. A
+        // bounded drain must arrange another visit for its remaining results.
+        if (tasks.stream().anyMatch(cursor -> cursor.future != null && cursor.future.isDone())) ready.run();
         if (tasks.stream().allMatch(cursor -> cursor.complete)) { clear(); retryAfter = tick + retryInterval(input); }
         return Optional.empty();
     }
@@ -651,6 +663,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                 "completedCandidates", tasks.stream().filter(cursor -> cursor.complete).count(),
                 "prepared", current != null && current.selectedPath != null, "finalizing", current != null && current.selectedPath != null,
                 "complete", complete(), "lastRefusal", current == null ? "NONE" : current.lastRefusal));
+        result.put("readyResults", tasks.stream().filter(cursor -> cursor.future != null && cursor.future.isDone()).count());
+        result.put("pendingPreparations", tasks.stream().filter(cursor -> cursor.future != null && !cursor.future.isDone()).count());
         if (current != null) {
             result.put("gate", current.gate); result.put("routeReason", current.routeReason);
             result.put("preparationPending", current.future != null && !current.future.isDone());
