@@ -58,7 +58,7 @@ final class FrontierV3OwnedSupplyPlanning {
         var identity = world.value() + "\0" + execution.actorId().value() + "\0" + execution.activityKind().name() + "\0" + execution.activityOwnerId().value()
                 + "\0" + execution.generation() + "\0" + goalOrdinal + "\0" + goalRevision;
         return new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home),
-                new CommandId("executor:carried-supply/" + UUID.nameUUIDFromBytes(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+                new CommandId("executor:carried-supply/" + execution.activityKind().name().toLowerCase(Locale.ROOT) + "/" + UUID.nameUUIDFromBytes(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
     }
     private static final class Planning {
         final Input input;

@@ -155,6 +155,10 @@ final class FrontierV3ResidentNavigation {
         var retained = waits.retainedKeys();
         for (var request : requests) if (!retained.contains(PedestrianDemandKey.of(request))) planner.discardUnobserved(request);
     }
+    static synchronized Map<String, Object> queueDiagnostic() {
+        return planner == null ? Map.of("ready", false) : FrontierV3NavigationQueueDiagnostic.snapshot(planner.queueSnapshot(), waits);
+    }
+
     /** Bounded read-only queue evidence; no query, preparation or wake. */
     static synchronized Map<String, Object> diagnostic() {
         if (planner == null) return Map.of("ready", false);

@@ -88,6 +88,8 @@ class PedestrianPreparationWaitIndexTest {
         try(var planner=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(planner)) {
             var prepared=step(planner);
             waits.retain(a,prepared);waits.retain(b,prepared);prepared.acquire();
+            var demand = PedestrianDemandKey.of(prepared.observation().requests().getFirst());
+            assertEquals(Set.of(a, b), Set.copyOf(waits.pendingConsumers(demand)));
             var abandoned=waits.remove(a);
             assertEquals(1,abandoned.size());assertEquals(Set.of(PedestrianDemandKey.of(abandoned.getFirst())),waits.retainedKeys(),
                     "one owner's retirement cannot cancel the other's shared query");
@@ -97,6 +99,7 @@ class PedestrianPreparationWaitIndexTest {
             var c=key(3);waits.retain(c,prepared);
             waits.changed(prepared.acquire(waits.reads(c)),planner::readFact);
             assertTrue(waits.ready(b));assertTrue(waits.ready(c));assertFalse(waits.ready(a));
+            assertTrue(waits.pendingConsumers(demand).isEmpty());
             assertTrue(waits.retainedKeys().isEmpty());
             assertEquals(PedestrianRouteResult.Status.FOUND,PedestrianRoutePlanning.prepare(planner.readView(),waits.reads(b),
                     ()->PedestrianRoutePlanning.query(GROUND,ORIGIN,TARGET)).observation().result().status());

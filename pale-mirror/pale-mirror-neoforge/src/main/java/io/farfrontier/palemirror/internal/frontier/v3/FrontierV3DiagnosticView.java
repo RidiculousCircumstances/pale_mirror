@@ -17,6 +17,8 @@ public enum FrontierV3DiagnosticView {
     PERFORMANCE("performance", false),
     /** Bounded current route searches and continuations, separate from aggregate performance. */
     PLANNING("planning", false),
+    /** On-demand join of queued calculations and their current consumers. */
+    PLANNING_QUEUE("planning_queue", false),
     /** Current online native players only; no canonical movement or inventory ownership. */
     PLAYERS("players", false),
     /** One explicitly named online player inventory; read-only and permission-gated. */

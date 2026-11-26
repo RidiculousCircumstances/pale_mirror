@@ -63,6 +63,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     private int retainedSurfaces;
     private int retainedRegions;
     private long workUnits;
+    private long newDemandQueries, repeatedDemandQueries;
     private long searchEvictions, evictedSearchWorkUnits;
     private boolean closed;
     private Object version;
@@ -167,7 +168,8 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             }
             if (id != null) observer.linked(id);
         }
-        if (newDemand) signalReady();
+        if (newDemand) { newDemandQueries++; signalReady(); }
+        else repeatedDemandQueries++;
         return waiting(pending.containsKey(request) ? "PLANNING_QUEUED" : "PLANNING_QUEUE_CAPACITY");
     }
 
@@ -724,6 +726,20 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 entry.getKey().target(), entry.getValue().result().status().name(), entry.getValue().dependencies().revisions().size(),
                 retainedDemands.contains(PedestrianDemandKey.of(entry.getKey())), entry.getValue().read().isPresent(),
                 entry.getValue().read().filter(read -> read.matches(entry.getKey())).isPresent())).toList();
+    }
+
+    public enum QueueStage { FIRST_ADMISSION, SUSPENDED, ACTIVE, PUBLICATION }
+    public record QueueEntry(PedestrianDemandKey demand, String service, QueueStage stage) { }
+    public record QueueSnapshot(java.util.List<QueueEntry> entries, long newDemandQueries, long repeatedDemandQueries) { }
+
+    /** Operator-only image without reading route geometry or calculation results. */
+    public synchronized QueueSnapshot queueSnapshot() {
+        var entries = new java.util.ArrayList<QueueEntry>(pending.size() + deferred.size());
+        pending.forEach((request, task) -> entries.add(new QueueEntry(PedestrianDemandKey.of(request), fairness.lane(request).name(),
+                awaitingPublication.containsKey(task) ? QueueStage.PUBLICATION : QueueStage.ACTIVE)));
+        deferred.keySet().forEach(request -> entries.add(new QueueEntry(PedestrianDemandKey.of(request), fairness.lane(request).name(),
+                suspended.containsKey(request) ? QueueStage.SUSPENDED : QueueStage.FIRST_ADMISSION)));
+        return new QueueSnapshot(java.util.List.copyOf(entries), newDemandQueries, repeatedDemandQueries);
     }
 
     public synchronized int pendingCount() { return pending.size(); }

@@ -90,6 +90,11 @@ public final class PedestrianPreparationWaitIndex {
             else pendingSubscribers.put(demand, count - 1);
         }
     }
+    /** Consumers that still lack a read for this exact demand. */
+    public List<Key> pendingConsumers(PedestrianDemandKey demand) {
+        return subscribers.getOrDefault(demand, Set.of()).stream()
+                .filter(key -> waits.get(key).pending().contains(demand)).toList();
+    }
     public boolean ready(Key key) { return ready.contains(key); }
     /** Passive inspection of the exact retained dependencies; never acquires work. */
     public List<PedestrianRouteRequest> requests(Key key) {

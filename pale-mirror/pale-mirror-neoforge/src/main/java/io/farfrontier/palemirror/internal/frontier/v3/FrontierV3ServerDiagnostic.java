@@ -49,6 +49,9 @@ final class FrontierV3ServerDiagnostic {
             result = head + ",\"status\":\"ok\",\"mapDimension\":\"" + level.dimension().location() + "\",\"players\":" + players + ",\"truncated\":" + (online.size() > 32) + "}";
         } else if (view.equals("planning")) {
             result = head + ",\"status\":\"ok\",\"scope\":\"resident_navigation\",\"planning\":" + JSON.toJson(FrontierV3ResidentNavigation.diagnostic()) + "}";
+        } else if (view.equals("planning_queue")) {
+            result = head + ",\"status\":\"ok\",\"scope\":\"resident_navigation_queue\",\"queue\":"
+                    + JSON.toJson(FrontierV3ResidentNavigation.queueDiagnostic()) + "}";
         } else if (view.equals("trade")) {
             var owners = host.diagnosticOwners().orElse(null);
             if (owners == null) result = head + ",\"status\":\"pending\"}";
