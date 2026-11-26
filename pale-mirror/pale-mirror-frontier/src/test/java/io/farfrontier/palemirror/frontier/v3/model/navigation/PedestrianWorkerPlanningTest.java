@@ -782,6 +782,44 @@ class PedestrianWorkerPlanningTest {
         workers.drain();
     }
 
+    @Test void rebasingACachedAnswerCannotOrphanALiveDeferredDemand() {
+        var workers = new ManualWorkers();
+        var revision = PedestrianGeometryRevision.initial();
+        var old = geometry(workers, revision.publishedAt(3), -1);
+        var answered = geometry(workers, revision.publishedAt(4), -1);
+        var refreshed = geometry(workers, revision.publishedAt(5), -1);
+        var current = geometry(workers, revision.publishedAt(6), -1);
+        var from = SurfaceAnchor.at(1, 63, 1);
+        var to = SurfaceAnchor.at(24, 63, 1);
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            var result = planner.query(answered, from, to);
+            for (int turn = 0; turn < 512 && result.awaitable(); turn++) {
+                planner.advance(BUDGET);
+                workers.drain();
+                result = planner.query(answered, from, to);
+            }
+            assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+
+            for (int i = 0; i < 128; i++) {
+                var ephemeral = PedestrianRouteRequest.of(
+                        geometry(workers, PedestrianGeometryRevision.initial().publishedAt(5), -1), from, to);
+                planner.query(ephemeral, PedestrianPlanningService.ORDINARY);
+                planner.discardUnobserved(ephemeral);
+            }
+            assertEquals(PedestrianRouteResult.Status.PLANNING, planner.query(old, from, to).status());
+            planner.query(refreshed, from, to);
+            var continuing = planner.query(current, from, to);
+            for (int turn = 0; turn < 512 && continuing.awaitable(); turn++) {
+                planner.advance(BUDGET);
+                workers.drain();
+                continuing = planner.query(current, from, to);
+            }
+            assertEquals(PedestrianRouteResult.Status.FOUND, continuing.status());
+            assertEquals(0, planner.pendingCount() + planner.deferredCount());
+        }
+        workers.drain();
+    }
+
     @Test void severalSearchesFromOneOwnerCannotTakeConsecutiveGrantsAheadOfItsPeer() {
         var workers = new ManualWorkers();
         var view = geometry(workers, PedestrianGeometryRevision.initial(), -1);

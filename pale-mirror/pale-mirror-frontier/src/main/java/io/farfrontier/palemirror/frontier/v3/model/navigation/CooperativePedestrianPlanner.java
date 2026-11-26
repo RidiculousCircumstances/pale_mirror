@@ -599,15 +599,6 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             }
             progressRevision++;
         }
-        for (var request : java.util.List.copyOf(completed.keySet())) if (request.geometry() != geometry && sameScope(request, geometry)) {
-            var result = completed.get(request); removeCompleted(request); forgetAddress(request);
-            if (result.dependencies().matches(geometry)) {
-                var replacement = request.readdress(geometry);
-                completed.put(replacement, result); retainedSurfaces += result.result().route().size();
-                retainedRegions += result.dependencies().revisions().size();
-            } else { scopeResultInvalidations++; invalidated(request); }
-            progressRevision++;
-        }
         var rebasedDeferred = new LinkedHashMap<PedestrianRouteRequest, PedestrianRouteResult>();
         for (var entry : java.util.List.copyOf(deferred.entrySet())) {
             var request = entry.getKey();
@@ -633,6 +624,20 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         }
         // A refreshed view is the same demand, not a new arrival at the end of the queue.
         deferred.clear(); deferred.putAll(rebasedDeferred);
+        for (var request : java.util.List.copyOf(completed.keySet())) if (request.geometry() != geometry && sameScope(request, geometry)) {
+            var result = completed.get(request);
+            removeCompleted(request);
+            if (result.dependencies().matches(geometry)) {
+                var replacement = request.readdress(geometry);
+                // A cached answer and a live demand may converge after the scope
+                // cache evicts a view. Only the live cursor owns publication.
+                if (!admittedAt.containsKey(replacement) && completed.putIfAbsent(replacement, result) == null) {
+                    retainedSurfaces += result.result().route().size();
+                    retainedRegions += result.dependencies().revisions().size();
+                }
+            } else { scopeResultInvalidations++; invalidated(request); }
+            progressRevision++;
+        }
         if (synchronizedScopes.size() >= MAX_RESULTS && !synchronizedScopes.containsKey(scope))
             synchronizedScopes.remove(synchronizedScopes.keySet().iterator().next());
         synchronizedScopes.put(scope, geometry);
