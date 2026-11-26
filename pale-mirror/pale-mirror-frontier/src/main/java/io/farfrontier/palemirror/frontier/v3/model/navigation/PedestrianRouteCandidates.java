@@ -10,7 +10,10 @@ import java.util.function.LongFunction;
  * view. A retained or immediate route needs no additional acquired search. */
 public final class PedestrianRouteCandidates<T> {
     public record Choice<T>(T value, PedestrianRouteRequest request) {
-        public Choice { Objects.requireNonNull(value); Objects.requireNonNull(request); }
+        public Choice {
+            Objects.requireNonNull(value);
+            if (Objects.requireNonNull(request).multipleTargets()) throw new IllegalArgumentException("each enumerated choice names one target");
+        }
     }
     public record Selected<T>(T value, PedestrianRouteResult route) { }
     private long size;

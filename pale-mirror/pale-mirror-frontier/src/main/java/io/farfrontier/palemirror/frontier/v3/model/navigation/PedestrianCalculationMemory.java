@@ -39,8 +39,8 @@ public final class PedestrianCalculationMemory {
         public long coordinates() { return 1L + 2L * path.runs().size(); }
     }
     public record Query(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor start,
-                        io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor target, PedestrianRouteExtent extent) {
-        public static Query of(PedestrianRouteRequest request) { return new Query(request.start(), request.target(), request.extent()); }
+                        List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, PedestrianRouteExtent extent) {
+        public static Query of(PedestrianRouteRequest request) { return new Query(request.start(), request.targets(), request.extent()); }
     }
     public static final class Read {
         private final PedestrianDemandKey key;
@@ -50,7 +50,7 @@ public final class PedestrianCalculationMemory {
         private Read(PedestrianRouteRequest request, PedestrianRouteResult result, Fence fence) {
             if (!capturable(result)) throw new IllegalArgumentException("calculation memory needs completed evidence");
             this.key = PedestrianDemandKey.of(request); this.fence = fence;
-            this.query = new Query(request.start(), request.target(), request.extent());
+            this.query = Query.of(request);
             this.saved = result.route().isEmpty() ? new Direct(result) : new Packed(result.status(),
                     PedestrianPathProof.from(result.route()), result.workUnits(), result.regions(), result.reason());
         }
@@ -63,7 +63,7 @@ public final class PedestrianCalculationMemory {
                     new Regional(dependencies, revision.baseline()))).orElseGet(() -> conservative(request, result));
         }
         public PedestrianRouteResult result() { return saved.restore(); }
-        long retainedUnits() { return 32L + fence.retainedUnits() + saved.coordinates(); }
+        long retainedUnits() { return 32L + query.targets().size() + fence.retainedUnits() + saved.coordinates(); }
         public Query query() { return query; }
         /** Current query geometry must preserve the actual completed read fence.
          * This checks evidence only and never starts a replacement search. */

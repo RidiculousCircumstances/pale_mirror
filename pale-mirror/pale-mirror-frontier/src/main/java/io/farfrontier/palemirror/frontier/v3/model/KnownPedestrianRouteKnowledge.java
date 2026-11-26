@@ -347,6 +347,10 @@ public final class KnownPedestrianRouteKnowledge {
     public boolean clearStation(SurfaceAnchor surface) {
         return geometry.clearStation(surface);
     }
+    /** Only the terrain/permission facts which can change a set of stationary contacts. */
+    public Object stationRevision(Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> regions) {
+        return geometry.regionalRevision().<Object>map(revision -> revision.restrictedTo(regions)).orElseGet(geometry::version);
+    }
     /** Positive equivalence for adjacent stationary contacts in this exact
      * profile and access scope. Unknown or asymmetric edges prove nothing. */
     public boolean mutuallyAdjacentStations(SurfaceAnchor a, SurfaceAnchor b) {
@@ -412,15 +416,28 @@ public final class KnownPedestrianRouteKnowledge {
     public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest routeRequest(
             SurfaceAnchor start, SurfaceAnchor target,
             io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent extent) {
-        var queryGeometry = geometry;
-        try { queryGeometry = geometryFrom(start); }
+        return io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest.of(queryGeometry(start), start, target, extent);
+    }
+
+    public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest routeToAnyRequest(
+            SurfaceAnchor start, java.util.Collection<SurfaceAnchor> targets) {
+        return io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest.toAny(queryGeometry(start), start, targets);
+    }
+
+    public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest routeRequest(
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianCalculationMemory.Query query) {
+        var geometry = queryGeometry(query.start());
+        return new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest(
+                geometry, geometry.version(), query.start(), query.targets(), query.extent());
+    }
+
+    private io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry queryGeometry(SurfaceAnchor start) {
+        try { return geometryFrom(start); }
         catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
             if (unavailable.status() != io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.UNKNOWN_GEOMETRY) throw unavailable;
-            // Keep the unknown endpoint in the normal query. The search reports
-            // its exact missing facts and registers their ordinary continuation;
-            // an address description cannot bypass that demand by throwing first.
+            // Let the normal search publish its exact missing facts and wake.
+            return geometry;
         }
-        return io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest.of(queryGeometry,start,target,extent);
     }
 
     public List<SurfaceAnchor> plannedPath(SurfaceAnchor start, MovementOrder order) {

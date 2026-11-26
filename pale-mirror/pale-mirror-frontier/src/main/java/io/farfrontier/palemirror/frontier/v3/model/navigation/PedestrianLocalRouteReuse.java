@@ -32,7 +32,7 @@ final class PedestrianLocalRouteReuse {
             PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteExtent extent) {
         if (!extent.equals(PedestrianRouteExtent.COMPLETE) || !source.extent().equals(PedestrianRouteExtent.COMPLETE)
                 || result.status() != PedestrianRouteResult.Status.FOUND || result.route().size() > MAX_SURFACES
-                || !source.start().equals(target) || !source.target().equals(start)
+                || source.multipleTargets() || !source.start().equals(target) || !source.target().equals(start)
                 || !source.geometry().bounds().equals(geometry.bounds())) return Optional.empty();
         if (source.geometry() != geometry) {
             var old = source.geometry().regionalRevision(); var current = geometry.regionalRevision();
@@ -45,7 +45,8 @@ final class PedestrianLocalRouteReuse {
             PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteExtent extent) {
         if (!extent.equals(PedestrianRouteExtent.COMPLETE) || !source.query().extent().equals(PedestrianRouteExtent.COMPLETE)
                 || result.status() != PedestrianRouteResult.Status.FOUND || result.route().size() > MAX_SURFACES
-                || !source.query().start().equals(target) || !source.query().target().equals(start)
+                || source.query().targets().size() != 1
+                || !source.query().start().equals(target) || !source.query().targets().getFirst().equals(start)
                 || !source.compatible(geometry)) return Optional.empty();
         return reversePath(result, geometry);
     }

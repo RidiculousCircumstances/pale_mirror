@@ -91,7 +91,7 @@ class FrontierV3SupplyWaitIdentityTest {
             throw new IllegalStateException("unexpected calculation failure");
         }), "unexpected errors must remain visible");
     }
-    @Test void groupedPickupCanReachAnOriginalContactAfterTheRepresentativeFails() throws Exception {
+    @Test void mealPickupUsesTheActualContactReachedByOneSharedRequest() throws Exception {
         var bootstrap = FrontierBootstrapper.create(new WorldId("test:meal-pickup-contact-fallback"), 140);
         var geometry = FrontierWorldState.initial(bootstrap);
         var seed = FrontierV3InitialResources.from(bootstrap, geometry.inventory()).stock().getFirst();
@@ -106,30 +106,34 @@ class FrontierV3SupplyWaitIdentityTest {
                 new PersistentResourceStock.SupplyView(Map.of(account.id(), indexed), Set.of()), List.of());
         var profile = UnitNavigationProfile.VILLAGER;
         var knowledge = ShipmentEndpointComposition.knowledge(geometry, List.of(endpoint)).forProfile(profile);
-        var components = new PedestrianContactComponents();
-        var fallback = StorageInteractionStations.potential(source.surface().position(), endpoint.station()).stream()
+        var contacts = StorageInteractionStations.potential(source.surface().position(), endpoint.station()).stream()
                 .filter(point -> knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point))
-                .filter(point -> !components.add(point, knowledge)).findFirst().orElseThrow();
+                .sorted(Comparator.comparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y))
+                .toList();
+        var excluded = contacts.getFirst();
+        var fallback = contacts.getLast();
         var actor = new SubjectId("resident:diner");
         var execution = new ActorExecutionId(actor, ActorActivityKind.MEAL, new SubjectId("claim:pickup"), 1);
         var body = new ActorActuationFacts(bootstrap.worldId(), actor, ActorLocation.standingOn(fallback, ActorKind.RESIDENT, profile),
                 Optional.empty(), Optional.empty(), false);
         var input = new FrontierV3OwnedSupplyPlanning.Input(geometry, seed.settlement(), execution, 1, 1,
                 new SubjectId("custody:test-meal"), "minecraft:wheat", body, stockView, Map.of(source.container().id(), source), current -> knowledge,
-                1, 1, Set.of(), Optional.empty());
+                1, 1, Set.of(excluded), Optional.empty());
         var clazz = Arrays.stream(FrontierV3OwnedSupplyPlanning.class.getDeclaredClasses())
                 .filter(type -> type.getSimpleName().equals("Planning")).findFirst().orElseThrow();
         var constructor = clazz.getDeclaredConstructor(FrontierV3OwnedSupplyPlanning.Input.class, boolean.class);
         constructor.setAccessible(true);
         var cursor = constructor.newInstance(input, true);
         var advance = clazz.getDeclaredMethod("advance"); advance.setAccessible(true);
-        var grouping = clazz.getDeclaredField("components"); grouping.setAccessible(true);
-        var seen = new ArrayList<Boolean>();
-        PedestrianRoutePlanner routes = (world, from, to) -> {
-            if (!to.equals(fallback)) return new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 1, 0, "blocked in test");
-            try { seen.add(grouping.get(cursor) != null); }
-            catch (IllegalAccessException failure) { throw new AssertionError(failure); }
-            return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, List.of(to), 1, 0, "already at contact");
+        var seen = new ArrayList<PedestrianRouteRequest>();
+        PedestrianRoutePlanner routes = new PedestrianRoutePlanner() {
+            public PedestrianRouteResult query(PedestrianRouteGeometry world, SurfaceAnchor from, SurfaceAnchor to) {
+                throw new AssertionError("the meal should submit one request for its eligible contact set");
+            }
+            public PedestrianRouteResult query(PedestrianRouteRequest request, PedestrianPlanningService service) {
+                seen.add(request);
+                return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, List.of(fallback), 1, 0, "already at contact");
+            }
         };
         Optional<FrontierV3OwnedSupplyPlanning.Result> result = Optional.empty();
         for (int portion = 0; portion < 64 && result.isEmpty(); portion++) {
@@ -139,7 +143,9 @@ class FrontierV3SupplyWaitIdentityTest {
             });
             result = prepared.observation().result().map(FrontierV3OwnedSupplyPlanning.Result.class::cast);
         }
-        assertEquals(List.of(false), seen, "only the original-contact pass should need this exact route");
+        assertEquals(1, seen.size());
+        assertTrue(seen.getFirst().multipleTargets());
+        assertFalse(seen.getFirst().targets().contains(excluded));
         var order = result.orElseThrow().selected().orElseThrow().order();
         assertEquals(fallback, order.station());
         assertEquals(source.container().id(), order.containerEndpoint().containerId());

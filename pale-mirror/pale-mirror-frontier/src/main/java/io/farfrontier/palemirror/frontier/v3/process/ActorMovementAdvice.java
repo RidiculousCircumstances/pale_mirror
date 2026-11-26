@@ -69,7 +69,7 @@ final class ActorMovementAdvice {
                         for (var read : reads) {
                             var query = read.query();
                             var knowledge=lenses.computeIfAbsent(query.start(),start->provider.routeKnowledge(state,movement,start));
-                            if (!read.matches(knowledge.routeRequest(query.start(), query.target(), query.extent()))) return false;
+                            if (!read.matches(knowledge.routeRequest(query))) return false;
                         }
                         return true;
                     } catch (IllegalArgumentException stale) { return false; }

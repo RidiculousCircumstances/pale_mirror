@@ -41,13 +41,17 @@ public final class PedestrianRoutePlanning {
     }
     public static PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                                               PedestrianRouteExtent extent) {
+        return query(PedestrianRouteRequest.of(geometry, start, target, extent));
+    }
+
+    public static PedestrianRouteResult query(PedestrianRouteRequest request) {
         // Publish lazy immutable coverage on the preparation worker. The actual
         // gap remains an ordinary acquired search dependency, never an early refusal.
-        geometry.knownRegionCoverage();
+        request.geometry().knownRegionCoverage();
         var context = CONTEXT.get();
         var probe = context.inspection;
         if (probe != null) {
-            var result = peek(geometry, start, target, extent).orElseGet(() -> new PedestrianRouteResult(
+            var result = peek(request).orElseGet(() -> new PedestrianRouteResult(
                     PedestrianRouteResult.Status.PLANNING, java.util.List.of(), 0L, 0, "PLANNING_NOT_REQUESTED"));
             if (!definitive(result)) probe.unresolved = true;
             return result;
@@ -55,16 +59,15 @@ public final class PedestrianRoutePlanning {
         PedestrianRoutePlanner planner;
         synchronized (PedestrianRoutePlanning.class) { planner = context.readBinding == null ? current : context.readBinding; }
         var acquisition = context.acquired;
-        boolean created = acquisition != null && !planner.hasCalculation(geometry, start, target, extent);
-        var result = planner.query(geometry, start, target, extent,
+        boolean created = acquisition != null && !planner.hasCalculation(request);
+        var result = planner.query(request,
                 context.service == null ? PedestrianPlanningService.ORDINARY : context.service);
         var reads = context.completedReads;
         if (reads != null && PedestrianCalculationMemory.capturable(result)) {
-            var request = PedestrianRouteRequest.of(geometry, start, target, extent);
             reads.add(planner.readFact(request).orElseGet(() -> PedestrianCalculationMemory.Read.conservative(request, result)));
         }
         if (created && result.status() == PedestrianRouteResult.Status.PLANNING)
-            acquisition.add(PedestrianRouteRequest.of(geometry, start, target, extent));
+            acquisition.add(request);
         return result;
     }
 
@@ -105,11 +108,13 @@ public final class PedestrianRoutePlanning {
             }
             @Override public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                     PedestrianRouteExtent extent, PedestrianPlanningService requirement) {
-                var request = PedestrianRouteRequest.of(geometry, start, target, extent);
+                return query(PedestrianRouteRequest.of(geometry, start, target, extent), requirement);
+            }
+            @Override public PedestrianRouteResult query(PedestrianRouteRequest request, PedestrianPlanningService requirement) {
                 demands.put(request, requirement);
                 var prior = memory.find(request);
                 if (prior.isPresent()) return prior.orElseThrow().result();
-                return view.query(geometry, start, target, extent);
+                return view.query(request, requirement);
             }
             @Override public java.util.Optional<Object> knownComponent(PedestrianRouteGeometry geometry, SurfaceAnchor at) {
                 return view.knownComponent(geometry, at);
@@ -119,8 +124,11 @@ public final class PedestrianRoutePlanning {
             }
             @Override public java.util.Optional<PedestrianRouteResult> peek(PedestrianRouteGeometry geometry,
                     SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteExtent extent) {
-                return memory.find(PedestrianRouteRequest.of(geometry, start, target, extent)).map(PedestrianCalculationMemory.Read::result)
-                        .or(() -> view.peek(geometry, start, target, extent));
+                return peek(PedestrianRouteRequest.of(geometry, start, target, extent));
+            }
+            @Override public java.util.Optional<PedestrianRouteResult> peek(PedestrianRouteRequest request) {
+                return memory.find(request).map(PedestrianCalculationMemory.Read::result)
+                        .or(() -> view.peek(request));
             }
         };
         try {
@@ -169,7 +177,7 @@ public final class PedestrianRoutePlanning {
             var ready = new java.util.ArrayList<PedestrianPlanningChange>();
             for (var request : observation.requests()) {
                 var result = withService(demands.getOrDefault(request, PedestrianPlanningService.ORDINARY),
-                        () -> query(request.geometry(), request.start(), request.target(), request.extent()));
+                        () -> query(request));
                 // Re-reading a retained knowledge gap does not complete its wait.
                 // Actual search completion/geometry invalidation already signals
                 // the subscribed demand through the planner's change stream.
@@ -302,13 +310,19 @@ public final class PedestrianRoutePlanning {
         }
         public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                 PedestrianRouteExtent extent, PedestrianPlanningService service) {
-            return memory.find(PedestrianRouteRequest.of(geometry, start, target, extent)).map(PedestrianCalculationMemory.Read::result)
-                    .orElseGet(() -> delegate.query(geometry, start, target, extent, service));
+            return query(PedestrianRouteRequest.of(geometry, start, target, extent), service);
+        }
+        @Override public PedestrianRouteResult query(PedestrianRouteRequest request, PedestrianPlanningService service) {
+            return memory.find(request).map(PedestrianCalculationMemory.Read::result)
+                    .orElseGet(() -> delegate.query(request, service));
         }
         public java.util.Optional<PedestrianRouteResult> peek(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                 PedestrianRouteExtent extent) {
-            return memory.find(PedestrianRouteRequest.of(geometry, start, target, extent)).map(PedestrianCalculationMemory.Read::result)
-                    .or(() -> delegate.peek(geometry, start, target, extent));
+            return peek(PedestrianRouteRequest.of(geometry, start, target, extent));
+        }
+        @Override public java.util.Optional<PedestrianRouteResult> peek(PedestrianRouteRequest request) {
+            return memory.find(request).map(PedestrianCalculationMemory.Read::result)
+                    .or(() -> delegate.peek(request));
         }
         public java.util.Optional<PedestrianCalculationMemory.Read> readFact(PedestrianRouteRequest request) {
             return memory.find(request).or(() -> delegate.readFact(request));
@@ -383,12 +397,15 @@ public final class PedestrianRoutePlanning {
     }
     public static java.util.Optional<PedestrianRouteResult> peek(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                                                                 PedestrianRouteExtent extent) {
+        return peek(PedestrianRouteRequest.of(geometry, start, target, extent));
+    }
+
+    public static java.util.Optional<PedestrianRouteResult> peek(PedestrianRouteRequest request) {
         var context = CONTEXT.get();
         PedestrianRoutePlanner planner;
         synchronized (PedestrianRoutePlanning.class) { planner = context.readBinding == null ? current : context.readBinding; }
-        var result = planner.peek(geometry, start, target, extent);
+        var result = planner.peek(request);
         if (context.completedReads != null && context.inspection != null) {
-            var request = PedestrianRouteRequest.of(geometry, start, target, extent);
             if (result.filter(PedestrianRoutePlanning::definitive).isPresent())
                 context.completedReads.add(planner.readFact(request).orElseGet(() -> PedestrianCalculationMemory.Read.conservative(request, result.orElseThrow())));
             else context.inspection.pending.add(request);
@@ -400,7 +417,7 @@ public final class PedestrianRoutePlanning {
     static boolean inspectionsCurrent(java.util.Set<PedestrianRouteRequest> requests) {
         PedestrianRoutePlanner planner;
         synchronized (PedestrianRoutePlanning.class) { planner = current; }
-        for (var request : requests) if (planner.peek(request.geometry(), request.start(), request.target(), request.extent())
+        for (var request : requests) if (planner.peek(request)
                 .filter(PedestrianRoutePlanning::definitive).isPresent()) return false;
         return true;
     }
@@ -416,9 +433,9 @@ public final class PedestrianRoutePlanning {
 
     /** Pure deterministic execution for isolated engines; caches change cost, never readiness. */
     private static final class CachedDirectPlanner implements PedestrianRoutePlanner {
-        private final Map<PedestrianRouteGeometry, Map<Endpoints, PedestrianRouteResult>> views = new java.util.WeakHashMap<>();
+        private final Map<PedestrianRouteGeometry, Map<PedestrianCalculationMemory.Query, PedestrianRouteResult>> views = new java.util.WeakHashMap<>();
         private record RegionalQuery(PedestrianGeometryRevision revision,
-                io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds, Endpoints endpoints) { }
+                io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds, PedestrianCalculationMemory.Query endpoints) { }
         // Full declared query revision, not just the traversed corridor: even a
         // negative result or a cheaper newly opened alternative must invalidate.
         private final Map<RegionalQuery, PedestrianRouteResult> regional = new LinkedHashMap<>();
@@ -433,25 +450,34 @@ public final class PedestrianRoutePlanning {
         }
         @Override public synchronized java.util.Optional<PedestrianRouteResult> peek(
                 PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteExtent extent) {
+            return peek(PedestrianRouteRequest.of(geometry, start, target, extent));
+        }
+        @Override public synchronized java.util.Optional<PedestrianRouteResult> peek(PedestrianRouteRequest request) {
+            var geometry = request.geometry();
+            var query = PedestrianCalculationMemory.Query.of(request);
             if (geometry.regionalRevision().isPresent()) return java.util.Optional.ofNullable(regional.get(
-                    new RegionalQuery(geometry.regionalRevision().orElseThrow(), geometry.bounds(), new Endpoints(start, target, extent))));
+                    new RegionalQuery(geometry.regionalRevision().orElseThrow(), geometry.bounds(), query)));
             if (geometry.regionalRevision().isEmpty() && version != geometry.version()) return java.util.Optional.empty();
             var results = views.get(geometry);
             return results == null ? java.util.Optional.empty()
-                    : java.util.Optional.ofNullable(results.get(new Endpoints(start, target, extent)));
+                    : java.util.Optional.ofNullable(results.get(query));
         }
         @Override public synchronized PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target) {
             return query(geometry, start, target, PedestrianRouteExtent.COMPLETE);
         }
         @Override public synchronized PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                                                                  PedestrianRouteExtent extent) {
-            var retained = peek(geometry, start, target, extent);
+            return query(PedestrianRouteRequest.of(geometry, start, target, extent), PedestrianPlanningService.ORDINARY);
+        }
+        @Override public synchronized PedestrianRouteResult query(PedestrianRouteRequest request, PedestrianPlanningService service) {
+            var geometry = request.geometry();
+            var retained = peek(request);
             if (retained.isPresent()) return retained.orElseThrow();
             if (geometry.regionalRevision().isEmpty() && version != geometry.version()) {
                 views.keySet().removeIf(view -> view.regionalRevision().isEmpty()); version = geometry.version();
             }
-            Endpoints key = new Endpoints(start, target, extent);
-            var search = new HierarchicalPedestrianSearch(geometry, start, target, regions, null, extent);
+            var key = PedestrianCalculationMemory.Query.of(request);
+            var search = new HierarchicalPedestrianSearch(request, regions, null, null);
             PedestrianRouteResult result;
             do { result = search.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2); }
             while (result.status() == PedestrianRouteResult.Status.PLANNING);
@@ -470,5 +496,4 @@ public final class PedestrianRoutePlanning {
             return result;
         }
     }
-    private record Endpoints(SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteExtent extent) { }
 }

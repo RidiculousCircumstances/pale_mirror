@@ -1,15 +1,30 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 
 /** Exact volatile calculation address; geometry/version are knowledge, never execution authority. */
 public record PedestrianRouteRequest(PedestrianRouteGeometry geometry, Object version,
-                                     SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteExtent extent) {
+                                     SurfaceAnchor start, List<SurfaceAnchor> targets, PedestrianRouteExtent extent) {
+    public static final int MAX_TARGETS = 4_096;
+    private static final Comparator<SurfaceAnchor> ORDER = Comparator.comparingInt(SurfaceAnchor::x)
+            .thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y);
+
     public PedestrianRouteRequest {
         Objects.requireNonNull(geometry); Objects.requireNonNull(version);
-        Objects.requireNonNull(start); Objects.requireNonNull(target);
+        Objects.requireNonNull(start);
+        targets = targets.size() == 1 ? List.copyOf(targets) : targets.stream().distinct().sorted(ORDER).toList();
+        if (targets.isEmpty() || targets.size() > MAX_TARGETS) throw new IllegalArgumentException("invalid pedestrian target count");
+        if (targets.size() > 1 && !PedestrianRouteExtent.COMPLETE.equals(extent))
+            throw new IllegalArgumentException("multiple targets require a complete route");
         Objects.requireNonNull(extent);
+    }
+    public PedestrianRouteRequest(PedestrianRouteGeometry geometry, Object version, SurfaceAnchor start, SurfaceAnchor target,
+            PedestrianRouteExtent extent) {
+        this(geometry, version, start, List.of(target), extent);
     }
     public PedestrianRouteRequest(PedestrianRouteGeometry geometry, Object version, SurfaceAnchor start, SurfaceAnchor target) {
         this(geometry, version, start, target, PedestrianRouteExtent.COMPLETE);
@@ -21,9 +36,25 @@ public record PedestrianRouteRequest(PedestrianRouteGeometry geometry, Object ve
                                             PedestrianRouteExtent extent) {
         return new PedestrianRouteRequest(geometry, geometry.version(), start, target, extent);
     }
+    public static PedestrianRouteRequest toAny(PedestrianRouteGeometry geometry, SurfaceAnchor start, Collection<SurfaceAnchor> targets) {
+        return new PedestrianRouteRequest(geometry, geometry.version(), start, List.copyOf(targets), PedestrianRouteExtent.COMPLETE);
+    }
+    public boolean multipleTargets() { return targets.size() > 1; }
+    /** Call only for a request with one declared endpoint. */
+    public SurfaceAnchor target() {
+        if (multipleTargets()) throw new IllegalStateException("route has multiple interchangeable targets");
+        return targets.getFirst();
+    }
+    public PedestrianRouteRequest readdress(PedestrianRouteGeometry refreshed) {
+        return new PedestrianRouteRequest(refreshed, refreshed.version(), start, targets, extent);
+    }
+    boolean canProbeLocally() {
+        return !extent.estimateOnly() && geometry.bounds().contains(start.support()) && targets.stream()
+                .anyMatch(goal -> geometry.bounds().contains(goal.support()) && PedestrianLocalSearch.canAttempt(start, goal));
+    }
     /** Same demand across immutable geometry refreshes, never across task/profile scopes. */
     public boolean sameDemand(PedestrianRouteRequest other) {
-        if (!start.equals(other.start) || !target.equals(other.target) || !extent.equals(other.extent)) return false;
+        if (!start.equals(other.start) || !targets.equals(other.targets) || !extent.equals(other.extent)) return false;
         if (geometry == other.geometry) return true;
         var left = geometry.regionalRevision(); var right = other.geometry.regionalRevision();
         return left.isPresent() && right.isPresent() && geometry.bounds().equals(other.geometry.bounds())

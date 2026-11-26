@@ -10,7 +10,8 @@ final class PedestrianLocalSearch {
     private static final int MAX_NODES = 1_024;
     private record Candidate(SurfaceAnchor surface, int distance, long estimate) { }
     private PedestrianRouteGeometry geometry;
-    private final SurfaceAnchor target;
+    private final Set<SurfaceAnchor> targets;
+    private final GoalBounds goalBounds;
     private final Consumer<SurfaceAnchor> observed;
     private final boolean reverseEdges;
     private final long maximumWork;
@@ -35,10 +36,15 @@ final class PedestrianLocalSearch {
     }
     PedestrianLocalSearch(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                           Consumer<SurfaceAnchor> observed, boolean reverseEdges, long maximumWork) {
+        this(geometry, start, List.of(target), observed, reverseEdges, maximumWork);
+    }
+    PedestrianLocalSearch(PedestrianRouteGeometry geometry, SurfaceAnchor start, Collection<SurfaceAnchor> targets,
+                          Consumer<SurfaceAnchor> observed, boolean reverseEdges, long maximumWork) {
         if (maximumWork < 1) throw new IllegalArgumentException("positive local probe work required");
-        this.geometry = geometry; this.target = target; this.observed = observed;
+        this.geometry = geometry; this.targets = Set.copyOf(targets); this.observed = observed;
+        goalBounds = GoalBounds.covering(targets);
         this.reverseEdges = reverseEdges; this.maximumWork = maximumWork;
-        distances.put(start, 0); queue.add(new Candidate(start, 0, distance(start, target)));
+        distances.put(start, 0); queue.add(new Candidate(start, 0, goalBounds.distance(start.x(), start.z())));
     }
     static boolean nearby(SurfaceAnchor start, SurfaceAnchor target) { return distance(start, target) <= 64; }
     /** Attempt the bounded cell search whenever a route could fit its node cap.
@@ -64,8 +70,9 @@ final class PedestrianLocalSearch {
                 if (levels.stream().distinct().count() != levels.size())
                     throw new IllegalArgumentException("local navigation column contains duplicate levels");
                 if (!levels.contains(candidate.surface()) || geometry.blocked(candidate.surface())) continue;
-                if (candidate.surface().equals(target)) {
-                    var reverse = new ArrayList<SurfaceAnchor>(); var cursor = target;
+                if (targets.contains(candidate.surface()) && geometry.clearanceKnown(candidate.surface())
+                        && !geometry.supportExcluded(candidate.surface())) {
+                    var reverse = new ArrayList<SurfaceAnchor>(); var cursor = candidate.surface();
                     while (cursor != null) { reverse.add(cursor); cursor = previous.get(cursor); }
                     if (!reverseEdges) Collections.reverse(reverse);
                     result = List.copyOf(reverse); finished = true; break;
@@ -101,7 +108,7 @@ final class PedestrianLocalSearch {
             if (cost >= distances.getOrDefault(next, Integer.MAX_VALUE)) continue;
             if (!distances.containsKey(next) && distances.size() == MAX_NODES) { finished = true; break; }
             distances.put(next, cost); previous.put(next, expanding);
-            queue.add(new Candidate(next, cost, cost + distance(next, target)));
+            queue.add(new Candidate(next, cost, cost + goalBounds.distance(next.x(), next.z())));
         }
         // A shortcut's cost bound is not exhaustion of its known component.
         // The full regional search remains responsible for the route outcome.
@@ -110,6 +117,29 @@ final class PedestrianLocalSearch {
     }
     long workUnits() { return workUnits; }
     int nodeCount() { return distances.size(); }
+    /** The bounding rectangle gives a constant-cost lower bound for A*. */
+    record GoalBounds(int minX, int maxX, int minZ, int maxZ) {
+        static GoalBounds covering(Collection<SurfaceAnchor> goals) {
+            int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
+            int minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+            for (var goal : goals) {
+                minX = Math.min(minX, goal.x());
+                maxX = Math.max(maxX, goal.x());
+                minZ = Math.min(minZ, goal.z());
+                maxZ = Math.max(maxZ, goal.z());
+            }
+            return new GoalBounds(minX, maxX, minZ, maxZ);
+        }
+        GoalBounds tiles() {
+            int side = PedestrianRegion.SIDE;
+            return new GoalBounds(Math.floorDiv(minX, side), Math.floorDiv(maxX, side),
+                    Math.floorDiv(minZ, side), Math.floorDiv(maxZ, side));
+        }
+        long distance(int x, int z) {
+            return Math.max(0, Math.max((long) minX - x, (long) x - maxX))
+                    + Math.max(0, Math.max((long) minZ - z, (long) z - maxZ));
+        }
+    }
     private static long distance(SurfaceAnchor from, SurfaceAnchor to) {
         return Math.abs((long) from.x() - to.x()) + Math.abs((long) from.z() - to.z());
     }

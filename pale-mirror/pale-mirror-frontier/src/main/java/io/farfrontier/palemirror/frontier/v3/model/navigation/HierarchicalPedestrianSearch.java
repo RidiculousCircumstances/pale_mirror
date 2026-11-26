@@ -5,10 +5,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.PriorityQueue;
+import java.util.Set;
 
 /** Resumable region/portal search. Each advance has a deterministic work bound, not a timer. */
 public final class HierarchicalPedestrianSearch {
@@ -21,7 +23,7 @@ public final class HierarchicalPedestrianSearch {
     public static final int MIN_SLICE_WORK = PedestrianRegion.BUILD_WORK * 5 + 256;
     private static final int OPTIMISTIC_LOCAL_WORK = MIN_SLICE_WORK;
     private record Node(PedestrianRegion.Tile tile, int component) { }
-    private record Candidate(Node node, int distance, int estimate) { }
+    private record Candidate(Node node, int distance, long estimate) { }
     private record Edge(Node previous, SurfaceAnchor exit, SurfaceAnchor entrance,
                         java.util.Optional<PedestrianOpenRegionShortcut.Proof> shortcut) {
         Edge(Node previous, SurfaceAnchor exit, SurfaceAnchor entrance) { this(previous, exit, entrance, java.util.Optional.empty()); }
@@ -30,13 +32,19 @@ public final class HierarchicalPedestrianSearch {
     }
     private PedestrianRouteGeometry geometry;
     private final PedestrianRegionCache regionCache;
-    private final SurfaceAnchor start, target;
+    private final SurfaceAnchor start;
+    private final List<SurfaceAnchor> targets;
+    private SurfaceAnchor target;
+    private final PedestrianLocalSearch.GoalBounds goalBounds, goalTiles;
+    private final Map<Node, List<SurfaceAnchor>> regionalTargets = new HashMap<>();
+    private final Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingTargets = new LinkedHashSet<>();
+    private int nextTarget;
     private final Map<PedestrianRegion.Tile, PedestrianRegion> regions = new LinkedHashMap<>();
     private final Map<PedestrianRegion.Tile, Object> dependencies = new LinkedHashMap<>();
     private final Map<Node, Integer> distance = new HashMap<>();
     private final Map<Node, Edge> previous = new HashMap<>();
     private final PriorityQueue<Candidate> queue = new PriorityQueue<>(Comparator
-            .comparingInt(Candidate::estimate).thenComparingInt(value -> -value.distance())
+            .comparingLong(Candidate::estimate).thenComparingInt(value -> -value.distance())
             .thenComparing(value -> value.node().tile()).thenComparingInt(value -> value.node().component()));
     private Node destination;
     private List<PedestrianItineraryCache.Portal> itinerary;
@@ -103,20 +111,30 @@ public final class HierarchicalPedestrianSearch {
     HierarchicalPedestrianSearch(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                                  PedestrianRegionCache regionCache, PedestrianCorridorCache corridors,
                                  PedestrianRouteExtent extent, PedestrianItineraryCache itineraries) {
-        this.geometry = Objects.requireNonNull(geometry); this.start = Objects.requireNonNull(start); this.target = Objects.requireNonNull(target);
+        this(PedestrianRouteRequest.of(geometry, start, target, extent), regionCache, corridors, itineraries);
+    }
+
+    HierarchicalPedestrianSearch(PedestrianRouteRequest request, PedestrianRegionCache regionCache,
+            PedestrianCorridorCache corridors, PedestrianItineraryCache itineraries) {
+        geometry = request.geometry();
+        start = request.start();
+        targets = request.targets();
+        target = request.multipleTargets() ? null : request.target();
+        goalBounds = PedestrianLocalSearch.GoalBounds.covering(targets);
+        goalTiles = goalBounds.tiles();
         this.regionCache = Objects.requireNonNull(regionCache);
         this.corridors = corridors;
-        this.extent = Objects.requireNonNull(extent);
-        this.itineraries = itineraries;
-        if (!extent.estimateOnly() && geometry.bounds().contains(start.support()) && geometry.bounds().contains(target.support())
-                && PedestrianLocalSearch.canAttempt(start, target)) {
+        this.extent = request.extent();
+        this.itineraries = request.multipleTargets() ? null : itineraries;
+        if (request.canProbeLocally()) {
             java.util.function.Consumer<SurfaceAnchor> observe = surface -> {
                     var tile = PedestrianRegion.Tile.at(surface);
                     dependencies.put(tile, this.geometry.regionalRevision().map(revision -> revision.at(tile.x(), tile.z()))
                             .orElse(this.geometry.version()));
                 };
-            localSearch = new PedestrianLocalSearch(geometry, start, target, observe, false, OPTIMISTIC_LOCAL_WORK);
-            reverseLocalSearch = new PedestrianLocalSearch(geometry, target, start, observe, true, OPTIMISTIC_LOCAL_WORK);
+            localSearch = new PedestrianLocalSearch(geometry, start, targets, observe, false, OPTIMISTIC_LOCAL_WORK);
+            if (!multipleTargets())
+                reverseLocalSearch = new PedestrianLocalSearch(geometry, target, start, observe, true, OPTIMISTIC_LOCAL_WORK);
         }
     }
 
@@ -187,7 +205,7 @@ public final class HierarchicalPedestrianSearch {
             resultDependencies();
             if (preparedDependencies == null) preparedDependencies = dependencies();
             if (preparedRead == null && PedestrianCalculationMemory.capturable(terminal)) {
-                var request = PedestrianRouteRequest.of(geometry, start, target, extent);
+                var request = new PedestrianRouteRequest(geometry, geometry.version(), start, targets, extent);
                 preparedRead = PedestrianCalculationMemory.Read.regional(request, terminal, dependencies());
             }
         }
@@ -253,7 +271,7 @@ public final class HierarchicalPedestrianSearch {
         if (budget < 1) throw new IllegalArgumentException("navigation slice work must be positive");
         if (terminal != null) return terminal;
         if (allowHeavy) prepareLocalReuse();
-        if (!coverageChecked) {
+        if (!multipleTargets() && !coverageChecked) {
             coverageChecked = true;
             var coverage = geometry.knownRegionCoverage();
             if (coverage.filter(value -> !value.mayConnect(start, target)).isPresent()
@@ -271,7 +289,7 @@ public final class HierarchicalPedestrianSearch {
         long limit = work + budget;
         turnLimit = limit;
         if (localSearch != null || reverseLocalSearch != null || sharedLocal != null) {
-            while (endpointsChecked < 2) {
+            while (endpointsChecked < (multipleTargets() ? 1 : 2)) {
                 if (work >= limit || !mayContinue.getAsBoolean())
                     return result(PedestrianRouteResult.Status.PLANNING, "ENDPOINT_CHECK_PENDING");
                 var endpoint = endpointsChecked++ == 0 ? start : target;
@@ -311,7 +329,7 @@ public final class HierarchicalPedestrianSearch {
             work += spent; optimisticWork += spent;
             if (!localSearch.finished()) return result(PedestrianRouteResult.Status.PLANNING, "LOCAL_SEARCH_IN_PROGRESS");
             if (localSearch.result() != null) {
-                route.addAll(localSearch.result()); localSearch = null; reverseLocalSearch = null;
+                route.addAll(localSearch.result()); target = route.getLast(); localSearch = null; reverseLocalSearch = null;
                 return finish(PedestrianRouteResult.Status.FOUND, "EXACT_LOCAL_ROUTE");
             }
             if (localSearch.disconnected()) return finish(PedestrianRouteResult.Status.NO_PATH, "KNOWN_ISOLATED_SOURCE_COMPONENT");
@@ -336,6 +354,11 @@ public final class HierarchicalPedestrianSearch {
             return result(PedestrianRouteResult.Status.PLANNING, "PLANNING_HEAVY_CAPACITY");
         if (itineraryJoin != null && !advanceItinerary(limit))
             return result(PedestrianRouteResult.Status.PLANNING, "ITINERARY_CONNECTION_IN_PROGRESS");
+        if (multipleTargets() && !initialized) {
+            heavyRetention = true;
+            if (!initializeTargets(limit)) return terminal != null ? terminal
+                    : result(PedestrianRouteResult.Status.PLANNING, "TARGET_REGIONS_IN_PROGRESS");
+        }
         if (!initialized) {
             heavyRetention = true;
             if (!geometry.bounds().contains(start.support()) || !geometry.bounds().contains(target.support()))
@@ -373,7 +396,10 @@ public final class HierarchicalPedestrianSearch {
             if (expanding == null) {
                 Candidate candidate = queue.remove(); work++;
                 if (candidate.distance() != distance.get(candidate.node())) continue;
-                if (candidate.node().equals(destination)) { beginRefinement(candidate.node()); break; }
+                if (multipleTargets() ? regionalTargets.containsKey(candidate.node()) : candidate.node().equals(destination)) {
+                    if (multipleTargets()) selectRegionalTarget(candidate.node());
+                    beginRefinement(candidate.node()); break;
+                }
                 if (regions.size() + 4 > MAX_REGIONS || distance.size() > MAX_NODES)
                     return finish(PedestrianRouteResult.Status.SAFETY_LIMIT, "REGIONAL_SEARCH_SAFETY_LIMIT");
                 expanding = candidate; macroDirection = 0; expansionNode = expansionEdge = expansionPortal = 0;
@@ -446,6 +472,76 @@ public final class HierarchicalPedestrianSearch {
         return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
     }
 
+    private boolean multipleTargets() { return targets.size() > 1; }
+
+    /** A goal on a region's mutually traversable component is reachable from
+     * every incoming portal on that component; one frontier serves all goals. */
+    private boolean initializeTargets(long limit) {
+        if (!geometry.bounds().contains(start.support())) {
+            finish(PedestrianRouteResult.Status.NO_PATH, "START_OUTSIDE_KNOWN_WORLD");
+            return false;
+        }
+        var first = region(PedestrianRegion.Tile.at(start));
+        if (first == null || terminal != null) return false;
+        int sourceComponent = first.component(start);
+        if (sourceComponent < 0) {
+            if (!geometry.supportExcluded(start) && (!geometry.knowsSupport(start) || !geometry.clearanceKnown(start)))
+                endpointKnowledgeWait();
+            else finish(PedestrianRouteResult.Status.NO_PATH, "START_NOT_ON_KNOWN_CLEAR_SUPPORT");
+            return false;
+        }
+        while (nextTarget < targets.size()) {
+            if (work >= limit || !mayContinue.getAsBoolean()) return false;
+            var goal = targets.get(nextTarget);
+            var tile = PedestrianRegion.Tile.at(goal);
+            if (geometry.bounds().contains(goal.support())) {
+                observeTile(tile);
+                if (!geometry.supportExcluded(goal)) {
+                    if (!geometry.knowsSupport(goal) || !geometry.clearanceKnown(goal)) {
+                        var missing = geometry.missingGeometry(goal);
+                        if (missing.isEmpty()) rememberMissing(goal.support());
+                        else for (var point : missing) rememberMissing(point);
+                    } else if (!geometry.blocked(goal)) {
+                        var graph = region(tile);
+                        if (graph == null || terminal != null || work >= limit) return false;
+                        int component = graph.component(goal);
+                        if (component >= 0)
+                            regionalTargets.computeIfAbsent(new Node(tile, component), ignored -> new ArrayList<>()).add(goal);
+                    }
+                }
+            }
+            nextTarget++;
+            work++;
+        }
+        if (regionalTargets.isEmpty()) {
+            unavailable("NO_KNOWN_TARGET_SUPPORT");
+            return false;
+        }
+        var source = new Node(first.tile, sourceComponent);
+        distance.put(source, 0);
+        queue.add(candidate(source, 0));
+        initialized = true;
+        destinationChecked = true;
+        return true;
+    }
+
+    private void observeTile(PedestrianRegion.Tile tile) {
+        dependencies.put(tile, geometry.regionalRevision().map(revision -> revision.at(tile.x(), tile.z())).orElse(geometry.version()));
+    }
+
+    private void rememberMissing(io.farfrontier.palemirror.frontier.v3.model.BlockPosition point) {
+        if (missingTargets.size() >= 512) return;
+        missingTargets.add(point);
+        observeTile(PedestrianRegion.Tile.at(new SurfaceAnchor(point)));
+    }
+
+    private void selectRegionalTarget(Node node) {
+        var incoming = previous.get(node);
+        var entrance = incoming == null ? start : incoming.entrance();
+        target = regionalTargets.get(node).stream()
+                .min(Comparator.comparingLong(goal -> entrance.manhattanDistance(goal))).orElseThrow();
+    }
+
     /** A successful macro hint still requires the existing cell refinement. */
     private boolean advanceItinerary(long limit) {
         work += itineraryJoin.advance(Math.toIntExact(limit - work), mayContinue);
@@ -483,7 +579,7 @@ public final class HierarchicalPedestrianSearch {
         prepareReuse(true);
     }
     synchronized void prepareReuse(boolean allowHeavy) {
-        if (terminal != null || itinerary != null || rewind != null) return;
+        if (multipleTargets() || terminal != null || itinerary != null || rewind != null) return;
         if (!allowHeavy) return;
         prepareLocalReuse();
         if (sharedLocal != null || corridorJoin != null) return;
@@ -520,7 +616,7 @@ public final class HierarchicalPedestrianSearch {
         if (!localPending) reusePrepared = true;
     }
     private void prepareLocalReuse() {
-        if (!localReuseChecked && localSearch != null && work == 0) {
+        if (!multipleTargets() && !localReuseChecked && localSearch != null && work == 0) {
             localReuseChecked = true;
             sharedLocal = regionCache.sharedLocal(geometry, start, target);
             if (sharedLocal != null) {
@@ -669,30 +765,37 @@ public final class HierarchicalPedestrianSearch {
         expansionDirection++; expansionPortal = 0; expansionLinks = null;
     }
     private long portalScore(Edge edge) {
-        return Math.abs((long) edge.entrance().x() - target.x()) + Math.abs((long) edge.entrance().z() - target.z())
+        return goalBounds.distance(edge.entrance().x(), edge.entrance().z())
                 + Math.abs((long) edge.exit().x() - start.x()) + Math.abs((long) edge.exit().z() - start.z())
                 + geometry.traversalPenalty(edge.exit()) + geometry.traversalPenalty(edge.entrance());
     }
     private Candidate candidate(Node node, int distance) {
-        var goal = PedestrianRegion.Tile.at(target);
-        return new Candidate(node, distance, distance + Math.abs(node.tile().x() - goal.x()) + Math.abs(node.tile().z() - goal.z()));
+        return new Candidate(node, distance, distance + distanceToTarget(node.tile()));
     }
     private void beginRefinement(Node node) {
         rewind = node;
     }
     private PedestrianItineraryCache.Portal forwardEdge(int index) { return itinerary.get(index); }
     private PedestrianRouteResult unavailable(String reason) {
-        if (unknown && nearestUnknown != null) missingGeometry = nearestUnknown.missingGeometry(target.y());
+        if (unknown && nearestUnknown != null) missingGeometry = nearestUnknown.missingGeometry(targets.getFirst().y());
+        if (!missingTargets.isEmpty()) {
+            var missing = new LinkedHashSet<>(missingTargets);
+            for (var point : missingGeometry) {
+                if (missing.size() >= 512) break;
+                missing.add(point);
+            }
+            missingGeometry = Set.copyOf(missing);
+            unknown = true;
+        }
         return finish(unknown ? PedestrianRouteResult.Status.UNKNOWN_GEOMETRY : PedestrianRouteResult.Status.NO_PATH, reason);
     }
     private long distanceToTarget(PedestrianRegion.Tile tile) {
-        var goal = PedestrianRegion.Tile.at(target);
-        return Math.abs((long) tile.x() - goal.x()) + Math.abs((long) tile.z() - goal.z());
+        return goalTiles.distance(tile.x(), tile.z());
     }
     /** Both local and regional endpoint waits must address the observation which can resume them. */
     private PedestrianRouteResult endpointKnowledgeWait() {
         var missing = new java.util.HashSet<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>();
-        for (var endpoint : List.of(start, target)) {
+        for (var endpoint : multipleTargets() ? List.of(start) : List.of(start, target)) {
             if (geometry.knowsSupport(endpoint) && geometry.clearanceKnown(endpoint)) continue;
             var facts = geometry.missingGeometry(endpoint);
             if (facts.isEmpty()) missing.add(endpoint.support()); else missing.addAll(facts);

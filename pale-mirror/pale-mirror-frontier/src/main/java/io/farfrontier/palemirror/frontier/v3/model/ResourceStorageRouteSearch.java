@@ -17,7 +17,7 @@ final class ResourceStorageRouteSearch<T> {
             var knowledge=ResourceStorageNavigation.forDeparture(state,origin,endpoint).forActor(state,actor);
             for(var read:reads) {
                 var query=read.query();
-                if(!read.matches(knowledge.routeRequest(query.start(),query.target(),query.extent())))return false;
+                if(!read.matches(knowledge.routeRequest(query)))return false;
             }
             return true;
         }

@@ -590,7 +590,7 @@ class PedestrianPlanningWakeIndexTest {
             index.changed(planner.drainChanges()); index.ready(view(20, owner));
             PedestrianPlanningContinuations.prepare(owner, prepare).prepare().get();
             assertEquals(1, (planner.pendingCount() + planner.deferredCount()));
-            assertEquals(first.target(), planner.activeDiagnostics().getFirst().start(),
+            assertEquals(first.target(), planner.waitingDiagnostics(1).getFirst().start(),
                     "resume must request only the second leg, rather than restarting its consumed first proof");
             while ((planner.pendingCount() + planner.deferredCount()) > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             index.changed(planner.drainChanges()); index.ready(view(20, owner));
@@ -598,7 +598,7 @@ class PedestrianPlanningWakeIndexTest {
             assertInstanceOf(ScheduleEffect.Cancelled.class, terminal.getFirst().payload());
             assertEquals(0, index.waitingCount(), "terminal completion releases the calculation's private reads");
             PedestrianPlanningContinuations.prepare(owner, prepare).prepare().get();
-            assertEquals(first.start(), planner.activeDiagnostics().getFirst().start(),
+            assertEquals(first.start(), planner.waitingDiagnostics(1).getFirst().start(),
                     "a later calculation cannot inherit the completed continuation's private memory");
         }
     }

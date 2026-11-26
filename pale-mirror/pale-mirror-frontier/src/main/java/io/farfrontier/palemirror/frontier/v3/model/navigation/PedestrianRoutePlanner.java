@@ -12,7 +12,7 @@ public interface PedestrianRoutePlanner {
     default java.util.Optional<Object> knownComponent(PedestrianRouteGeometry geometry, SurfaceAnchor at) { return java.util.Optional.empty(); }
     /** Detached completed evidence for an unfinished caller, never a route acquisition. */
     default java.util.Optional<PedestrianCalculationMemory.Read> readFact(PedestrianRouteRequest request) {
-        return peek(request.geometry(), request.start(), request.target(), request.extent())
+        return peek(request)
                 .filter(PedestrianCalculationMemory::capturable)
                 .map(result -> PedestrianCalculationMemory.Read.conservative(request, result));
     }
@@ -21,6 +21,17 @@ public interface PedestrianRoutePlanner {
     /** Conservative ownership inquiry, independent of whether a worker result is currently reusable. */
     default boolean hasCalculation(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                                    PedestrianRouteExtent extent) { return true; }
+    default boolean hasCalculation(PedestrianRouteRequest request) {
+        return request.multipleTargets() || hasCalculation(request.geometry(), request.start(), request.target(), request.extent());
+    }
+    default PedestrianRouteResult query(PedestrianRouteRequest request, PedestrianPlanningService service) {
+        if (request.multipleTargets()) throw new UnsupportedOperationException("planner requires target-set support");
+        return query(request.geometry(), request.start(), request.target(), request.extent(), service);
+    }
+    default java.util.Optional<PedestrianRouteResult> peek(PedestrianRouteRequest request) {
+        return request.multipleTargets() ? java.util.Optional.empty()
+                : peek(request.geometry(), request.start(), request.target(), request.extent());
+    }
     PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target);
     default PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                                         PedestrianRouteExtent extent, PedestrianPlanningService service) {

@@ -64,6 +64,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     private int retainedRegions;
     private long workUnits;
     private long newDemandQueries, repeatedDemandQueries;
+    private long targetSetQueries, targetSetPoints, targetSetFound;
     private long searchEvictions, evictedSearchWorkUnits;
     private boolean closed;
     private Object version;
@@ -110,8 +111,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         }
     }
     private PedestrianSearchTask task(PedestrianRouteRequest request) {
-        var task = new PedestrianSearchTask(request, value -> new HierarchicalPedestrianSearch(value.geometry(), value.start(),
-                value.target(), regions, corridors, value.extent(), itineraries));
+        var task = new PedestrianSearchTask(request, value -> new HierarchicalPedestrianSearch(value, regions, corridors, itineraries));
         reservationLanes.put(task, fairness.lane(request));
         return task;
     }
@@ -125,27 +125,32 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     }
     @Override public synchronized PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                                                                PedestrianRouteExtent extent, PedestrianPlanningService service) {
+        return query(PedestrianRouteRequest.of(geometry, start, target, extent), service);
+    }
+    @Override public synchronized PedestrianRouteResult query(PedestrianRouteRequest request, PedestrianPlanningService service) {
         if (closed) throw new IllegalStateException("pedestrian planner is closed");
+        var geometry = request.geometry();
         if (geometry.regionalRevision().isPresent()) synchronizeScope(geometry);
         else if (version != geometry.version()) {
-            for (var request : java.util.List.copyOf(pending.keySet())) if (request.geometry().regionalRevision().isEmpty()) {
-                var removed = pending.remove(request); removed.cancel(); ready.remove(request); invalidated(request);
+            for (var prior : java.util.List.copyOf(pending.keySet())) if (prior.geometry().regionalRevision().isEmpty()) {
+                var removed = pending.remove(prior); removed.cancel(); ready.remove(prior); invalidated(prior);
             }
-            for (var request : java.util.List.copyOf(completed.keySet())) if (request.geometry().regionalRevision().isEmpty()) {
-                removeCompleted(request); invalidated(request);
+            for (var prior : java.util.List.copyOf(completed.keySet())) if (prior.geometry().regionalRevision().isEmpty()) {
+                removeCompleted(prior); invalidated(prior);
             }
-            for (var request : java.util.List.copyOf(deferred.keySet())) if (request.geometry().regionalRevision().isEmpty()) {
-                deferred.remove(request); discardSuspended(request); invalidated(request);
+            for (var prior : java.util.List.copyOf(deferred.keySet())) if (prior.geometry().regionalRevision().isEmpty()) {
+                deferred.remove(prior); discardSuspended(prior); invalidated(prior);
             }
             version = geometry.version();
             progressRevision++;
         }
-        var request = PedestrianRouteRequest.of(geometry, start, target, extent);
         Completed result = completed.get(request);
         if (result != null) return result.result();
         var estimated = estimates.find(request); if (estimated.isPresent()) return estimated.orElseThrow().result();
-        var reversed = reverseResult(completed.entrySet(), geometry, start, target, extent);
-        if (reversed.isPresent()) return reversed.orElseThrow();
+        if (!request.multipleTargets()) {
+            var reversed = reverseResult(completed.entrySet(), geometry, request.start(), request.target(), request.extent());
+            if (reversed.isPresent()) return reversed.orElseThrow();
+        }
         fairness.requested(request, service);
         rememberAddress(request, turns);
         boolean newDemand = false;
@@ -168,8 +173,11 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             }
             if (id != null) observer.linked(id);
         }
-        if (newDemand) { newDemandQueries++; signalReady(); }
-        else repeatedDemandQueries++;
+        if (newDemand) {
+            newDemandQueries++;
+            if (request.multipleTargets()) { targetSetQueries++; targetSetPoints += request.targets().size(); }
+            signalReady();
+        } else repeatedDemandQueries++;
         return waiting(pending.containsKey(request) ? "PLANNING_QUEUED" : "PLANNING_QUEUE_CAPACITY");
     }
 
@@ -274,6 +282,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         if (!traceIds.isEmpty()) trace(request, "RESULT_PUBLISHED", result.status().name() + ":" + result.reason(), search.workUnits());
         forgetAddress(request); completedCount++;
         completedOutcomes.merge(result.status(), 1L, Math::addExact);
+        if (request.multipleTargets() && result.status() == PedestrianRouteResult.Status.FOUND) targetSetFound++;
         corridors.remember(request.geometry(), result, dependency);
         completed.put(request, new Completed(result, dependency, search.preparedRead())); retainedSurfaces += result.route().size();
         estimates.remember(request, search.preparedRead());
@@ -352,10 +361,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     }
     private boolean initialLocalProbe(PedestrianRouteRequest request) {
         var task = suspended.get(request);
-        return task != null ? task.initialLocalProbe() : !request.extent().estimateOnly()
-                && request.geometry().bounds().contains(request.start().support())
-                && request.geometry().bounds().contains(request.target().support())
-                && PedestrianLocalSearch.canAttempt(request.start(), request.target());
+        return task != null ? task.initialLocalProbe() : request.canProbeLocally();
     }
     /** A graph reservation must get CPU instead of waiting behind an entire
      * stream of new preliminary probes. Preserve a probe opportunity in its
@@ -490,7 +496,10 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     }
     @Override public synchronized boolean hasCalculation(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                                                          PedestrianRouteExtent extent) {
-        return calculationAddresses.containsKey(PedestrianDemandKey.of(PedestrianRouteRequest.of(geometry, start, target, extent)));
+        return hasCalculation(PedestrianRouteRequest.of(geometry, start, target, extent));
+    }
+    @Override public synchronized boolean hasCalculation(PedestrianRouteRequest request) {
+        return calculationAddresses.containsKey(PedestrianDemandKey.of(request));
     }
     /** Diagnostic counter only. Addressed changes, not this global counter, wake continuations. */
     public synchronized long progressRevision() { return progressRevision; }
@@ -534,7 +543,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         if (synchronizedScopes.get(scope) == geometry) return;
         for (var request : java.util.List.copyOf(pending.keySet())) if (request.geometry() != geometry && sameScope(request, geometry)) {
             long since = admittedAt.get(request);
-            var replacement = PedestrianRouteRequest.of(geometry, request.start(), request.target(), request.extent());
+            var replacement = request.readdress(geometry);
             var traceId = traceIds.isEmpty() ? null : traceIds.get(request);
             var search = pending.remove(request); readdress(request, replacement);
             if (search.rebase(replacement)) {
@@ -551,7 +560,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 if (traceId != null) observer.phase(traceId, "INVALIDATED", "GEOMETRY_CHANGED", search.workUnits());
                 scopeSearchInvalidations++;
                 if (scopeInvalidations.size() == 8) scopeInvalidations.removeFirst();
-                scopeInvalidations.addLast(new ScopeInvalidation(request.start(), request.target(), request.extent(), search.workUnits(),
+                scopeInvalidations.addLast(new ScopeInvalidation(request.start(), request.targets().getFirst(), request.extent(), search.workUnits(),
                         search.stage(), request.geometry().version().hashCode(), geometry.version().hashCode(), search.dependencyChange()));
                 invalidated(request); fairness.remove(replacement); search.cancel(); ready.remove(request);
             }
@@ -560,7 +569,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         for (var request : java.util.List.copyOf(completed.keySet())) if (request.geometry() != geometry && sameScope(request, geometry)) {
             var result = completed.get(request); removeCompleted(request); forgetAddress(request);
             if (result.dependencies().matches(geometry)) {
-                var replacement = PedestrianRouteRequest.of(geometry, request.start(), request.target(), request.extent());
+                var replacement = request.readdress(geometry);
                 completed.put(replacement, result); retainedSurfaces += result.result().route().size();
                 retainedRegions += result.dependencies().revisions().size();
             } else { scopeResultInvalidations++; invalidated(request); }
@@ -573,7 +582,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 rebasedDeferred.put(request, entry.getValue()); continue;
             }
             long since = admittedAt.get(request);
-            var replacement = PedestrianRouteRequest.of(geometry, request.start(), request.target(), request.extent());
+            var replacement = request.readdress(geometry);
             var traceId = traceIds.isEmpty() ? null : traceIds.get(request);
             readdress(request, replacement);
             var retained = suspended.remove(request);
@@ -599,26 +608,27 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     }
     @Override public synchronized java.util.Optional<PedestrianRouteResult> peek(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                                                                                 PedestrianRouteExtent extent) {
+        return peek(PedestrianRouteRequest.of(geometry, start, target, extent));
+    }
+    @Override public synchronized java.util.Optional<PedestrianRouteResult> peek(PedestrianRouteRequest request) {
         if (closed) throw new IllegalStateException("pedestrian planner is closed");
+        var geometry = request.geometry();
         if (geometry.regionalRevision().isEmpty() && version != geometry.version()) return java.util.Optional.empty();
-        var request = PedestrianRouteRequest.of(geometry, start, target, extent);
         var result = completed.get(request);
         if (result != null) return java.util.Optional.of(result.result());
         var estimated = PedestrianEstimateAtlas.find(estimates.snapshot(), request);
         if (estimated.isPresent()) return java.util.Optional.of(estimated.orElseThrow().result());
-        var reversed = reverseResult(completed.entrySet(), geometry, start, target, extent);
-        if (reversed.isPresent()) return reversed;
+        if (!request.multipleTargets()) {
+            var reversed = reverseResult(completed.entrySet(), geometry, request.start(), request.target(), request.extent());
+            if (reversed.isPresent()) return reversed;
+        }
         if (pending.containsKey(request)) return java.util.Optional.of(waiting("PLANNING_QUEUED"));
         var waiting = deferred.get(request);
         if (waiting != null) return java.util.Optional.of(waiting);
         if (geometry.regionalRevision().isPresent()) {
-            for (var entry : completed.entrySet()) if (sameScope(entry.getKey(), geometry)
-                    && entry.getKey().extent().equals(extent)
-                    && entry.getKey().start().equals(start) && entry.getKey().target().equals(target)
+            for (var entry : completed.entrySet()) if (entry.getKey().sameDemand(request)
                     && entry.getValue().dependencies().matches(geometry)) return java.util.Optional.of(entry.getValue().result());
-            for (var entry : pending.entrySet()) if (sameScope(entry.getKey(), geometry)
-                    && entry.getKey().extent().equals(extent)
-                    && entry.getKey().start().equals(start) && entry.getKey().target().equals(target)
+            for (var entry : pending.entrySet()) if (entry.getKey().sameDemand(request)
                     && entry.getValue().compatible(geometry)) return java.util.Optional.of(waiting("PLANNING_QUEUED"));
         }
         return java.util.Optional.empty();
@@ -650,14 +660,22 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             }
             @Override public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                     PedestrianRouteExtent extent) {
-                var retained = peek(geometry, start, target, extent);
+                return query(PedestrianRouteRequest.of(geometry, start, target, extent), PedestrianPlanningService.ORDINARY);
+            }
+            @Override public PedestrianRouteResult query(PedestrianRouteRequest request, PedestrianPlanningService service) {
+                var retained = peek(request);
                 if (retained.isPresent()) return retained.orElseThrow();
                 // Immutable advice may prove this bounded case on its worker.
                 // Owner queries and passive read-fact delivery never inspect terrain.
                 if (PedestrianRoutePlanning.preparing()
                         && io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.hasGrant()) {
-                    var immediate = immediateRoute(geometry, start, target, extent);
-                    if (immediate != null) { recordImmediate(start, target); return immediate; }
+                    SurfaceAnchor immediateTarget = request.multipleTargets()
+                            ? request.targets().contains(request.start()) ? request.start() : null
+                            : request.target();
+                    if (immediateTarget != null) {
+                        var immediate = immediateRoute(request.geometry(), request.start(), immediateTarget, request.extent());
+                        if (immediate != null) { recordImmediate(request.start(), immediateTarget); return immediate; }
+                    }
                 }
                 return waiting("PLANNING_NOT_REQUESTED");
             }
@@ -670,13 +688,17 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             }
             @Override public java.util.Optional<PedestrianRouteResult> peek(PedestrianRouteGeometry geometry,
                     SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteExtent extent) {
-                var request = PedestrianRouteRequest.of(geometry, start, target, extent);
+                return peek(PedestrianRouteRequest.of(geometry, start, target, extent));
+            }
+            @Override public java.util.Optional<PedestrianRouteResult> peek(PedestrianRouteRequest request) {
                 var estimated = PedestrianEstimateAtlas.find(estimatedFacts, request);
                 if (estimated.isPresent()) return java.util.Optional.of(estimated.orElseThrow().result());
                 for (var entry : retained) if (entry.matches(request))
                     return java.util.Optional.of(entry.answer().result());
+                if (request.multipleTargets()) return java.util.Optional.empty();
                 for (var entry : retained) {
-                    var reversed = PedestrianLocalRouteReuse.reverse(entry.reverse(), entry.answer().result(), geometry, start, target, extent);
+                    var reversed = PedestrianLocalRouteReuse.reverse(entry.reverse(), entry.answer().result(), request.geometry(),
+                            request.start(), request.target(), request.extent());
                     if (reversed.isPresent()) return reversed;
                 }
                 return java.util.Optional.empty();
@@ -723,14 +745,15 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             int regions, boolean protectedDelivery, boolean capturedRead, boolean readMatchesRequest) { }
     public synchronized java.util.List<CompletedDiagnostic> completedDiagnostics() {
         return completed.entrySet().stream().limit(4).map(entry -> new CompletedDiagnostic(entry.getKey().start(),
-                entry.getKey().target(), entry.getValue().result().status().name(), entry.getValue().dependencies().revisions().size(),
+                diagnosticTarget(entry.getKey(), entry.getValue().result()), entry.getValue().result().status().name(), entry.getValue().dependencies().revisions().size(),
                 retainedDemands.contains(PedestrianDemandKey.of(entry.getKey())), entry.getValue().read().isPresent(),
                 entry.getValue().read().filter(read -> read.matches(entry.getKey())).isPresent())).toList();
     }
 
     public enum QueueStage { FIRST_ADMISSION, SUSPENDED, ACTIVE, PUBLICATION }
     public record QueueEntry(PedestrianDemandKey demand, String service, QueueStage stage) { }
-    public record QueueSnapshot(java.util.List<QueueEntry> entries, long newDemandQueries, long repeatedDemandQueries) { }
+    public record QueueSnapshot(java.util.List<QueueEntry> entries, long newDemandQueries, long repeatedDemandQueries,
+                                long targetSetQueries, long targetSetPoints, long targetSetFound) { }
 
     /** Operator-only image without reading route geometry or calculation results. */
     public synchronized QueueSnapshot queueSnapshot() {
@@ -739,7 +762,12 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 awaitingPublication.containsKey(task) ? QueueStage.PUBLICATION : QueueStage.ACTIVE)));
         deferred.keySet().forEach(request -> entries.add(new QueueEntry(PedestrianDemandKey.of(request), fairness.lane(request).name(),
                 suspended.containsKey(request) ? QueueStage.SUSPENDED : QueueStage.FIRST_ADMISSION)));
-        return new QueueSnapshot(java.util.List.copyOf(entries), newDemandQueries, repeatedDemandQueries);
+        return new QueueSnapshot(java.util.List.copyOf(entries), newDemandQueries, repeatedDemandQueries,
+                targetSetQueries, targetSetPoints, targetSetFound);
+    }
+
+    private static SurfaceAnchor diagnosticTarget(PedestrianRouteRequest request, PedestrianRouteResult result) {
+        return result.status() == PedestrianRouteResult.Status.FOUND ? result.route().getLast() : request.targets().getFirst();
     }
 
     public synchronized int pendingCount() { return pending.size(); }
@@ -778,7 +806,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     public synchronized java.util.List<KnowledgeDiagnostic> knowledgeDiagnostics(int maximum) {
         if (maximum < 0 || maximum > MAX_RESULTS) throw new IllegalArgumentException("unbounded knowledge diagnostics");
         return completed.entrySet().stream().filter(entry -> entry.getValue().result().status() == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY)
-                .limit(maximum).map(entry -> new KnowledgeDiagnostic(entry.getKey().start(), entry.getKey().target(), entry.getValue().result())).toList();
+                .limit(maximum).map(entry -> new KnowledgeDiagnostic(entry.getKey().start(), entry.getKey().targets().getFirst(), entry.getValue().result())).toList();
     }
     /** Read-only bounded oldest-first view. It cannot advance, rebase, admit or wake anything. */
     public synchronized java.util.List<WaitingDiagnostic> waitingDiagnostics(int maximum) {
@@ -802,7 +830,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         var search = pending.get(request);
         boolean deferred = search == null;
         if (search == null) search = suspended.get(request);
-        return new WaitingDiagnostic(request.start(), request.target(), deferred,
+        return new WaitingDiagnostic(request.start(), request.targets().getFirst(), deferred,
                 turns - admittedAt.get(request), search == null ? 0L : search.workUnits(), request.extent(),
                 search == null ? "CAPACITY_WAIT" : deferred ? "SUSPENDED:" + search.stage() : search.stage(), search == null ? 0 : search.restarts(), search == null ? Map.of() : search.dependencyChange(),
                 search == null ? null : search.progress());

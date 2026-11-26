@@ -45,12 +45,12 @@ final class GoodsShipmentAvailability {
                 if (receiverBlocked) return blocked(request.geometry(), receiver.station());
                 if (blocked(request.geometry(), source.station()) || blocked(request.geometry(), receiver.station())) return false;
                 if (!reads.isEmpty()) return reads.stream().allMatch(read -> {
-                    var query = read.query(); return read.matches(knowledge.routeRequest(query.start(), query.target(), query.extent()));
+                    var query = read.query(); return read.matches(knowledge.routeRequest(query));
                 });
                 // An unresolved retained-only inquiry is not a no-path proof.
                 // It stays unavailable only while this exact endpoint query has
                 // no ready route; checking it cannot acquire a calculation.
-                return PedestrianRoutePlanning.peek(request.geometry(), request.start(), request.target(), request.extent())
+                return PedestrianRoutePlanning.peek(request)
                         .map(result -> result.status() != PedestrianRouteResult.Status.FOUND).orElse(true);
             } catch (IllegalArgumentException changed) { return false; }
         }

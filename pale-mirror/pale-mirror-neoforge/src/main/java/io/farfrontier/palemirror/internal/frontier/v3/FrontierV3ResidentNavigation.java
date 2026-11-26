@@ -47,7 +47,7 @@ final class FrontierV3ResidentNavigation {
             @Override public long request(PedestrianRouteRequest request, boolean newDemand) {
                 if (!FrontierV3DelayTrace.hasOperation()) return 0;
                 return FrontierV3DelayTrace.route(traceWorld, newDemand,
-                        request.start() + " → " + request.target() + " / " + request.extent());
+                        request.start() + " → " + (request.multipleTargets() ? request.targets().size() + " targets" : request.target()) + " / " + request.extent());
             }
             @Override public void linked(long id) { FrontierV3DelayTrace.dependency(id, "DEPENDS_ON_ROUTE", ""); }
             @Override public void phase(long id, String phase, String detail, long value) {
@@ -101,9 +101,9 @@ final class FrontierV3ResidentNavigation {
         if (planner == null) return Map.of("registered", false);
         var reads = waits.reads(key); var dependencies = new ArrayList<Map<String, Object>>();
         for (var request : waits.requests(key).stream().limit(8).toList()) {
-            var live = planner.peek(request.geometry(), request.start(), request.target(), request.extent());
-            dependencies.add(Map.ofEntries(Map.entry("start", request.start().toString()), Map.entry("target", request.target().toString()),
-                    Map.entry("extent", request.extent().toString()), Map.entry("version", request.version().hashCode()),
+            var live = planner.peek(request);
+            dependencies.add(Map.ofEntries(Map.entry("start", request.start().toString()), Map.entry("target", request.targets().getFirst().toString()),
+                    Map.entry("targetCount", request.targets().size()), Map.entry("extent", request.extent().toString()), Map.entry("version", request.version().hashCode()),
                     Map.entry("readDelivered", reads.holdsReadFor(request)),
                     Map.entry("readCurrent", reads.completedReads().stream().anyMatch(read -> read.matches(request))),
                     Map.entry("liveStatus", live.map(value -> value.status().name()).orElse("ABSENT")),

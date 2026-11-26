@@ -140,7 +140,7 @@ final class GuardProgressAdvice {
                     if(!terrain.equals(Geometry.capture(state,currentKnowledge,columns,footprint))) {rejection="GUARD_POSITION_PATH";return false;}
                     for(var read:reads) {
                         var query=read.query();
-                        if(!read.matches(currentKnowledge.routeRequest(query.start(),query.target(),query.extent()))) {rejection="GUARD_POSITION_PATH";return false;}
+                        if(!read.matches(currentKnowledge.routeRequest(query))) {rejection="GUARD_POSITION_PATH";return false;}
                     }
                     if(prepared.position().isPresent()) {
                         var position=prepared.position().orElseThrow();var order=CombatComposition.CAPABILITIES.current(state,duty.execution(),tick).orElseThrow();

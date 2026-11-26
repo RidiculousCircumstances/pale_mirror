@@ -65,6 +65,56 @@ class PedestrianPreparationWaitIndexTest {
             PedestrianRoutePlanning.query(GROUND,ORIGIN,TARGET);PedestrianRoutePlanning.await(request);return false;
         });
     }
+    @Test void oneRouteDemandAcrossARefreshFindsTheReachableAlternativeAndWakesItsOwner() throws Exception {
+        var start = SurfaceAnchor.at(2, 63, 0);
+        var unknown = SurfaceAnchor.at(0, 63, 0);
+        var reachable = SurfaceAnchor.at(1100, 63, 0);
+        var revision = PedestrianGeometryRevision.initial();
+        java.util.function.Function<PedestrianGeometryRevision, PedestrianRouteGeometry> view = version -> new PedestrianRouteGeometry() {
+            public Object version() { return version; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(version); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 1120, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return z == 0 ? SurfaceAnchor.at(x, 63, z) : null; }
+            public boolean blocked(SurfaceAnchor at) { return at.equals(unknown); }
+            public boolean clearanceKnown(SurfaceAnchor at) { return !at.equals(unknown); }
+            public boolean supportColumnKnown(int x, int z) { return true; }
+        };
+        var old = view.apply(revision);
+        var refreshed = view.apply(revision.changed(Set.of(new PedestrianGeometryRevision.Region(5, 30))));
+        var request = PedestrianRouteRequest.toAny(old, start, List.of(unknown, reachable));
+        var sameGoals = PedestrianRouteRequest.toAny(refreshed, start, List.of(reachable, unknown));
+        var otherGoals = PedestrianRouteRequest.toAny(refreshed, start, List.of(unknown, reachable.offset(-1, 0, 0)));
+        var waits = new PedestrianPreparationWaitIndex();
+        var owner = key(1);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
+            var prepared = PedestrianRoutePlanning.prepareCursor(planner.readView(), waits.reads(owner), () -> {
+                assertEquals(PedestrianRouteResult.Status.PLANNING, PedestrianRoutePlanning.query(request).status());
+                PedestrianRoutePlanning.await(request);
+                return Optional.empty();
+            });
+            waits.retain(owner, prepared);
+            prepared.acquire();
+            assertEquals(1, planner.queueSnapshot().entries().size());
+            planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+            planner.query(sameGoals, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
+            assertTrue(planner.hasCalculation(sameGoals));
+            assertFalse(planner.hasCalculation(otherGoals));
+            assertEquals(1, planner.queueSnapshot().entries().size());
+
+            for (int n = 0; n < 200 && (planner.pendingCount() + planner.deferredCount()) > 0; n++)
+                planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            waits.changed(planner.drainChanges(), planner::readFact);
+            assertTrue(waits.ready(owner));
+            var result = PedestrianRoutePlanning.prepare(planner.readView(), waits.reads(owner),
+                    () -> PedestrianRoutePlanning.query(sameGoals)).observation().result();
+            assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+            assertEquals(start, result.route().getFirst());
+            assertEquals(reachable, result.route().getLast());
+            assertTrue(planner.peek(otherGoals).isEmpty());
+            assertTrue(waits.retainedKeys().isEmpty());
+        }
+    }
+
     @Test void replacingAnAwaitedCandidateCancelsItOnlyAfterItsLastConsumerLeaves() throws Exception {
         var waits = new PedestrianPreparationWaitIndex(); var a = key(1); var b = key(2);
         try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {

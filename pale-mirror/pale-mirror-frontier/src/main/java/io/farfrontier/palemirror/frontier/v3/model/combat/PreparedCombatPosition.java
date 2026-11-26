@@ -141,7 +141,7 @@ public final class PreparedCombatPosition {
     private boolean routesCurrent(KnownPedestrianRouteKnowledge knowledge) {
         for (var read : routeReads) {
             var query = read.query();
-            if (!read.matches(knowledge.routeRequest(query.start(), query.target(), query.extent()))) return false;
+            if (!read.matches(knowledge.routeRequest(query))) return false;
         }
         return true;
     }

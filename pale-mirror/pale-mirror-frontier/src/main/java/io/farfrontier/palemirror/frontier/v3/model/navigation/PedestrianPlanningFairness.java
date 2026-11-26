@@ -18,8 +18,7 @@ final class PedestrianPlanningFairness {
     private int cursor;
     PedestrianPlanningFairness() { for (var lane : Lane.values()) { waiting.put(lane, new TreeMap<>()); localWaiting.put(lane, new TreeMap<>()); } }
     private boolean canProbe(PedestrianRouteRequest request) {
-        return !request.extent().estimateOnly() && request.geometry().bounds().contains(request.start().support())
-                && request.geometry().bounds().contains(request.target().support()) && PedestrianLocalSearch.canAttempt(request.start(), request.target());
+        return request.canProbeLocally();
     }
     record Address(Lane lane, Long waitingOrder, long arrivalOrder, boolean served, int returnedWork) { }
     Address capture(PedestrianRouteRequest request) {
@@ -34,7 +33,7 @@ final class PedestrianPlanningFairness {
                 : service == PedestrianPlanningService.MOVEMENT_EXECUTION ? Lane.MOVEMENT
                 : service == PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION ? Lane.OPERATION
                 : request.extent().estimateOnly() ? Lane.ESTIMATE
-                : PedestrianLocalSearch.nearby(request.start(), request.target()) ? Lane.LOCAL : Lane.DISTANT;
+                : request.targets().stream().allMatch(goal -> PedestrianLocalSearch.nearby(request.start(), goal)) ? Lane.LOCAL : Lane.DISTANT;
         var old = lanes.get(request);
         if (old != null && old.compareTo(lane) <= 0) return;
         var order = waitingOrder.get(request);

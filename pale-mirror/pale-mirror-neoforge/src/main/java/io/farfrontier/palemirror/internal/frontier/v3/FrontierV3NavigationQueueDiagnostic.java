@@ -64,7 +64,10 @@ final class FrontierV3NavigationQueueDiagnostic {
                 Map.entry("consumers", consumerCounts.size()), Map.entry("consumerFanout", fanout),
                 Map.entry("families", familyCounts), Map.entry("stages", stageByService),
                 Map.entry("newDemandQueries", snapshot.newDemandQueries()),
-                Map.entry("repeatedDemandQueries", snapshot.repeatedDemandQueries()));
+                Map.entry("repeatedDemandQueries", snapshot.repeatedDemandQueries()),
+                Map.entry("targetSetQueries", snapshot.targetSetQueries()),
+                Map.entry("targetSetPoints", snapshot.targetSetPoints()),
+                Map.entry("targetSetFound", snapshot.targetSetFound()));
     }
 
     private static String family(PedestrianPreparationWaitIndex.Key key) {
