@@ -1,10 +1,30 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.combat.EvasionDestinations;
+import io.farfrontier.palemirror.frontier.v3.model.combat.EvasionRouteGeometry;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianLocalSearchTest {
+    @Test void escapingFindsAnAlternativePathToTheSameExitWithoutCrossingTheAttacker() {
+        var terrain = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 8, 8); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor point) { return false; }
+        };
+        var start = SurfaceAnchor.at(1, 63, 3);
+        var exit = SurfaceAnchor.at(6, 63, 3);
+        var attacker = SurfaceAnchor.at(3, 63, 3);
+        var ordinary = new PedestrianLocalSearch(terrain, start, exit, ignored -> { });
+        ordinary.advance(1_000, () -> true);
+        assertTrue(ordinary.result().contains(attacker));
+        var request = EvasionRouteGeometry.apply(PedestrianRouteRequest.of(terrain, start, exit), attacker, terrain.bounds());
+        var escape = new PedestrianLocalSearch(request.geometry(), start, exit, ignored -> { });
+        escape.advance(1_000, () -> true);
+        assertEquals(exit, escape.result().getLast());
+        assertTrue(escape.result().stream().allMatch(step -> EvasionDestinations.avoidsAttacker(start, step, attacker)));
+    }
     @Test void anOptimisticCostCutoffSurvivesYieldsAndRebaseWithoutInventingANegativeProof() {
         var ground = new PedestrianRouteGeometry() {
             public WorldBounds bounds() { return new WorldBounds(0, 0, 128, 4); }

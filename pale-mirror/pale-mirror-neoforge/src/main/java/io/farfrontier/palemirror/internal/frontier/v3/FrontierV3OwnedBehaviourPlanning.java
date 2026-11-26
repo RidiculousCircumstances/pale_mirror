@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan;
 import io.farfrontier.palemirror.frontier.v3.model.combat.EvasionDestinations;
 import io.farfrontier.palemirror.frontier.v3.model.combat.EvasionCandidateCursor;
+import io.farfrontier.palemirror.frontier.v3.model.combat.EvasionRouteGeometry;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
@@ -125,9 +126,9 @@ final class FrontierV3OwnedBehaviourPlanning {
         private Optional<Step> escapeRoute(SurfaceAnchor origin, PreparationSliceBudget budget) {
             while (!candidates.isEmpty() && budget.tryAcquire()) {
                 try {
-                    // Interchangeable exits share one search from this origin. A
-                    // path that approaches the attacker removes only its endpoint.
-                    var route = knowledge.plannedToAny(origin, candidates);
+                    // Interchangeable exits share the same search over the
+                    // current exposure and terrain around this resident.
+                    var route = KnownPedestrianNavigation.plannedToAny(escapeRequest(origin));
                     lastRouteStatus = PedestrianRouteResult.Status.FOUND.name();
                     lastRouteReason = "ESCAPE_TARGET_SET";
                     lastRouteAwaitable = false;
@@ -170,7 +171,7 @@ final class FrontierV3OwnedBehaviourPlanning {
         }
         private Optional<Step> completedEscape(SurfaceAnchor origin) {
             if (knowledge == null || candidates == null || candidates.isEmpty()) return Optional.empty();
-            var request = knowledge.routeToAnyRequest(origin, candidates);
+            var request = escapeRequest(origin);
             var completed = PedestrianRoutePlanning.peek(request).filter(value -> value.status() == PedestrianRouteResult.Status.FOUND);
             if (completed.isEmpty()) return Optional.empty();
             var route = completed.orElseThrow().route();
@@ -179,7 +180,12 @@ final class FrontierV3OwnedBehaviourPlanning {
         }
         private boolean permittedEscapeRoute(SurfaceAnchor origin, List<SurfaceAnchor> route) {
             return basis.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget).filter(threat -> route.stream()
-                    .anyMatch(step -> EvasionDestinations.distance(step, threat) + 1 < EvasionDestinations.distance(origin, threat))).isEmpty();
+                    .anyMatch(step -> !EvasionDestinations.avoidsAttacker(origin, step, threat))).isEmpty();
+        }
+        private PedestrianRouteRequest escapeRequest(SurfaceAnchor origin) {
+            var request = knowledge.routeToAnyRequest(origin, candidates);
+            return basis.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget)
+                    .map(attacker -> EvasionRouteGeometry.apply(request, attacker, safetyArea)).orElse(request);
         }
         private Optional<Step> selection(SurfaceAnchor point, List<SurfaceAnchor> route, boolean safety, boolean reused) {
             return Optional.of(new Step(Optional.of(new Selection(safety ? Optional.empty() : Optional.of(basis.routine()), point,
@@ -273,7 +279,7 @@ final class FrontierV3OwnedBehaviourPlanning {
         double initial = EvasionDestinations.distance(origin, threat);
         return EvasionDestinations.distance(selection.target(), threat) > initial + 1
                 && route.stream().limit(FrontierV3RouteNavigation.MAX_LEG_SUPPORTS)
-                        .noneMatch(step -> EvasionDestinations.distance(step, threat) + 1 < initial);
+                        .allMatch(step -> EvasionDestinations.avoidsAttacker(origin, step, threat));
     }
     private static boolean matches(Input left, Input right) {
         return left.owner().equals(right.owner()) && left.authority().generation() == right.authority().generation()
