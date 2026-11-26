@@ -16,6 +16,25 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     private final Map<PedestrianSearchTask, PedestrianPlanningFairness.Lane> reservationLanes = new java.util.IdentityHashMap<>();
     private record Completed(PedestrianRouteResult result, PedestrianRegionDependencies dependencies,
                              java.util.Optional<PedestrianCalculationMemory.Read> read) { }
+    /** Immutable answer projection. A speculative read view can outlive the live
+     * cache entry; it must not keep a regional entry's terrain readers/cell caches alive.
+     * Weak identities preserve the exact fast path while the caller owns its view;
+     * regional dependency facts remain the independent fallback proof. */
+    private record SnapshotAnswer(PedestrianDemandKey key, PedestrianCalculationMemory.Query query,
+            java.lang.ref.WeakReference<PedestrianRouteGeometry> geometry,
+            java.lang.ref.WeakReference<Object> version, PedestrianLocalRouteReuse.Source reverse, Completed answer) {
+        static SnapshotAnswer capture(Map.Entry<PedestrianRouteRequest, Completed> entry) {
+            var request = entry.getKey();
+            return new SnapshotAnswer(PedestrianDemandKey.of(request), PedestrianCalculationMemory.Query.of(request),
+                    new java.lang.ref.WeakReference<>(request.geometry()), new java.lang.ref.WeakReference<>(request.version()),
+                    PedestrianLocalRouteReuse.Source.capture(request), entry.getValue());
+        }
+        boolean matches(PedestrianRouteRequest request) {
+            return query.equals(PedestrianCalculationMemory.Query.of(request))
+                    && (geometry.get() == request.geometry() && java.util.Objects.equals(version.get(), request.version())
+                        || key.equals(PedestrianDemandKey.of(request)) && answer.dependencies().matches(request.geometry()));
+        }
+    }
     private final Map<PedestrianRouteRequest, PedestrianSearchTask> pending = new LinkedHashMap<>();
     private final java.util.concurrent.atomic.LongAdder immediateEdges = new java.util.concurrent.atomic.LongAdder();
     private final java.util.concurrent.atomic.LongAdder immediateLocations = new java.util.concurrent.atomic.LongAdder();
@@ -563,12 +582,11 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     }
     @Override public synchronized PedestrianRoutePlanner readView() {
         if (completedView != null) return completedView;
-        var retained = java.util.List.copyOf(completed.entrySet().stream()
-                .map(entry -> Map.entry(entry.getKey(), entry.getValue())).toList());
+        var retained = completed.entrySet().stream().map(SnapshotAnswer::capture).toList();
         var estimatedFacts = estimates.snapshot();
         // Point/extent selection is cheap and exact. Do not compare every retained
         // route's potentially large geometry scope for an unrelated query.
-        var readsByQuery = retained.stream().flatMap(entry -> entry.getValue().read().stream())
+        var readsByQuery = retained.stream().flatMap(entry -> entry.answer().read().stream())
                 .collect(java.util.stream.Collectors.groupingBy(PedestrianCalculationMemory.Read::query,
                         java.util.stream.Collectors.toUnmodifiableList()));
         completedView = new PedestrianRoutePlanner() {
@@ -603,10 +621,13 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 var request = PedestrianRouteRequest.of(geometry, start, target, extent);
                 var estimated = PedestrianEstimateAtlas.find(estimatedFacts, request);
                 if (estimated.isPresent()) return java.util.Optional.of(estimated.orElseThrow().result());
-                for (var entry : retained) if (entry.getKey().equals(request)
-                        || entry.getKey().sameDemand(request) && entry.getValue().dependencies().matches(geometry))
-                    return java.util.Optional.of(entry.getValue().result());
-                return reverseResult(retained, geometry, start, target, extent);
+                for (var entry : retained) if (entry.matches(request))
+                    return java.util.Optional.of(entry.answer().result());
+                for (var entry : retained) {
+                    var reversed = PedestrianLocalRouteReuse.reverse(entry.reverse(), entry.answer().result(), geometry, start, target, extent);
+                    if (reversed.isPresent()) return reversed;
+                }
+                return java.util.Optional.empty();
             }
         };
         return completedView;

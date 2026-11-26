@@ -189,7 +189,7 @@ final class FrontierV3DelayTrace {
         try {
             if (!POINTS.isEnabled()) return;
             var event = new Point(); event.sequence = EVENTS.incrementAndGet(); event.monotonicNanos = System.nanoTime();
-            event.cpuNanos = phase.equals("RUNNING") || phase.equals("COMPUTED") || phase.equals("FAILED") || phase.equals("YIELDED")
+            event.cpuNanos = phase.equals("RUNNING") || phase.equals("COMPUTED") || phase.equals("SLICE_END") || phase.equals("FAILED") || phase.equals("YIELDED")
                     || phase.equals("REVALIDATION_BEGIN") || phase.equals("ACCEPTED") || phase.equals("REJECTED")
                     || phase.startsWith("OWNER_COMPLETION_") ? cpu() : -1;
             event.world = world; event.id = id; event.parent = parent; event.type = type; event.phase = phase; event.reference = reference; event.value = value;

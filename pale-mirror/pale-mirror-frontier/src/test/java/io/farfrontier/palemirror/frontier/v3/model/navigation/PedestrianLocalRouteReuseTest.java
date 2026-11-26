@@ -24,6 +24,35 @@ class PedestrianLocalRouteReuseTest {
         for (int n = 0; n < 100 && (planner.pendingCount() + planner.deferredCount()) > 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
         assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
     }
+    private record Detached(PedestrianRoutePlanner view, PedestrianGeometryRevision revision,
+            java.lang.ref.WeakReference<PedestrianRouteGeometry> reader) { }
+    private static Detached detachedAfterCacheRelease() {
+        var revision = PedestrianGeometryRevision.initial("detached-reader-lifetime");
+        var geometry = ground(revision, false, false, false);
+        try (var planner = new CooperativePedestrianPlanner()) {
+            planner.query(geometry, START, GOAL); finish(planner);
+            return new Detached(planner.readView(), revision, new java.lang.ref.WeakReference<>(geometry));
+        }
+    }
+    @Test void detachedAnswersOutliveTheReadersWithoutKeepingTheirCachesAlive() throws Exception {
+        var saved = detachedAfterCacheRelease();
+        // This is a reader-lifetime contract, not a heap-size/timing assertion.
+        // The ordinary test JVM permits explicit GC; the finite bound only lets
+        // reference processing finish after releasing the live planner cache.
+        long deadline = System.nanoTime() + java.time.Duration.ofSeconds(5).toNanos();
+        while (!saved.reader().refersTo(null) && System.nanoTime() < deadline) {
+            System.gc(); Thread.sleep(10);
+        }
+        try {
+            assertTrue(saved.reader().refersTo(null), "completed answer snapshots must release obsolete regional readers");
+            var current = ground(saved.revision(), false, false, false);
+            assertEquals(PedestrianRouteResult.Status.FOUND, saved.view().peek(current, START, GOAL, PedestrianRouteExtent.COMPLETE).orElseThrow().status());
+            assertEquals(PedestrianRouteResult.Status.FOUND, saved.view().peek(current, GOAL, START, PedestrianRouteExtent.COMPLETE).orElseThrow().status());
+            var changed = saved.revision().changed(Set.of(new PedestrianGeometryRevision.Region(0, 0)));
+            assertTrue(saved.view().peek(ground(changed, true, false, false), START, GOAL, PedestrianRouteExtent.COMPLETE).isEmpty());
+            assertTrue(saved.view().peek(ground(changed, true, false, false), GOAL, START, PedestrianRouteExtent.COMPLETE).isEmpty());
+        } finally { java.lang.ref.Reference.reachabilityFence(saved.view()); }
+    }
     @Test void liveAndDetachedRoundTripReuseTheActualLocalProofWithoutAnotherSearch() throws Exception {
         var revision = PedestrianGeometryRevision.initial("local-round-trip");
         var original = ground(revision, false, false, false);
