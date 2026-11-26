@@ -88,28 +88,27 @@ final class FrontierV3OwnedBehaviourPlanning {
                                 .limit(16).toList();
                     }
                 }
+                if (safety) return escapeRoute(origin, budget);
                 if (routeChoices == null) routeChoices = new PedestrianRouteCandidates<>(candidates.size(), 4);
-                while (true) {
-                    var selected = routeChoices.advance(index -> {
-                        candidate = Math.toIntExact(index); var point = candidates.get(candidate);
-                        var place = seats.get(point);
-                        if (place != null && !place.equals(routeSeat)) {
-                            knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, basis.authority().profile().orElseThrow(), basis.facts(), SeatContacts.passages(geometry, place));
-                            routeSeat = place;
-                        }
-                        if (!permitted(point)) return Optional.empty();
-                        return Optional.of(new PedestrianRouteCandidates.Choice<>(point,
-                                knowledge.routeRequest(origin, point, PedestrianRouteExtent.COMPLETE)));
-                    }, budget);
-                    routeChoices.lastResult().ifPresent(value -> { lastRouteStatus = value.status().name(); lastRouteReason = value.reason(); lastRouteAwaitable = value.awaitable(); });
-                    if (selected.isEmpty()) return Optional.empty();
-                    if (selected.orElseThrow().isEmpty()) { candidate = candidates.size(); break; }
-                    var choice = selected.orElseThrow().orElseThrow();
-                    if (permittedRoute(origin, choice.route().route(), safety)) return selection(choice.value(), choice.route().route(), safety, false);
+                var selected = routeChoices.advance(index -> {
+                    candidate = Math.toIntExact(index); var point = candidates.get(candidate);
+                    var place = seats.get(point);
+                    if (place != null && !place.equals(routeSeat)) {
+                        knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, basis.authority().profile().orElseThrow(), basis.facts(), SeatContacts.passages(geometry, place));
+                        routeSeat = place;
+                    }
+                    if (!permitted(point)) return Optional.empty();
+                    return Optional.of(new PedestrianRouteCandidates.Choice<>(point,
+                            knowledge.routeRequest(origin, point, PedestrianRouteExtent.COMPLETE)));
+                }, budget);
+                routeChoices.lastResult().ifPresent(value -> { lastRouteStatus = value.status().name(); lastRouteReason = value.reason(); lastRouteAwaitable = value.awaitable(); });
+                if (selected.isEmpty()) return Optional.empty();
+                if (selected.orElseThrow().isEmpty()) {
+                    candidate = candidates.size();
+                    return stationaryRest();
                 }
-                if (safety && candidate >= candidates.size() && !safetyColumns.exhausted()) { PedestrianRoutePlanning.retireCompletedReadPhase(); candidates = null; candidate = 0; routeChoices = null; }
-                if (!safety && exhausted()) return stationaryRest();
-                return Optional.of(new Step(Optional.empty()));
+                var choice = selected.orElseThrow().orElseThrow();
+                return selection(choice.value(), choice.route().route(), false, false);
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                 routeUnavailable(unavailable);
                 if (unavailable.awaitable()) return Optional.empty();
@@ -123,7 +122,36 @@ final class FrontierV3OwnedBehaviourPlanning {
                         Map.entry("geometryResets", geometryResets));
             }
         }
+        private Optional<Step> escapeRoute(SurfaceAnchor origin, PreparationSliceBudget budget) {
+            while (!candidates.isEmpty() && budget.tryAcquire()) {
+                try {
+                    // Interchangeable exits share one search from this origin. A
+                    // path that approaches the attacker removes only its endpoint.
+                    var route = knowledge.plannedToAny(origin, candidates);
+                    lastRouteStatus = PedestrianRouteResult.Status.FOUND.name();
+                    lastRouteReason = "ESCAPE_TARGET_SET";
+                    lastRouteAwaitable = false;
+                    var exit = route.getLast();
+                    if (permitted(exit) && permittedEscapeRoute(origin, route))
+                        return selection(exit, route, true, false);
+                    candidates = candidates.stream().filter(point -> !point.equals(exit)).toList();
+                } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                    routeUnavailable(unavailable);
+                    if (unavailable.awaitable()) return Optional.empty();
+                    candidates = List.of();
+                }
+                candidate++;
+                PedestrianRoutePlanning.retireCompletedReadPhase();
+            }
+            if (!candidates.isEmpty()) return Optional.empty();
+            if (!safetyColumns.exhausted()) {
+                candidates = null;
+                candidate = 0;
+            }
+            return Optional.of(new Step(Optional.empty()));
+        }
         private Optional<Step> completedCandidate(SurfaceAnchor origin, boolean safety) {
+            if (safety) return completedEscape(origin);
             if (knowledge == null || candidates == null || candidate >= candidates.size()) return Optional.empty();
             var point = candidates.get(candidate);
             try {
@@ -132,7 +160,7 @@ final class FrontierV3OwnedBehaviourPlanning {
                 if (read.isEmpty() || read.orElseThrow().awaitable()) return Optional.empty();
                 if (permitted(point)) {
                     var route = knowledge.plannedBetween(origin, point);
-                    if (permittedRoute(origin, route, safety)) return selection(point, route, safety, true);
+                    return selection(point, route, false, true);
                 }
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                 routeUnavailable(unavailable); if (unavailable.awaitable()) return Optional.empty();
@@ -140,8 +168,17 @@ final class FrontierV3OwnedBehaviourPlanning {
             // A completed refusal retires this candidate. The next one starts after rebase.
             candidate++; PedestrianRoutePlanning.retireCompletedReadPhase(); return Optional.empty();
         }
-        private boolean permittedRoute(SurfaceAnchor origin, List<SurfaceAnchor> route, boolean safety) {
-            return !safety || basis.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget).filter(threat -> route.stream()
+        private Optional<Step> completedEscape(SurfaceAnchor origin) {
+            if (knowledge == null || candidates == null || candidates.isEmpty()) return Optional.empty();
+            var request = knowledge.routeToAnyRequest(origin, candidates);
+            var completed = PedestrianRoutePlanning.peek(request).filter(value -> value.status() == PedestrianRouteResult.Status.FOUND);
+            if (completed.isEmpty()) return Optional.empty();
+            var route = completed.orElseThrow().route();
+            var exit = route.getLast();
+            return permitted(exit) && permittedEscapeRoute(origin, route) ? selection(exit, route, true, true) : Optional.empty();
+        }
+        private boolean permittedEscapeRoute(SurfaceAnchor origin, List<SurfaceAnchor> route) {
+            return basis.threat().flatMap(ResidentBehaviourState.Threat::visibleTarget).filter(threat -> route.stream()
                     .anyMatch(step -> EvasionDestinations.distance(step, threat) + 1 < EvasionDestinations.distance(origin, threat))).isEmpty();
         }
         private Optional<Step> selection(SurfaceAnchor point, List<SurfaceAnchor> route, boolean safety, boolean reused) {
@@ -166,7 +203,12 @@ final class FrontierV3OwnedBehaviourPlanning {
                     && PedestrianLocalDeparture.publicPosition(geometry, point)
                     && !FacilityPedestrianContacts.of(geometry.bootstrap()).noParking().contains(point.support());
         }
-        boolean exhausted() { return refusedOrigin || candidates != null && candidate >= candidates.size() && (basis.purpose() != ResidentBehaviourState.Purpose.SAFETY || safetyColumns.exhausted()); }
+        boolean exhausted() {
+            if (refusedOrigin) return true;
+            if (basis.purpose() == ResidentBehaviourState.Purpose.SAFETY)
+                return candidates != null && candidates.isEmpty() && safetyColumns.exhausted();
+            return candidates != null && candidate >= candidates.size();
+        }
     }
     private final Runnable ready;
     private Planning task;

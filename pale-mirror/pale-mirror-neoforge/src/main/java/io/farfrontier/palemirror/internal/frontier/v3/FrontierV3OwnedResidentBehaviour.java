@@ -75,10 +75,15 @@ final class FrontierV3OwnedResidentBehaviour {
         Home(FrontierV3SecurityOwners.BehaviourHandle owner) {
             this.owner = owner;
             owner.onContinuationReady(this::continuationReady);
-            residents.values().stream().filter(value -> value.declaration().settlementId().equals(owner.owner.subject())).forEach(resident ->
-                    resident.onBodyChange(owner.owner, () -> {
-                        if (owner.state().filter(value -> value.jobs().containsKey(resident.declaration().id())).isPresent()) wake(resident.declaration().id());
-                    }));
+            residents.values().stream().filter(value -> value.declaration().settlementId().equals(owner.owner.subject())).forEach(resident -> {
+                var actor = resident.declaration().id();
+                resident.onBodyChange(owner.owner, () -> {
+                    if (owner.state().filter(value -> value.jobs().containsKey(actor)).isPresent()) wake(actor);
+                });
+                resident.onAuthorityChange(owner.owner, () -> {
+                    if (owner.state().map(value -> value.jobs().get(actor)).filter(job -> job.purpose() == Purpose.SAFETY).isPresent()) wake(actor);
+                });
+            });
         }
         boolean urgent(long tick) {
             return owner.state().filter(state -> state.jobs().values().stream().anyMatch(job -> job.purpose() == Purpose.SAFETY)
