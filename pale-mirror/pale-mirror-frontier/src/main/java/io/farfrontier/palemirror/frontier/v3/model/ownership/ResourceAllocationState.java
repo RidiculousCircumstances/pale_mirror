@@ -40,7 +40,7 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
     }
     public boolean acceptsPreparation(StationSupplyOrder order) {
         return plan.isEmpty() || !shortfalls.contains(order.output())
-                && plan.orElseThrow().step(order.producer()).flatMap(SettlementProductionPlan.Step::preparation).filter(order::equals).isPresent();
+                && plan.orElseThrow().authorizesPreparation(order);
     }
     public ResourceAllocationState admit(ResourceStockState stock, SettlementProductionPlan decision) {
         if (!stock.owner().world().equals(decision.owner().world()) || !stock.owner().subject().equals(decision.owner().subject()) || decision.sequence() <= sequence())

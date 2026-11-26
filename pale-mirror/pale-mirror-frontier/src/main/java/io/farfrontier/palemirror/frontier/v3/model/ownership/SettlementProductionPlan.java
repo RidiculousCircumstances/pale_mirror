@@ -12,19 +12,22 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         List<ProductionChainAllocation.PlannedProcess> chain, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply, Map<String, Long> targets,
         List<Allocation> allocations) {
     public enum Phase { SUPPLY, WORK, DISPATCH }
-    /** One indivisible group of target quantities at a producer's ports. */
+    /** One indivisible group of target quantities at a producer's ports.
+     * An empty required group authorizes preparation after the earlier groups for that step. */
     public record Allocation(SubjectId step, boolean required, Map<String, Long> materials, Map<String, Long> fuel) {
         public Allocation {
             Objects.requireNonNull(step);
             materials = Map.copyOf(materials);
             fuel = Map.copyOf(fuel);
-            if (materials.size() > 256 || fuel.size() > 1 || materials.isEmpty() && fuel.isEmpty()
+            if (materials.size() > 256 || fuel.size() > 1 || materials.isEmpty() && fuel.isEmpty() && !required
                     || materials.values().stream().anyMatch(count -> count < 1)
                     || fuel.values().stream().anyMatch(count -> count < 1 || count > 64))
                 throw new IllegalArgumentException("invalid economic allocation group");
         }
+        boolean authorizesPreparation() { return materials.isEmpty() && fuel.isEmpty(); }
         boolean matches(Step operation) {
             return operation.phase() != Phase.DISPATCH && step.equals(operation.id())
+                    && (!authorizesPreparation() || operation.phase() == Phase.SUPPLY && operation.preparation().isPresent())
                     && materials.entrySet().stream().allMatch(entry -> entry.getValue() <= operation.materials().getOrDefault(entry.getKey(), 0))
                     && (fuel.isEmpty() || operation.fuelPort().isPresent() && operation.fuels().keySet().containsAll(fuel.keySet()));
         }
@@ -64,6 +67,10 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
     }
     public Optional<Step> step(CanonicalOwnerId producer) {
         return steps.stream().filter(step -> step.producer().equals(producer) && step.phase() != Phase.DISPATCH).findFirst();
+    }
+    boolean authorizesPreparation(StationSupplyOrder order) {
+        return step(order.producer()).flatMap(Step::preparation).filter(order::equals).isPresent()
+                && allocations.stream().anyMatch(group -> group.step().equals(order.output()) && group.authorizesPreparation());
     }
     public boolean sameDecision(SettlementProductionPlan other) {
         return owner.equals(other.owner) && stores.equals(other.stores) && managedItems.equals(other.managedItems)

@@ -193,6 +193,7 @@ class EconomicResourceAllocationTest {
         assertEquals(new FuelRequirement(PLANK, 1), confirmed.allocations().fuel(OVEN).orElseThrow());
         assertEquals(4, confirmed.allocations().available(PLANK, Optional.of(new EconomicResourceUse(STEP, MILL, INPUT, PLANK))));
         assertEquals(1, confirmed.allocations().available(PLANK, Optional.empty()));
+        assertTrue(confirmed.allocations().acceptsPreparation(order));
     }
     @Test void stockDriftRejectsTheWholeBundleAndDoesNotReserveItsAvailableInput() {
         var oven = new SettlementProductionPlan.Step(new SubjectId("lot:unbacked-bread"), OVEN, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.SUPPLY,
@@ -204,6 +205,20 @@ class EconomicResourceAllocationTest {
         assertEquals(Set.of(oven.id()), confirmed.allocations().shortfalls());
         assertTrue(confirmed.allocations().remaining().isEmpty());
         assertEquals(8, confirmed.allocations().available(LOG, Optional.empty()));
+    }
+    @Test void retainedProposalDoesNotAuthorizePreparationWhenItsNewPlanStillLacksStock() {
+        var step = mill();
+        var order = step.preparation().orElseThrow();
+        var required = new SettlementProductionPlan.Allocation(STEP, true, Map.of(LOG, 8L), Map.of());
+        var prepare = new SettlementProductionPlan.Allocation(STEP, true, Map.of(), Map.of());
+        var stock = initial(false);
+        var emptyWarehouse = ResourceStockState.fresh(STOCK, FungibleResourceLedger.empty(), stock.controllers(), stock.sources());
+        var rejected = admit(emptyWarehouse, decision(1, List.of(step), List.of(required, prepare)));
+        assertFalse(rejected.allocations().acceptsPreparation(order));
+        var waiting = admit(rejected, decision(2, List.of(step), List.of()));
+        assertFalse(waiting.allocations().acceptsPreparation(order), "retained station intention has no executable preparation");
+        var approved = admit(stock, decision(1, List.of(step), List.of(required, prepare)));
+        assertTrue(approved.allocations().acceptsPreparation(order));
     }
     @Test void obsoleteStepAndMissingSourceDoNotPinFuelOrResurrectCancelledDelivery() {
         var oven = new SettlementProductionPlan.Step(new SubjectId("lot:current-bread"), OVEN, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,

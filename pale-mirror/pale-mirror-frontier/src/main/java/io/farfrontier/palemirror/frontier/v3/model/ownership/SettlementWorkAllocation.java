@@ -83,7 +83,10 @@ final class SettlementWorkAllocation {
                 long target = (long) quantity - arrivedOrEnRoute.get(item);
                 if (target > 0) targets.put(item, target);
             });
-            if (support(step, targets)) return Optional.of(new StationSupplyOrder.ReadyBatch(count, quantities));
+            if (support(step, targets)) {
+                groups.add(new SettlementProductionPlan.Allocation(step.id(), true, Map.of(), Map.of()));
+                return Optional.of(new StationSupplyOrder.ReadyBatch(count, quantities));
+            }
         }
         return Optional.empty();
     }
