@@ -189,7 +189,7 @@ final class FrontierV3OwnedResidentBehaviour {
                         .filter(point -> EvasionDestinations.distance(facts.location().supportingSurface(), point) < bootstrap.ruleset().evasion().safeRadius()).isPresent())) {
                 if (hot.isPresent() && (job.phase() == Phase.SELECTING && job.goalRevision() == 1 || job.phase() == Phase.PAUSING)) {
                     var observedThreat = sight.map(ResidentBehaviourReview.Sight::target).or(() -> threat.flatMap(Threat::visibleTarget));
-                    escapeStep = observedThreat.flatMap(point -> firstEscapeStep(level, nativeBody, facts.location().supportingSurface(), point));
+                    escapeStep = observedThreat.flatMap(point -> firstEscapeStep(level, nativeBody, facts.location(), point));
                 }
                 if (escapeStep.isEmpty()) {
                     var selected = plan(environment, state, authority, facts, Purpose.SAFETY, null, threat, nativeBody, tick);
@@ -250,8 +250,10 @@ final class FrontierV3OwnedResidentBehaviour {
                     tick, tick, 1, seat.map(place -> SeatUse.reserve(request.successor(), place, tick)), Optional.empty(), routeHint);
         }
     }
-    private Optional<PedestrianPathProof> firstEscapeStep(ServerLevel level, Mob body, SurfaceAnchor origin, SurfaceAnchor threat) {
+    private Optional<PedestrianPathProof> firstEscapeStep(ServerLevel level, Mob body, ActorLocation location, SurfaceAnchor threat) {
+        var origin = location.supportingSurface();
         if (!FrontierV3SurfaceObservation.at(body, origin)) return Optional.empty();
+        var profile = location.navigationProfile();
         var path = new ArrayList<SurfaceAnchor>();
         path.add(origin);
         var collision = new FrontierV3PathClearance.Query(level, body);
@@ -260,7 +262,8 @@ final class FrontierV3OwnedResidentBehaviour {
             var here = path.getLast();
             var currentFeet = from;
             var next = Arrays.stream(FacilityFacing.values())
-                    .map(direction -> SurfaceAnchor.at(here.x() + direction.x(), here.y(), here.z() + direction.z()))
+                    .flatMap(direction -> java.util.stream.IntStream.rangeClosed(-Math.min(1, profile.dropBlocks()), Math.min(1, profile.stepUpBlocks()))
+                        .mapToObj(grade -> SurfaceAnchor.at(here.x() + direction.x(), here.y() + grade, here.z() + direction.z())))
                     .filter(point -> bootstrap.bounds().contains(point.support()) && EvasionDestinations.startsAway(here, point, threat))
                     .sorted(Comparator.comparingDouble((SurfaceAnchor point) -> EvasionDestinations.distance(point, threat)).reversed())
                     .filter(point -> FrontierV3LoadedWorld.ready(level, new net.minecraft.core.BlockPos(point.x(), point.y() + 1, point.z())))

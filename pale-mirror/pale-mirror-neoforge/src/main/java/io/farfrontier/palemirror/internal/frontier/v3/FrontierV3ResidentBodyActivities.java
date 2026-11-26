@@ -183,7 +183,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 job.routeHint().map(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof::surfaces).orElseGet(List::of));
         if (job.phase() == ResidentBehaviourState.Phase.ESCAPING) {
             var path = job.routeHint().orElseThrow();
-            goal = goal.within(LocalNavigationEnvelope.around(path.origin().standingBody(), path.destination().standingBody()));
+            goal = goal.within(LocalNavigationEnvelope.along(path.surfaces(), List.of(path.destination())));
         }
         return Optional.of(goal);
     }

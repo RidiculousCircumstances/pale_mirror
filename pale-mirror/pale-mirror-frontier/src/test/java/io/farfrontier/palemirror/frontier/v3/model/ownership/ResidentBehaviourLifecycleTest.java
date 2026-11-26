@@ -186,7 +186,7 @@ class ResidentBehaviourLifecycleTest {
         var rules = EvasionRules.initial();
         var state = state(job(acquire, Purpose.SAFETY, Phase.SELECTING));
         var east = SurfaceAnchor.at(ORIGIN.x() + 1, ORIGIN.y(), ORIGIN.z());
-        var west = SurfaceAnchor.at(ORIGIN.x() - 1, ORIGIN.y(), ORIGIN.z());
+        var west = SurfaceAnchor.at(ORIGIN.x() - 1, ORIGIN.y() - 1, ORIGIN.z());
         var threat = new Threat(new CommandId("harm:local-step"), owner(CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME),
                 1, new ActorBodyId(PERSON, 1), new CombatTarget(CombatTarget.Kind.PLAYER, UUID.randomUUID(), "minecraft:overworld"),
                 ORIGIN, Optional.of(east), 1000, 1100);

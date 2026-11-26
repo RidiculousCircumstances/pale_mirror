@@ -154,9 +154,10 @@ public final class ResidentBehaviourReview {
         var target = threat.visibleTarget().orElseThrow();
         var proof = input.escapeStep().orElseThrow();
         if (!proof.origin().equals(origin) || proof.edges() < 1 || proof.edges() > EvasionDestinations.MAX_INITIAL_EDGES) return false;
+        var profile = input.person().body().body().location().navigationProfile();
         var previous = origin;
         for (var step : proof.surfaces().subList(1, Math.toIntExact(proof.edges()) + 1)) {
-            if (step.y() != previous.y() || Math.abs(step.x() - previous.x()) + Math.abs(step.z() - previous.z()) != 1
+            if (!profile.permitsGrade(previous.y(), step.y()) || Math.abs(step.x() - previous.x()) + Math.abs(step.z() - previous.z()) != 1
                     || !EvasionDestinations.startsAway(previous, step, target)) return false;
             previous = step;
         }
