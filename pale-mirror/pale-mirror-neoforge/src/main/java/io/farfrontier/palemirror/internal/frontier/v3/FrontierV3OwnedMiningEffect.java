@@ -31,6 +31,7 @@ final class FrontierV3OwnedMiningEffect {
         catch (IllegalArgumentException noCurrentContact) { return Optional.empty(); }
         var prepared = OwnedMiningWork.plan(rules, job, grant, tool, stock, stock.resources(), extraction, Optional.empty(), Optional.of(hot), 0);
         return prepared.filter(value -> FrontierV3ToolUse.before(body.getMainHandItem(), value.tool())
+                && cargoReady(stock, body, hot, value)
                 && cargoMatches(body, value, false));
     }
     static Outcome apply(ServerLevel level, FrontierRuleset rules, ExtractionOwnerState state, MiningJob job,
@@ -61,6 +62,7 @@ final class FrontierV3OwnedMiningEffect {
             if (live == null || !FrontierV3ActorActuation.current(live, hot, body) || !FrontierV3SemanticMovement.arrived(level, body, work.station())
                     || tool.nativePending() || !tool.lastItem().equals(execution.tool().before()) || !tool.reservation().equals(Optional.of(job.toolClaim()))
                     || !FrontierV3ToolUse.before(body.getMainHandItem(), execution.tool()) || !execution.access().equals(stock.access().get(state.owner()))
+                    || !cargoReady(stock, body, hot, execution)
                     || !cargoMatches(body, execution, false)) return false;
             try { return port.prepare(work.extraction().operationId(), work.extraction().execution(), work.extraction().target(), work.extraction().definition()).equals(extraction); }
             catch (IllegalArgumentException changed) { return false; }
@@ -90,6 +92,10 @@ final class FrontierV3OwnedMiningEffect {
     }
     static void acknowledge(ServerLevel level, UUID ticket) {
         var journal = FrontierV3OperationLedger.get(level); if (journal.find(ticket).isPresent()) { journal.closeOwner(ticket); journal.forgetCheckpoint(ticket); }
+    }
+    private static boolean cargoReady(ResourceStockState stock, Villager body, ActorActuationId hot, MiningJob.Execution execution) {
+        return execution.cargo().map(cargo -> FrontierV3ActorResourceSlots.extractionCargoReady(stock.resources(), body,
+                hot.body(), cargo.account(), cargo.slot(), cargo.part(), execution.extraction().output().getFirst())).orElse(true);
     }
     private static boolean cargoMatches(Villager body, MiningJob.Execution execution, boolean applied) {
         return execution.cargo().map(cargo -> plain(FrontierV3ActorResourceSlots.get(body, cargo.slot()), cargo.part().itemKind(),

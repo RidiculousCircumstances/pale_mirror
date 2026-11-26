@@ -193,20 +193,8 @@ public final class FungibleResourceLedger {
             return first.rebind(accountId, authorityEpoch,
                     FungiblePhysicalObservation.bind(first, accountId, authorityEpoch, List.of(observed)));
         }
-        ResourceLot prior = lots.get(next.id());
-        List<PhysicalStackBinding> current = bindings.values().stream()
-                .filter(binding -> binding.accountId().equals(accountId)).toList();
-        if (!(account.custody() instanceof ResourceCustody.Actor actor) || !actor.actorId().equals(actorId)
-                || prior == null || !account.lotQuantities().equals(Map.of(next.id(), prior.quantity()))
-                || !account.claimQuantities().isEmpty() || prior.quantity() >= 64
-                || next.quantity() != Math.addExact(prior.quantity(), extracted.quantity()) || !next.withQuantity(prior.quantity()).equals(prior)
-                || current.size() != 1 || current.getFirst().authorityEpoch() != authorityEpoch
-                || !current.getFirst().address().equals(observed.address())
-                || !current.getFirst().lotQuantities().equals(Map.of(next.id(), prior.quantity()))
-                || !current.getFirst().claimQuantities().isEmpty()) {
-            throw new IllegalArgumentException("observed extraction accrual lacks its exact bound predecessor part");
-        }
-        PhysicalStackBinding old = current.getFirst();
+        PhysicalStackBinding old = observedExtractionPredecessor(extracted, next, account, actorId, authorityEpoch, observed.address())
+                .orElseThrow(() -> new IllegalArgumentException("observed extraction accrual lacks its exact bound predecessor part"));
         PhysicalStackBinding replacement = new PhysicalStackBinding(old.id(), accountId, old.address(), authorityEpoch,
                 extracted.itemKind(), Map.of(next.id(), next.quantity()), Map.of());
         Map<SubjectId, ResourceLot> nextLots = new HashMap<>(lots);
@@ -216,6 +204,32 @@ public final class FungibleResourceLedger {
         Map<SubjectId, PhysicalStackBinding> nextBindings = new HashMap<>(bindings);
         nextBindings.put(old.id(), replacement);
         return new FungibleResourceLedger(this, nextLots, claims, nextAccounts, nextBindings);
+    }
+
+    /** A returning body can already carry the stack while its current binding
+     * is still in flight. Native producers must wait before changing that stack. */
+    public java.util.Optional<PhysicalStackBinding> observedExtractionPredecessor(
+            io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Output extracted, ResourceLot next,
+            SubjectId accountId, SubjectId actorId, long authorityEpoch, PhysicalStackAddress address) {
+        var account = accounts.get(accountId);
+        return account == null ? java.util.Optional.empty() : observedExtractionPredecessor(extracted, next, account, actorId, authorityEpoch, address);
+    }
+
+    private java.util.Optional<PhysicalStackBinding> observedExtractionPredecessor(
+            io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Output extracted, ResourceLot next,
+            CustodyAccount account, SubjectId actorId, long authorityEpoch, PhysicalStackAddress address) {
+        var prior = lots.get(next.id());
+        if (!(account.custody() instanceof ResourceCustody.Actor actor) || !actor.actorId().equals(actorId)
+                || prior == null || !account.lotQuantities().equals(Map.of(next.id(), prior.quantity())) || !account.claimQuantities().isEmpty()
+                || !extracted.itemKind().equals(next.itemKind()) || next.quantity() > 64
+                || next.quantity() != Math.addExact(prior.quantity(), extracted.quantity()) || !next.withQuantity(prior.quantity()).equals(prior))
+            return java.util.Optional.empty();
+        var current = bindingsAtAccount(account.id());
+        if (current.size() != 1) return java.util.Optional.empty();
+        var binding = current.getFirst();
+        return binding.authorityEpoch() == authorityEpoch && binding.address().equals(address)
+                && binding.lotQuantities().equals(account.lotQuantities()) && binding.claimQuantities().isEmpty()
+                ? java.util.Optional.of(binding) : java.util.Optional.empty();
     }
 
     /** Delivers one completed COLD field part only after its exact cell prefix made that part ready. */

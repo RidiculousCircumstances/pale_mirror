@@ -31,6 +31,8 @@ final class FrontierV3OwnedForestryEffect {
         catch (IllegalArgumentException noCurrentContact) { return Optional.empty(); }
         var prepared = OwnedForestryWork.plan(rules, job, grant, tool, stock, stock.resources(), extraction, Optional.empty(), Optional.of(hot), 0);
         return prepared.filter(value -> FrontierV3ToolUse.before(body.getMainHandItem(), value.tool())
+                && FrontierV3ActorResourceSlots.extractionCargoReady(stock.resources(), body, hot.body(), value.account(),
+                    value.slot(), value.part(), extraction.output().getFirst())
                 && plain(FrontierV3ActorResourceSlots.get(body, value.slot()), value.part().itemKind(), value.part().quantity() - extraction.output().getFirst().quantity()));
     }
     static Outcome apply(ServerLevel level, FrontierRuleset rules, ForestryOwnerState state, ForestryJob job,
@@ -61,6 +63,8 @@ final class FrontierV3OwnedForestryEffect {
             if (live == null || !FrontierV3ActorActuation.current(live, hot, body) || !FrontierV3SemanticMovement.arrived(level, body, work.felling().batch().workStation())
                     || tool.nativePending() || !tool.lastItem().equals(execution.tool().before()) || !tool.reservation().equals(Optional.of(job.toolClaim()))
                     || !FrontierV3ToolUse.before(body.getMainHandItem(), execution.tool()) || !execution.access().equals(stock.access().get(state.owner()))
+                    || !FrontierV3ActorResourceSlots.extractionCargoReady(stock.resources(), body, hot.body(), execution.account(),
+                        execution.slot(), execution.part(), extraction.output().getFirst())
                     || !plain(FrontierV3ActorResourceSlots.get(body, execution.slot()), execution.part().itemKind(), execution.part().quantity() - extraction.output().getFirst().quantity())) return false;
             try { return port.prepareChild(work.felling().batch(), work.applied()).equals(extraction); }
             catch (IllegalArgumentException changed) { return false; }

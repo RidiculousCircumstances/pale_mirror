@@ -14,6 +14,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FungibleResourceLedgerTest {
     private static io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Output grain() {
@@ -257,6 +258,14 @@ class FungibleResourceLedgerTest {
         var cold = detached.accrueColdActorExtractionPart(grain(), first.withQuantity(2), account, farmer, java.util.Optional.of(pocket));
         assertEquals(2, cold.totalQuantity(OWNER, "minecraft:wheat"));
         assertEquals(java.util.Optional.of(pocket), cold.accounts().get(account).actorPresentation());
+        var third = first.withQuantity(3);
+        assertTrue(cold.observedExtractionPredecessor(grain(), third, account, farmer, 5, address).isEmpty());
+        var observed = new FungiblePhysicalObservation.Stack(address, "minecraft:wheat", 2);
+        var rebound = cold.rebind(account, 5, FungiblePhysicalObservation.bind(cold, account, 5, List.of(observed)));
+        assertTrue(rebound.observedExtractionPredecessor(grain(), third, account, farmer, 4, address).isEmpty());
+        assertTrue(rebound.observedExtractionPredecessor(grain(), third, account, farmer, 5, address).isPresent());
+        assertEquals(3, rebound.accrueObservedActorExtractionPart(grain(), third, account, farmer, 5,
+                new FungiblePhysicalObservation.Stack(address, "minecraft:wheat", 3)).totalQuantity(OWNER, "minecraft:wheat"));
         assertThrows(IllegalArgumentException.class, () -> detached.accrueColdActorExtractionPart(grain(), first.withQuantity(2), account, farmer,
                 java.util.Optional.of(new ActorItemSlot.Hand(ActorContainerItemOrder.Hand.MAIN))), "harvest must not replace the worker's tool in the main hand");
     }

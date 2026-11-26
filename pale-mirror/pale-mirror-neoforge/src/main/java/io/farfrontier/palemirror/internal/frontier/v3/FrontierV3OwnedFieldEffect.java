@@ -53,8 +53,10 @@ final class FrontierV3OwnedFieldEffect {
                 part = prior.withQuantity(prior.quantity() + extraction.output().getFirst().quantity());
                 if (!plain(FrontierV3ActorResourceSlots.get(body, pocket), part.itemKind(), prior.quantity())) return Optional.empty();
             }
-            // Pure capacity/conservation preview. Only the actual post-write read
-            // below is delivered as an observed extraction consequence.
+            if (!FrontierV3ActorResourceSlots.extractionCargoReady(ledger, body, hot.body(), job.cargoAccount(),
+                    slot.orElseThrow(), part, extraction.output().getFirst())) return Optional.empty();
+            // Pure capacity/conservation preview after the stock owner publishes
+            // the current body slot. The actual post-write read remains separate.
             ledger.accrueObservedActorExtractionPart(extraction.output().getFirst(), part, job.cargoAccount(), job.actor(), hot.body().physicalEpoch(),
                     new FungiblePhysicalObservation.Stack(FrontierV3ActorResourceSlots.address(job.actor(), body, slot.orElseThrow()), part.itemKind(), part.quantity()));
             output = Optional.of(new CultivationJob.Output(loan, part, job.cargoAccount(), slot.orElseThrow(), extraction));
@@ -110,6 +112,8 @@ final class FrontierV3OwnedFieldEffect {
                             ResourceFieldCycle.Soil.catalog().step(work.before().soil())).equals(Optional.of(after)))
                     && (work.outcome() != ResourceFieldCycle.WorkOutcome.PLANTED || after.canSurvive(level, crop))
                     && execution.output().map(value -> value.access().equals(stock.access().get(fields.owner()))
+                        && FrontierV3ActorResourceSlots.extractionCargoReady(stock.resources(), body, hot.body(), job.cargoAccount(),
+                            value.slot(), value.part(), value.extraction().output().getFirst())
                         && FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(crop)).equals(value.extraction().definition().before())
                         && plain(FrontierV3ActorResourceSlots.get(body, value.slot()), value.part().itemKind(), value.part().quantity() - value.extraction().output().getFirst().quantity())).orElse(true);
         }, FrontierV3ManagedBlockWrites.effect(level, writes, () -> {

@@ -2,6 +2,8 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.npc.Villager;
@@ -42,6 +44,14 @@ final class FrontierV3ActorResourceSlots {
             case ActorItemSlot.Pocket pocket -> new PhysicalStackAddress.ActorPocket(actorId, body.getUUID(), pocket.index());
             case ActorItemSlot.AttachedStorage ignored -> throw new IllegalArgumentException("attached storage address is selected from current container bindings");
         };
+    }
+
+    static boolean extractionCargoReady(FungibleResourceLedger ledger, Mob actor, ActorBodyId body, SubjectId account,
+            ActorItemSlot slot, ResourceLot part, BlockExtraction.Output output) {
+        if (!ledger.accounts().containsKey(account))
+            return part.quantity() == output.quantity() && !ledger.lots().containsKey(part.id());
+        return ledger.observedExtractionPredecessor(output, part, account, body.actorId(), body.physicalEpoch(),
+                address(body.actorId(), actor, slot)).isPresent();
     }
 
     private static net.minecraft.world.SimpleContainer inventory(Mob actor) {
