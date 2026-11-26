@@ -41,7 +41,10 @@ final class FrontierV3OwnedLogisticsPlanning {
             return order != 0 ? order : profile.toString().compareTo(other.profile.toString());
         }
     }
-    private record Step(Optional<LogisticsJob> job) { }
+    private record Step(Optional<LogisticsJob> job, boolean waitingForWorker) {
+        static final Step WAITING_FOR_WORKER = new Step(Optional.empty(), true);
+        Step(Optional<LogisticsJob> job) { this(job, false); }
+    }
     record PreparationEvent(String phase, String reason, java.util.function.Supplier<Map<String, Object>> facts) { }
     private record Completion(Object future, long atNanos) { }
     private static final java.util.concurrent.atomic.AtomicLong LIFETIMES = new java.util.concurrent.atomic.AtomicLong();
@@ -86,7 +89,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         volatile Completion completed;
         volatile Observation observation = new Observation("PREPARING_ENDPOINTS", 0, 0, Optional.empty(), Optional.empty(), 0, 0, 0, 0, new CatalogProgress(0, 0, 0, 0, 0, 0, 0, 0));
         volatile Input latest;
-        volatile Input workerWaitBasis;
+        boolean waitingForWorker;
         Input input;
         CargoDeliveryNeed currentNeed;
         FrontierWorldState geometry;
@@ -169,9 +172,6 @@ final class FrontierV3OwnedLogisticsPlanning {
             }
         }
         private Optional<Step> advancePortion() {
-            // A new CPU portion is not proof that its worker check was reached.
-            // Endpoint projection may yield before the retained selection runs.
-            workerWaitBasis = null;
             var budget = PreparationSliceBudget.bounded(128);
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest.geometry())) {
                 geometry = latest.geometry(); catalogRefresh = true; if (selection != null) selection.refreshDescriptions();
@@ -210,7 +210,11 @@ final class FrontierV3OwnedLogisticsPlanning {
                             ? PedestrianRoutePlanning.prefetchWhileRunnable(() -> selection.advance(this::transfer, this::availableWorkers, this::approach, budget))
                             : selection.advance(this::transfer, this::availableWorkers, this::approach, budget);
                 } finally { portionPhase = selection.phase(); }
-                if (selection.awaitingWorkers()) workerWaitBasis = input;
+                if (selection.awaitingWorkers() && !producerRunnable) {
+                    // Publish the wait to the native owner. A CPU yield would
+                    // run this cursor again with the same immutable worker pool.
+                    return Optional.of(Step.WAITING_FOR_WORKER);
+                }
                 if (result.isEmpty()) return Optional.empty();
                 if (result.orElseThrow().isEmpty()) {
                     if (!producerRunnable) { exhausted = true; return Optional.of(new Step(Optional.empty())); }
@@ -278,9 +282,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             selection.preferTransfers(newRangeHeads); newRangeHeads.clear();
         }
         private List<Worker> availableWorkers() {
-            return input.workers().stream().filter(worker -> worker.available() && !input.owner().jobs().containsKey(worker.body().actorId())
-                    && worker.body().location().navigationProfile().equals(selected.profile())
-                    && ActorConsumables.freePocket(input.stock().resources(), worker.body().actorId()).isPresent()).toList();
+            return input.workers().stream().filter(worker -> eligibleWorker(input, selected.profile(), worker)).toList();
         }
         private Optional<Endpoint> supportedEndpoint(ShipmentEndpoint endpoint, PreparationSliceBudget budget) {
             var cached = support.computeIfAbsent(endpoint, value -> {
@@ -367,6 +369,12 @@ final class FrontierV3OwnedLogisticsPlanning {
                     worker.body().location().supportingSurface(), Optional.empty(), 1);
         }
     }
+    private static boolean eligibleWorker(Input input, UnitNavigationProfile profile, Worker worker) {
+        return worker.available() && worker.body().location().navigationProfile().equals(profile)
+                && !input.owner().jobs().containsKey(worker.body().actorId())
+                && ActorConsumables.freePocket(input.stock().resources(), worker.body().actorId()).isPresent();
+    }
+
     private static boolean supported(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
     private static ResourceCustody.Container container(ShipmentEndpoint endpoint) {
         if (!(endpoint.custody() instanceof ResourceCustody.Container custody)) throw new IllegalArgumentException("pedestrian delivery requires a declared container endpoint");
@@ -418,9 +426,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         if (tick < retryAfter.getOrDefault(need.key(), Long.MIN_VALUE)) return false;
         var cursor = tasks.get(need.key()); if (cursor == null) return true;
         if (completed(cursor)) return true;
-        var checked = cursor.workerWaitBasis;
-        if (checked != null && checked.workers().equals(witness.workers()) && checked.stock().revision() == witness.stock().revision()
-                && checked.owner().jobs().equals(witness.owner().jobs())) return false;
+        if (cursor.waitingForWorker) return witness.workers().stream().anyMatch(worker -> eligibleWorker(witness, need.profile(), worker));
         boolean poolChanged = !cursor.latest.workers().equals(witness.workers()) || cursor.latest.stock().revision() != witness.stock().revision();
         return cursor.future == null && (!cursor.waiting || FrontierV3ResidentNavigation.nativeReady(cursor.key)
                 || poolChanged || !KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, witness.geometry()));
@@ -452,7 +458,11 @@ final class FrontierV3OwnedLogisticsPlanning {
         environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY,
                 () -> PedestrianRoutePlanning.forLocalActivityPreparation(() -> FrontierV3ResidentNavigation.captureStep(view, reads,
                         () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() -> { cursor.latest = input; return cursor.advance(); })))))
-                .ifPresent(future -> { cursor.waiting = false; cursor.future = future; future.whenComplete((ignored, error) -> { cursor.completed = new Completion(future, System.nanoTime()); signalContinuation(); }); });
+                .ifPresent(future -> {
+                    if (cursor.waitingForWorker) cursor.trace.mark("WORKER_WAIT_RESUMED");
+                    cursor.waiting = false; cursor.waitingForWorker = false; cursor.future = future;
+                    future.whenComplete((ignored, error) -> { cursor.completed = new Completion(future, System.nanoTime()); signalContinuation(); });
+                });
         return Optional.empty();
     }
     private Optional<LogisticsJob> harvest(Input input, long tick, Planning cursor) {
@@ -462,7 +472,14 @@ final class FrontierV3OwnedLogisticsPlanning {
         cursor.future = null; event("COMPLETED", "RESULT_READY", cursor);
         if (prepared.observation().result().isPresent()) {
             FrontierV3ResidentNavigation.retainNativeReads(cursor.key, prepared);
-            var result = prepared.observation().result().orElseThrow().job();
+            var step = prepared.observation().result().orElseThrow();
+            if (step.waitingForWorker()) {
+                cursor.waitingForWorker = true;
+                cursor.trace.mark("WAITING_FOR_WORKER");
+                event("WAITING", "NO_ELIGIBLE_WORKER", cursor);
+                return Optional.empty();
+            }
+            var result = step.job();
             if (result.isEmpty()) { if (cursor.exhausted) retry(cursor, input, tick, "EXHAUSTED"); return Optional.empty(); }
             var offered = result.orElseThrow();
             var worker = input.workers().stream().filter(value -> value.body().actorId().equals(offered.actor()) && value.available()
@@ -520,7 +537,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         facts.put("contactChoices", view.choices()); facts.put("contactRanges", view.ranges()); facts.put("catalogRebuilds", view.catalogRebuilds()); facts.put("catalogReviews", view.catalogReviews());
         facts.put("catalogProgress", view.catalog());
         facts.put("waiting", cursor.waiting); facts.put("preparationPending", cursor.future != null && !cursor.future.isDone());
-        facts.put("workerWaitProven", cursor.workerWaitBasis != null);
+        facts.put("workerWaitProven", cursor.waitingForWorker);
         facts.put("routeWait", FrontierV3ResidentNavigation.diagnostic(cursor.key));
         var current = witness;
         if (current != null) {

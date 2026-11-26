@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -178,6 +179,57 @@ class FrontierV3LogisticsPlanningDemandTest {
         assertTrue(demands.size() > stores.size(), "continuous pending refreshes cannot suppress fallback contacts after the first complete pass");
         assertTrue(owner.jobs().isEmpty(), "a speculative query grants no courier or stock custody");
     }
+    @Test void aRoutableDeliveryPublishesWorkerWaitAndResumesWithTheSameRequest() throws Exception {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("test:logistics-worker-wait"), 140);
+        var geometry = FrontierWorldState.initial(bootstrap);
+        var seed = FrontierV3InitialResources.from(bootstrap, geometry.inventory()).stock().stream()
+                .filter(value -> value.sources().stream().filter(source -> source.container().storage().isPresent()).count() > 1)
+                .filter(value -> value.resources().lots().values().stream().anyMatch(lot -> lot.itemKind().equals("minecraft:wheat")))
+                .findFirst().orElseThrow();
+        var stock = seed.initial(bootstrap.worldId());
+        var stores = seed.sources().stream().filter(value -> value.container().storage().isPresent()).toList();
+        var source = stores.stream().filter(value -> FungibleResourceCustodySupport.accountsAt(stock.resources(), value.container().storage().orElseThrow().endpoint().custody()).stream()
+                .anyMatch(account -> stock.resources().unclaimedQuantity(account.id(), seed.settlement(), "minecraft:wheat") > 0)).findFirst().orElseThrow();
+        var destination = stores.stream().filter(value -> !value.equals(source)).findFirst().orElseThrow();
+        var byId = Map.of(source.container().id(), source, destination.container().id(), destination);
+        var resident = bootstrap.settlements().stream().filter(home -> home.id().equals(seed.settlement()))
+                .findFirst().orElseThrow().residents().getFirst();
+        var owner = LogisticsOwnerState.fresh(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.LOGISTICS, seed.settlement()), Set.of(resident.id()));
+        var request = new CargoDeliveryNeed(owner.owner(), new SubjectId("delivery:worker-wait"),
+                new CargoDeliveryNeed.Relocate(source.container().storage().orElseThrow().endpoint(),
+                        destination.container().storage().orElseThrow().endpoint()), new CargoDeliveryNeed.Material("minecraft:wheat", 1));
+        var basis = new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock, byId, List.of(), List.of(), List.of(request));
+        var cursor = planningCursor(basis, request);
+        var routes = PedestrianRoutePlanning.readView();
+        var waiting = advanceUntilPublished(cursor, routes);
+        var job = waiting.getClass().getDeclaredMethod("job"); job.setAccessible(true);
+        assertEquals(Optional.empty(), job.invoke(waiting), "waiting for a worker publishes a result without granting custody");
+
+        var activity = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, resident.id());
+        var authority = ResidentAuthorityState.vacant(activity, Map.of(owner.owner(), Set.of(ActorActivityKind.COURIER)))
+                .withInitialProfile(OwnedActorDeclaration.of(bootstrap).get(resident.id()).profile().orElseThrow());
+        var location = ActorLocation.standingOn(source.container().storage().orElseThrow().endpoint().station(), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER);
+        var worker = new FrontierV3OwnedLogisticsPlanning.Worker(authority,
+                new ActorActuationFacts(bootstrap.worldId(), resident.id(), location, Optional.empty(), Optional.empty(), false));
+        var latest = cursor.getClass().getDeclaredField("latest"); latest.setAccessible(true);
+        latest.set(cursor, new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock, byId, List.of(), List.of(worker), List.of(request)));
+        var offered = (LogisticsJob) ((Optional<?>) job.invoke(advanceUntilPublished(cursor, routes))).orElseThrow();
+        assertEquals(request.id(), offered.request());
+        assertEquals(resident.id(), offered.actor());
+    }
+
+    private static Object advanceUntilPublished(Object cursor, PedestrianRoutePlanner routes) {
+        var reads = PedestrianCalculationMemory.empty();
+        for (int portion = 0; portion < 64; portion++) {
+            var prepared = FrontierV3ResidentNavigation.captureStep(routes, reads, () -> advanceCursor(cursor).map(value -> (Object) value));
+            if (prepared.isEmpty()) continue;
+            var step = prepared.orElseThrow();
+            if (step.observation().result().isPresent()) return step.observation().result().orElseThrow();
+            reads = step.update().applyTo(reads);
+        }
+        return fail("the ready route must publish the next owner-visible outcome");
+    }
+
     private static Object planningCursor(FrontierV3OwnedLogisticsPlanning.Input input, CargoDeliveryNeed request) throws Exception {
         var host = new FrontierV3OwnedLogisticsPlanning(() -> {}, () -> {}, event -> {});
         var needType = Arrays.stream(FrontierV3OwnedLogisticsPlanning.class.getDeclaredClasses()).filter(type -> type.getSimpleName().equals("Need")).findFirst().orElseThrow();
