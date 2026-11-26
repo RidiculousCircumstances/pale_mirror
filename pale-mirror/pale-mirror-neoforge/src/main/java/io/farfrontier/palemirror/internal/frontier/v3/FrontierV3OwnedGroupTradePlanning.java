@@ -89,7 +89,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     private static final class Task {
         Input input; volatile Input latestInput;
         final List<Candidate> candidates; final PedestrianPreparationWaitIndex.Key key; final SubjectId tradeId, missionId;
-        volatile FrontierWorldState geometry, latest;
+        volatile FrontierWorldState geometry;
         KnownPedestrianRouteKnowledge knowledge;
         List<ResourceStockGenesis.Source> sources, receivers;
         List<SurfaceAnchor> sourcePoints, receivingPoints;
@@ -110,7 +110,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         Priced advice;
         PriceWait priceWait;
         Task(Input input, Candidate choice, int ordinal) {
-            this.input = input; latestInput = input; geometry = input.geometry(); latest = geometry;
+            this.input = input; latestInput = input; geometry = input.geometry();
             tradeId = new SubjectId("trade:group-" + input.buyer().owner().subject().value().replace(':', '-') + "-" + (input.buyer().sequence() + 1));
             missionId = new SubjectId("transport:" + tradeId.value().replace(':', '-'));
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.buyer().owner().subject()),
@@ -141,10 +141,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             while (budget.tryAcquire()) {
                 var result = one(); if (result.isEmpty()) return Optional.empty();
                 if (result.orElseThrow().awaitingPrice()) return result;
-                PedestrianRoutePlanning.retireCompletedReadPhase();
                 if (result.orElseThrow().exhausted()) return result;
             }
-            return Optional.of(new Step(Optional.empty(), false));
+            // A CPU yield is still runnable work, not an external dependency or
+            // a finished decision. Pekko retains this cursor for its next quantum.
+            return Optional.empty();
         }
         Optional<Step> one() {
             try { return onePrepared(); }
@@ -156,13 +157,13 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
         }
         Optional<Step> onePrepared() {
-            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
+            input = latestInput;
+            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, input.geometry())) { geometry = input.geometry(); knowledge = null; }
             if (candidate >= candidates.size()) {
                 var selected = refreshSelected(); boolean pricePending = selected.isEmpty() && advice != null
                         && (lastRefusal.equals("DELIVERED_PRICE_LIMIT") || lastRefusal.equals("NO_FUNDED_CARGO_LOT"));
                 return Optional.of(new Step(selected, !pricePending, Optional.ofNullable(advice), pricePending));
             }
-            input = latestInput;
             var choice = candidates.get(candidate); var home = choice.home(); var merchandise = choice.seller().stock().resources();
             gate = "FILTERING";
             // A technical cursor may survive many meals and stock publications.
@@ -225,11 +226,11 @@ final class FrontierV3OwnedGroupTradePlanning {
                 // materializing them here repeats that work for every quotation.
                 gate = "OUTWARD_ROUTE";
                 try { outward = knowledge.estimateBetween(homePoint, point).estimatedEdges(); }
-                catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); sourcePoint++; return empty(); }
+                catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); PedestrianRoutePlanning.retireCompletedReadPhase(); sourcePoint++; return empty(); }
                 routeReason = "CONNECTED_ESTIMATE";
                 sourceAccount = account.id(); pickup = store.container().storage().orElseThrow().endpoint().withStation(point); return empty();
             }
-            if (receiving >= receivers.size()) { sourcePoint++; pickup = null; receiving = 0; receivingPoint = 0; receivingPoints = null; return empty(); }
+            if (receiving >= receivers.size()) { PedestrianRoutePlanning.retireCompletedReadPhase(); sourcePoint++; pickup = null; receiving = 0; receivingPoint = 0; receivingPoints = null; return empty(); }
             var receiver = receivers.get(receiving);
             if (receivingPoints == null) {
                 receivingPoints = StorageInteractionStations.potential(receiver.surface().position(), receiver.container().storage().orElseThrow().endpoint().station());
@@ -240,7 +241,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             gate = "DELIVERY_RETURN_ROUTE";
             long delivery, returning;
             try { delivery = knowledge.estimateBetween(pickup.station(), endpoint.station()).estimatedEdges(); returning = knowledge.estimateBetween(endpoint.station(), homePoint).estimatedEdges(); }
-            catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); receivingPoint++; return empty(); }
+            catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); PedestrianRoutePlanning.retireCompletedReadPhase(); receivingPoint++; return empty(); }
             routeReason = "CONNECTED_ESTIMATE";
             // A found road is technical progress, not current economic consent.
             // The original quote/crew may be old after asynchronous route waits.
@@ -488,7 +489,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             });
         }
         boolean supported(SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
-        void next() { candidate++; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; knowledge = null; }
+        void next() { PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; knowledge = null; }
         Optional<Step> empty() { return Optional.of(new Step(Optional.empty(), false)); }
     }
     private final Runnable ready;
@@ -552,10 +553,9 @@ final class FrontierV3OwnedGroupTradePlanning {
                 if (option.isPresent() && option.orElseThrow().ask().equals(cursor.priceWait.ask()) && option.orElseThrow().bid().equals(cursor.priceWait.bid())) continue;
                 cursor.priceWait = null;
             }
-            if (cursor.future == null) { cursor.latest = input.geometry(); cursor.latestInput = input; }
             if (cursor.waiting) {
                 if (!FrontierV3ResidentNavigation.nativeReady(cursor.key)
-                        && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, cursor.latest)
+                        && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, input.geometry())
                         && tick < cursor.provisioningReviewAfter) continue;
                 cursor.waiting = false;
             }
@@ -601,6 +601,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     List<Candidate> reconcile(Input input) {
         var current = Task.choices(input); var options = new ArrayList<>(current); var retained = new ArrayList<Task>();
         for (var cursor : tasks) {
+            cursor.latestInput = input;
             var fresh = options.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value)).findFirst();
             if (fresh.isPresent()) { retained.add(cursor); options.remove(fresh.orElseThrow()); }
             else if (commerciallyCurrent(input, cursor.candidates.getFirst())) retained.add(cursor);
