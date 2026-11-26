@@ -123,6 +123,7 @@ def deliveries(trace):
                 "readyToObservedNs": elapsed(phase_time(events, "READY"), phase_time(events, "OBSERVED"))})
         elif node["type"] == "ROUTE_WAIT":
             result["routeWaits"].append({"id": node["id"], "routes": sorted(requests[node["id"]]),
+                "parked": phase_time(events, "CONTINUATION_PARKED") is not None,
                 "waitNs": elapsed(phase_time(events, "DEPENDENCIES_DECLARED"), phase_time(events, "DEPENDENCY_READY"))})
         else:
             for event in events:

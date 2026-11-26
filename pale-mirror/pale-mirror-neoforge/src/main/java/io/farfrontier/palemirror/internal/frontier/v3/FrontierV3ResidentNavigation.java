@@ -133,8 +133,9 @@ final class FrontierV3ResidentNavigation {
         }
         var trace = FrontierV3DelayTrace.hasOperation() ? FrontierV3DelayTrace.task("ROUTE_WAIT", owner.geometry().bootstrap().worldId().value()) : FrontierV3DelayTrace.Task.OFF;
         trace.mark("DEPENDENCIES_DECLARED", key.command().value(), step.observation().requests().size());
+        if (step.observation().awaitsDependency()) trace.mark("CONTINUATION_PARKED");
         Runnable signal = wake;
-        if (trace.id != 0 && step.observation().awaitsDependency()) {
+        if (trace.id != 0) {
             var delivered = new AtomicBoolean();
             signal = () -> {
                 if (delivered.compareAndSet(false, true)) trace.mark("DEPENDENCY_READY");

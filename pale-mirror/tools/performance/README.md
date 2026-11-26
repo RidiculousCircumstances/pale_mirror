@@ -77,3 +77,8 @@ a wait leaves the missing duration null. Search elapsed time can contain multipl
 worker slices and further admission waits. Route CPU sums only observed slices.
 Stock confirmation records the quantity actually placed by a trip. Requests can
 stay open for further trips. Search by delivery request ID in `timeline.html`.
+
+For a delivery investigation, pass `--settings tools/performance/delivery-delay.jfc`
+to record the correlated lifecycles only. This preset excludes unrelated worker
+events and global clock accounting. The default preset still includes delivery
+correlations alongside the global events.

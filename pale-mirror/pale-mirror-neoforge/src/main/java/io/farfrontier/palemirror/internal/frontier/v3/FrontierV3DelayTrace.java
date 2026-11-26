@@ -20,20 +20,24 @@ final class FrontierV3DelayTrace {
         long cause, turn, advance;
         Operation operation;
         String world = "unbound";
+        boolean route;
     }
     private static final ThreadLocal<Local> CURRENT = ThreadLocal.withInitial(Local::new);
     private static final EventType POINTS = EventType.getEventType(Point.class);
+    private static final EventType DELIVERY_POINTS = EventType.getEventType(DeliveryPoint.class);
     private static final EventType TURNS = EventType.getEventType(Turn.class);
     private static final EventType ATTEMPTS = EventType.getEventType(Attempt.class);
     private static final EventType STAGES = EventType.getEventType(Stage.class);
     private FrontierV3DelayTrace() { }
 
     @Name("pale_mirror.DelayPoint") @Label("Simulation dependency lifecycle") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
-    static final class Point extends Event {
+    static class Point extends Event {
         long sequence, monotonicNanos, cpuNanos, id, parent, observedBy, causedBy, turn, advance, observedTurn, observedAdvance, revision, tick, value;
         String world, action, kind, subject, type, phase, reference, detail, executionOwnerKind, executionOwnerSubject, operation, requester;
         long operationTick, operationRevision, dependency;
     }
+    @Name("pale_mirror.DeliveryDelayPoint") @Label("Delivery dependency lifecycle") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
+    static final class DeliveryPoint extends Point { }
     @Name("pale_mirror.ClockTurn") @Label("Simulation owner turn and following gate") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
     static final class Turn extends Event {
         long sequence, id, parent, previousTurn, previousAdvance, previousCause, startedNanos, endedNanos, startedCpuNanos, endedCpuNanos, beforeTick, afterTick, beforeDebt, debt, revision, dependency;
@@ -81,7 +85,7 @@ final class FrontierV3DelayTrace {
     }
     record Operation(String request, String requester, long tick, long revision) { }
     interface Scope extends AutoCloseable { @Override void close(); }
-    static boolean pointsEnabled() { return POINTS.isEnabled(); }
+    static boolean pointsEnabled() { return POINTS.isEnabled() || DELIVERY_POINTS.isEnabled(); }
     static Scope operation(CanonicalOwnerId requester, SubjectId request, long tick, long revision) {
         if (!pointsEnabled()) return () -> { };
         var local = CURRENT.get(); var previous = local.operation;
@@ -93,7 +97,7 @@ final class FrontierV3DelayTrace {
         if (!hasOperation()) return;
         var local = CURRENT.get();
         if (local.cause != 0) point(local.action, local.cause, 0, "ROUTE_WAIT", phase, detail, 0,
-                local.world, local.turn, local.advance, null, local.operation, route);
+                local.world, local.turn, local.advance, null, local.operation, true, route);
     }
     static long route(String world, boolean requested, String description) {
         if (!hasOperation()) return 0;
@@ -102,13 +106,14 @@ final class FrontierV3DelayTrace {
         return id;
     }
     static void routePhase(String world, long id, String phase, String detail, long value) {
-        if (id != 0) point(null, id, 0, "ROUTE_CALCULATION", phase, detail, value, world, 0, 0, null, null, 0);
+        if (id != 0) point(null, id, 0, "ROUTE_CALCULATION", phase, detail, value, world, 0, 0, null, null, true, 0);
     }
     static void underRoute(long id, Runnable action) {
         if (id == 0 || !pointsEnabled()) { action.run(); return; }
         var local = CURRENT.get(); long previous = local.cause;
-        local.cause = id;
-        try { action.run(); } finally { local.cause = previous; }
+        boolean previousRoute = local.route;
+        local.cause = id; local.route = true;
+        try { action.run(); } finally { local.cause = previous; local.route = previousRoute; }
     }
     static void observed(java.util.concurrent.CompletableFuture<?> result) {
         if (result instanceof TracedFuture<?> traced) traced.trace.mark("OBSERVED");
@@ -169,8 +174,10 @@ final class FrontierV3DelayTrace {
         return task(type, world, null);
     }
     static Task task(String type, String world, ScheduledExecutionOwner executionOwner) {
-        try { if (!POINTS.isEnabled()) return Task.OFF;
+        try {
+            if (!pointsEnabled()) return Task.OFF;
             var local = CURRENT.get();
+            if (!POINTS.isEnabled() && local.operation == null && !local.route) return Task.OFF;
             return new Task(IDS.incrementAndGet(), type, local.action, world, local.cause, local.turn, local.advance, executionOwner); }
         catch (RuntimeException ignored) { return Task.OFF; }
     }
@@ -182,12 +189,14 @@ final class FrontierV3DelayTrace {
         final long parent, turn, advance;
         final ScheduledExecutionOwner executionOwner;
         final Operation operation;
+        final boolean route;
         Task(long id, String type, Context context, String world, long parent, long turn, long advance,
                 ScheduledExecutionOwner executionOwner) {
             this.id = id; this.type = type; this.context = context; this.world = world;
             this.parent = parent; this.turn = turn; this.advance = advance;
             this.executionOwner = executionOwner;
             this.operation = id == 0 ? null : CURRENT.get().operation;
+            this.route = id != 0 && CURRENT.get().route;
         }
         void run(Runnable action) {
             call(() -> { action.run(); return null; });
@@ -197,12 +206,13 @@ final class FrontierV3DelayTrace {
             var local = CURRENT.get(); var oldAction = local.action;
             long oldCause = local.cause, oldTurn = local.turn, oldAdvance = local.advance;
             var previousOperation = local.operation;
-            var previousWorld = local.world;
-            local.action = context; local.cause = id; local.turn = turn; local.advance = advance; local.operation = operation; local.world = world;
+            var previousWorld = local.world; boolean previousRoute = local.route;
+            local.action = context; local.cause = id; local.turn = turn; local.advance = advance;
+            local.operation = operation; local.world = world; local.route = route;
             try { return action.get(); }
             finally {
                 local.action = oldAction; local.cause = oldCause; local.turn = oldTurn; local.advance = oldAdvance; local.operation = previousOperation;
-                local.world = previousWorld;
+                local.world = previousWorld; local.route = previousRoute;
             }
         }
         void deliver(Runnable action) {
@@ -216,7 +226,7 @@ final class FrontierV3DelayTrace {
         void notifyReady(Runnable ready) { run(() -> { mark("NOTIFY_BEGIN"); ready.run(); }); }
         void mark(String phase) { mark(phase, "", 0); }
         void mark(String phase, String reference, long value) {
-            if (id != 0) point(context, id, parent, type, phase, reference, value, world, turn, advance, executionOwner, operation, 0);
+            if (id != 0) point(context, id, parent, type, phase, reference, value, world, turn, advance, executionOwner, operation, operation != null || route, 0);
         }
         boolean matches(ScheduledAction action, long revision) {
             return context != null && context.action().equals(action) && context.revision() == revision;
@@ -231,13 +241,15 @@ final class FrontierV3DelayTrace {
         point(context, id, parent, type, phase, reference, value, world, local.turn, local.advance);
     }
     private static void point(Context context, long id, long parent, String type, String phase, String reference, long value, String world, long turn, long advance) {
-        point(context, id, parent, type, phase, reference, value, world, turn, advance, null, CURRENT.get().operation, 0);
+        point(context, id, parent, type, phase, reference, value, world, turn, advance, null, CURRENT.get().operation, false, 0);
     }
     private static void point(Context context, long id, long parent, String type, String phase, String reference,
-            long value, String world, long turn, long advance, ScheduledExecutionOwner executionOwner, Operation operation, long dependency) {
+            long value, String world, long turn, long advance, ScheduledExecutionOwner executionOwner, Operation operation, boolean delivery, long dependency) {
         try {
-            if (!POINTS.isEnabled()) return;
-            var event = new Point(); event.sequence = EVENTS.incrementAndGet(); event.monotonicNanos = System.nanoTime();
+            Point event;
+            if (POINTS.isEnabled()) event = new Point();
+            else if (delivery && DELIVERY_POINTS.isEnabled()) event = new DeliveryPoint();
+            else return; event.sequence = EVENTS.incrementAndGet(); event.monotonicNanos = System.nanoTime();
             event.cpuNanos = phase.equals("RUNNING") || phase.equals("COMPUTED") || phase.equals("SLICE_END") || phase.equals("FAILED") || phase.equals("YIELDED")
                     || phase.equals("REVALIDATION_BEGIN") || phase.equals("ACCEPTED") || phase.equals("REJECTED")
                     || phase.startsWith("OWNER_COMPLETION_") ? cpu() : -1;

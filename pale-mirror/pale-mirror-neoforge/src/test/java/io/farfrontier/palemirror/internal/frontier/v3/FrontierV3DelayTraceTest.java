@@ -49,8 +49,9 @@ class FrontierV3DelayTraceTest {
         var queue = new ArrayDeque<Runnable>();
         var executor = FrontierV3DelayTrace.executor(queue::add, "NAVIGATION_SLICE", world.value());
         try (var recording = new Recording(); var planner = new CooperativePedestrianPlanner(executor, FrontierV3ResidentNavigation.routeObserver(world.value()))) {
-            recording.enable("pale_mirror.DelayPoint");
+            recording.enable("pale_mirror.DeliveryDelayPoint");
             recording.start();
+            FrontierV3DelayTrace.task("UNRELATED_WORK", world.value()).mark("QUEUED");
             for (String name : List.of("fuel", "bread")) {
                 try (var scope = FrontierV3DelayTrace.operation(requester, new SubjectId("delivery:" + name), 100, 9)) {
                     var wait = FrontierV3DelayTrace.task("ROUTE_WAIT", world.value());
@@ -66,6 +67,8 @@ class FrontierV3DelayTraceTest {
             recording.stop();
             recording.dump(path);
             var points = RecordingFile.readAllEvents(path);
+            assertTrue(points.stream().noneMatch(e -> "UNRELATED_WORK".equals(e.getString("type"))));
+            assertTrue(points.stream().allMatch(e -> e.getEventType().getName().equals("pale_mirror.DeliveryDelayPoint")));
             var route = points.stream().filter(e -> "REQUESTED".equals(e.getString("phase"))).findFirst().orElseThrow();
             var routeId = route.getLong("id");
             var links = points.stream().filter(e -> "DEPENDS_ON_ROUTE".equals(e.getString("phase"))).toList();

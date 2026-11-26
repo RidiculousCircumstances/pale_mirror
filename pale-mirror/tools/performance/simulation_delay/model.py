@@ -45,6 +45,8 @@ class Trace:
         if not name.startswith(CUSTOM):
             return
         kind, world = name[len(CUSTOM):], f.get("world", "")
+        if kind == "DeliveryDelayPoint":
+            kind = "DelayPoint"
         if kind == "ClockTurn":
             self.worlds[world]["turns"].append(event)
         elif kind == "ClockAttempt":
