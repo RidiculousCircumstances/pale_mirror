@@ -263,7 +263,7 @@ class ProductionStationOwnerTest {
                 && !(value.outcome() instanceof ProductionRecipeOutcome.Repair)).findFirst().orElseThrow();
         var old = base.station().station();
         var spec = new ProductionStationSpec(old.id(), old.facilityId(), old.containerId(), equipment, recipe.capability(), old.workplaceId(),
-                old.workerStation(), old.socketSurface(), old.facing(), List.of(0, 1), 2, OptionalInt.of(3), OptionalInt.empty());
+                old.workerStation(), old.socketSurface(), old.facing(), List.of(0, 1), 2, recipe.requiresCombustion() ? OptionalInt.of(3) : OptionalInt.empty(), OptionalInt.empty());
         var declaration = ((ProductionOutputAuthority.Independent) base.station().machine().outputAuthority()).world();
         var station = ProductionStationOwnerState.fresh(declaration, HOME, spec);
         var lots = new TreeMap<SubjectId, ResourceLot>(); var inputLots = new TreeMap<SubjectId, Integer>(); var consume = new TreeMap<SubjectId, Integer>();
@@ -271,10 +271,16 @@ class ProductionStationOwnerTest {
             var id = new SubjectId("lot:input-" + inputLots.size());
             lots.put(id, new ResourceLot(id, HOME, kind, quantity * 2, "finite-test-stock", List.of())); inputLots.put(id, quantity * 2); consume.put(id, quantity);
         });
-        lots.put(COAL, new ResourceLot(COAL, HOME, "minecraft:coal", 2, "finite-test-fuel", List.of()));
         var input = new CustodyAccount(ContainerResourceAccounts.id(spec.custody(ActorContainerItemOrder.StationPort.INPUT)), spec.custody(ActorContainerItemOrder.StationPort.INPUT), inputLots, Map.of());
-        var fuel = new CustodyAccount(ContainerResourceAccounts.id(spec.custody(ActorContainerItemOrder.StationPort.FUEL)), spec.custody(ActorContainerItemOrder.StationPort.FUEL), Map.of(COAL, 2), Map.of());
-        var stock = ResourceStockState.fresh(base.stock().owner(), new FungibleResourceLedger(lots, Map.of(), Map.of(input.id(), input, fuel.id(), fuel), Map.of()),
+        var accounts = new HashMap<SubjectId, CustodyAccount>();
+        accounts.put(input.id(), input);
+        if (recipe.requiresCombustion()) {
+            lots.put(COAL, new ResourceLot(COAL, HOME, "minecraft:coal", 2, "finite-test-fuel", List.of()));
+            var port = spec.custody(ActorContainerItemOrder.StationPort.FUEL);
+            var fuel = new CustodyAccount(ContainerResourceAccounts.id(port), port, Map.of(COAL, 2), Map.of());
+            accounts.put(fuel.id(), fuel);
+        }
+        var stock = ResourceStockState.fresh(base.stock().owner(), new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()),
                 base.stock().controllers(), base.stock().sources());
         var grant = base.station().worker().orElseThrow();
         var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("production:product")), spec.id(), grant.execution().activityOwnerId(), recipe.id(),
@@ -284,6 +290,20 @@ class ProductionStationOwnerTest {
         var source = new ResourceStockGenesis.Source(new ContainerRecord(spec.containerId(), HOME, spec.inventorySize(), ContainerPurpose.PRODUCTION_STATION, Optional.of(spec)),
                 base.installed().surface(), base.installed().custody());
         return new Fixture(station, source, stock, base.attendance());
+    }
+    @Test void unpoweredWorkshopCanBindSuppliedWorkWithoutAFuelPort() {
+        var f = productFixture("minecraft:oak_planks", ProductionEquipment.WOODWORKING);
+        var active = f.station();
+        var spec = active.station();
+        assertTrue(spec.fuelSlot().isEmpty());
+        var registration = ((ProductionOutputAuthority.Independent) active.machine().outputAuthority()).world();
+        var station = ProductionStationOwnerState.fresh(registration, HOME, spec);
+        var recipe = RULES.production().require(active.machine().operation().orElseThrow().recipeId());
+        var order = new StationSupplyOrder(station.owner(), 1, recipe.id(), 1, ProductionRecipeInputs.select(recipe, kind -> 0L),
+                Optional.empty(), new SubjectId("lot:unpowered-work"));
+        station = station.prepared(order).apply(station);
+        assertTrue(StationSupplyPlanning.ready(RULES, station, f.stock(), List.of(), 1000, 0));
+        assertEquals(1, StationSupplyPlanning.suppliedBatch(RULES.workCatalog(), RULES.production(), station, f.stock(), 1000, 0).orElseThrow().batches());
     }
     @Test void individualManufactureRetainsOneBirthAcrossRecoveryWithoutInventingAFungibleToolOrSpendingMaterialsTwice() {
         var f = productFixture("minecraft:iron_hoe", ProductionEquipment.FORGE); var state = f.station(); var stock = f.stock();
