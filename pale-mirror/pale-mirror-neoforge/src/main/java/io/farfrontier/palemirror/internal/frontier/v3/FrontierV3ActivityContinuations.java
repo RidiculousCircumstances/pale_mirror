@@ -7,9 +7,9 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
-/** Retained wakes for admitted courier jobs. Physical and stock authority still
+/** Retained wakes for admitted activities. Physical and stock authority still
  * come from the current owner projections at the point of service. */
-final class FrontierV3CourierContinuations {
+final class FrontierV3ActivityContinuations {
     private final ConcurrentHashMap<SubjectId, ActorExecutionId> pending = new ConcurrentHashMap<>();
     private final FrontierV3FairTurn<SubjectId> turns = new FrontierV3FairTurn<>();
 

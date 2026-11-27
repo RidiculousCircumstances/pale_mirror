@@ -168,7 +168,6 @@ final class FrontierV3OwnedMealPlanning {
     }
 
     Optional<SettlementMealReview.DiningUpdate> dining(FrontierV3ResidentEnvironment environment, Input input, SettlementActivityState.Meal meal) {
-        parking.clear();
         supply.clear();
         if (task != null && (!task.execution.equals(meal.activity().executionId())
                 || !task.origin.equals(meal.activity().clearingSurface()))) clearDining();
@@ -227,7 +226,7 @@ final class FrontierV3OwnedMealPlanning {
         return Optional.empty();
     }
     Optional<SettlementMealReview.DiningUpdate> parking(FrontierV3ResidentEnvironment environment, FrontierWorldState geometry,
-            ResidentAuthorityState authority, ActorActuationFacts body, SettlementActivityState.Meal job, ResourceStockGenesis.Source source) {
+            ResidentAuthorityState authority, ActorActuationFacts body, SettlementActivityState.Meal job, ResourceStockGenesis.Source source, Runnable parkingReady) {
         clearDiningRoute();
         var meal = job.activity();
         var from = body.location().supportingSurface(); var previous = meal.clearingSurface();
@@ -236,8 +235,11 @@ final class FrontierV3OwnedMealPlanning {
             var portion = (ActorContainerItemOrder.Portion.Fungible) job.supply().portion();
             return source == null ? List.of() : ShipmentEndpointComposition.withdrawal(geometry.bootstrap(), source.container(),
                     meal.settlementId(), portion.sourceCustody(), true).map(endpoint -> ShipmentEndpointComposition.passages(geometry, endpoint)).orElse(List.of());
-        }, point -> FrontierV3MealContact.safeParking(geometry, body.location().navigationProfile(), source, point), ready)
+        }, point -> FrontierV3MealContact.safeParking(geometry, body.location().navigationProfile(), source, point), parkingReady)
                 .map(point -> new SettlementMealReview.DiningUpdate.Clearance(from, previous, point));
+    }
+    boolean parkingSelected(SettlementActivityState.Meal job, FrontierWorldState geometry) {
+        return parking.selected(job.activity().executionId(), job.activity().clearingSurface(), geometry);
     }
     private static Optional<SettlementMealReview.DiningUpdate> diningUpdate(Result result) {
         return Optional.of(result.choice().<SettlementMealReview.DiningUpdate>map(value -> value)

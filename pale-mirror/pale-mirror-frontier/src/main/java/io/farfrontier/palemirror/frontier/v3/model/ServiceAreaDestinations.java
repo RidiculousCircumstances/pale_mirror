@@ -10,6 +10,14 @@ public final class ServiceAreaDestinations {
     private static final int MAX_SEARCH_RADIUS = 32; // Bounded search, never an expanding whole-world scan.
     private ServiceAreaDestinations() { }
 
+    /** All observed horizontal columns required by the bounded search and body clearance. */
+    public static WorldBounds searchBounds(SurfaceAnchor origin,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile) {
+        int halo = MAX_SEARCH_RADIUS + profile.footprintRadius() + 3;
+        return new WorldBounds(origin.x() - halo, origin.z() - halo, 2 * halo + 1, 2 * halo + 1);
+    }
+
+
     /** Actual-origin escape uses the common declared departure; target and native-route probes stay separate. */
     public static Optional<SurfaceAnchor> select(ServiceClearanceRoutes clearance, SubjectId actorId,
             SurfaceAnchor start, Set<SurfaceAnchor> excluded,

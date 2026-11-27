@@ -79,7 +79,7 @@ final class FrontierV3OwnedLogistics {
         ResourceStockState replyStock;
         ActorExecutionId replyExecution;
         ResourceStockChange reviewedStockResponse;
-        final FrontierV3CourierContinuations continuations = new FrontierV3CourierContinuations();
+        final FrontierV3ActivityContinuations continuations = new FrontierV3ActivityContinuations();
         boolean temporalReplyAdopted, suppressReview;
         CompletableFuture<DemandPreparation> demands;
         Map<SubjectId, StationFuelReceiving.Requirement> fuelRequirements = Map.of();

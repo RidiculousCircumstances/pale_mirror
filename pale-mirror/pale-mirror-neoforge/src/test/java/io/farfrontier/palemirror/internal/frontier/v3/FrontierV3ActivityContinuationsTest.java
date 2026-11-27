@@ -8,12 +8,12 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-class FrontierV3CourierContinuationsTest {
+class FrontierV3ActivityContinuationsTest {
     @Test void arrivalWaitsWithoutLosingItsWakeWhenAnotherCourierHoldsStock() {
         var waiting = execution("first", 1);
         var holder = execution("second", 1);
         var current = Map.of(waiting.actorId(), waiting, holder.actorId(), holder);
-        var ready = new FrontierV3CourierContinuations();
+        var ready = new FrontierV3ActivityContinuations();
 
         assertTrue(ready.signal(waiting));
         assertFalse(ready.signal(waiting), "another position notification coalesces");
@@ -29,7 +29,7 @@ class FrontierV3CourierContinuationsTest {
     @Test void lateWakeFromPreviousExecutionCannotDisplaceTheNewJob() {
         var interrupted = execution("first", 1);
         var replacement = execution("first", 2);
-        var ready = new FrontierV3CourierContinuations();
+        var ready = new FrontierV3ActivityContinuations();
         assertTrue(ready.signal(interrupted));
         assertTrue(ready.signal(replacement));
         assertFalse(ready.signal(interrupted));
