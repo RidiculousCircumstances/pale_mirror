@@ -6,6 +6,21 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianSharedEstimateTest {
+    @Test void aConnectedSettlementApproachCanBeEstimatedWithoutARegionalGraphSlot() {
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = geometry(revision);
+        var start = SurfaceAnchor.at(2, 63, 4);
+        var target = SurfaceAnchor.at(142, 63, 4);
+        var search = new HierarchicalPedestrianSearch(geometry, start, target, new PedestrianRegionCache(),
+                null, PedestrianRouteExtent.ESTIMATE);
+        var result = search.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK, () -> true, false);
+        assertEquals(PedestrianRouteResult.Status.ESTIMATED, result.status());
+        assertEquals(new PedestrianRouteEstimate(start, target, 140), result.estimate().orElseThrow());
+        assertTrue(result.route().isEmpty(), "the estimate cannot act as a movement proof");
+        assertFalse(search.dependencies().matches(geometry(revision.changed(Set.of(new PedestrianGeometryRevision.Region(0, 0))))),
+                "changing a consulted region invalidates the local estimate");
+    }
+
     @Test void selectedLegsAreRequestedTogetherAndNoPartialBatchBecomesAJourney() throws Exception {
         var revision = PedestrianGeometryRevision.initial(); var geometry = geometry(revision);
         var start = SurfaceAnchor.at(1, 63, 1); var end = SurfaceAnchor.at(40, 63, 1);

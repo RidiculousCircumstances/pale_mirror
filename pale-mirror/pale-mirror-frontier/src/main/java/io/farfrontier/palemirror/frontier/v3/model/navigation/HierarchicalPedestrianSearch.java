@@ -185,7 +185,7 @@ public final class HierarchicalPedestrianSearch {
                 }
                 yield terminalProof;
             }
-            case ESTIMATED -> itineraryDependencies();
+            case ESTIMATED -> terminalProof == null ? itineraryDependencies() : terminalProof;
             default -> dependencies;
         };
     }
@@ -313,8 +313,8 @@ public final class HierarchicalPedestrianSearch {
         if (sharedLocal != null) {
             work += sharedLocal.advance(Math.toIntExact(limit - work), mayContinue);
             if (sharedLocal.result() == null) return result(PedestrianRouteResult.Status.PLANNING, "SHARED_LOCAL_FIELD_IN_PROGRESS");
-            route.addAll(sharedLocal.result()); sharedLocal = null;
-            return finish(PedestrianRouteResult.Status.FOUND, "SHARED_LOCAL_GOAL_FIELD");
+            var path = sharedLocal.result(); sharedLocal = null;
+            return finishLocal(path, "SHARED_LOCAL_GOAL_FIELD");
         }
         if (corridorJoin != null) {
             work += corridorJoin.advance(Math.toIntExact(limit - work), mayContinue);
@@ -334,8 +334,8 @@ public final class HierarchicalPedestrianSearch {
             work += spent; optimisticWork += spent;
             if (!localSearch.finished()) return result(PedestrianRouteResult.Status.PLANNING, "LOCAL_SEARCH_IN_PROGRESS");
             if (localSearch.result() != null) {
-                route.addAll(localSearch.result()); target = route.getLast(); localSearch = null; reverseLocalSearch = null;
-                return finish(PedestrianRouteResult.Status.FOUND, "EXACT_LOCAL_ROUTE");
+                var path = localSearch.result(); localSearch = null; reverseLocalSearch = null;
+                return finishLocal(path, "EXACT_LOCAL_ROUTE");
             }
             if (localSearch.disconnected()) return finish(PedestrianRouteResult.Status.NO_PATH, "KNOWN_ISOLATED_SOURCE_COMPONENT");
             if (localSearch.knowledgeBlocked()) return knowledgeWait(localSearch, "SOURCE_COMPONENT_NEEDS_GEOMETRY");
@@ -347,8 +347,8 @@ public final class HierarchicalPedestrianSearch {
             work += spent; optimisticWork += spent;
             if (!reverseLocalSearch.finished()) return result(PedestrianRouteResult.Status.PLANNING, "TARGET_LOCAL_SEARCH_IN_PROGRESS");
             if (reverseLocalSearch.result() != null) {
-                route.addAll(reverseLocalSearch.result()); reverseLocalSearch = null;
-                return finish(PedestrianRouteResult.Status.FOUND, "EXACT_REVERSE_LOCAL_ROUTE");
+                var path = reverseLocalSearch.result(); reverseLocalSearch = null;
+                return finishLocal(path, "EXACT_REVERSE_LOCAL_ROUTE");
             }
             if (reverseLocalSearch.disconnected()) return finish(PedestrianRouteResult.Status.NO_PATH, "KNOWN_ISOLATED_TARGET_COMPONENT");
             if (reverseLocalSearch.knowledgeBlocked()) return knowledgeWait(reverseLocalSearch, "TARGET_COMPONENT_NEEDS_GEOMETRY");
@@ -816,6 +816,18 @@ public final class HierarchicalPedestrianSearch {
         missingGeometry = search.missingGeometry();
         return finish(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, reason);
     }
+    private PedestrianRouteResult finishLocal(List<SurfaceAnchor> path, String reason) {
+        target = path.getLast();
+        if (!extent.estimateOnly()) {
+            route.addAll(path);
+            return finish(PedestrianRouteResult.Status.FOUND, reason);
+        }
+        terminalProof = Map.copyOf(proofDependencies(path));
+        terminal = new PedestrianRouteResult(PedestrianRouteResult.Status.ESTIMATED, List.of(), work, regions.size(),
+                reason, java.util.Optional.of(new PedestrianRouteEstimate(start, target, path.size() - 1L)));
+        return terminal;
+    }
+
     private PedestrianRouteResult finish(PedestrianRouteResult.Status status, String reason) { terminal = extent.limit(result(status, reason)); return terminal; }
     private PedestrianRouteResult result(PedestrianRouteResult.Status status, String reason) {
         return new PedestrianRouteResult(status, status == PedestrianRouteResult.Status.FOUND || status == PedestrianRouteResult.Status.SEGMENT_READY

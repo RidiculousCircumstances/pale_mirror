@@ -51,7 +51,7 @@ public record PedestrianRouteRequest(PedestrianRouteGeometry geometry, Object ve
         return new PedestrianRouteRequest(refreshed, refreshed.version(), start, targets, extent);
     }
     boolean canProbeLocally() {
-        return !extent.estimateOnly() && geometry.bounds().contains(start.support()) && targets.stream()
+        return geometry.bounds().contains(start.support()) && targets.stream()
                 .anyMatch(goal -> geometry.bounds().contains(goal.support()) && PedestrianLocalSearch.canAttempt(start, goal));
     }
     /** Same demand across immutable geometry refreshes, never across task/profile scopes. */
