@@ -101,6 +101,32 @@ class ForestryDepartureLoanTest {
                 assertEquals(resume.successor(), next.work().orElseThrow().felling().batch().execution()); }
         }
     }
+    @Test void shiftEndRetainsPaidChoppingAndRestartsFromTheTreeApproach() {
+        var f = new Fixture();
+        var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.FORESTRY, Set.of(PERSON))));
+        var release = new ResourceStockChange.Release(f.stock.owner(),
+                new OwnerOperationId(f.forest, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), f.loan);
+        var stock = f.stock.apply(release);
+        var progress = new WorkProgress(10000, 0, 0, 1000, 5);
+        var working = f.job.transition(ForestryJob.Phase.WORK, Optional.empty(), Optional.of(f.job.work().orElseThrow().labour(progress)),
+                Optional.empty(), Optional.empty(), Optional.empty(), 0);
+        var state = new ForestryOwnerState.JobChanged(PERSON, Optional.of(f.job), Optional.of(working)).apply(f.state);
+        var dusk = new ForestryWorkReview.Input(PERSON, Optional.of(working), f.authority, f.body, economy, f.tool, stock,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, false, 10, Optional.empty(), false);
+        var paused = ForestryWorkReview.review(state, RULES, dusk).orElseThrow().apply(state);
+        var job = paused.jobs().get(PERSON);
+        assertEquals(ForestryJob.Phase.DRAIN, job.phase());
+        assertEquals(5000, job.work().orElseThrow().progress().completedMilliWork());
+        assertFalse(job.work().orElseThrow().progress().running());
+        var dawn = new ForestryWorkReview.Input(PERSON, Optional.of(job), f.authority, f.body, economy, f.tool, stock,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, true, 100, Optional.empty(), false);
+        var next = ForestryWorkReview.review(paused, RULES, dawn).orElseThrow().apply(paused).jobs().get(PERSON);
+        assertEquals(ForestryJob.Phase.TO_TREE, next.phase());
+        assertEquals(job.work(), next.work());
+    }
     @Test void unloadClosesUnusedLoanBeforeColdVacancyCanExist() {
         var f = new Fixture();
         var next = f.review(f.stock, Optional.empty()).orElseThrow().apply(f.state).jobs().get(PERSON);

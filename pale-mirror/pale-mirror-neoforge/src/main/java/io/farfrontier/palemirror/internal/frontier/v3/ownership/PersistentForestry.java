@@ -38,7 +38,7 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
     }
     public record ObserveLog(ForestryOwnerState.LogObserved observation, ActorRef<Receipt> reply) implements Command { }
     public record Read(ActorRef<Receipt> reply) implements Command { }
-    public record Offer(long expectedRevision, ForestryOwnerState.Pending proposal, long nextReviewTick, ActorRef<Receipt> reply) implements Command { }
+    public record Offer(ForestryOwnerState.Pending proposal, long nextReviewTick, ActorRef<Receipt> reply) implements Command { }
     public record Capture(ForestryOwnerState.SourceCaptured observation, ActorRef<Receipt> reply) implements Command { }
     public record BeginLoad(TreeReference tree, ForestRegion column, ActorRef<Receipt> reply) implements Command { }
     public record Presented(ForestryOwnerState.SourcePresented observation, ActorRef<Receipt> reply) implements Command { }
@@ -128,7 +128,7 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                         if (job != null && command.request() instanceof ResourceStockColdChange.Transfer) {
                             var access = ForestryJob.access(job.stock().orElseThrow());
                             var released = new ResourceStockChange.Release(access.target(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access);
-                            var next = job.transition(ForestryJob.Phase.DRAIN, job.toolRequest(), Optional.empty(), Optional.of(released), Optional.empty(), job.release(), job.changedAt());
+                            var next = job.transition(ForestryJob.Phase.DRAIN, job.toolRequest(), job.work(), Optional.of(released), Optional.empty(), job.release(), job.changedAt());
                             return Effect().persist(new ForestryOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next))).thenRun(this::publishAndResume);
                         }
                         throw new IllegalStateException("retained forestry stock consequence was rejected: " + command.request().getClass().getSimpleName());
@@ -195,7 +195,7 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                     resume(state); return Effect().none();
                 })
                 .onCommand(Offer.class, (state, command) -> {
-                    var change = new ForestryOwnerState.Offered(command.expectedRevision(), command.proposal(), command.nextReviewTick());
+                    var change = new ForestryOwnerState.Offered(state.revision(), command.proposal(), command.nextReviewTick());
                     try { change.apply(state); } catch (IllegalArgumentException stale) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
                 })

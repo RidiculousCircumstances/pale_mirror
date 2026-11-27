@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.ForestryOwnerState;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ForestrySurface;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentForestry;
 import java.time.Duration;
 import java.util.*;
@@ -99,6 +100,10 @@ final class FrontierV3OwnedForestrySources {
     }
     private CompletableFuture<CompoundTag> restore(ServerLevel level, FrontierV3SecurityOwners.ForestryColumn declaration, ForestRegion column, CompoundTag raw, BiConsumer<BlockPosition, BlockState> edits) {
         var owner = declaration.owner();
+        var current = owner.state().map(state -> state.sources().get(declaration.tree().id())).orElse(null);
+        if (current != null && current.tree().reference().equals(declaration.tree())
+                && current.tree().remaining() == 0 && alreadyPresented(current, column, raw))
+            return CompletableFuture.completedFuture(raw);
         return ask(owner, reply -> new PersistentForestry.BeginLoad(declaration.tree(), column, reply)).thenComposeAsync(receipt -> {
             if (!receipt.accepted()) throw new IllegalStateException("forest source load lost its admitted generation");
             var source = receipt.state().sources().get(declaration.tree().id()); var surface = source.surface().orElseThrow();
@@ -113,4 +118,18 @@ final class FrontierV3OwnedForestrySources {
             }, FrontierV3StoredTerrainInspection.loadExecutor(level));
         }, FrontierV3StoredTerrainInspection.loadExecutor(level));
     }
+    private static boolean alreadyPresented(ForestryOwnerState.Source source, ForestRegion column, CompoundTag raw) {
+        var surface = source.surface().orElse(null);
+        if (surface == null) return true;
+        if (surface.loading().contains(column)) return false;
+        var tree = source.tree().declaration();
+        var image = raw == null ? null : new FrontierV3StoredForestryImage(raw, column);
+        for (var log : surface.saved().entrySet()) {
+            if (!ForestRegion.containing(tree.logs().position(tree.origin(), log.getKey())).equals(column)) continue;
+            if (!ForestrySurface.AIR.equals(log.getValue()) || image == null
+                    || !ForestrySurface.AIR.equals(image.read(tree, log.getKey()))) return false;
+        }
+        return true;
+    }
+
 }

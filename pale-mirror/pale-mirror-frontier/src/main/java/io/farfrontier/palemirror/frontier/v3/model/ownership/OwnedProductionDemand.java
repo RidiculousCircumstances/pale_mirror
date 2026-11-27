@@ -38,6 +38,16 @@ public final class OwnedProductionDemand {
             List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets) {
         public Result { targets = Map.copyOf(targets); Objects.requireNonNull(valuation); requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked); toolDeficits = List.copyOf(toolDeficits); chain = List.copyOf(chain); }
     }
+    /** Explicit arrivals for activity-owned cargo. Only the accepting store makes it available. */
+    public record TimedSupply(Set<SubjectId> accounts, Map<String, List<SupplyPlanner.Arrival>> arrivals) {
+        public static final TimedSupply EMPTY = new TimedSupply(Set.of(), Map.of());
+        public TimedSupply {
+            accounts = Set.copyOf(accounts);
+            var copy = new HashMap<String, List<SupplyPlanner.Arrival>>();
+            arrivals.forEach((kind, forecast) -> copy.put(kind, List.copyOf(forecast)));
+            arrivals = Map.copyOf(copy);
+        }
+    }
     private final Input input;
     private final Map<String, Integer> available;
     private final Map<String, Long> incoming = new HashMap<>(), promised = new HashMap<>(), references = new TreeMap<>();
@@ -47,11 +57,13 @@ public final class OwnedProductionDemand {
     private final Map<String, Long> costs;
     private final SourcingMarket sourcing;
     private final Optional<SettlementProductionPlan> accepted;
-    private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming, Optional<SettlementProductionPlan> accepted) {
+    private final TimedSupply timed;
+    private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming, Optional<SettlementProductionPlan> accepted, TimedSupply timed) {
         this.accepted = Objects.requireNonNull(accepted);
-        this.input = input; available = OwnedStockAvailability.stored(input.stock(), input.stores());
+        this.input = input; this.timed = Objects.requireNonNull(timed); available = OwnedStockAvailability.stored(input.stock(), input.stores());
         input.rules().goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).forEach(value -> references.put(value.itemKind(), value.minimumSellPrice().raw()));
         collectCoverage();
+        timed.arrivals().forEach((kind, forecasts) -> forecasts.forEach(forecast -> incoming.merge(kind, forecast.quantity(), Math::addExact)));
         if (!input.rules().goodsTrade().supplyPlanning().commodities().keySet().containsAll(externalIncoming.keySet()) || externalIncoming.values().stream().anyMatch(value -> value < 0))
             throw new IllegalArgumentException("external supply has an undeclared commodity or negative quantity");
         externalIncoming.forEach((kind, quantity) -> incoming.merge(kind, quantity, Math::addExact));
@@ -242,6 +254,7 @@ public final class OwnedProductionDemand {
                 .map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet());
         var livingActors = input.workers().stream().map(ResidentProfile::id).collect(java.util.stream.Collectors.toSet());
         for (var account : input.stock().resources().accounts().values()) {
+            if (timed.accounts().contains(account.id())) continue;
             if (account.custody() instanceof ResourceCustody.Actor carrier && !livingActors.contains(carrier.actorId())) continue;
             if (!(account.custody() instanceof ResourceCustody.Actor) && !(account.custody() instanceof ResourceCustody.Container container
                     && container.section().equals(ContainerSectionId.OUTPUT) && !stored.contains(container.containerId()))) continue;
@@ -303,12 +316,18 @@ public final class OwnedProductionDemand {
     }
     public static Result calculate(Input input) { return calculate(input, SourcingMarket.none(), Map.of()); }
     public static Result calculate(Input input, SourcingMarket market, Map<String, Long> incoming) {
-        return new OwnedProductionDemand(input, Objects.requireNonNull(market), Map.copyOf(incoming), Optional.empty()).calculate();
+        return calculate(input, market, incoming, TimedSupply.EMPTY);
+    }
+    public static Result calculate(Input input, SourcingMarket market, Map<String, Long> incoming, TimedSupply timed) {
+        return new OwnedProductionDemand(input, Objects.requireNonNull(market), Map.copyOf(incoming), Optional.empty(), timed).calculate();
     }
     /** Re-evaluate executable work against current stock without choosing another
      * source portfolio behind the economic owner's accepted decision. */
     public static Result calculate(Input input, SettlementProductionPlan accepted, Map<String, Long> incoming) {
-        return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming), Optional.of(accepted)).calculate();
+        return calculate(input, accepted, incoming, TimedSupply.EMPTY);
+    }
+    public static Result calculate(Input input, SettlementProductionPlan accepted, Map<String, Long> incoming, TimedSupply timed) {
+        return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming), Optional.of(accepted), timed).calculate();
     }
     private Result calculate() {
         var units = equipment.values().stream().sorted(Comparator.comparingInt((EquipmentStockProjection.Unit value) -> value.condition().remaining()).reversed()
@@ -395,7 +414,8 @@ public final class OwnedProductionDemand {
             var consumption = kind.equals(FoodCatalog.BREAD) ? foodRate : SupplyReservePlanner.Rate.ZERO;
             facts.put(kind, new SupplyPlanner.Stock(available.getOrDefault(kind, 0), incoming.getOrDefault(kind, 0L),
                     promised.getOrDefault(kind, 0L), targets.getOrDefault(kind, 0L), 0,
-                    consumption.numerator().longValueExact(), consumption.denominator().longValueExact(), policy));
+                    consumption.numerator().longValueExact(), consumption.denominator().longValueExact(), policy,
+                    timed.arrivals().getOrDefault(kind, List.of()), OptionalLong.empty()));
         });
         var plan = allocation(processes).supply(facts, sourcing, accepted);
         var byId = recipes.stream().collect(java.util.stream.Collectors.toMap(recipe -> recipe.id().value(), recipe -> recipe));

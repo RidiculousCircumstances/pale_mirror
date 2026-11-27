@@ -33,9 +33,9 @@ public final class OwnedForestryWork {
                 || !tool.item().custody().equals(new InventoryCustody.Actor(job.actor())) || !rules.tools().serviceable(tool.item(), rules.forestry().tool())
                 || extraction.output().size() != 1) return Optional.empty();
         var output = extraction.output().getFirst(); var cargo = ledger.accounts().get(job.cargoAccount()); ActorItemSlot.Pocket slot; ResourceLot part;
-        if (cargo == null) {
+        if (cargo == null || cargo.lotQuantities().isEmpty()) {
             var free = ActorConsumables.freePocket(ledger, job.actor()); if (free.isEmpty()) return Optional.empty(); slot = free.orElseThrow();
-            part = new ResourceLot(new SubjectId("lot:timber-" + job.id().value().replace(':', '-') ), grant.controller().subject(), output.itemKind(), output.quantity(), "forestry", List.of());
+            part = new ResourceLot(new SubjectId("lot:timber-" + UUID.nameUUIDFromBytes(extraction.operationId().getBytes(java.nio.charset.StandardCharsets.UTF_8))), grant.controller().subject(), output.itemKind(), output.quantity(), "forestry", List.of());
         } else {
             if (cargo.lotQuantities().size() != 1 || !cargo.claimQuantities().isEmpty() || !(cargo.actorPresentation().orElse(null) instanceof ActorItemSlot.Pocket pocket)) return Optional.empty();
             slot = pocket; var prior = ledger.lots().get(cargo.lotQuantities().keySet().iterator().next());

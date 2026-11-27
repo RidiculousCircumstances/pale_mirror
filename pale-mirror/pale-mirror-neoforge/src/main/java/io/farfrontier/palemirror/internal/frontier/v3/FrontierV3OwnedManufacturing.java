@@ -86,8 +86,9 @@ final class FrontierV3OwnedManufacturing {
             var input = new OwnedProductionDemand.Input(rules, home, stock, stores, needs, equipment, activities, stations,
                     living, Map.of(FoodCatalog.BREAD, food.breadTarget(), rules.clinical().bandage(), OwnedClinicalDemand.bandages(rules.clinical(), clinical, living, stock),
                             GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules, economy, security).target()), sources, tick, window());
-            return accepted.map(value -> OwnedProductionDemand.calculate(input, value, incoming))
-                    .orElseGet(() -> OwnedProductionDemand.calculate(input, market, incoming));
+            var timber = forest.map(this::timberArrivals).orElse(OwnedProductionDemand.TimedSupply.EMPTY);
+            return accepted.map(value -> OwnedProductionDemand.calculate(input, value, incoming, timber))
+                    .orElseGet(() -> OwnedProductionDemand.calculate(input, market, incoming, timber));
         }
         private List<SupplyPlanner.Process> mineralCapacity(ExtractionOwnerState input) {
             var rules = rules();
@@ -114,18 +115,94 @@ final class FrontierV3OwnedManufacturing {
         }
         private List<SupplyPlanner.Process> timberCapacity(ForestryOwnerState forest) {
             var rules = rules();
-            var result = new ArrayList<SupplyPlanner.Process>(); var labour = new TreeMap<String, Long>();
-            living.stream().filter(worker -> worker.capability(HumanCapability.EXTRACTION) > 0).forEach(worker -> labour.put(worker.id().value(), workTicks()));
+            var origin = FrontierWorldStateSupport.settlement(bootstrap, home).anchor();
+            var tools = equipment.stream().filter(value -> !value.nativePending())
+                    .filter(value -> value.reservation().map(reservation -> reservation.operation().producer().equals(forest.owner())).orElse(true))
+                    .flatMap(value -> value.currentItem().stream())
+                    .filter(item -> item.custody() instanceof InventoryCustody.Actor
+                            || item.custody() instanceof InventoryCustody.ContainerSlot slot && Optional.ofNullable(stock.sources().containers().get(slot.containerId()))
+                                    .filter(ResourceStockSource::available).isPresent())
+                    .filter(item -> rules.tools().serviceable(item, rules.forestry().tool())).toList();
+            int crew = Math.min(tools.size(), rules.forestry().workersPerSettlement());
+            long remainingWear = tools.stream().mapToLong(item -> item.condition().remaining()
+                    - rules.tools().require(item.itemKind()).maintenanceReserve()).sum();
+            long supportedLogs = remainingWear / rules.forestry().tool().wear();
+            if (crew == 0 || supportedLogs == 0) return List.of();
+            var labour = new TreeMap<String, Long>();
+            living.stream().filter(worker -> worker.capability(HumanCapability.EXTRACTION) > 0)
+                    .sorted(Comparator.comparing((ResidentProfile worker) -> !forest.jobs().containsKey(worker.id())).thenComparing(ResidentProfile::id))
+                    .limit(crew).forEach(worker -> labour.put(worker.id().value(), workTicks()));
             if (labour.isEmpty()) return List.of();
+            var result = new ArrayList<SupplyPlanner.Process>();
             for (var profile : rules.forestry().harvests()) {
-                long remaining = forest.sources().values().stream().filter(value -> value.tree().declaration().species().equals(profile.species())).mapToLong(value -> value.tree().remaining()).sum();
-                if (remaining == 0) continue;
-                long duration = rules.workCatalog().require(profile.logKind(), WorkOperation.EXTRACT).workUnits();
+                var locations = stores.stream().filter(store -> ResourceStorageSelection.permits(store, home, profile.outputItem(),
+                                Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                        .filter(store -> Optional.ofNullable(stock.sources().containers().get(store.id())).filter(ResourceStockSource::available).isPresent())
+                        .map(store -> store.storage().orElseThrow().endpoint().station().support()).toList();
+                if (locations.isEmpty()) continue;
+                long available = 0;
+                long effort = 0;
+                int trees = 0;
+                for (var source : forest.sources().values()) {
+                    var tree = source.tree();
+                    if (!profile.species().equals(tree.declaration().species()) || tree.remaining() == 0 || tree.remaining() > rules.forestry().cargoItems()
+                            || source.surface().filter(surface -> !surface.loading().isEmpty()).isPresent()) continue;
+                    var requirement = rules.forestry().tool();
+                    var wear = new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement(requirement.ability(),
+                            requirement.minimumGrade(), Math.multiplyExact(requirement.wear(), tree.remaining()));
+                    if (tools.stream().noneMatch(item -> rules.tools().serviceable(item, wear))) continue;
+                    var point = tree.declaration().origin();
+                    var store = locations.stream().min(Comparator.comparingLong(point::manhattanDistance)).orElseThrow();
+                    long walk = origin.manhattanDistance(point) + point.manhattanDistance(store) + store.manhattanDistance(origin);
+                    effort = Math.addExact(effort, Math.addExact(Math.multiplyExact(walk, rules.resourceHarvestColdTravelTicksPerEdge()),
+                            Math.multiplyExact(tree.remaining(), rules.workCatalog().require(profile.logKind(), WorkOperation.EXTRACT).workUnits())));
+                    available += tree.remaining();
+                    trees++;
+                }
+                if (trees == 0) continue;
+                long cycle = Math.max(1, Math.ceilDiv(effort, trees));
+                int perTrip = Math.max(1, Math.toIntExact(available / trees));
+                var schedule = SettlementDailySchedule.from(rules.residentLife());
+                long now = tick;
+                long first = 0;
+                if (schedule.windowAt(now) != SettlementDailySchedule.Window.WORK) {
+                    first = schedule.nextWindowBoundaryAfter(now) - now;
+                    now += first;
+                }
+                long thisShift = schedule.nextWindowBoundaryAfter(now) - now;
+                first += cycle + Math.ceilDiv(Math.max(0, cycle - thisShift), rules.residentLife().workTicks())
+                        * (rules.residentLife().dayTicks() - rules.residentLife().workTicks());
+                long period = cycle + Math.ceilDiv(cycle, rules.residentLife().workTicks())
+                        * (rules.residentLife().dayTicks() - rules.residentLife().workTicks());
                 result.add(new SupplyPlanner.Process("forestry-capacity:" + home.value() + "/" + profile.id(), profile.outputItem(), 1, Map.of(), 0, Map.of(), 0,
-                        duration, duration, Math.toIntExact(Math.min(remaining, rules.goodsTrade().supplyPlanning().maximumOrderItems())), duration, labour));
+                        first, period, Math.toIntExact(Math.min(Math.min(available, supportedLogs), rules.goodsTrade().supplyPlanning().maximumOrderItems())),
+                        cycle, labour, perTrip));
             }
             return List.copyOf(result);
         }
+        private OwnedProductionDemand.TimedSupply timberArrivals(ForestryOwnerState forest) {
+            var accounts = new HashSet<SubjectId>();
+            var forecast = new HashMap<String, List<SupplyPlanner.Arrival>>();
+            for (var job : forest.jobs().values()) {
+                accounts.add(job.cargoAccount());
+                if (job.phase() != ForestryJob.Phase.TO_STORE && job.phase() != ForestryJob.Phase.DEPOSIT) continue;
+                var order = job.delivery().orElseThrow();
+                var source = stock.sources().containers().get(order.containerEndpoint().containerId());
+                if (source == null || !source.available()) continue;
+                var account = stock.resources().accounts().get(job.cargoAccount());
+                if (account == null || !(account.custody() instanceof ResourceCustody.Actor carrier) || !carrier.actorId().equals(job.actor())) continue;
+                var kind = order.portion().itemKind();
+                if (!rules().goodsTrade().supplyPlanning().commodities().containsKey(kind)) continue;
+                int quantity = stock.resources().unclaimedQuantity(account.id(), home, kind);
+                if (quantity == 0) continue;
+                // The remaining approach is known to the movement owner; use the
+                // ordinary sourcing lead until a dated physical estimate is available.
+                long eta = rules().goodsTrade().supplyPlanning().require(kind).leadTicks();
+                forecast.computeIfAbsent(kind, ignored -> new ArrayList<>()).add(new SupplyPlanner.Arrival(quantity, eta));
+            }
+            return new OwnedProductionDemand.TimedSupply(accounts, forecast);
+        }
+
     }
     static Input capture(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings, SubjectId home, ResourceStockState stock,
             List<ContainerRecord> stores, SettlementActivityState activities, List<ProductionStationOwnerState> stations, List<ResidentProfile> living, long tick) {

@@ -14,7 +14,18 @@ public final class ForestryWorkReview {
             SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
             Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<ForestryJob> offer, Optional<ExactEquipmentChange> toolAction,
             Optional<ForestryJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer,
-            Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn, boolean approachRejected) { }
+            Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn, boolean approachRejected,
+            Optional<ForestryJob.Work> nextTree) {
+        public Input(SubjectId actor, Optional<ForestryJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
+                SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
+                Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<ForestryJob> offer, Optional<ExactEquipmentChange> toolAction,
+                Optional<ForestryJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer,
+                Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork,
+                long tick, Optional<ShipmentEndpoint> toolReturn, boolean approachRejected) {
+            this(actor, expected, authority, body, economy, tool, stock, arrival, coldActor, offer, toolAction, effect, deposit, transfer,
+                    coldTransfer, transferUnavailable, ordinaryWork, tick, toolReturn, approachRejected, Optional.empty());
+        }
+    }
     public static Optional<ForestryOwnerState.JobChanged> review(ForestryOwnerState state, FrontierRuleset rules, Input input) {
         var job = state.jobs().get(input.actor()); var authority = input.authority(); var tool = input.tool(); long tick = input.tick();
         if (!Optional.ofNullable(job).equals(input.expected()) || !authority.owner().subject().equals(input.actor()) || !authority.owner().world().equals(state.owner().world())
@@ -129,8 +140,9 @@ public final class ForestryWorkReview {
             if ((job.phase() == ForestryJob.Phase.TO_TOOL || job.phase() == ForestryJob.Phase.TAKE_TOOL)
                     && tool.reservation().equals(Optional.of(job.toolClaim())) && tool.bodyCustodyReleased(input.actor()))
                 return releaseTool(input, job);
-            if (job.phase() == ForestryJob.Phase.TO_TREE || job.phase() == ForestryJob.Phase.TO_STORE)
-                return drain(input, job);
+            if (job.phase() == ForestryJob.Phase.TO_TREE) return drain(input, job);
+            if (job.phase() == ForestryJob.Phase.TO_STORE)
+                return change(input, job.transition(ForestryJob.Phase.DRAIN, Optional.empty(), job.work(), Optional.empty(), Optional.empty(), Optional.empty(), tick));
         }
         if (job.phase() == ForestryJob.Phase.TO_TOOL || job.phase() == ForestryJob.Phase.TO_RETURN_TOOL || job.phase() == ForestryJob.Phase.CLEARING) {
             if (!arrived(input, job.goal().orElseThrow())) return Optional.empty();
@@ -165,15 +177,42 @@ public final class ForestryWorkReview {
                 var order = input.deposit().orElse(null);
                 if (order == null || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion) || !portion.sourceAccountId().equals(cargo.id())
                         || !portion.lotQuantities().equals(cargo.lotQuantities()) || !cargo.claimQuantities().isEmpty()) return Optional.empty();
-                return change(input, job.transition(ForestryJob.Phase.TO_STORE, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), tick));
+                return change(input, job.transition(ForestryJob.Phase.TO_STORE, Optional.empty(), job.work(), Optional.empty(), Optional.of(order), Optional.empty(), tick));
+            }
+            if (job.work().isPresent() && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor())) {
+                var work = job.work().orElseThrow();
+                var source = state.sources().get(work.felling().tree().id());
+                if (source != null && work.felling().matchesProgress(source.tree(), work.applied(), rules.forestry())
+                        && !tool.retired() && rules.tools().serviceable(tool.item(), rules.forestry().tool()))
+                    return input.ordinaryWork() ? change(input, job.phase(ForestryJob.Phase.TO_TREE, tick)) : Optional.empty();
+            }
+            if (input.ordinaryWork() && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor())
+                    && !tool.retired() && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))
+                    && tool.item().custody().equals(new InventoryCustody.Actor(input.actor())) && input.nextTree().isPresent()) {
+                var next = input.nextTree().orElseThrow();
+                var source = state.sources().get(next.felling().tree().id());
+                boolean free = state.jobs().values().stream().flatMap(value -> value.work().stream())
+                        .noneMatch(value -> value.felling().tree().id().equals(next.felling().tree().id()));
+                if (source != null && free && next.felling().batch().execution().equals(grant.execution()) && next.applied() == 0
+                        && next.felling().matchesCurrent(source.tree(), rules.forestry())
+                        && rules.tools().serviceable(tool.item(), new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement(
+                            rules.forestry().tool().ability(), rules.forestry().tool().minimumGrade(),
+                            Math.multiplyExact(rules.forestry().tool().wear(), source.tree().remaining()))))
+                    return change(input, job.transition(ForestryJob.Phase.TO_TREE, Optional.empty(), Optional.of(next),
+                            Optional.empty(), Optional.empty(), Optional.empty(), tick));
             }
             return change(input, job.transition(ForestryJob.Phase.TO_RETURN_TOOL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), tick));
         }
         if (job.phase() != ForestryJob.Phase.TO_TREE && job.phase() != ForestryJob.Phase.WORK) return Optional.empty();
         var work = job.work().orElseThrow(); var source = state.sources().get(work.felling().tree().id());
-        if (!input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor()) || source == null
+        if (!input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor()) || source == null
                 || tool.retired() || !rules.tools().serviceable(tool.item(), rules.forestry().tool())) return drain(input, job);
         if (!work.felling().matchesProgress(source.tree(), work.applied(), rules.forestry())) return drain(input, job);
+        if (!input.ordinaryWork()) {
+            var paused = work.labour(work.progress().pause(tick));
+            return change(input, job.transition(ForestryJob.Phase.DRAIN, Optional.empty(), Optional.of(paused),
+                    job.stock().flatMap(ForestryWorkReview::release), Optional.empty(), Optional.empty(), tick));
+        }
         boolean attending = arrived(input, work.felling().batch().workStation())
                 && (input.arrival().isPresent() && source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isEmpty()
                     || input.coldActor().isPresent() && source.surface().filter(value -> value.permitsCold(source.tree())).isPresent());
@@ -185,6 +224,7 @@ public final class ForestryWorkReview {
         if (progress.running()) progress = progress.pause(tick);
         if (!progress.equals(work.progress())) return change(input, job.transition(job.phase(), job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick));
         if (progress.complete()) {
+            if (job.phase() == ForestryJob.Phase.TO_TREE) return change(input, job.phase(ForestryJob.Phase.WORK, tick));
             if (job.stock().isEmpty()) return borrow(state, input, job, grant);
             var prepared = input.effect().orElse(null);
             if (prepared == null || !prepared.worker().equals(grant) || !prepared.tool().before().equals(tool.item()) || prepared.tool().wear() != rules.forestry().tool().wear()
