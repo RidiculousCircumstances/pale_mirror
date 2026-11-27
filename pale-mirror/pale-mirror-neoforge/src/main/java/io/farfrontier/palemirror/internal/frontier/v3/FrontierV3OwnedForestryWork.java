@@ -573,9 +573,9 @@ final class FrontierV3OwnedForestryWork {
                 if (!home.nextTrees.containsKey(actor) && !resources.state().orElseThrow().allocations().rawRequirements().isEmpty()) {
                     long nextTick = level.getGameTime();
                     var rejected = Set.copyOf(home.rejected.keySet());
+                    var preparation = new NextTreePreparation(state, retainedJob, currentGrant, authority, facts, item, geometry, rejected, nextTick);
                     environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.BACKGROUND,
-                            () -> Optional.of(ImmutablePlanningScope.within(() -> nextTree(state, retainedJob, currentGrant,
-                                    authority, facts, item, geometry, rejected, nextTick))))
+                            () -> ImmutablePlanningScope.within(preparation::advance))
                             .ifPresent(value -> {
                                 home.nextTrees.put(actor, value);
                                 value.whenComplete((ignored, failure) -> home.ready.run());
@@ -600,39 +600,82 @@ final class FrontierV3OwnedForestryWork {
         }
         send(home, owner, reply -> new PersistentForestry.ReviewWork(input, reply));
     }
-    private Optional<ForestryJob.Work> nextTree(ForestryOwnerState state, ForestryJob job, ResidentAuthorityState.Grant grant,
-            ResidentAuthorityState authority, ActorActuationFacts facts, ExactEquipmentState item, FrontierWorldState geometry,
-            Set<TreeContact> rejected, long tick) {
-        if (item.retired() || job.delivery().isEmpty()) return Optional.empty();
-        var rules = bootstrap.ruleset();
-        var requirement = rules.forestry().tool();
-        var used = state.jobs().values().stream().flatMap(value -> value.work().stream()).map(value -> value.felling().tree().id())
-                .collect(java.util.stream.Collectors.toSet());
-        var origin = job.delivery().orElseThrow().station();
-        var knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(), facts, List.of());
-        var budget = PreparationSliceBudget.bounded(24);
-        var candidates = state.sources().values().stream().filter(value -> value.tree().remaining() > 0
-                        && value.tree().remaining() <= rules.forestry().cargoItems() && !used.contains(value.tree().declaration().id()))
-                .sorted(Comparator.comparingLong((ForestryOwnerState.Source value) -> value.tree().declaration().origin().manhattanDistance(origin.support()))
-                        .thenComparing(value -> value.tree().declaration().id())).limit(Preparation.TREES_PER_SEARCH).toList();
-        for (var candidate : candidates) {
-            var tree = candidate.tree();
-            if (!rules.tools().serviceable(item.item(), new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement(
-                    requirement.ability(), requirement.minimumGrade(), Math.multiplyExact(requirement.wear(), tree.remaining())))) continue;
+    private static final class NextTreePreparation {
+        private final ForestryJob job;
+        private final ResidentAuthorityState.Grant grant;
+        private final ExactEquipmentState tool;
+        private final FrontierRuleset rules;
+        private final Set<TreeContact> rejected;
+        private final SurfaceAnchor origin;
+        private final long tick;
+        private final ForestryOwnerState state;
+        private final ResidentAuthorityState authority;
+        private final ActorActuationFacts facts;
+        private final FrontierWorldState geometry;
+        private KnownPedestrianRouteKnowledge knowledge;
+        private List<ForestryOwnerState.Source> candidates;
+        private int cursor;
+        private PedestrianContactSet contacts;
+
+        NextTreePreparation(ForestryOwnerState state, ForestryJob job, ResidentAuthorityState.Grant grant,
+                ResidentAuthorityState authority, ActorActuationFacts facts, ExactEquipmentState tool,
+                FrontierWorldState geometry, Set<TreeContact> rejected, long tick) {
+            this.state = state;
+            this.authority = authority;
+            this.facts = facts;
+            this.geometry = geometry;
+            this.job = job;
+            this.grant = grant;
+            this.tool = tool;
+            this.rejected = rejected;
+            this.tick = tick;
+            rules = geometry.bootstrap().ruleset();
+            origin = job.delivery().orElseThrow().station();
+        }
+
+        private void describeCandidates() {
+            knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(), facts, List.of());
+            var used = state.jobs().values().stream().flatMap(value -> value.work().stream()).map(value -> value.felling().tree().id())
+                    .collect(java.util.stream.Collectors.toSet());
+            candidates = state.sources().values().stream().filter(value -> value.tree().remaining() > 0
+                            && value.tree().remaining() <= rules.forestry().cargoItems() && !used.contains(value.tree().declaration().id()))
+                    .sorted(Comparator.comparingLong((ForestryOwnerState.Source value) -> value.tree().declaration().origin().manhattanDistance(origin.support()))
+                            .thenComparing(value -> value.tree().declaration().id())).limit(Preparation.TREES_PER_SEARCH).toList();
+        }
+
+        Optional<Optional<ForestryJob.Work>> advance() {
+            if (tool.retired()) return Optional.of(Optional.empty());
+            if (candidates == null) {
+                describeCandidates();
+                return Optional.empty();
+            }
+            if (cursor >= candidates.size()) return Optional.of(Optional.empty());
+            var tree = candidates.get(cursor).tree();
+            var requirement = rules.forestry().tool();
+            var wear = new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement(requirement.ability(), requirement.minimumGrade(),
+                    Math.multiplyExact(requirement.wear(), tree.remaining()));
+            if (!rules.tools().serviceable(tool.item(), wear)) {
+                cursor++;
+                return Optional.empty();
+            }
             var operation = job.id().value() + "/" + tree.declaration().id().value();
-            var description = io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling.prepareKnown(tree, grant.execution(), origin, operation, rules.forestry());
-            var contacts = new PedestrianContactSet(knowledge.interactionAccess(description.batch().contact(),
-                    io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN).candidates());
-            contacts.advance(knowledge::clearStation, budget);
+            if (contacts == null) {
+                var description = io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling.prepareKnown(tree, grant.execution(), origin, operation, rules.forestry());
+                contacts = new PedestrianContactSet(knowledge.interactionAccess(description.batch().contact(),
+                        io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN).candidates());
+            }
+            if (!contacts.advance(knowledge::clearStation, PreparationSliceBudget.bounded(24))) return Optional.empty();
             var station = contacts.targets().stream().filter(point -> !rejected.contains(new TreeContact(tree.declaration().id(), point)))
                     .min(Comparator.comparingLong((SurfaceAnchor point) -> point.manhattanDistance(origin))
                             .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z));
-            if (station.isEmpty()) continue;
-            var felling = io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling.prepareKnown(tree, grant.execution(), station.orElseThrow(), operation, rules.forestry());
+            contacts = null;
+            cursor++;
+            if (station.isEmpty()) return Optional.empty();
+            var felling = io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling.prepareKnown(tree, grant.execution(),
+                    station.orElseThrow(), operation, rules.forestry());
             long units = felling.batch().effects().stream().mapToLong(effect -> rules.workCatalog().require(effect.definition().before().kind(), WorkOperation.EXTRACT).workUnits()).sum();
-            return Optional.of(new ForestryJob.Work(felling, 0, WorkProgress.pending(units, tick), Optional.empty(), Optional.empty()));
+            return Optional.of(Optional.of(new ForestryJob.Work(felling, 0, WorkProgress.pending(units, tick), Optional.empty(), Optional.empty())));
         }
-        return Optional.empty();
     }
 
     private void retireColdStock(Home home, ForestryOwnerState current, FrontierV3SecurityOwners.ResourceHandle stock, long tick) {
