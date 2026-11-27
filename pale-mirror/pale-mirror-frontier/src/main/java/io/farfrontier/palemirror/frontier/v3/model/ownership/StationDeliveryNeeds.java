@@ -33,6 +33,12 @@ public final class StationDeliveryNeeds {
         var accepted = stock.allocations().plan().flatMap(plan -> plan.step(state.owner()));
         if (accepted.isEmpty()) return prioritizeActiveHeat(rules, state, stock, tick, couriers, result);
         var step = accepted.orElseThrow();
+        // A committed first batch can receive its materials and heat together.
+        // Physical arrival is still required before binding the operation.
+        var firstBatch = step.phase() == SettlementProductionPlan.Phase.SUPPLY && !stock.allocations().shortfalls().contains(step.id())
+                ? state.supply().filter(order -> order.output().equals(step.id()))
+                    .flatMap(order -> firstInputs(rules.production(), state, stock, order))
+                : Optional.<Map<String, Integer>>empty();
         for (var entry : stock.allocations().remaining().entrySet()) {
             var use = entry.getKey();
             if (!use.producer().equals(state.owner()) || !use.step().equals(step.id())) continue;
@@ -44,18 +50,18 @@ public final class StationDeliveryNeeds {
                     .mapToLong(order -> ((ActorContainerItemOrder.Portion.Fungible) order.portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
             long quantity = entry.getValue() + carried + pinned;
             long urgent = target == ActorContainerItemOrder.StationPort.FUEL
-                    ? urgentFuel(rules, state, stock, speed, tick, use.item()) : 0;
-            boolean fuelPriority = urgent > carried + pinned && couriers.stream()
+                    ? urgentFuel(rules, state, stock, speed, tick, use.item(), firstBatch.isPresent())
+                    : firstBatch.map(inputs -> inputs.getOrDefault(use.item(), 0)).orElse(0);
+            boolean priority = urgent > carried + pinned && couriers.stream()
                     .noneMatch(job -> job.pendingPickup() && job.economicUse().filter(use::equals).isPresent());
-            if (fuelPriority) quantity = Math.min(quantity, urgent);
+            if (priority && target == ActorContainerItemOrder.StationPort.FUEL) quantity = Math.min(quantity, urgent);
             if (quantity > 0) result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, (target == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + use.item()),
-                    new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity))),
-                    fuelPriority || target == ActorContainerItemOrder.StationPort.INPUT && unblocksWork(rules, state, stock, speed, tick, use.item(), quantity)));
+                    new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity))), priority));
         }
         return prioritizeActiveHeat(rules, state, stock, tick, couriers, result);
     }
     private static long urgentFuel(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
-            int speed, long tick, String item) {
+            int speed, long tick, String item, boolean backedInputs) {
         var operation = state.machine().operation().filter(value -> !value.transformed()).orElse(null);
         var supply = state.supply().orElse(null);
         if (operation == null && supply == null || speed < 1) return 0;
@@ -70,26 +76,28 @@ public final class StationDeliveryNeeds {
             if (heat > (policy == null ? 0 : policy.leadTicks())) return 0;
             required = ProductionFuelPolicy.remainingBurnTicks(rules.workCatalog(), recipe, state.machine(), speed, tick);
         } else {
-            if (supply.readyBatch(recipe, stock, state.station(), state.home()).isEmpty()) return 0;
+            if (!backedInputs && supply.readyBatch(recipe, stock, state.station(), state.home()).isEmpty()) return 0;
             required = ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed);
         }
         return Math.ceilDiv(Math.max(0, required - heat), catalog.requireFuel(item).burnTicks());
     }
-    private static boolean unblocksWork(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
-            int speed, long tick, String item, long quantity) {
-        var order = state.supply().orElse(null);
-        if (order == null || !order.materials().containsKey(item)
-                || state.machine().operation().filter(operation -> !operation.transformed()).isPresent()) return false;
-        var recipe = rules.production().require(order.recipe());
-        if (StationSupplyPlanning.heatAtPort(rules.production(), state, stock, tick)
-                < ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed)) return false;
-        var actual = new HashMap<String, Integer>();
+    private static Optional<Map<String, Integer>> firstInputs(ProductionCatalog catalog,
+            ProductionStationOwnerState state, ResourceStockState stock, StationSupplyOrder order) {
+        var recipe = catalog.require(order.recipe());
+        boolean space = recipe.outcome() instanceof ProductionRecipeOutcome.Fungible
+                ? StationOutputCapacity.remaining(stock.resources(), state.station(), state.home(), recipe.product().itemKind()) >= recipe.product().quantity()
+                : !stock.resources().accounts().containsKey(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)));
+        if (!space) return Optional.empty();
+        if (order.readyBatch(recipe, stock, state.station(), state.home()).isPresent()) return Optional.of(Map.of());
         var input = state.station().custody(ActorContainerItemOrder.StationPort.INPUT);
-        order.materials().forEach((kind, count) -> actual.put(kind,
-                Math.min(count, SettlementProductionPlanning.present(stock, input, kind))));
-        if (recipe.allocate(actual, 1).isPresent()) return false;
-        actual.computeIfPresent(item, (kind, count) -> Math.toIntExact(Math.min(order.materials().get(kind), count + quantity)));
-        return recipe.allocate(actual, 1).isPresent();
+        return recipe.allocate(order.materials(), 1).map(allocation -> {
+            var missing = new TreeMap<String, Integer>();
+            allocation.quantities().forEach((kind, count) -> {
+                int quantity = count - SettlementProductionPlanning.present(stock, input, kind);
+                if (quantity > 0) missing.put(kind, quantity);
+            });
+            return Map.copyOf(missing);
+        });
     }
 
     private static List<CargoDeliveryNeed> prioritizeActiveHeat(FrontierRuleset rules, ProductionStationOwnerState station,

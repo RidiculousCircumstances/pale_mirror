@@ -467,6 +467,27 @@ class OwnedProductionDemandTest {
         assertTrue(OwnedCropDemand.consumption(RULES, food, selected.supply()).get(ResourceSiteKind.WHEAT_FIELD).compareTo(food.wheatConsumption()) < 0);
     }
 
+    @Test void aBackedFirstBatchPrioritizesBothDeliveriesBeforeEitherPortIsFilled() {
+        var f = batchStock(Map.of("minecraft:wheat", 30, "minecraft:oak_planks", 20));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("cold_bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var economy = guardEconomy(0);
+        var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, f.stock(), f.stores(), List.of(), List.of(), household,
+                List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 10L), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
+        var plan = SettlementProductionPlanning.choose(RULES, economy, f.stock(), f.stores(), List.of(), List.of(worker), household, List.of(oven),
+                List.of(), demand, 0);
+        var admitted = f.stock().apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        var order = plan.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
+        var prepared = oven.prepared(order).apply(oven);
+        var needs = StationDeliveryNeeds.read(RULES, prepared, admitted, f.stores(), List.of(), FLOOR, 1000, 0);
+        assertEquals(Set.of("minecraft:wheat", "minecraft:oak_planks"), needs.stream().filter(CargoDeliveryNeed::unblocksWork)
+                .map(need -> ((CargoDeliveryNeed.Material) need.payload()).kind()).collect(java.util.stream.Collectors.toSet()));
+        assertFalse(StationSupplyPlanning.ready(RULES, prepared, admitted, List.of(), 1000, 0),
+                "confirmed cargo still needs to reach the ports before hiring attendance");
+    }
+
     @Test void unsupportedSticksOrderReleasesTheWorkshopForAvailableTimber() {
         var f = batchStock(Map.of("minecraft:oak_log", 8));
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
