@@ -333,9 +333,12 @@ final class FrontierV3OwnedLogistics {
                 arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), job.target()));
             var transfer = Optional.<ActorItemTransferStep>empty(); var cold = Optional.<ResourceStockColdChange.Transfer>empty(); boolean unavailable = false, receivingPending = false;
             FrontierV3FollowingApproach.Readiness onwardReadiness = null;
+            var allocations = stock.state().orElseThrow().allocations();
+            boolean withdrawn = job != null && job.economicUse().filter(use -> !allocations.retains(use.producer(), use.step())).isPresent();
             if (job != null && (job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TAKE)
                     && authority.permitsActuation(job.admission().successor())) {
-                onwardReadiness = receivingApproach(environment.geometry(), body.body().location().navigationProfile(), job);
+                onwardReadiness = withdrawn ? FrontierV3FollowingApproach.Readiness.UNAVAILABLE
+                        : receivingApproach(environment.geometry(), body.body().location().navigationProfile(), job);
                 if (job.phase() == LogisticsJob.Phase.TAKE) {
                     receivingPending = onwardReadiness == FrontierV3FollowingApproach.Readiness.WAITING;
                     unavailable = onwardReadiness == FrontierV3FollowingApproach.Readiness.UNAVAILABLE;
@@ -373,13 +376,13 @@ final class FrontierV3OwnedLogistics {
                                 stock.state().orElseThrow().resources(), place, Optional.ofNullable(fuelRequirements.get(port.spec().id())),
                                 bootstrap.ruleset().production(), level.getGameTime())).orElse(StationFuelReceiving.Decision.ORDINARY);
                     }
-                    boolean stationFull = fuelReception == StationFuelReceiving.Decision.SELECT_STORAGE || cargo.stationReceiverFull(place, hot.isEmpty());
+                    boolean stationFull = withdrawn || fuelReception == StationFuelReceiving.Decision.SELECT_STORAGE || cargo.stationReceiverFull(place, hot.isEmpty());
                     var contactJob = new FrontierV3OwnedCargo.Job(job.admission(), declared.sourceAccountId(), List.of(job.returnTo(), job.target()), true);
                     var advice = cargo.retainedContact(level, environment, contactJob, place, hot.isEmpty(),
                             rejectedReceivers.contains(actor) || sharedWorkContact(place), stationFull,
-                            fuelReception == StationFuelReceiving.Decision.WAIT_FOR_CAPACITY);
+                            !withdrawn && fuelReception == StationFuelReceiving.Decision.WAIT_FOR_CAPACITY);
                     receivingPending = advice.capacityPending();
-                    boolean alternate = place.equals(alternativeReceivers.get(actor));
+                    boolean alternate = withdrawn || place.equals(alternativeReceivers.get(actor));
                     if (!alternate) alternativeReceivers.remove(actor);
                     unavailable = stationFull || receivingPending || advice.receiverUnavailable() || alternate;
                     var endpoint = advice.refreshed();

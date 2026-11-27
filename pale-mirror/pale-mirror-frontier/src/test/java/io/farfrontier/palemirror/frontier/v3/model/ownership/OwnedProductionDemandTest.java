@@ -467,6 +467,29 @@ class OwnedProductionDemandTest {
         assertTrue(OwnedCropDemand.consumption(RULES, food, selected.supply()).get(ResourceSiteKind.WHEAT_FIELD).compareTo(food.wheatConsumption()) < 0);
     }
 
+    @Test void unsupportedSticksOrderReleasesTheWorkshopForAvailableTimber() {
+        var f = batchStock(Map.of("minecraft:oak_log", 8));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var workshop = station("renewal_wood", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING);
+        var sticks = new StationSupplyOrder(workshop.owner(), 1, new ProductionRecipe.Id("pale_mirror:sticks_birch"), 1,
+                Map.of("minecraft:birch_planks", 2), Optional.empty(), new SubjectId("lot:old-sticks"));
+        var waiting = workshop.prepared(sticks).apply(workshop);
+        var economy = guardEconomy(0);
+        var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, f.stock(), f.stores(), List.of(), List.of(), household,
+                List.of(waiting), List.of(worker), Map.of("minecraft:oak_planks", 4L), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
+        var plan = SettlementProductionPlanning.choose(RULES, economy, f.stock(), f.stores(), List.of(), List.of(worker), household, List.of(waiting), List.of(), demand, 0);
+        var admitted = f.stock().apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        assertFalse(admitted.allocations().acceptsPreparation(sticks));
+        var released = waiting.withdrawUnbacked(admitted.allocations()).orElseThrow().apply(waiting);
+        assertTrue(released.canPrepare());
+        assertThrows(IllegalArgumentException.class, () -> released.prepared(sticks));
+        var successor = SettlementProductionPlanning.choose(RULES, economy, admitted, f.stores(), List.of(), List.of(worker), household,
+                List.of(released), List.of(), demand, 0).step(released.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
+        assertEquals(new ProductionRecipe.Id("pale_mirror:oak_planks"), successor.recipe());
+        assertNotEquals(sticks.output(), successor.output());
+    }
+
     @Test void aContractedIngredientReducesRemainingImportWithoutInventingExecutableStock() {
         var f = batchStock(Map.of("minecraft:oak_planks", 20));
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);

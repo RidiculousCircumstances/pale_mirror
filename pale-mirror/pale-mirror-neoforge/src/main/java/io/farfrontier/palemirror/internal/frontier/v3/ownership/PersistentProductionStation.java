@@ -56,9 +56,9 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                 .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), receipt(true, state)))
                 .onCommand(Prepare.class, (state, command) -> {
-                    if (state.supply().equals(Optional.of(command.order()))) return Effect().reply(command.reply(), receipt(true, state));
                     if (resources != null && !resources.allocations().acceptsPreparation(command.order()))
                         return Effect().reply(command.reply(), receipt(false, state));
+                    if (state.supply().equals(Optional.of(command.order()))) return Effect().reply(command.reply(), receipt(true, state));
                     ProductionStationOwnerState.Changed change;
                     try { command.order().require(recipes, state.station()); change = state.prepared(command.order(), command.basis()); change.apply(state); }
                     catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), receipt(false, state)); }
@@ -87,6 +87,8 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                     ProductionStationOwnerState.Changed change;
                     try {
                         var operation = command.operation(); var recipe = recipes.require(operation.recipeId()); recipes.requireEquipment(state.station().equipmentType()).require(recipe);
+                        if (resources.allocations().plan().isPresent() && state.supply().filter(order -> order.output().equals(operation.outputId())).isEmpty())
+                            throw new IllegalArgumentException("station start has no current supply order");
                         if (operation.inputCustody().materials().isEmpty() || !operation.inputCustody().materials().orElseThrow().claims().isEmpty() || operation.progress().isPresent() || operation.transformed()
                                 || !(operation.initiator() instanceof ProductionOperation.SettlementInitiator home) || !home.settlementId().equals(state.home()))
                             throw new IllegalArgumentException("station start lacks its declared attended material operation");
@@ -147,6 +149,8 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                 .onCommand(StockChanged.class, (state, command) -> {
                     if (!command.state().owner().world().equals(state.owner().world()) || !command.state().owner().subject().equals(state.home())) throw new IllegalArgumentException("foreign station stock publication");
                     if (resources == null || resources.revision() <= command.state().revision()) resources = command.state();
+                    var withdrawn = state.withdrawUnbacked(resources.allocations());
+                    if (withdrawn.isPresent()) return Effect().persist(withdrawn.orElseThrow()).thenRun(this::publishAndResume);
                     resume(state); return Effect().none();
                 })
                 .onCommand(RetryDelivery.class, (state, command) -> {

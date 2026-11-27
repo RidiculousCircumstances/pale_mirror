@@ -45,11 +45,37 @@ public final class StationDeliveryNeeds {
                     .filter(order -> order.direction() == ActorContainerItemOrder.Direction.TAKE)
                     .mapToLong(order -> ((ActorContainerItemOrder.Portion.Fungible) order.portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
             long quantity = entry.getValue() + carried + pinned;
+            long urgent = target == ActorContainerItemOrder.StationPort.FUEL
+                    ? urgentFuel(rules, state, stock, speed, tick, use.item()) : 0;
+            boolean fuelPriority = urgent > carried + pinned && couriers.stream()
+                    .noneMatch(job -> job.pendingPickup() && job.economicUse().filter(use::equals).isPresent());
+            if (fuelPriority) quantity = Math.min(quantity, urgent);
             if (quantity > 0) result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, (target == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + use.item()),
                     new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity))),
-                    target == ActorContainerItemOrder.StationPort.INPUT && unblocksWork(rules, state, stock, speed, tick, use.item(), quantity)));
+                    fuelPriority || target == ActorContainerItemOrder.StationPort.INPUT && unblocksWork(rules, state, stock, speed, tick, use.item(), quantity)));
         }
         return prioritizeActiveHeat(rules, state, stock, tick, couriers, result);
+    }
+    private static long urgentFuel(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
+            int speed, long tick, String item) {
+        var operation = state.machine().operation().filter(value -> !value.transformed()).orElse(null);
+        var supply = state.supply().orElse(null);
+        if (operation == null && supply == null || speed < 1) return 0;
+        var catalog = rules.production();
+        var recipe = catalog.require(operation != null ? operation.recipeId() : supply.recipe());
+        if (!recipe.requiresCombustion()) return 0;
+        long heat = StationSupplyPlanning.heatAtPort(catalog, state, stock, tick);
+        long required;
+        if (operation != null) {
+            if (!operation.materialsPresent(stock.resources())) return 0;
+            var policy = rules.goodsTrade().supplyPlanning().commodities().get(recipe.product().itemKind());
+            if (heat > (policy == null ? 0 : policy.leadTicks())) return 0;
+            required = ProductionFuelPolicy.remainingBurnTicks(rules.workCatalog(), recipe, state.machine(), speed, tick);
+        } else {
+            if (supply.readyBatch(recipe, stock, state.station(), state.home()).isEmpty()) return 0;
+            required = ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed);
+        }
+        return Math.ceilDiv(Math.max(0, required - heat), catalog.requireFuel(item).burnTicks());
     }
     private static boolean unblocksWork(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
             int speed, long tick, String item, long quantity) {

@@ -155,6 +155,10 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
                 && !genesis.admits(transfer, state.owner().world())) return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
         if (!stationScope(command.request(), state)) return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
         if(state.accepted(command.request()))return Effect().reply(command.reply(),new Receipt(Status.CURRENT,state));
+        if (command.request() instanceof ResourceStockChange.Prepared transfer && ResourceAllocationState.transfer(transfer) != null
+                && withdrawnDelivery(state, transfer.access())
+                || command.request() instanceof ResourceStockColdChange.Transfer cold && withdrawnDelivery(state, cold.access()))
+            return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state, "ECONOMIC_DELIVERY_WITHDRAWN"));
         if(!rules.admits(state,command.request()))return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
         try {state.apply(command.request());}
         catch(IllegalArgumentException unavailable){
@@ -169,6 +173,9 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             if (command.request() instanceof ResourceAllocationChanged) ActivityTraceOwners.allocation(traceScope, next);
             io.farfrontier.palemirror.internal.frontier.v3.FrontierV3Observatory.stock(traceScope.incarnation(), command.request(), state, next);
         }).thenReply(command.reply(),next->new Receipt(Status.CURRENT,next));
+    }
+    private static boolean withdrawnDelivery(ResourceStockState state, ResourceStockChange.Borrow access) {
+        return access.economicUse().filter(use -> !state.allocations().retains(use.producer(), use.step())).isPresent();
     }
     private boolean stationScope(ResourceStockChange change, ResourceStockState state) {
         if (change instanceof ResourceAllocationChanged allocation) {

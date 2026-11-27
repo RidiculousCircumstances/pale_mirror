@@ -76,6 +76,10 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
     public boolean canPrepare() {
         return supply.isEmpty() && pending.isEmpty() && (machine.operation().isEmpty() || dispatchOnly(machine));
     }
+    public Optional<Changed> withdrawUnbacked(ResourceAllocationState allocations) {
+        return supply.filter(order -> !allocations.retains(owner, order.output()))
+                .map(order -> new Changed(revision, machine, worker, pending, nextReviewTick, Optional.empty()));
+    }
     private static boolean dispatchOnly(ProductionStations.Machine machine) {
         return machine.outputAdmission().isEmpty() && machine.operation().filter(operation -> operation.transformed()
                 && !(operation.inputCustody() instanceof ProductionOperation.RepairInput)).isPresent();

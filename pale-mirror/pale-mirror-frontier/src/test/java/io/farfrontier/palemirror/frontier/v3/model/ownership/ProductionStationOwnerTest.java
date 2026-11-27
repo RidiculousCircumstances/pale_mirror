@@ -213,9 +213,8 @@ class ProductionStationOwnerTest {
         var igniting = review(f, f.station(), f.stock(), 0, true);
         var supplied = f.stock().apply(igniting.pending().orElseThrow().cold().orElseThrow());
         var ignited = review(f, igniting, supplied, 1, true);
-        var working = review(f, ignited, supplied, 2, true);
-        assertTrue(working.machine().operation().orElseThrow().progress().orElseThrow().running());
-        var absent = review(f, working, supplied, 100, false);
+        assertTrue(ignited.machine().operation().orElseThrow().progress().orElseThrow().running());
+        var absent = review(f, ignited, supplied, 100, false);
         assertEquals(0, absent.machine().operation().orElseThrow().progress().orElseThrow().ratePermille());
         assertTrue(absent.machine().operation().orElseThrow().progress().orElseThrow().completedMilliWork() <= 20_000,
                 "late observation cannot grant unobserved presence after the original expiry");
@@ -530,7 +529,8 @@ class ProductionStationOwnerTest {
         assertEquals(1, stock.resources().totalQuantity(HOME, "minecraft:coal")); assertEquals(0, stock.resources().totalQuantity(HOME, FoodCatalog.BREAD));
         state = review(f, state, stock, 1, true); assertTrue(state.pending().isEmpty());
         state = review(f, state, stock, 2, true); state = review(f, state, stock, 22, false);
-        long work = state.machine().operation().orElseThrow().progress().orElseThrow().completedMilliWork(); assertEquals(20_000, work);
+        long work = state.machine().operation().orElseThrow().progress().orElseThrow().completedMilliWork();
+        assertEquals(21_000, work, "observed attendance starts with confirmed ignition at tick 1 and ends at tick 22");
         state = review(f, state, stock, 200, false); assertEquals(work, state.machine().operation().orElseThrow().progress().orElseThrow().completedMilliWork());
         assertEquals(1, stock.resources().totalQuantity(HOME, "minecraft:coal"));
         for (long tick = 201; state.pending().isEmpty() && tick < 2000; tick += 20) state = review(f, state, stock, tick, true);

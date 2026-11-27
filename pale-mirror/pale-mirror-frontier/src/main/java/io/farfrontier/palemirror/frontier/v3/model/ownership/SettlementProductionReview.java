@@ -171,6 +171,11 @@ public final class SettlementProductionReview {
                     if (input.station().orElseThrow().pending().isPresent()) return Optional.empty();
                     return nextAttendance(state, actor, person, job, input);
                 }
+                if (!complete && machine != null && job.maintenance().isEmpty()
+                        && machine.operation().filter(value -> value.id().equals(retained.operation().id())).isEmpty()
+                        && input.station().orElseThrow().supply().filter(order -> order.output().equals(retained.outputId())).isEmpty()
+                        && !stock.allocations().retains(input.station().orElseThrow().owner(), retained.outputId()))
+                    return changed(state, actor, person.withProduction(Optional.of(job.clearing(input.tick()))), state.stock());
                 return Optional.empty();
             }
             if (job.output() instanceof HouseholdProductionJob.Delivery && machine != null && machine.operation().filter(value -> value.id().equals(retained.operation().id()) && value.transformed()).isPresent())

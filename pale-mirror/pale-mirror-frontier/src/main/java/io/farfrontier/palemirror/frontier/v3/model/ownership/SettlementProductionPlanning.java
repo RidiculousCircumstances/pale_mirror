@@ -70,7 +70,8 @@ public final class SettlementProductionPlanning {
         var priorOrders = new HashMap<CanonicalOwnerId, StationSupplyOrder>();
         var repairTargets = new HashSet<SubjectId>();
         for (var state : ordered) {
-            var prior = state.supply().or(() -> economy.production().flatMap(plan -> plan.step(state.owner()))
+            var prior = state.supply().filter(order -> stock.allocations().retains(state.owner(), order.output()))
+                    .or(() -> economy.production().flatMap(plan -> plan.step(state.owner()))
                     .flatMap(SettlementProductionPlan.Step::preparation)
                     .filter(order -> state.canPrepare() && order.sequence() == state.revision() + 1));
             prior.ifPresent(order -> {
@@ -141,8 +142,13 @@ public final class SettlementProductionPlanning {
             allocation.resize(step(rules, station, step.id(), step.recipe(), step.phase(), resized.materials(), Optional.of(resized),
                     stock, living, couriers, demand, food, stations, stores, tick), step);
         }
+        var delivering = couriers.stream().filter(job -> !job.pendingPickup() && job.phase() != LogisticsJob.Phase.CLEARING
+                        && job.phase() != LogisticsJob.Phase.RELEASING)
+                .flatMap(job -> job.economicUse().stream()).map(EconomicResourceUse::step).collect(java.util.stream.Collectors.toCollection(HashSet::new));
+        stock.access().values().forEach(access -> access.economicUse().ifPresent(use -> delivering.add(use.step())));
         var executable = candidates.stream().filter(step -> step.phase() != SettlementProductionPlan.Phase.SUPPLY
-                || retained.contains(step.id()) || ready.contains(step.id()) || allocation.hasPickup(step.id()))
+                || ready.contains(step.id()) || allocation.hasPickup(step.id()) || delivering.contains(step.id())
+                || retained.contains(step.id()) && step.preparation().orElseThrow().maintenance().isPresent())
                 .map(allocation::resized).toList();
         // A single unfinished operation can accumulate the residue. Do not take
         // heat from a finishable batch or start several equally stranded ones.

@@ -44,6 +44,11 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         return plan.isEmpty() || !shortfalls.contains(order.output())
                 && plan.orElseThrow().authorizesPreparation(order);
     }
+    /** An admitted successor may retire an unstarted order. Without an economic
+     * plan, stations still follow their registered local processing policy. */
+    public boolean retains(CanonicalOwnerId producer, SubjectId stepId) {
+        return plan.isEmpty() || plan.orElseThrow().step(producer).filter(step -> step.id().equals(stepId)).isPresent();
+    }
     public ResourceAllocationState admit(ResourceStockState stock, SettlementProductionPlan decision) {
         if (!stock.owner().world().equals(decision.owner().world()) || !stock.owner().subject().equals(decision.owner().subject()) || decision.sequence() <= sequence())
             throw new IllegalArgumentException("economic allocation lost its settlement or predecessor");

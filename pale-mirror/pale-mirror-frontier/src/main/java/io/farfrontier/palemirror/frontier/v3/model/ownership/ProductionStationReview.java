@@ -26,7 +26,7 @@ public final class ProductionStationReview {
         if (tick < 0 || !stock.owner().world().equals(state.owner().world()) || !stock.owner().subject().equals(state.home())) throw new IllegalArgumentException("foreign station input");
         if (!installed.container().ownerId().equals(state.home()) || !installed.container().productionStation().equals(Optional.of(state.station())))
             throw new IllegalArgumentException("station review has another registered installation");
-        if (state.pending().isPresent()) return pending(state, stock, installed, recipes, tick, target);
+        if (state.pending().isPresent()) return pending(state, stock, installed, recipes, work, tick, target, attendance);
         var machine = state.machine(); var operation = machine.operation().orElse(null);
         // An automatic machine owns starting its supplied successor, including
         // rollover while the prior compatible output is still being dispatched.
@@ -79,7 +79,7 @@ public final class ProductionStationReview {
             use.validate(recipes, work, stock.resources());
             return Optional.of(effect(state, stock, source, installed, machine, use, tick));
         }
-        if (usable && recipe.requiresCombustion() && machine.burnRemaining(tick) == 0 && (automatic || present.isPresent())) {
+        if (usable && !nextOperation.complete() && recipe.requiresCombustion() && machine.burnRemaining(tick) == 0 && (automatic || present.isPresent())) {
             var account = stock.resources().accounts().get(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.FUEL)));
             if (account != null && account.claimQuantities().isEmpty()) {
                 var fuel = recipes.fuels().stream().sorted(Comparator.comparing(ProductionCatalog.Fuel::itemKind)).filter(value -> account.lotQuantities().keySet().stream()
@@ -128,7 +128,7 @@ public final class ProductionStationReview {
     }
     private static Optional<ProductionStationOwnerState.Changed> startAutomatically(ProductionStationOwnerState state, ResourceStockState stock, ProductionCatalog recipes, WorkCatalog work, long tick) {
         var order = state.supply().orElse(null);
-        if (order == null) return Optional.empty();
+        if (order == null || !stock.allocations().retains(state.owner(), order.output())) return Optional.empty();
         var recipe = recipes.require(order.recipe());
         if (recipe.processingMode() != ProductionRecipe.ProcessingMode.AUTOMATIC) return Optional.empty();
         order.require(recipes, state.station());
@@ -150,7 +150,8 @@ public final class ProductionStationReview {
         recipe.requireTransformation(state.station().capability(), quantities, recipe.product().itemKind(), operation.outputQuantity());
         return Optional.of(state.startedAutomatically(operation, recipes, tick));
     }
-    private static Optional<ProductionStationOwnerState.Changed> pending(ProductionStationOwnerState state, ResourceStockState stock, ResourceStockGenesis.Source installed, ProductionCatalog recipes, long tick, Optional<ExactEquipmentState> target) {
+    private static Optional<ProductionStationOwnerState.Changed> pending(ProductionStationOwnerState state, ResourceStockState stock, ResourceStockGenesis.Source installed,
+            ProductionCatalog recipes, WorkCatalog work, long tick, Optional<ExactEquipmentState> target, Optional<Attendance> attendance) {
         var effect = state.pending().orElseThrow();
         if (effect.hot().isPresent() && effect.adopted()) {
             if (stock.nativeEffects().intention(effect.intent()).isPresent()
@@ -169,7 +170,7 @@ public final class ProductionStationReview {
         }
         var machine = state.machine();
         if (applied) machine = switch (effect.use()) {
-            case StationStockUse.Fuel fuel -> machine.ignited(recipes.requireFuel(fuel.burn().itemKind()), tick);
+            case StationStockUse.Fuel fuel -> ignite(state, machine, fuel, recipes, work, attendance, tick);
             case StationStockUse.Recipe ignored -> machine.completeRecipe(machine.operation().orElseThrow());
             case StationStockUse.Repair ignored -> machine.completeRecipe(machine.operation().orElseThrow());
             case StationStockUse.Manufacture manufacture -> {
@@ -182,5 +183,15 @@ public final class ProductionStationReview {
         else if (effect.use() instanceof StationStockUse.Fuel) machine = new ProductionStations.Machine(machine.stationId(), machine.combustion(), machine.operation(),
                 Math.incrementExact(machine.revision()), Optional.empty(), Optional.empty(), machine.outputAuthority(), machine.outputAdmission());
         return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(), effect.hot().isPresent() ? Optional.of(effect.acknowledged()) : Optional.empty(), tick));
+    }
+    private static ProductionStations.Machine ignite(ProductionStationOwnerState state, ProductionStations.Machine machine,
+            StationStockUse.Fuel fuel, ProductionCatalog recipes, WorkCatalog work, Optional<Attendance> attendance, long tick) {
+        var ignited = machine.ignited(recipes.requireFuel(fuel.burn().itemKind()), tick);
+        var operation = ignited.operation().orElseThrow();
+        boolean automatic = recipes.require(operation.recipeId()).processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC;
+        var present = automatic ? Optional.<ProductionStationClock.Attendance>empty()
+                : attendance.filter(value -> value.permits(state)).map(value -> new ProductionStationClock.Attendance(value.speedPermille(), Math.addExact(tick, 20)));
+        var progress = ProductionStationClock.next(recipes, work, operation, tick, present, ignited.combustion().orElseThrow().endsAtTick());
+        return ignited.replace(operation, operation.withAttendance(progress, present));
     }
 }
