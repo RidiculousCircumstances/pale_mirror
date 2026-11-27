@@ -190,7 +190,8 @@ final class FrontierV3OwnedResourceExecutor {
         if (!state.owner().equals(owner)) throw new IllegalArgumentException("foreign stock executor read model");
         var pending = state.pending().get(client);
         if (pending == null) return Step.IDLE;
-        if (pending.observed().isEmpty() && !source.stillAdmitted(pending.request())) {
+        if (pending.observed().isEmpty()
+                && (!source.stillAdmitted(pending.request()) || currentSavedDeparture(level, pending.request()))) {
             var request = pending.request();
             var protocol = request instanceof ResourceStockChange.Consume ? FrontierV3OperationReceipt.Protocol.MEAL_CONSUME : FrontierV3ResourceTransferOperation.PROTOCOL;
             var unused = FrontierV3MinecraftOperation.cancelUnusedOperation(level, protocol, owner.subject(), FrontierV3ResourceTransferOperation.key(request));
@@ -273,6 +274,26 @@ final class FrontierV3OwnedResourceExecutor {
         var receipt=journal.require(result.ticket());var outcome=result.complete()?ResourceStockChange.Outcome.APPLIED:receipt.cancelled()?ResourceStockChange.Outcome.UNUSED:ResourceStockChange.Outcome.AMBIGUOUS;
         send(level,observation(request,receipt,outcome,outcome==ResourceStockChange.Outcome.APPLIED?images:null));
         return outcome==ResourceStockChange.Outcome.AMBIGUOUS?Step.CONFLICT:Step.WAITING_CANONICAL;
+    }
+    /**
+     * A prepared native effect must release an exact departed body before that
+     * body can finish its COLD handoff. The operation ledger still decides
+     * whether the effect was unstarted, cancelled, or already applied.
+     */
+    private boolean currentSavedDeparture(ServerLevel level, ResourceStockChange.Prepared request) {
+        var actuation = request.hotActuation().orElse(null);
+        if (actuation == null) return false;
+        var body = actuation.body();
+        var entity = ActorBodyId.entityId(owner.world(), body.actorId());
+        if (level.getEntity(entity) != null) return false;
+        var ledger = FrontierV3AmbientCarrierLedger.get(level, owner.world());
+        var receipt = ledger.bodyDeparture(body.actorId()).orElse(null);
+        return receipt != null && receipt.identity().entityId().equals(entity)
+                && receipt.identity().epoch() == body.physicalEpoch()
+                && ledger.savedBodyDeparture(receipt)
+                && ledger.currentBodyResidence(body.actorId(), receipt.residenceGeneration())
+                && !ledger.returnRead(body.actorId())
+                && !FrontierV3ActorBodyController.departureReadPending(level, receipt);
     }
     private Step consume(ServerLevel level, ResourceStockState.Pending pending, ResourceStockChange.Consume request) {
         var observed = pending.observed().orElse(null);
