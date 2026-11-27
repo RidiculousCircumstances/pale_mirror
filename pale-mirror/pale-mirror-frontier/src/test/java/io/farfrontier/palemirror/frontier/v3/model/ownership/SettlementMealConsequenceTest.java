@@ -11,6 +11,38 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Quantity closure, nutrition and interruption meet at this changed ownership boundary. */
 class SettlementMealConsequenceTest {
+    @Test void pendingDiningPermitsStorageArrivalAndRetainedPortionCanChangeDiningAcrossRecovery() {
+        var f = fixture(ResidentMeal.Phase.TAKE);
+        var actor = f.authority().owner().subject();
+        var original = f.home().people().get(actor);
+        var job = original.meal().orElseThrow();
+        var prior = job.activity();
+        var walking = new ResidentMeal(prior.residentId(), prior.settlementId(), prior.source(), prior.clearingSurface(),
+                new MealDestination.Pending(), prior.actorAccountId(), prior.portion(), prior.claimId(), prior.retainedWorkOwner(),
+                ResidentMeal.Phase.MOVE, prior.startedAtTick(), Optional.empty(), Optional.empty(), Optional.empty(), prior.executionId());
+        var person = original.withMeal(Optional.of(job.active(walking, NOW)));
+        var home = new SettlementActivityState(HOUSEHOLD, 0, Map.of(actor, person), Optional.empty());
+        var stock = ResourceStockState.fresh(STOCK, f.stock().resources(), f.stock().controllers(), f.stock().sources());
+        var atSource = SettlementMealReview.review(home, f.input(home, stock, f.authority(), false), LIFE).orElseThrow().apply(home);
+        var taking = atSource.people().get(actor).meal().orElseThrow();
+        assertEquals(ResidentMeal.Phase.TAKE, taking.activity().phase());
+        assertTrue(taking.chosenDining().isEmpty());
+        assertEquals(taking, SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(atSource)).people().get(actor).meal().orElseThrow());
+        assertInstanceOf(ResourceStockChange.Borrow.class, SettlementMealReview.review(atSource, f.input(atSource, stock, f.authority(), false), LIFE)
+                .orElseThrow().apply(atSource).stock().orElseThrow().request());
+
+        var carried = fixture(ResidentMeal.Phase.MOVE_TO_DINING);
+        var atTable = carried.home().people().get(actor).meal().orElseThrow();
+        var pending = atTable.reconsiderDining(atTable.returnTo(), NOW);
+        var area = (MealDestination.DiningArea) atTable.activity().destination();
+        var other = SurfaceAnchor.at(atTable.dining().x() + 1, atTable.dining().y(), atTable.dining().z());
+        var rerouted = pending.chooseDining(area, other, NOW + 1);
+        assertEquals(Optional.of(other), rerouted.chosenDining());
+        assertEquals(ResidentMeal.Phase.MOVE_TO_DINING, rerouted.activity().phase());
+        assertEquals(atTable.activity().portion(), rerouted.activity().portion());
+        assertEquals(atTable.activity().actorAccountId(), rerouted.activity().actorAccountId());
+        assertEquals(atTable.activity().executionId(), rerouted.activity().executionId());
+    }
     @Test void staleConcurrentOfferCannotSendASecondDinerForTheSameLastPortion() {
         var f = fixture(ResidentMeal.Phase.TAKE); var firstActor = f.authority().owner().subject();
         var resident = HOME.residents().get(1); var actor = resident.id();

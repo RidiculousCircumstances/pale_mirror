@@ -36,6 +36,15 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
             this(admission, activity, Optional.of(supply), stage, phaseAt, dining, returnTo, release);
         }
         public ActorContainerItemOrder supply() { return storageSupply.orElseThrow(() -> new IllegalStateException("personal meal has no storage visit")); }
+        public Optional<SurfaceAnchor> chosenDining() {
+            return activity.destination() instanceof MealDestination.Pending ? Optional.empty() : Optional.of(dining);
+        }
+        public Meal chooseDining(MealDestination.DiningArea area, SurfaceAnchor station, long tick) {
+            return new Meal(admission, activity.chooseDining(area, station), storageSupply, stage, tick, station, returnTo, release);
+        }
+        public Meal reconsiderDining(SurfaceAnchor clearance, long tick) {
+            return new Meal(admission, activity.reconsiderDining(clearance), storageSupply, stage, tick, clearance, returnTo, release);
+        }
         public Meal atRest(SurfaceAnchor point, long tick) {
             if (!activity.portable() || !(activity.destination() instanceof MealDestination.Here)) throw new IllegalArgumentException("only an in-place personal meal can rebind its stopped station");
             var next = new ResidentMeal(activity.residentId(), activity.settlementId(), activity.source(), point, new MealDestination.Here(point), activity.actorAccountId(), activity.portion(), activity.claimId(),

@@ -18,6 +18,7 @@ final class MealDestinationCodec {
                 out.writeByte(3); FrontierWorldStateCodec.writeString(out, seat.id().buildingId().value());
                 FrontierWorldStateCodec.writeString(out, seat.id().localId());
             }
+            case MealDestination.Pending ignored -> out.writeByte(4);
         }
     }
     static MealDestination read(DataInputStream in) throws IOException {
@@ -26,6 +27,7 @@ final class MealDestinationCodec {
             case 2 -> new MealDestination.DiningArea(new SubjectId(FrontierWorldStateCodec.readString(in)), FrontierWorldStateCodec.readString(in));
             case 3 -> new MealDestination.Seat(new io.farfrontier.palemirror.frontier.v3.model.seating.SeatPlace.Id(
                     new SubjectId(FrontierWorldStateCodec.readString(in)), FrontierWorldStateCodec.readString(in)));
+            case 4 -> new MealDestination.Pending();
             default -> throw new IllegalArgumentException("unknown meal destination schema");
         };
     }

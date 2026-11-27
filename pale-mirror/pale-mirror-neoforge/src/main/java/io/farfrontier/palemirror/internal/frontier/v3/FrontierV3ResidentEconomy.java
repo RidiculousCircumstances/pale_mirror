@@ -520,8 +520,21 @@ final class FrontierV3ResidentEconomy {
         void sync(long tick) {
             var state = home.state().orElse(null); if (state == null || state == previous) return;
             var economy = bindings.economies().get(home.owner.subject()).state().orElse(null);
+            var scope = FrontierV3ActivityTrace.scope(nativeLevel, home.owner.subject());
             state.people().forEach((actor, person) -> {
                 if (previous != null && person.equals(previous.people().get(actor))) return;
+                var priorMeal = previous == null ? Optional.<SettlementActivityState.Meal>empty() : previous.people().get(actor).meal();
+                if (scope != null && !priorMeal.equals(person.meal())) person.meal().ifPresent(meal ->
+                        io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, meal.activity().executionId(),
+                                "meal-journey", io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.STATE,
+                                meal.activity().phase().name(), meal.stage().name(), meal.activity().claimId().value(), tick, state.revision(), "",
+                                Map.of("diningChosen", meal.chosenDining().isPresent(), "carried", meal.activity().carriesFood(),
+                                        "mealsConsumed", person.mealsConsumed())));
+                if (person.meal().filter(meal -> meal.stage() == SettlementActivityState.Stage.ACTIVE
+                        && meal.activity().destination() instanceof MealDestination.Pending).isEmpty()) {
+                    var planner = plans.get(actor);
+                    if (planner != null) planner.clearDining();
+                }
                 if (person.meal().isPresent() || person.production().isPresent()) clearProductionPreparation(actor);
                 foodPilot.mealDelivered(state, actor);
                 if (person.production().filter(value -> value.stage() == SettlementActivityState.Stage.ACTIVE && value.phase() == HouseholdProductionJob.Phase.WORK).isEmpty()) {
@@ -603,24 +616,20 @@ final class FrontierV3ResidentEconomy {
                 int metabolism = authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(level.getGameTime());
                 var nutrition = activity.nutrition().accrueThrough(level.getGameTime(), bootstrap.ruleset().residentLife(), metabolism);
                 if (!responding && policy.filter(value -> value == ActorActivityCapability.Interruption.TERMINAL_ONLY).isEmpty() && nutrition.wantsFood(bootstrap.ruleset().residentLife())) {
-                    var occupied = state.people().entrySet().stream().filter(entry -> entry.getValue().meal().filter(value -> value.stage() != SettlementActivityState.Stage.CLEARING
-                            || residents.get(entry.getKey()).bodyView().filter(bodyView -> bodyView.state().body().location().supportingSurface().equals(value.dining())).isPresent()).isPresent())
-                            .map(entry -> entry.getValue().meal().orElseThrow().dining()).collect(java.util.stream.Collectors.toSet());
                     offer = SettlementMealReview.personal(home.owner, authority, stock.state().orElseThrow(), body.body().location().supportingSurface(), nutrition, bootstrap.ruleset().residentLife(), level.getGameTime());
                     // Eligible retained work can be suspended for a storage meal,
                     // just as for carried food. The planner carries the exact predecessor.
                     if (offer.isEmpty()) offer = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor))).advance(environment,
-                            new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, nutrition, occupied,
+                            new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, nutrition, Set.of(),
                                     unavailableMealPortions(state)), level.getGameTime());
                     offer = offer.filter(value -> value.storageSupply().isEmpty() || foodPilot.allowsPickup(home.owner.world(), value.supply()));
                     if (offer.isPresent() && offer.orElseThrow().meal().source() instanceof ResidentFoodSource.Storage && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident) {
                         var selected = offer.orElseThrow(); var planner = plans.get(actor);
-                        boolean sourceLoaded = loadedContact(level, selected.supply().station()), diningLoaded = loadedContact(level, selected.dining());
-                        boolean sourceClear = sourceLoaded && FrontierV3SemanticMovement.targetGeometryIsNavigable(level, resident, selected.supply().station());
-                        boolean diningClear = diningLoaded && FrontierV3SemanticMovement.targetGeometryIsNavigable(level, resident, selected.dining());
-                        if (sourceLoaded && !sourceClear) planner.rejectSource(selected.supply().station());
-                        if (diningLoaded && !diningClear) planner.rejectDining(selected.dining());
-                        if (!sourceClear || !diningClear) offer = Optional.empty();
+                        if (loadedContact(level, selected.supply().station())
+                                && !FrontierV3SemanticMovement.targetGeometryIsNavigable(level, resident, selected.supply().station())) {
+                            planner.rejectSource(selected.supply().station());
+                            offer = Optional.empty();
+                        }
                     }
                 }
             }
@@ -694,16 +703,49 @@ final class FrontierV3ResidentEconomy {
                 }
             }
             var publicClearance = Optional.<SurfaceAnchor>empty();
-            if (activity.meal().filter(value -> value.stage() == SettlementActivityState.Stage.CLEARING).isPresent()) {
+            var currentMeal = activity.meal().orElse(null);
+            boolean pendingDining = currentMeal != null && currentMeal.activity().destination() instanceof MealDestination.Pending;
+            if (currentMeal != null && (currentMeal.stage() == SettlementActivityState.Stage.CLEARING
+                    || pendingDining && currentMeal.activity().phase() == ResidentMeal.Phase.CLEAR_ACCESS)) {
                 var at = body.body().location().supportingSurface();
-                if (ServiceClearanceRoutes.publicParkingPosition(environment.geometry(), body.body().location().navigationProfile(), at)) {
+                var pickup = pendingDining ? stock.sources.get(currentMeal.activity().depotId()) : null;
+                if (FrontierV3MealContact.clearOfPickup(pickup, at)
+                        && ServiceClearanceRoutes.publicParkingPosition(environment.geometry(), body.body().location().navigationProfile(), at)) {
                     publicClearance = Optional.of(at);
                     if (hot.isPresent() && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident
                             && FrontierV3SemanticMovement.arrived(level, resident, at))
                         arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), at));
                 }
             }
-            var input = new SettlementMealReview.Input(state.revision(), activity, authority, body, stock.state().orElseThrow(), hot, arrival, coldActor, coldAction, sourceAction, offer, step, unavailable, level.getGameTime(), publicClearance);
+            var dining = Optional.<SettlementMealReview.DiningUpdate>empty();
+            if (currentMeal != null && currentMeal.stage() == SettlementActivityState.Stage.ACTIVE && authority.permitsActuation(currentMeal.activity().executionId())) {
+                var planner = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor)));
+                var resident = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
+                if (pendingDining) {
+                    var occupied = state.people().entrySet().stream().filter(entry -> !entry.getKey().equals(actor))
+                            .flatMap(entry -> entry.getValue().meal().stream().flatMap(meal -> meal.chosenDining().stream()
+                                    .filter(point -> meal.stage() != SettlementActivityState.Stage.CLEARING && meal.stage() != SettlementActivityState.Stage.RELEASING
+                                            || residents.get(entry.getKey()).bodyView().filter(view -> view.state().body().location().supportingSurface().equals(point)).isPresent())))
+                            .collect(java.util.stream.Collectors.toSet());
+                    dining = planner.dining(environment, new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts,
+                            stock.read().orElseThrow(), stock.sources, activity.nutrition(), occupied, Map.of()), currentMeal);
+                    if (dining.orElse(null) instanceof SettlementMealReview.DiningUpdate.Choice choice && resident instanceof Villager villager
+                            && loadedContact(level, choice.station()) && !FrontierV3SemanticMovement.targetGeometryIsNavigable(level, villager, choice.station())) {
+                        planner.rejectDining(choice.station());
+                        dining = Optional.empty();
+                    }
+                } else {
+                    planner.clearDining();
+                    var phase = currentMeal.activity().phase();
+                    if (currentMeal.storageSupply().isPresent() && currentMeal.activity().carriesWhileMoving()
+                            && (navigation.get(actor).goalRejected() || resident instanceof Villager villager
+                                && loadedContact(level, currentMeal.dining()) && !FrontierV3SemanticMovement.targetGeometryIsNavigable(level, villager, currentMeal.dining()))) {
+                        planner.rejectDining(currentMeal.dining());
+                        dining = Optional.of(new SettlementMealReview.DiningUpdate.Rejected(currentMeal.dining()));
+                    }
+                }
+            }
+            var input = new SettlementMealReview.Input(state.revision(), activity, authority, body, stock.state().orElseThrow(), hot, arrival, coldActor, coldAction, sourceAction, offer, step, unavailable, level.getGameTime(), publicClearance, dining);
             var reviewing = AskPattern.<PersistentSettlementActivity.Command, PersistentSettlementActivity.Receipt>ask(home.actor, reply -> new PersistentSettlementActivity.Review(input, reply),
                     Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             awaitReview(actor, state, reviewing);
@@ -838,10 +880,9 @@ final class FrontierV3ResidentEconomy {
                     var meal = SettlementMealReview.personal(home.owner, authority, stock.state().orElseThrow(), facts.location().supportingSurface(), nutrition,
                             bootstrap.ruleset().residentLife(), level.getGameTime());
                     if (meal.isEmpty()) {
-                        var occupied = state.people().values().stream().flatMap(value -> value.meal().stream()).map(SettlementActivityState.Meal::dining).collect(java.util.stream.Collectors.toSet());
                         var mealPlan = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor)));
                         meal = mealPlan.advance(environment, new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, nutrition,
-                                        occupied, unavailableMealPortions(state)), level.getGameTime());
+                                        Set.of(), unavailableMealPortions(state)), level.getGameTime());
                         meal = meal.filter(value -> value.storageSupply().isEmpty() || foodPilot.allowsPickup(home.owner.world(), value.supply()));
                         mealPreparing = meal.isEmpty() && mealPlan.preparing();
                     }

@@ -83,6 +83,9 @@ public record ResidentMeal(SubjectId residentId, SubjectId settlementId, Residen
             throw new IllegalArgumentException("meal travel must retain the exact moving resident and phase");
         if (destination instanceof MealDestination.Here && (!(source instanceof ResidentFoodSource.Personal) || phase != Phase.CONSUME))
             throw new IllegalArgumentException("in-place dining is only a portable consumption, not a storage journey");
+        if (destination instanceof MealDestination.Pending && (!(source instanceof ResidentFoodSource.Storage)
+                || phase == Phase.MOVE_TO_DINING || phase == Phase.CONSUME))
+            throw new IllegalArgumentException("pending dining is only valid through the storage visit and departure");
         if (startedAtTick < 0) throw new IllegalArgumentException("negative meal start");
         if (source instanceof ResidentFoodSource.Storage depot) {
             if (!depot.settlementId().equals(settlementId)
@@ -151,6 +154,21 @@ public record ResidentMeal(SubjectId residentId, SubjectId settlementId, Residen
         if (!legal) throw new IllegalArgumentException("meal phase cannot skip a physical custody receipt");
         return new ResidentMeal(residentId, settlementId, source, clearingSurface, destination, actorAccountId,
                 portion, claimId, retainedWorkOwner, next, startedAtTick, Optional.empty(), Optional.empty(), Optional.empty(), executionId);
+    }
+
+    public ResidentMeal chooseDining(MealDestination.DiningArea area, SurfaceAnchor station) {
+        if (!(destination instanceof MealDestination.Pending) || pendingPhysicalStep.isPresent())
+            throw new IllegalArgumentException("dining selection requires an uncommitted contact");
+        return new ResidentMeal(residentId, settlementId, source, station, area, actorAccountId, portion, claimId,
+                retainedWorkOwner, phase == Phase.CLEAR_ACCESS ? Phase.MOVE_TO_DINING : phase,
+                startedAtTick, Optional.empty(), Optional.empty(), Optional.empty(), executionId);
+    }
+
+    public ResidentMeal reconsiderDining(SurfaceAnchor at) {
+        if (!carriesFood() || portable() || pendingPhysicalStep.isPresent())
+            throw new IllegalArgumentException("dining reselection requires a carried storage portion");
+        return new ResidentMeal(residentId, settlementId, source, at, new MealDestination.Pending(), actorAccountId, portion,
+                claimId, retainedWorkOwner, Phase.CLEAR_ACCESS, startedAtTick, Optional.empty(), Optional.empty(), Optional.empty(), executionId);
     }
 
     private static boolean movesToClearancePhase(Phase phase) {

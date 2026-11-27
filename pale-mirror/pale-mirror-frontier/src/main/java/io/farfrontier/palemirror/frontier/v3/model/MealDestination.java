@@ -4,7 +4,9 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import java.util.Objects;
 
 /** Retained purpose of the journey, independent of the portion's source/custody. */
-public sealed interface MealDestination permits MealDestination.Here, MealDestination.DiningArea, MealDestination.Seat {
+public sealed interface MealDestination permits MealDestination.Here, MealDestination.DiningArea, MealDestination.Seat, MealDestination.Pending {
+    /** A storage visit can start while its dining contact is still being selected. */
+    record Pending() implements MealDestination { }
     record Seat(io.farfrontier.palemirror.frontier.v3.model.seating.SeatPlace.Id id) implements MealDestination {
         public Seat { Objects.requireNonNull(id); }
     }

@@ -46,7 +46,7 @@ public final class ResidentDiningPlaces {
     }
     public static List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState state,
             SubjectId home, MealDestination place) {
-        if (place instanceof MealDestination.Here) return List.of();
+        if (place instanceof MealDestination.Here || place instanceof MealDestination.Pending) return List.of();
         return List.of(new KnownPedestrianRouteKnowledge.SettlementPassage(home,
                 new KnownPedestrianRouteKnowledge.Passage(facility(state, home, area(state, home, place)), KnownPedestrianRouteKnowledge.Passage.Reach.STATIONS)));
     }
