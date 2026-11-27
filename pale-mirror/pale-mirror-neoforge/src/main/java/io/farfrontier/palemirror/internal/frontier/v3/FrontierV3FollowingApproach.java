@@ -6,13 +6,12 @@ import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.LogisticsJob;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
-/** The courier can reach its source while this one receiving approach is prepared. */
-final class FrontierV3CourierOnward {
+/** One future transition, addressed to its admitted activity. Business owners supply the contacts. */
+final class FrontierV3FollowingApproach {
     enum Readiness { WAITING, REACHABLE, UNAVAILABLE }
     private record Endpoints(SurfaceAnchor source, SurfaceAnchor receiver, UnitNavigationProfile profile) { }
     private record Advice(Readiness readiness, Set<PedestrianGeometryRevision.Region> footprint) { }
@@ -26,17 +25,17 @@ final class FrontierV3CourierOnward {
     private boolean waiting;
     private boolean urgent;
 
-    Readiness advance(LogisticsJob job, UnitNavigationProfile profile, FrontierWorldState world,
+    Readiness advance(ActorExecutionId admitted, ScheduledExecutionOwner owner, SurfaceAnchor source, SurfaceAnchor destination,
+                      UnitNavigationProfile profile, FrontierWorldState world, boolean required,
                       Supplier<KnownPedestrianRouteKnowledge> knowledge, Runnable wake) {
-        var next = new Endpoints(job.cargo().source(), job.cargo().destination(), profile);
-        if (!job.admission().successor().equals(execution) || !next.equals(endpoints)) {
+        var next = new Endpoints(source, destination, profile);
+        if (!admitted.equals(execution) || !next.equals(endpoints)) {
             clear();
-            execution = job.admission().successor();
+            execution = admitted;
             endpoints = next;
-            key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,
-                    job.admission().operation().producer().subject()), new CommandId("executor:courier-onward/" + job.id().value().replace(':', '/')));
+            key = new PedestrianPreparationWaitIndex.Key(owner,
+                    new CommandId("executor:following-approach/" + admitted.activityOwnerId().value().replace(':', '/')));
         }
-        boolean required = job.phase() == LogisticsJob.Phase.TAKE;
         if (preparation != null && preparation.isDone()) {
             var step = preparation.join();
             preparation = null;

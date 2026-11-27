@@ -200,8 +200,8 @@ final class FrontierV3OwnedForestryWork {
             traceGate = "TREE_ROUTE";
             SurfaceAnchor station;
             try {
-                var request = knowledge.routeToAnyRequest(pickup, approaches.keySet(), PedestrianRouteExtent.ACTIVITY_SEGMENT);
-                station = KnownPedestrianNavigation.approach(request).destination().orElseThrow();
+                var request = knowledge.routeToAnyRequest(pickup, approaches.keySet(), PedestrianRouteExtent.ESTIMATE);
+                station = KnownPedestrianNavigation.estimatedApproach(request);
             }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) {
                 routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), "");
@@ -251,6 +251,7 @@ final class FrontierV3OwnedForestryWork {
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentExecutor> equipment = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentReceiving> returning = new HashMap<>();
+        final Map<SubjectId, FrontierV3FollowingApproach> onward = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange.Transfer> coldStock = new HashMap<>();
         final Map<SubjectId, UUID> coldWork = new HashMap<>();
         final Map<SubjectId, ColdEquipmentUse.Prepared> coldTools = new HashMap<>();
@@ -338,6 +339,14 @@ final class FrontierV3OwnedForestryWork {
         }
         if (replyOnly) return;
         retireColdTools(home, state); retireColdStock(home, state, resources, level.getGameTime());
+        home.onward.entrySet().removeIf(entry -> {
+            var job = state.jobs().get(entry.getKey());
+            if (job != null && (job.phase() == ForestryJob.Phase.TO_TOOL || job.phase() == ForestryJob.Phase.TAKE_TOOL)
+                    && residents.get(entry.getKey()).authorityView().filter(view -> view.state().permitsActuation(job.admission().successor())).isPresent())
+                return false;
+            entry.getValue().clear();
+            return true;
+        });
         boolean admissionOpen = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime())
                 == SettlementDailySchedule.Window.WORK;
         if (!admissionOpen && home.preparation != null) home.admissionRetired = true;
@@ -431,6 +440,23 @@ final class FrontierV3OwnedForestryWork {
             }
         }
         var action = Optional.<ExactEquipmentChange>empty(); var item = tool.state().orElseThrow();
+        var geometry = environment.geometry();
+        boolean routeRejected = navigator.goalRejected();
+        boolean toolApproachPending = false;
+        if (job != null && grant != null && (job.phase() == ForestryJob.Phase.TO_TOOL || job.phase() == ForestryJob.Phase.TAKE_TOOL)
+                && job.toolRequest().isEmpty() && !item.nativePending() && job.work().isPresent()) {
+            var pickup = job.toolClaim().source();
+            var tree = job.work().orElseThrow().felling().batch().workStation();
+            var profile = body.body().location().navigationProfile();
+            var onward = home.onward.computeIfAbsent(actor, ignored -> new FrontierV3FollowingApproach()).advance(grant.execution(), home.key.owner(),
+                    pickup.station(), tree, profile, geometry, job.phase() == ForestryJob.Phase.TAKE_TOOL,
+                    () -> ShipmentEndpointComposition.knowledge(geometry, List.of(pickup)).forProfile(profile), home.ready);
+            toolApproachPending = onward == FrontierV3FollowingApproach.Readiness.WAITING;
+            if (onward == FrontierV3FollowingApproach.Readiness.UNAVAILABLE) routeRejected = true;
+        }
+        if (job != null && job.phase() == ForestryJob.Phase.TO_STORE && routeRejected)
+            home.cargo.rejectedContact(job.delivery().orElseThrow(), geometry);
+        boolean canStartToolTransfer = job != null && (job.phase() != ForestryJob.Phase.TAKE_TOOL || !toolApproachPending && !routeRejected);
         var returnDestination = Optional.<ShipmentEndpoint>empty();
         if (job != null && grant != null && (job.phase() == ForestryJob.Phase.RETURN_TOOL || job.phase() == ForestryJob.Phase.TO_RETURN_TOOL)
                 && job.toolRequest().isEmpty() && !item.nativePending() && item.item().custody().equals(new InventoryCustody.Actor(actor))) {
@@ -439,7 +465,7 @@ final class FrontierV3OwnedForestryWork {
                     .advanceAvailable(level, environment, bindings, resources, grant, authority.profile().orElseThrow(), facts, item, hot.isPresent(), level.getGameTime());
             else { var prior = home.returning.remove(actor); if (prior != null) prior.clear(); }
         }
-        if (job != null && requiresTransfer(job, item) && arrival.isPresent() && hot.isPresent()) {
+        if (canStartToolTransfer && requiresTransfer(job, item) && arrival.isPresent() && hot.isPresent()) {
             boolean taking = job.phase() == ForestryJob.Phase.TAKE_TOOL;
             var endpoint = taking ? job.toolClaim().source() : job.toolReturn(); var storage = bindings.equipmentSources().get(endpoint.containerId());
             var slot = taking && item.item().custody() instanceof InventoryCustody.ContainerSlot value ? Optional.of(value) : Optional.<InventoryCustody.ContainerSlot>empty();
@@ -455,7 +481,7 @@ final class FrontierV3OwnedForestryWork {
                         new FixedPosition(new FixedScalar(Math.round(entity.getX() * FixedScalar.SCALE)), new FixedScalar(Math.round(entity.getY() * FixedScalar.SCALE)), new FixedScalar(Math.round(entity.getZ() * FixedScalar.SCALE)))),
                     endpoint, slot.orElseThrow(), storage.custody()));
         }
-        if (job != null && requiresTransfer(job, item)
+        if (canStartToolTransfer && requiresTransfer(job, item)
                 && grant != null && coldActor.isPresent()) {
             action = coldTool(job, grant, item, resources, coldActor.orElseThrow()).map(value -> (ExactEquipmentChange) value);
         }
@@ -514,7 +540,7 @@ final class FrontierV3OwnedForestryWork {
         boolean unavailable = job != null && job.phase() == ForestryJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value)).isPresent() && transfer.isEmpty();
         var input = new ForestryWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), item, resources.state().orElseThrow(), arrival, coldActor,
-                offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime(), returnDestination);
+                offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime(), returnDestination, routeRejected);
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {
             owner.prepareColdWork(job, effect.orElseThrow()); home.coldWork.put(actor, effect.orElseThrow().intent());

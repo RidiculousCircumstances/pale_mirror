@@ -14,7 +14,7 @@ public final class ForestryWorkReview {
             SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
             Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<ForestryJob> offer, Optional<ExactEquipmentChange> toolAction,
             Optional<ForestryJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer,
-            Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn) { }
+            Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn, boolean approachRejected) { }
     public static Optional<ForestryOwnerState.JobChanged> review(ForestryOwnerState state, FrontierRuleset rules, Input input) {
         var job = state.jobs().get(input.actor()); var authority = input.authority(); var tool = input.tool(); long tick = input.tick();
         if (!Optional.ofNullable(job).equals(input.expected()) || !authority.owner().subject().equals(input.actor()) || !authority.owner().world().equals(state.owner().world())
@@ -125,6 +125,13 @@ public final class ForestryWorkReview {
                 && tool.bodyCustodyReleased(input.actor())
                 && tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isEmpty())
             return change(input, job.transition(ForestryJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick));
+        if (input.approachRejected() && job.toolRequest().isEmpty() && job.stock().isEmpty() && !tool.nativePending()) {
+            if ((job.phase() == ForestryJob.Phase.TO_TOOL || job.phase() == ForestryJob.Phase.TAKE_TOOL)
+                    && tool.reservation().equals(Optional.of(job.toolClaim())) && tool.bodyCustodyReleased(input.actor()))
+                return releaseTool(input, job);
+            if (job.phase() == ForestryJob.Phase.TO_TREE || job.phase() == ForestryJob.Phase.TO_STORE)
+                return drain(input, job);
+        }
         if (job.phase() == ForestryJob.Phase.TO_TOOL || job.phase() == ForestryJob.Phase.TO_RETURN_TOOL || job.phase() == ForestryJob.Phase.CLEARING) {
             if (!arrived(input, job.goal().orElseThrow())) return Optional.empty();
             if (job.phase() != ForestryJob.Phase.CLEARING) return change(input, job.phase(job.phase() == ForestryJob.Phase.TO_TOOL ? ForestryJob.Phase.TAKE_TOOL : ForestryJob.Phase.RETURN_TOOL, tick));

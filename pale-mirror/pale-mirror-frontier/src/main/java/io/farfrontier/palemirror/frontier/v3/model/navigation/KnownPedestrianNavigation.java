@@ -274,6 +274,13 @@ public final class KnownPedestrianNavigation {
         return result;
     }
 
+    public static SurfaceAnchor estimatedApproach(PedestrianRouteRequest request) {
+        var result = queryBetween(request);
+        if (result.awaitable()) PedestrianRoutePlanning.await(request);
+        if (result.status() != PedestrianRouteResult.Status.ESTIMATED) throw new RouteUnavailable(result);
+        return result.estimate().orElseThrow().destination();
+    }
+
     /** Read-only diagnostics can use retained search evidence, never enqueue or finish a calculation. */
     public static List<SurfaceAnchor> retainedRoute(PedestrianRouteGeometry geometry, SurfaceAnchor start, MovementOrder order) {
         return route(geometry, start, order, true, true);

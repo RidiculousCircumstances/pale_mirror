@@ -150,6 +150,7 @@ final class FrontierV3OwnedCargo {
         ActorExecutionId receivingVisit;
         Map<String, Object> lastSearch = Map.of();
         long nextPlan;
+        ActorContainerItemOrder exhaustedFixedContact;
     }
     private final Map<SubjectId, Choice> choices = new HashMap<>();
     private final Map<SubjectId, Long> unavailable = new HashMap<>();
@@ -220,7 +221,7 @@ final class FrontierV3OwnedCargo {
         return result;
     }
     record RetainedReceiving(CargoReceivingRules.Action action,
-                             Optional<ActorContainerItemOrder> refreshed, boolean capacityPending) { }
+                             Optional<ActorContainerItemOrder> refreshed, boolean capacityPending, boolean receiverUnavailable) { }
     /** Quantity-only changes have their own derived facts; they do not enter the
      * all-store route selector. The existing movement provider owns route validity,
      * and the resource executor still admits the actual capacity/physical effect. */
@@ -274,7 +275,9 @@ final class FrontierV3OwnedCargo {
                         "manifestRefreshable", manifest.refreshable(), "manifestUnchanged", manifest.unchanged(),
                         "receiverSelectionRequired", action == CargoReceivingRules.Action.SELECT_RECEIVER));
         }
-        return new RetainedReceiving(action, result, pendingCapacity);
+        return new RetainedReceiving(action, result, pendingCapacity, !declared
+                || source != null && source.phase() == ResourceStockSource.Phase.CONFLICT
+                || unavailable.getOrDefault(target, 0L) > level.getGameTime());
     }
     Optional<ActorContainerItemOrder> fixedContact(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, ActorContainerItemOrder template, boolean cold) {
         if (!(template.portion() instanceof ActorContainerItemOrder.Portion.Fungible))
@@ -282,6 +285,10 @@ final class FrontierV3OwnedCargo {
         var result = contact(level, environment, job, cold, Optional.of(template));
         traceReceiving(level, job, cold, result);
         return result;
+    }
+    boolean exhaustedFixedContact(ActorContainerItemOrder order) {
+        var choice = choices.get(order.actorId());
+        return choice != null && order.equals(choice.exhaustedFixedContact);
     }
     private Optional<ActorContainerItemOrder> contact(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, boolean cold, Optional<ActorContainerItemOrder> fixedTemplate) {
         var choice = choices.computeIfAbsent(job.actor(), ignored -> new Choice());
@@ -312,7 +319,10 @@ final class FrontierV3OwnedCargo {
                 }
                 choice.lastSearch = Map.copyOf(facts);
                 FrontierV3ResidentNavigation.releaseNative(choice.key); choice.key = null;
-                if (choice.selected.isEmpty()) choice.plan = null;
+                if (choice.selected.isEmpty()) {
+                    if (!choice.plan.stores.isEmpty()) choice.exhaustedFixedContact = choice.plan.fixedTemplate.orElse(null);
+                    choice.plan = null;
+                }
                 choice.nextPlan = level.getGameTime() + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval());
             }
         }
@@ -323,6 +333,7 @@ final class FrontierV3OwnedCargo {
         }
         if (choice.preparing != null || choice.waiting || level.getGameTime() < choice.nextPlan) return Optional.empty();
         if (choice.plan == null) {
+            choice.exhaustedFixedContact = null;
             var kind = stock.resources().lots().get(cargo.lotQuantities().keySet().iterator().next()).itemKind();
             var origin = person.actuationFacts().orElseThrow().location().supportingSurface().support();
             var stores = resource.sources.values().stream().filter(value -> fixedTemplate.map(order ->
@@ -387,7 +398,7 @@ final class FrontierV3OwnedCargo {
         if (choice.preparing != null) choice.preparing.cancel(false);
         if (choice.key != null) FrontierV3ResidentNavigation.releaseNative(choice.key);
         choice.key = null; choice.waiting = false;
-        choice.preparing = null; choice.plan = null; choice.selected = Optional.empty();
+        choice.preparing = null; choice.plan = null; choice.selected = Optional.empty(); choice.exhaustedFixedContact = null;
     }
     /** An impossible approach rejects only that contact, not an otherwise
      * usable warehouse. Repeating the same observation cannot reset a search. */

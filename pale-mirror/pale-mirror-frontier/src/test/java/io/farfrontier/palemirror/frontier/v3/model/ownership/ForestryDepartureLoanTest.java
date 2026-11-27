@@ -66,7 +66,7 @@ class ForestryDepartureLoanTest {
         Optional<ForestryOwnerState.JobChanged> review(ResourceStockState stock, Optional<ActorStationArrival> arrival) {
             var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(), Map.of()));
             return ForestryWorkReview.review(state, RULES, new ForestryWorkReview.Input(PERSON, Optional.of(job), authority, body, economy, tool, stock, arrival,
-                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, 10, Optional.empty()));
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, 10, Optional.empty(), false));
         }
     }
     @Test void pendingResumptionPreservesForestryWorkAndCanFinishAnInterruptedRelease() {
@@ -92,7 +92,7 @@ class ForestryDepartureLoanTest {
             var state = new ForestryOwnerState.JobChanged(PERSON, Optional.of(f.job), Optional.of(job)).apply(f.state);
             var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(), Map.of()));
             var in = new ForestryWorkReview.Input(PERSON, Optional.of(job), authority, f.body, economy, f.tool, settled, Optional.empty(), Optional.empty(),
-                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, 10, Optional.empty());
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, 10, Optional.empty(), false);
             var next = ForestryWorkReview.review(state, RULES, in).orElseThrow().apply(state).jobs().get(PERSON);
             assertEquals(resume, next.admission()); assertTrue(next.release().isEmpty());
             assertFalse(authority.permitsActuation(next.admission().successor()));
