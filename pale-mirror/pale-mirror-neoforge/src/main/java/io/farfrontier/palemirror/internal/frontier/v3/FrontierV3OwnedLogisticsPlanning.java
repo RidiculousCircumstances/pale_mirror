@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.buildings.AuthoredStoragePlan;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
@@ -134,13 +135,19 @@ final class FrontierV3OwnedLogisticsPlanning {
                     input.owner().unavailablePickupLots(account));
         }
         private List<ShipmentEndpoint> stores(boolean source) {
-            var need = currentNeed; var roles = Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER);
+            var need = currentNeed;
+            boolean draining = need.route() instanceof CargoDeliveryNeed.Drain;
+            var roles = Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER);
+            var buffers = draining ? AuthoredStoragePlan.cropBuffers(input.geometry().bootstrap()) : Set.<SubjectId>of();
             String kind = need.payload() instanceof CargoDeliveryNeed.Material material ? material.kind() : input.equipment().stream()
                     .filter(item -> item.owner().equals(((CargoDeliveryNeed.Equipment) need.payload()).item())).map(ExactEquipmentState::item).map(ExactItemStack::itemKind).findFirst().orElse(null);
             if (kind == null) return List.of();
-            var origin = need.route() instanceof CargoDeliveryNeed.Supply supply ? supply.receiving().station().support()
-                    : need.route() instanceof CargoDeliveryNeed.Collect collect ? collect.pickup().station().support()
-                    : ((CargoDeliveryNeed.Relocate) need.route()).pickup().station().support();
+            var origin = switch (need.route()) {
+                case CargoDeliveryNeed.Supply supply -> supply.receiving().station().support();
+                case CargoDeliveryNeed.Collect collect -> collect.pickup().station().support();
+                case CargoDeliveryNeed.Drain drain -> drain.pickup().station().support();
+                case CargoDeliveryNeed.Relocate relocate -> relocate.pickup().station().support();
+            };
             var effort = new HashMap<SubjectId, PickupEffort>();
             if (source && need.payload() instanceof CargoDeliveryNeed.Material material) for (var value : input.sources().values()) {
                 if (!ResourceStorageSelection.permitsWithdrawal(value.container(), input.owner().owner().subject(), roles)) continue;
@@ -151,6 +158,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             }
             return input.sources().values().stream().filter(value -> source ? ResourceStorageSelection.permitsWithdrawal(value.container(), input.owner().owner().subject(), roles)
                         : ResourceStorageSelection.permits(value.container(), input.owner().owner().subject(), kind, roles))
+                    .filter(value -> !draining || LocalBufferDeliveries.isWarehouse(value.container(), buffers))
                     .filter(value -> !source || !(need.payload() instanceof CargoDeliveryNeed.Material) || effort.containsKey(value.container().id()))
                     .sorted((left, right) -> {
                         if (source && need.payload() instanceof CargoDeliveryNeed.Material) {
@@ -208,8 +216,12 @@ final class FrontierV3OwnedLogisticsPlanning {
                     || !Objects.equals(catalogJobs, input.owner().jobs()) || !Objects.equals(catalogEquipment, equipmentBasis) || catalogSources != input.sources()) {
                 catalogReviews++;
                 var route = selected.value().route();
-                var freshSources = route instanceof CargoDeliveryNeed.Collect collect ? List.of(collect.pickup())
-                        : route instanceof CargoDeliveryNeed.Relocate move ? List.of(move.pickup()) : stores(true);
+                var freshSources = switch (route) {
+                    case CargoDeliveryNeed.Collect collect -> List.of(collect.pickup());
+                    case CargoDeliveryNeed.Drain drain -> List.of(drain.pickup());
+                    case CargoDeliveryNeed.Relocate move -> List.of(move.pickup());
+                    case CargoDeliveryNeed.Supply ignored -> stores(true);
+                };
                 var freshReceivers = route instanceof CargoDeliveryNeed.Supply supply ? List.of(supply.receiving())
                         : route instanceof CargoDeliveryNeed.Relocate move ? List.of(move.receiving()) : stores(false);
                 var from = Set.copyOf(freshSources); var to = Set.copyOf(freshReceivers);
@@ -347,6 +359,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             var nearby = switch (route) {
                 case CargoDeliveryNeed.Supply supply -> supply.receiving().station().support();
                 case CargoDeliveryNeed.Collect collect -> collect.pickup().station().support();
+                case CargoDeliveryNeed.Drain drain -> drain.pickup().station().support();
                 case CargoDeliveryNeed.Relocate relocate -> relocate.pickup().station().support();
             };
             return input.workers().stream().filter(worker -> eligibleWorker(input, selected.profile(), worker))

@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model.buildings;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
+import io.farfrontier.palemirror.frontier.v3.worldgen.WorldGenesisSpec;
 import java.util.*;
 
 /** Content-time inventory admission. Existing fabric supplies blocks; ordinary storage owns goods. */
@@ -24,6 +25,25 @@ public final class AuthoredStoragePlan {
     public static List<Entry> compile(FrontierBootstrap bootstrap) {
         return CATALOGUE.get(List.of(bootstrap), () -> compileFresh(bootstrap));
     }
+    private static final ImmutableInputView<Set<SubjectId>> CROP_BUFFERS = new ImmutableInputView<>();
+
+    /** Authored farm storage can stage crops and still serve its existing warehouse clients. */
+    public static Set<SubjectId> cropBuffers(FrontierBootstrap bootstrap) {
+        if (bootstrap.ruleset().genesis().worksites() != WorldGenesisSpec.Worksites.ECONOMIC_DEVELOPMENT) return Set.of();
+        return CROP_BUFFERS.get(List.of(bootstrap), () -> {
+            var farms = bootstrap.settlements().stream().flatMap(home -> home.structures().stream())
+                    .filter(building -> building.kind() == StructureKind.FARM).map(SettlementStructure::id)
+                    .collect(java.util.stream.Collectors.toSet());
+            var crops = bootstrap.ruleset().fields().cultivationCrops();
+            return compile(bootstrap).stream().map(Entry::container).filter(container -> {
+                var policy = container.storage().orElseThrow();
+                return policy.endpoint() instanceof ShipmentEndpoint.Storage storage
+                        && storage.facilityId().filter(farms::contains).isPresent()
+                        && crops.stream().anyMatch(crop -> policy.filter().accepts(crop.resourceKind()));
+            }).map(ContainerRecord::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        });
+    }
+
     private static List<Entry> compileFresh(FrontierBootstrap bootstrap) {
         var entries = new ArrayList<Entry>();
         for (var home : bootstrap.settlements()) for (var building : home.structures()) {

@@ -48,13 +48,18 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
         if (job.requester().equals(requester) && job.request().equals(id)) return true;
         return payload instanceof Equipment item && job.cargo() instanceof LogisticsJob.Equipment carried && item.item().equals(carried.item());
     }
-    public sealed interface Route permits Supply, Collect, Relocate { SubjectId home(); }
+    public sealed interface Route permits Supply, Collect, Drain, Relocate { SubjectId home(); }
     public record Supply(ShipmentEndpoint receiving) implements Route {
         public Supply { Objects.requireNonNull(receiving); }
         public SubjectId home() { return receiving.settlementId(); }
     }
     public record Collect(ShipmentEndpoint pickup) implements Route {
         public Collect { Objects.requireNonNull(pickup); }
+        public SubjectId home() { return pickup.settlementId(); }
+    }
+    /** An accumulating worksite sends surplus to an ordinary warehouse. */
+    public record Drain(ShipmentEndpoint pickup) implements Route {
+        public Drain { Objects.requireNonNull(pickup); }
         public SubjectId home() { return pickup.settlementId(); }
     }
     public record Relocate(ShipmentEndpoint pickup, ShipmentEndpoint receiving) implements Route {

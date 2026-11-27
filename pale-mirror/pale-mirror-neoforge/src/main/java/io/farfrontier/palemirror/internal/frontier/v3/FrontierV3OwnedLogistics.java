@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.buildings.AuthoredStoragePlan;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
@@ -578,6 +579,7 @@ final class FrontierV3OwnedLogistics {
             var stations = bindings.homeStations(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList();
             var resources = stock.state().orElseThrow(); var stores = stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
             var household = Optional.ofNullable(bindings.activities().get(owner.owner.subject())).flatMap(value -> value.state());
+            var economy = Optional.ofNullable(bindings.economies().get(owner.owner.subject())).flatMap(value -> value.state()).flatMap(SettlementEconomyState::production);
             var items = bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList();
             long tick = level.getGameTime();
             var previousDemands = List.copyOf(owner.demands);
@@ -613,6 +615,12 @@ final class FrontierV3OwnedLogistics {
                             bootstrap.ruleset().production().require(BakeryRecipes.BREAD).inputUnitsPerBatch()));
                     result.addAll(StationDeliveryNeeds.read(bootstrap.ruleset(), station, resources, stores, items,
                             SettlementWorkshopServicePort.forWorkplace(facility, station.station().workplaceId()).exteriorApproach(), speed, tick, fuelFloor, nextInput, previousDemands, courierManifests).stream().filter(need -> foodPilot.allowsNeed(station, need, resources.resources())).toList());
+                }
+                if (food.isPresent() && economy.isPresent()) {
+                    var crops = new TreeMap<String, Long>();
+                    OwnedCropDemand.deliveryBatches(bootstrap.ruleset(), economy.orElseThrow(), food.orElseThrow())
+                            .forEach((crop, batch) -> crops.put(crop.resourceKind(), (long) batch.buffer()));
+                    result.addAll(LocalBufferDeliveries.read(owner.owner, resources, stores, AuthoredStoragePlan.cropBuffers(bootstrap), items, courierManifests, result, crops));
                 }
                 return Optional.of(new DemandPreparation(result, heat));
             }).ifPresent(future -> { demands = future; future.whenComplete((ignored, failure) -> ready.run()); });

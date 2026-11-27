@@ -230,6 +230,38 @@ class LogisticsOwnerWorkTest {
     private static LogisticsOwnerState review(LogisticsOwnerState state, LogisticsReview.Input input) {
         return LogisticsReview.review(state, input).map(change -> LogisticsOwnerCodec.event(LogisticsOwnerCodec.event(change)).apply(state)).orElse(state);
     }
+    @Test void aFieldBufferAccumulatesAUsefulLoadAndDoesNotDivertAnOpenStationSupply() {
+        String wheat = "minecraft:wheat";
+        var pickup = new ShipmentEndpoint.Storage(HOME, SOURCE, FROM, Optional.empty(), FROM);
+        var warehouse = new ShipmentEndpoint.Storage(HOME, RECEIVER, TO, Optional.empty(), TO);
+        var buffer = ContainerRecord.storage(SOURCE, HOME, 27, StorageBlockKind.CHEST,
+                new ResourceStoragePolicy(pickup, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        var store = ContainerRecord.storage(RECEIVER, HOME, 27, StorageBlockKind.CHEST,
+                new ResourceStoragePolicy(warehouse, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        var spec = new ProductionStationSpec(new SubjectId("station:oven"), new SubjectId("workshop:bakery"), new SubjectId("container:oven"),
+                ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING, new ProductionStationSpec.WorkplaceId("bakery"),
+                TO, TO.offset(0, 0, 1), FacilityFacing.NORTH, 0, 1, 2);
+        var oven = new CargoDeliveryNeed(owner(CanonicalOwnerId.Kind.PRODUCTION_STATION, spec.id()), new SubjectId("delivery:oven-grain"),
+                new CargoDeliveryNeed.Supply(new ShipmentEndpoint.ProductionPort(HOME, spec, ActorContainerItemOrder.StationPort.INPUT, TO)),
+                new CargoDeliveryNeed.Material(wheat, 3), true);
+        var custody = new ResourceCustody.Container(SOURCE);
+        for (int quantity : List.of(3, 24)) {
+            var account = new CustodyAccount(ContainerResourceAccounts.id(custody), custody, Map.of(LOT, quantity), Map.of());
+            var resources = new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, HOME, wheat, quantity, "harvest", List.of())),
+                    Map.of(), Map.of(account.id(), account), Map.of());
+            var stock = ResourceStockState.fresh(STOCK, resources, Map.of(LOGISTICS, Set.of(ActorActivityKind.COURIER)), ResourceStockSources.fresh(
+                    List.of(ResourceStockSource.fresh(STOCK, SOURCE), ResourceStockSource.fresh(STOCK, RECEIVER))));
+            var stores = List.of(buffer, store);
+            assertTrue(LocalBufferDeliveries.read(LOGISTICS, stock, stores, Set.of(buffer.id()), List.of(), List.of(), List.of(oven), Map.of(wheat, 24L)).isEmpty());
+            var routine = LocalBufferDeliveries.read(LOGISTICS, stock, stores, Set.of(buffer.id()), List.of(), List.of(), List.of(), Map.of(wheat, 24L));
+            if (quantity == 3) assertTrue(routine.isEmpty());
+            else {
+                var delivery = routine.getFirst();
+                assertEquals(new CargoDeliveryNeed.Drain(pickup), delivery.route());
+                assertEquals(new CargoDeliveryNeed.Material(wheat, 24), delivery.payload());
+            }
+        }
+    }
     @Test void independentMaterialSourcesMayFillOneProducerDeficitButCurrentPromisesBoundEveryAdmission() {
         var first = forProducer(job(ACTOR, LogisticsJob.Phase.ADMITTING, new SubjectId("delivery:first")));
         var otherSource = new SubjectId("container:other-source"); var otherLot = new SubjectId("lot:other-material");
