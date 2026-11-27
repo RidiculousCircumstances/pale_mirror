@@ -263,7 +263,7 @@ class ProductionStationOwnerTest {
                 && !(value.outcome() instanceof ProductionRecipeOutcome.Repair)).findFirst().orElseThrow();
         var old = base.station().station();
         var spec = new ProductionStationSpec(old.id(), old.facilityId(), old.containerId(), equipment, recipe.capability(), old.workplaceId(),
-                old.workerStation(), old.socketSurface(), old.facing(), List.of(0, 1), 2, recipe.requiresCombustion() ? OptionalInt.of(3) : OptionalInt.empty(), OptionalInt.empty());
+                old.workerStation(), old.socketSurface(), old.facing(), List.of(0, 1), 2, equipment.equals(ProductionEquipment.WOODWORKING) ? OptionalInt.empty() : OptionalInt.of(3), OptionalInt.empty());
         var declaration = ((ProductionOutputAuthority.Independent) base.station().machine().outputAuthority()).world();
         var station = ProductionStationOwnerState.fresh(declaration, HOME, spec);
         var lots = new TreeMap<SubjectId, ResourceLot>(); var inputLots = new TreeMap<SubjectId, Integer>(); var consume = new TreeMap<SubjectId, Integer>();
@@ -274,7 +274,7 @@ class ProductionStationOwnerTest {
         var input = new CustodyAccount(ContainerResourceAccounts.id(spec.custody(ActorContainerItemOrder.StationPort.INPUT)), spec.custody(ActorContainerItemOrder.StationPort.INPUT), inputLots, Map.of());
         var accounts = new HashMap<SubjectId, CustodyAccount>();
         accounts.put(input.id(), input);
-        if (recipe.requiresCombustion()) {
+        if (spec.fuelSlot().isPresent()) {
             lots.put(COAL, new ResourceLot(COAL, HOME, "minecraft:coal", 2, "finite-test-fuel", List.of()));
             var port = spec.custody(ActorContainerItemOrder.StationPort.FUEL);
             var fuel = new CustodyAccount(ContainerResourceAccounts.id(port), port, Map.of(COAL, 2), Map.of());
