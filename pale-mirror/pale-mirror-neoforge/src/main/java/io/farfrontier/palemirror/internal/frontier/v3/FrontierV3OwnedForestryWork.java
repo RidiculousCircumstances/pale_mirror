@@ -150,7 +150,10 @@ final class FrontierV3OwnedForestryWork {
                 if (!pickups.advance(knowledge::clearStation, budget)) return Optional.empty();
                 var targets = pickups.targets().stream().filter(point -> !rejectedPickups.contains(point)).toList();
                 if (targets.isEmpty()) { nextTreeBatch(); return Optional.empty(); }
-                try { pickup = knowledge.plannedToAny(worker.facts().location().supportingSurface(), targets).getLast(); }
+                try {
+                    var request = knowledge.routeToAnyRequest(worker.facts().location().supportingSurface(), targets, PedestrianRouteExtent.ACTIVITY_SEGMENT);
+                    pickup = KnownPedestrianNavigation.approach(request).destination().orElseThrow();
+                }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) {
                     routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), "");
                     if (!wait.awaitable()) { tool++; firstTree = 0; resetContacts(); }
@@ -196,7 +199,10 @@ final class FrontierV3OwnedForestryWork {
             if (approaches.isEmpty()) { traceGate = "NO_KNOWN_WORK_CONTACT"; nextTreeBatch(); return Optional.empty(); }
             traceGate = "TREE_ROUTE";
             SurfaceAnchor station;
-            try { station = knowledge.plannedToAny(pickup, approaches.keySet()).getLast(); }
+            try {
+                var request = knowledge.routeToAnyRequest(pickup, approaches.keySet(), PedestrianRouteExtent.ACTIVITY_SEGMENT);
+                station = KnownPedestrianNavigation.approach(request).destination().orElseThrow();
+            }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) {
                 routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), "");
                 if (!wait.awaitable()) {

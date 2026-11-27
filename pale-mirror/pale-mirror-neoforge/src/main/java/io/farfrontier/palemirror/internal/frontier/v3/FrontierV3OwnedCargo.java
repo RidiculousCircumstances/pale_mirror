@@ -91,7 +91,8 @@ final class FrontierV3OwnedCargo {
                     .map(order -> ProductionInteractionStations.potential(((ActorContainerItemOrder.ContainerEndpoint.FungibleStation) order.containerEndpoint()).spec(), facts.location().navigationProfile()))
                     .orElseGet(() -> StorageInteractionStations.potential(selected.surface().position(), selected.container().storage().orElseThrow().endpoint().station())), 8);
             if (pickup == null) {
-                var selectedContact = approaches.advance(knowledge::routeToAnyRequest, facts.location().supportingSurface(),
+                var selectedContact = approaches.advance((origin, points) -> knowledge.routeToAnyRequest(origin, points, PedestrianRouteExtent.ACTIVITY_SEGMENT),
+                        facts.location().supportingSurface(),
                         point -> !excludedContacts.contains(point) && !disconnectedPickups.contains(point)
                                 && knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point),
                         PreparationSliceBudget.bounded(128));
@@ -100,9 +101,10 @@ final class FrontierV3OwnedCargo {
                 pickup = selectedContact.orElseThrow().orElseThrow();
             }
             var selected = pickup.value();
-            var point = pickup.route().route().getLast();
+            var point = pickup.route().destination().orElseThrow();
             if (job.onward().isPresent()) {
-                try { knowledge.plannedBetween(point, job.onward().orElseThrow().station()); }
+                try { KnownPedestrianNavigation.approach(knowledge.routeToAnyRequest(point, List.of(job.onward().orElseThrow().station()),
+                        PedestrianRouteExtent.ACTIVITY_SEGMENT)); }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) {
                     if (!wait.awaitable()) {
                         disconnectedPickups.add(point);

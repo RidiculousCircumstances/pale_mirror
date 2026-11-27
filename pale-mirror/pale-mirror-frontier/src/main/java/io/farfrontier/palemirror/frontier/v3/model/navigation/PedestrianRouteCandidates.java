@@ -183,14 +183,12 @@ public final class PedestrianRouteCandidates<T> {
             }
             if (choice.isEmpty()) { if (retry) pending.remove(inspected); waiting.remove(index); continue; }
             var request = choice.orElseThrow().request();
-            if (!request.extent().equals(PedestrianRouteExtent.COMPLETE))
-                throw new IllegalArgumentException("candidate selection requires a complete bounded route");
             var retained = deferredFallback ? PedestrianRoutePlanning.peek(request) : Optional.<PedestrianRouteResult>empty();
             var result = deferredFallback && retained.filter(value -> !value.awaitable()).isEmpty()
                     ? new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, List.of(), 0, 0, "PLANNING_REPRESENTATIVE_DISCOVERY")
                     : KnownPedestrianNavigation.queryBetween(request);
             last = result;
-            if (result.status() == PedestrianRouteResult.Status.FOUND) {
+            if (result.destination().isPresent() || result.estimate().isPresent()) {
                 if (retry) pending.remove(inspected);
                 waiting.remove(index);
                 return Optional.of(Optional.of(new Selected<>(choice.orElseThrow().value(), result)));

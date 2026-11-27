@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency;
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import java.util.*;
@@ -93,6 +94,14 @@ final class FrontierV3ResidentNavigation {
                 PedestrianRoutePlanning.prepareReplay(PedestrianRoutePlanning.readView(), waits.reads(key), query));
         awaitNative(key, step, ready);
         return step.observation().result();
+    }
+    static synchronized <T> Optional<CompletableFuture<PedestrianRoutePlanning.Prepared<T>>> prepareRouteRead(
+            PedestrianPreparationWaitIndex.Key key, ScheduledExecutionUrgency urgency, java.util.function.Supplier<T> query) {
+        if (owner == null) return Optional.empty();
+        var view = PedestrianRoutePlanning.readView();
+        var reads = waits.reads(key);
+        return owner.prepareOwnerSlices(key.owner(), urgency,
+                () -> Optional.of(PedestrianRoutePlanning.prepareReplay(view, reads, query)));
     }
     static synchronized PedestrianCalculationMemory nativeReads(PedestrianPreparationWaitIndex.Key key) { return waits.reads(key); }
     static synchronized boolean nativeReady(PedestrianPreparationWaitIndex.Key key) { return waits.ready(key); }

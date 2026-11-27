@@ -255,7 +255,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                 }
                 var chosen = result.orElseThrow().orElseThrow();
                 int halo = selected.profile().footprintRadius() + 3;
-                var chosenPickup = chosen.approach().getLast();
+                var chosenPickup = chosen.pickup();
                 var transfer = chosen.cargo();
                 var bridge = transfer.pickupContacts().bridge(chosenPickup, cargoKnowledge(transfer.pickup(), transfer.receiving()));
                 if (bridge.isEmpty()) {
@@ -268,6 +268,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                 var regions = new HashSet<>(KnownPedestrianRouteKnowledge.geometryFootprint(chosen.cargoRoute(), halo));
                 regions.addAll(KnownPedestrianRouteKnowledge.geometryFootprint(bridge, halo));
                 regions.addAll(KnownPedestrianRouteKnowledge.geometryFootprint(chosen.approach(), halo));
+                regions.addAll(KnownPedestrianRouteKnowledge.geometryFootprint(List.of(chosenPickup, chosen.destination()), halo));
                 return Optional.of(new Step(Optional.of(new PreparedJob(
                         job(transfer, chosen.worker(), chosenPickup, chosen.destination()), geometry, Set.copyOf(regions)))));
             }
@@ -427,12 +428,12 @@ final class FrontierV3OwnedLogisticsPlanning {
             if (targets.isEmpty()) return Optional.empty();
             // All contacts deliver to the same endpoint and need the same worker approach.
             return Optional.of(new PedestrianRouteCandidates.Choice<>(new Transfer(pickup, contacts, receiver, portion),
-                    knowledge.routeToAnyRequest(from, targets)));
+                    knowledge.routeToAnyRequest(from, targets, PedestrianRouteExtent.ESTIMATE)));
         }
         private Optional<PedestrianRouteRequest> approach(Worker worker, Transfer transfer) {
             var passages = ShipmentEndpointComposition.passages(geometry, transfer.pickup());
             var knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, worker.authority().profile().orElseThrow(), worker.body(), passages);
-            return Optional.of(knowledge.routeToAnyRequest(worker.body().location().supportingSurface(), transfer.pickupContacts().contacts()));
+            return Optional.of(knowledge.routeToAnyRequest(worker.body().location().supportingSurface(), transfer.pickupContacts().contacts(), PedestrianRouteExtent.ACTIVITY_SEGMENT));
         }
         private LogisticsJob job(Transfer transfer, Worker worker, SurfaceAnchor pickup, SurfaceAnchor destination) {
             var actor = worker.body().actorId(); long sequence = worker.authority().acceptedSequences().getOrDefault(input.owner().owner(), 0L) + 1;

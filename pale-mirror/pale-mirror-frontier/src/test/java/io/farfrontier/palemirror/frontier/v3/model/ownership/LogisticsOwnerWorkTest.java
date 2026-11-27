@@ -65,6 +65,22 @@ class LogisticsOwnerWorkTest {
         var outstanding = state.changed(courier, Optional.of(access));
         assertTrue(review(outstanding, current).jobs().get(ACTOR).release().isEmpty(), "cargo authority must settle before body handoff");
     }
+    @Test void pickupWaitDoesNotBorrowStockAndAnUnreachableReceiverLeavesTheSourceIntact() {
+        var courier = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:receiver-recheck"));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);
+        var source = stock();
+        var here = input(ACTOR, authority(ACTOR, true), source, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        assertTrue(review(state, here).stock().isPresent(), "the resident is at the real pickup and can otherwise borrow stock");
+        var waiting = new LogisticsReview.Input(here.authority(), here.body(), source, here.economy(), here.actuation(), here.arrival(), here.coldActor(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, Optional.empty(), here.tick(), true);
+        assertEquals(state, review(state, waiting), "route wait must not hold the shared stock slot");
+        var unavailable = input(ACTOR, authority(ACTOR, true), source, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), true);
+        var retired = review(state, unavailable);
+        assertEquals(LogisticsJob.Phase.CLEARING, retired.jobs().get(ACTOR).phase());
+        assertTrue(retired.stock().isEmpty());
+        assertTrue(source.resources().accounts().values().stream().allMatch(account -> account.custody() instanceof ResourceCustody.Container));
+    }
     private static LogisticsReview.Input withClearance(LogisticsReview.Input input, Optional<SurfaceAnchor> clearance) {
         return new LogisticsReview.Input(input.authority(), input.body(), input.resources(), input.economy(), input.actuation(), input.arrival(), input.coldActor(),
                 input.coldAction(), Optional.empty(), input.transfer(), input.rejectedStock(), input.offer(), input.rerouting(), input.equipment(), input.equipmentAction(), input.equipmentRejected(), clearance, input.unavailable(), input.materialNeed(), input.tick(), false);

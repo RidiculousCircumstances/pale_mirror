@@ -6,6 +6,8 @@ public record PedestrianRouteExtent(int maximumSurfaces, Detail detail) {
     public static final PedestrianRouteExtent ESTIMATE = new PedestrianRouteExtent(2, Detail.REGIONAL_ESTIMATE);
     public static final PedestrianRouteExtent COMPLETE = new PedestrianRouteExtent(HierarchicalPedestrianSearch.MAX_ROUTE_SURFACES);
     public static final PedestrianRouteExtent MOVEMENT_SEGMENT = new PedestrianRouteExtent(TimedKnownRoute.MAX_SURFACES);
+    /** Leave time to prepare one more leg while the actor traverses this prefix. */
+    public static final PedestrianRouteExtent ACTIVITY_SEGMENT = new PedestrianRouteExtent(64);
 
     public PedestrianRouteExtent {
         java.util.Objects.requireNonNull(detail);
@@ -23,6 +25,7 @@ public record PedestrianRouteExtent(int maximumSurfaces, Detail detail) {
         }
         if (result.status() != PedestrianRouteResult.Status.FOUND || result.route().size() <= maximumSurfaces) return result;
         return new PedestrianRouteResult(PedestrianRouteResult.Status.SEGMENT_READY,
-                result.route().subList(0, maximumSurfaces), result.workUnits(), result.regions(), "KNOWN_ROUTE_SEGMENT");
+                result.route().subList(0, maximumSurfaces), result.workUnits(), result.regions(), "KNOWN_ROUTE_SEGMENT",
+                java.util.Optional.empty(), java.util.Set.of(), result.destination());
     }
 }

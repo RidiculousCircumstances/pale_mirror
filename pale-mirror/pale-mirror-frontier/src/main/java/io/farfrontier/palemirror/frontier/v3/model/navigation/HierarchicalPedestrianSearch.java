@@ -125,7 +125,7 @@ public final class HierarchicalPedestrianSearch {
         this.regionCache = Objects.requireNonNull(regionCache);
         this.corridors = corridors;
         this.extent = request.extent();
-        this.itineraries = request.multipleTargets() ? null : itineraries;
+        this.itineraries = itineraries;
         if (request.canProbeLocally()) {
             java.util.function.Consumer<SurfaceAnchor> observe = surface -> {
                     var tile = PedestrianRegion.Tile.at(surface);
@@ -177,7 +177,12 @@ public final class HierarchicalPedestrianSearch {
         if (terminal == null) return dependencies;
         return switch (terminal.status()) {
             case FOUND, SEGMENT_READY -> {
-                if (terminalProof == null) terminalProof = Map.copyOf(proofDependencies(terminal.route()));
+                if (terminalProof == null) {
+                    var proof = new java.util.HashMap<>(proofDependencies(terminal.route()));
+                    if (terminal.status() == PedestrianRouteResult.Status.SEGMENT_READY && itinerary != null && multipleTargets())
+                        proof.putAll(itineraryDependencies());
+                    terminalProof = Map.copyOf(proof);
+                }
                 yield terminalProof;
             }
             case ESTIMATED -> itineraryDependencies();
@@ -815,6 +820,7 @@ public final class HierarchicalPedestrianSearch {
     private PedestrianRouteResult result(PedestrianRouteResult.Status status, String reason) {
         return new PedestrianRouteResult(status, status == PedestrianRouteResult.Status.FOUND || status == PedestrianRouteResult.Status.SEGMENT_READY
                 ? route : List.of(), work, regions.size(), reason, java.util.Optional.empty(),
-                status == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY ? missingGeometry : java.util.Set.of());
+                status == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY ? missingGeometry : java.util.Set.of(),
+                status == PedestrianRouteResult.Status.SEGMENT_READY ? java.util.Optional.of(target) : java.util.Optional.empty());
     }
 }

@@ -218,7 +218,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(meal.claimId(), meal.residentId(), job.stage() == SettlementActivityState.Stage.CLEARING ? 100 : FrontierWireTags.tag(meal.phase()), 1,
                 List.of(station), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry,
+        var goal = new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry,
                 () -> {
                     var passages = new ArrayList<>(ResidentDiningPlaces.passages(geometry, meal.settlementId(), meal.destination()));
                     passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, meal.settlementId(), job.returnTo()));
@@ -231,9 +231,11 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                     return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
                             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts.owned(body.owner(), body.location(),
                                 Optional.ofNullable(body.recovery().current().get(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.recoveryBindingId(meal.residentId()))), authority), passages);
-                }).withCheckpoint(point -> (job.stage() == SettlementActivityState.Stage.CLEARING || waitingAfterPickup)
-                        && FrontierV3MealContact.clearOfPickup(pickup, point)
-                        && ServiceClearanceRoutes.publicParkingPosition(geometry, body.location().navigationProfile(), point)));
+                });
+        if (job.stage() == SettlementActivityState.Stage.CLEARING || waitingAfterPickup)
+            goal = goal.withCheckpoint(point -> FrontierV3MealContact.clearOfPickup(pickup, point)
+                    && ServiceClearanceRoutes.publicParkingPosition(geometry, body.location().navigationProfile(), point));
+        return Optional.of(goal);
     }
     private Optional<FrontierV3OwnedBodyTravel.Goal> production(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
         var addresses = bindings.get(); if (addresses == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
@@ -324,7 +326,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), job.actor(), job.phase().tag(), job.transition(),
                 List.of(job.target()), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
+        var goal = new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, grant.controller().subject(), job.returnTo()));
             passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, grant.controller().subject(), job.target()));
             if (job.cargo() instanceof LogisticsJob.Equipment item) {
@@ -335,8 +337,10 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             }
             return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
                     ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(job.actor()))), authority), passages);
-        }).withCheckpoint(point -> job.phase() == LogisticsJob.Phase.CLEARING
-                && ServiceClearanceRoutes.publicParkingPosition(geometry, body.location().navigationProfile(), point)));
+        });
+        if (job.phase() == LogisticsJob.Phase.CLEARING)
+            goal = goal.withCheckpoint(point -> ServiceClearanceRoutes.publicParkingPosition(geometry, body.location().navigationProfile(), point));
+        return Optional.of(goal);
     }
     private static boolean clinicalBirth(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         var handle = addresses.clinicals().get(grant.controller().subject());

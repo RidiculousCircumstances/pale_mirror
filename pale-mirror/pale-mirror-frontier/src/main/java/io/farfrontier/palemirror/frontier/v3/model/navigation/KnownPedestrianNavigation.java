@@ -149,7 +149,7 @@ public final class KnownPedestrianNavigation {
 
     /** A proven itinerary with only its nearest bounded part refined. The original order stays current. */
     public static List<SurfaceAnchor> plannedSegment(PedestrianRouteGeometry geometry, SurfaceAnchor start, MovementOrder order) {
-        return route(geometry, start, order, true, false, PedestrianRouteExtent.MOVEMENT_SEGMENT);
+        return route(geometry, start, order, true, false, PedestrianRouteExtent.ACTIVITY_SEGMENT);
     }
 
     /** Geometry-only admission: no fictitious actor/order is needed to request a supported leg. */
@@ -249,10 +249,28 @@ public final class KnownPedestrianNavigation {
     }
 
     static PedestrianRouteResult queryBetween(PedestrianRouteRequest request) {
-        var result = completeRoute(request);
+        var result = request.extent().equals(PedestrianRouteExtent.COMPLETE) ? completeRoute(request) : PedestrianRoutePlanning.query(request);
+        if (result.status() == PedestrianRouteResult.Status.ESTIMATED) {
+            var estimate = result.estimate().orElseThrow();
+            if (!request.extent().estimateOnly() || !estimate.origin().equals(request.start())
+                    || !request.targets().contains(estimate.destination()))
+                throw new IllegalArgumentException("regional estimate has another origin or destination");
+        }
+        if ((result.status() == PedestrianRouteResult.Status.FOUND || result.status() == PedestrianRouteResult.Status.SEGMENT_READY)
+                && (!result.route().getFirst().equals(request.start())
+                    || result.destination().filter(request.targets()::contains).isEmpty()
+                    || result.status() == PedestrianRouteResult.Status.SEGMENT_READY && result.route().size() != request.extent().maximumSurfaces()))
+            throw new IllegalArgumentException("approach result has another origin, destination or detail horizon");
         if (result.status() == PedestrianRouteResult.Status.FOUND && result.route().size() > TimedKnownRoute.MAX_SURFACES)
             return new PedestrianRouteResult(PedestrianRouteResult.Status.SAFETY_LIMIT, List.of(), result.workUnits(), result.regions(),
                     "ADMISSION_ROUTE_EXCEEDS_BOUNDED_LEG: surfaces=" + result.route().size() + " start=" + request.start() + " target=" + result.route().getLast());
+        return result;
+    }
+    public static PedestrianRouteResult approach(PedestrianRouteRequest request) {
+        var result = queryBetween(request);
+        if (result.awaitable()) PedestrianRoutePlanning.await(request);
+        if (result.status() != PedestrianRouteResult.Status.FOUND && result.status() != PedestrianRouteResult.Status.SEGMENT_READY)
+            throw new RouteUnavailable(result);
         return result;
     }
 

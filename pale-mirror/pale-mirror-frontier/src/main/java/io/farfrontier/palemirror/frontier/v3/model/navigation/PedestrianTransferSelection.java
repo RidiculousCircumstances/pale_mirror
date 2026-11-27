@@ -8,19 +8,21 @@ import java.util.function.*;
 /** Shared cargo legs and bounded lookahead over complete cargo/participant pairs.
  * Owns calculation cursors only, never worker appointments or resource claims. */
 public final class PedestrianTransferSelection<Cargo, Worker> {
-    public record Selected<Cargo, Worker>(Cargo cargo, Worker worker, List<SurfaceAnchor> cargoRoute, List<SurfaceAnchor> approach) {
-        public SurfaceAnchor destination() { return cargoRoute.getLast(); }
-    }
+    public record Selected<Cargo, Worker>(Cargo cargo, Worker worker, List<SurfaceAnchor> cargoRoute, List<SurfaceAnchor> approach,
+                                          SurfaceAnchor pickup, SurfaceAnchor destination) { }
     private record Indexed<T>(long index, T value, PedestrianRouteRequest request) { }
+    private static boolean hasDestination(PedestrianRouteResult result) {
+        return result.destination().isPresent() || result.estimate().isPresent();
+    }
     private final class Match {
         Indexed<Cargo> transfer;
-        List<SurfaceAnchor> cargoRoute;
+        PedestrianRouteResult cargoRoute;
         PedestrianRouteCandidates<Worker> approaches;
         final boolean metadataOnly;
         boolean blocked;
         Match(PedestrianRouteCandidates.Selected<Indexed<Cargo>> selected, boolean metadataOnly) {
             this.transfer = selected.value();
-            this.cargoRoute = selected.route().route();
+            this.cargoRoute = selected.route();
             this.metadataOnly = metadataOnly;
         }
     }
@@ -181,14 +183,14 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                 if (!transfer.request().sameDemand(choice.request()) || !transfer.request().version().equals(choice.request().version())) {
                     var request = choice.request();
                     var ready = PedestrianRoutePlanning.peek(request)
-                            .filter(result -> result.status() == PedestrianRouteResult.Status.FOUND);
+                            .filter(PedestrianTransferSelection::hasDestination);
                     var route = ready.map(ignored -> KnownPedestrianNavigation.queryBetween(request));
-                    if (route.isEmpty() || route.orElseThrow().status() != PedestrianRouteResult.Status.FOUND) {
+                    if (route.isEmpty() || !hasDestination(route.orElseThrow())) {
                         workerRejected.remove(transfer.index());
                         transfers.reconsiderSelected(transfer.index()); producerExhausted = producerBlocked = false;
                         release(match); continue;
                     }
-                    match.cargoRoute = route.orElseThrow().route();
+                    match.cargoRoute = route.orElseThrow();
                     if (match.approaches != null) match.approaches.reconsiderDescriptions();
                 }
                 match.transfer = new Indexed<>(transfer.index(), choice.value(), choice.request());
@@ -219,7 +221,8 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                 } else if (result.orElseThrow().isPresent()) {
                     phase = "READY";
                     var worker = result.orElseThrow().orElseThrow();
-                    return Optional.of(Optional.of(new Selected<>(match.transfer.value(), worker.value(), match.cargoRoute, worker.route().route())));
+                    return Optional.of(Optional.of(new Selected<>(match.transfer.value(), worker.value(), match.cargoRoute.route(), worker.route().route(),
+                            worker.route().destination().orElseThrow(), match.cargoRoute.destination().orElseGet(() -> match.cargoRoute.estimate().orElseThrow().destination()))));
                 } else {
                     if (!match.metadataOnly) workerRejected.add(match.transfer.index());
                     release(match);

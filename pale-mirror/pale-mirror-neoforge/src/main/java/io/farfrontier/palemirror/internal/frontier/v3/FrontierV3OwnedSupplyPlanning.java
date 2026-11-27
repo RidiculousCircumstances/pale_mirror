@@ -172,7 +172,7 @@ final class FrontierV3OwnedSupplyPlanning {
                             var point = contacts.get(contact);
                             if (!eligible(point)) return Optional.empty();
                             return Optional.of(new PedestrianRouteCandidates.Choice<>(point,
-                                    knowledge.routeRequest(input.body().location().supportingSurface(), point, PedestrianRouteExtent.COMPLETE)));
+                                    knowledge.routeRequest(input.body().location().supportingSurface(), point, PedestrianRouteExtent.ACTIVITY_SEGMENT)));
                         }, budget).map(value -> value.map(PedestrianRouteCandidates.Selected::value));
                         if (choice.isEmpty()) return Optional.empty();
                         if (choice.orElseThrow().isEmpty()) break;
@@ -221,18 +221,19 @@ final class FrontierV3OwnedSupplyPlanning {
                     if (eligible(point)) eligibleContacts.add(point);
                 }
                 if (eligibleContacts.isEmpty()) return Optional.of(Optional.empty());
-                contactSetRequest = knowledge.routeToAnyRequest(input.body().location().supportingSurface(), eligibleContacts);
+                contactSetRequest = knowledge.routeToAnyRequest(input.body().location().supportingSurface(), eligibleContacts,
+                        PedestrianRouteExtent.ACTIVITY_SEGMENT);
             }
             var route = PedestrianRoutePlanning.query(contactSetRequest);
             if (route.awaitable()) {
                 PedestrianRoutePlanning.await(contactSetRequest);
                 return Optional.empty();
             }
-            if (route.status() != PedestrianRouteResult.Status.FOUND) {
+            if (route.destination().isEmpty()) {
                 PedestrianRoutePlanning.retireCompletedReadPhase();
                 return Optional.of(Optional.empty());
             }
-            var reached = route.route().getLast();
+            var reached = route.destination().orElseThrow();
             if (!contactSetRequest.targets().contains(reached))
                 throw new IllegalStateException("pickup route reached a foreign contact");
             return Optional.of(Optional.of(reached));

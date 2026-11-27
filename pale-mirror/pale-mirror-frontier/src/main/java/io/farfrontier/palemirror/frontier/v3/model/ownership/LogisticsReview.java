@@ -75,6 +75,8 @@ public final class LogisticsReview {
                     var next = job.phase() == LogisticsJob.Phase.TAKE ? job.advance(LogisticsJob.Phase.CLEARING) : job.advance(LogisticsJob.Phase.TO_DESTINATION);
                     return change(state, state.changed(next, release(state, stock, use)));
                 }
+                if (job.phase() == LogisticsJob.Phase.TAKE && input.receivingPending())
+                    return change(state, state.changed(job, release(state, stock, use)));
                 var order = job.interaction();
                 if (input.actuation().isEmpty()) {
                     var nativeSource=input.sourceAction().filter(value -> value.access().equals(access) && value.order().equals(order)
@@ -186,6 +188,9 @@ public final class LogisticsReview {
             return Optional.empty();
         }
         if (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE) {
+            if (job.phase() == LogisticsJob.Phase.TAKE && input.unavailable())
+                return change(state, state.changed(job.abandonedAt(input.body().body().location().supportingSurface()), state.stock()));
+            if (job.phase() == LogisticsJob.Phase.TAKE && input.receivingPending()) return Optional.empty();
             if (!arrived(input, job.target())) return change(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION), state.stock()));
             if (state.stock().isPresent() || stock.access().containsKey(state.owner()) || stock.pending().containsKey(state.owner())
                     || input.actuation().isEmpty() && input.coldActor().isEmpty()) return Optional.empty();

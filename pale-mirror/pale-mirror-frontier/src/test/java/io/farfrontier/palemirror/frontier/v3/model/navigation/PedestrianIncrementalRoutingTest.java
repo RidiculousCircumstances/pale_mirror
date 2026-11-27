@@ -56,6 +56,33 @@ class PedestrianIncrementalRoutingTest {
         }
     }
 
+    @Test void groupedPrefixKeepsTheChosenFarContactInAnAddressedReplay() {
+        var geometry = geometry(1024, -1, PedestrianGeometryRevision.initial());
+        var origin = SurfaceAnchor.at(1, 63, 1);
+        var targets = java.util.List.of(SurfaceAnchor.at(480, 63, 1), SurfaceAnchor.at(960, 63, 1));
+        var request = PedestrianRouteRequest.toAny(geometry, origin, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT);
+        try (var planner = new CooperativePedestrianPlanner()) {
+            var estimate = finish(planner, PedestrianRouteRequest.toAny(geometry, origin, targets, PedestrianRouteExtent.ESTIMATE));
+            assertEquals(PedestrianRouteResult.Status.ESTIMATED, estimate.status());
+            assertEquals(targets.getFirst(), estimate.estimate().orElseThrow().destination());
+            assertTrue(estimate.route().isEmpty());
+            var result = finish(planner, request);
+            assertEquals(PedestrianRouteResult.Status.SEGMENT_READY, result.status());
+            assertEquals(64, result.route().size());
+            var selected = result.destination().orElseThrow();
+            assertEquals(targets.getFirst(), selected);
+            assertNotEquals(selected, result.route().getLast());
+            var restored = planner.readFact(request).orElseThrow().result();
+            assertEquals(result, restored);
+            assertTrue(planner.peek(geometry, origin, selected).isEmpty(), "the prefix only authorizes movement to its checkpoint");
+            try (var binding = PedestrianRoutePlanning.bind(planner)) {
+                assertEquals(restored, KnownPedestrianNavigation.approach(request));
+            } catch (Exception error) {
+                throw new AssertionError(error);
+            }
+        }
+    }
+
     @Test void farObstructionInvalidatesTheItineraryAndCannotBecomeAFalsePartialSuccess() {
         var revision = PedestrianGeometryRevision.initial();
         var open = geometry(512, -1, revision);
@@ -107,10 +134,13 @@ class PedestrianIncrementalRoutingTest {
     }
     private static PedestrianRouteResult finish(CooperativePedestrianPlanner planner, PedestrianRouteGeometry geometry,
                                                 SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteExtent extent) {
-        var result = planner.query(geometry, start, target, extent);
+        return finish(planner, PedestrianRouteRequest.of(geometry, start, target, extent));
+    }
+    private static PedestrianRouteResult finish(CooperativePedestrianPlanner planner, PedestrianRouteRequest request) {
+        var result = planner.query(request, PedestrianPlanningService.ORDINARY);
         for (int turn = 0; turn < 4096 && result.status() == PedestrianRouteResult.Status.PLANNING; turn++) {
             planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
-            result = planner.query(geometry, start, target, extent);
+            result = planner.query(request, PedestrianPlanningService.ORDINARY);
         }
         assertNotEquals(PedestrianRouteResult.Status.PLANNING, result.status()); return result;
     }

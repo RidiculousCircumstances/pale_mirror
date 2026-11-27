@@ -7,7 +7,8 @@ import java.util.Objects;
 /** Search readiness is not arrival. Resource/permit/activity outcomes belong to their owners. */
 public record PedestrianRouteResult(Status status, List<SurfaceAnchor> route, long workUnits,
                                     int regions, String reason, java.util.Optional<PedestrianRouteEstimate> estimate,
-                                    java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingGeometry) {
+                                    java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingGeometry,
+                                    java.util.Optional<SurfaceAnchor> destination) {
     public enum Status {
         PLANNING(1), FOUND(2), NO_PATH(3), UNKNOWN_GEOMETRY(4), SAFETY_LIMIT(5), SEGMENT_READY(6), ESTIMATED(7);
         private final int wireTag;
@@ -19,7 +20,7 @@ public record PedestrianRouteResult(Status status, List<SurfaceAnchor> route, lo
         }
     }
     public PedestrianRouteResult {
-        Objects.requireNonNull(status); Objects.requireNonNull(reason); Objects.requireNonNull(estimate);
+        Objects.requireNonNull(status); Objects.requireNonNull(reason); Objects.requireNonNull(estimate); Objects.requireNonNull(destination);
         route = List.copyOf(route);
         missingGeometry = java.util.Set.copyOf(missingGeometry);
         if (missingGeometry.size() > 512 || status != Status.UNKNOWN_GEOMETRY && !missingGeometry.isEmpty())
@@ -28,6 +29,14 @@ public record PedestrianRouteResult(Status status, List<SurfaceAnchor> route, lo
             throw new IllegalArgumentException("route result has inconsistent readiness/evidence");
         if ((status == Status.ESTIMATED) != estimate.isPresent())
             throw new IllegalArgumentException("regional estimate has inconsistent evidence");
+        if (status == Status.FOUND) destination = java.util.Optional.of(route.getLast());
+        else if (status != Status.SEGMENT_READY && destination.isPresent())
+            throw new IllegalArgumentException("only a usable path may declare a destination");
+    }
+    public PedestrianRouteResult(Status status, List<SurfaceAnchor> route, long workUnits, int regions, String reason,
+            java.util.Optional<PedestrianRouteEstimate> estimate,
+            java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingGeometry) {
+        this(status, route, workUnits, regions, reason, estimate, missingGeometry, java.util.Optional.empty());
     }
     public PedestrianRouteResult(Status status, List<SurfaceAnchor> route, long workUnits, int regions, String reason) {
         this(status, route, workUnits, regions, reason, java.util.Optional.empty(), java.util.Set.of());

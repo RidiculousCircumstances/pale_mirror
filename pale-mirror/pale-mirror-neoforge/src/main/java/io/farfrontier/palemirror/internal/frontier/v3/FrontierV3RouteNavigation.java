@@ -1,7 +1,10 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import java.util.*;
@@ -20,6 +23,15 @@ final class FrontierV3RouteNavigation {
             io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex.Key key,
             SurfaceAnchor origin, Object version, String reason) { }
     private static final Map<Mob, RouteWait> ROUTE_WAITS = new WeakHashMap<>();
+    private static final Map<Mob, Lookahead> LOOKAHEADS = new WeakHashMap<>();
+    private static final class Lookahead {
+        final RouteWait address;
+        final java.util.concurrent.CompletableFuture<PedestrianRoutePlanning.Prepared<RouteAdvice>> preparation;
+        boolean published;
+        Lookahead(RouteWait address, java.util.concurrent.CompletableFuture<PedestrianRoutePlanning.Prepared<RouteAdvice>> preparation) {
+            this.address = address; this.preparation = preparation;
+        }
+    }
     record Leg(FrontierV3GoalNavigation.Goal goal, List<SurfaceAnchor> route,
                int startIndex, List<SurfaceAnchor> stations) { }
     private record Retry(FrontierV3GoalNavigation.Goal goal, long at,
@@ -70,7 +82,7 @@ final class FrontierV3RouteNavigation {
                 || result.status() == FrontierV3MinecraftGoalNavigation.Status.WAITING
                 || result.blockReason().equals(Optional.of(FrontierV3GoalNavigation.BlockReason.TRAFFIC_BLOCKED));
         if (continuing && journey.permission().current(actor)) JOURNEYS.put(actor, journey);
-        else JOURNEYS.remove(actor);
+        else { JOURNEYS.remove(actor); releaseRouteWait(actor); }
     }
 
     private static FrontierV3MinecraftGoalNavigation.Result pursueRetained(ServerLevel level, Mob actor,
@@ -174,6 +186,8 @@ final class FrontierV3RouteNavigation {
             return advanced.status() == FrontierV3MinecraftGoalNavigation.Status.BLOCKED && advanced.transitHint().isEmpty()
                     ? waiting("local-leg-blocked;semantic-goal-retained") : advanced;
         }
+        if (result.status() == FrontierV3MinecraftGoalNavigation.Status.IN_PROGRESS)
+            prefetch(actor, leg, permission);
         if (result.status() != FrontierV3MinecraftGoalNavigation.Status.ARRIVED) return result;
         SurfaceAnchor reached = result.arrivedStation().orElseThrow();
         if (goal.legalStations().contains(reached)) { stop(actor); return result; }
@@ -187,6 +201,36 @@ final class FrontierV3RouteNavigation {
         }
         leg = leg(goal, leg.route(), next); LEGS.put(actor, leg);
         return pursueLeg(level, actor, leg, permission);
+    }
+    private static void prefetch(Mob actor, Leg leg, FrontierV3GoalNavigation.ProviderPermission permission) {
+        var goal = leg.goal(); var origin = leg.route().getLast();
+        if (goal.order().isEmpty() || goal.legalStations().contains(origin)) return;
+        var lookahead = LOOKAHEADS.get(actor);
+        if (lookahead != null) {
+            if (origin.equals(lookahead.address.origin()) && continuedGoal(goal, lookahead.address.goal()) == lookahead.address.goal()) {
+                publishLookahead(lookahead);
+                return;
+            }
+            releaseRouteWait(actor);
+        }
+        var key = permission.routeWaitKey(goal);
+        var knowledge = permission.routeKnowledge(goal);
+        if (key.isEmpty() || knowledge.isEmpty()) return;
+        var address = new RouteWait(goal, key.orElseThrow(), origin, knowledge.orElseThrow().geometry().version(), "");
+        FrontierV3ResidentNavigation.prepareRouteRead(address.key(), ScheduledExecutionUrgency.BACKGROUND, () -> routeAdvice(
+                () -> knowledge.orElseThrow().plannedSegment(origin, goal.order().orElseThrow())))
+                .ifPresent(future -> LOOKAHEADS.put(actor, new Lookahead(address, future)));
+    }
+    private static void publishLookahead(Lookahead lookahead) {
+        if (lookahead.published || !lookahead.preparation.isDone()) return;
+        lookahead.published = true;
+        var step = lookahead.preparation.join();
+        if (step.observation().requests().isEmpty()) FrontierV3ResidentNavigation.retainNativeReads(lookahead.address.key(), step);
+        else FrontierV3ResidentNavigation.awaitNative(lookahead.address.key(), step, () -> { });
+    }
+    private static RouteAdvice routeAdvice(java.util.function.Supplier<List<SurfaceAnchor>> query) {
+        try { return new RouteAdvice(query.get(), Optional.empty()); }
+        catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { return new RouteAdvice(List.of(), Optional.of(unavailable)); }
     }
     static boolean refineLocalRefusal(FrontierV3MinecraftGoalNavigation.Result result) {
         // A verified native continuation must reach pursue() before a refusal
@@ -211,15 +255,21 @@ final class FrontierV3RouteNavigation {
             if (key.isPresent()) {
                 var pending = ROUTE_WAITS.get(actor); var selected = key.orElseThrow();
                 var version = currentKnowledge.geometry().version();
+                var lookahead = LOOKAHEADS.remove(actor);
+                if (lookahead != null) {
+                    var address = lookahead.address;
+                    if (address.key().equals(selected) && address.origin().equals(origin)
+                            && continuedGoal(goal, address.goal()) == address.goal()) publishLookahead(lookahead);
+                    else FrontierV3ResidentNavigation.releaseNative(address.key());
+                    if (!lookahead.preparation.isDone()) lookahead.preparation.cancel(false);
+                }
                 if (pending != null && pending.key().equals(selected) && continuedGoal(goal, pending.goal()) == pending.goal()
                         && pending.origin().equals(origin) && pending.version().equals(version) && !FrontierV3ResidentNavigation.nativeReady(selected))
                     return new Planned(List.of(), Optional.of(waiting(pending.reason())));
                 if (pending != null && !pending.key().equals(selected)) releaseRouteWait(actor);
                 ROUTE_WAITS.put(actor, new RouteWait(goal, selected, origin, version, "route-PLANNING:awaiting-addressed-result"));
-                var advice = FrontierV3ResidentNavigation.movementRead(selected, () -> {
-                    try { return new RouteAdvice(currentKnowledge.plannedSegment(origin, goal.order().orElseThrow()), Optional.empty()); }
-                    catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { return new RouteAdvice(List.of(), Optional.of(unavailable)); }
-                });
+                var advice = FrontierV3ResidentNavigation.movementRead(selected, () -> routeAdvice(
+                        () -> currentKnowledge.plannedSegment(origin, goal.order().orElseThrow())));
                 if (advice.unavailable().isPresent()) throw advice.unavailable().orElseThrow();
                 route = advice.route(); releaseRouteWait(actor);
             } else route = currentKnowledge.plannedSegment(origin, goal.order().orElseThrow());
@@ -304,6 +354,11 @@ final class FrontierV3RouteNavigation {
     }
     private record RouteAdvice(List<SurfaceAnchor> route, Optional<KnownPedestrianNavigation.RouteUnavailable> unavailable) { }
     private static void releaseRouteWait(Mob actor) {
+        var lookahead = LOOKAHEADS.remove(actor);
+        if (lookahead != null) {
+            lookahead.preparation.cancel(false);
+            FrontierV3ResidentNavigation.releaseNative(lookahead.address.key());
+        }
         var pending = ROUTE_WAITS.remove(actor);
         if (pending != null) FrontierV3ResidentNavigation.releaseNative(pending.key());
     }

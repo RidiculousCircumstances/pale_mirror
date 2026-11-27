@@ -431,7 +431,12 @@ public final class KnownPedestrianRouteKnowledge {
 
     public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest routeToAnyRequest(
             SurfaceAnchor start, java.util.Collection<SurfaceAnchor> targets) {
-        return io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest.toAny(queryGeometry(start), start, targets);
+        return routeToAnyRequest(start, targets, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.COMPLETE);
+    }
+    public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest routeToAnyRequest(
+            SurfaceAnchor start, java.util.Collection<SurfaceAnchor> targets,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent extent) {
+        return io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest.toAny(queryGeometry(start), start, targets, extent);
     }
 
     public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest routeRequest(

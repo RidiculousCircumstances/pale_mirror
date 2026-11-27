@@ -78,14 +78,14 @@ final class FrontierV3OwnedMealPlanning {
                     }
                     var boundary = StorageInteractionStations.boundary(
                             basis.sources().get(order.containerEndpoint().containerId()).surface().position());
-                    var choice = alternatives.advance(knowledge::routeToAnyRequest, origin,
+                    var choice = alternatives.advance((start, targets) -> knowledge.routeToAnyRequest(start, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT), origin,
                             point -> !planningOccupancy.contains(point) && !excludedDining.contains(point)
                                     && boundary.cleared(point.standingBody())
                                     && ResidentDiningPlaces.stationEligible(geometry, basis.controller().subject(), destination, point, knowledge),
                             budget);
                     if (choice.isEmpty()) return Optional.empty();
                     if (choice.orElseThrow().isPresent()) {
-                        var point = choice.orElseThrow().orElseThrow().route().route().getLast();
+                        var point = choice.orElseThrow().orElseThrow().route().destination().orElseThrow();
                         return Optional.of(new Result(Optional.of(new SettlementMealReview.DiningUpdate.Choice(destination, point))));
                     }
                     alternatives = null;

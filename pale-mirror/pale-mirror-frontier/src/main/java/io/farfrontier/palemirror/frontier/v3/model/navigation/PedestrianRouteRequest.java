@@ -18,8 +18,6 @@ public record PedestrianRouteRequest(PedestrianRouteGeometry geometry, Object ve
         Objects.requireNonNull(start);
         targets = targets.size() == 1 ? List.copyOf(targets) : targets.stream().distinct().sorted(ORDER).toList();
         if (targets.isEmpty() || targets.size() > MAX_TARGETS) throw new IllegalArgumentException("invalid pedestrian target count");
-        if (targets.size() > 1 && !PedestrianRouteExtent.COMPLETE.equals(extent))
-            throw new IllegalArgumentException("multiple targets require a complete route");
         Objects.requireNonNull(extent);
     }
     public PedestrianRouteRequest(PedestrianRouteGeometry geometry, Object version, SurfaceAnchor start, SurfaceAnchor target,
@@ -37,7 +35,11 @@ public record PedestrianRouteRequest(PedestrianRouteGeometry geometry, Object ve
         return new PedestrianRouteRequest(geometry, geometry.version(), start, target, extent);
     }
     public static PedestrianRouteRequest toAny(PedestrianRouteGeometry geometry, SurfaceAnchor start, Collection<SurfaceAnchor> targets) {
-        return new PedestrianRouteRequest(geometry, geometry.version(), start, List.copyOf(targets), PedestrianRouteExtent.COMPLETE);
+        return toAny(geometry, start, targets, PedestrianRouteExtent.COMPLETE);
+    }
+    public static PedestrianRouteRequest toAny(PedestrianRouteGeometry geometry, SurfaceAnchor start, Collection<SurfaceAnchor> targets,
+            PedestrianRouteExtent extent) {
+        return new PedestrianRouteRequest(geometry, geometry.version(), start, List.copyOf(targets), extent);
     }
     public boolean multipleTargets() { return targets.size() > 1; }
     /** Call only for a request with one declared endpoint. */
