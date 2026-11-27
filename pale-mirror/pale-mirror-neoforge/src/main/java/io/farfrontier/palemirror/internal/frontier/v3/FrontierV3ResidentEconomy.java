@@ -368,13 +368,13 @@ final class FrontierV3ResidentEconomy {
         Home(FrontierV3SecurityOwners.ActivityHandle home) {
             this.home = home; stock = Objects.requireNonNull(bindings.resources().get(home.owner.subject()));
             residents.values().stream().filter(person -> person.declaration().settlementId().equals(home.owner.subject())).forEach(person -> {
-                Runnable changed = () -> wake(person.declaration().id());
-                person.onBodyChange(home.owner, () -> {
-                    changed.run();
-                    var meal = meal(person.declaration().id()).orElse(null);
-                    if (meal != null && person.bodyView().filter(body -> mealArrivalReady(meal, body.state())).isPresent())
-                        signalMealArrival(meal.activity().executionId());
-                });
+                var actor = person.declaration().id();
+                Runnable changed = () -> {
+                    wake(actor);
+                    meal(actor).filter(value -> mealContactReady(value, person))
+                            .ifPresent(value -> signalMealArrival(value.activity().executionId()));
+                };
+                person.onBodyChange(home.owner, changed);
                 person.onAuthorityChange(home.owner, changed);
             });
             equipmentTransactions = new FrontierV3OwnedEquipmentTransactions(bindings, system, ready, FrontierV3ResidentEconomy.this::facts);
@@ -480,8 +480,15 @@ final class FrontierV3ResidentEconomy {
                 default -> false;
             };
         }
-        private boolean mealArrivalReady(SettlementActivityState.Meal meal, ActorBodyOwnerState body) {
-            if (meal.stage() != SettlementActivityState.Stage.ACTIVE || body.travel().isPresent()) return false;
+        private static boolean mealContactReady(SettlementActivityState.Meal meal, FrontierV3ResidentOwners.ResidentHandle resident) {
+            return resident.bodyView().filter(body -> mealContactReady(meal, body.state(),
+                    resident.authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null))).isPresent();
+        }
+        private static boolean mealContactReady(SettlementActivityState.Meal meal, ActorBodyOwnerState body, ResidentAuthorityState authority) {
+            if (body.travel().isPresent()) return false;
+            if (meal.stage() == SettlementActivityState.Stage.ADMITTING)
+                return authority != null && authority.permitsActuation(meal.admission().successor());
+            if (meal.stage() != SettlementActivityState.Stage.ACTIVE) return false;
             var at = body.body().location().supportingSurface();
             return switch (meal.activity().phase()) {
                 case MOVE, MOVE_TO_DINING -> meal.station().equals(at);
@@ -525,7 +532,7 @@ final class FrontierV3ResidentEconomy {
                 if (!changed) return;
                 meal.ifPresent(value -> {
                     var resident = residents.get(actor);
-                    if (resident.bodyView().filter(body -> mealArrivalReady(value, body.state())).isPresent())
+                    if (mealContactReady(value, resident))
                         signalMealArrival(value.activity().executionId());
                     if (mealMoving(value) && resident.actuationFacts().flatMap(ActorActuationFacts::body)
                             .filter(body -> body.phase() == FencedRecoveryPhase.RUNNING).isPresent()) wakeNavigation(actor);
@@ -605,7 +612,7 @@ final class FrontierV3ResidentEconomy {
             // Keep the wake queued until this resident's previous stock operation closes.
             var releasing = stockUse.map(SettlementActivityState.StockUse::resident).orElse(null);
             var eligible = mealArrivals.eligible(actor -> meal(actor)
-                    .filter(value -> residents.get(actor).bodyView().filter(body -> mealArrivalReady(value, body.state())).isPresent())
+                    .filter(value -> mealContactReady(value, residents.get(actor)))
                     .map(value -> value.activity().executionId()).orElse(null), Optional.empty()).stream()
                     .filter(execution -> !execution.actorId().equals(releasing))
                     .filter(execution -> {
@@ -657,7 +664,7 @@ final class FrontierV3ResidentEconomy {
             var use = home.state().orElseThrow().stock();
             if (arrivalExecution.isPresent()) {
                 if (meal(actor).filter(value -> arrivalExecution.orElseThrow().equals(value.activity().executionId()))
-                        .filter(value -> residents.get(actor).bodyView().filter(body -> mealArrivalReady(value, body.state())).isPresent()).isEmpty()) return;
+                        .filter(value -> mealContactReady(value, residents.get(actor))).isEmpty()) return;
             } else if (admittedOnly && use.filter(value -> value.resident().equals(actor)).isEmpty()
                     && meal(actor).filter(value -> admittedMealDeadline(value).orElse(Long.MAX_VALUE) <= level.getGameTime()).isEmpty()) return;
             if (use.filter(value -> value.resident().equals(actor)).isPresent()) resources.advance(level);
@@ -799,7 +806,7 @@ final class FrontierV3ResidentEconomy {
             var authority = person.authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
             var body = person.bodyView().map(PersistentBodyOwner.Projection::state).orElse(null);
             if (facts == null || authority == null || body == null) { schedule(actor, level.getGameTime() + 1); return; }
-            if (arrivalOnly && activity.meal().filter(value -> mealArrivalReady(value, body)).isEmpty()) return;
+            if (arrivalOnly && activity.meal().filter(value -> mealContactReady(value, body, authority)).isEmpty()) return;
             if (activity.meal().isPresent() || activity.production().isPresent() || !authority.alive()
                     || authority.current().isPresent() || authority.pending().isPresent() || !authority.continuations().isEmpty())
                 clearProductionPreparation(actor);
