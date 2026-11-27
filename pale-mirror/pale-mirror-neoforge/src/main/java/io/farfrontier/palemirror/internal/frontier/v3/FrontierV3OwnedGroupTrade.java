@@ -129,8 +129,15 @@ final class FrontierV3OwnedGroupTrade {
         var sellers = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)
                 .filter(value -> value.state().isPresent() && bindings.resources().get(value.owner.subject()).state().isPresent())
                 .map(value -> new FrontierV3OwnedTrade.Seller(value.state().orElseThrow(), bindings.resources().get(value.owner.subject()).state().orElseThrow(), bindings.resources().get(value.owner.subject()).sources)).toList();
+        var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+        Optional<java.util.function.Consumer<FrontierV3OwnedGroupTradePlanning.CandidateOutcome>> outcomes = ActivityTrace.enabled(scope)
+                ? Optional.of(result -> ActivityTrace.record(scope, null, "group-trade-candidate", ActivityTrace.Kind.DECISION,
+                    result.phase(), result.reason(), result.seller().value(), level.getGameTime(), state.revision(), result.route(),
+                    Map.of("dispatcher", result.dispatcher().value(), "item", result.item(), "crew", result.crew(), "pack", result.pack(),
+                        "askRaw", result.askRaw(), "bidRaw", result.bidRaw(), "provisioning", result.provisioning(), "valuation", result.valuation())))
+                : Optional.empty();
         prepared = planning.advance(environment, new FrontierV3OwnedGroupTradePlanning.Input(environment.geometry(), state, bindings.resources().get(owner.owner.subject()).state().orElseThrow(),
-                bindings.resources().get(owner.owner.subject()).sources, finance, manufacturing, sellers, level.getGameTime(), homes), level.getGameTime()).orElse(null);
+                bindings.resources().get(owner.owner.subject()).sources, finance, manufacturing, sellers, level.getGameTime(), homes), level.getGameTime(), outcomes).orElse(null);
         searched = planning.complete();
         if (searched) retryAt = level.getGameTime() + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().strategicReviewInterval());
         if (prepared != null) {
