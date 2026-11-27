@@ -38,8 +38,8 @@ class ExpeditionProvisioningTest {
             var nutrition = new ResidentNutrition(ResidentNutritionStatus.STARVING, 0, 0, 0);
             long tick = 0;
             while (true) {
-                if (nutrition.wantsFood(life)) {
-                    int count = Math.ceilDiv(nutrition.nutritionWanted(life), food.nutritionPerItem());
+                while (nutrition.wantsFood(life)) {
+                    int count = food.portionFor(nutrition.nutritionWanted(life), food.maxPortionItems());
                     stock -= count;
                     assertTrue(stock >= 0, "forecast must fund every actual meal including return/margin");
                     nutrition = nutrition.consumeNutritionAt(tick, count * food.nutritionPerItem(), life, speed);
@@ -51,6 +51,21 @@ class ExpeditionProvisioningTest {
             }
             assertFalse(nutrition.accrueThrough(end, life, speed).wantsFood(life));
         }
+    }
+
+    @Test void departureNeedsOnlyMealsThatFallWithinTheJourney() {
+        var life = FrontierRuleset.ResidentLife.dailyBreadMeals();
+        var food = life.foods().require(FoodCatalog.BREAD);
+        var nourished = new ExpeditionProvisioning.Member(CARRIER, 1477, 968, 2, 0);
+        var departure = ExpeditionProvisioning.plan(List.of(nourished), 0, 0, 0, 0, false, food, life, RULES);
+        assertTrue(departure.feasible(), "the crew can finish the approach before the next meal even with an empty store");
+        assertEquals(0, departure.foodToLoad());
+        assertEquals(0, ExpeditionProvisioning.requiredFoodItems(24, 1002, 1000, food, life));
+        assertEquals(2, ExpeditionProvisioning.requiredFoodItems(48, 1002, 1000, food, life));
+        var hungry = new ExpeditionProvisioning.Member(CARRIER, 0, 1044, 2, 0);
+        assertEquals(ExpeditionProvisioning.Refusal.FOOD_STOCK,
+                ExpeditionProvisioning.plan(List.of(hungry), 0, 0, 0, 3, false, food, life, RULES).refusal());
+        assertEquals(4, ExpeditionProvisioning.plan(List.of(hungry), 0, 0, 0, 4, false, food, life, RULES).foodToLoad());
     }
 
     @Test void survivingActualAnimalDoesNotAcquireFoodNeedsForDeadHumanMembers() {

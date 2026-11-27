@@ -17,7 +17,7 @@ public final class FoodConsumptionForecast {
     }
     public static MealYield atThreshold(FoodCatalog.Food food, FrontierRuleset.ResidentLife life) {
         int start = life.eatBelowUnits() - 1;
-        int items = Math.ceilDiv(life.mealTargetUnits() - start, food.nutritionPerItem());
+        int items = food.portionFor(life.mealTargetUnits() - start, food.maxPortionItems());
         int useful = Math.toIntExact(Math.min(life.satietyCapacityUnits() - (long) start,
                 Math.multiplyExact((long) items, food.nutritionPerItem())));
         return new MealYield(items, useful);

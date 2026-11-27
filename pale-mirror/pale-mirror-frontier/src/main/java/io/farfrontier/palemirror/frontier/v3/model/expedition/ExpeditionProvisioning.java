@@ -131,20 +131,23 @@ public final class ExpeditionProvisioning {
             throw new IllegalArgumentException("invalid remaining provisioning inputs");
         long loss = Math.ceilDiv(Math.multiplyExact(duration, (long) metabolismPermille),
                 Math.multiplyExact(life.satietyUnitTicks(), 1_000L));
-        // Excess nutrition clipped at stomach capacity is not additional travel endurance.
-        var meal = FoodConsumptionForecast.atThreshold(food, life);
+        long provisions = 0;
         if (satiety < life.eatBelowUnits()) {
-            // The crew's first meal starts at its actual stomach contents, not
-            // the future hunger threshold. A starving resident can use a whole
-            // bread; treating that refill as threshold-sized meals charges it
-            // several times and can veto a materially feasible departure.
-            int first = Math.ceilDiv(life.mealTargetUnits() - satiety, food.nutritionPerItem());
-            long afterFirst = Math.min(life.satietyCapacityUnits(),
-                    Math.addExact(satiety, Math.multiplyExact((long) first, food.nutritionPerItem())));
-            return Math.toIntExact(Math.addExact(first, meal.itemsFor(Math.max(0L,
-                    Math.addExact(loss, life.mealTargetUnits() - afterFirst)))));
+            // Initially hungry residents may eat consecutive capped portions.
+            // Skip the full portions that still leave them below the threshold.
+            long portionNutrition = (long) food.maxPortionItems() * food.nutritionPerItem();
+            long stillHungryPortions = (life.eatBelowUnits() - satiety - 1L) / portionNutrition;
+            satiety += Math.toIntExact(stillHungryPortions * portionNutrition);
+            int lastPortion = food.portionFor(life.mealTargetUnits() - satiety, food.maxPortionItems());
+            provisions = stillHungryPortions * food.maxPortionItems() + lastPortion;
+            satiety = (int) Math.min(life.satietyCapacityUnits(), satiety + (long) lastPortion * food.nutritionPerItem());
         }
-        return Math.toIntExact(meal.itemsFor(Math.max(0L,
-                Math.addExact(loss, (long) life.mealTargetUnits() - satiety))));
+        // Count meals at hunger crossings. Returning below the meal target
+        // is normal when the next meal falls after the end of the journey.
+        long untilMeal = satiety - life.eatBelowUnits() + 1L;
+        if (loss < untilMeal) return Math.toIntExact(provisions);
+        var meal = FoodConsumptionForecast.atThreshold(food, life);
+        long meals = 1L + (loss - untilMeal) / meal.usefulNutrition();
+        return Math.toIntExact(Math.addExact(provisions, Math.multiplyExact(meals, meal.items())));
     }
 }
