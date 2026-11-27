@@ -261,7 +261,7 @@ class CultivationOwnerContinuationTest {
         var prior = accepted.jobs().get(incoming.actor());
         var cleared = new CultivationOwnerState.JobChanged(prior.actor(), Optional.of(prior),
                 Optional.of(prior.phase(CultivationJob.Phase.CLEARING, 3))).apply(accepted);
-        assertTrue(CultivationWorkReview.review(cleared, rules, competing).isPresent(), "a clearing walk cannot keep already released equipment unavailable");
+        assertTrue(CultivationWorkReview.review(cleared, rules, competing).isPresent(), "a closing job cannot keep already released equipment unavailable");
     }
     @Test void aFieldCohortKeepsIndependentProgressWhenAnotherAdmissionIsOvertaken() {
         var f = fixture(); var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
@@ -328,9 +328,25 @@ class CultivationOwnerContinuationTest {
         assertTrue(CultivationWorkReview.settlePeers(state, job, authority, beforeReserve, f.stock(), 3).isEmpty(),
                 "absence of a reservation before issue is not release confirmation");
         assertTrue(CultivationWorkReview.settlePeers(state, job, authority, reserved, f.stock(), 3).isEmpty());
-        var next = CultivationWorkReview.settlePeers(state, job, authority, reserved.apply(release), f.stock(), 3).orElseThrow().apply(state).jobs().get(job.actor());
+        var returned = reserved.apply(release);
+        var cleared = CultivationWorkReview.settlePeers(state, job, authority, returned, f.stock(), 3).orElseThrow().apply(state);
+        var next = cleared.jobs().get(job.actor());
         assertEquals(CultivationJob.Phase.CLEARING, next.phase());
         assertTrue(next.toolRequest().isEmpty());
+        assertTrue(next.goal().isEmpty(), "closing already returned equipment does not create a route");
+        authority = authority.opened(job.admission()).completed();
+        var body = f.resources().body();
+        var away = new SurfaceAnchor(job.returnTo().support().offset(1, 0, 0));
+        var atDepot = new ActorBodyOwnerState(new ActorBodyState(body.body().owner(),
+                ActorLocation.standingOn(away, ActorKind.RESIDENT, body.body().location().navigationProfile()), FencedRecoveryState.empty()), Optional.empty());
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, owner.subject()),
+                new ResidentWorkPermissions(Map.of()));
+        var input = new CultivationWorkReview.Input(job.actor(), Optional.of(next), authority, atDepot, economy, returned, f.stock(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 4, Optional.empty());
+        var released = CultivationWorkReview.review(cleared, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), input).orElseThrow().apply(cleared).jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.RELEASING, released.phase());
+        assertEquals(job.admission().successor(), released.release().orElseThrow().execution());
     }
     private static ExactEquipmentState spareTool(Fixture f, String id, int slot) {
         var original = f.resources().claim().expectedItem();

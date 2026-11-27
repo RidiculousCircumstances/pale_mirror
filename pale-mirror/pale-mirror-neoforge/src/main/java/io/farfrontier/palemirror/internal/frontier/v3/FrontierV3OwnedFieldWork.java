@@ -819,7 +819,8 @@ final class FrontierV3OwnedFieldWork {
             // Review still proves native contact or cold custody before transfer.
             var resident = residents.get(job.actor());
             return resident != null && resident.bodyView().map(value -> value.state()).filter(body ->
-                    body.travel().isEmpty() && job.goal().filter(body.body().location().supportingSurface()::equals).isPresent()).isPresent();
+                    body.travel().isEmpty() && (job.phase() == CultivationJob.Phase.CLEARING
+                            || job.goal().filter(body.body().location().supportingSurface()::equals).isPresent())).isPresent();
         }
         if (job.work().isEmpty() || job.phase() != CultivationJob.Phase.TO_CELL && job.phase() != CultivationJob.Phase.WORK) return false;
         var surface = state.surfaces().get(job.site());

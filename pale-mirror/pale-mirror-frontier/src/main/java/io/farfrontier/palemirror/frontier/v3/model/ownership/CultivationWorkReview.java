@@ -174,13 +174,14 @@ public final class CultivationWorkReview {
                 && tool.bodyCustodyReleased(input.actor())
                 && tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isEmpty())
             return change(input, Optional.of(job.transition(CultivationJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick)));
-        if (job.phase() == CultivationJob.Phase.TO_TOOL || job.phase() == CultivationJob.Phase.TO_RETURN_TOOL || job.phase() == CultivationJob.Phase.CLEARING) {
+        if (job.phase() == CultivationJob.Phase.CLEARING) {
+            if (input.body().travel().isPresent()) return Optional.empty();
+            var release = new ResidentAuthorityChange.Release(authority.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE,
+                    authority.acceptedSequences().getOrDefault(state.owner(), 0L) + 1), grant.execution().generation(), grant.execution());
+            return change(input, Optional.of(job.transition(CultivationJob.Phase.RELEASING, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(release), tick)));
+        }
+        if (job.phase() == CultivationJob.Phase.TO_TOOL || job.phase() == CultivationJob.Phase.TO_RETURN_TOOL) {
             if (!arrived(input, job.goal().orElseThrow())) return Optional.empty();
-            if (job.phase() == CultivationJob.Phase.CLEARING) {
-                var release = new ResidentAuthorityChange.Release(authority.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE,
-                        authority.acceptedSequences().getOrDefault(state.owner(), 0L) + 1), grant.execution().generation(), grant.execution());
-                return change(input, Optional.of(job.transition(CultivationJob.Phase.RELEASING, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(release), tick)));
-            }
             return change(input, Optional.of(job.phase(job.phase() == CultivationJob.Phase.TO_TOOL ? CultivationJob.Phase.TAKE_TOOL : CultivationJob.Phase.RETURN_TOOL, tick)));
         }
         if (job.phase() == CultivationJob.Phase.TAKE_TOOL || job.phase() == CultivationJob.Phase.RETURN_TOOL) {

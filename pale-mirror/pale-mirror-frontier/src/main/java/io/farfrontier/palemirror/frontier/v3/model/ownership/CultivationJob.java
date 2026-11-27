@@ -184,7 +184,6 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
             case TO_CELL, WORK -> work.map(value -> value.cell().workstation());
             case TO_STORE, DEPOSIT -> delivery.map(ActorContainerItemOrder::station);
             case TO_RETURN_TOOL, RETURN_TOOL -> Optional.of(toolReturn.endpoint().station());
-            case CLEARING, RELEASING -> Optional.of(returnTo);
             default -> Optional.empty();
         };
     }
@@ -196,7 +195,7 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
         return new CultivationJob(grant.request(), site, phase == Phase.RELEASING ? Phase.CLEARING : phase,
                 toolClaim, toolReturn, toolRequest, work, stock, delivery, returnTo, Optional.empty(), tick);
     }
-    /** Clearing walks retain the visit, but have already released its equipment. */
+    /** Closing jobs have already settled their equipment. */
     public boolean retainsToolClaim() { return phase != Phase.CLEARING && phase != Phase.RELEASING; }
     public CultivationJob phase(Phase next, long tick) { return new CultivationJob(admission, site, next, toolClaim, toolReturn, toolRequest, work, stock, delivery, returnTo, release, tick); }
     /** Changing the receiving visit retains the original tool loan and custody. */
