@@ -133,6 +133,8 @@ final class FrontierV3OwnedLogistics {
             var body = person.bodyView().map(value -> value.state()).orElse(null);
             if (job == null || body == null) return;
             boolean atTarget = body.travel().isEmpty() && body.body().location().supportingSurface().equals(job.target());
+            if (atTarget && job.assignedStationDelivery().isPresent())
+                bindings.staffingReady(owner.owner.subject());
             if (atTarget || job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE
                     || job.phase() == LogisticsJob.Phase.CLEARING && body.travel().isEmpty()) {
                 if (continuations.signal(job.admission().successor())) signalCurrent();

@@ -17,7 +17,7 @@ final class FrontierV3OwnedProductionPlanning {
     static final ProductionRecipe.Id RECIPE = BakeryRecipes.BREAD;
     record Input(FrontierWorldState geometry, CanonicalOwnerId controller, ResidentAuthorityState authority, ActorActuationFacts body,
             PersistentResourceStock.Indexed stock, Map<SubjectId, ResourceStockGenesis.Source> sources, List<ProductionStationOwnerState> stations,
-            List<ResidentProfile> living, SettlementActivityState household, Set<SubjectId> busyStations, FrontierV3OwnedManufacturing.Input manufacturing) { }
+            List<ResidentProfile> living, SettlementActivityState household, Set<SubjectId> busyStations, List<LogisticsJob> arrivedSupplies, FrontierV3OwnedManufacturing.Input manufacturing) { }
     private record Step(Optional<HouseholdProductionJob> job) { }
     private record StationOffer(SubjectId station, StationSupplyOrder order) { }
     private static List<StationOffer> offers(Input input) {
@@ -32,7 +32,7 @@ final class FrontierV3OwnedProductionPlanning {
     private static boolean ready(Input input, ProductionStationOwnerState station) {
         var rules = input.geometry().bootstrap().ruleset();
         int speed = StationSupplyPlanning.attendanceSpeed(rules, station.supply().orElseThrow().recipe(), input.authority().profile().orElseThrow());
-        return StationSupplyPlanning.ready(rules, station, input.stock().state(), input.manufacturing().equipment(), speed, input.manufacturing().tick());
+        return StationSupplyPlanning.ready(rules, station, input.stock().state(), input.manufacturing().equipment(), speed, input.manufacturing().tick(), input.arrivedSupplies());
     }
     private final class Planning {
         final Input input; final long tick, sequence; final SubjectId claim; List<ProductionStationOwnerState> stations;

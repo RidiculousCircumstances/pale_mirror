@@ -44,7 +44,7 @@ class StationSupplyOrderTest {
                 Map.of(owner(CanonicalOwnerId.Kind.LOGISTICS, HOME), Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.COURIER)),
                 ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(stockOwner, STORE), ResourceStockSource.fresh(stockOwner, station.station().containerId()))));
     }
-    @Test void cancelledCargoCannotSupplyTheNextOrderAtTheSamePort() {
+    @Test void standbyFuelNeedsAnArrivedCourierForTheCurrentOrder() {
         var station = station(); var current = station.supply().orElseThrow().output();
         var old = new SubjectId("lot:cancelled-supply");
         var actor = new SubjectId("resident:courier");
@@ -55,7 +55,7 @@ class StationSupplyOrderTest {
         var id = admit.successor().activityOwnerId();
         var origin = new ResourceCustody.Container(STORE); var pocket = new ResourceCustody.Actor(actor);
         var port = new ShipmentEndpoint.ProductionPort(HOME, station.station(), ActorContainerItemOrder.StationPort.FUEL, FLOOR);
-        var item = "minecraft:oak_planks";
+        var item = "minecraft:birch_log";
         var lots = Map.of(new SubjectId("lot:courier-fuel"), 4); var carried = new SubjectId("custody:courier-carry");
         var take = new ActorContainerItemOrder(id, actor, ActorContainerItemOrder.Direction.TAKE,
                 new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(origin), origin, carried, pocket, Optional.empty(), item, lots),
@@ -67,6 +67,18 @@ class StationSupplyOrderTest {
                 LogisticsJob.Phase.TO_DESTINATION, FLOOR, Optional.empty(), 1).allocated(new EconomicResourceUse(old, station.owner(), port.custody(), item));
         assertEquals(4, SettlementProductionPlanning.incoming(List.of(trip), old, station.owner(), port.custody(), item));
         assertEquals(0, SettlementProductionPlanning.incoming(List.of(trip), current, station.owner(), port.custody(), item));
+        var stock = stock(station, 1);
+        var carriedLot = new ResourceLot(lots.keySet().iterator().next(), HOME, item, 4, "arrived-fuel", List.of());
+        var resources = stock.resources().issue(carriedLot, new CustodyAccount(carried, pocket, lots, Map.of()));
+        var atPort = ResourceStockState.fresh(stock.owner(), resources, stock.controllers(), stock.sources());
+        var work = RULES.workCatalog().require(RECIPE.product().itemKind(), WorkOperation.PRODUCE).workUnits();
+        int speed = Math.toIntExact(Math.ceilDiv(work * 1000L, RULES.production().requireFuel("minecraft:oak_planks").burnTicks() * 3));
+        assertFalse(StationSupplyPlanning.ready(RULES, station, atPort, List.of(), speed, 0));
+        assertFalse(StationSupplyPlanning.ready(RULES, station, atPort, List.of(), speed, 0, List.of(trip)),
+                "an arrived shipment from a cancelled lot cannot supply the successor");
+        var assigned = trip.allocated(new EconomicResourceUse(current, station.owner(), port.custody(), item));
+        assertTrue(StationSupplyPlanning.ready(RULES, station, atPort, List.of(), speed, 0, List.of(assigned)),
+                "an exact load already at the port can unblock ignition with the stored fuel");
     }
     @Test void alternativeFuelCanBePreparedBeforeTheOldKindRunsOutButOnlyAnActiveNeedMayWaitForItsSlot() {
         var station = station(); var stock = stock(station, 1); var spare = new SubjectId("lot:spare-planks");

@@ -74,6 +74,12 @@ public record LogisticsJob(ResidentAuthorityChange.Acquire admission, CanonicalO
         if (!(cargo instanceof Materials material) || phase != Phase.TAKE && phase != Phase.PLACE) throw new IllegalArgumentException("courier has no material interaction");
         return phase == Phase.TAKE ? material.trip().take() : material.trip().place();
     }
+    public Optional<ActorContainerItemOrder.ContainerEndpoint.FungibleStation> assignedStationDelivery() {
+        if (economicUse.isEmpty() || phase != Phase.TO_DESTINATION && phase != Phase.PLACE
+                || !(cargo instanceof Materials material)
+                || !(material.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation station)) return Optional.empty();
+        return Optional.of(station);
+    }
     public boolean pendingDestination(CanonicalOwnerId producer, ResourceCustody destination, String kind) {
         if (!(destination instanceof ResourceCustody.Container container) || container.section().equals(ContainerSectionId.STOCK)) return false;
         if (!requester.equals(producer) || phase == Phase.CLEARING || phase == Phase.RELEASING || !(cargo instanceof Materials material)) return false;

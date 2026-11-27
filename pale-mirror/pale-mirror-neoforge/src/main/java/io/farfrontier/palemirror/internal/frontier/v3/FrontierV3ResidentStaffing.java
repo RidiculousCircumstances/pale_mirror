@@ -18,7 +18,8 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3ResidentStaffing {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body) { }
     private record Production(SettlementActivityState household, ResourceStockState stock,
-            List<ProductionStationOwnerState> stations, List<ContainerRecord> containers, FrontierV3OwnedManufacturing.Input manufacturing) { }
+            List<ProductionStationOwnerState> stations, List<ContainerRecord> containers,
+            FrontierV3OwnedManufacturing.Input manufacturing, List<LogisticsJob> arrivedSupplies) { }
     private record Input(FrontierWorldState geometry, SettlementEconomyState economy, GuardRecruitmentState security,
             List<Person> people, List<GuardStaffingAvailability.Weapon> weapons, Optional<Production> production, Optional<CultivationOwnerState> cultivation, Optional<ForestryOwnerState> forestry, Optional<ExtractionOwnerState> extraction, LogisticsOwnerState logistics, int
                     deliveries, TradeOwnerState trade, boolean tradeOpportunity, TransportOwnerState transport, int proposedCrew, long tick) { }
@@ -61,7 +62,7 @@ final class FrontierV3ResidentStaffing {
                     int target = StationSupplyPlanning.workerTarget(rules, production.stations(), production.stock(),
                             production.manufacturing().equipment(), living, production.household().people().values().stream()
                                     .flatMap(person -> person.production().stream()).filter(HouseholdProductionJob::occupiesStation).map(job -> job.station().id())
-                                    .collect(java.util.stream.Collectors.toSet()), retained.size(), input.tick());
+                                    .collect(java.util.stream.Collectors.toSet()), retained.size(), input.tick(), production.arrivedSupplies());
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, target, target,
                             rules.labour().entries().get(ResidentWorkKind.PRODUCTION).priority(), retained));
                 }
@@ -229,8 +230,9 @@ final class FrontierV3ResidentStaffing {
         var living = people.stream().filter(person -> person.authority().alive()
                     && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
                 .map(person -> person.authority().profile().orElseThrow()).toList();
+        var arrivedSupplies = FrontierV3OwnedProductionStations.arrivedSupplies(level, bindings.logistics().get(home.id()), residents);
         var supplied = machines.stream().filter(machine -> StationSupplyPlanning.readyForStaffing(rules, machine,
-                    resource.state().orElseThrow(), equipment, living, level.getGameTime()))
+                    resource.state().orElseThrow(), equipment, living, level.getGameTime(), arrivedSupplies))
                 .map(machine -> machine.station().id()).collect(java.util.stream.Collectors.toUnmodifiableSet());
         var vacant = people.stream().filter(person -> person.authority().alive() && person.authority().current().isEmpty()
                 && person.authority().pending().isEmpty() && person.authority().continuations().isEmpty())
@@ -260,7 +262,7 @@ final class FrontierV3ResidentStaffing {
             var stores = resource.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
             production = Optional.of(new Production(household.state().orElseThrow(), resource.state().orElseThrow(), machines, stores,
                     FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.id(), resource.state().orElseThrow(), stores,
-                        household.state().orElseThrow(), machines, living, level.getGameTime())));
+                        household.state().orElseThrow(), machines, living, level.getGameTime()), arrivedSupplies));
         }
         plans.put(home.id(), new Planning(new Input(environment.geometry(), state, protection, List.copyOf(people), armament, production,
                 Optional.ofNullable(bindings.cultivations().get(home.id())).flatMap(FrontierV3SecurityOwners.CultivationHandle::state),

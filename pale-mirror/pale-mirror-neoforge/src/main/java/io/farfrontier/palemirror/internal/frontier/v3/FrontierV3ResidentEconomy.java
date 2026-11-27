@@ -987,6 +987,7 @@ final class FrontierV3ResidentEconomy {
             var economy = bindings.economies().get(home.owner.subject()).state().orElse(null);
             if (economy == null) { schedule(actor, level.getGameTime() + 1); return; }
             var state = home.state().orElseThrow(); var job = activity.production().orElse(null);
+            var arrivedSupplies = FrontierV3OwnedProductionStations.arrivedSupplies(level, bindings.logistics().get(home.owner.subject()), residents);
             var offer = Optional.<HouseholdProductionJob>empty();
             if (job == null) {
                 var living = state.people().keySet().stream().map(residents::get).flatMap(value -> value.authorityView().stream()).map(PersistentResidentAuthority.Projection::state)
@@ -995,7 +996,7 @@ final class FrontierV3ResidentEconomy {
                 var busy = state.people().values().stream().flatMap(value -> value.production().stream()).filter(HouseholdProductionJob::occupiesStation)
                         .map(value -> value.station().id()).collect(java.util.stream.Collectors.toSet());
                 offer = producers.computeIfAbsent(actor, ignored -> new FrontierV3OwnedProductionPlanning(() -> wake(actor))).advance(environment,
-                        new FrontierV3OwnedProductionPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, stations, living, state, busy,
+                        new FrontierV3OwnedProductionPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, stations, living, state, busy, arrivedSupplies,
                             FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.owner.subject(), stock.state().orElseThrow(),
                                 stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), state, stations, living, level.getGameTime())), level.getGameTime());
                 if (offer.isEmpty()) { schedule(actor, producers.get(actor).nextReviewTick(level.getGameTime())); return; }
@@ -1116,13 +1117,7 @@ final class FrontierV3ResidentEconomy {
                     mealReady = meal.isPresent();
                 }
             }
-            var logistics = bindings.logistics().get(home.owner.subject());
-            var couriers = logistics == null || job == null || job.awaitingSupply().isEmpty() ? List.<LogisticsJob>of()
-                    : logistics.state().stream().flatMap(value -> value.jobs().values().stream())
-                            .filter(delivery -> station.filter(value -> value.owner().equals(delivery.requester())).isPresent())
-                            .filter(delivery -> delivery.phase() == LogisticsJob.Phase.TO_DESTINATION || delivery.phase() == LogisticsJob.Phase.PLACE)
-                            .filter(delivery -> courierAtPort(level, delivery)).toList();
-            var attendance = new SettlementProductionReview.AttendancePlan(bootstrap.ruleset(), mealReady, couriers);
+            var attendance = new SettlementProductionReview.AttendancePlan(bootstrap.ruleset(), mealReady, arrivedSupplies);
             var input = new SettlementProductionReview.Input(activity, authority, body, stock.state().orElseThrow(), economy, station, hot, arrival, coldActor, cold, offer, step,
                     unavailable, level.getGameTime(), produced, equipment.item(), equipmentAction, equipment.rejected(), Optional.of(attendance));
             var future = AskPattern.<PersistentSettlementActivity.Command,PersistentSettlementActivity.Receipt>ask(home.actor,
@@ -1130,16 +1125,6 @@ final class FrontierV3ResidentEconomy {
             awaitReview(actor, state, future);
         }
 
-    }
-    private boolean courierAtPort(ServerLevel level, LogisticsJob job) {
-        var courier = residents.get(job.actor());
-        if (courier == null || courier.authorityView().filter(value -> value.state().permitsActuation(job.admission().successor())).isEmpty())
-            return false;
-        var body = courier.bodyView().map(value -> value.state()).orElse(null);
-        if (body == null || body.travel().isPresent() || !body.body().location().supportingSurface().equals(job.target())) return false;
-        var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), job.actor()));
-        return entity instanceof Villager resident ? FrontierV3SemanticMovement.arrived(level, resident, job.target())
-                : FrontierV3BodyVacancy.read(level, body).isPresent();
     }
     private static boolean loadedContact(ServerLevel level, SurfaceAnchor station) {
         var support = new net.minecraft.core.BlockPos(station.x(), station.y(), station.z());

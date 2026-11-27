@@ -22,21 +22,26 @@ public final class StationSupplyPlanning {
     public static int workerTarget(FrontierRuleset rules, Collection<ProductionStationOwnerState> stations,
             ResourceStockState stock, Collection<ExactEquipmentState> equipment,
             Collection<ResidentProfile> living, Set<SubjectId> occupiedStations, int retained, long tick) {
+        return workerTarget(rules, stations, stock, equipment, living, occupiedStations, retained, tick, List.of());
+    }
+    public static int workerTarget(FrontierRuleset rules, Collection<ProductionStationOwnerState> stations,
+            ResourceStockState stock, Collection<ExactEquipmentState> equipment,
+            Collection<ResidentProfile> living, Set<SubjectId> occupiedStations, int retained, long tick, List<LogisticsJob> arrivedSupplies) {
         if (retained < 0 || retained > ResidentWorkPermissions.MAX_WORKERS_PER_KIND || occupiedStations.size() > retained)
             throw new IllegalArgumentException("invalid retained production workforce");
         long waiting = stations.stream().filter(station -> !occupiedStations.contains(station.station().id()))
-                .filter(station -> readyForStaffing(rules, station, stock, equipment, living, tick))
+                .filter(station -> readyForStaffing(rules, station, stock, equipment, living, tick, arrivedSupplies))
                 .map(station -> station.station().id()).distinct().count();
         return Math.max(retained, Math.toIntExact(Math.min(Math.addExact(retained, waiting),
                 ResidentWorkPermissions.MAX_WORKERS_PER_KIND)));
     }
     public static boolean readyForStaffing(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
-            Collection<ExactEquipmentState> equipment, Collection<ResidentProfile> living, long tick) {
+            Collection<ExactEquipmentState> equipment, Collection<ResidentProfile> living, long tick, List<LogisticsJob> arrivedSupplies) {
         return station.supply().filter(order -> {
             var recipe = rules.production().require(order.recipe());
             if (recipe.processingMode() != ProductionRecipe.ProcessingMode.ATTENDED) return false;
             int speed = provisioningSpeed(rules, recipe, living);
-            return speed > 0 && ready(rules, station, stock, equipment, speed, tick);
+            return speed > 0 && ready(rules, station, stock, equipment, speed, tick, arrivedSupplies);
         }).isPresent();
     }
     public static int attendanceSpeed(FrontierRuleset rules, ProductionRecipe.Id recipe, ResidentProfile worker) {
@@ -69,10 +74,15 @@ public final class StationSupplyPlanning {
     }
     public static boolean ready(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             Collection<ExactEquipmentState> equipment, int speed, long tick) {
+        return ready(rules, station, stock, equipment, speed, tick, List.of());
+    }
+    public static boolean ready(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
+            Collection<ExactEquipmentState> equipment, int speed, long tick, List<LogisticsJob> arrivedSupplies) {
         var order = station.supply().orElse(null);
         if (order == null || !stock.allocations().retains(station.owner(), order.output())
                 || station.machine().operation().filter(operation -> !operation.transformed()).isPresent() || station.pending().isPresent()
-                || suppliedBatch(rules.workCatalog(), rules.production(), station, stock, speed, tick).isEmpty()) return false;
+                || suppliedBatch(rules.workCatalog(), rules.production(), station, stock, speed, tick,
+                    order.maintenance().isEmpty() ? arrivedSupplies : List.of()).isEmpty()) return false;
         if (order.maintenance().isPresent()) {
             var target = order.maintenance().orElseThrow();
             if (equipment.stream().noneMatch(value -> value.owner().subject().equals(target.id()) && !value.nativePending() && value.reservation().isEmpty()

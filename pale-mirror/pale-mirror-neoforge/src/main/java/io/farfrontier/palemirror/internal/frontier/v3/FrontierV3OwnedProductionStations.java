@@ -19,6 +19,22 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 /** Supplies bounded current physical attendance to installed owners. Machines
  * sleep between their own clock boundaries and changed peer publications. */
 final class FrontierV3OwnedProductionStations {
+    static List<LogisticsJob> arrivedSupplies(ServerLevel level, FrontierV3SecurityOwners.LogisticsHandle logistics,
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents) {
+        if (logistics == null) return List.of();
+        return logistics.state().stream().flatMap(state -> state.jobs().values().stream())
+                .filter(job -> job.assignedStationDelivery().filter(port -> port.port() == ActorContainerItemOrder.StationPort.FUEL).isPresent())
+                .filter(job -> courierAtPort(level, residents.get(job.actor()), job)).toList();
+    }
+    private static boolean courierAtPort(ServerLevel level, FrontierV3ResidentOwners.ResidentHandle courier, LogisticsJob job) {
+        if (courier == null || courier.authorityView().filter(value -> value.state().permitsActuation(job.admission().successor())).isEmpty())
+            return false;
+        var body = courier.bodyView().map(value -> value.state()).orElse(null);
+        if (body == null || body.travel().isPresent() || !body.body().location().supportingSurface().equals(job.target())) return false;
+        var entity = level.getEntity(ActorBodyId.entityId(body.body().owner().world(), job.actor()));
+        return entity instanceof Villager resident ? FrontierV3SemanticMovement.arrived(level, resident, job.target())
+                : FrontierV3BodyVacancy.read(level, body).isPresent();
+    }
     private final List<Entry> entries;
     private final Map<CanonicalOwnerId, Entry> byOwner;
     private final FrontierV3DueQueue<CanonicalOwnerId> currentReviews = new FrontierV3DueQueue<>(Comparator.comparing(CanonicalOwnerId::subject));

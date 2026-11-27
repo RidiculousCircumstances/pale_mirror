@@ -83,7 +83,7 @@ public final class SettlementProductionReview {
                     || !offered.returnTo().equals(input.body().body().location().supportingSurface()) || input.station().isEmpty()
                     || !input.station().orElseThrow().station().equals(offered.station())
                     || offered.awaitingSupply().isPresent() && (!input.station().orElseThrow().supply().equals(offered.awaitingSupply())
-                        || input.attendancePlan().filter(plan -> attendanceReady(plan.rules(), input, input.station().orElseThrow())).isEmpty())
+                        || input.attendancePlan().filter(plan -> attendanceReady(plan, input, input.station().orElseThrow())).isEmpty())
                     || offered.processing().isPresent() && input.station().orElseThrow().machine().operation()
                         .filter(value -> !value.transformed() || !value.equals(offered.operation()) || !offered.materials().isEmpty()).isPresent()
                     || state.people().values().stream().flatMap(value -> value.production().stream()).filter(HouseholdProductionJob::occupiesStation)
@@ -200,16 +200,17 @@ public final class SettlementProductionReview {
             SettlementActivityState.Person person, HouseholdProductionJob job, Input input) {
         var plan = input.attendancePlan().orElse(null); var station = input.station().orElse(null);
         if (plan != null && !plan.mealReady() && input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, actor) && station != null) {
-            if (attendanceReady(plan.rules(), input, station))
+            if (attendanceReady(plan, input, station))
                 return changed(state, actor, person.withProduction(Optional.of(job.continuing(station.supply().orElseThrow(), input.tick()))), state.stock());
         }
         return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
     }
-    private static boolean attendanceReady(FrontierRuleset rules, Input input, ProductionStationOwnerState station) {
+    private static boolean attendanceReady(AttendancePlan plan, Input input, ProductionStationOwnerState station) {
+        var rules = plan.rules();
         return station.supply().filter(order -> order.maintenance().isEmpty()
                 && StationSupplyPlanning.requiresWorker(rules.production(), station)
                 && StationSupplyPlanning.ready(rules, station, input.resources(), List.of(),
-                    StationSupplyPlanning.attendanceSpeed(rules, order.recipe(), input.authority().profile().orElseThrow()), input.tick())).isPresent();
+                    StationSupplyPlanning.attendanceSpeed(rules, order.recipe(), input.authority().profile().orElseThrow()), input.tick(), plan.couriers())).isPresent();
     }
     private static HouseholdProductionJob reapproach(HouseholdProductionJob job, long tick) {
         return job.active(job.phase() == HouseholdProductionJob.Phase.TAKE ? HouseholdProductionJob.Phase.TO_SOURCE : HouseholdProductionJob.Phase.TO_DESTINATION, job.trip(), tick);
