@@ -93,6 +93,7 @@ final class FrontierV3ResidentEconomy {
                 .forEach(person -> residentHomes.put(person.declaration().id(), home)));
         foodPilot.onOutputReady(homeId -> homes.stream().filter(value -> value.home.owner.subject().equals(homeId)).forEach(value -> {
             value.outputStockRevision = -1;
+            value.wakeOutputPickup();
             value.plans.keySet().forEach(this::wake);
         }));
         mining = new FrontierV3OwnedMining(bootstrap, bindings, residents, system, ready);
@@ -448,6 +449,23 @@ final class FrontierV3ResidentEconomy {
             bindings.economicCompletionReady(home.owner);
             ready.run();
         }
+        private void wakeOutputPickup() {
+            home.state().ifPresent(state -> state.people().forEach((actor, person) -> person.meal()
+                    .filter(meal -> meal.stage() == SettlementActivityState.Stage.ACTIVE && meal.activity().phase() == ResidentMeal.Phase.TAKE
+                        && meal.storageSupply().isPresent())
+                    .ifPresent(meal -> mealDeadlines.schedule(actor, meal.phaseAt()))));
+            bindings.economicCompletionReady(home.owner);
+        }
+        private OptionalLong admittedMealDeadline(SettlementActivityState.Meal meal) {
+            if (meal.stage() == SettlementActivityState.Stage.CLEARING || meal.stage() == SettlementActivityState.Stage.RELEASING)
+                return OptionalLong.of(meal.phaseAt());
+            if (meal.stage() != SettlementActivityState.Stage.ACTIVE) return OptionalLong.empty();
+            return switch (meal.activity().phase()) {
+                case TAKE -> OptionalLong.of(meal.phaseAt());
+                case CONSUME -> OptionalLong.of(Math.addExact(meal.phaseAt(), bootstrap.ruleset().residentLife().routines().eatingTicks()));
+                default -> OptionalLong.empty();
+            };
+        }
         private void observeMealDeadlines(SettlementActivityState state, long tick) {
             if (state == mealClockState) return;
             var before = mealClockState;
@@ -465,10 +483,7 @@ final class FrontierV3ResidentEconomy {
                 }
                 if (!changed) return;
                 mealDeadlines.cancel(actor);
-                meal.filter(value -> value.stage() == SettlementActivityState.Stage.ACTIVE
-                        && value.activity().phase() == ResidentMeal.Phase.CONSUME)
-                        .ifPresent(value -> mealDeadlines.schedule(actor,
-                                Math.addExact(value.phaseAt(), bootstrap.ruleset().residentLife().routines().eatingTicks())));
+                meal.ifPresent(value -> admittedMealDeadline(value).ifPresent(at -> mealDeadlines.schedule(actor, at)));
             });
         }
         private void resumeCurrent(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) {
@@ -494,7 +509,7 @@ final class FrontierV3ResidentEconomy {
                 if (pending != null && !pending.isDone()) return;
                 stockExecutionReady.set(false);
                 reviewedStock = request;
-                advanceReady(level, environment, use.resident());
+                advanceReady(level, environment, use.resident(), true);
                 return;
             }
             reviewedStock = null;
@@ -511,7 +526,7 @@ final class FrontierV3ResidentEconomy {
             }).orElse(null);
             if (actor == null) return;
             timedMealReview = actor;
-            advanceReady(level, environment, actor);
+            advanceReady(level, environment, actor, true);
             if (mealDeadlines.ready(tick)) {
                 if (!reviews.containsKey(actor)) bindings.economicCompletionReady(home.owner);
             } else mealDeadlines.firstDeadline().ifPresent(at -> currentDeadlines.schedule(home.owner, at));
@@ -527,6 +542,9 @@ final class FrontierV3ResidentEconomy {
         }
         /** One already-admitted ready transition; never an unbounded household rescan. */
         void advanceReady(ServerLevel level, FrontierV3ResidentEnvironment environment, SubjectId actor) {
+            advanceReady(level, environment, actor, false);
+        }
+        private void advanceReady(ServerLevel level, FrontierV3ResidentEnvironment environment, SubjectId actor, boolean admittedOnly) {
             nativeLevel = level;
             if (home.failed() || stock.failed()) throw new IllegalStateException("household participant stopped");
             if (home.state().isEmpty() || stock.read().isEmpty()) return;
@@ -541,6 +559,8 @@ final class FrontierV3ResidentEconomy {
                 publishReview(actor, pending, level.getGameTime()); reviews.remove(actor);
             }
             var use = home.state().orElseThrow().stock();
+            if (admittedOnly && use.filter(value -> value.resident().equals(actor)).isEmpty()
+                    && meal(actor).filter(value -> admittedMealDeadline(value).orElse(Long.MAX_VALUE) <= level.getGameTime()).isEmpty()) return;
             if (use.filter(value -> value.resident().equals(actor)).isPresent()) resources.advance(level);
             due.schedule(actor, level.getGameTime());
             var selected = due.poll(level.getGameTime(), actor::equals).orElseThrow();
