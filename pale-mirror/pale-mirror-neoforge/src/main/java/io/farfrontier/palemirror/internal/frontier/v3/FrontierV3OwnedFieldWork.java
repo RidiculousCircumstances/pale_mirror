@@ -29,7 +29,10 @@ final class FrontierV3OwnedFieldWork {
     private static final class Preparation {
         final Input input;
         List<Person> people;
-        List<SubjectId> fields;
+        private record Pickup(Tool tool, ShipmentEndpoint endpoint) { }
+        private record FieldCandidates(SubjectId site, int ordinal, List<Pickup> pickups) { }
+        final NavigableMap<Long, FieldCandidates> candidates = new TreeMap<>();
+        long candidateCount;
         Map<ResourceSiteKind, Long> cropDemand;
         Map<ResourceSiteKind, Long> cropDeadlines;
         int person, tool, field;
@@ -49,7 +52,8 @@ final class FrontierV3OwnedFieldWork {
             if (ActivityTrace.enabled(traceScope)) {
                 var facts = new TreeMap<String, Object>();
                 facts.put("peopleSeen", input.people().size()); facts.put("peopleEligible", people == null ? -1 : people.size());
-                facts.put("toolsSeen", input.tools().size()); facts.put("fields", fields == null ? -1 : fields.size());
+                facts.put("toolsSeen", input.tools().size()); facts.put("fields", candidates.size());
+                facts.put("candidateCount", candidateCount);
                 facts.put("personCursor", person); facts.put("fieldCursor", field); facts.put("toolCursor", tool);
                 facts.put("routePending", knowledge != null); facts.put("rejectedRoute", rejectedRoute);
                 facts.put("cropDemand", cropDemand == null ? Map.of() : cropDemand);
@@ -86,8 +90,8 @@ final class FrontierV3OwnedFieldWork {
                 // quantities or a hardcoded crop preference.
                 ordered.sort(Comparator.comparing(id -> input.field().fields().declarations().get(id).kind(),
                         OwnedCropDemand.priority(cropDemand, cropDeadlines)));
-                fields = List.copyOf(ordered);
-                routes = new PedestrianRouteCandidates<>((long) people.size() * fields.size() * input.tools().size(), 4);
+                collectCandidates(ordered);
+                routes = new PedestrianRouteCandidates<>(candidateCount, 4);
                 return Optional.empty();
             }
             var result = routes.advance(this::candidate, PreparationSliceBudget.bounded(4));
@@ -111,21 +115,46 @@ final class FrontierV3OwnedFieldWork {
                     new CultivationJob.ToolReturn(returnEndpoint, returnSlot), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                     worker.body().body().location().supportingSurface(), Optional.empty(), input.tick()))));
         }
+        private void collectCandidates(List<SubjectId> fields) {
+            if (people.isEmpty()) return;
+            var retained = new HashSet<CanonicalOwnerId>();
+            input.field().jobs().values().stream().filter(CultivationJob::retainsToolClaim)
+                    .forEach(job -> retained.add(job.toolClaim().target()));
+            var bootstrap = input.geometry().bootstrap();
+            var pickups = new ArrayList<Pickup>();
+            for (var source : input.tools()) {
+                var tool = source.state();
+                if (!(source.hot() || source.cold() || source.canonicalNative()) || tool.retired() || tool.nativePending()
+                        || tool.reservation().isPresent() || retained.contains(tool.owner())) continue;
+                EquipmentSourceAccess.pickup(source.storage(), tool.item(), bootstrap)
+                        .ifPresent(endpoint -> pickups.add(new Pickup(source, endpoint)));
+            }
+            var byCrop = new EnumMap<ResourceSiteKind, List<Pickup>>(ResourceSiteKind.class);
+            for (var id : fields) {
+                var kind = input.field().fields().declarations().get(id).kind();
+                if (!FieldWorkDemand.available(input.field().fields().cycle(id), cropDemand.getOrDefault(kind, 0L) > 0)) continue;
+                var valid = byCrop.computeIfAbsent(kind, crop -> {
+                    var requirements = FieldEquipment.requirements(crop);
+                    return pickups.stream().filter(pickup -> requirements.serviceable(bootstrap.ruleset().tools(), pickup.tool().state().item())).toList();
+                });
+                if (valid.isEmpty()) continue;
+                candidates.put(candidateCount, new FieldCandidates(id, candidates.size(), valid));
+                candidateCount += (long) people.size() * valid.size();
+            }
+        }
         private Optional<PedestrianRouteCandidates.Choice<Choice>> candidate(long index) {
-            // Visit workers before trying every tool of the first worker. The
-            // retained window must contain alternatives, not one person's prefix.
-            person = (int) (index % people.size());
-            long remaining = index / people.size(); tool = (int) (remaining % input.tools().size());
-            field = (int) (remaining / input.tools().size());
-            var worker = people.get(person); var id = fields.get(field); var cycle = input.field().fields().cycle(id);
-            var kind = input.field().fields().declarations().get(id).kind(); var source = input.tools().get(tool); var item = source.state();
-            if (!FieldWorkDemand.available(cycle, cropDemand.getOrDefault(kind, 0L) > 0)) return Optional.empty();
-            if (!(source.hot() || source.cold() || source.canonicalNative()) || item.retired() || item.nativePending() || item.reservation().isPresent()
-                    || input.field().jobs().values().stream().anyMatch(job -> job.retainsToolClaim() && job.toolClaim().target().equals(item.owner()))
-                    || !(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(source.storage().container().id())
-                    || !FieldEquipment.requirements(kind).serviceable(input.geometry().bootstrap().ruleset().tools(), item.item())) return Optional.empty();
-            var declared = EquipmentSourceAccess.pickup(source.storage(), item.item(), input.geometry().bootstrap());
-            if (declared.isEmpty()) return Optional.empty(); var endpoint = declared.orElseThrow();
+            // The field and tool predicates are constant for the captured advice.
+            // Only usable triples enter the bounded overlap of route requests.
+            var group = candidates.floorEntry(index);
+            long relative = index - group.getKey();
+            person = (int) (relative % people.size());
+            tool = (int) (relative / people.size());
+            field = group.getValue().ordinal();
+            var worker = people.get(person);
+            var id = group.getValue().site();
+            var pickup = group.getValue().pickups().get(tool);
+            var source = pickup.tool();
+            var endpoint = pickup.endpoint();
             var home = input.field().owner().subject();
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home, worker.body().body().location().supportingSurface()));
             passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint));
