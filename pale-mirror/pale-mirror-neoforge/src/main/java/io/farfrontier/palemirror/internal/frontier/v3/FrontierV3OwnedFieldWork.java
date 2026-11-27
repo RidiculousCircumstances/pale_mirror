@@ -97,9 +97,10 @@ final class FrontierV3OwnedFieldWork {
             var result = routes.advance(this::candidate, PreparationSliceBudget.bounded(4));
             if (result.isEmpty()) { traceGate = routes.pendingCount() > 0 ? "ROUTE_PLANNING" : "FILTERING"; return Optional.empty(); }
             if (result.orElseThrow().isEmpty()) { traceGate = "CANDIDATES_EXHAUSTED"; return Optional.of(new Result(Optional.empty())); }
-            var selected = result.orElseThrow().orElseThrow().value();
+            var found = result.orElseThrow().orElseThrow();
+            var selected = found.value();
             var worker = selected.worker(); var id = selected.site(); var source = selected.source();
-            var item = source.state(); var endpoint = selected.endpoint().withStation(result.orElseThrow().orElseThrow().route().route().getLast());
+            var item = source.state(); var endpoint = selected.endpoint().withStation(found.route().destination().orElseThrow());
             var slot = (InventoryCustody.ContainerSlot) item.item().custody();
             var returnEndpoint = source.returning().container().storage().orElseThrow().endpoint();
             var returnSlot = slot.containerId().equals(returnEndpoint.containerId()) ? slot : new InventoryCustody.ContainerSlot(returnEndpoint.containerId(), 0);
@@ -168,7 +169,7 @@ final class FrontierV3OwnedFieldWork {
                     pickupContacts.put(key, contacts);
                 }
                 if (contacts.isEmpty()) return Optional.empty();
-                var request = knowledge.routeToAnyRequest(worker.body().body().location().supportingSurface(), contacts);
+                var request = knowledge.routeToAnyRequest(worker.body().body().location().supportingSurface(), contacts, PedestrianRouteExtent.ACTIVITY_SEGMENT);
                 return Optional.of(new PedestrianRouteCandidates.Choice<>(new Choice(worker, id, source, endpoint), request));
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                 if (unavailable.awaitable()) throw unavailable;

@@ -23,11 +23,12 @@ final class FrontierV3OwnedLogisticsPlanning {
     }
     record Input(FrontierWorldState geometry, LogisticsOwnerState owner, ResourceStockState stock,
             Map<SubjectId, ResourceStockGenesis.Source> sources, List<ExactEquipmentState> equipment,
-            List<Worker> workers, List<CargoDeliveryNeed> needs, Set<SubjectId> buffers) {
+            List<Worker> workers, List<CargoDeliveryNeed> needs, Set<SubjectId> buffers,
+            Map<SubjectId, Map<SubjectId, Integer>> withheld) {
         Input(FrontierWorldState geometry, LogisticsOwnerState owner, ResourceStockState stock,
                 Map<SubjectId, ResourceStockGenesis.Source> sources, List<ExactEquipmentState> equipment,
                 List<Worker> workers, List<CargoDeliveryNeed> needs) {
-            this(geometry, owner, stock, sources, equipment, workers, needs, Set.of());
+            this(geometry, owner, stock, sources, equipment, workers, needs, Set.of(), Map.of());
         }
     }
     private record RequestKey(CanonicalOwnerId requester, SubjectId id, CargoDeliveryNeed.Route route, Object payload) {
@@ -137,9 +138,17 @@ final class FrontierV3OwnedLogisticsPlanning {
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.owner().owner().subject()),
                     new CommandId("executor:delivery-plan/" + UUID.nameUUIDFromBytes(selected.key().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))));
         }
+        private Map<SubjectId, Integer> unavailablePickupLots(CustodyAccount account) {
+            var unavailable = input.owner().unavailablePickupLots(account);
+            var withheld = input.withheld().get(account.id());
+            if (withheld == null) return unavailable;
+            var combined = new HashMap<>(unavailable);
+            withheld.forEach((id, count) -> combined.merge(id, count, Math::max));
+            return combined;
+        }
         private int pickupQuantity(CustodyAccount account, String kind) {
             return FungibleResourceCustodySupport.unclaimedQuantity(input.stock().resources(), account.id(), input.owner().owner().subject(), kind,
-                    input.owner().unavailablePickupLots(account));
+                    unavailablePickupLots(account));
         }
         private List<ShipmentEndpoint> stores(boolean source) {
             var need = currentNeed;
@@ -437,7 +446,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                         .filter(value -> pickupQuantity(value, material.kind()) > 0).max(Comparator.comparingInt(value -> pickupQuantity(value, material.kind()))).orElse(null);
                 if (account == null) return Optional.empty();
                 portion = FungibleResourceCustodySupport.selectAtAccount(input.stock().resources(), account.id(), input.owner().owner().subject(), material.kind(),
-                        Math.min(material.quantity(), pickupQuantity(account, material.kind())), input.owner().unavailablePickupLots(account));
+                        Math.min(material.quantity(), pickupQuantity(account, material.kind())), unavailablePickupLots(account));
                 if (portion.isEmpty()) return Optional.empty();
             } else {
                 var exact = (CargoDeliveryNeed.Equipment) selected.value().payload();
@@ -489,7 +498,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                     int quantity = Math.min(headroom, pickupQuantity(account, material.kind()));
                     if (quantity == 0) continue;
                     var portion = FungibleResourceCustodySupport.selectAtAccount(input.stock().resources(), account.id(),
-                            input.owner().owner().subject(), material.kind(), quantity, input.owner().unavailablePickupLots(account));
+                            input.owner().owner().subject(), material.kind(), quantity, unavailablePickupLots(account));
                     if (portion.isEmpty()) continue;
                     var carried = (ActorContainerItemOrder.Portion.Fungible) trip.take().portion();
                     var next = new ActorContainerItemOrder(trip.take().ownerId(), trip.take().actorId(), ActorContainerItemOrder.Direction.TAKE,

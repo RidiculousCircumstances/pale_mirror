@@ -101,11 +101,14 @@ public final class SettlementProductionPlanning {
                 Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(ContainerRecord::id)
                 .collect(java.util.stream.Collectors.toSet());
         var commitments = pickupCommitments(couriers);
+        var fuelsToProduce = demand.chain().stream().flatMap(process -> process.fuels().keySet().stream())
+                .collect(java.util.stream.Collectors.toSet());
         var candidates = steps.stream().map(step -> retainPickups(step, stock, commitments))
                 .sorted(Comparator.comparing((SettlementProductionPlan.Step step) ->
                         priorities.get(rules.production().require(step.recipe()).product().itemKind()), Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(step -> step.phase() != SettlementProductionPlan.Phase.WORK)
                         .thenComparing(step -> !retained.contains(step.id()))
+                        .thenComparing(step -> !fuelsToProduce.contains(rules.production().require(step.recipe()).product().itemKind()))
                         .thenComparingLong(SettlementProductionPlan.Step::currentHeat)
                         .thenComparing(step -> step.id().value())).toList();
         var allocation = new SettlementWorkAllocation(stock, warehouses, managed);

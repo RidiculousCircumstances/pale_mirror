@@ -9,18 +9,25 @@ import java.util.*;
 public record TreeFelling(TreeReference tree, long sourceRevision, BlockExtractionBatch batch) {
     public TreeFelling { Objects.requireNonNull(tree); Objects.requireNonNull(batch);
         if (sourceRevision < 1) throw new IllegalArgumentException("felling needs the exact source revision"); }
+    public static int affordableLogs(ForestTree tree, ExactItemStack tool, FrontierRuleset rules) {
+        var requirement = rules.forestry().tool();
+        if (!rules.tools().serviceable(tool, requirement)) return 0;
+        int wear = tool.condition().remaining() - rules.tools().require(tool.itemKind()).maintenanceReserve();
+        return Math.min(tree.remaining(), Math.min(rules.forestry().cargoItems(), wear / requirement.wear()));
+    }
     public static TreeFelling prepareKnown(ForestTree tree, ActorExecutionId execution, SurfaceAnchor station,
                                            String operation, ForestryRules rules) {
-        if (tree.remaining() < 1 || tree.remaining() > Math.min(BlockExtractionBatch.MAX_BLOCKS, rules.cargoItems()))
-            throw new IllegalArgumentException("tree does not fit the supported extraction/cargo envelope");
-        var descriptor = tree.declaration(); var remaining = new ArrayList<Integer>();
-        for (int i = 0; i < descriptor.logs().size(); i++) if (tree.present(i)) remaining.add(i);
-        // The contact remains until last; no persistent upper-trunk remnant from our own cut.
-        remaining.sort(Comparator.<Integer>comparingInt(i -> descriptor.logs().position(descriptor.origin(), i).y()).reversed()
-                .thenComparingInt(Integer::intValue));
+        return prepareKnown(tree, execution, station, operation, rules, tree.remaining());
+    }
+    public static TreeFelling prepareKnown(ForestTree tree, ActorExecutionId execution, SurfaceAnchor station,
+                                           String operation, ForestryRules rules, int count) {
+        if (count < 1 || count > Math.min(tree.remaining(), Math.min(BlockExtractionBatch.MAX_BLOCKS, rules.cargoItems())))
+            throw new IllegalArgumentException("cut does not fit the available tree and extraction/cargo envelope");
+        var descriptor = tree.declaration();
+        var remaining = remainingFromTop(tree);
         var contact = descriptor.logs().position(descriptor.origin(), remaining.getLast());
         var effects = new ArrayList<BlockExtraction>();
-        for (int log : remaining) {
+        for (int log : remaining.subList(0, count)) {
             var source = descriptor.logs().block(log);
             var definition = rules.requireHarvest(descriptor.species(), source.kind()).definition(source, rules.tool());
             effects.add(BlockExtraction.prepareKnown(operation + "/log-" + log, execution,
@@ -29,13 +36,22 @@ public record TreeFelling(TreeReference tree, long sourceRevision, BlockExtracti
         var batch = new BlockExtractionBatch(operation, execution, station, contact, effects); batch.totalOutput();
         return new TreeFelling(tree.reference(), tree.revision(), batch);
     }
+    private static List<Integer> remainingFromTop(ForestTree tree) {
+        var descriptor = tree.declaration();
+        var remaining = new ArrayList<Integer>();
+        for (int i = 0; i < descriptor.logs().size(); i++) if (tree.present(i)) remaining.add(i);
+        // Keep the lowest contact until the final cut, including partial cuts.
+        remaining.sort(Comparator.<Integer>comparingInt(i -> descriptor.logs().position(descriptor.origin(), i).y()).reversed()
+                .thenComparingInt(Integer::intValue));
+        return remaining;
+    }
     public boolean matchesCurrent(ForestTree source, ForestryRules rules) {
         try { requireCurrent(source, rules); return true; }
         catch (IllegalArgumentException changed) { return false; }
     }
     public void requireCurrent(ForestTree source, ForestryRules rules) {
         if (!tree.matches(source.declaration()) || source.revision() != sourceRevision
-                || !equals(prepareKnown(source, batch.execution(), batch.workStation(), batch.operationId(), rules)))
+                || !equals(prepareKnown(source, batch.execution(), batch.workStation(), batch.operationId(), rules, batch.effects().size())))
             throw new IllegalArgumentException("felling replaced its exact current object membership or consequence");
     }
     /** A consequence suffix is valid only after this exact already-settled prefix.
@@ -48,21 +64,24 @@ public record TreeFelling(TreeReference tree, long sourceRevision, BlockExtracti
         if (!tree.matches(source.declaration()) || applied < 0 || applied >= batch.effects().size()
                 || source.revision() != Math.addExact(sourceRevision, applied))
             throw new IllegalArgumentException("felling source generation/revision no longer matches its settled prefix");
+        var descriptor = source.declaration();
+        var remaining = remainingFromTop(source);
+        if (remaining.size() < batch.effects().size() - applied
+                || !batch.contact().equals(descriptor.logs().position(descriptor.origin(), remaining.getLast())))
+            throw new IllegalArgumentException("felling lost its current source contact");
         var indices = new HashSet<Integer>();
         for (int i = 0; i < batch.effects().size(); i++) {
             var effect = batch.effects().get(i);
             int log = source.declaration().logs().indexOf(source.declaration().origin(), effect.target());
             if (log < 0 || !indices.add(log) || !effect.definition().before().equals(source.declaration().logs().block(log))
                     || i < applied && (source.present(log) || !source.extracted(log) || !source.extractionOperation(log).equals(Optional.of(effect.operationId())))
-                    || i >= applied && !source.present(log))
+                    || i >= applied && log != remaining.get(i - applied))
                 throw new IllegalArgumentException("felling consequence replaced a source or settled log");
             var definition = rules.requireHarvest(source.declaration().species(), effect.definition().before().kind()).definition(effect.definition().before(), rules.tool());
             if (!effect.equals(io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.prepareKnown(
                     batch.operationId() + "/log-" + log, batch.execution(), effect.target(), definition, effect.definition().before())))
                 throw new IllegalArgumentException("felling consequence differs from its declared harvest rule");
         }
-        if (source.remaining() != batch.effects().size() - applied)
-            throw new IllegalArgumentException("felling suffix omitted available source logs");
     }
 
 }

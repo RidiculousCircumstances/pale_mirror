@@ -101,6 +101,26 @@ class ForestryDepartureLoanTest {
                 assertEquals(resume.successor(), next.work().orElseThrow().felling().batch().execution()); }
         }
     }
+    @Test void aWornAxeCanCutTheTopAndLeaveTheContactForASecondVisit() {
+        var f = new Fixture();
+        var origin = new BlockPosition(1, 65, 0);
+        var log = new BlockExtraction.Block("minecraft:oak_log", Map.of("axis", "y"));
+        var tree = ForestTree.initial(new TreeDescriptor(new TreeId(new UUID(0, 4)), 1, "minecraft:oak", "minecraft:oak", origin,
+                TreeBlocks.capture(origin, Map.of(origin, log, origin.offset(0, 1, 0), log, origin.offset(0, 2, 0), log, origin.offset(0, 3, 0), log))));
+        var axe = new ExactItemStack(new SubjectId("item:worn-axe"), HOME, "minecraft:iron_axe", 1,
+                new InventoryCustody.Actor(PERSON), new ItemCondition(250, 247));
+        int logs = TreeFelling.affordableLogs(tree, axe, RULES);
+        assertEquals(2, logs);
+        var cut = TreeFelling.prepareKnown(tree, f.acquire.successor(), AT, "forest:partial", RULES.forestry(), logs);
+        assertTrue(cut.matchesCurrent(tree, RULES.forestry()));
+        assertEquals(origin, cut.batch().contact());
+        assertEquals(List.of(origin.offset(0, 3, 0), origin.offset(0, 2, 0)), cut.batch().effects().stream().map(BlockExtraction::target).toList());
+        var first = cut.batch().effects().getFirst();
+        int index = tree.declaration().logs().indexOf(origin, first.target());
+        assertTrue(cut.matchesProgress(tree.extract(index, first.operationId()), 1, RULES.forestry()));
+        assertFalse(cut.matchesProgress(tree.without(index), 1, RULES.forestry()));
+    }
+
     @Test void shiftEndRetainsPaidChoppingAndRestartsFromTheTreeApproach() {
         var f = new Fixture();
         var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
@@ -130,7 +150,7 @@ class ForestryDepartureLoanTest {
         var anotherContact = AT.offset(0, 0, 1);
         var rejected = new ForestryWorkReview.Input(PERSON, Optional.of(next), f.authority, f.body, economy, f.tool, stock,
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), false, true, 101, Optional.empty(), true, Optional.empty(), Optional.of(anotherContact));
+                Optional.empty(), Optional.empty(), false, true, 101, Optional.empty(), true, Optional.empty(), Optional.of(anotherContact), false);
         var alternate = ForestryWorkReview.review(resumed, RULES, rejected).orElseThrow().apply(resumed).jobs().get(PERSON);
         assertEquals(Optional.of(anotherContact), alternate.goal());
         assertEquals(next.work().orElseThrow().progress(), alternate.work().orElseThrow().progress());

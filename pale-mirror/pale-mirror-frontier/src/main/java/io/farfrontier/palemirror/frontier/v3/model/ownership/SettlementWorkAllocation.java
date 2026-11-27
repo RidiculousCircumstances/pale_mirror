@@ -95,12 +95,12 @@ final class SettlementWorkAllocation {
 
     private boolean support(SettlementProductionPlan.Step step, Map<String, Long> materials, long requiredHeat, boolean compatibleAfterIgnition) {
         long missing = requiredHeat - coveredHeat(step);
-        var fuel = reserveFuel(step, materials, missing, true, compatibleAfterIgnition);
+        var fuel = reserveFuel(step, materials, missing, true, compatibleAfterIgnition, false);
         return (missing <= 0 || !fuel.isEmpty()) && assign(step, materials, fuel);
     }
 
     boolean reservePartialHeat(SettlementProductionPlan.Step step) {
-        var fuel = reserveFuel(step, Map.of(), step.currentHeat() - coveredHeat(step), false, true);
+        var fuel = reserveFuel(step, Map.of(), step.currentHeat() - coveredHeat(step), false, true, false);
         return !fuel.isEmpty() && assign(step, false, Map.of(), fuel);
     }
 
@@ -110,16 +110,20 @@ final class SettlementWorkAllocation {
         assign(step, false, materials, Map.of());
         long backed = coveredHeat(step);
         long target = step.preferredFuel().isPresent() ? step.heat() : step.currentHeat();
-        assign(step, false, Map.of(), reserveFuel(step, Map.of(), target - backed, false, step.phase() == SettlementProductionPlan.Phase.WORK));
+        // A fallback may finish the current batch. An optional next load
+        // must respect the chosen fuel chain and leave its feedstock usable.
+        assign(step, false, Map.of(), reserveFuel(step, Map.of(), target - backed, false,
+                step.phase() == SettlementProductionPlan.Phase.WORK, step.preferredFuel().isPresent()));
     }
 
     private Map<String, Long> reserveFuel(SettlementProductionPlan.Step step, Map<String, Long> materials,
-            long missing, boolean complete, boolean compatibleAfterIgnition) {
+            long missing, boolean complete, boolean compatibleAfterIgnition, boolean preferredOnly) {
         if (step.fuelPort().isEmpty() || missing <= 0) return Map.of();
         var port = step.fuelPort().orElseThrow();
         var reserved = step.fuels().keySet().stream().filter(item -> budget.reserved(use(step, port, item)) > 0).min(String::compareTo);
         var present = step.fuels().keySet().stream().filter(item -> SettlementProductionPlanning.present(stock, port, item) > 0).min(String::compareTo);
-        var candidates = step.fuels().keySet().stream().sorted(Comparator
+        var candidates = step.fuels().keySet().stream()
+                .filter(kind -> !preferredOnly || step.preferredFuel().filter(kind::equals).isPresent()).sorted(Comparator
                 .comparing((String kind) -> step.phase() == SettlementProductionPlan.Phase.SUPPLY && present.filter(kind::equals).isEmpty())
                 .thenComparing(kind -> step.preferredFuel().filter(kind::equals).isEmpty()).thenComparing(kind -> kind)).toList();
         for (String kind : candidates) {

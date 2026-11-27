@@ -6,7 +6,8 @@ import java.util.*;
 
 /** Bounded consequences of one completed interaction with a family-declared composite object.
  * The owning capability proves source membership; this common value never recognizes a tree,
- * selects work or increases ordinary single-block interaction reach. */
+ * selects work or increases ordinary single-block interaction reach. The family
+ * may use a surviving part of the object as the contact across several cuts. */
 public record BlockExtractionBatch(String operationId, ActorExecutionId execution,
                                    SurfaceAnchor workStation, BlockPosition contact,
                                    List<BlockExtraction> effects) {
@@ -18,8 +19,7 @@ public record BlockExtractionBatch(String operationId, ActorExecutionId executio
                 || effects.isEmpty() || effects.size() > MAX_BLOCKS
                 || effects.stream().anyMatch(effect -> !effect.execution().equals(execution))
                 || effects.stream().map(BlockExtraction::target).distinct().count() != effects.size()
-                || effects.stream().map(BlockExtraction::operationId).distinct().count() != effects.size()
-                || effects.stream().noneMatch(effect -> effect.target().equals(contact)))
+                || effects.stream().map(BlockExtraction::operationId).distinct().count() != effects.size())
             throw new IllegalArgumentException("invalid bounded composite extraction declaration");
     }
     public List<BlockExtraction.Output> totalOutput() {

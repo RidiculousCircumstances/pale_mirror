@@ -13,13 +13,14 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
         this(requester, id, route, payload, false);
     }
     /** Current material deficit, less manifests already committed to this port.
-     * Ordinary warehouse collection and exact equipment remain indivisible. */
+     * A fungible collection covers its source only until the pickup. */
     public Optional<CargoDeliveryNeed> remainingAfter(Collection<LogisticsJob> jobs) {
         return remainingAfter(jobs, ResourceAllocationState.fresh());
     }
     public Optional<CargoDeliveryNeed> remainingAfter(Collection<LogisticsJob> jobs, ResourceAllocationState allocations) {
         var destination = materialDestination();
-        if (destination.isEmpty()) return jobs.stream().anyMatch(this::indivisibleCoveredBy) ? java.util.Optional.empty() : java.util.Optional.of(this);
+        if (fungibleCollection()) return jobs.stream().anyMatch(job -> job.pendingPickup() && indivisibleCoveredBy(job)) ? Optional.empty() : Optional.of(this);
+        if (destination.isEmpty()) return jobs.stream().anyMatch(this::indivisibleCoveredBy) ? Optional.empty() : Optional.of(this);
         var material = (Material) payload;
         long committed = jobs.stream().filter(job -> job.pendingDestination(requester, destination.orElseThrow(), material.kind()))
                 .filter(job -> job.economicUse().map(use -> allocations.retains(use.producer(), use.step())).orElse(true))
@@ -27,6 +28,17 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
                 .mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
         return committed >= material.quantity() ? java.util.Optional.empty() : java.util.Optional.of(new CargoDeliveryNeed(requester, id, route,
                 new Material(material.kind(), Math.toIntExact(material.quantity() - committed)), unblocksWork));
+    }
+    public boolean fungibleCollection() {
+        return route instanceof Collect && payload instanceof Material;
+    }
+    boolean acceptsCollection(LogisticsJob job) {
+        return route instanceof Collect collect && payload instanceof Material material && job.requester().equals(requester)
+                && job.request().equals(id) && job.cargo() instanceof LogisticsJob.Materials cargo
+                && cargo.trip().following().isEmpty() && cargo.trip().gathered().isEmpty()
+                && CargoTrip.material(cargo.trip().take()).sourceCustody().equals(collect.pickup().custody())
+                && CargoTrip.material(cargo.trip().take()).itemKind().equals(material.kind())
+                && CargoTrip.material(cargo.trip().take()).quantity() <= material.quantity();
     }
     public java.util.Optional<ResourceCustody> materialDestination() {
         var destination = route instanceof Supply supply ? supply.receiving() : route instanceof Relocate move ? move.receiving() : null;

@@ -63,7 +63,11 @@ class ProductionStationOwnerTest {
         var dispatch = StationDeliveryNeeds.read(RULES, state, stock, List.of(), List.of(), state.station().workerStation(), 1000, tick).stream()
                 .filter(need -> need.route() instanceof CargoDeliveryNeed.Collect).findFirst().orElseThrow();
         assertEquals(2, ((CargoDeliveryNeed.Material) dispatch.payload()).quantity());
-        assertTrue(dispatch.unblocksWork(), "the completed batch occupies the attended oven until its output is collected");
+        assertTrue(dispatch.unblocksWork());
+        var newestCollected = OwnedStockFixtures.fresh(stock.owner(), stock.resources().destroy(output.id(), Map.of(next.output(), 1), Map.of()), stock.controllers());
+        var idle = review(f, state, newestCollected, tick + 2, true);
+        assertTrue(idle.machine().operation().isEmpty(), "an older lot cannot retain the already collected operation");
+        assertEquals(Map.of(old.outputId(), 1), newestCollected.resources().accounts().get(output.id()).lotQuantities());
     }
     @Test void completedAttendanceReleasesAtWorkplaceWithoutAnEmptyReturnJourney() {
         var f = fixture(); var machine = f.station(); var stock = f.stock();

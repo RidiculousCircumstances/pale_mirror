@@ -11,6 +11,7 @@ import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import java.time.Duration;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -178,17 +179,14 @@ final class FrontierV3OwnedForestryWork {
                 traceSource = candidate.tree().declaration().id().value().toString();
                 traceSourceCold = candidate.surface().filter(value -> value.permitsCold(candidate.tree())).isPresent();
                 traceSourceNative = candidate.surface().filter(value -> !value.cold() && value.loading().isEmpty()).isPresent();
-                // Selection does not confer custody. Tool and tree owners validate
-                // the exact picked pair again before work.
-                var requirement = rules.forestry().tool();
-                boolean eligible = (traceSourceCold || traceSourceNative || candidate.surface().isEmpty() && worker.hot())
-                        && rules.tools().serviceable(item.item(), new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement(
-                            requirement.ability(), requirement.minimumGrade(), Math.multiplyExact(requirement.wear(), candidate.tree().remaining())));
-                if (!eligible) { traceGate = "TREE_UNAVAILABLE_FOR_TOOL"; tree++; return Optional.empty(); }
+                int logs = TreeFelling.affordableLogs(candidate.tree(), item.item(), rules);
+                if (logs == 0 || !(worker.hot() ? traceSourceNative || traceSourceCold || candidate.surface().isEmpty() : traceSourceCold)) {
+                    traceGate = "TREE_UNAVAILABLE_FOR_TOOL"; tree++; return Optional.empty();
+                }
                 traceGate = "TREE_CONTACTS";
                 if (contacts == null) {
-                    var felling = io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling.prepareKnown(candidate.tree(), acquire.successor(),
-                            pickup, acquire.successor().activityOwnerId().value(), rules.forestry());
+                    var felling = TreeFelling.prepareKnown(candidate.tree(), acquire.successor(),
+                            pickup, acquire.successor().activityOwnerId().value(), rules.forestry(), logs);
                     traceWorkContact = felling.batch().contact().toString();
                     var access = knowledge.interactionAccess(felling.batch().contact(), io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN);
                     contactCoverageComplete = access.coverageComplete();
@@ -202,7 +200,7 @@ final class FrontierV3OwnedForestryWork {
                 contacts = null;
                 tree++;
                 if (station.isPresent()) return offer(rules, worker, item, endpoint, returnEndpoint, returnSlot,
-                        acquire, candidate, station.orElseThrow());
+                        acquire, candidate, station.orElseThrow(), logs);
                 explorationSources.add(candidate.tree().declaration().id());
                 return Optional.empty();
             }
@@ -212,12 +210,12 @@ final class FrontierV3OwnedForestryWork {
         }
         private Optional<Result> offer(FrontierRuleset rules, Person worker, ExactEquipmentState item,
                 ShipmentEndpoint endpoint, ShipmentEndpoint returnEndpoint, InventoryCustody.ContainerSlot returnSlot,
-                ResidentAuthorityChange.Acquire acquire, ForestryOwnerState.Source selected, SurfaceAnchor station) {
+                ResidentAuthorityChange.Acquire acquire, ForestryOwnerState.Source selected, SurfaceAnchor station, int logs) {
             var controller = input.forest().owner();
             traceSource = selected.tree().declaration().id().value().toString();
             var claim = new ExactEquipmentChange.Reserve(item.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_RESERVE,
                     item.acceptedSequences().getOrDefault(controller, 0L) + 1), item.revision(), item.item(), acquire, endpoint);
-            var felling = io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling.prepareKnown(selected.tree(), acquire.successor(), station, acquire.successor().activityOwnerId().value(), rules.forestry());
+            var felling = TreeFelling.prepareKnown(selected.tree(), acquire.successor(), station, acquire.successor().activityOwnerId().value(), rules.forestry(), logs);
             long units = 0;
             for (var effect : felling.batch().effects()) {
                 var definition = rules.workCatalog().require(effect.definition().before().kind(), WorkOperation.EXTRACT);
@@ -422,7 +420,9 @@ final class FrontierV3OwnedForestryWork {
                     if (!(value.lastItem().custody() instanceof InventoryCustody.ContainerSlot slot)) return;
                     var storage = bindings.equipmentSources().get(slot.containerId());
                     var returning = EquipmentSourceAccess.returning(bindings.equipmentSources(), value.lastItem());
-                    if (storage != null && returning.isPresent()) tools.add(new Tool(value, storage, returning.orElseThrow(), resources.state().orElseThrow().sources().hot(slot.containerId()),
+                    if (storage != null && returning.isPresent() && !value.nativePending() && value.reservation().isEmpty()
+                            && bootstrap.ruleset().tools().serviceable(value.item(), bootstrap.ruleset().forestry().tool()))
+                        tools.add(new Tool(value, storage, returning.orElseThrow(), resources.state().orElseThrow().sources().hot(slot.containerId()),
                             Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId())).filter(ResourceStockSource::permitsCold).isPresent()));
                 });
                 home.rejected.values().removeIf(rejection -> rejection.expired(currentGeometry, reviewTick));
@@ -622,32 +622,34 @@ final class FrontierV3OwnedForestryWork {
                 && job.stock().filter(value -> value instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value)).isPresent() && transfer.isEmpty();
         if (unavailable) home.cargo.rejected(job.delivery().orElseThrow(), level.getGameTime(), bootstrap.ruleset());
         var nextTree = Optional.<ForestryJob.Work>empty();
-        if (job != null && grant != null && ordinary && job.work().isEmpty()) {
-            if (job.phase() == ForestryJob.Phase.TO_STORE || job.phase() == ForestryJob.Phase.DEPOSIT) {
-                var retainedJob = job;
-                var currentGrant = grant;
-                if (!home.nextTrees.containsKey(actor) && !resources.state().orElseThrow().allocations().rawRequirements().isEmpty()) {
-                    long nextTick = level.getGameTime();
-                    var rejected = Set.copyOf(home.rejected.keySet());
-                    var exhausted = Set.copyOf(home.exhausted.keySet());
-                    var preparation = new NextTreePreparation(state, retainedJob, currentGrant, authority, facts, item, geometry, rejected, exhausted, nextTick);
-                    environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.BACKGROUND,
-                            () -> ImmutablePlanningScope.within(preparation::advance))
-                            .ifPresent(value -> {
-                                home.nextTrees.put(actor, value);
-                                value.whenComplete((ignored, failure) -> home.ready.run());
-                            });
+        boolean nextTreePending = false;
+        var settlement = economy.state().orElseThrow();
+        var requested = resources.state().orElseThrow().allocations().rawRequirements();
+        boolean needsTimber = bootstrap.ruleset().forestry().harvests().stream()
+                .anyMatch(harvest -> requested.getOrDefault(harvest.outputItem(), 0L) > 0);
+        if (job != null && grant != null && ordinary && job.work().isEmpty() && needsTimber
+                && settlement.permissions().permits(ResidentWorkKind.FORESTRY, actor)
+                && (job.phase() == ForestryJob.Phase.TO_STORE || job.phase() == ForestryJob.Phase.DEPOSIT || job.phase() == ForestryJob.Phase.DRAIN)) {
+            var candidate = home.nextTrees.get(actor);
+            if (candidate == null) {
+                var preparation = new NextTreePreparation(state, job, grant, authority, facts, item, geometry,
+                        Set.copyOf(home.rejected.keySet()), Set.copyOf(home.exhausted.keySet()), requested, level.getGameTime());
+                candidate = environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.ORDINARY,
+                        () -> ImmutablePlanningScope.within(preparation::advance)).orElse(null);
+                if (candidate != null) {
+                    home.nextTrees.put(actor, candidate);
+                    candidate.whenComplete((ignored, failure) -> home.ready.run());
                 }
             }
-            var candidate = home.nextTrees.get(actor);
-            if (job.phase() == ForestryJob.Phase.DRAIN && candidate != null && candidate.isDone()) {
-                var requested = resources.state().orElseThrow().allocations().rawRequirements();
-                nextTree = candidate.join().filter(work -> requested.getOrDefault(
+            if (job.phase() == ForestryJob.Phase.DRAIN && candidate != null) {
+                nextTreePending = !candidate.isDone();
+                if (!nextTreePending) nextTree = candidate.join().filter(work -> requested.getOrDefault(
                         work.felling().batch().effects().getFirst().output().getFirst().itemKind(), 0L) > 0);
             }
         }
-        var input = new ForestryWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), item, resources.state().orElseThrow(), arrival, coldActor,
-                offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime(), returnDestination, routeRejected && !awaitingAlternate, nextTree, alternateApproach);
+        var input = new ForestryWorkReview.Input(actor, Optional.ofNullable(job), authority, body, settlement, item, resources.state().orElseThrow(), arrival, coldActor,
+                offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime(), returnDestination,
+                routeRejected && !awaitingAlternate, nextTree, alternateApproach, nextTreePending);
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {
             owner.prepareColdWork(job, effect.orElseThrow()); home.coldWork.put(actor, effect.orElseThrow().intent());
@@ -696,6 +698,7 @@ final class FrontierV3OwnedForestryWork {
         private final FrontierRuleset rules;
         private final Set<TreeContact> rejected;
         private final Set<TreeId> exhausted;
+        private final Map<String, Long> requested;
         private final SurfaceAnchor origin;
         private final long tick;
         private final ForestryOwnerState state;
@@ -709,7 +712,7 @@ final class FrontierV3OwnedForestryWork {
 
         NextTreePreparation(ForestryOwnerState state, ForestryJob job, ResidentAuthorityState.Grant grant,
                 ResidentAuthorityState authority, ActorActuationFacts facts, ExactEquipmentState tool,
-                FrontierWorldState geometry, Set<TreeContact> rejected, Set<TreeId> exhausted, long tick) {
+                FrontierWorldState geometry, Set<TreeContact> rejected, Set<TreeId> exhausted, Map<String, Long> requested, long tick) {
             this.state = state;
             this.authority = authority;
             this.facts = facts;
@@ -719,9 +722,10 @@ final class FrontierV3OwnedForestryWork {
             this.tool = tool;
             this.rejected = rejected;
             this.exhausted = exhausted;
+            this.requested = requested;
             this.tick = tick;
             rules = geometry.bootstrap().ruleset();
-            origin = job.delivery().orElseThrow().station();
+            origin = job.delivery().map(ActorContainerItemOrder::station).orElse(facts.location().supportingSurface());
         }
 
         private void describeCandidates() {
@@ -743,16 +747,19 @@ final class FrontierV3OwnedForestryWork {
             }
             if (cursor >= candidates.size()) return Optional.of(Optional.empty());
             var tree = candidates.get(cursor).tree();
-            var requirement = rules.forestry().tool();
-            var wear = new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement(requirement.ability(), requirement.minimumGrade(),
-                    Math.multiplyExact(requirement.wear(), tree.remaining()));
-            if (!rules.tools().serviceable(tool.item(), wear)) {
+            int logs = TreeFelling.affordableLogs(tree, tool.item(), rules);
+            if (logs == 0) {
                 cursor++;
                 return Optional.empty();
             }
-            var operation = job.id().value() + "/" + tree.declaration().id().value();
+            var operation = job.id().value() + "/" + tree.declaration().id().value() + "/" + tree.revision();
             if (contacts == null) {
-                var description = io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling.prepareKnown(tree, grant.execution(), origin, operation, rules.forestry());
+                var description = TreeFelling.prepareKnown(tree, grant.execution(), origin, operation, rules.forestry(), logs);
+                String product = description.batch().effects().getFirst().output().getFirst().itemKind();
+                if (requested.getOrDefault(product, 0L) <= 0) {
+                    cursor++;
+                    return Optional.empty();
+                }
                 contacts = new PedestrianContactSet(knowledge.interactionAccess(description.batch().contact(),
                         io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN).candidates());
             }
@@ -763,8 +770,8 @@ final class FrontierV3OwnedForestryWork {
             contacts = null;
             cursor++;
             if (station.isEmpty()) return Optional.empty();
-            var felling = io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling.prepareKnown(tree, grant.execution(),
-                    station.orElseThrow(), operation, rules.forestry());
+            var felling = TreeFelling.prepareKnown(tree, grant.execution(),
+                    station.orElseThrow(), operation, rules.forestry(), logs);
             long units = felling.batch().effects().stream().mapToLong(effect -> rules.workCatalog().require(effect.definition().before().kind(), WorkOperation.EXTRACT).workUnits()).sum();
             return Optional.of(Optional.of(new ForestryJob.Work(felling, 0, WorkProgress.pending(units, tick), Optional.empty(), Optional.empty())));
         }

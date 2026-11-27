@@ -8,6 +8,7 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.EquipmentDemand;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling;
 
 /** Composition of domain work needs, over immutable independent-owner publications.
  * Called by existing preparation slices, never by a native mutation callback. */
@@ -156,16 +157,14 @@ final class FrontierV3OwnedManufacturing {
                     var tree = source.tree();
                     if (!profile.species().equals(tree.declaration().species()) || tree.remaining() == 0 || tree.remaining() > rules.forestry().cargoItems()
                             || source.surface().filter(surface -> !surface.loading().isEmpty()).isPresent()) continue;
-                    var requirement = rules.forestry().tool();
-                    var wear = new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement(requirement.ability(),
-                            requirement.minimumGrade(), Math.multiplyExact(requirement.wear(), tree.remaining()));
-                    if (tools.stream().noneMatch(item -> rules.tools().serviceable(item, wear))) continue;
+                    int logs = tools.stream().mapToInt(item -> TreeFelling.affordableLogs(tree, item, rules)).max().orElse(0);
+                    if (logs == 0) continue;
                     var point = tree.declaration().origin();
                     var store = locations.stream().min(Comparator.comparingLong(point::manhattanDistance)).orElseThrow();
                     long walk = origin.manhattanDistance(point) + point.manhattanDistance(store) + store.manhattanDistance(origin);
                     effort = Math.addExact(effort, Math.addExact(Math.multiplyExact(walk, rules.resourceHarvestColdTravelTicksPerEdge()),
-                            Math.multiplyExact(tree.remaining(), rules.workCatalog().require(profile.logKind(), WorkOperation.EXTRACT).workUnits())));
-                    available += tree.remaining();
+                            Math.multiplyExact(logs, rules.workCatalog().require(profile.logKind(), WorkOperation.EXTRACT).workUnits())));
+                    available += logs;
                     trees++;
                 }
                 if (trees == 0) continue;

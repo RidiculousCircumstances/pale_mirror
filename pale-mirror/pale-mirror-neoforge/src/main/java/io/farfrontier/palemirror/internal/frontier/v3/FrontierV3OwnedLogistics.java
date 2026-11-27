@@ -171,8 +171,11 @@ final class FrontierV3OwnedLogistics {
                     .filter(person -> person != null && !person.failed() && person.authorityView().isPresent() && person.actuationFacts().isPresent())
                     .map(person -> new FrontierV3OwnedLogisticsPlanning.Worker(person.authorityView().orElseThrow().state(), person.actuationFacts().orElseThrow()))
                     .filter(worker -> worker.authority().alive()).toList();
+            var withheld = foodPilot.withheldOutput(resources, bindings.homeStations(owner.owner.subject()).stream()
+                    .flatMap(value -> value.state().stream()).map(ProductionStationOwnerState::station).toList());
             return new FrontierV3OwnedLogisticsPlanning.Input(environment.geometry(), state, resources, stock.sources,
-                    bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(), workers, owner.demands, buffers);
+                    bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(),
+                    workers, owner.demands, buffers, withheld);
         }
         void adoptCompleted(ServerLevel level) {
             if (reply != null && reply.isDone()) {
@@ -214,7 +217,7 @@ final class FrontierV3OwnedLogistics {
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                     owner.refusedStock(), Optional.of(offer), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                     Optional.empty(), false, owner.demands.stream().filter(need -> need.requester().equals(offer.requester())
-                        && need.id().equals(offer.request()) && need.materialDestination().isPresent()).findFirst(), level.getGameTime(), false);
+                        && need.id().equals(offer.request()) && (need.materialDestination().isPresent() || need.fungibleCollection())).findFirst(), level.getGameTime(), false);
             submitReview(level, state, input);
         }
         void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {

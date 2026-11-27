@@ -48,7 +48,9 @@ public final class ProductionStationReview {
                     || value.currentItem().filter(item -> item.custody().equals(new InventoryCustody.ContainerSlot(state.station().containerId(), state.station().outputSlot()))).isPresent()).isPresent()))
                 return Optional.empty();
             var output = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT));
-            if (stock.resources().accounts().containsKey(output)) return Optional.empty();
+            var stored = stock.resources().accounts().get(output);
+            if (stored != null && (!(recipe.outcome() instanceof ProductionRecipeOutcome.Fungible)
+                    || stored.lotQuantities().containsKey(operation.outputId()))) return Optional.empty();
             return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine.release(operation.id()), Optional.empty(), Optional.empty(), Long.MAX_VALUE, state.supply()));
         }
         var present = automatic ? Optional.<ProductionStationClock.Attendance>empty() : attendance.filter(value -> value.permits(state)).map(value -> new ProductionStationClock.Attendance(value.speedPermille(), Math.addExact(tick, 20)));

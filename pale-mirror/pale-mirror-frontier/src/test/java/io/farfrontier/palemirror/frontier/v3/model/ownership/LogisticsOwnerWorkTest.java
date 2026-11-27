@@ -337,6 +337,21 @@ class LogisticsOwnerWorkTest {
         assertEquals(2, review(state, withNeed(input(OTHER, authority(OTHER, false), stock, FROM, Optional.of(second), Optional.empty(), Optional.empty(), Optional.empty(), false), need)).jobs().size());
         assertEquals(4, resources.totalQuantity(HOME, "minecraft:iron_ingot"));
     }
+    @Test void aSecondCollectionCanStartAfterTheFirstCourierPicksUpButBeforeDelivery() {
+        var request = new SubjectId("delivery:collect-iron");
+        var first = job(ACTOR, LogisticsJob.Phase.TAKE, request);
+        var second = job(OTHER, LogisticsJob.Phase.ADMITTING, request);
+        var need = new CargoDeliveryNeed(first.requester(), request,
+                new CargoDeliveryNeed.Collect(new ShipmentEndpoint.Depot(HOME, new SubjectId("structure:source"), SOURCE, FROM)),
+                new CargoDeliveryNeed.Material("minecraft:iron_ingot", 2));
+        var store = stock();
+        var input = withNeed(input(OTHER, authority(OTHER, false), store, FROM, Optional.of(second),
+                Optional.empty(), Optional.empty(), Optional.empty(), false), need);
+        var state = LogisticsOwnerState.fresh(LOGISTICS, Set.of(ACTOR, OTHER)).changed(first, Optional.empty());
+        assertEquals(state, review(state, input), "the existing pickup owns the current approach");
+        state = state.changed(job(ACTOR, LogisticsJob.Phase.TO_DESTINATION, request), Optional.empty());
+        assertEquals(second, review(state, input).jobs().get(OTHER), "a previous dispatch holds its cargo but no longer owns the collection point");
+    }
     @Test void competingCouriersCanShareALotOnlyWithinTheCurrentUnclaimedRemainder() {
         var first = job(ACTOR, LogisticsJob.Phase.ADMITTING, new SubjectId("delivery:first"));
         var state = LogisticsOwnerState.fresh(LOGISTICS, Set.of(ACTOR, OTHER));

@@ -244,7 +244,10 @@ public final class LogisticsReview {
             partitioned = offered.pendingDestination(offered.requester(), portion.destinationCustody(), portion.itemKind());
         }
         if (partitioned && materialNeed.flatMap(need -> need.remainingAfter(state.jobs().values(), stock.allocations())).filter(need -> need.acceptsPart(offered)).isEmpty()) return true;
-        boolean quantityChecked = partitioned;
+        boolean collection = materialNeed.filter(CargoDeliveryNeed::fungibleCollection).isPresent();
+        if (collection && materialNeed.flatMap(need -> need.remainingAfter(state.jobs().values(), stock.allocations()))
+                .filter(need -> need.acceptsCollection(offered)).isEmpty()) return true;
+        boolean quantityChecked = partitioned || collection;
         return state.jobs().values().stream().anyMatch(job -> {
             if (!quantityChecked && job.requester().equals(offered.requester()) && job.request().equals(offered.request())) return true;
             if (job.cargo() instanceof LogisticsJob.Equipment current && offered.cargo() instanceof LogisticsJob.Equipment next) return current.item().equals(next.item());
