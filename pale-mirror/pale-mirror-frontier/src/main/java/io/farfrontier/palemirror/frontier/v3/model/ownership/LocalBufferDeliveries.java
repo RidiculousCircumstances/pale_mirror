@@ -10,12 +10,33 @@ public final class LocalBufferDeliveries {
 
     private LocalBufferDeliveries() { }
 
+    /** Associate nearby installed stores with the admitted field geometry. Local
+     * use does not alter a storage policy, its native inventory or its owner. */
+    public static Set<SubjectId> fieldContacts(Collection<ResourceSite> fields, Collection<ContainerRecord> stores) {
+        var buffers = new HashSet<SubjectId>();
+        for (var field : fields) {
+            var candidates = stores.stream().filter(store -> ResourceStorageSelection.permits(store, field.settlementId(),
+                    field.kind().resourceKind(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).toList();
+            for (var chunk : field.occupiedChunks()) {
+                var cells = field.layout().cellsIn(chunk);
+                var closest = candidates.stream().map(store -> {
+                    var station = store.storage().orElseThrow().endpoint().station().support();
+                    long distance = cells.stream().mapToLong(cell -> station.manhattanDistance(cell.soil().support())).min().orElse(Long.MAX_VALUE);
+                    return Map.entry(store.id(), distance);
+                }).filter(entry -> entry.getValue() <= 24)
+                        .min(Map.Entry.<SubjectId, Long>comparingByValue().thenComparing(Map.Entry.comparingByKey()));
+                closest.ifPresent(entry -> buffers.add(entry.getKey()));
+            }
+        }
+        return Set.copyOf(buffers);
+    }
+
     public static boolean isWarehouse(ContainerRecord container, Set<SubjectId> authoredBuffers) {
         return !authoredBuffers.contains(container.id()) && container.storage()
                 .filter(policy -> policy.role() == ResourceStorageRole.WAREHOUSE).isPresent();
     }
 
-    private static boolean isBuffer(ContainerRecord container, Set<SubjectId> authoredBuffers) {
+    public static boolean isBuffer(ContainerRecord container, Set<SubjectId> authoredBuffers) {
         return container.storage().filter(policy -> policy.role() == ResourceStorageRole.LOCAL_BUFFER
                 || authoredBuffers.contains(container.id())).isPresent();
     }
@@ -36,13 +57,23 @@ public final class LocalBufferDeliveries {
                 .forEach(item -> {
                     if (item.custody() instanceof InventoryCustody.ContainerSlot slot) exactSlots.merge(slot.containerId(), 1, Integer::sum);
                 });
-        var manifestCounts = new HashMap<String, Long>();
+        var warehouseIds = warehouses.stream().map(ContainerRecord::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        var inboundWarehouse = new HashMap<String, Long>();
+        var pendingUnassigned = new HashMap<String, Long>();
         for (var courier : couriers) {
-            if (!courier.requester().equals(requester) || courier.phase() == LogisticsJob.Phase.CLEARING
-                    || courier.phase() == LogisticsJob.Phase.RELEASING || !(courier.cargo() instanceof LogisticsJob.Materials cargo)) continue;
-            var portion = (ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion();
-            long quantity = portion.lotQuantities().values().stream().mapToLong(Integer::longValue).sum();
-            manifestCounts.merge(portion.itemKind(), quantity, Math::addExact);
+            if (courier.phase() == LogisticsJob.Phase.CLEARING || courier.phase() == LogisticsJob.Phase.RELEASING
+                    || !(courier.cargo() instanceof LogisticsJob.Materials cargo)) continue;
+            var place = cargo.trip().place();
+            var portion = CargoTrip.material(place);
+            if (warehouseIds.contains(place.containerEndpoint().containerId()))
+                inboundWarehouse.merge(portion.itemKind(), (long) portion.quantity(), Math::addExact);
+            if (courier.pendingPickup() && courier.economicUse().isEmpty()) {
+                for (var pickup : cargo.trip().pendingStops()) {
+                    if (!(pickup.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleContainer)) continue;
+                    var take = CargoTrip.material(pickup);
+                    pendingUnassigned.merge(take.itemKind(), (long) take.quantity(), Math::addExact);
+                }
+            }
         }
         var blockedByStation = new HashSet<String>();
         stationNeeds.stream().filter(need -> need.route() instanceof CargoDeliveryNeed.Supply).filter(need ->
@@ -52,8 +83,8 @@ public final class LocalBufferDeliveries {
         var remainingWarehouse = new HashMap<String, Long>();
         var remainingUnassigned = new HashMap<String, Long>();
         warehouseTargets.forEach((kind, target) -> {
-            remainingWarehouse.put(kind, Math.max(0, target - warehouseStock.getOrDefault(kind, 0) - manifestCounts.getOrDefault(kind, 0L)));
-            remainingUnassigned.put(kind, Math.max(0, stock.allocations().available(kind, Optional.empty()) - manifestCounts.getOrDefault(kind, 0L)));
+            remainingWarehouse.put(kind, Math.max(0, target - warehouseStock.getOrDefault(kind, 0) - inboundWarehouse.getOrDefault(kind, 0L)));
+            remainingUnassigned.put(kind, Math.max(0, stock.allocations().available(kind, Optional.empty()) - pendingUnassigned.getOrDefault(kind, 0L)));
         });
         for (var buffer : bufferStores) {
             var storage = buffer.storage().orElseThrow();

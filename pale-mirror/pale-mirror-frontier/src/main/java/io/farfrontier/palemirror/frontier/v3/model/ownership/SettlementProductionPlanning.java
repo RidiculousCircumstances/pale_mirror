@@ -15,11 +15,9 @@ public final class SettlementProductionPlanning {
     public static List<PickupCommitment> pickupCommitments(Collection<LogisticsJob> jobs) {
         return jobs.stream().filter(LogisticsJob::pendingPickup).filter(job -> job.economicUse().isPresent())
                 .filter(job -> job.cargo() instanceof LogisticsJob.Materials)
-                .sorted(Comparator.comparing(LogisticsJob::id)).map(job -> {
-                    var portion = (ActorContainerItemOrder.Portion.Fungible) ((LogisticsJob.Materials) job.cargo()).trip().take().portion();
-                    return new PickupCommitment(job.id(), job.economicUse().orElseThrow(),
-                            new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities()));
-                }).toList();
+                .sorted(Comparator.comparing(LogisticsJob::id)).flatMap(job -> ((LogisticsJob.Materials) job.cargo()).trip()
+                        .pendingStops().stream().map(CargoTrip::material).map(portion -> new PickupCommitment(job.id(), job.economicUse().orElseThrow(),
+                            new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities())))).toList();
     }
     /** Preserve the destination target for an accepted pickup with a live source. */
     static SettlementProductionPlan.Step retainPickups(SettlementProductionPlan.Step step, ResourceStockState stock, List<PickupCommitment> commitments) {
@@ -142,8 +140,8 @@ public final class SettlementProductionPlanning {
             allocation.resize(step(rules, station, step.id(), step.recipe(), step.phase(), resized.materials(), Optional.of(resized),
                     stock, living, couriers, demand, food, stations, stores, tick), step);
         }
-        var delivering = couriers.stream().filter(job -> !job.pendingPickup() && job.phase() != LogisticsJob.Phase.CLEARING
-                        && job.phase() != LogisticsJob.Phase.RELEASING)
+        var delivering = couriers.stream().filter(job -> job.phase() != LogisticsJob.Phase.CLEARING && job.phase() != LogisticsJob.Phase.RELEASING)
+                .filter(job -> !job.pendingPickup() || job.cargo() instanceof LogisticsJob.Materials material && !material.trip().gathered().isEmpty())
                 .flatMap(job -> job.economicUse().stream()).map(EconomicResourceUse::step).collect(java.util.stream.Collectors.toCollection(HashSet::new));
         stock.access().values().forEach(access -> access.economicUse().ifPresent(use -> delivering.add(use.step())));
         var executable = candidates.stream().filter(step -> step.phase() != SettlementProductionPlan.Phase.SUPPLY
@@ -244,10 +242,13 @@ public final class SettlementProductionPlanning {
     }
 
     static int incoming(Collection<LogisticsJob> jobs, SubjectId step, CanonicalOwnerId owner, ResourceCustody destination, String kind) {
-        return Math.toIntExact(jobs.stream().filter(job -> !job.pendingPickup() && job.pendingDestination(owner, destination, kind)
+        return Math.toIntExact(jobs.stream().filter(job -> job.pendingDestination(owner, destination, kind)
                     && job.economicUse().filter(use -> !use.step().equals(step)).isEmpty())
-                .map(job -> (LogisticsJob.Materials) job.cargo()).mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion())
-                        .lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum());
+                .mapToLong(job -> {
+                    var trip = ((LogisticsJob.Materials) job.cargo()).trip();
+                    return job.pendingPickup() ? trip.gathered().values().stream().mapToLong(Integer::longValue).sum()
+                            : CargoTrip.material(trip.place()).quantity();
+                }).sum());
     }
     static int present(ResourceStockState stock, ResourceCustody.Container custody, String kind) {
         var account = ContainerResourceAccounts.id(custody); return stock.resources().accounts().containsKey(account) ? stock.resources().unclaimedQuantity(account, stock.owner().subject(), kind) : 0;

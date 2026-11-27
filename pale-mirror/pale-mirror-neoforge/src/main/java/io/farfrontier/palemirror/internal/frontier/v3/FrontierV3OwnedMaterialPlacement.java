@@ -18,8 +18,28 @@ final class FrontierV3OwnedMaterialPlacement {
             List<MaterialSourceSelection.Slice> source, PersistentResourceStock.Indexed stock, ResourceStockGenesis.Source installed) {
         if (order.direction() == ActorContainerItemOrder.Direction.TAKE) {
             var observation = new ActorHotObservation(actor, bodySequence);
-            if (!(order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached))
-                return Optional.of(new ActorItemTransferStep(observation, source, actor.body().physicalEpoch()));
+            if (!(order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached)) {
+                var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
+                var account = stock.state().resources().accounts().get(portion.destinationAccountId());
+                if (account == null) return Optional.of(new ActorItemTransferStep(observation, source, actor.body().physicalEpoch()));
+                var entity = level.getEntity(ActorBodyId.entityId(stock.state().owner().world(), order.actorId()));
+                if (!(entity instanceof net.minecraft.world.entity.Mob resident)
+                        || !account.actorPresentation().equals(Optional.of(order.actorSlot()))
+                        || !account.custody().equals(portion.destinationCustody()) || !account.claimQuantities().isEmpty()
+                        || !FrontierV3ActorCarrierComposition.declaredBy(resident)
+                            .filter(value -> value.actorId().equals(order.actorId()) && value.epoch() == actor.body().physicalEpoch()).isPresent()) return Optional.empty();
+                var address = FrontierV3ActorResourceSlots.address(order.actorId(), resident, order.actorSlot());
+                var previous = stock.bindings().getOrDefault(account.id(), List.of());
+                var actual = FrontierV3ActorResourceSlots.get(resident, order.actorSlot());
+                if (previous.size() != 1 || !previous.getFirst().address().equals(address)
+                        || previous.getFirst().authorityEpoch() != actor.body().physicalEpoch()
+                        || !previous.getFirst().itemKind().equals(portion.itemKind())
+                        || actual.getCount() != previous.getFirst().quantity()
+                        || !BuiltInRegistries.ITEM.getKey(actual.getItem()).toString().equals(portion.itemKind())
+                        || !ItemStack.isSameItemSameComponents(actual, new ItemStack(actual.getItem(), actual.getCount()))
+                        || actual.getCount() + portion.quantity() > actual.getMaxStackSize()) return Optional.empty();
+                return Optional.of(new ActorItemTransferStep(observation, source, actor.body().physicalEpoch(), -1, actual.getCount()));
+            }
             var asset = stock.state().mobile().get(attached.containerId());
             var entity = level.getEntity(ActorBodyId.entityId(stock.state().owner().world(), order.actorId()));
             if (asset == null || !asset.actorId().equals(order.actorId()) || !(entity instanceof net.minecraft.world.entity.animal.horse.Donkey donkey)

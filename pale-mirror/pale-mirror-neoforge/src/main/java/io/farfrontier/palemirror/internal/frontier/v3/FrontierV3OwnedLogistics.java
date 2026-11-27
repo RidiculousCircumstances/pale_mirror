@@ -25,8 +25,9 @@ final class FrontierV3OwnedLogistics {
     private final ActorSystem<?> system;
     private final Runnable ready;
     private final List<Home> homes;
-    private record DemandPreparation(List<CargoDeliveryNeed> deliveries, Map<SubjectId, StationFuelReceiving.Requirement> fuel) {
-        DemandPreparation { deliveries = List.copyOf(deliveries); fuel = Map.copyOf(fuel); }
+    private record DemandPreparation(List<CargoDeliveryNeed> deliveries, Map<SubjectId, StationFuelReceiving.Requirement> fuel,
+            Set<SubjectId> buffers) {
+        DemandPreparation { deliveries = List.copyOf(deliveries); fuel = Map.copyOf(fuel); buffers = Set.copyOf(buffers); }
     }
     FrontierV3OwnedLogistics(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready, FrontierV3TemporalBakery foodPilot) {
@@ -85,6 +86,8 @@ final class FrontierV3OwnedLogistics {
         CompletableFuture<DemandPreparation> demands;
         Map<SubjectId, StationFuelReceiving.Requirement> fuelRequirements = Map.of();
         long nextDemands;
+        Set<SubjectId> buffers = Set.of();
+        final ImmutableInputView<Set<SubjectId>> fieldContacts = new ImmutableInputView<>();
         final FrontierV3FairTurn<SubjectId> turns = new FrontierV3FairTurn<>();
         LogisticsOwnerState traced;
         ServerLevel nativeLevel;
@@ -169,7 +172,7 @@ final class FrontierV3OwnedLogistics {
                     .map(person -> new FrontierV3OwnedLogisticsPlanning.Worker(person.authorityView().orElseThrow().state(), person.actuationFacts().orElseThrow()))
                     .filter(worker -> worker.authority().alive()).toList();
             return new FrontierV3OwnedLogisticsPlanning.Input(environment.geometry(), state, resources, stock.sources,
-                    bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(), workers, owner.demands);
+                    bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(), workers, owner.demands, buffers);
         }
         void adoptCompleted(ServerLevel level) {
             if (reply != null && reply.isDone()) {
@@ -365,9 +368,11 @@ final class FrontierV3OwnedLogistics {
                     var endpoint = cargo.fixedContact(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), declared.sourceAccountId(), List.of(job.returnTo(), job.target()), true,
                             Optional.of(material.trip().place())), material.trip().take(), hot.isEmpty());
                     if (endpoint.isPresent()) {
-                        var replacement = new LogisticsJob.Materials(new CargoTrip(endpoint.orElseThrow(), material.trip().place()));
+                        var replacement = new LogisticsJob.Materials(material.trip().withTake(endpoint.orElseThrow()));
                         receiving = Optional.of(replacement);
                         if (material.equals(replacement)) rejectedSources.remove(actor);
+                    } else if (!material.trip().gathered().isEmpty() && cargo.exhaustedFixedContact(material.trip().take())) {
+                        unavailable = true;
                     }
                 }
                 if (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE) {
@@ -401,7 +406,7 @@ final class FrontierV3OwnedLogistics {
                         if (alternate) endpoint = cargo.destination(level, environment, contactJob, hot.isEmpty());
                     }
                     if (endpoint.isPresent()) {
-                        var replacement = new LogisticsJob.Materials(new CargoTrip(material.trip().take(), endpoint.orElseThrow()));
+                        var replacement = new LogisticsJob.Materials(material.trip().withPlace(endpoint.orElseThrow()));
                         receiving = Optional.of(replacement);
                         // Preparing an offer is not its adoption. The owner may
                         // still be closing a stock release and ignore this input.
@@ -572,7 +577,7 @@ final class FrontierV3OwnedLogistics {
                 var selected = demands.join(); demands = null;
                 if (!owner.demands.equals(selected.deliveries())) bindings.staffingReady(owner.owner.subject());
                 traceDemandChanges(owner.demands, selected.deliveries(), level.getGameTime());
-                owner.demands = selected.deliveries(); fuelRequirements = selected.fuel();
+                owner.demands = selected.deliveries(); fuelRequirements = selected.fuel(); buffers = selected.buffers();
                 nextDemands = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()); return;
             }
             if (level.getGameTime() < nextDemands) return;
@@ -580,6 +585,8 @@ final class FrontierV3OwnedLogistics {
             var resources = stock.state().orElseThrow(); var stores = stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
             var household = Optional.ofNullable(bindings.activities().get(owner.owner.subject())).flatMap(value -> value.state());
             var economy = Optional.ofNullable(bindings.economies().get(owner.owner.subject())).flatMap(value -> value.state()).flatMap(SettlementEconomyState::production);
+            var fields = Optional.ofNullable(bindings.cultivations().get(owner.owner.subject())).flatMap(value -> value.state())
+                    .map(CultivationOwnerState::fields).map(value -> value.descriptors(bootstrap)).orElse(Map.of());
             var items = bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList();
             long tick = level.getGameTime();
             var previousDemands = List.copyOf(owner.demands);
@@ -616,13 +623,18 @@ final class FrontierV3OwnedLogistics {
                     result.addAll(StationDeliveryNeeds.read(bootstrap.ruleset(), station, resources, stores, items,
                             SettlementWorkshopServicePort.forWorkplace(facility, station.station().workplaceId()).exteriorApproach(), speed, tick, fuelFloor, nextInput, previousDemands, courierManifests).stream().filter(need -> foodPilot.allowsNeed(station, need, resources.resources())).toList());
                 }
+                var localBuffers = fieldContacts.getPublished(List.of(fields, stock.sources), () -> {
+                    var bufferIds = new HashSet<>(LocalBufferDeliveries.fieldContacts(fields.values(), stores));
+                    bufferIds.addAll(AuthoredStoragePlan.cropBuffers(bootstrap));
+                    return Set.copyOf(bufferIds);
+                });
                 if (food.isPresent() && economy.isPresent()) {
                     var crops = new TreeMap<String, Long>();
                     OwnedCropDemand.deliveryBatches(bootstrap.ruleset(), economy.orElseThrow(), food.orElseThrow())
                             .forEach((crop, batch) -> crops.put(crop.resourceKind(), (long) batch.buffer()));
-                    result.addAll(LocalBufferDeliveries.read(owner.owner, resources, stores, AuthoredStoragePlan.cropBuffers(bootstrap), items, courierManifests, result, crops));
+                    result.addAll(LocalBufferDeliveries.read(owner.owner, resources, stores, localBuffers, items, courierManifests, result, crops));
                 }
-                return Optional.of(new DemandPreparation(result, heat));
+                return Optional.of(new DemandPreparation(result, heat, localBuffers));
             }).ifPresent(future -> { demands = future; future.whenComplete((ignored, failure) -> ready.run()); });
         }
         private void traceDemandChanges(List<CargoDeliveryNeed> before, List<CargoDeliveryNeed> after, long tick) {

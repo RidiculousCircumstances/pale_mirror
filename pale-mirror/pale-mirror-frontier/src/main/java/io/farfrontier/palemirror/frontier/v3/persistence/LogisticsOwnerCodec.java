@@ -32,7 +32,21 @@ public final class LogisticsOwnerCodec {
     private static void job(DataOutputStream out, LogisticsJob job) throws IOException {
         ResidentAuthorityCodec.change(out, job.admission()); ResidentAuthorityCodec.owner(out, job.requester()); id(out, job.request());
         switch (job.cargo()) {
-            case LogisticsJob.Materials material -> { out.writeByte(1); ResourceItemOrderCodec.write(out, material.trip().take()); ResourceItemOrderCodec.write(out, material.trip().place()); }
+            case LogisticsJob.Materials material -> {
+                var trip = material.trip();
+                int form = trip.following().isPresent() ? 3 : trip.gathered().isEmpty() ? 1 : 4;
+                out.writeByte(form);
+                ResourceItemOrderCodec.write(out, trip.take());
+                ResourceItemOrderCodec.write(out, trip.place());
+                if (form == 3) ResourceItemOrderCodec.write(out, trip.following().orElseThrow());
+                if (form == 4) {
+                    out.writeInt(trip.gathered().size());
+                    for (var entry : new TreeMap<>(trip.gathered()).entrySet()) {
+                        id(out, entry.getKey());
+                        out.writeInt(entry.getValue());
+                    }
+                }
+            }
             case LogisticsJob.Equipment item -> {
                 out.writeByte(2); ResidentAuthorityCodec.owner(out, item.item()); ShipmentStateCodec.endpoint(out, item.pickup()); ShipmentStateCodec.endpoint(out, item.receiving());
                 out.writeBoolean(item.reservation().isPresent()); if (item.reservation().isPresent()) ExactEquipmentCodec.change(out, item.reservation().orElseThrow());
@@ -45,11 +59,23 @@ public final class LogisticsOwnerCodec {
     }
     private static LogisticsJob job(DataInputStream in) throws IOException {
         if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("courier lacks activity admission");
-        var requester = ResidentAuthorityCodec.owner(in); var request = id(in); var cargo = switch (in.readUnsignedByte()) {
-            case 1 -> {
+        var requester = ResidentAuthorityCodec.owner(in); var request = id(in); int form = in.readUnsignedByte(); var cargo = switch (form) {
+            case 1, 3, 4 -> {
                 if (!(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder take) || !(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder place))
                     throw new IOException("courier lost its fixed container ports");
-                yield new LogisticsJob.Materials(new CargoTrip(take, place));
+                Optional<ActorContainerItemOrder> following = Optional.empty();
+                if (form == 3) {
+                    if (!(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder next))
+                        throw new IOException("courier lost its second pickup port");
+                    following = Optional.of(next);
+                }
+                var gathered = new TreeMap<SubjectId, Integer>();
+                if (form == 4) {
+                    int size = UnitGroupStateCodec.count(in, 64);
+                    for (int i = 0; i < size; i++)
+                        if (gathered.putIfAbsent(id(in), in.readInt()) != null) throw new IOException("duplicate gathered lot");
+                }
+                yield new LogisticsJob.Materials(new CargoTrip(take, place, following, gathered));
             }
             case 2 -> {
                 var item = ResidentAuthorityCodec.owner(in); var pickup = ShipmentStateCodec.endpoint(in); var receiving = ShipmentStateCodec.endpoint(in);

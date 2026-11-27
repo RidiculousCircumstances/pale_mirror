@@ -37,12 +37,12 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
     public boolean acceptsPart(LogisticsJob job) {
         if (!job.requester().equals(requester) || !job.request().equals(id) || !(payload instanceof Material material)
                 || !(job.cargo() instanceof LogisticsJob.Materials cargo) || materialDestination().isEmpty()) return false;
-        var take = (ActorContainerItemOrder.Portion.Fungible) cargo.trip().take().portion();
-        var place = (ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion();
-        return place.destinationCustody().equals(materialDestination().orElseThrow()) && place.itemKind().equals(material.kind())
-                && take.itemKind().equals(material.kind()) && take.lotQuantities().equals(place.lotQuantities())
-                && place.lotQuantities().values().stream().mapToLong(Integer::longValue).sum() <= material.quantity()
-                && (!(route instanceof Relocate move) || take.sourceCustody().equals(move.pickup().custody()));
+        var place = CargoTrip.material(cargo.trip().place());
+        int planned = cargo.trip().pendingStops().stream().map(CargoTrip::material).mapToInt(ActorContainerItemOrder.Portion.Fungible::quantity).sum();
+        return cargo.trip().gathered().isEmpty() && place.destinationCustody().equals(materialDestination().orElseThrow())
+                && place.itemKind().equals(material.kind()) && place.quantity() == planned && planned <= material.quantity()
+                && (!(route instanceof Relocate move) || cargo.trip().following().isEmpty()
+                        && CargoTrip.material(cargo.trip().take()).sourceCustody().equals(move.pickup().custody()));
     }
     private boolean indivisibleCoveredBy(LogisticsJob job) {
         if (job.requester().equals(requester) && job.request().equals(id)) return true;

@@ -171,8 +171,7 @@ final class FrontierV3ResourceTransferOperation {
         var carried = order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached ? new ResourceCustody.Container(attached.containerId()) : new ResourceCustody.Actor(order.actorId());
         boolean destinationSlot = order.actorSlot() instanceof ActorItemSlot.AttachedStorage ? request.step().destinationSlot() >= 0 && request.step().destinationSlot() < 15 : request.step().destinationSlot() == -1;
         if (!(taking ? portion.destinationCustody() : portion.sourceCustody()).equals(carried)
-                || taking && (!destinationSlot || request.step().destinationBefore() != 0
-                    || request.step().destinationEpoch() != request.actuation().body().physicalEpoch())
+                || taking && (!destinationSlot || request.step().destinationEpoch() != request.actuation().body().physicalEpoch())
                 || !taking && (request.step().destinationSlot() < 0 || request.step().sourceEpoch() != request.actuation().body().physicalEpoch()))
             throw new IllegalArgumentException("resource transfer lost its actual body direction or destination slot");
         return order;

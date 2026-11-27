@@ -49,7 +49,9 @@ public final class LogisticsReview {
                     || offered.admission().expectedGeneration() != input.authority().generation() || offered.phase() != LogisticsJob.Phase.ADMITTING
                     || !offered.returnTo().equals(input.body().body().location().supportingSurface()) || duplicate(state, offered, input.materialNeed(), stock)) return Optional.empty();
             if (offered.cargo() instanceof LogisticsJob.Materials material) {
-                try { ResourceStockTransferScope.requireSourcePlanningEvidence(stock, material.trip().take()); } catch (IllegalArgumentException changed) { return Optional.empty(); }
+                try {
+                    for (var pickup : material.trip().pendingStops()) ResourceStockTransferScope.requireSourcePlanningEvidence(stock, pickup);
+                } catch (IllegalArgumentException changed) { return Optional.empty(); }
                 var receiving = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
                 if (stock.allocations().plan().isPresent() && receiving.destinationCustody() instanceof ResourceCustody.Container container
                         && !container.section().equals(ContainerSectionId.STOCK)) {
@@ -84,7 +86,8 @@ public final class LogisticsReview {
                         && !carriedMatches(stock, material.trip().place()))
                     return change(state, state.changed(job.advance(LogisticsJob.Phase.TO_DESTINATION), release(state, stock, use)));
                 if (input.unavailable()) {
-                    var next = job.phase() == LogisticsJob.Phase.TAKE ? job.advance(LogisticsJob.Phase.CLEARING) : job.advance(LogisticsJob.Phase.TO_DESTINATION);
+                    var next = job.phase() == LogisticsJob.Phase.TAKE
+                            ? abandonPickup(job, stock, input.body().body().location().supportingSurface()) : job.advance(LogisticsJob.Phase.TO_DESTINATION);
                     return change(state, state.changed(next, release(state, stock, use)));
                 }
                 if (job.phase() == LogisticsJob.Phase.TAKE && input.receivingPending())
@@ -123,19 +126,19 @@ public final class LogisticsReview {
             long quantity = ((ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum();
             boolean current = stock.allocations().plan().flatMap(plan -> plan.step(purpose.producer())).filter(step -> step.id().equals(purpose.step())).isPresent();
             if (!current || stock.allocations().available(purpose.item(), Optional.of(purpose)) < quantity)
-                return change(state, state.changed(job.abandonedAt(input.body().body().location().supportingSurface()), state.stock()));
+                return change(state, state.changed(abandonPickup(job, stock, input.body().body().location().supportingSurface()), state.stock()));
         }
         if (job.phase() == LogisticsJob.Phase.TO_SOURCE && grant != null && job.cargo() instanceof LogisticsJob.Materials material) {
             var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion();
-            if (portion.claimId().isEmpty() && !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(),
+            if (input.unavailable() || portion.claimId().isEmpty() && !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(),
                     new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities())))
-                return change(state, state.changed(job.advance(LogisticsJob.Phase.CLEARING), state.stock()));
+                return change(state, state.changed(abandonPickup(job, stock, input.body().body().location().supportingSurface()), state.stock()));
         }
         if (job.phase() == LogisticsJob.Phase.TO_SOURCE && grant != null && input.rerouting().isPresent()
                 && job.cargo() instanceof LogisticsJob.Materials material && input.rerouting().orElseThrow() instanceof LogisticsJob.Materials replacement
                 && !material.equals(replacement)) {
             var take = replacement.trip().take();
-            if (!material.trip().place().equals(replacement.trip().place()) || !material.trip().take().withStation(take.station()).equals(take)) return Optional.empty();
+            if (!material.trip().withTake(material.trip().take().withStation(take.station())).equals(replacement.trip())) return Optional.empty();
             var portion = (ActorContainerItemOrder.Portion.Fungible) take.portion();
             if (portion.claimId().isEmpty() && !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(),
                     new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities()))) return Optional.empty();
@@ -145,6 +148,8 @@ public final class LogisticsReview {
         if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && grant != null && input.rerouting().isPresent() && !job.cargo().equals(input.rerouting().orElseThrow())) {
             var next = input.rerouting().orElseThrow();
             boolean same = job.cargo() instanceof LogisticsJob.Materials material && next instanceof LogisticsJob.Materials replacement && material.trip().take().equals(replacement.trip().take())
+                        && material.trip().gathered().equals(replacement.trip().gathered())
+                        && material.trip().following().equals(replacement.trip().following())
                         && (material.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation
                             ? material.trip().place().containerEndpoint().equals(replacement.trip().place().containerEndpoint())
                                 || input.unavailable() && replacement.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleContainer
@@ -208,7 +213,7 @@ public final class LogisticsReview {
         }
         if (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE) {
             if (job.phase() == LogisticsJob.Phase.TAKE && input.unavailable())
-                return change(state, state.changed(job.abandonedAt(input.body().body().location().supportingSurface()), state.stock()));
+                return change(state, state.changed(abandonPickup(job, stock, input.body().body().location().supportingSurface()), state.stock()));
             if (job.phase() == LogisticsJob.Phase.TAKE && input.receivingPending()) return Optional.empty();
             if (!arrived(input, job.target())) return change(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION), state.stock()));
             if (state.stock().isPresent() || stock.access().containsKey(state.owner()) || stock.pending().containsKey(state.owner())
@@ -229,10 +234,12 @@ public final class LogisticsReview {
     private static boolean duplicate(LogisticsOwnerState state, LogisticsJob offered, Optional<CargoDeliveryNeed> materialNeed, ResourceStockState stock) {
         boolean partitioned = false;
         if (offered.cargo() instanceof LogisticsJob.Materials cargo) {
-            var take = (ActorContainerItemOrder.Portion.Fungible) cargo.trip().take().portion();
-            var source = stock.resources().accounts().get(take.sourceAccountId());
-            if (source == null || !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(),
-                    new FungibleResourceCustodySupport.LotSelection(source.id(), take.lotQuantities()), state.unavailablePickupLots(source))) return true;
+            for (var stop : cargo.trip().pendingStops()) {
+                var take = CargoTrip.material(stop);
+                var source = stock.resources().accounts().get(take.sourceAccountId());
+                if (source == null || !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(),
+                        new FungibleResourceCustodySupport.LotSelection(source.id(), take.lotQuantities()), state.unavailablePickupLots(source))) return true;
+            }
             var portion = (ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion();
             partitioned = offered.pendingDestination(offered.requester(), portion.destinationCustody(), portion.itemKind());
         }
@@ -248,7 +255,20 @@ public final class LogisticsReview {
             return false;
         });
     }
+    private static LogisticsJob abandonPickup(LogisticsJob job, ResourceStockState stock, SurfaceAnchor at) {
+        if (job.cargo() instanceof LogisticsJob.Materials material && !material.trip().gathered().isEmpty()) {
+            var manifest = CargoManifestRefresh.read(stock, material.trip().place());
+            if (manifest.refreshable())
+                return job.cargo(new LogisticsJob.Materials(material.trip().withPlace(manifest.apply(material.trip().place()))), LogisticsJob.Phase.TO_DESTINATION);
+            // A suspended resident may have consumed the entire first pickup.
+            if (!manifest.remaining().isEmpty()) return job;
+        }
+        return job.abandonedAt(at);
+    }
     private static LogisticsJob transferred(LogisticsJob job, boolean applied) {
+        if (applied && job.phase() == LogisticsJob.Phase.TAKE && job.cargo() instanceof LogisticsJob.Materials material
+                && material.trip().following().isPresent())
+            return job.cargo(new LogisticsJob.Materials(material.trip().advancePickup()), LogisticsJob.Phase.TO_SOURCE);
         return job.advance(applied ? job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_DESTINATION : LogisticsJob.Phase.CLEARING
                 : job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION);
     }

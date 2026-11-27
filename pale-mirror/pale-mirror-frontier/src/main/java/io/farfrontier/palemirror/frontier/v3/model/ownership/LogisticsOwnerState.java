@@ -37,9 +37,11 @@ public record LogisticsOwnerState(CanonicalOwnerId owner, long revision, Set<Sub
     public Map<SubjectId, Integer> unavailablePickupLots(CustodyAccount account) {
         var unavailable = new HashMap<SubjectId, Integer>();
         for (var job : jobs.values()) if (job.pendingPickup() && job.cargo() instanceof LogisticsJob.Materials material) {
-            var take = (ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion();
-            if (!take.sourceAccountId().equals(account.id())) continue;
-            take.lotQuantities().forEach((lot, quantity) -> unavailable.merge(lot, quantity, Math::addExact));
+            for (var stop : material.trip().pendingStops()) {
+                var take = CargoTrip.material(stop);
+                if (!take.sourceAccountId().equals(account.id())) continue;
+                take.lotQuantities().forEach((lot, quantity) -> unavailable.merge(lot, quantity, Math::addExact));
+            }
         }
         return Map.copyOf(unavailable);
     }

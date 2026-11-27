@@ -416,6 +416,63 @@ class LogisticsOwnerWorkTest {
         assertEquals(2, admitted.jobs().size(), "the other two actual source units remain usable before the first delivery finishes");
         assertEquals(4, stock.resources().totalQuantity(HOME, "minecraft:iron_ingot"));
     }
+    @Test void secondPickupCanSettleIntoTheSameCargoOrYieldWhenItsStockDisappears() {
+        var base = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:two-pickups"));
+        var original = ((LogisticsJob.Materials) base.cargo()).trip();
+        var second = new SubjectId("container:second-buffer");
+        var secondLot = new SubjectId("lot:second-buffer-grain");
+        var secondCustody = new ResourceCustody.Container(second);
+        var firstTake = CargoTrip.material(original.take());
+        var next = new ActorContainerItemOrder(base.id(), ACTOR, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(secondCustody), secondCustody,
+                        firstTake.destinationAccountId(), firstTake.destinationCustody(), Optional.empty(), firstTake.itemKind(), Map.of(secondLot, 2)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(second), FROM, original.take().actorSlot(), 3, 1);
+        var trip = original.addPickup(next);
+        var twoStops = base.cargo(new LogisticsJob.Materials(trip), base.phase());
+        var originalResources = stock().resources().issue(new ResourceLot(secondLot, HOME, firstTake.itemKind(), 2, "second-store", List.of()),
+                new CustodyAccount(ContainerResourceAccounts.id(secondCustody), secondCustody, Map.of(secondLot, 2), Map.of()));
+        var stock = ResourceStockState.fresh(STOCK, originalResources, Map.of(LOGISTICS, Set.of(ActorActivityKind.COURIER)),
+                ResourceStockSources.fresh(List.of(SOURCE, RECEIVER, second).stream().map(id -> ResourceStockSource.fresh(STOCK, id)).toList()));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, twoStops), Optional.empty(), 1);
+        var here = input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        state = review(state, here);
+        var access = assertInstanceOf(ResourceStockChange.Borrow.class, state.stock().orElseThrow());
+        stock = stock.apply(access);
+        var cold = new ResourceStockColdChange.Transfer(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1),
+                access, here.coldActor().orElseThrow(), original.take(), stock.sources().containers().get(SOURCE));
+        state = review(state, input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), false));
+        stock = stock.apply(cold);
+        state = review(state, input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertEquals(LogisticsJob.Phase.TO_SOURCE, state.jobs().get(ACTOR).phase());
+        var release = assertInstanceOf(ResourceStockChange.Release.class, state.stock().orElseThrow());
+        stock = stock.apply(release);
+        state = review(state, input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+
+        var atSecond = state.jobs().get(ACTOR);
+        assertEquals(Map.of(secondLot, 2), state.unavailablePickupLots(stock.resources().accounts().get(ContainerResourceAccounts.id(secondCustody))));
+        assertEquals(Map.of(LOT, 2), stock.resources().accounts().get(firstTake.destinationAccountId()).lotQuantities());
+        assertEquals(atSecond, LogisticsOwnerCodec.snapshot(LogisticsOwnerCodec.snapshot(state)).jobs().get(ACTOR));
+
+        var closed = input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), true);
+        var direct = review(state, closed).jobs().get(ACTOR);
+        assertEquals(LogisticsJob.Phase.TO_DESTINATION, direct.phase());
+        assertEquals(Map.of(LOT, 2), CargoTrip.material(((LogisticsJob.Materials) direct.cargo()).trip().place()).lotQuantities());
+
+        var atSource = input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        state = review(state, atSource);
+        assertEquals(LogisticsJob.Phase.TAKE, state.jobs().get(ACTOR).phase());
+        state = review(state, atSource);
+        access = assertInstanceOf(ResourceStockChange.Borrow.class, state.stock().orElseThrow());
+        stock = stock.apply(access);
+        var more = new ResourceStockColdChange.Transfer(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_TRANSFER, 2),
+                access, here.coldActor().orElseThrow(), next, stock.sources().containers().get(second));
+        state = review(state, input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.of(more), Optional.empty(), Optional.empty(), false));
+        stock = stock.apply(more);
+        state = review(state, input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertEquals(LogisticsJob.Phase.TO_DESTINATION, state.jobs().get(ACTOR).phase());
+        assertEquals(Map.of(LOT, 2, secondLot, 2), stock.resources().accounts().get(firstTake.destinationAccountId()).lotQuantities());
+        assertEquals(6, stock.resources().totalQuantity(HOME, firstTake.itemKind()));
+    }
     @Test void resumedCourierMustRetainItsNewGrantBeforeAcknowledgingOrBeingInterruptedAgain() {
         var job = job(ACTOR, LogisticsJob.Phase.TO_SOURCE, new SubjectId("delivery:resume-race"));
         var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);

@@ -60,6 +60,21 @@ class FrontierV3ResourceTransferOperationTest {
         assertEquals(3, state.resources().accounts().get(new SubjectId("account:native-pocket")).lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
         assertSame(state, state.apply(observation), "the native consequence cannot transfer the same portion twice");
     }
+    @Test void repeatPickupMayMergeOnlyWithTheBoundCurrentPocket() {
+        var f = fixture();
+        var initial = f.request();
+        var order = (ActorContainerItemOrder) initial.order();
+        var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
+        var address = new PhysicalStackAddress.ActorPocket(order.actorId(),
+                ActorBodyId.entityId(initial.target().world(), order.actorId()), 7);
+        var existing = new PhysicalStackBinding(new SubjectId("binding:previous-pickup"), portion.destinationAccountId(), address,
+                initial.actuation().body().physicalEpoch(), portion.itemKind(), Map.of(new SubjectId("lot:previous-pickup"), 2), Map.of());
+        var step = new ActorItemTransferStep(initial.step().observation(), initial.step().source(), initial.step().destinationEpoch(), -1, 2);
+        var repeat = new ResourceStockChange.Transfer(initial.target(), initial.operation(), initial.access(), initial.actuation(), order, step);
+        var accepted = FrontierV3ResourceTransferOperation.images(repeat, f.before(), List.of(existing));
+        assertEquals(List.of(new FungiblePhysicalObservation.Stack(address, portion.itemKind(), 5)), accepted.destination());
+        assertThrows(IllegalArgumentException.class, () -> FrontierV3ResourceTransferOperation.images(repeat, f.before(), List.of()));
+    }
     @Test void reconstructionRejectsMissingForeignOrDifferentEpochPreimages() {
         var f = fixture();
         assertThrows(IllegalArgumentException.class, () -> FrontierV3ResourceTransferOperation.images(f.request(), List.of(f.before().getLast()), List.of()));

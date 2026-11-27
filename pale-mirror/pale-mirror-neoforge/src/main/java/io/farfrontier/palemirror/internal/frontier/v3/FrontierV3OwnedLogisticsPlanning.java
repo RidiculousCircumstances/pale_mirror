@@ -3,8 +3,8 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
-import io.farfrontier.palemirror.frontier.v3.model.buildings.AuthoredStoragePlan;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.util.*;
@@ -23,7 +23,13 @@ final class FrontierV3OwnedLogisticsPlanning {
     }
     record Input(FrontierWorldState geometry, LogisticsOwnerState owner, ResourceStockState stock,
             Map<SubjectId, ResourceStockGenesis.Source> sources, List<ExactEquipmentState> equipment,
-            List<Worker> workers, List<CargoDeliveryNeed> needs) { }
+            List<Worker> workers, List<CargoDeliveryNeed> needs, Set<SubjectId> buffers) {
+        Input(FrontierWorldState geometry, LogisticsOwnerState owner, ResourceStockState stock,
+                Map<SubjectId, ResourceStockGenesis.Source> sources, List<ExactEquipmentState> equipment,
+                List<Worker> workers, List<CargoDeliveryNeed> needs) {
+            this(geometry, owner, stock, sources, equipment, workers, needs, Set.of());
+        }
+    }
     private record RequestKey(CanonicalOwnerId requester, SubjectId id, CargoDeliveryNeed.Route route, Object payload) {
         static RequestKey of(CargoDeliveryNeed need) {
             return new RequestKey(need.requester(), need.id(), need.route(), switch (need.payload()) {
@@ -118,6 +124,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         boolean pairingPickup;
         Endpoint pairing;
         Object catalogResources, catalogJobs, catalogEquipment, catalogSources;
+        Set<SubjectId> catalogBuffers = Set.of();
         long readyWaitMillis = -1;
         boolean waiting, exhausted, catalogRefresh, consumerTurn, initialCatalogComplete;
         boolean compactedCatalog, allContacts, primaryCatalog;
@@ -138,7 +145,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             var need = currentNeed;
             boolean draining = need.route() instanceof CargoDeliveryNeed.Drain;
             var roles = Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER);
-            var buffers = draining ? AuthoredStoragePlan.cropBuffers(input.geometry().bootstrap()) : Set.<SubjectId>of();
+            var buffers = input.buffers();
             String kind = need.payload() instanceof CargoDeliveryNeed.Material material ? material.kind() : input.equipment().stream()
                     .filter(item -> item.owner().equals(((CargoDeliveryNeed.Equipment) need.payload()).item())).map(ExactEquipmentState::item).map(ExactItemStack::itemKind).findFirst().orElse(null);
             if (kind == null) return List.of();
@@ -213,7 +220,8 @@ final class FrontierV3OwnedLogisticsPlanning {
             Object equipmentBasis = selected.value().payload() instanceof CargoDeliveryNeed.Equipment exact
                     ? input.equipment().stream().filter(item -> item.owner().equals(exact.item())).findFirst() : Optional.empty();
             if (sources == null || catalogResources != input.stock().resources()
-                    || !Objects.equals(catalogJobs, input.owner().jobs()) || !Objects.equals(catalogEquipment, equipmentBasis) || catalogSources != input.sources()) {
+                    || !Objects.equals(catalogJobs, input.owner().jobs()) || !Objects.equals(catalogEquipment, equipmentBasis)
+                    || catalogSources != input.sources() || !catalogBuffers.equals(input.buffers())) {
                 catalogReviews++;
                 var route = selected.value().route();
                 var freshSources = switch (route) {
@@ -228,7 +236,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                 if (!currentSources.equals(from) || !currentReceivers.equals(to)) catalogRefresh = true;
                 currentSources = from; currentReceivers = to;
                 latestSources = freshSources; latestReceivers = freshReceivers;
-                catalogResources = input.stock().resources(); catalogJobs = input.owner().jobs(); catalogEquipment = equipmentBasis; catalogSources = input.sources();
+                catalogResources = input.stock().resources(); catalogJobs = input.owner().jobs(); catalogEquipment = equipmentBasis; catalogSources = input.sources(); catalogBuffers = input.buffers();
             }
             if (sources == null) beginCatalog();
             if (catalogFinished()) {
@@ -285,7 +293,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                 regions.addAll(KnownPedestrianRouteKnowledge.geometryFootprint(chosen.approach(), halo));
                 regions.addAll(KnownPedestrianRouteKnowledge.geometryFootprint(List.of(chosenPickup, chosen.destination()), halo));
                 return Optional.of(new Step(Optional.of(new PreparedJob(
-                        job(transfer, chosen.worker(), chosenPickup, chosen.destination()), geometry, Set.copyOf(regions)))));
+                        job(transfer, chosen.worker(), chosenPickup, chosen.destination(), chosen.cargoRoute()), geometry, Set.copyOf(regions)))));
             }
             consumerTurn = true;
             if (catalogFinished() && catalogRefresh) beginCatalog();
@@ -451,7 +459,50 @@ final class FrontierV3OwnedLogisticsPlanning {
             var knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, worker.authority().profile().orElseThrow(), worker.body(), passages);
             return Optional.of(knowledge.routeToAnyRequest(worker.body().location().supportingSurface(), transfer.pickupContacts().contacts(), PedestrianRouteExtent.ACTIVITY_SEGMENT));
         }
-        private LogisticsJob job(Transfer transfer, Worker worker, SurfaceAnchor pickup, SurfaceAnchor destination) {
+        private CargoTrip extraPickup(Transfer first, CargoTrip trip, CargoDeliveryNeed.Material material, SurfaceAnchor pickup, List<SurfaceAnchor> confirmedRoute) {
+            int headroom = material.quantity() - ((ActorContainerItemOrder.Portion.Fungible) trip.take().portion()).quantity();
+            if (headroom <= 0 || currentNeed.unblocksWork()
+                    || input.geometry().bootstrap().ruleset().fields().cultivationCrops().stream().noneMatch(crop -> crop.resourceKind().equals(material.kind()))
+                    || !(currentNeed.route() instanceof CargoDeliveryNeed.Supply supply)
+                    || !(supply.receiving() instanceof ShipmentEndpoint.ProductionPort port)
+                    || port.port() != ActorContainerItemOrder.StationPort.INPUT) return trip;
+            var authoredBuffers = input.buffers();
+            var existing = input.sources().get(first.pickup().containerId());
+            if (existing == null || !LocalBufferDeliveries.isBuffer(existing.container(), authoredBuffers)) return trip;
+            // Reuse the current contact or a nearby step on the already prepared
+            // delivery path. An estimated route supplies only the current point.
+            var contacts = !confirmedRoute.isEmpty() && confirmedRoute.getFirst().equals(pickup)
+                    ? confirmedRoute.subList(0, Math.min(4, confirmedRoute.size())) : List.of(pickup);
+            for (var alternative : latestSources) {
+                if (alternative.containerId().equals(first.pickup().containerId())) continue;
+                var declaration = input.sources().get(alternative.containerId());
+                if (declaration == null || !LocalBufferDeliveries.isBuffer(declaration.container(), authoredBuffers)
+                        || Optional.ofNullable(input.stock().sources().containers().get(alternative.containerId()))
+                            .filter(source -> source.phase() != ResourceStockSource.Phase.CONFLICT).isEmpty()) continue;
+                var contact = contacts.stream().filter(point -> BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN
+                        .contains(point, declaration.surface().position())).findFirst();
+                if (contact.isEmpty()) continue;
+                var knowledge = ShipmentEndpointComposition.knowledge(geometry, List.of(first.pickup(), alternative, supply.receiving()))
+                        .forProfile(selected.profile());
+                if (!supported(knowledge, contact.orElseThrow())) continue;
+                for (var account : FungibleResourceCustodySupport.accountsAt(input.stock().resources(), alternative.custody())) {
+                    int quantity = Math.min(headroom, pickupQuantity(account, material.kind()));
+                    if (quantity == 0) continue;
+                    var portion = FungibleResourceCustodySupport.selectAtAccount(input.stock().resources(), account.id(),
+                            input.owner().owner().subject(), material.kind(), quantity, input.owner().unavailablePickupLots(account));
+                    if (portion.isEmpty()) continue;
+                    var carried = (ActorContainerItemOrder.Portion.Fungible) trip.take().portion();
+                    var next = new ActorContainerItemOrder(trip.take().ownerId(), trip.take().actorId(), ActorContainerItemOrder.Direction.TAKE,
+                            new ActorContainerItemOrder.Portion.Fungible(account.id(), alternative.custody(), carried.destinationAccountId(),
+                                    carried.destinationCustody(), Optional.empty(), material.kind(), portion.orElseThrow().lotQuantities()),
+                            alternative.pickupPort(), contact.orElseThrow(), trip.take().actorSlot(), trip.take().goalOrdinal() + 1, trip.take().goalRevision());
+                    return trip.addPickup(next);
+                }
+            }
+            return trip;
+        }
+
+        private LogisticsJob job(Transfer transfer, Worker worker, SurfaceAnchor pickup, SurfaceAnchor destination, List<SurfaceAnchor> confirmedRoute) {
             var actor = worker.body().actorId(); long sequence = worker.authority().acceptedSequences().getOrDefault(input.owner().owner(), 0L) + 1;
             var claim = new SubjectId("work:courier-" + actor.value().replace(':', '-') + "-" + sequence);
             var cargoAccount = new SubjectId("custody:courier-" + actor.value().replace(':', '-') + "-" + sequence);
@@ -467,7 +518,8 @@ final class FrontierV3OwnedLogisticsPlanning {
                 var place = new ActorContainerItemOrder(claim, actor, ActorContainerItemOrder.Direction.PLACE,
                         new ActorContainerItemOrder.Portion.Fungible(cargoAccount, carried, ContainerResourceAccounts.id(container(transfer.receiving())), transfer.receiving().custody(), Optional.empty(), material.kind(), portion.lotQuantities()),
                         transfer.receiving().receivingPort(), destination, pocket, 4, 1);
-                cargo = new LogisticsJob.Materials(new CargoTrip(take, place));
+                var trip = new CargoTrip(take, place);
+                cargo = new LogisticsJob.Materials(extraPickup(transfer, trip, material, pickup, confirmedRoute));
             } else cargo = new LogisticsJob.Equipment(((CargoDeliveryNeed.Equipment) selected.value().payload()).item(), transfer.pickup().withStation(pickup), transfer.receiving().withStation(destination), Optional.empty(), Optional.empty());
             return new LogisticsJob(admission, selected.value().requester(), selected.value().id(), cargo, LogisticsJob.Phase.ADMITTING,
                     worker.body().location().supportingSurface(), Optional.empty(), 1);
@@ -663,6 +715,11 @@ final class FrontierV3OwnedLogisticsPlanning {
         var need = input.needs().stream().flatMap(value -> value.remainingAfter(input.owner().jobs().values(), input.stock().allocations()).stream())
                 .filter(value -> RequestKey.of(value).equals(cursor.selected.key().request())).findFirst();
         var current = need.flatMap(value -> forCurrentNeed(cursor.selected.value(), value, offered));
+        if (current.isPresent() && current.orElseThrow().cargo() instanceof LogisticsJob.Materials material
+                && material.trip().following().isPresent() && !sourceCurrent(current.orElseThrow(), input.stock())) {
+            var job = current.orElseThrow();
+            current = Optional.of(job.cargo(new LogisticsJob.Materials(material.trip().firstOnly()), job.phase()));
+        }
         if (current.isEmpty() || !sourceCurrent(current.orElseThrow(), input.stock())) { retry(cursor, input, tick, "NEED_OR_SOURCE_CHANGED"); return Optional.empty(); }
         cursor.trace.mark("OFFERED", offered.id().value(), 0);
         event("OFFER", "WORKER_MATCHED", cursor);
@@ -670,7 +727,9 @@ final class FrontierV3OwnedLogisticsPlanning {
     }
     private boolean sourceCurrent(LogisticsJob job, ResourceStockState stock) {
         if (job.cargo() instanceof LogisticsJob.Materials material) {
-            try { ResourceStockTransferScope.requireSourcePlanningEvidence(stock, material.trip().take()); }
+            try {
+                for (var pickup : material.trip().pendingStops()) ResourceStockTransferScope.requireSourcePlanningEvidence(stock, pickup);
+            }
             catch (IllegalArgumentException changed) { return false; }
         }
         return true;
@@ -685,7 +744,14 @@ final class FrontierV3OwnedLogisticsPlanning {
         var wanted = (CargoDeliveryNeed.Material) current.payload(); var trip = materials.trip();
         var take = (ActorContainerItemOrder.Portion.Fungible) trip.take().portion();
         var place = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
-        if (!take.itemKind().equals(wanted.kind()) || !place.itemKind().equals(wanted.kind()) || !take.lotQuantities().equals(place.lotQuantities())) return Optional.empty();
+        if (!take.itemKind().equals(wanted.kind()) || !place.itemKind().equals(wanted.kind()) || !trip.gathered().isEmpty()) return Optional.empty();
+        if (trip.following().isPresent()) {
+            if (!current.unblocksWork() && place.quantity() <= wanted.quantity()) return Optional.of(offered);
+            trip = trip.firstOnly();
+            offered = offered.cargo(new LogisticsJob.Materials(trip), offered.phase());
+            place = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
+        }
+        if (!take.lotQuantities().equals(place.lotQuantities())) return Optional.empty();
         int quantity = take.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
         if (quantity <= wanted.quantity()) return Optional.of(offered);
         int remaining = wanted.quantity(); var portion = new TreeMap<SubjectId, Integer>();
