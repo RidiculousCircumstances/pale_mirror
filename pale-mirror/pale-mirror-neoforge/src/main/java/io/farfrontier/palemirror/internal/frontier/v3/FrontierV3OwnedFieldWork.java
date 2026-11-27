@@ -180,6 +180,25 @@ final class FrontierV3OwnedFieldWork {
             }
             previousJobs = state.jobs();
         }
+        void observeStock(CultivationOwnerState state, ResourceStockState stock) {
+            if (currentStockRevision != stock.revision()) {
+                currentStockRevision = stock.revision();
+                state.jobs().values().stream().filter(job -> job.stock().isPresent()).map(CultivationJob::actor).forEach(readyActors::add);
+            }
+            if (!CultivationWorkReview.stockVisitAvailable(state, stock)) {
+                stockVisitOpen = false;
+                return;
+            }
+            long sequence = stock.accessSequences().getOrDefault(state.owner(), 0L);
+            if (!stockVisitOpen || availableStockVisit != sequence) {
+                // The next eligible farmer may have already completed labour.
+                // An unchanged body/cell cannot announce that another visit closed.
+                state.jobs().values().stream().filter(CultivationWorkReview::awaitsStockVisit)
+                        .map(CultivationJob::actor).forEach(readyActors::add);
+                stockVisitOpen = true;
+                availableStockVisit = sequence;
+            }
+        }
         void markReady(SubjectId actor) { readyActors.add(actor); readyNativeActors.add(actor); }
         void wake(SubjectId actor) { markReady(actor); currentReady.run(); ready.run(); }
         static WorkBoundary boundary(CultivationJob job) {
@@ -206,7 +225,8 @@ final class FrontierV3OwnedFieldWork {
         final Map<SubjectId, CultivationJob> selectionJobs = new HashMap<>();
         CompletableFuture<Map<SubjectId, FrontierV3FieldSelections.Choice>> selecting;
         Set<SubjectId> selectingActors = Set.of();
-        long currentStockRevision = -1;
+        long currentStockRevision = -1, availableStockVisit = -1;
+        boolean stockVisitOpen;
         final FrontierV3NativeSourceLease sourceLeases;
         java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentCultivation.Receipt>, PersistentCultivation.Command> retry;
         FrontierV3OwnedCargo cargo;
@@ -326,6 +346,7 @@ final class FrontierV3OwnedFieldWork {
         boolean replyOnly = home.delivery != null;
         var state = owner.state().orElseThrow();
         home.sync(state, level.getGameTime());
+        home.observeStock(state, resources.state().orElseThrow());
         home.returning.entrySet().removeIf(entry -> {
             var job = state.jobs().get(entry.getKey());
             if (job != null && (job.phase() == CultivationJob.Phase.RETURN_TOOL || job.phase() == CultivationJob.Phase.TO_RETURN_TOOL)) return false;
@@ -784,10 +805,7 @@ final class FrontierV3OwnedFieldWork {
         if (home == null || state == null || resources == null || resources.state().isEmpty() || economy == null || economy.state().isEmpty() || home.delivery != null) return;
         if (!budget.tryStart()) { bindings.economicCompletionReady(owner.owner); return; }
         home.visitTick = level.getGameTime(); home.sync(state, level.getGameTime());
-        if (home.currentStockRevision != resources.state().orElseThrow().revision()) {
-            home.currentStockRevision = resources.state().orElseThrow().revision();
-            state.jobs().values().stream().filter(job -> job.stock().isPresent()).map(CultivationJob::actor).forEach(home.readyActors::add);
-        }
+        home.observeStock(state, resources.state().orElseThrow());
         prepareSelections(level, environment, home, state, resources);
         var pending = state.jobs().values().stream().filter(job -> home.readyActors.contains(job.actor()) && currentReady(state, home, job))
                 .map(CultivationJob::actor).collect(java.util.stream.Collectors.toCollection(ArrayList::new));

@@ -369,10 +369,18 @@ public final class CultivationWorkReview {
         var work=job.work().orElseThrow(); var cycle=state.fields().cycle(job.site());var source=state.surfaces().get(job.site());
         return source!=null && (source.permitsCold(cycle,work.target().cellId()) || source.permitsNative(cycle,work.target().cellId()));
     }
+    public static boolean stockVisitAvailable(CultivationOwnerState state, ResourceStockState stock) {
+        return !stock.access().containsKey(state.owner()) && !stock.pending().containsKey(state.owner())
+                && state.jobs().values().stream().noneMatch(job -> job.stock().isPresent());
+    }
+    public static boolean awaitsStockVisit(CultivationJob job) {
+        return job.stock().isEmpty() && (job.phase() == CultivationJob.Phase.DEPOSIT
+                || job.phase() == CultivationJob.Phase.WORK && job.work().filter(work ->
+                    work.outcome() == ResourceFieldCycle.WorkOutcome.HARVESTED && work.progress().complete()).isPresent());
+    }
     private static Optional<CultivationOwnerState.JobChanged> borrow(CultivationOwnerState state, Input input, CultivationJob job, ResidentAuthorityState.Grant grant) {
         var stock = input.stock();
-        if (job.stock().isPresent() || state.jobs().values().stream().anyMatch(value -> value.stock().isPresent())
-                || stock.access().containsKey(state.owner()) || stock.pending().containsKey(state.owner())) return Optional.empty();
+        if (!stockVisitAvailable(state, stock)) return Optional.empty();
         var loan = new ResourceStockChange.Borrow(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_BORROW,
                 stock.accessSequences().getOrDefault(state.owner(), 0L) + 1), state.owner(), grant);
         return change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), job.work(), Optional.of(new CultivationJob.Stock(loan)), job.delivery(), job.release(), input.tick())));
