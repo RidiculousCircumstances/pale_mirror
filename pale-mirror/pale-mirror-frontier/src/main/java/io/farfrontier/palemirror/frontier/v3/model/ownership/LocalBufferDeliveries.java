@@ -100,11 +100,13 @@ public final class LocalBufferDeliveries {
             boolean nearCapacity = slotsUsed >= buffer.slotCount() - 1L;
             for (String kind : new TreeSet<>(occupied.keySet())) {
                 if (!remainingWarehouse.containsKey(kind) || !storage.filter().accepts(kind)) continue;
-                if (!nearCapacity && blockedByStation.contains(kind)) continue;
-                long needed = nearCapacity ? LOAD : remainingWarehouse.get(kind);
-                int quantity = Math.toIntExact(Math.min(LOAD, Math.min(needed, Math.min(remainingUnassigned.get(kind),
-                        ledger.unclaimedQuantity(account.id(), home, kind)))));
-                if (quantity == 0 || !nearCapacity && quantity < Math.min(LOAD, needed)) continue;
+                if (!nearCapacity && (blockedByStation.contains(kind) || remainingWarehouse.get(kind) == 0)) continue;
+                int quantity = Math.toIntExact(Math.min(LOAD, Math.min(remainingUnassigned.get(kind),
+                        ledger.unclaimedQuantity(account.id(), home, kind))));
+                // Station demand takes priority at any viable quantity. A
+                // routine reserve refill waits for a stack. Capacity relief
+                // can be worthwhile even for a smaller unassigned portion.
+                if (quantity == 0 || !nearCapacity && quantity < LOAD) continue;
                 var id = new SubjectId("delivery:buffer/" + buffer.id().value().replace(':', '/') + "/" + kind.replace(':', '/'));
                 if (couriers.stream().anyMatch(courier -> courier.requester().equals(requester) && courier.request().equals(id))) continue;
                 if (warehouses.stream().noneMatch(container -> ResourceStorageSelection.permits(container, home, kind, Set.of(ResourceStorageRole.WAREHOUSE)))) continue;

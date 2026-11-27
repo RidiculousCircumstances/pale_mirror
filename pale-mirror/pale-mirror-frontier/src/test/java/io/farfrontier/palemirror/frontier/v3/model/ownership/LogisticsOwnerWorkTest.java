@@ -245,7 +245,7 @@ class LogisticsOwnerWorkTest {
                 new CargoDeliveryNeed.Supply(new ShipmentEndpoint.ProductionPort(HOME, spec, ActorContainerItemOrder.StationPort.INPUT, TO)),
                 new CargoDeliveryNeed.Material(wheat, 3), true);
         var custody = new ResourceCustody.Container(SOURCE);
-        for (int quantity : List.of(3, 24)) {
+        for (int quantity : List.of(3, 24, 64)) {
             var account = new CustodyAccount(ContainerResourceAccounts.id(custody), custody, Map.of(LOT, quantity), Map.of());
             var resources = new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, HOME, wheat, quantity, "harvest", List.of())),
                     Map.of(), Map.of(account.id(), account), Map.of());
@@ -254,11 +254,11 @@ class LogisticsOwnerWorkTest {
             var stores = List.of(buffer, store);
             assertTrue(LocalBufferDeliveries.read(LOGISTICS, stock, stores, Set.of(buffer.id()), List.of(), List.of(), List.of(oven), Map.of(wheat, 24L)).isEmpty());
             var routine = LocalBufferDeliveries.read(LOGISTICS, stock, stores, Set.of(buffer.id()), List.of(), List.of(), List.of(), Map.of(wheat, 24L));
-            if (quantity == 3) assertTrue(routine.isEmpty());
+            if (quantity < 64) assertTrue(routine.isEmpty());
             else {
                 var delivery = routine.getFirst();
                 assertEquals(new CargoDeliveryNeed.Drain(pickup), delivery.route());
-                assertEquals(new CargoDeliveryNeed.Material(wheat, 24), delivery.payload());
+                assertEquals(new CargoDeliveryNeed.Material(wheat, 64), delivery.payload());
             }
         }
     }
