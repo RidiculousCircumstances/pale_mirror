@@ -135,6 +135,29 @@ class CultivationOwnerContinuationTest {
         assertTrue(started.work().orElseThrow().progress().running(), "actual arrival must start paid work without another fair-turn wait");
         assertEquals(0, started.work().orElseThrow().progress().completedAt(0), "arrival cannot manufacture past labour");
     }
+    @Test void aWithdrawnFieldAssignmentReleasesAnUncollectedHoeWithoutWalkingToIt() {
+        var f = fixture();
+        var job = f.job().transition(CultivationJob.Phase.TO_TOOL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 2);
+        var state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(f.job()), Optional.of(job)).apply(f.fields());
+        var grant = f.resources().grant();
+        var authority = ResidentAuthorityState.vacant(job.admission().target(), Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)))
+                .opened(job.admission()).completed();
+        var claim = job.toolClaim();
+        var stored = ExactEquipmentState.fresh(claim.target(), claim.expectedItem(), f.resources().tool().permittedUses()).apply(claim);
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, state.owner().subject()),
+                ResidentWorkPermissions.none());
+        assertTrue(authority.permitsActuation(grant.execution()));
+        var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, stored, f.resources().stock(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 3, Optional.empty());
+        var cancelled = CultivationWorkReview.review(state, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), input)
+                .orElseThrow().apply(state).jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.RELEASE_TOOL, cancelled.phase());
+        assertTrue(cancelled.goal().isEmpty());
+        var release = assertInstanceOf(ExactEquipmentChange.Release.class, cancelled.toolRequest().orElseThrow());
+        assertEquals(claim.operation(), release.reservation());
+        assertEquals(claim.expectedItem(), stored.apply(release).item());
+    }
     @Test void aBlockedToolReturnCanUseAnotherDeclaredStoreWithoutReplacingItsLoan() {
         var f = fixture(); var held = f.resources().tool(); var grant = f.resources().grant();
         var job = f.job().transition(CultivationJob.Phase.RETURN_TOOL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 2);

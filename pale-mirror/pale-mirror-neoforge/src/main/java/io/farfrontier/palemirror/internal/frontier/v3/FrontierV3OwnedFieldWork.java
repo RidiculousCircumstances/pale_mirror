@@ -645,7 +645,9 @@ final class FrontierV3OwnedFieldWork {
             }
         }
         boolean mayTakeTool = job == null || job.phase() != CultivationJob.Phase.TAKE_TOOL
-                || fieldPilot.operation(job) == CultivationProcessControl.Operation.LOCAL || fieldPilot.operation(job) == CultivationProcessControl.Operation.EQUIP;
+                || economy.state().orElseThrow().permissions().permits(ResidentWorkKind.AGRICULTURE, actor)
+                    && (fieldPilot.operation(job) == CultivationProcessControl.Operation.LOCAL
+                        || fieldPilot.operation(job) == CultivationProcessControl.Operation.EQUIP);
         if (job != null && mayTakeTool && OwnedFieldEquipmentVisit.requiresTransfer(job, item) && arrival.isPresent() && hot.isPresent()) {
             boolean taking = job.phase() == CultivationJob.Phase.TAKE_TOOL;
             var endpoint = taking ? job.toolClaim().source() : job.toolReturn().endpoint(); var storage = bindings.equipmentSources().get(endpoint.containerId());

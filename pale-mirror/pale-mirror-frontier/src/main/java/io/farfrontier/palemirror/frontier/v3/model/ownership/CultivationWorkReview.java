@@ -140,7 +140,10 @@ public final class CultivationWorkReview {
         }
         var retained = job;
         var grant = authority.current().filter(value -> value.controller().equals(state.owner()) && value.execution().activityOwnerId().equals(retained.id())).orElse(null);
+        boolean assigned = input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor());
         if (job.phase() == CultivationJob.Phase.ADMITTING) {
+            if (!assigned && grant != null && authority.permitsActuation(grant.execution()))
+                return change(input, Optional.of(job.phase(CultivationJob.Phase.CLEARING, tick)));
             if (control != CultivationProcessControl.Operation.LOCAL && control != CultivationProcessControl.Operation.EQUIP) return Optional.empty();
             if (grant != null && authority.permitsActuation(grant.execution())) return change(input, Optional.of(job.transition(CultivationJob.Phase.RESERVING_TOOL,
                     Optional.of(job.toolClaim()), job.work(), job.stock(), job.delivery(), Optional.empty(), tick)));
@@ -153,6 +156,14 @@ public final class CultivationWorkReview {
             return Optional.empty();
         }
         if (!grant.execution().equals(job.admission().successor())) return change(input, Optional.of(job.resumed(grant, tick)));
+        // Staffing can withdraw an expandable field offer while the hoe
+        // is still in storage. Close that reservation before another trip.
+        if (!assigned && (job.phase() == CultivationJob.Phase.TO_TOOL || job.phase() == CultivationJob.Phase.TAKE_TOOL)
+                && job.toolRequest().isEmpty() && job.stock().isEmpty() && !tool.nativePending()) {
+            if (!tool.bodyCustodyReleased(input.actor())) return returnTool(input, job);
+            if (tool.reservation().equals(Optional.of(job.toolClaim()))) return releaseToolClaim(state, input, job, tool);
+            return change(input, Optional.of(job.phase(CultivationJob.Phase.CLEARING, tick)));
+        }
         if ((job.phase() == CultivationJob.Phase.TO_RETURN_TOOL || job.phase() == CultivationJob.Phase.RETURN_TOOL)
                 && job.toolRequest().isEmpty() && job.stock().isEmpty() && !tool.nativePending()
                 && tool.item().custody().equals(new InventoryCustody.Actor(input.actor())) && input.toolReturn().isPresent()) {
@@ -190,11 +201,8 @@ public final class CultivationWorkReview {
             boolean held = !tool.retired() && tool.item().custody().equals(new InventoryCustody.Actor(input.actor()));
             if (taking && held) return change(input, Optional.of(job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick)));
             if (taking && control != CultivationProcessControl.Operation.LOCAL && control != CultivationProcessControl.Operation.EQUIP) return Optional.empty();
-            if (!taking && !held && tool.reservation().equals(Optional.of(job.toolClaim()))) {
-                var release = new ExactEquipmentChange.Release(tool.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.EQUIPMENT_RELEASE,
-                        tool.acceptedSequences().getOrDefault(state.owner(), 0L) + 1), job.toolClaim().operation());
-                return change(input, Optional.of(job.transition(CultivationJob.Phase.RELEASE_TOOL, Optional.of(release), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick)));
-            }
+            if (!taking && !held && tool.reservation().equals(Optional.of(job.toolClaim())))
+                return releaseToolClaim(state, input, job, tool);
             var endpoint = taking ? job.toolClaim().source() : job.toolReturn().endpoint();
             var offered = input.toolAction().orElse(null);
             if (job.toolRequest().isPresent()) return Optional.empty();
@@ -398,6 +406,12 @@ public final class CultivationWorkReview {
         // SELECT_CELL owns cargo disposition. It returns the hoe only after its
         // cargo is gone and the actual window/tool condition still says stop.
         return change(input, Optional.of(job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), job.release(), input.tick())));
+    }
+    private static Optional<CultivationOwnerState.JobChanged> releaseToolClaim(CultivationOwnerState state, Input input, CultivationJob job, ExactEquipmentState tool) {
+        var release = new ExactEquipmentChange.Release(tool.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.EQUIPMENT_RELEASE,
+                tool.acceptedSequences().getOrDefault(state.owner(), 0L) + 1), job.toolClaim().operation());
+        return change(input, Optional.of(job.transition(CultivationJob.Phase.RELEASE_TOOL, Optional.of(release), Optional.empty(),
+                job.stock(), Optional.empty(), Optional.empty(), input.tick())));
     }
     private static Optional<CultivationOwnerState.JobChanged> returnTool(Input input, CultivationJob job) {
         return change(input, Optional.of(job.transition(CultivationJob.Phase.TO_RETURN_TOOL, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), input.tick())));
