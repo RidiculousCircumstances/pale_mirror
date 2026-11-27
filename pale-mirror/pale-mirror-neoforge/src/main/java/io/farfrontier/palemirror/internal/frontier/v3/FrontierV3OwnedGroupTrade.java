@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.expedition.ExpeditionProvisioning;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
@@ -102,12 +103,19 @@ final class FrontierV3OwnedGroupTrade {
         }
         if (searched && prepared == null && level.getGameTime() >= retryAt) searched = false;
         if (prepared != null || searched) return;
+        var rules = environment.geometry().bootstrap().ruleset();
+        var life = rules.residentLife();
+        var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
+        long tick = level.getGameTime();
+        long minimumDuration = rules.expedition().plannedDuration(0, 0);
         var homes = new ArrayList<FrontierV3OwnedGroupTradePlanning.Home>();
         for (var handle : bindings.transports().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList()) {
             var transport = handle.state().orElse(null); var household = bindings.activities().get(handle.owner.subject()).state().orElse(null);
             var stock = bindings.resources().get(handle.owner.subject()); var economy = bindings.economies().get(handle.owner.subject()).state().orElse(null);
             if (transport == null || transport.job().isPresent() || household == null || stock.state().isEmpty() || economy == null) continue;
             var people = new ArrayList<FrontierV3OwnedGroupTradePlanning.Participant>(); var assets = new LinkedHashMap<SubjectId, FrontierV3OwnedGroupTradePlanning.Participant>();
+            var provisions = new HashMap<SubjectId, Integer>();
+            var resources = stock.state().orElseThrow();
             var roster = new HashSet<>(transport.residents()); roster.addAll(transport.assets().keySet());
             for (var actor : roster.stream().sorted().toList()) {
                 var body = actors.get(actor); if (body == null || body.failed() || body.authorityView().isEmpty() || body.actuationFacts().isEmpty()) continue;
@@ -116,14 +124,23 @@ final class FrontierV3OwnedGroupTrade {
                         || authority.pending().isPresent() || !authority.continuations().isEmpty()) continue;
                 if (body.declaration().initialLocation().kind() == ActorKind.PACK_ANIMAL) assets.put(actor,
                         new FrontierV3OwnedGroupTradePlanning.Participant(authority, body.actuationFacts().orElseThrow(), Optional.empty()));
-                else if (authority.profile().orElseThrow().capability(HumanCapability.LOGISTICS) > 0 && household.people().containsKey(actor)) people.add(
-                        new FrontierV3OwnedGroupTradePlanning.Participant(authority, body.actuationFacts().orElseThrow(), Optional.of(household.people().get(actor).nutrition())));
+                else if (authority.profile().orElseThrow().capability(HumanCapability.LOGISTICS) > 0 && household.people().containsKey(actor)) {
+                    var nutrition = household.people().get(actor).nutrition();
+                    var ledger = resources.resources();
+                    int rate = authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(tick);
+                    int satiety = nutrition.accrueThrough(tick, life, rate).satietyUnits();
+                    long carried = ActorCarriedResources.accounts(ledger, actor).stream()
+                            .mapToLong(account -> ledger.unclaimedQuantity(account.id(), handle.owner.subject(), food.itemKind())).sum();
+                    provisions.put(actor, ExpeditionProvisioning.foodToCollect(minimumDuration, satiety, rate, food, life, carried));
+                    people.add(new FrontierV3OwnedGroupTradePlanning.Participant(authority, body.actuationFacts().orElseThrow(), Optional.of(nutrition)));
+                }
             }
-            people.sort(Comparator.comparing((FrontierV3OwnedGroupTradePlanning.Participant person) -> !economy.permissions().permits(ResidentWorkKind.LOGISTICS, person.authority().owner().subject()))
+            people.sort(Comparator.comparingInt((FrontierV3OwnedGroupTradePlanning.Participant person) -> provisions.get(person.authority().owner().subject()))
+                    .thenComparing(person -> !economy.permissions().permits(ResidentWorkKind.LOGISTICS, person.authority().owner().subject()))
                     .thenComparing(Comparator.comparingInt((FrontierV3OwnedGroupTradePlanning.Participant person) -> person.authority().profile().orElseThrow().capability(HumanCapability.LOGISTICS)).reversed())
                     .thenComparing(person -> person.authority().owner().subject()));
-            if (!people.isEmpty()) homes.add(new FrontierV3OwnedGroupTradePlanning.Home(transport, economy, stock.state().orElseThrow(), stock.sources, people, assets,
-                    foodPilot.withheldOutput(stock.state().orElseThrow(), bindings.homeStations(handle.owner.subject()).stream()
+            if (!people.isEmpty()) homes.add(new FrontierV3OwnedGroupTradePlanning.Home(transport, economy, resources, stock.sources, people, assets,
+                    foodPilot.withheldOutput(resources, bindings.homeStations(handle.owner.subject()).stream()
                         .flatMap(value -> value.state().stream()).map(ProductionStationOwnerState::station).toList())));
         }
         var sellers = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)

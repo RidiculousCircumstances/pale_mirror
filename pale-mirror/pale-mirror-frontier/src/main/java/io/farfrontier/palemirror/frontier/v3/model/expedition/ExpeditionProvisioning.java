@@ -117,6 +117,12 @@ public final class ExpeditionProvisioning {
                 ? Refusal.CAPACITY : Refusal.NONE;
         return new Plan(food.itemKind(), duration, supplies, shared, cargoStackSlots, transport, refusal);
     }
+    public static int foodToCollect(long duration, int satiety, int metabolismPermille,
+            FoodCatalog.Food food, FrontierRuleset.ResidentLife life, long carried) {
+        if (carried < 0) throw new IllegalArgumentException("negative personal provisions");
+        return Math.toIntExact(Math.max(0L, requiredFoodItems(duration, satiety, metabolismPermille, food, life) - carried));
+    }
+
     /** Same nutritional estimate for departure and purchases for the remaining journey. */
     public static int requiredFoodItems(long duration, int satiety, int metabolismPermille,
                                         FoodCatalog.Food food, FrontierRuleset.ResidentLife life) {

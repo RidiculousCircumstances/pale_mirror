@@ -191,8 +191,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                 provisioningReviewAfter = input.tick() + retryInterval(input);
                 var currentHome = input.homes().stream().filter(value -> value.transport().owner().equals(home.transport().owner())).findFirst().orElse(null);
                 if (currentHome == null) { lastRefusal = "DISPATCH_HOME_UNAVAILABLE"; next(); return empty(); }
-                var currentCrew = choice.crew().stream().map(person -> currentHome.people().stream()
-                        .filter(value -> value.authority().owner().equals(person.authority().owner())).findFirst().orElse(person)).toList();
+                if (currentHome.people().size() < choice.crew().size()) { lastRefusal = "DISPATCH_CREW_UNAVAILABLE"; next(); return empty(); }
+                var currentCrew = currentHome.people().subList(0, choice.crew().size());
                 var currentChoice = new Candidate(choice.seller(), choice.ask(), choice.bid(), currentHome, currentCrew, choice.asset());
                 var facts = provisioning(currentChoice);
                 var minimum = forecast(currentChoice, facts, 0, 0);

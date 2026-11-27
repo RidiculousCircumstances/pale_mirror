@@ -77,8 +77,7 @@ public final class ExpeditionCrewAdmission {
                 if (!resident.settlementId().equals(sponsor)) throw new IllegalArgumentException("foreign crew candidate");
                 int rate = resident.characteristics().effectiveMetabolismPermille(now);
                 int satiety = state.humanPopulation().nutrition(id).accrueThrough(now, life, rate).satietyUnits();
-                missing.put(id, Math.max(0, ExpeditionProvisioning.requiredFoodItems(duration, satiety, rate, food, life)
-                        - stock.personal().get(id)));
+                missing.put(id, (long) ExpeditionProvisioning.foodToCollect(duration, satiety, rate, food, life, stock.personal().get(id)));
             }
             return candidates.stream().sorted(Comparator.comparingLong(missing::get)).toList();
         });
