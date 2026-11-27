@@ -126,6 +126,15 @@ class ForestryDepartureLoanTest {
         var next = ForestryWorkReview.review(paused, RULES, dawn).orElseThrow().apply(paused).jobs().get(PERSON);
         assertEquals(ForestryJob.Phase.TO_TREE, next.phase());
         assertEquals(job.work(), next.work());
+        var resumed = new ForestryOwnerState.JobChanged(PERSON, Optional.of(job), Optional.of(next)).apply(paused);
+        var anotherContact = AT.offset(0, 0, 1);
+        var rejected = new ForestryWorkReview.Input(PERSON, Optional.of(next), f.authority, f.body, economy, f.tool, stock,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, true, 101, Optional.empty(), true, Optional.empty(), Optional.of(anotherContact));
+        var alternate = ForestryWorkReview.review(resumed, RULES, rejected).orElseThrow().apply(resumed).jobs().get(PERSON);
+        assertEquals(Optional.of(anotherContact), alternate.goal());
+        assertEquals(next.work().orElseThrow().progress(), alternate.work().orElseThrow().progress());
+        assertEquals(next.toolClaim(), alternate.toolClaim());
     }
     @Test void unloadClosesUnusedLoanBeforeColdVacancyCanExist() {
         var f = new Fixture();

@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtractionBatch;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse;
 import java.util.*;
@@ -133,6 +134,18 @@ public record ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase
                 next == phase ? movementRevision : Math.incrementExact(movementRevision), tick);
     }
     public ForestryJob phase(Phase next, long tick) { return transition(next, toolRequest, work, stock, delivery, release, tick); }
+    public ForestryJob reapproach(SurfaceAnchor station, long tick) {
+        var previous = work.orElseThrow();
+        if (previous.execution().isPresent() || previous.progress().running())
+            throw new IllegalArgumentException("active cutting must settle before changing its approach");
+        var felling = previous.felling();
+        var batch = felling.batch();
+        var target = new TreeFelling(felling.tree(), felling.sourceRevision(),
+                new BlockExtractionBatch(batch.operationId(), batch.execution(), station, batch.contact(), batch.effects()));
+        var retained = new Work(target, previous.applied(), previous.progress(), Optional.empty(), Optional.empty());
+        return new ForestryJob(admission, phase, toolClaim, toolReturn, returnSlot, toolRequest, Optional.of(retained),
+                stock, delivery, returnTo, release, Math.incrementExact(movementRevision), tick);
+    }
     public ForestryJob returning(ShipmentEndpoint destination, long tick) {
         if ((phase != Phase.TO_RETURN_TOOL && phase != Phase.RETURN_TOOL) || toolRequest.isPresent() || stock.isPresent())
             throw new IllegalArgumentException("submitted tool return cannot be redirected");
