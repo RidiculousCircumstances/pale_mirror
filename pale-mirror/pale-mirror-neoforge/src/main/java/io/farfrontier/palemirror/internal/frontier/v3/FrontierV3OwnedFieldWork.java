@@ -555,7 +555,7 @@ final class FrontierV3OwnedFieldWork {
             occupied.addAll(tentative.getOrDefault(job.site(), Set.of()));
             var prepared = home.selections.remove(actor);
             if (prepared == null && home.selectingActors.contains(actor)) return;
-            if (prepared == null || !job.equals(home.selectionJobs.get(actor))
+            if (prepared == null || !selectionApplies(home.selectionJobs.get(actor), job)
                     || !prepared.current(cycle, body.body().location().supportingSurface(), harvestDemand, occupied)) {
                 // A preparation is advice, never a reservation. Another worker
                 // can finish/take this cell while the finite cohort is computing.
@@ -568,7 +568,8 @@ final class FrontierV3OwnedFieldWork {
                 ActivityTrace.record(scope, job.admission().successor(), "field-rules", ActivityTrace.Kind.DECISION, "ELIGIBLE", "INDEPENDENT_CELL_FACTS", job.site().value(),
                         level.getGameTime(), state.revision(), "", Map.of("sowEligible", prepared.sowEligible(), "harvestEligible", prepared.harvestEligible(), "occupied", waitingCells,
                             "matureRemaining", prepared.mature(), "preferred", prepared.reason(), "missing", prepared.request().demand().missing(),
-                            "deadlineTicks", prepared.request().demand().deadlineTicks(), "preparedOffThread", true));
+                            "deadlineTicks", prepared.request().demand().deadlineTicks(), "preparedOffThread", true,
+                            "preparedBeforePreviousClose", home.selectionJobs.get(actor).phase() == CultivationJob.Phase.ACKNOWLEDGE));
             }
         }
         if (job != null && job.phase() == CultivationJob.Phase.SELECT_CELL && job.stock().isEmpty()) {
@@ -805,11 +806,21 @@ final class FrontierV3OwnedFieldWork {
             send(home, owner, reply -> new PersistentCultivation.ReviewWorks(reviews, reply));
         } else if (!pending.isEmpty()) bindings.economicCompletionReady(owner.owner);
     }
-    private static boolean currentReady(CultivationOwnerState state, Home home, CultivationJob job) {
+    private boolean currentReady(CultivationOwnerState state, Home home, CultivationJob job) {
         if (job.stock().isPresent()) return true;
         if (job.phase() == CultivationJob.Phase.SELECT_CELL) return home.selections.containsKey(job.actor());
         if (job.phase() == CultivationJob.Phase.EFFECT || job.phase() == CultivationJob.Phase.ACKNOWLEDGE)
             return job.work().flatMap(CultivationJob.CellWork::execution).isPresent();
+        if (switch (job.phase()) {
+            case TO_TOOL, TAKE_TOOL, TO_STORE, DEPOSIT, TO_RETURN_TOOL, RETURN_TOOL, CLEARING -> true;
+            default -> false;
+        }) {
+            // A body publication wakes the exact job at its service point.
+            // Review still proves native contact or cold custody before transfer.
+            var resident = residents.get(job.actor());
+            return resident != null && resident.bodyView().map(value -> value.state()).filter(body ->
+                    body.travel().isEmpty() && job.goal().filter(body.body().location().supportingSurface()::equals).isPresent()).isPresent();
+        }
         if (job.work().isEmpty() || job.phase() != CultivationJob.Phase.TO_CELL && job.phase() != CultivationJob.Phase.WORK) return false;
         var surface = state.surfaces().get(job.site());
         return surface != null && (surface.permitsCold(state.fields().cycle(job.site()), job.work().orElseThrow().target().cellId())
@@ -823,21 +834,36 @@ final class FrontierV3OwnedFieldWork {
                 .anyMatch(job -> home.readyActors.contains(job.actor()) && currentReady(state, home, job)))
             home.currentReady.run();
     }
+    private static boolean selectionApplies(CultivationJob preparedFor, CultivationJob current) {
+        if (preparedFor == null || current == null) return false;
+        return preparedFor.equals(current)
+                || preparedFor.phase() == CultivationJob.Phase.ACKNOWLEDGE && current.phase() == CultivationJob.Phase.SELECT_CELL
+                    && preparedFor.admission().successor().equals(current.admission().successor()) && preparedFor.site().equals(current.site());
+    }
     private void prepareSelections(ServerLevel level, FrontierV3ResidentEnvironment environment, Home home,
             CultivationOwnerState state, FrontierV3SecurityOwners.ResourceHandle resources) {
         adoptSelections(home);
-        home.selections.entrySet().removeIf(entry -> !Objects.equals(state.jobs().get(entry.getKey()), home.selectionJobs.get(entry.getKey())));
+        home.selections.entrySet().removeIf(entry -> !selectionApplies(home.selectionJobs.get(entry.getKey()), state.jobs().get(entry.getKey())));
         if (home.selecting != null || home.demand.current().isEmpty()
-                || state.jobs().values().stream().noneMatch(job -> job.phase() == CultivationJob.Phase.SELECT_CELL && job.stock().isEmpty() && home.readyActors.contains(job.actor()) && !home.selections.containsKey(job.actor()))
                 || SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime()) != SettlementDailySchedule.Window.WORK) return;
+        var current = new ArrayList<CultivationJob>();
+        CultivationJob next = null;
+        for (var job : state.jobs().values().stream().sorted(Comparator.comparing(CultivationJob::actor)).toList()) {
+            if (home.selections.containsKey(job.actor()) || !home.readyActors.contains(job.actor())) continue;
+            if (job.phase() == CultivationJob.Phase.SELECT_CELL && job.stock().isEmpty()) current.add(job);
+            else if (next == null && job.phase() == CultivationJob.Phase.ACKNOWLEDGE) next = job;
+        }
+        // Reuse the same bounded selection work. Speculate on a single applied
+        // cell while its existing effect closes, without suppressing that wake.
+        if (next != null) current.add(next);
+        if (current.isEmpty()) return;
         var advice = home.demand.current().orElseThrow(); var stock = resources.state().orElseThrow();
         var containers = resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
         var departures = state.jobs().values().stream().filter(value -> fieldPilot.operation(value) == CultivationProcessControl.Operation.DEPOSIT)
                 .map(CultivationJob::actor).collect(java.util.stream.Collectors.toUnmodifiableSet());
         var requests = new ArrayList<java.util.function.Supplier<FrontierV3FieldSelections.Request>>();
         var expected = new HashMap<SubjectId, CultivationJob>(); long tick = level.getGameTime();
-        for (var job : state.jobs().values().stream().sorted(Comparator.comparing(CultivationJob::actor)).toList()) {
-            if (job.phase() != CultivationJob.Phase.SELECT_CELL || job.stock().isPresent() || !home.readyActors.contains(job.actor()) || home.selections.containsKey(job.actor())) continue;
+        for (var job : current) {
             var person = residents.get(job.actor()); if (person == null || person.bodyView().isEmpty()) continue;
             var origin = person.bodyView().orElseThrow().state().body().location().supportingSurface();
             var cycle = state.fields().cycle(job.site()); var kind = state.fields().declarations().get(job.site()).kind();
@@ -855,7 +881,7 @@ final class FrontierV3OwnedFieldWork {
         var calculation = new FrontierV3FieldSelections(requests, home.fieldRules);
         environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.ORDINARY, calculation::advance).ifPresent(future -> {
             home.selectionJobs.putAll(expected); home.selecting = future; home.selectingActors = Set.copyOf(expected.keySet());
-            home.readyActors.removeAll(expected.keySet());
+            expected.forEach((actor, job) -> { if (job.phase() == CultivationJob.Phase.SELECT_CELL) home.readyActors.remove(actor); });
             future.whenComplete((ignored, failure) -> home.currentReady.run());
         });
     }

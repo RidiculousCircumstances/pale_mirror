@@ -89,37 +89,42 @@ public final class OwnedCropDemand {
         int cargo = field.jobs().values().stream().map(CultivationJob::cargoAccount)
                 .filter(account -> stock.resources().accounts().containsKey(account))
                 .mapToInt(account -> stock.resources().unclaimedQuantity(account, field.owner().subject(), crop.resourceKind())).sum();
-        int committed = 0; var ready = new TreeMap<SubjectId, Integer>();
+        int committed = 0, producers = 0; var ready = new TreeMap<SubjectId, Integer>();
         for (var job : field.jobs().values()) {
             if (field.fields().declarations().get(job.site()).kind() != crop) continue;
             var account = stock.resources().accounts().get(job.cargoAccount());
             int held = account == null ? 0 : stock.resources().unclaimedQuantity(account.id(), field.owner().subject(), crop.resourceKind());
             if (job.phase() == CultivationJob.Phase.TO_STORE || job.phase() == CultivationJob.Phase.DEPOSIT || admittedDepartures.contains(job.actor())) committed = Math.addExact(committed, held);
-            else if (job.phase() == CultivationJob.Phase.SELECT_CELL && held > 0) ready.put(job.actor(), held);
+            else switch (job.phase()) {
+                case ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL, SELECT_CELL, TO_CELL, WORK, EFFECT, ACKNOWLEDGE -> {
+                    producers++;
+                    if (job.phase() == CultivationJob.Phase.SELECT_CELL && held > 0) ready.put(job.actor(), held);
+                }
+                case TO_STORE, DEPOSIT, TO_RETURN_TOOL, RETURN_TOOL, RELEASE_TOOL, CLEARING, RELEASING -> { }
+            }
         }
-        int remaining = Math.max(0, batch.buffer() - stored - committed);
-        int restart = Math.max(0, batch.minimum() - stored - committed);
-        int minimum = Math.min(remaining, restart > 0 ? restart : batch.minimum());
-        int available = ready.values().stream().mapToInt(Integer::intValue).sum();
-        // A larger replenishment target must not hold the first useful recipe
-        // until a whole buffer is harvested. Dispatch the available cohort,
-        // bounded by the still-uncovered target; current departures cover it once.
-        var urgent = dispatchProducers(batch, stored, committed, ready);
+        int covered = Math.addExact(stored, committed);
+        int remaining = Math.max(0, batch.buffer() - covered);
+        int restart = Math.max(0, batch.minimum() - covered);
         int full = 64 / batch.minimum() * batch.minimum();
-        int quantity = admittedDepartures.contains(actor) ? 1 : remaining == 0 ? full : available < minimum
-                ? minimum : urgent.contains(actor) ? 1 : full;
+        int replenishment = replenishmentLoad(batch, remaining, producers);
+        var selected = dispatchProducers(batch, stored, committed, ready, replenishment);
+        int quantity = admittedDepartures.contains(actor) || selected.contains(actor) ? 1
+                : restart > 0 && selected.isEmpty() ? restart : full;
         return new Dispatch(batch.minimum(), batch.buffer(), stored, committed, cargo, quantity);
     }
-    /** A consumer buffer is aggregate lead coverage, not one worker's load.
-     * Restart may combine undersized pockets; replenishment sends the largest
-     * ready loads needed to cover the buffer not already stored or in flight. */
-    static Set<SubjectId> dispatchProducers(DeliveryBatch batch, int stored, int committed, Map<SubjectId, Integer> ready) {
+    /** Spread the replenishment over the producing cohort. Once the first
+     * recipe is backed, a pocket smaller than its share keeps working. */
+    static int replenishmentLoad(DeliveryBatch batch, int remaining, int producers) {
+        int full = 64 / batch.minimum() * batch.minimum();
+        return Math.min(full, Math.max(batch.minimum(), Math.ceilDiv(remaining, Math.max(1, producers))));
+    }
+    static Set<SubjectId> dispatchProducers(DeliveryBatch batch, int stored, int committed, Map<SubjectId, Integer> ready, int replenishment) {
         int restart = Math.max(0, batch.minimum() - stored - committed);
         if (restart > 0) return urgentProducers(restart, ready);
         int remaining = Math.max(0, batch.buffer() - stored - committed);
         if (remaining == 0) return Set.of();
-        int minimum = Math.min(batch.minimum(), remaining);
-        var eligible = ready.entrySet().stream().filter(offer -> offer.getValue() >= minimum)
+        var eligible = ready.entrySet().stream().filter(offer -> offer.getValue() >= replenishment)
                 .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         int available = Math.toIntExact(Math.min(remaining, eligible.values().stream().mapToLong(Integer::longValue).sum()));
         return urgentProducers(available, eligible);

@@ -49,7 +49,9 @@ public final class FieldWorkDemand {
                 var forecast = forecasts.computeIfAbsent(kind, crop -> new FieldWorkForecast(bootstrap, schedule, workers, crop, stores));
                 var condition = cycle.cell(cell.id());
                 var source = forecast.source(new FieldSupplyCapacity.Cell(cell.crop(), condition, cycle.sowing().cells().contains(cell.id()), kind));
-                work = Math.addExact(work, condition.crop() == ResourceFieldCycle.Crop.MATURE ? source.harvest() : source.preparation());
+                long effort = condition.crop() == ResourceFieldCycle.Crop.MATURE
+                        ? Math.addExact(source.harvest(), source.renew() ? source.repeatPreparation() : 0) : source.preparation();
+                work = Math.addExact(work, effort);
                 cells = Math.incrementExact(cells);
             }
         }

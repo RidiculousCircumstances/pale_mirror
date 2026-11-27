@@ -14,6 +14,10 @@ public final class CultivationActivityTrace {
         for (var job : state.jobs().values()) {
             var facts = new TreeMap<String, Object>(); facts.put("site", job.site().value()); facts.put("phaseSince", job.changedAt());
             job.goal().ifPresent(value -> facts.put("goal", value.toString()));
+            job.delivery().ifPresent(order -> {
+                if (order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
+                    facts.put("load", portion.lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
+            });
             job.work().ifPresent(value -> { facts.put("cell", value.target().cellId().toString()); facts.put("generation", value.target().generation()); facts.put("outcome", value.outcome().name()); });
             ActivityTrace.record(scope, job.admission().successor(), "job", ActivityTrace.Kind.STATE, job.phase().name(), "", "job", tick, state.revision(), "", facts);
             job.work().ifPresent(value -> ActivityTrace.record(scope, job.admission().successor(), "labour", ActivityTrace.Kind.SAMPLE,

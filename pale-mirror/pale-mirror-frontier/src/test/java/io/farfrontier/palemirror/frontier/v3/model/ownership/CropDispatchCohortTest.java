@@ -7,6 +7,17 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class CropDispatchCohortTest {
+    private static Set<SubjectId> dispatch(OwnedCropDemand.DeliveryBatch batch, int stored, int committed, Map<SubjectId, Integer> ready) {
+        return OwnedCropDemand.dispatchProducers(batch, stored, committed, ready, batch.minimum());
+    }
+    @Test void backedFirstRecipeLetsSmallPocketsKeepHarvesting() {
+        var a = new SubjectId("resident:one"); var b = new SubjectId("resident:two"); var c = new SubjectId("resident:three");
+        var batch = new OwnedCropDemand.DeliveryBatch(3, 90);
+        int load = OwnedCropDemand.replenishmentLoad(batch, 80, 10);
+        assertTrue(OwnedCropDemand.dispatchProducers(batch, 10, 0, Map.of(a, 3, b, 3, c, 3), load).isEmpty());
+        assertEquals(Set.of(b), OwnedCropDemand.dispatchProducers(batch, 10, 0, Map.of(a, 3, b, 8, c, 3), load));
+        assertEquals(Set.of(a), OwnedCropDemand.dispatchProducers(batch, 2, 0, Map.of(a, 1, b, 1), load));
+    }
     @Test void aggregateLeadReserveCanRequireSeveralBoundedProducerLoads() {
         var rules = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
         long lead = rules.goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks();
@@ -16,9 +27,9 @@ class CropDispatchCohortTest {
         var reserve = OwnedCropDemand.deliveryBatches(rules, production, food).get(ResourceSiteKind.WHEAT_FIELD);
         assertEquals(128, reserve.buffer(), "the declared consumption over one replenishment lead exceeds one pocket");
         var a = new SubjectId("resident:one"); var b = new SubjectId("resident:two"); var c = new SubjectId("resident:three");
-        assertEquals(Set.of(a, b), OwnedCropDemand.dispatchProducers(reserve, 64, 16, Map.of(a, 20, b, 28, c, 4)),
+        assertEquals(Set.of(a, b), dispatch(reserve, 64, 16, Map.of(a, 20, b, 28, c, 4)),
                 "cover the remaining 48 items with real loads even though one stack is already stored");
-        assertTrue(OwnedCropDemand.dispatchProducers(reserve, 64, 64, Map.of(a, 20, b, 28, c, 4)).isEmpty(),
+        assertTrue(dispatch(reserve, 64, 64, Map.of(a, 20, b, 28, c, 4)).isEmpty(),
                 "the same in-flight stock covers the reserve once and prevents extra departures");
         assertThrows(IllegalArgumentException.class, () -> new OwnedCropDemand.DeliveryBatch(65, 128),
                 "a consumer recipe threshold must still fit one actual producer pocket");
@@ -26,24 +37,24 @@ class CropDispatchCohortTest {
     @Test void replenishmentDoesNotRecallEveryPartialPocketAfterTheFirstRecipeIsCovered() {
         var a = new SubjectId("resident:one"); var b = new SubjectId("resident:two"); var c = new SubjectId("resident:three");
         var batch = new OwnedCropDemand.DeliveryBatch(3, 12);
-        assertEquals(Set.of(a), OwnedCropDemand.dispatchProducers(batch, 2, 0, Map.of(a, 1, b, 1, c, 1)),
+        assertEquals(Set.of(a), dispatch(batch, 2, 0, Map.of(a, 1, b, 1, c, 1)),
                 "one actual missing item restarts the recipe without recalling three farmers");
-        assertTrue(OwnedCropDemand.dispatchProducers(batch, 2, 1, Map.of(a, 1, b, 1, c, 1)).isEmpty(),
+        assertTrue(dispatch(batch, 2, 1, Map.of(a, 1, b, 1, c, 1)).isEmpty(),
                 "the admitted delivery covers restart; partial pockets can keep cultivating");
-        assertEquals(Set.of(b), OwnedCropDemand.dispatchProducers(batch, 3, 0, Map.of(a, 1, b, 3, c, 1)),
+        assertEquals(Set.of(b), dispatch(batch, 3, 0, Map.of(a, 1, b, 3, c, 1)),
                 "one covered recipe is not the consumer's declared lead reserve");
         var leadReserve = new OwnedCropDemand.DeliveryBatch(3, 64);
-        assertEquals(Set.of(a, b, c), OwnedCropDemand.dispatchProducers(leadReserve, 5, 0, Map.of(a, 5, b, 12, c, 4)),
+        assertEquals(Set.of(a, b, c), dispatch(leadReserve, 5, 0, Map.of(a, 5, b, 12, c, 4)),
                 "distributed stock must not wait for one farmer to accumulate the entire uncovered reserve");
-        assertEquals(Set.of(a, c), OwnedCropDemand.dispatchProducers(leadReserve, 5, 12, Map.of(a, 5, c, 4)),
+        assertEquals(Set.of(a, c), dispatch(leadReserve, 5, 12, Map.of(a, 5, c, 4)),
                 "an in-flight load covers only its quantity, not the whole remaining lead reserve");
-        assertTrue(OwnedCropDemand.dispatchProducers(leadReserve, 5, 59, Map.of(a, 5, c, 4)).isEmpty(),
+        assertTrue(dispatch(leadReserve, 5, 59, Map.of(a, 5, c, 4)).isEmpty(),
                 "stored and committed crop together cover the buffer without further departures");
-        assertEquals(Set.of(b), OwnedCropDemand.dispatchProducers(batch, 3, 0, Map.of(a, 3, b, 9, c, 3)),
+        assertEquals(Set.of(b), dispatch(batch, 3, 0, Map.of(a, 3, b, 9, c, 3)),
                 "one substantial load covers the remaining buffer while other farmers keep working");
-        assertEquals(Set.of(a, b), OwnedCropDemand.dispatchProducers(batch, 0, 0, Map.of(a, 1, b, 2)),
+        assertEquals(Set.of(a, b), dispatch(batch, 0, 0, Map.of(a, 1, b, 2)),
                 "an empty consumer can still restart from several incomplete pockets");
-        assertTrue(OwnedCropDemand.dispatchProducers(batch, 9, 3, Map.of(a, 3, b, 3)).isEmpty());
+        assertTrue(dispatch(batch, 9, 3, Map.of(a, 3, b, 3)).isEmpty());
     }
     @Test void aSingleConsumerBatchDoesNotRecallEveryFarmer() {
         var a = new SubjectId("resident:one"); var b = new SubjectId("resident:two"); var c = new SubjectId("resident:three");
