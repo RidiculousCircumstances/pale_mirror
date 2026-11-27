@@ -1097,7 +1097,7 @@ final class FrontierV3ResidentEconomy {
                             item.revision(), item.reservation().orElseThrow(), job.station(), completed, after));
                 }
             }
-            boolean mealReady = false, mealPreparing = false;
+            boolean mealReady = false;
             boolean safeBoundary = job != null && job.output() instanceof HouseholdProductionJob.StationOutput
                     && (job.awaitingSupply().isPresent() || job.phase() == HouseholdProductionJob.Phase.WAITING_ORDER
                         || station.flatMap(value -> value.machine().operation()).filter(value -> value.id().equals(job.operation().id()) && value.transformed()).isPresent());
@@ -1112,7 +1112,6 @@ final class FrontierV3ResidentEconomy {
                         meal = mealPlan.advance(environment, new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, nutrition,
                                         Set.of(), unavailableMealPortions(state)), level.getGameTime());
                         meal = meal.filter(value -> value.storageSupply().isEmpty() || foodPilot.allowsPickup(home.owner.world(), value.supply()));
-                        mealPreparing = meal.isEmpty() && mealPlan.preparing();
                     }
                     mealReady = meal.isPresent();
                 }
@@ -1123,8 +1122,7 @@ final class FrontierV3ResidentEconomy {
                             .filter(delivery -> station.filter(value -> value.owner().equals(delivery.requester())).isPresent())
                             .filter(delivery -> delivery.phase() == LogisticsJob.Phase.TO_DESTINATION || delivery.phase() == LogisticsJob.Phase.PLACE)
                             .filter(delivery -> courierAtPort(level, delivery)).toList();
-            var attendance = new SettlementProductionReview.AttendancePlan(bootstrap.ruleset(), machine == null ? Optional.empty() : machine.preparingSuccessorOf,
-                    mealReady, mealPreparing, couriers);
+            var attendance = new SettlementProductionReview.AttendancePlan(bootstrap.ruleset(), mealReady, couriers);
             var input = new SettlementProductionReview.Input(activity, authority, body, stock.state().orElseThrow(), economy, station, hot, arrival, coldActor, cold, offer, step,
                     unavailable, level.getGameTime(), produced, equipment.item(), equipmentAction, equipment.rejected(), Optional.of(attendance));
             var future = AskPattern.<PersistentSettlementActivity.Command,PersistentSettlementActivity.Receipt>ask(home.actor,

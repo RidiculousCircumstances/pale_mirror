@@ -25,11 +25,14 @@ final class FrontierV3OwnedProductionPlanning {
                         && !input.busyStations().contains(value.station().id()) && value.pending().isEmpty()
                         && value.machine().operation().filter(operation -> !operation.transformed()).isEmpty())
                 .filter(value -> StationSupplyPlanning.requiresWorker(input.geometry().bootstrap().ruleset().production(), value))
-                .filter(value -> StationSupplyPlanning.approachable(input.geometry().bootstrap().ruleset(), value)
-                        || StationSupplyPlanning.ready(input.geometry().bootstrap().ruleset(), value, input.stock().state(),
-                            input.manufacturing().equipment(), 1000, input.manufacturing().tick()))
+                .filter(value -> ready(input, value))
                 .map(value -> new StationOffer(value.station().id(), value.supply().orElseThrow()))
                 .sorted(Comparator.comparing(StationOffer::station)).toList();
+    }
+    private static boolean ready(Input input, ProductionStationOwnerState station) {
+        var rules = input.geometry().bootstrap().ruleset();
+        int speed = StationSupplyPlanning.attendanceSpeed(rules, station.supply().orElseThrow().recipe(), input.authority().profile().orElseThrow());
+        return StationSupplyPlanning.ready(rules, station, input.stock().state(), input.manufacturing().equipment(), speed, input.manufacturing().tick());
     }
     private final class Planning {
         final Input input; final long tick, sequence; final SubjectId claim; List<ProductionStationOwnerState> stations;
@@ -99,11 +102,7 @@ final class FrontierV3OwnedProductionPlanning {
             station = Math.toIntExact(index); var id = stations.get(station).station().id();
             if (offered.stream().noneMatch(value -> value.station().equals(id))) return Optional.empty();
             var selected = latestInput.stations().stream().filter(value -> value.station().id().equals(id)).findFirst().orElseThrow();
-            var rules = geometry.bootstrap().ruleset(); var recipe = rules.production().require(selected.supply().orElseThrow().recipe());
-            int speed = ResidentWorkStatistics.speedPermille(input.authority().profile().orElseThrow(),
-                    rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE), rules.workCatalog());
-            if (!StationSupplyPlanning.approachable(rules, selected)
-                    && !StationSupplyPlanning.ready(rules, selected, latestInput.stock().state(), latestInput.manufacturing().equipment(), speed, tick)) return Optional.empty();
+            if (!ready(latestInput, selected)) return Optional.empty();
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, input.controller().subject(), input.body().location().supportingSurface()));
             passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, input.controller().subject(), selected.station().workerStation()));
             knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, input.authority().profile().orElseThrow(), input.body(), passages);
@@ -130,7 +129,8 @@ final class FrontierV3OwnedProductionPlanning {
                 var result = step.observation().result().orElseThrow().job();
                 if (result.isPresent()) {
                     var job = result.orElseThrow();
-                    var station = input.stations().stream().filter(value -> value.station().equals(job.station()) && value.supply().filter(value2 -> value2.output().equals(job.outputId())).isPresent()).findFirst();
+                    var station = input.stations().stream().filter(value -> value.station().equals(job.station()) && value.supply().filter(value2 -> value2.output().equals(job.outputId())).isPresent()
+                            && ready(input, value)).findFirst();
                     clear(); stage = "SUPPLIED_ORDER_READY";
                     return station.isPresent() && !input.busyStations().contains(job.station().id()) ? result : Optional.empty();
                 }

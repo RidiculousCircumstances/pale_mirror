@@ -110,7 +110,6 @@ final class FrontierV3OwnedProductionStations {
             if (reply != null) return; // Includes a completed Read not yet adopted.
             var state = handle.state().orElse(null); var stock = handle.stock.state().orElse(null);
             if (state == null || stock == null) return;
-            if (state.supply().isPresent()) handle.preparingSuccessorOf = Optional.empty();
             var authorizedSupply = foodPilot.prepare(state).filter(stock.allocations()::acceptsPreparation);
             if (authorizedSupply.isPresent()) {
                 reply = AskPattern.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
@@ -214,7 +213,6 @@ final class FrontierV3OwnedProductionStations {
             reply.whenComplete((ignored, error) -> { bindings.economicCompletionReady(handle.owner); FrontierV3OwnedProductionStations.this.ready.run(); });
         }
         private void preparationFinished() {
-            handle.preparingSuccessorOf = Optional.empty();
             var home = bindings.activities().get(handle.state().orElseThrow().home());
             if (home != null) bindings.economicClientReady(home.owner);
         }

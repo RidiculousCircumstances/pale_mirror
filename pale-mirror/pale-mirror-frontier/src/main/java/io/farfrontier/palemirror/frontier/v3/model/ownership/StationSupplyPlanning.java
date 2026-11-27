@@ -4,9 +4,8 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.util.*;
 
-/** Production-owned preparation. It promises one finite economically requested
- * batch. An attendant may approach that promise while logistics supplies it;
- * binding an executable operation still requires actual input and heat. */
+/** Production stages one economic order. An appointment requires a batch
+ * supported by current station inventory. Arrival binds its actual lots. */
 public final class StationSupplyPlanning {
     private StationSupplyPlanning() { }
     public static boolean requiresWorker(ProductionCatalog recipes, ProductionStationOwnerState station) {
@@ -26,20 +25,23 @@ public final class StationSupplyPlanning {
         if (retained < 0 || retained > ResidentWorkPermissions.MAX_WORKERS_PER_KIND || occupiedStations.size() > retained)
             throw new IllegalArgumentException("invalid retained production workforce");
         long waiting = stations.stream().filter(station -> !occupiedStations.contains(station.station().id()))
-                .filter(station -> station.pending().isEmpty() && station.machine().operation().filter(operation -> !operation.transformed()).isEmpty())
-                .filter(station -> station.supply().filter(order -> {
-                    var recipe = rules.production().require(order.recipe());
-                    int speed = provisioningSpeed(rules, recipe, living);
-                    return recipe.processingMode() == ProductionRecipe.ProcessingMode.ATTENDED && speed > 0
-                            && (approachable(rules, station) || ready(rules, station, stock, equipment, speed, tick));
-                }).isPresent()).map(station -> station.station().id()).distinct().count();
+                .filter(station -> readyForStaffing(rules, station, stock, equipment, living, tick))
+                .map(station -> station.station().id()).distinct().count();
         return Math.max(retained, Math.toIntExact(Math.min(Math.addExact(retained, waiting),
                 ResidentWorkPermissions.MAX_WORKERS_PER_KIND)));
     }
-    public static boolean approachable(FrontierRuleset rules, ProductionStationOwnerState station) {
-        return station.pending().isEmpty() && station.machine().operation().filter(operation -> !operation.transformed()).isEmpty()
-                && station.supply().filter(order -> order.maintenance().isEmpty()
-                    && rules.production().require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.ATTENDED).isPresent();
+    public static boolean readyForStaffing(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
+            Collection<ExactEquipmentState> equipment, Collection<ResidentProfile> living, long tick) {
+        return station.supply().filter(order -> {
+            var recipe = rules.production().require(order.recipe());
+            if (recipe.processingMode() != ProductionRecipe.ProcessingMode.ATTENDED) return false;
+            int speed = provisioningSpeed(rules, recipe, living);
+            return speed > 0 && ready(rules, station, stock, equipment, speed, tick);
+        }).isPresent();
+    }
+    public static int attendanceSpeed(FrontierRuleset rules, ProductionRecipe.Id recipe, ResidentProfile worker) {
+        var definition = rules.workCatalog().require(rules.production().require(recipe).product().itemKind(), WorkOperation.PRODUCE);
+        return ResidentWorkStatistics.speedPermille(worker, definition, rules.workCatalog());
     }
     /** An arrival binds the current supplied batches, not the earlier promise's
      * quantities or a warehouse/courier account. Start rechecks this exact plan. */
@@ -68,7 +70,8 @@ public final class StationSupplyPlanning {
     public static boolean ready(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             Collection<ExactEquipmentState> equipment, int speed, long tick) {
         var order = station.supply().orElse(null);
-        if (order == null || station.machine().operation().filter(operation -> !operation.transformed()).isPresent() || station.pending().isPresent()
+        if (order == null || !stock.allocations().retains(station.owner(), order.output())
+                || station.machine().operation().filter(operation -> !operation.transformed()).isPresent() || station.pending().isPresent()
                 || suppliedBatch(rules.workCatalog(), rules.production(), station, stock, speed, tick).isEmpty()) return false;
         if (order.maintenance().isPresent()) {
             var target = order.maintenance().orElseThrow();
