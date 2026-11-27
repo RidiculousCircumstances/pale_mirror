@@ -462,6 +462,72 @@ class OwnedProductionDemandTest {
         return plan.steps().stream().flatMap(step -> step.preparation().stream()).filter(order -> order.recipe().equals(BakeryRecipes.BREAD)).mapToInt(StationSupplyOrder::batches).sum();
     }
 
+    @Test void restoringLostFoodCapacityCanPrepareRepairBeforeTheForgeHasHeat() {
+        String iron = "minecraft:iron_ingot";
+        var f = batchStock(Map.of("minecraft:wheat", 30, iron, 3));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var forge = station("capital_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var oven = station("capital_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var axe = new ExactItemStack(new SubjectId("item:spent-axe"), HOME, "minecraft:iron_axe", 1,
+                new InventoryCustody.ContainerSlot(f.stores().getFirst().id(), 0), new ItemCondition(250, 249));
+        var equipment = List.of(ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, axe.id()), axe,
+                Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))));
+        var need = new EquipmentDemand("food-fuel", List.of(new ToolRequirement(ToolAbilities.CHOP, 2, 4)), 1, 4, 10)
+                .supporting(Set.of(FoodCatalog.BREAD));
+        var economy = guardEconomy(0);
+        var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, f.stock(), f.stores(), List.of(need), equipment, household,
+                List.of(forge, oven), List.of(worker), Map.of(FoodCatalog.BREAD, 20L, "pale_mirror:iron_arrowhead", 12L), List.of(), 0,
+                new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
+        var plan = SettlementProductionPlanning.choose(RULES, economy, f.stock(), f.stores(), equipment, List.of(worker), household,
+                List.of(forge, oven), List.of(), demand, 0);
+        var repair = plan.step(forge.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow(() -> new AssertionError(diagnostic(demand)));
+        assertEquals(Optional.of(axe), repair.maintenance());
+        var admitted = f.stock().apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        assertTrue(admitted.allocations().acceptsPreparation(repair));
+        assertEquals(2L, admitted.allocations().available(iron, Optional.empty()), "one actual ingot must remain assigned when the forge is still cold");
+        var staged = forge.prepared(repair).apply(forge);
+        assertFalse(StationSupplyPlanning.ready(RULES, staged, admitted, equipment, 1000, 0), "a planned repair must wait for its exact target and actual heat");
+        assertEquals(249, equipment.getFirst().item().condition().damage());
+    }
+
+    @Test void aFiniteFuelOutputStagesOnlyOneOvenAndDoesNotGiveEitherOvenFuel() {
+        String wheat = "minecraft:wheat", planks = "minecraft:oak_planks";
+        var f = batchStock(Map.of(wheat, 12));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var mill = station("forecast_mill", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING);
+        var oven = station("forecast_oven_a", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var second = station("forecast_oven_b", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var stations = List.of(mill, oven, second);
+        var bread = RULES.production().require(BakeryRecipes.BREAD);
+        var heat = ProductionFuelPolicy.batchBurnTicks(RULES.workCatalog(), bread, StationSupplyPlanning.provisioningSpeed(RULES, bread, List.of(worker)));
+        int quantity = Math.toIntExact(Math.ceilDiv(heat, RULES.production().requireFuel(planks).burnTicks()));
+        var output = mill.station().custody(ActorContainerItemOrder.StationPort.OUTPUT);
+        var lot = new ResourceLot(new SubjectId("lot:confirmed-planks"), HOME, planks, quantity, "test:confirmed-output", List.of());
+        var ledger = f.stock().resources().issue(lot, new CustodyAccount(ContainerResourceAccounts.id(output), output, Map.of(lot.id(), quantity), Map.of()));
+        var sources = new ArrayList<>(f.stock().sources().containers().values());
+        sources.add(ResourceStockSource.fresh(STOCK, mill.station().containerId()));
+        var stock = ResourceStockState.fresh(STOCK, ledger, f.stock().controllers(), ResourceStockSources.fresh(sources));
+        var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, stock, f.stores(), List.of(), List.of(), household,
+                stations, List.of(worker), Map.of(FoodCatalog.BREAD, 4L), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
+        // Both ovens request work; stock confirmation must spend the one predicted load at most once.
+        var candidates = List.of(new OwnedProductionDemand.Request(bread, 2, false));
+        var chain = List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(bread.id().value(),
+                FoodCatalog.BREAD, 2, Map.of(wheat, 6L), Map.of(planks, (long) quantity)));
+        var requests = new OwnedProductionDemand.Result(candidates, demand.rawShortfalls(), demand.blocked(), demand.toolDeficits(),
+                demand.supply(), demand.valuation(), chain, demand.targets());
+        var economy = guardEconomy(0);
+        var plan = SettlementProductionPlanning.choose(RULES, economy, stock, f.stores(), List.of(), List.of(worker), household, stations, List.of(), requests, 0);
+        var order = plan.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
+        assertEquals(1, order.batches());
+        assertTrue(plan.step(second.owner()).isEmpty());
+        var admitted = stock.apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        assertTrue(admitted.allocations().acceptsPreparation(order));
+        assertTrue(admitted.allocations().fuel(oven.owner()).isEmpty());
+        assertEquals(lot.quantity(), admitted.resources().totalQuantity(HOME, planks));
+    }
+
     @Test void chosenBreadImportDoesNotRestartTheLocalChainAndLosingItRestoresProduction() {
         var f = batchStock(Map.of("minecraft:wheat", 30, "minecraft:oak_planks", 20, FoodCatalog.BREAD, 1));
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);

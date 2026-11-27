@@ -93,6 +93,26 @@ final class SettlementWorkAllocation {
         return Optional.empty();
     }
 
+    /** Prepare tangible inputs while the first batch waits for heat. Arrival
+     * advice gates this staging only; no fuel spending permission is created. */
+    boolean stageInputs(SettlementProductionPlan.Step step, Collection<LogisticsJob> couriers, long perBatch,
+            long combustionAndIncoming, boolean restoresCapacity, ProductionFuelArrivals arrivals) {
+        var order = step.preparation().orElseThrow();
+        long missing = perBatch * order.batches() - combustionAndIncoming - coveredHeat(step);
+        if (missing <= 0) return false;
+        boolean forecastBacked = arrivals.canCover(step.fuels(), missing);
+        if (!restoresCapacity && !forecastBacked) return false;
+        var materials = new TreeMap<String, Long>();
+        order.materials().forEach((item, count) -> {
+            long target = count - SettlementProductionPlanning.incoming(couriers, step.id(), step.producer(), step.input(), item);
+            if (target > 0) materials.put(item, target);
+        });
+        if (!assign(step, materials, Map.of())) return false;
+        if (forecastBacked) arrivals.commit(step.fuels(), step.preferredFuel(), missing);
+        groups.add(new SettlementProductionPlan.Allocation(step.id(), true, Map.of(), Map.of()));
+        return true;
+    }
+
     private boolean support(SettlementProductionPlan.Step step, Map<String, Long> materials, long requiredHeat, boolean compatibleAfterIgnition) {
         long missing = requiredHeat - coveredHeat(step);
         var fuel = reserveFuel(step, materials, missing, true, compatibleAfterIgnition, false);

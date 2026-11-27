@@ -139,13 +139,25 @@ public final class StationSupplyPlanning {
     }
     public static Optional<StationSupplyOrder> prepare(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             List<ContainerRecord> stores, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers, OwnedProductionDemand.Result demand, long tick) {
+        return prepare(rules, station, stock, stores, equipment, workers, demand, tick, 0);
+    }
+    static Optional<StationSupplyOrder> prepare(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
+            List<ContainerRecord> stores, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers, OwnedProductionDemand.Result demand,
+            long tick, long forecastHeat) {
         if (!station.canPrepare()) return Optional.empty();
         for (var request : demand.requests()) {
-            if (!request.inputsReady() || !OwnedProductionDemand.supports(rules.production(), station.station(), request.recipe())) continue;
+            var recipe = request.recipe();
+            boolean restore = request.maintenance().isPresent() && demand.capacityRestoration().containsKey(recipe.product().itemKind());
+            if ((!request.inputsReady() && !restore && !(forecastHeat > 0 && recipe.requiresCombustion()))
+                    || !OwnedProductionDemand.supports(rules.production(), station.station(), recipe)) continue;
             if (station.machine().operation().isPresent() && !(request.recipe().outcome() instanceof ProductionRecipeOutcome.Fungible)) continue;
             if (request.maintenance().filter(item -> !OwnedProductionDemand.maintenanceStationAvailable(equipment, station.station(), item)).isPresent()) continue;
             int speed = provisioningSpeed(rules, request.recipe(), workers); if (speed == 0) continue;
             int batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, request.recipe(), request.batches(), speed, tick);
+            if (batches == 0 && recipe.requiresCombustion()) {
+                long future = restore ? ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed) : forecastHeat;
+                batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, recipe, 1, speed, tick, future);
+            }
             if (batches < 1) continue;
             var allocation = request.recipe().allocate(OwnedProductionDemand.materialsAt(stock, stores, station.station()), batches).orElseThrow();
             var output = request.maintenance().map(ExactItemStack::id).orElseGet(() -> new SubjectId("lot:station-" + station.owner().subject().value().replace(':', '-') + "-" + (station.revision() + 1)));

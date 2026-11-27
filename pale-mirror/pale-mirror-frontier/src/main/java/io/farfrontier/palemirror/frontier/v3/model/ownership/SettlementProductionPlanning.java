@@ -53,18 +53,20 @@ public final class SettlementProductionPlanning {
         var requests = demand.requests().stream().filter(request -> request.maintenance().isPresent() || selected.containsKey(request.recipe().id().value()))
                 .map(request -> request.maintenance().isPresent() ? request : new OwnedProductionDemand.Request(request.recipe(),
                         Math.min(request.batches(), selected.get(request.recipe().id().value()).batches()), request.inputsReady())).toList();
-        var accepted = new OwnedProductionDemand.Result(requests, demand.rawShortfalls(), demand.blocked(), demand.toolDeficits(), demand.supply(), demand.valuation(), demand.chain(), demand.targets());
         var remaining = new HashMap<String, Long>(); selected.forEach((id, process) -> remaining.put(id, process.batches()));
         var food = HouseholdFoodDemand.calculate(rules, List.copyOf(living), activity, stock, tick);
         var steps = new ArrayList<SettlementProductionPlan.Step>();
         var retained = new HashSet<SubjectId>();
         var ordered = stations.stream().sorted(Comparator.comparing(value -> value.station().id())).toList();
         var priorities = priorities(rules, demand);
-        var ranked = accepted.requests().stream()
-                .sorted(Comparator.comparing(request -> priorities.get(request.recipe().product().itemKind()),
-                        Comparator.nullsLast(Comparator.naturalOrder()))).toList();
-        var stationDemand = new OwnedProductionDemand.Result(ranked, accepted.rawShortfalls(), accepted.blocked(),
-                accepted.toolDeficits(), accepted.supply(), accepted.valuation(), accepted.chain(), accepted.targets());
+        var restorations = demand.capacityRestoration().keySet();
+        var forecastFuel = ProductionFuelArrivals.read(rules.production(), stock, ordered, couriers);
+        var ranked = requests.stream()
+                .sorted(Comparator.comparing((OwnedProductionDemand.Request request) -> priorities.get(request.recipe().product().itemKind()),
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(request -> !restorations.contains(request.recipe().product().itemKind()))).toList();
+        var stationDemand = new OwnedProductionDemand.Result(ranked, demand.rawShortfalls(), demand.blocked(),
+                demand.toolDeficits(), demand.supply(), demand.valuation(), demand.chain(), demand.targets(), demand.capacityRestoration());
         var priorOrders = new HashMap<CanonicalOwnerId, StationSupplyOrder>();
         var repairTargets = new HashSet<SubjectId>();
         for (var state : ordered) {
@@ -87,7 +89,7 @@ public final class SettlementProductionPlanning {
             var order = priorOrders.get(state.owner());
             if (order != null) retained.add(order.output());
             if (order == null && state.canPrepare())
-                order = StationSupplyPlanning.prepare(rules, state, stock, stores, equipment, living, stationDemand, tick)
+                order = StationSupplyPlanning.prepare(rules, state, stock, stores, equipment, living, stationDemand, tick, forecastFuel.availableHeat())
                         .filter(proposed -> proposed.maintenance().isEmpty() || repairTargets.add(proposed.output())).orElse(null);
             if (order != null) steps.add(step(rules, state, order.output(), order.recipe(), SettlementProductionPlan.Phase.SUPPLY,
                     order.materials(), Optional.of(order), stock, living, couriers, demand, food, stations, stores, tick));
@@ -107,6 +109,7 @@ public final class SettlementProductionPlanning {
                 .sorted(Comparator.comparing((SettlementProductionPlan.Step step) ->
                         priorities.get(rules.production().require(step.recipe()).product().itemKind()), Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(step -> step.phase() != SettlementProductionPlan.Phase.WORK)
+                        .thenComparing(step -> !restorations.contains(rules.production().require(step.recipe()).product().itemKind()))
                         .thenComparing(step -> !retained.contains(step.id()))
                         .thenComparing(step -> !fuelsToProduce.contains(rules.production().require(step.recipe()).product().itemKind()))
                         .thenComparingLong(SettlementProductionPlan.Step::currentHeat)
@@ -114,6 +117,7 @@ public final class SettlementProductionPlanning {
         var allocation = new SettlementWorkAllocation(stock, warehouses, managed);
         allocation.retainPickups(candidates, commitments);
         var ready = new HashSet<SubjectId>();
+        var staged = new HashSet<SubjectId>();
         var stationStates = ordered.stream().collect(java.util.stream.Collectors.toMap(ProductionStationOwnerState::owner, state -> state));
         for (var step : candidates) {
             if (step.phase() == SettlementProductionPlan.Phase.DISPATCH) continue;
@@ -133,7 +137,15 @@ public final class SettlementProductionPlanning {
             long backed = backedHeat(step.id(), step.fuels(), step.fuelPort(), station, couriers, tick);
             var supplied = allocation.prepare(step, recipe, limit, existing || order.maintenance().isPresent() || allocation.hasPickup(step.id()),
                     couriers, perBatch, backed);
-            if (supplied.isEmpty()) continue;
+            if (supplied.isEmpty()) {
+                boolean repairCapacity = order.maintenance().isPresent() && restorations.contains(recipe.product().itemKind());
+                if (limit >= order.batches() && allocation.stageInputs(step, couriers, perBatch, backed, repairCapacity, forecastFuel)) {
+                    staged.add(step.id());
+                    if (!existing && order.maintenance().isEmpty())
+                        remaining.merge(step.recipe().value(), -(long) order.batches(), Math::addExact);
+                }
+                continue;
+            }
             var batch = supplied.orElseThrow();
             ready.add(step.id());
             if (existing || order.maintenance().isPresent()) continue;
@@ -148,7 +160,7 @@ public final class SettlementProductionPlanning {
                 .flatMap(job -> job.economicUse().stream()).map(EconomicResourceUse::step).collect(java.util.stream.Collectors.toCollection(HashSet::new));
         stock.access().values().forEach(access -> access.economicUse().ifPresent(use -> delivering.add(use.step())));
         var executable = candidates.stream().filter(step -> step.phase() != SettlementProductionPlan.Phase.SUPPLY
-                || ready.contains(step.id()) || allocation.hasPickup(step.id()) || delivering.contains(step.id())
+                || ready.contains(step.id()) || staged.contains(step.id()) || allocation.hasPickup(step.id()) || delivering.contains(step.id())
                 || retained.contains(step.id()) && step.preparation().orElseThrow().maintenance().isPresent())
                 .map(allocation::resized).toList();
         // A single unfinished operation can accumulate the residue. Do not take
@@ -176,6 +188,8 @@ public final class SettlementProductionPlanning {
             dependencies.addAll(process.inputs().keySet());
             dependencies.addAll(process.fuels().keySet());
         });
+        demand.capacityRestoration().forEach((tool, consumers) ->
+                consumers.forEach(consumer -> inputs.computeIfAbsent(consumer, ignored -> new TreeSet<>()).add(tool)));
         var changed = new ArrayDeque<>(priorities.keySet());
         while (!changed.isEmpty()) {
             String item = changed.removeFirst();

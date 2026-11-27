@@ -76,13 +76,15 @@ final class FrontierV3OwnedManufacturing {
                     && stations.stream().anyMatch(station -> station.station().capability() == ProductionStationSpec.Capability.BAKING);
             var weapons = OwnedGuardEquipmentDemand.read(economy, security);
             var needs = new ArrayList<>(fields); needs.addAll(weapons);
-            needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()));
+            needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()).stream()
+                    .map(need -> fuel > 0 ? need.supporting(Set.of(FoodCatalog.BREAD)) : need).toList());
             var result = plan(food, needs, sources, market, accepted, exports);
             var cropNeeds = OwnedCropDemand.read(rules, food, result.rawShortfalls(), accepted.map(SettlementProductionPlan::supply).orElse(result.supply()));
             fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, cropNeeds, economy.permissions())).orElse(List.of());
             long logs = Math.max(Math.ceilDiv(fuel, burn), timberMissing(result));
             var withTimber = new ArrayList<>(fields); withTimber.addAll(weapons);
-            withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs, continuingTimber)).orElse(List.of()));
+            withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs, continuingTimber)).orElse(List.of()).stream()
+                    .map(need -> fuel > 0 ? need.supporting(Set.of(FoodCatalog.BREAD)) : need).toList());
             withTimber.addAll(mining.map(value -> OwnedMiningEquipmentDemand.read(rules, value, living, result.rawShortfalls())).orElse(List.of()));
             return withTimber.equals(needs) ? result : plan(food, withTimber, sources, market, accepted, exports);
         }

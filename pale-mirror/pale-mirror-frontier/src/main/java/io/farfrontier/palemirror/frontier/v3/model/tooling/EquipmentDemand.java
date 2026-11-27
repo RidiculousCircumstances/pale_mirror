@@ -4,16 +4,23 @@ import java.util.*;
 
 /** Minimum usable units plus optional forecast work wear. Neither grants an item or mutates condition. */
 public record EquipmentDemand(String pool, List<EquipmentRequirement> requirements, int concurrentUnits,
-        Optional<Wear> workWear, Acquisition acquisition) {
+        Optional<Wear> workWear, Acquisition acquisition, Set<String> capacityConsumers) {
     public enum Acquisition { PRODUCE_OR_BUY, PRODUCE_LOCAL }
     public record Wear(long units, long labourTicksPerUnit) {
         public Wear { if (units < 1 || labourTicksPerUnit < 1) throw new IllegalArgumentException("invalid equipment work forecast"); }
     }
     public EquipmentDemand {
         Objects.requireNonNull(pool); requirements = List.copyOf(requirements);
-        Objects.requireNonNull(workWear); Objects.requireNonNull(acquisition);
+        Objects.requireNonNull(workWear); Objects.requireNonNull(acquisition); capacityConsumers = Set.copyOf(capacityConsumers);
         if (pool.isBlank() || requirements.isEmpty() || concurrentUnits < 1)
             throw new IllegalArgumentException("invalid equipment availability demand");
+    }
+    public EquipmentDemand(String pool, List<EquipmentRequirement> requirements, int concurrentUnits,
+            Optional<Wear> workWear, Acquisition acquisition) {
+        this(pool, requirements, concurrentUnits, workWear, acquisition, Set.of());
+    }
+    public EquipmentDemand supporting(Set<String> consumers) {
+        return new EquipmentDemand(pool, requirements, concurrentUnits, workWear, acquisition, consumers);
     }
     public EquipmentDemand(String pool, List<ToolRequirement> operations, int units, long wear, long labour) {
         this(pool, operations.stream().map(value -> (EquipmentRequirement) new EquipmentRequirement.Operation(value)).toList(),

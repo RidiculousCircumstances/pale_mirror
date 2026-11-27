@@ -36,8 +36,14 @@ public final class OwnedProductionDemand {
     private record EquipmentChoice(ProductionRecipe recipe, Optional<ExactItemStack> target, long useful, int units) { }
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
-            List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets) {
-        public Result { targets = Map.copyOf(targets); Objects.requireNonNull(valuation); requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked); toolDeficits = List.copyOf(toolDeficits); chain = List.copyOf(chain); }
+            List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets,
+            Map<String, Set<String>> capacityRestoration) {
+        public Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
+                List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
+                List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets) {
+            this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, Map.of());
+        }
+        public Result { capacityRestoration = Map.copyOf(capacityRestoration); targets = Map.copyOf(targets); Objects.requireNonNull(valuation); requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked); toolDeficits = List.copyOf(toolDeficits); chain = List.copyOf(chain); }
     }
     /** Explicit arrivals for activity-owned cargo. Only the accepting store makes it available. */
     public record TimedSupply(Set<SubjectId> accounts, Map<String, List<SupplyPlanner.Arrival>> arrivals) {
@@ -53,6 +59,7 @@ public final class OwnedProductionDemand {
     private final Map<String, Integer> available;
     private final Map<String, Long> incoming = new HashMap<>(), promised = new HashMap<>(), references = new TreeMap<>();
     private final Map<SubjectId, EquipmentStockProjection.Unit> equipment = new LinkedHashMap<>();
+    private List<EquipmentStockProjection.Unit> actualEquipment;
     private final List<ProductionRecipe> recipes, repairRecipes;
     private final List<SupplyPlanner.Process> processes, valuationProcesses;
     private final Map<String, Long> costs;
@@ -254,6 +261,7 @@ public final class OwnedProductionDemand {
         for (var state : input.equipment()) state.currentItem().filter(item -> item.economicOwnerId().equals(input.home())
                 && (item.custody() instanceof InventoryCustody.ContainerSlot || item.custody() instanceof InventoryCustody.Actor)
                 && input.rules().tools().find(item.itemKind()).isPresent()).ifPresent(item -> equipment.put(item.id(), new EquipmentStockProjection.Unit(item.id(), item.itemKind(), item.condition())));
+        actualEquipment = List.copyOf(equipment.values());
         var stored = input.stores().stream().filter(value -> ResourceStorageSelection.permitsWithdrawal(value, input.home(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
                 .map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet());
         var livingActors = input.workers().stream().map(ResidentProfile::id).collect(java.util.stream.Collectors.toSet());
@@ -341,6 +349,14 @@ public final class OwnedProductionDemand {
         var units = equipment.values().stream().sorted(Comparator.comparingInt((EquipmentStockProjection.Unit value) -> value.condition().remaining()).reversed()
                 .thenComparing(EquipmentStockProjection.Unit::id)).toList();
         var deficits = EquipmentStockProjection.deficits(input.rules().tools(), units, input.equipmentNeeds());
+        var physicalNeeds = input.equipmentNeeds().stream().filter(need -> !need.capacityConsumers().isEmpty()).toList();
+        var restores = new HashMap<String, Set<String>>();
+        for (var deficit : EquipmentStockProjection.deficits(input.rules().tools(), actualEquipment, physicalNeeds)) {
+            if (deficit.missingUnits() == 0) continue;
+            input.rules().tools().definitions().values().stream().filter(deficit.demand()::supports).forEach(tool ->
+                    restores.computeIfAbsent(tool.itemKind(), ignored -> new TreeSet<>()).addAll(deficit.demand().capacityConsumers()));
+        }
+        restores.replaceAll((item, consumers) -> Set.copyOf(consumers));
         var targets = new TreeMap<>(input.consumableTargets()); var blocked = new TreeMap<String, String>();
         var capacity = allocation(processes);
         var repairCapacity = allocation(valuationProcesses);
@@ -485,7 +501,7 @@ public final class OwnedProductionDemand {
         raw.putAll(selectedSources);
         requests.sort(Comparator.comparing(Request::inputsReady).reversed().thenComparing(value -> value.recipe().id().value()));
         return new Result(requests, raw, blocked, deficits, plan,
-                GoodsProductionPricing.assess(valuationProcesses.stream().map(ProductionCost::from).toList(), processes, plan, costs), selectedChain, roots);
+                GoodsProductionPricing.assess(valuationProcesses.stream().map(ProductionCost::from).toList(), processes, plan, costs), selectedChain, roots, restores);
     }
     private Map<String, Long> labour() { return labour(processes); }
     private static Map<String, Long> labour(List<SupplyPlanner.Process> processes) {
@@ -515,18 +531,22 @@ public final class OwnedProductionDemand {
      * complete batches delivered to the station port can start manufacture. */
     public static int executableBatches(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores,
             ProductionStationOwnerState station, ProductionRecipe recipe, long requested, int speed, long tick) {
-        if (requested < 1) throw new IllegalArgumentException("production needs positive requested batches");
+        return executableBatches(rules, stock, stores, station, recipe, requested, speed, tick, 0);
+    }
+    static int executableBatches(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores,
+            ProductionStationOwnerState station, ProductionRecipe recipe, long requested, int speed, long tick, long futureHeat) {
+        if (requested < 1 || futureHeat < 0) throw new IllegalArgumentException("invalid planned station batches");
         int limit = Math.toIntExact(Math.min(requested, Math.min(64 / recipe.inputUnitsPerBatch(), 64 / recipe.product().quantity())));
         if (!(recipe.outcome() instanceof ProductionRecipeOutcome.Fungible)) limit = Math.min(1, limit);
-        for (int batches = limit; batches > 0; batches--) if (ready(rules, stock, stores, station, recipe, batches, speed, tick)) return batches;
+        for (int batches = limit; batches > 0; batches--) if (ready(rules, stock, stores, station, recipe, batches, speed, tick, futureHeat)) return batches;
         return 0;
     }
     public static boolean ready(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores, ProductionStationOwnerState station,
             ProductionRecipe recipe, int speed, long tick) {
-        return ready(rules, stock, stores, station, recipe, 1, speed, tick);
+        return ready(rules, stock, stores, station, recipe, 1, speed, tick, 0);
     }
     private static boolean ready(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores, ProductionStationOwnerState station,
-            ProductionRecipe recipe, int batches, int speed, long tick) {
+            ProductionRecipe recipe, int batches, int speed, long tick, long futureHeat) {
         if (!station.canPrepare() || station.machine().outputAdmission().isPresent() || !supports(rules.production(), station.station(), recipe)) return false;
         var materials = recipe.allocate(materialsAt(stock, stores, station.station()), batches); if (materials.isEmpty()) return false;
         if (!recipe.requiresCombustion()) return true;
@@ -544,7 +564,7 @@ public final class OwnedProductionDemand {
             heat = Math.addExact(heat, Math.multiplyExact(quantity, definition.burnTicks()));
         }
         long perBatch = Math.ceilDiv(Math.multiplyExact(rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), 1000L), speed);
-        return heat >= Math.multiplyExact(perBatch, batches);
+        return Math.addExact(heat, futureHeat) >= Math.multiplyExact(perBatch, batches);
     }
     public static boolean supports(ProductionCatalog catalog, ProductionStationSpec station, ProductionRecipe recipe) {
         var equipment = catalog.requireEquipment(station.equipmentType());
