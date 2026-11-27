@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.ProductionStationOwnerCodec;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -42,6 +43,30 @@ class StationSupplyOrderTest {
         return ResourceStockState.fresh(stockOwner, new FungibleResourceLedger(lots, Map.of(), Map.of(input.id(), input, fuelAccount.id(), fuelAccount, depot.id(), depot), Map.of()),
                 Map.of(owner(CanonicalOwnerId.Kind.LOGISTICS, HOME), Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.COURIER)),
                 ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(stockOwner, STORE), ResourceStockSource.fresh(stockOwner, station.station().containerId()))));
+    }
+    @Test void cancelledCargoCannotSupplyTheNextOrderAtTheSamePort() {
+        var station = station(); var current = station.supply().orElseThrow().output();
+        var old = new SubjectId("lot:cancelled-supply");
+        var actor = new SubjectId("resident:courier");
+        var admit = new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),
+                new OwnerOperationId(owner(CanonicalOwnerId.Kind.LOGISTICS, HOME), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, new SubjectId("work:courier"),
+                    ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var id = admit.successor().activityOwnerId();
+        var origin = new ResourceCustody.Container(STORE); var pocket = new ResourceCustody.Actor(actor);
+        var port = new ShipmentEndpoint.ProductionPort(HOME, station.station(), ActorContainerItemOrder.StationPort.FUEL, FLOOR);
+        var item = "minecraft:oak_planks";
+        var lots = Map.of(new SubjectId("lot:courier-fuel"), 4); var carried = new SubjectId("custody:courier-carry");
+        var take = new ActorContainerItemOrder(id, actor, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(origin), origin, carried, pocket, Optional.empty(), item, lots),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(STORE), FLOOR, new ActorItemSlot.Pocket(0), 2, 1);
+        var place = new ActorContainerItemOrder(id, actor, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(carried, pocket, ContainerResourceAccounts.id(port.custody()), port.custody(), Optional.empty(), item, lots),
+                port.receivingPort(), FLOOR, new ActorItemSlot.Pocket(0), 4, 1);
+        var trip = new LogisticsJob(admit, station.owner(), new SubjectId("delivery:courier"), new LogisticsJob.Materials(new CargoTrip(take, place)),
+                LogisticsJob.Phase.TO_DESTINATION, FLOOR, Optional.empty(), 1).allocated(new EconomicResourceUse(old, station.owner(), port.custody(), item));
+        assertEquals(4, SettlementProductionPlanning.incoming(List.of(trip), old, station.owner(), port.custody(), item));
+        assertEquals(0, SettlementProductionPlanning.incoming(List.of(trip), current, station.owner(), port.custody(), item));
     }
     @Test void alternativeFuelCanBePreparedBeforeTheOldKindRunsOutButOnlyAnActiveNeedMayWaitForItsSlot() {
         var station = station(); var stock = stock(station, 1); var spare = new SubjectId("lot:spare-planks");

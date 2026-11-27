@@ -37,9 +37,7 @@ public final class StationDeliveryNeeds {
             var use = entry.getKey();
             if (!use.producer().equals(state.owner()) || !use.step().equals(step.id())) continue;
             var target = use.destination().equals(step.input()) ? ActorContainerItemOrder.StationPort.INPUT : ActorContainerItemOrder.StationPort.FUEL;
-            long carried = couriers.stream().filter(job -> !job.pendingPickup() && job.pendingDestination(state.owner(), use.destination(), use.item()))
-                    .map(job -> (LogisticsJob.Materials) job.cargo()).mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion())
-                            .lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
+            long carried = SettlementProductionPlanning.incoming(couriers, step.id(), state.owner(), use.destination(), use.item());
             long pinned = stock.pending().values().stream().filter(pending -> pending.request().access().economicUse().equals(Optional.of(use)))
                     .map(pending -> ResourceAllocationState.transfer(pending.request())).filter(Objects::nonNull)
                     .filter(order -> order.direction() == ActorContainerItemOrder.Direction.TAKE)

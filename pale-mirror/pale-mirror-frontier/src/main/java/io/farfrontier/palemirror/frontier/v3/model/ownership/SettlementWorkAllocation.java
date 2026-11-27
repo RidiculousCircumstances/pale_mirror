@@ -70,7 +70,7 @@ final class SettlementWorkAllocation {
         var allowed = new TreeMap<>(order.materials());
         if (!retained) recipe.ingredients().forEach(ingredient -> ingredient.acceptedItems().forEach(item -> allowed.put(item, 64)));
         allowed.forEach((item, count) -> {
-            int incoming = SettlementProductionPlanning.incoming(couriers, step.producer(), step.input(), item);
+            int incoming = SettlementProductionPlanning.incoming(couriers, step.id(), step.producer(), step.input(), item);
             arrivedOrEnRoute.put(item, incoming);
             var use = use(step, step.input(), item);
             available.put(item, Math.toIntExact(Math.min(count, incoming + budget.covered(use) + budget.free(item))));

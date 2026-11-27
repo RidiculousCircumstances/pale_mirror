@@ -129,7 +129,7 @@ public final class SettlementProductionPlanning {
             int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, living);
             if (speed == 0) continue;
             long perBatch = ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed);
-            long backed = backedHeat(step.fuels(), step.fuelPort(), station, couriers, tick);
+            long backed = backedHeat(step.id(), step.fuels(), step.fuelPort(), station, couriers, tick);
             var supplied = allocation.prepare(step, recipe, limit, existing || order.maintenance().isPresent() || allocation.hasPickup(step.id()),
                     couriers, perBatch, backed);
             if (supplied.isEmpty()) continue;
@@ -207,7 +207,7 @@ public final class SettlementProductionPlanning {
         }
         var outstanding = new TreeMap<String, Integer>();
         targets.forEach((kind, quantity) -> {
-            int target = Math.max(0, quantity - incoming(couriers, station.owner(), input, kind));
+            int target = Math.max(0, quantity - incoming(couriers, id, station.owner(), input, kind));
             if (target > 0) outstanding.put(kind, target);
         });
         var fuels = new TreeMap<String, Long>();
@@ -225,7 +225,7 @@ public final class SettlementProductionPlanning {
             int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, living);
             if (speed > 0) {
                 int batches = preparation.map(StationSupplyOrder::batches).orElse(1);
-                long backed = backedHeat(fuels, fuelPort, station, couriers, tick);
+                long backed = backedHeat(id, fuels, fuelPort, station, couriers, tick);
                 currentHeat = Math.max(0, ProductionFuelPolicy.requiredBurnTicks(rules.workCatalog(), recipe, station.machine(), batches, speed, tick, 0) - backed);
                 long floor = HouseholdFuelDemand.nextLoadBurnTicks(rules, food, stock, stations, station, stores, speed);
                 heat = Math.max(currentHeat, Math.max(0, ProductionFuelPolicy.requiredBurnTicks(rules.workCatalog(), recipe, station.machine(), batches, speed, tick, floor) - backed));
@@ -234,17 +234,18 @@ public final class SettlementProductionPlanning {
         return new SettlementProductionPlan.Step(id, station.owner(), recipeId, phase, input, fuelPort,
                 outstanding, preparation, fuels, preferred, heat, currentHeat, dependencies);
     }
-    private static long backedHeat(Map<String, Long> fuels, Optional<ResourceCustody.Container> port,
+    private static long backedHeat(SubjectId step, Map<String, Long> fuels, Optional<ResourceCustody.Container> port,
             ProductionStationOwnerState station, Collection<LogisticsJob> couriers, long tick) {
         if (port.isEmpty()) return 0;
         long heat = station.machine().burnRemaining(tick);
         for (var fuel : fuels.entrySet()) heat = Math.addExact(heat, Math.multiplyExact(fuel.getValue(),
-                incoming(couriers, station.owner(), port.orElseThrow(), fuel.getKey())));
+                incoming(couriers, step, station.owner(), port.orElseThrow(), fuel.getKey())));
         return heat;
     }
 
-    static int incoming(Collection<LogisticsJob> jobs, CanonicalOwnerId owner, ResourceCustody destination, String kind) {
-        return Math.toIntExact(jobs.stream().filter(job -> !job.pendingPickup() && job.pendingDestination(owner, destination, kind))
+    static int incoming(Collection<LogisticsJob> jobs, SubjectId step, CanonicalOwnerId owner, ResourceCustody destination, String kind) {
+        return Math.toIntExact(jobs.stream().filter(job -> !job.pendingPickup() && job.pendingDestination(owner, destination, kind)
+                    && job.economicUse().filter(use -> !use.step().equals(step)).isEmpty())
                 .map(job -> (LogisticsJob.Materials) job.cargo()).mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion())
                         .lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum());
     }
