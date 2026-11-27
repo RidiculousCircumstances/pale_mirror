@@ -523,7 +523,7 @@ final class FrontierV3ResidentEconomy {
             if (use == null) reviewedStock = null;
             var awaiting = reviews.get(timedMealReview);
             if (awaiting != null && !awaiting.isDone()) return;
-            if (resumeMealArrival(level, environment, budget)) return;
+            if (resumeMealArrival(level, environment, budget, state.stock())) return;
             if (use != null) return;
             if (!mealDeadlines.ready(tick)) {
                 mealDeadlines.firstDeadline().ifPresent(at -> currentDeadlines.schedule(home.owner, at));
@@ -561,10 +561,14 @@ final class FrontierV3ResidentEconomy {
             advanceReady(level, environment, use.resident(), true);
             return true;
         }
-        private boolean resumeMealArrival(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) {
+        private boolean resumeMealArrival(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget,
+                Optional<SettlementActivityState.StockUse> stockUse) {
+            // Keep the wake queued until this resident's previous stock operation closes.
+            var releasing = stockUse.map(SettlementActivityState.StockUse::resident).orElse(null);
             var eligible = mealArrivals.eligible(actor -> meal(actor)
                     .filter(value -> residents.get(actor).bodyView().filter(body -> mealArrivalReady(value, body.state())).isPresent())
                     .map(value -> value.activity().executionId()).orElse(null), Optional.empty()).stream()
+                    .filter(execution -> !execution.actorId().equals(releasing))
                     .filter(execution -> {
                         var pending = reviews.get(execution.actorId());
                         return pending == null || pending.isDone();
