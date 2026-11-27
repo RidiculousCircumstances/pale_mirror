@@ -474,6 +474,8 @@ final class FrontierV3OwnedLogisticsPlanning {
     private final Map<Key, Long> retryAfter = new HashMap<>();
     private final FrontierV3FairTurn<Key> turns = new FrontierV3FairTurn<>();
     private final FrontierV3FairTurn<Key> completions = new FrontierV3FairTurn<>();
+    private final FrontierV3FairTurn<Key> blockingTurns = new FrontierV3FairTurn<>();
+    private final FrontierV3FairTurn<Key> blockingCompletions = new FrontierV3FairTurn<>();
     private Input witness;
     private Set<UnitNavigationProfile> readyProfiles = Set.of();
     private Planning observed;
@@ -498,14 +500,16 @@ final class FrontierV3OwnedLogisticsPlanning {
     Optional<LogisticsJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick, boolean canAdmit) {
         var needs = currentNeeds(input);
         var candidates = preferBlockingInputs(needs.stream().filter(need -> runnable(need, tick, canAdmit)).toList());
-        var selected = turns.nextReady(candidates, Need::key, need -> continuation(tasks.get(need.key()), canAdmit));
+        var selected = (prioritized(candidates) ? blockingTurns : turns).nextReady(candidates, Need::key, need -> continuation(tasks.get(need.key()), canAdmit));
         return selected.flatMap(need -> advanceSelected(environment, input, tick, canAdmit, need, needs));
     }
     Optional<LogisticsJob> advanceCompleted(FrontierV3ResidentEnvironment environment, Input input, long tick, boolean canAdmit) {
         var needs = currentNeeds(input);
-        var selected = completions.next(preferBlockingInputs(needs.stream().filter(need -> continuation(tasks.get(need.key()), canAdmit)).toList()), Need::key);
+        var candidates = preferBlockingInputs(needs.stream().filter(need -> continuation(tasks.get(need.key()), canAdmit)).toList());
+        var selected = (prioritized(candidates) ? blockingCompletions : completions).next(candidates, Need::key);
         return selected.flatMap(need -> advanceSelected(environment, input, tick, canAdmit, need, needs));
     }
+    private static boolean prioritized(List<Need> selected) { return !selected.isEmpty() && selected.getFirst().value().unblocksWork(); }
     private boolean ordinaryDeliveryNext;
     private List<Need> preferBlockingInputs(List<Need> runnable) {
         var blocking = runnable.stream().filter(need -> need.value().unblocksWork()).toList();
