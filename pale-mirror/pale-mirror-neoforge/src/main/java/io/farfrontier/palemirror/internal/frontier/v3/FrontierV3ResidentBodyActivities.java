@@ -233,8 +233,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                                 Optional.ofNullable(body.recovery().current().get(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.recoveryBindingId(meal.residentId()))), authority), passages);
                 });
         if (job.stage() == SettlementActivityState.Stage.CLEARING || waitingAfterPickup)
-            goal = goal.withCheckpoint(point -> FrontierV3MealContact.clearOfPickup(pickup, point)
-                    && ServiceClearanceRoutes.publicParkingPosition(geometry, body.location().navigationProfile(), point));
+            goal = goal.withCheckpoint(point -> FrontierV3MealContact.safeParking(geometry, body.location().navigationProfile(), pickup, point));
         return Optional.of(goal);
     }
     private Optional<FrontierV3OwnedBodyTravel.Goal> production(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {

@@ -18,6 +18,7 @@ public final class SettlementMealReview {
         record Choice(MealDestination.DiningArea area, SurfaceAnchor station, SurfaceAnchor departure) implements DiningUpdate { }
         record Unreachable() implements DiningUpdate { }
         record Rejected(SurfaceAnchor station) implements DiningUpdate { }
+        record Clearance(SurfaceAnchor from, SurfaceAnchor previous, SurfaceAnchor destination) implements DiningUpdate { }
     }
     public record Input(long expectedRevision, SettlementActivityState.Person expectedPerson, ResidentAuthorityState authority, ActorBodyOwnerState body,
             ResourceStockState resources, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange> coldAction,
@@ -289,6 +290,13 @@ public final class SettlementMealReview {
                 else next = meal.atRest(point, input.tick());
                 return changed(state, actor, before.withMeal(Optional.of(next)), state.stock());
             }
+            if (input.dining().orElse(null) instanceof DiningUpdate.Clearance clearance
+                    && meal.activity().destination() instanceof MealDestination.Pending
+                    && meal.activity().clearingSurface().equals(clearance.previous())
+                    && !clearance.previous().equals(clearance.destination())
+                    && input.body().travel().isEmpty() && input.body().body().location().supportingSurface().equals(clearance.from())
+                    && carriesPortion(input.resources().resources(), meal.activity()))
+                return changed(state, actor, before.withMeal(Optional.of(meal.reconsiderDining(clearance.destination(), input.tick()))), state.stock());
         }
         if (phase == ResidentMeal.Phase.MOVE_TO_DINING && arrived(input, meal.dining()))
             return changed(state, actor, before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.CONSUME), input.tick()))), state.stock());

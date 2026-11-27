@@ -704,11 +704,18 @@ final class FrontierV3ResidentEconomy {
             }
             var currentMeal = activity.meal().orElse(null);
             boolean pendingDining = currentMeal != null && currentMeal.activity().destination() instanceof MealDestination.Pending;
+            var at = body.body().location().supportingSurface();
+            var pickup = currentMeal != null && currentMeal.storageSupply().isPresent()
+                    ? stock.sources.get(currentMeal.activity().depotId()) : null;
             var dining = Optional.<SettlementMealReview.DiningUpdate>empty();
             if (currentMeal != null && currentMeal.stage() == SettlementActivityState.Stage.ACTIVE && authority.permitsActuation(currentMeal.activity().executionId())) {
                 var planner = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor)));
                 var resident = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
-                if (pendingDining) {
+                if (pendingDining && currentMeal.activity().phase() == ResidentMeal.Phase.CLEAR_ACCESS && body.travel().isEmpty()
+                        && (at.equals(currentMeal.activity().clearingSurface()) || navigation.get(actor).goalRejected())
+                        && !FrontierV3MealContact.safeParking(environment.geometry(), body.body().location().navigationProfile(), pickup, at)) {
+                    dining = planner.parking(environment, environment.geometry(), authority, facts, currentMeal, pickup);
+                } else if (pendingDining) {
                     var occupied = state.people().entrySet().stream().filter(entry -> !entry.getKey().equals(actor))
                             .flatMap(entry -> entry.getValue().meal().stream().flatMap(meal -> meal.chosenDining().stream()
                                     .filter(point -> meal.stage() != SettlementActivityState.Stage.CLEARING && meal.stage() != SettlementActivityState.Stage.RELEASING
@@ -736,10 +743,7 @@ final class FrontierV3ResidentEconomy {
             if (currentMeal != null && (currentMeal.stage() == SettlementActivityState.Stage.CLEARING
                     || currentMeal.activity().phase() == ResidentMeal.Phase.CLEAR_ACCESS
                     || dining.orElse(null) instanceof SettlementMealReview.DiningUpdate.Rejected)) {
-                var at = body.body().location().supportingSurface();
-                var pickup = currentMeal.storageSupply().isPresent() ? stock.sources.get(currentMeal.activity().depotId()) : null;
-                if (FrontierV3MealContact.clearOfPickup(pickup, at)
-                        && ServiceClearanceRoutes.publicParkingPosition(environment.geometry(), body.body().location().navigationProfile(), at)) {
+                if (FrontierV3MealContact.safeParking(environment.geometry(), body.body().location().navigationProfile(), pickup, at)) {
                     publicClearance = Optional.of(at);
                     if (hot.isPresent() && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident
                             && FrontierV3SemanticMovement.arrived(level, resident, at))

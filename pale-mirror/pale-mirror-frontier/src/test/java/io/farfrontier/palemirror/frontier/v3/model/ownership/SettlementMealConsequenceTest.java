@@ -87,6 +87,28 @@ class SettlementMealConsequenceTest {
         assertTrue(fed.people().get(actor).nutrition().satietyUnits() > 0);
         assertEquals(0, stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
     }
+    @Test void unsafeExitCanBeReplacedWithoutTakingAnotherPortion() {
+        var f = fixture(ResidentMeal.Phase.CLEAR_ACCESS);
+        var actor = f.authority().owner().subject();
+        var original = f.home().people().get(actor);
+        var job = original.meal().orElseThrow();
+        var oldExit = job.station();
+        var replacement = SurfaceAnchor.at(oldExit.x() + 1, oldExit.y(), oldExit.z());
+        var waiting = original.withMeal(Optional.of(job.reconsiderDining(oldExit, NOW)));
+        var home = new SettlementActivityState(HOUSEHOLD, 0, Map.of(actor, waiting), Optional.empty());
+        var stock = f.stock().apply(new ResourceStockChange.Release(STOCK,
+                new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), f.access()));
+        var base = f.input(home, stock, f.authority(), false);
+        var repark = new SettlementMealReview.DiningUpdate.Clearance(f.body().body().location().supportingSurface(), oldExit, replacement);
+        var input = new SettlementMealReview.Input(home.revision(), waiting, f.authority(), f.body(), stock, base.actuation(), base.arrival(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW, Optional.empty(), Optional.of(repark));
+        var next = SettlementMealReview.review(home, input, LIFE).orElseThrow().apply(home);
+        var moving = next.people().get(actor).meal().orElseThrow();
+        assertEquals(replacement, moving.activity().clearingSurface());
+        assertEquals(job.activity().executionId(), moving.activity().executionId());
+        assertEquals(job.activity().portion(), moving.activity().portion());
+        assertTrue(next.stock().isEmpty());
+    }
     @Test void staleConcurrentOfferCannotSendASecondDinerForTheSameLastPortion() {
         var f = fixture(ResidentMeal.Phase.TAKE); var firstActor = f.authority().owner().subject();
         var resident = HOME.residents().get(1); var actor = resident.id();

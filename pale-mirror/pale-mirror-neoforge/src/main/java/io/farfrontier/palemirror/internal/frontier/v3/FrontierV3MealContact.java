@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockGenesis;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
@@ -15,5 +16,8 @@ final class FrontierV3MealContact {
     }
     static boolean clearOfPickup(ResourceStockGenesis.Source source, SurfaceAnchor at) {
         return source == null || StorageInteractionStations.boundary(source.surface().position()).cleared(at.standingBody());
+    }
+    static boolean safeParking(FrontierWorldState geometry, UnitNavigationProfile profile, ResourceStockGenesis.Source source, SurfaceAnchor at) {
+        return clearOfPickup(source, at) && ServiceClearanceRoutes.publicParkingPosition(geometry, profile, at);
     }
 }
