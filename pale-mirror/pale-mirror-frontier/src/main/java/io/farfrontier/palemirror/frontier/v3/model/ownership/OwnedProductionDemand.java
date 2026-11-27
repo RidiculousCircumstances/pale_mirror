@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.*;
+import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import java.math.BigInteger;
 import java.util.*;
@@ -58,7 +59,10 @@ public final class OwnedProductionDemand {
     private final SourcingMarket sourcing;
     private final Optional<SettlementProductionPlan> accepted;
     private final TimedSupply timed;
-    private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming, Optional<SettlementProductionPlan> accepted, TimedSupply timed) {
+    private final List<TradeMarketPricing.ProspectiveExport> exports;
+    private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming,
+            Optional<SettlementProductionPlan> accepted, TimedSupply timed, List<TradeMarketPricing.ProspectiveExport> exports) {
+        this.exports = List.copyOf(exports);
         this.accepted = Objects.requireNonNull(accepted);
         this.input = input; this.timed = Objects.requireNonNull(timed); available = OwnedStockAvailability.stored(input.stock(), input.stores());
         input.rules().goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).forEach(value -> references.put(value.itemKind(), value.minimumSellPrice().raw()));
@@ -319,7 +323,11 @@ public final class OwnedProductionDemand {
         return calculate(input, market, incoming, TimedSupply.EMPTY);
     }
     public static Result calculate(Input input, SourcingMarket market, Map<String, Long> incoming, TimedSupply timed) {
-        return new OwnedProductionDemand(input, Objects.requireNonNull(market), Map.copyOf(incoming), Optional.empty(), timed).calculate();
+        return calculate(input, market, incoming, timed, List.of());
+    }
+    public static Result calculate(Input input, SourcingMarket market, Map<String, Long> incoming, TimedSupply timed,
+            List<TradeMarketPricing.ProspectiveExport> exports) {
+        return new OwnedProductionDemand(input, Objects.requireNonNull(market), Map.copyOf(incoming), Optional.empty(), timed, exports).calculate();
     }
     /** Re-evaluate executable work against current stock without choosing another
      * source portfolio behind the economic owner's accepted decision. */
@@ -327,7 +335,7 @@ public final class OwnedProductionDemand {
         return calculate(input, accepted, incoming, TimedSupply.EMPTY);
     }
     public static Result calculate(Input input, SettlementProductionPlan accepted, Map<String, Long> incoming, TimedSupply timed) {
-        return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming), Optional.of(accepted), timed).calculate();
+        return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming), Optional.of(accepted), timed, List.of()).calculate();
     }
     private Result calculate() {
         var units = equipment.values().stream().sorted(Comparator.comparingInt((EquipmentStockProjection.Unit value) -> value.condition().remaining()).reversed()
@@ -434,6 +442,18 @@ public final class OwnedProductionDemand {
             var alternatives = processes.stream().filter(process -> process.product().equals(root.getKey()))
                     .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
             shared = shared.allocate(root.getKey(), wanted, Long.MAX_VALUE, scoped.ids(alternatives)).next();
+        }
+        if (!exports.isEmpty()) {
+            var reserve = new HashMap<String, Long>();
+            for (var crop : input.rules().fields().cultivationCrops()) {
+                String item = crop.resourceKind();
+                reserve.put(item, Math.max(0, plan.require(item).protectedInput() - plan.inputRequirements().getOrDefault(item, 0L)));
+            }
+            var food = HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick());
+            reserve.merge("minecraft:wheat", Math.max(0, food.wheatTarget() - plan.inputRequirements().getOrDefault("minecraft:wheat", 0L)), Math::max);
+            var policy = input.rules().goodsTrade().supplyPlanning();
+            shared = EconomicExportPlanning.extendCrops(shared, scoped.processes(), exports, reserve, input.window().ticks(),
+                    policy.economics().orElseThrow().maximumExportItems(), policy.sourcing().orElseThrow().labourValuePerTick());
         }
         var selectedChain = scoped.recipes(shared);
         var chosen = selectedChain.stream().collect(java.util.stream.Collectors.toMap(ProductionChainAllocation.PlannedProcess::process, java.util.function.Function.identity()));

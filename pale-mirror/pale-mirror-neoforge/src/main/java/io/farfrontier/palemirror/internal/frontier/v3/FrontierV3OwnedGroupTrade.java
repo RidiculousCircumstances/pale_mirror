@@ -41,6 +41,7 @@ final class FrontierV3OwnedGroupTrade {
         planning = new FrontierV3OwnedGroupTradePlanning(ready);
     }
     long priceRevision() { return planning.priceRevision(); }
+    java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>> prospectiveExports(long tick) { return planning.prospectiveExports(tick); }
     java.util.function.Supplier<List<TradeMarketPricing.Offer>> pricing(long tick) { return planning.pricing(tick); }
     /** True means this continuation owns the trade adapter visit. */
     boolean advance(ServerLevel level, TradeOwnerState state) {
@@ -145,7 +146,13 @@ final class FrontierV3OwnedGroupTrade {
         }
         var sellers = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)
                 .filter(value -> value.state().isPresent() && bindings.resources().get(value.owner.subject()).state().isPresent())
-                .map(value -> new FrontierV3OwnedTrade.Seller(value.state().orElseThrow(), bindings.resources().get(value.owner.subject()).state().orElseThrow(), bindings.resources().get(value.owner.subject()).sources)).toList();
+                .map(value -> {
+                    var source = bindings.resources().get(value.owner.subject());
+                    var crops = Optional.ofNullable(bindings.cultivations().get(value.owner.subject())).flatMap(owner -> owner.state())
+                            .map(CultivationOwnerState::fields).stream().flatMap(fields -> fields.declarations().values().stream())
+                            .map(field -> field.kind().resourceKind()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+                    return new FrontierV3OwnedTrade.Seller(value.state().orElseThrow(), source.state().orElseThrow(), source.sources, crops);
+                }).toList();
         var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
         Optional<java.util.function.Consumer<FrontierV3OwnedGroupTradePlanning.CandidateOutcome>> outcomes = ActivityTrace.enabled(scope)
                 ? Optional.of(result -> ActivityTrace.record(scope, null, "group-trade-candidate", ActivityTrace.Kind.DECISION,

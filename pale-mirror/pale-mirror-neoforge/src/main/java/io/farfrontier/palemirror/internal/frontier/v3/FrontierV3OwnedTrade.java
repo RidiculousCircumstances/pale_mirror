@@ -18,8 +18,8 @@ import org.apache.pekko.actor.typed.ActorSystem;
 /** Current-world trade adapter. Minecraft work uses the shared native cargo
  * executor; pure quote and make-or-buy/route preparation run in worker slices. */
 final class FrontierV3OwnedTrade {
-    record Seller(TradeOwnerState trade, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources) {
-        Seller { sources = Map.copyOf(sources); }
+    record Seller(TradeOwnerState trade, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources, Set<String> crops) {
+        Seller { sources = Map.copyOf(sources); crops = Set.copyOf(crops); }
     }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
@@ -38,7 +38,8 @@ final class FrontierV3OwnedTrade {
         var policy = bootstrap.ruleset().goodsTrade().supplyPlanning().sourcing().orElseThrow();
         long cash = bindings.finance().state().map(value -> value.ledger().availableToReserve(home).raw()).orElse(0L);
         return new FrontierV3OwnedManufacturing.Market(cash, homes.stream().map(value -> value.group.priceRevision()).toList(),
-                homes.stream().map(value -> value.group.pricing(tick)).toList(), tick, policy.switchingSavingsPermille(), policy.labourValuePerTick());
+                homes.stream().map(value -> value.group.pricing(tick)).toList(),
+                homes.stream().map(value -> value.group.prospectiveExports(tick)).toList(), tick, policy.switchingSavingsPermille(), policy.labourValuePerTick());
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
     private final class Home {

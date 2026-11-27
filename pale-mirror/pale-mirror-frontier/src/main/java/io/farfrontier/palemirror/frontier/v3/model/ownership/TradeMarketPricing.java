@@ -29,6 +29,41 @@ public final class TradeMarketPricing {
         SellerPriceDiscovery.Offer competing() { return new SellerPriceDiscovery.Offer(seller, quantity, goods, delivery.resourceExpense(), new FixedScalar(cashFreight()), deliveryTicks,
                 delivery.workerTicks(), 1, ProcurementSelection.Departure.READY); }
     }
+    /** A provisioned lane and a current bid for future crop output. It
+     * cannot be used as a stock-backed purchase or counted as incoming. */
+    public record ProspectiveExport(Offer lane, FixedScalar deliveredCeiling, long buyerCash) {
+        public ProspectiveExport {
+            Objects.requireNonNull(lane); Objects.requireNonNull(deliveredCeiling);
+            if (deliveredCeiling.raw() < 1 || buyerCash < 0)
+                throw new IllegalArgumentException("invalid prospective purchase consent");
+        }
+        public int affordable(long labour) { return affordable(labour, buyerCash); }
+        public int affordable(long labour, long remainingBudget) {
+            int count = FundedCargoLot.quantity(lane.quantity(), lane.goods().raw(), lane.cashFreight(), Math.min(buyerCash, remainingBudget));
+            return supports(count, labour) ? count : 0;
+        }
+        public boolean supports(int quantity, long labour) {
+            if (quantity < 1 || quantity > lane.quantity() || budgetCost(quantity) > buyerCash) return false;
+            long cost = Math.addExact(lane.delivery().resourceExpense().raw(), Math.multiplyExact(lane.delivery().workerTicks(), labour));
+            return Math.addExact(lane.goods().raw(), Math.ceilDiv(cost, quantity)) <= deliveredCeiling.raw();
+        }
+        public long budgetCost(int quantity) {
+            return Math.addExact(Math.multiplyExact(lane.goods().raw(), quantity), lane.cashFreight());
+        }
+    }
+    /** A buyer's current request is a single economic opportunity across sellers. */
+    public static List<ProspectiveExport> preferredProspective(List<ProspectiveExport> candidates, long labour) {
+        record BuyerItem(SubjectId buyer, String item) { }
+        var chosen = new LinkedHashMap<BuyerItem, ProspectiveExport>();
+        candidates.stream().filter(quote -> quote.affordable(labour) > 0)
+                .sorted(Comparator.<ProspectiveExport>comparingLong(quote -> {
+                    var lane = quote.lane();
+                    long freight = Math.addExact(lane.delivery().resourceExpense().raw(), Math.multiplyExact(lane.delivery().workerTicks(), labour));
+                    return Math.addExact(lane.goods().raw(), Math.ceilDiv(freight, quote.affordable(labour)));
+                }).thenComparingLong(quote -> quote.lane().deliveryTicks()).thenComparing(quote -> quote.lane().seller()))
+                .forEach(quote -> chosen.putIfAbsent(new BuyerItem(quote.lane().buyer(), quote.lane().item()), quote));
+        return List.copyOf(chosen.values());
+    }
     public record Context(Map<String, AcquisitionQuote> acquisitions, Map<String, SellerPriceDiscovery.Market> markets) {
         public Context { acquisitions = Map.copyOf(acquisitions); markets = Map.copyOf(markets); }
         public static Context empty() { return new Context(Map.of(), Map.of()); }

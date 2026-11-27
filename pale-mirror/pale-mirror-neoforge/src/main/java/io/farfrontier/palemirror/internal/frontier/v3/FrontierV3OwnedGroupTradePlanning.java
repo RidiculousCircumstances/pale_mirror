@@ -35,11 +35,11 @@ final class FrontierV3OwnedGroupTradePlanning {
     record CandidateOutcome(SubjectId seller, SubjectId dispatcher, String item, int crew, boolean pack, String phase,
             String reason, String route, long askRaw, long bidRaw, Map<String, Object> provisioning, Map<String, Object> valuation) { }
     private record Candidate(FrontierV3OwnedTrade.Seller seller, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
-            Home home, List<Participant> crew, Optional<TransportAsset> asset) { Candidate { crew = List.copyOf(crew); } }
-    private record OptionKey(CanonicalOwnerId seller, String item, CanonicalOwnerId dispatcher, int crew, Optional<SubjectId> asset) {
+            Home home, List<Participant> crew, Optional<TransportAsset> asset, boolean prospective) { Candidate { crew = List.copyOf(crew); } }
+    private record OptionKey(CanonicalOwnerId seller, String item, CanonicalOwnerId dispatcher, int crew, Optional<SubjectId> asset, boolean prospective) {
         static OptionKey of(Candidate value) {
             return new OptionKey(value.seller().trade().owner(), value.ask().itemKind(), value.home().transport().owner(),
-                    value.crew().size(), value.asset().map(TransportAsset::actorId));
+                    value.crew().size(), value.asset().map(TransportAsset::actorId), value.prospective());
         }
     }
     private record SelectedPath(Candidate choice, ShipmentEndpoint pickup, ShipmentEndpoint receiving, SurfaceAnchor home) { }
@@ -49,17 +49,25 @@ final class FrontierV3OwnedGroupTradePlanning {
     private record PriceWait(GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid) { }
     private record Priced(TradeMarketPricing.Offer offer, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
             List<SubjectId> crew, Optional<SubjectId> asset, SubjectId account, SubjectId receiver,
-            List<ActorContainerItemOrder> supplies, long buyerSequence) {
+            List<ActorContainerItemOrder> supplies, long buyerSequence, boolean prospective, SubjectId pickup) {
         Priced { crew = List.copyOf(crew); supplies = List.copyOf(supplies); }
         String key() { return offer.seller().value() + "/" + offer.item() + "/" + offer.organizer().value() + "/" + crew.size()
-                + "/" + asset.map(SubjectId::value).orElse("foot"); }
+                + "/" + asset.map(SubjectId::value).orElse("foot") + "/" + prospective; }
         boolean current(Input input, long tick) {
             if (offer.expires() <= tick || input.buyer().sequence() != buyerSequence || !input.buyer().owner().subject().equals(offer.buyer())) return false;
-            if (!input.buyer().intents().stream().anyMatch(intent -> intent.side() == GoodsTradeOrder.Side.BUY && intent.itemKind().equals(offer.item()) && intent.quantity() >= offer.quantity())) return false;
+            if (input.buyer().intents().stream().noneMatch(intent -> intent.side() == GoodsTradeOrder.Side.BUY
+                    && intent.itemKind().equals(offer.item()) && intent.quantity() >= offer.quantity()
+                    && (!prospective || intent.limit().equals(bid.limit())))) return false;
             var seller = input.sellers().stream().filter(value -> value.trade().owner().subject().equals(offer.seller()) && value.trade().quoteExpires() > tick).findFirst().orElse(null);
             var home = input.homes().stream().filter(value -> value.transport().owner().subject().equals(offer.organizer()) && value.transport().job().isEmpty()).findFirst().orElse(null);
-            if (seller == null || home == null || !input.stores().containsKey(receiver)
-                    || seller.trade().intents().stream().noneMatch(intent -> intent.side() == GoodsTradeOrder.Side.SELL && intent.itemKind().equals(offer.item())
+            if (seller == null || home == null || !input.stores().containsKey(receiver)) return false;
+            if (prospective) {
+                var source = seller.sources().get(pickup);
+                if (!seller.crops().contains(offer.item()) || source == null
+                        || !GoodsParticipantPricing.ask(seller.trade().participant(), commodity(input, offer.item())).equals(offer.goods())
+                        || !ResourceStorageSelection.permits(source.container(), offer.seller(), offer.item(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                    return false;
+            } else if (seller.trade().intents().stream().noneMatch(intent -> intent.side() == GoodsTradeOrder.Side.SELL && intent.itemKind().equals(offer.item())
                         && intent.limit().equals(offer.goods()) && intent.quantity() >= offer.quantity())) return false;
             var people = home.people().stream().map(value -> value.authority().owner().subject()).collect(java.util.stream.Collectors.toSet());
             if (crew.stream().anyMatch(person -> !people.contains(person))
@@ -82,10 +90,12 @@ final class FrontierV3OwnedGroupTradePlanning {
                         && !Optional.ofNullable(home.stock().sources().containers().get(container.containerId())).filter(ResourceStockSource::available).isPresent()) return false;
             }
             int sharedFood = offer.organizer().equals(offer.seller()) ? food.getOrDefault(new Food(account, offer.item()), 0) : 0;
-            if (!seller.stock().resources().accounts().containsKey(account)
-                    || seller.stock().resources().unclaimedQuantity(account, offer.seller(), offer.item()) < Math.addExact(offer.quantity(), sharedFood)) return false;
-            var source = seller.stock().resources().accounts().get(account).custody();
-            if (source instanceof ResourceCustody.Container container && !Optional.ofNullable(seller.stock().sources().containers().get(container.containerId())).filter(ResourceStockSource::available).isPresent()) return false;
+            if (!prospective) {
+                var source = seller.stock().resources().accounts().get(account);
+                if (source == null || seller.stock().resources().unclaimedQuantity(account, offer.seller(), offer.item()) < Math.addExact(offer.quantity(), sharedFood)) return false;
+                if (source.custody() instanceof ResourceCustody.Container container && !Optional.ofNullable(seller.stock().sources().containers().get(container.containerId()))
+                        .filter(ResourceStockSource::available).isPresent()) return false;
+            }
             int slots;
             if (asset.isPresent()) {
                 var declaration = home.transport().assets().get(asset.orElseThrow());
@@ -139,12 +149,32 @@ final class FrontierV3OwnedGroupTradePlanning {
                             int wantedSlots = Math.ceilDiv(Math.min(ask.quantity(), bid.quantity()), 64), slots = 0;
                             for (int count = 1; count <= Math.min(UnitGroup.MAX_MEMBERS, home.people().size()); count++) {
                                 slots += Math.max(0, freePockets(home.stock().resources(), home.people().get(count - 1).authority().owner().subject()).size() - 1);
-                                choices.add(new Candidate(seller, ask, bid, home, home.people().subList(0, count), Optional.empty()));
+                                choices.add(new Candidate(seller, ask, bid, home, home.people().subList(0, count), Optional.empty(), false));
                                 if (slots >= wantedSlots) break;
                             }
                             if (!home.people().isEmpty()) for (var asset : home.transport().assets().values()) if (asset.missionId().isEmpty() && home.assets().containsKey(asset.actorId()))
-                                choices.add(new Candidate(seller, ask, bid, home, List.of(home.people().getFirst()), Optional.of(asset)));
+                                choices.add(new Candidate(seller, ask, bid, home, List.of(home.people().getFirst()), Optional.of(asset), false));
                         }
+            // Prospective crops share the ordinary journey cursor but are published
+            // separately. They can never produce a resource permit or trade job.
+            var rules = input.geometry().bootstrap().ruleset().goodsTrade();
+            var commodities = rules.policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream()
+                    .collect(java.util.stream.Collectors.toMap(GoodsTradeRules.Commodity::itemKind, value -> value));
+            long availableCash = input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw();
+            for (var bid : input.buyer().intents()) if (bid.side() == GoodsTradeOrder.Side.BUY) {
+                var commodity = commodities.get(bid.itemKind());
+                if (commodity == null) continue;
+                for (var seller : input.sellers()) {
+                    if (!seller.crops().contains(bid.itemKind()) || seller.trade().quoteExpires() <= input.tick()) continue;
+                    var price = GoodsParticipantPricing.ask(seller.trade().participant(), commodity);
+                    if (bid.limit().compareTo(price) < 0 || availableCash < price.raw()) continue;
+                    var ask = new GoodsParticipantPolicy.Intent(bid.itemKind(), GoodsTradeOrder.Side.SELL, bid.quantity(), price);
+                    for (var home : input.homes()) if (!home.people().isEmpty() && home.transport().job().isEmpty()
+                            && (home.transport().owner().subject().equals(seller.trade().owner().subject())
+                                || home.transport().owner().subject().equals(input.buyer().owner().subject())))
+                        choices.add(new Candidate(seller, ask, bid, home, List.of(home.people().getFirst()), Optional.empty(), true));
+                }
+            }
             return List.copyOf(choices);
         }
         Optional<Step> advance() {
@@ -174,7 +204,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             input = latestInput;
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, input.geometry())) { geometry = input.geometry(); knowledge = null; }
             if (candidate >= candidates.size()) {
-                var selected = refreshSelected(); boolean pricePending = selected.isEmpty() && advice != null
+                var selected = refreshSelected(); boolean pricePending = selected.isEmpty() && advice != null && !advice.prospective()
                         && (lastRefusal.equals("DELIVERED_PRICE_LIMIT") || lastRefusal.equals("NO_FUNDED_CARGO_LOT"));
                 if (selected.isEmpty() && lastRefusal.equals("NONE")) lastRefusal = "NO_REACHABLE_CONTACT_PAIR";
                 return Optional.of(new Step(selected, !pricePending, Optional.ofNullable(advice), pricePending));
@@ -193,7 +223,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 if (currentHome == null) { lastRefusal = "DISPATCH_HOME_UNAVAILABLE"; next(); return empty(); }
                 if (currentHome.people().size() < choice.crew().size()) { lastRefusal = "DISPATCH_CREW_UNAVAILABLE"; next(); return empty(); }
                 var currentCrew = currentHome.people().subList(0, choice.crew().size());
-                var currentChoice = new Candidate(choice.seller(), choice.ask(), choice.bid(), currentHome, currentCrew, choice.asset());
+                var currentChoice = new Candidate(choice.seller(), choice.ask(), choice.bid(), currentHome, currentCrew, choice.asset(), choice.prospective());
                 var facts = provisioning(currentChoice);
                 var minimum = forecast(currentChoice, facts, 0, 0);
                 observeProvisioning(facts, minimum);
@@ -205,8 +235,10 @@ final class FrontierV3OwnedGroupTradePlanning {
                 // negative; do not request remote geometry for an unfunded crew.
                 sources = choice.seller().sources().values().stream().filter(value -> ResourceStorageSelection.permitsWithdrawal(value.container(), choice.seller().trade().owner().subject(),
                         Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
-                        .filter(value -> FungibleResourceCustodySupport.accountsAt(merchandise, value.container().storage().orElseThrow().endpoint().custody()).stream()
-                                .anyMatch(account -> merchandise.unclaimedQuantity(account.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind()) > 0))
+                        .filter(value -> choice.prospective()
+                                ? value.container().storage().orElseThrow().filter().accepts(choice.ask().itemKind())
+                                : FungibleResourceCustodySupport.accountsAt(merchandise, value.container().storage().orElseThrow().endpoint().custody()).stream()
+                                    .anyMatch(account -> merchandise.unclaimedQuantity(account.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind()) > 0))
                         .sorted(Comparator.comparing(value -> value.container().id())).toList();
                 receivers = input.stores().values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), input.buyer().owner().subject(), choice.ask().itemKind(),
                         Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).sorted(Comparator.comparing(value -> value.container().id())).toList();
@@ -235,7 +267,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                         .max(Comparator.comparingInt(value -> merchandise.unclaimedQuantity(value.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind()))).orElse(null);
                 available = account == null ? 0 : merchandise.unclaimedQuantity(account.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind());
                 var point = sourcePoints.get(sourcePoint);
-                if (available == 0 || !supported(point)) { sourcePoint++; return empty(); }
+                if (!choice.prospective() && available == 0 || !supported(point)) { sourcePoint++; return empty(); }
                 // Quotes need connected endpoints and journey cost advice.
                 // The movement owner refines the selected trip into cell paths;
                 // materializing them here repeats that work for every quotation.
@@ -243,7 +275,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 try { outward = knowledge.estimateBetween(homePoint, point).estimatedEdges(); }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); PedestrianRoutePlanning.retireCompletedReadPhase(); sourcePoint++; return empty(); }
                 routeReason = "CONNECTED_ESTIMATE";
-                sourceAccount = account.id(); pickup = store.container().storage().orElseThrow().endpoint().withStation(point); return empty();
+                sourceAccount = account == null ? null : account.id(); pickup = store.container().storage().orElseThrow().endpoint().withStation(point); return empty();
             }
             if (receiving >= receivers.size()) { PedestrianRoutePlanning.retireCompletedReadPhase(); sourcePoint++; pickup = null; receiving = 0; receivingPoint = 0; receivingPoints = null; return empty(); }
             var receiver = receivers.get(receiving);
@@ -287,10 +319,10 @@ final class FrontierV3OwnedGroupTradePlanning {
             var asset = prior.asset().map(value -> home.transport().assets().get(value.actorId()));
             if (prior.asset().isPresent() && (asset.isEmpty() || asset.orElseThrow().missionId().isPresent()
                     || !home.assets().containsKey(asset.orElseThrow().actorId()))) return refuse("PACK_ASSET_UNAVAILABLE");
-            var ask = seller.trade().intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.SELL && value.itemKind().equals(prior.ask().itemKind())).findFirst().orElse(null);
             var bid = input.buyer().intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY && value.itemKind().equals(prior.bid().itemKind())).findFirst().orElse(null);
+            var ask = currentAsk(input, seller, prior, bid);
             if (ask == null || bid == null) return refuse("QUOTE_WITHDRAWN");
-            var choice = new Candidate(seller, ask, bid, home, crew, asset);
+            var choice = new Candidate(seller, ask, bid, home, crew, asset, prior.prospective());
             var source = seller.sources().get(selectedPath.pickup().containerId()); var receiver = input.stores().get(selectedPath.receiving().containerId());
             if (source == null || receiver == null || !ResourceStorageSelection.permitsWithdrawal(source.container(), seller.trade().owner().subject(),
                     Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)) || !ResourceStorageSelection.permits(receiver.container(), input.buyer().owner().subject(), ask.itemKind(),
@@ -309,8 +341,8 @@ final class FrontierV3OwnedGroupTradePlanning {
             var account = FungibleResourceCustodySupport.accountsAt(merchandise, pickup.custody()).stream()
                     .max(Comparator.comparingInt(value -> merchandise.unclaimedQuantity(value.id(), seller.trade().owner().subject(), ask.itemKind()))).orElse(null);
             available = account == null ? 0 : merchandise.unclaimedQuantity(account.id(), seller.trade().owner().subject(), ask.itemKind());
-            if (available == 0) return refuse("NO_SOURCE_STOCK");
-            sourceAccount = account.id();
+            if (!choice.prospective() && available == 0) return refuse("NO_SOURCE_STOCK");
+            sourceAccount = account == null ? null : account.id();
             var legs = knowledge.estimateBatch(List.of(new PedestrianRouteLeg(homePoint, pickup.station()),
                     new PedestrianRouteLeg(pickup.station(), endpoint.station()), new PedestrianRouteLeg(endpoint.station(), homePoint)));
             long outbound = Math.addExact(legs.get(0).estimatedEdges(), legs.get(1).estimatedEdges());
@@ -361,7 +393,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var supplies = foodLoad.orders();
             for (var order : supplies) if (order.actorSlot() instanceof ActorItemSlot.Pocket pocket) free.get(order.actorId()).remove(pocket);
             var sourceLedger = homeStockIsSeller(choice) ? foodLoad.remaining() : choice.seller().stock().resources();
-            int availableCargo = sourceLedger.accounts().containsKey(sourceAccount)
+            int availableCargo = choice.prospective() ? choice.ask().quantity() : sourceLedger.accounts().containsKey(sourceAccount)
                     ? sourceLedger.unclaimedQuantity(sourceAccount, choice.seller().trade().owner().subject(), choice.ask().itemKind()) : 0;
             var carriers = new ArrayList<Map.Entry<SubjectId, ActorItemSlot>>();
             if (choice.asset().isPresent()) {
@@ -387,7 +419,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     choice.seller().trade().owner().subject(), choice.home().transport().owner().subject(), choice.ask().itemKind(), quantity,
                     choice.ask().limit(), expense, collection, forecast.durationTicks(), input.tick(), Math.min(input.buyer().quoteExpires(), choice.seller().trade().quoteExpires()));
             advice = new Priced(market, choice.ask(), choice.bid(), choice.crew().stream().map(person -> person.authority().owner().subject()).toList(),
-                    choice.asset().map(TransportAsset::actorId), sourceAccount, endpoint.containerId(), supplies, input.buyer().sequence());
+                    choice.asset().map(TransportAsset::actorId), sourceAccount, endpoint.containerId(), supplies, input.buyer().sequence(), choice.prospective(), pickup.containerId());
             quantity = io.farfrontier.palemirror.frontier.v3.model.market.FundedCargoLot.quantity(quantity, choice.ask().limit().raw(), freightCash, availableCash);
             while (quantity > 0 && Math.multiplyExact(quantity, Math.addExact(choice.ask().limit().raw(), Math.ceilDiv(freightCash, quantity))) > availableCash) quantity--;
             if (quantity < 1) { lastRefusal = "NO_FUNDED_CARGO_LOT"; return Optional.empty(); }
@@ -397,6 +429,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     "resourceExpenseRaw", expense.resourceExpense().raw(), "labourRaw", labour,
                     "seller", choice.seller().trade().owner().subject().value(), "item", choice.ask().itemKind());
             if (unitPrice.compareTo(choice.bid().limit()) > 0) { lastRefusal = "DELIVERED_PRICE_LIMIT"; return Optional.empty(); }
+            if (choice.prospective()) return refuse("PROSPECTIVE_CROP_EXPORT");
             gate = "MAKE_OR_BUY";
             long tripCost = Math.addExact(expense.resourceExpense().raw(), labour);
             var sourcing = rules.goodsTrade().supplyPlanning().sourcing().orElseThrow();
@@ -537,10 +570,17 @@ final class FrontierV3OwnedGroupTradePlanning {
     private long priceRevision;
     long priceRevision() { return priceRevision; }
     java.util.function.Supplier<List<TradeMarketPricing.Offer>> pricing(long tick) {
-        var input = currentInput; var published = List.copyOf(prices.values());
+        var input = currentInput; var published = prices.values().stream().filter(entry -> !entry.prospective()).toList();
         // Capture immutable references on the native thread; stock/provision/
         // crew validation and market valuation stay in the existing worker task.
         return () -> input == null ? List.of() : published.stream().filter(value -> value.current(input, tick)).map(Priced::offer).toList();
+    }
+    java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>> prospectiveExports(long tick) {
+        var input = currentInput;
+        var published = prices.values().stream().filter(Priced::prospective).toList();
+        return () -> input == null ? List.of() : published.stream().filter(value -> value.current(input, tick))
+                .map(value -> new TradeMarketPricing.ProspectiveExport(value.offer(), value.bid().limit(),
+                        input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw())).toList();
     }
     void clearPricing() { if (!prices.isEmpty()) { prices.clear(); priceRevision++; } currentInput = null; }
     private void price(Priced next, Input input, long tick) {
@@ -682,9 +722,20 @@ final class FrontierV3OwnedGroupTradePlanning {
         var seller = input.sellers().stream().filter(value -> value.trade().owner().equals(prior.seller().trade().owner())
                 && value.trade().quoteExpires() > input.tick()).findFirst().orElse(null);
         if (seller == null || input.buyer().quoteExpires() <= input.tick()) return false;
-        var ask = seller.trade().intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.SELL && value.itemKind().equals(prior.ask().itemKind())).findFirst().orElse(null);
-        return ask != null && input.buyer().intents().stream().anyMatch(value -> value.side() == GoodsTradeOrder.Side.BUY
-                && value.itemKind().equals(ask.itemKind()) );
+        var bid = input.buyer().intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY && value.itemKind().equals(prior.bid().itemKind())).findFirst().orElse(null);
+        return currentAsk(input, seller, prior, bid) != null && bid != null;
+    }
+    private static GoodsParticipantPolicy.Intent currentAsk(Input input, FrontierV3OwnedTrade.Seller seller, Candidate prior,
+            GoodsParticipantPolicy.Intent bid) {
+        if (!prior.prospective()) return seller.trade().intents().stream().filter(value ->
+                value.side() == GoodsTradeOrder.Side.SELL && value.itemKind().equals(prior.ask().itemKind())).findFirst().orElse(null);
+        if (bid == null || !seller.crops().contains(bid.itemKind())) return null;
+        var ask = GoodsParticipantPricing.ask(seller.trade().participant(), commodity(input, bid.itemKind()));
+        return ask.compareTo(bid.limit()) > 0 ? null : new GoodsParticipantPolicy.Intent(bid.itemKind(), GoodsTradeOrder.Side.SELL, bid.quantity(), ask);
+    }
+    private static GoodsTradeRules.Commodity commodity(Input input, String item) {
+        return input.geometry().bootstrap().ruleset().goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream()
+                .filter(value -> value.itemKind().equals(item)).findFirst().orElseThrow();
     }
     private static boolean sameOption(Candidate left, Candidate right) {
         return OptionKey.of(left).equals(OptionKey.of(right));

@@ -15,14 +15,18 @@ final class FrontierV3OwnedManufacturing {
     /** Immutable market publications captured on the native thread. Offer
      * qualification remains in the existing off-thread preparation. */
     record Market(long cash, List<Long> revisions, List<java.util.function.Supplier<List<TradeMarketPricing.Offer>>> prices,
+            List<java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>>> prospective,
             long tick, int switchingSavings, long labour) {
-        Market { revisions = List.copyOf(revisions); prices = List.copyOf(prices); }
+        Market { revisions = List.copyOf(revisions); prices = List.copyOf(prices); prospective = List.copyOf(prospective); }
         Object basis() { return List.of(cash, revisions); }
         OwnedProductionDemand.Result calculate(Input input) {
             var domestic = input.calculate(SourcingMarket.none());
             var offered = prices.stream().flatMap(value -> value.get().stream()).toList();
             var sources = TradeMarketPricing.sourcingOffers(domestic.supply(), input.home(), offered, labour, tick);
-            return sources.isEmpty() ? domestic : input.calculate(new SourcingMarket(cash, switchingSavings, Map.of(), sources));
+            var exports = TradeMarketPricing.preferredProspective(prospective.stream().flatMap(value -> value.get().stream()).toList(), labour)
+                    .stream().filter(value -> value.lane().seller().equals(input.home())).toList();
+            if (sources.isEmpty() && exports.isEmpty()) return domestic;
+            return input.calculate(new SourcingMarket(cash, switchingSavings, Map.of(), sources), Optional.empty(), exports);
         }
     }
     record Input(FrontierBootstrap bootstrap, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
@@ -42,6 +46,10 @@ final class FrontierV3OwnedManufacturing {
         }
         OwnedProductionDemand.Result calculate(SourcingMarket market) { return calculate(market, Optional.empty()); }
         private OwnedProductionDemand.Result calculate(SourcingMarket market, Optional<SettlementProductionPlan> accepted) {
+            return calculate(market, accepted, List.of());
+        }
+        private OwnedProductionDemand.Result calculate(SourcingMarket market, Optional<SettlementProductionPlan> accepted,
+                List<TradeMarketPricing.ProspectiveExport> exports) {
             var rules = rules();
             var food = HouseholdFoodDemand.calculate(rules, living, activities, stock, tick);
             var initialCrops = accepted.map(value -> OwnedCropDemand.read(rules, food, Map.of(), value.supply()))
@@ -68,27 +76,28 @@ final class FrontierV3OwnedManufacturing {
             var weapons = OwnedGuardEquipmentDemand.read(economy, security);
             var needs = new ArrayList<>(fields); needs.addAll(weapons);
             needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()));
-            var result = plan(food, needs, sources, market, accepted);
+            var result = plan(food, needs, sources, market, accepted, exports);
             var cropNeeds = OwnedCropDemand.read(rules, food, result.rawShortfalls(), accepted.map(SettlementProductionPlan::supply).orElse(result.supply()));
             fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, cropNeeds, economy.permissions())).orElse(List.of());
             long logs = Math.max(Math.ceilDiv(fuel, burn), timberMissing(result));
             var withTimber = new ArrayList<>(fields); withTimber.addAll(weapons);
             withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs, continuingTimber)).orElse(List.of()));
             withTimber.addAll(mining.map(value -> OwnedMiningEquipmentDemand.read(rules, value, living, result.rawShortfalls())).orElse(List.of()));
-            return withTimber.equals(needs) ? result : plan(food, withTimber, sources, market, accepted);
+            return withTimber.equals(needs) ? result : plan(food, withTimber, sources, market, accepted, exports);
         }
         long timberMissing(OwnedProductionDemand.Result result) {
             var rules = rules();
             return rules.forestry().harvests().stream().mapToLong(profile -> result.rawShortfalls().getOrDefault(profile.outputItem(), 0L)).sum();
         }
-        private OwnedProductionDemand.Result plan(HouseholdFoodDemand.Demand food, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources, SourcingMarket market, Optional<SettlementProductionPlan> accepted) {
+        private OwnedProductionDemand.Result plan(HouseholdFoodDemand.Demand food, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources, SourcingMarket market,
+                Optional<SettlementProductionPlan> accepted, List<TradeMarketPricing.ProspectiveExport> exports) {
             var rules = rules();
             var input = new OwnedProductionDemand.Input(rules, home, stock, stores, needs, equipment, activities, stations,
                     living, Map.of(FoodCatalog.BREAD, food.breadTarget(), rules.clinical().bandage(), OwnedClinicalDemand.bandages(rules.clinical(), clinical, living, stock),
                             GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules, economy, security).target()), sources, tick, window());
             var timber = forest.map(this::timberArrivals).orElse(OwnedProductionDemand.TimedSupply.EMPTY);
             return accepted.map(value -> OwnedProductionDemand.calculate(input, value, incoming, timber))
-                    .orElseGet(() -> OwnedProductionDemand.calculate(input, market, incoming, timber));
+                    .orElseGet(() -> OwnedProductionDemand.calculate(input, market, incoming, timber, exports));
         }
         private List<SupplyPlanner.Process> mineralCapacity(ExtractionOwnerState input) {
             var rules = rules();

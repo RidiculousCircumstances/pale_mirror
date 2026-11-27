@@ -53,6 +53,35 @@ class OwnedProductionDemandTest {
                         station("wood", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING),
                         station("smelt", ProductionEquipment.SMELTER, ProductionStationSpec.Capability.SMELTING)), List.of(worker), Map.of(), sources, 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
     }
+    @Test void anAffordableProspectiveHarvestCanBePlannedWithoutAnySaleableStock() {
+        String wheat = "minecraft:wheat";
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var stocks = batchStock(Map.of(FoodCatalog.BREAD, 64));
+        var crop = new SupplyPlanner.Process("field:prospective", wheat, 1, Map.of(), 0, Map.of(), 0, 8, 8, 256, 8,
+                Map.of(worker.id().value(), 4096L));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, stocks.stock(), stocks.stores(), List.of(), List.of(),
+                household, List.of(), List.of(worker), Map.of(FoodCatalog.BREAD, 64L), List.of(crop), 0,
+                new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+        var buyer = new SubjectId("settlement:prospective-buyer");
+        var delivery = new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(new FixedScalar(10_000), 10);
+        var lane = new TradeMarketPricing.Offer(new SubjectId("quote:future-wheat"), buyer, HOME, buyer, wheat, 16,
+                new FixedScalar(10_000_000), delivery, true, 10, 0, 400);
+        var qualifying = new TradeMarketPricing.ProspectiveExport(lane, new FixedScalar(100_000_000), 1_000_000_000L);
+        var unfunded = new TradeMarketPricing.ProspectiveExport(lane, qualifying.deliveredCeiling(), 0);
+        var market = io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.none();
+        var noMarket = OwnedProductionDemand.calculate(input);
+        var withBuyer = OwnedProductionDemand.calculate(input, market, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, List.of(qualifying));
+        var withoutBudget = OwnedProductionDemand.calculate(input, market, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, List.of(unfunded));
+        assertEquals(0, stocks.stock().resources().totalQuantity(HOME, wheat));
+        assertTrue(withBuyer.rawShortfalls().getOrDefault(wheat, 0L) >= 16);
+        assertEquals(noMarket.rawShortfalls(), withoutBudget.rawShortfalls());
+        assertEquals(noMarket.supply().preferredPurchaseQuantities(), withBuyer.supply().preferredPurchaseQuantities());
+        var food = HouseholdFoodDemand.calculate(RULES, List.of(worker), household, stocks.stock(), 0);
+        assertTrue(OwnedCropDemand.read(RULES, food, withBuyer.rawShortfalls(), withBuyer.supply()).get(ResourceSiteKind.WHEAT_FIELD)
+                > OwnedCropDemand.read(RULES, food, noMarket.rawShortfalls(), noMarket.supply()).get(ResourceSiteKind.WHEAT_FIELD));
+    }
+
     @Test void exhaustedFarmingCanRenewFromTimberWithoutStoneIronOrFuel() {
         var selected = demand(Map.of("minecraft:oak_log", 2, "minecraft:stick", 2), new ResourceCustody.Container(STORE));
         assertTrue(selected.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals("minecraft:wooden_hoe")),

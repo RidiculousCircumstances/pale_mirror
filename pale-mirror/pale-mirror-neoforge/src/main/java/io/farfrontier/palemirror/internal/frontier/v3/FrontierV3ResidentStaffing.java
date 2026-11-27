@@ -75,7 +75,9 @@ final class FrontierV3ResidentStaffing {
                             .map(person -> person.authority().profile().orElseThrow()).toList();
                     var food = HouseholdFoodDemand.calculate(rules, living, production.household(), production.stock(), input.tick());
                     if (manufacturing == null) manufacturing = production.manufacturing().calculate();
-                    var crops = OwnedCropDemand.read(rules, food, manufacturing.rawShortfalls());
+                    var accepted = production.manufacturing().economy().production().orElse(null);
+                    var crops = accepted == null ? OwnedCropDemand.read(rules, food, manufacturing.rawShortfalls())
+                            : OwnedCropDemand.read(rules, food, accepted.shortfalls(), accepted.supply());
                     var workload = FieldWorkDemand.staffing(input.geometry().bootstrap(), SettlementDailySchedule.from(rules.residentLife()),
                             field.fields(), home, living, crops, production.containers().stream().flatMap(container -> container.storage().stream())
                                     .map(storage -> storage.endpoint().station().support()).toList());

@@ -1,10 +1,12 @@
 package io.farfrontier.palemirror.frontier.v3.model.economy;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.supply.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.TradeMarketPricing;
 import java.util.*;
 
 /** Conditional export production consumes spare capacity, never a neighbour's money or an assumed sale. */
-final class EconomicExportPlanning {
+public final class EconomicExportPlanning {
     record Plan(List<EconomicPlan.Export> exports, Map<String, Long> additionalProduction,
                 Map<EconomicSnapshot.ExportInterest, Long> priceableQuantities) {
         Plan { exports = List.copyOf(exports); additionalProduction = Map.copyOf(additionalProduction);
@@ -75,6 +77,50 @@ final class EconomicExportPlanning {
           }
         }
         return new Plan(List.copyOf(result.values()), committedProduction, quoted);
+    }
+    /** Adds a conditional crop branch to the already scoped domestic allocation.
+     * Local reserve, tool-limited output dates and labour share that allocation.
+     * Neither application nor prices treat the result as physical saleable stock. */
+    public static ProductionChainAllocation extendCrops(ProductionChainAllocation domestic, List<SupplyPlanner.Process> processes,
+            Collection<TradeMarketPricing.ProspectiveExport> qualified, Map<String, Long> residualReserves, long horizon,
+            long maximumItems, long labourValue) {
+        var accepted = domestic;
+        var reserved = new HashSet<String>();
+        var buyerCash = new HashMap<SubjectId, Long>();
+        for (var quote : qualified) buyerCash.merge(quote.lane().buyer(), quote.buyerCash(), Math::min);
+        var offers = qualified.stream().sorted(Comparator
+                .comparingLong((TradeMarketPricing.ProspectiveExport quote) -> quote.lane().goods().raw()).reversed()
+                .thenComparingLong(quote -> quote.lane().deliveryTicks()).thenComparing(quote -> quote.lane().reference())).toList();
+        long remaining = maximumItems;
+        for (var quote : offers) {
+            var route = quote.lane();
+            String item = route.item();
+            long deadline = horizon - route.deliveryTicks();
+            long wanted = Math.min(remaining, quote.affordable(labourValue, buyerCash.get(route.buyer())));
+            if (wanted == 0 || deadline <= 0) continue;
+            var allowed = processes.stream().filter(process -> process.product().equals(item) && process.inputs().isEmpty() && process.fuels().isEmpty())
+                    .filter(process -> Math.ceilDiv(Math.multiplyExact(process.labourTicksPerOperation(), labourValue),
+                        Math.multiplyExact((long) process.outputPerBatch(), process.recipesPerOperation())) <= route.goods().raw())
+                    .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            if (allowed.isEmpty()) continue;
+            var candidate = accepted;
+            if (!reserved.contains(item)) {
+                long local = residualReserves.getOrDefault(item, 0L);
+                var reserve = accepted.allocate(item, local, deadline, allowed);
+                if (reserve.quantity() < local) continue;
+                candidate = reserve.next();
+            }
+            var sale = candidate.allocate(item, wanted, deadline, allowed);
+            int actual = Math.toIntExact(sale.quantity());
+            // A route worth using at full volume may become a loss when finite
+            // cultivation can only supply a smaller load.
+            if (actual == 0 || !quote.supports(actual, labourValue)) continue;
+            accepted = sale.next();
+            reserved.add(item);
+            buyerCash.merge(route.buyer(), -quote.budgetCost(actual), Math::addExact);
+            remaining -= actual;
+        }
+        return accepted;
     }
     private static void consumeLabour(Map<String, Long> labour, SupplyPlanner.Process process, long batches) {
         long missing = process.labourTicks(batches);
