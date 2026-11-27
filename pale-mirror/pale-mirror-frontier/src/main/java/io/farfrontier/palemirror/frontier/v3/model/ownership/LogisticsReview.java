@@ -236,7 +236,7 @@ public final class LogisticsReview {
             var portion = (ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion();
             partitioned = offered.pendingDestination(offered.requester(), portion.destinationCustody(), portion.itemKind());
         }
-        if (partitioned && materialNeed.flatMap(need -> need.remainingAfter(state.jobs().values())).filter(need -> need.acceptsPart(offered)).isEmpty()) return true;
+        if (partitioned && materialNeed.flatMap(need -> need.remainingAfter(state.jobs().values(), stock.allocations())).filter(need -> need.acceptsPart(offered)).isEmpty()) return true;
         boolean quantityChecked = partitioned;
         return state.jobs().values().stream().anyMatch(job -> {
             if (!quantityChecked && job.requester().equals(offered.requester()) && job.request().equals(offered.request())) return true;

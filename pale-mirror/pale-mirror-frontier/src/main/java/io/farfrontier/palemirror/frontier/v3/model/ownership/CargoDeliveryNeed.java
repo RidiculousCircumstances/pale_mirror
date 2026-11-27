@@ -2,7 +2,9 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.util.Collection;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Neutral delivery request. The requesting domain declares the complete route
  * policy and payload; logistics never needs its recipe, station job or role. */
@@ -12,11 +14,15 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
     }
     /** Current material deficit, less manifests already committed to this port.
      * Ordinary warehouse collection and exact equipment remain indivisible. */
-    public java.util.Optional<CargoDeliveryNeed> remainingAfter(java.util.Collection<LogisticsJob> jobs) {
+    public Optional<CargoDeliveryNeed> remainingAfter(Collection<LogisticsJob> jobs) {
+        return remainingAfter(jobs, ResourceAllocationState.fresh());
+    }
+    public Optional<CargoDeliveryNeed> remainingAfter(Collection<LogisticsJob> jobs, ResourceAllocationState allocations) {
         var destination = materialDestination();
         if (destination.isEmpty()) return jobs.stream().anyMatch(this::indivisibleCoveredBy) ? java.util.Optional.empty() : java.util.Optional.of(this);
         var material = (Material) payload;
         long committed = jobs.stream().filter(job -> job.pendingDestination(requester, destination.orElseThrow(), material.kind()))
+                .filter(job -> job.economicUse().map(use -> allocations.retains(use.producer(), use.step())).orElse(true))
                 .map(job -> (LogisticsJob.Materials) job.cargo())
                 .mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
         return committed >= material.quantity() ? java.util.Optional.empty() : java.util.Optional.of(new CargoDeliveryNeed(requester, id, route,

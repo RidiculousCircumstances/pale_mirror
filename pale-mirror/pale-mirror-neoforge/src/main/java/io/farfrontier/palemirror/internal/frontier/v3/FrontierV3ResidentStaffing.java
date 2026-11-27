@@ -125,8 +125,7 @@ final class FrontierV3ResidentStaffing {
                 var policy = rules.labour().entries().get(ResidentWorkKind.LOGISTICS);
                 var retained = new HashSet<>(input.logistics().jobs().keySet()); input.trade().job().ifPresent(job -> retained.add(job.actor()));
                 input.transport().job().ifPresent(job -> retained.addAll(job.provisions().members().keySet()));
-                int target = Math.max(retained.size(), Math.addExact(Math.min(policy.targetWorkers(), input.deliveries() + (input.tradeOpportunity() ? 1 : 0)), input.proposedCrew()));
-                demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.LOGISTICS, HumanCapability.LOGISTICS, target, target, policy.priority(), retained));
+                demands.add(logisticsDemand(policy, retained, input.deliveries(), input.tradeOpportunity(), input.proposedCrew()));
                 phase++; return Optional.empty();
             }
             var patients = clinical.map(OwnedClinicalDemand::patients).orElse(Set.of());
@@ -156,9 +155,23 @@ final class FrontierV3ResidentStaffing {
         Planning(Input input, Readiness readiness) { preparation = new Preparation(input); this.readiness = readiness; }
     }
     /** Executable work and vacant workers, not every stock/body clock revision. */
-    private record DeliveryKey(CanonicalOwnerId requester, SubjectId id) { }
-    private record Readiness(Set<SubjectId> suppliedStations, Set<SubjectId> vacantResidents, Set<DeliveryKey> deliveries, Set<GuardStaffingAvailability.Weapon> weapons,
-            Set<String> rawNeeds, long timberSources, int proposedCrew) { }
+    static Set<FrontierV3OwnedLogisticsPlanning.RequestOrder> uncoveredDeliveries(List<CargoDeliveryNeed> needs,
+            Collection<LogisticsJob> jobs, ResourceAllocationState allocations) {
+        return needs.stream().filter(need -> need.remainingAfter(jobs, allocations).isPresent())
+                .map(FrontierV3OwnedLogisticsPlanning.RequestOrder::of)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+    static SettlementStaffingPort.Demand logisticsDemand(SettlementLabourRules.Entry policy, Set<SubjectId> retained,
+            int uncoveredDeliveries, boolean tradeOpportunity, int proposedCrew) {
+        // Existing trips may be absent from demand publication after pickup.
+        // They still occupy workers, while only uncovered requests need new ones.
+        int target = Math.min(policy.targetWorkers(), retained.size() + uncoveredDeliveries + (tradeOpportunity ? 1 : 0));
+        target = Math.max(retained.size(), Math.min(ResidentWorkPermissions.MAX_WORKERS_PER_KIND, target + proposedCrew));
+        return new SettlementStaffingPort.Demand(ResidentWorkKind.LOGISTICS, HumanCapability.LOGISTICS, target, target, policy.priority(), retained);
+    }
+    private record Readiness(Set<SubjectId> suppliedStations, Set<SubjectId> vacantResidents, Set<FrontierV3OwnedLogisticsPlanning.RequestOrder> deliveries,
+            Set<SubjectId> couriers, Set<GuardStaffingAvailability.Weapon> weapons, Set<String> rawNeeds, long timberSources,
+            boolean tradeOpportunity, int proposedCrew) { }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
@@ -237,8 +250,9 @@ final class FrontierV3ResidentStaffing {
         var vacant = people.stream().filter(person -> person.authority().alive() && person.authority().current().isEmpty()
                 && person.authority().pending().isEmpty() && person.authority().continuations().isEmpty())
                 .map(person -> person.authority().owner().subject()).collect(java.util.stream.Collectors.toUnmodifiableSet());
-        var deliveryNeeds = bindings.logistics().get(home.id()).demands.stream().map(need -> new DeliveryKey(need.requester(), need.id()))
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        var logistics = bindings.logistics().get(home.id());
+        var logisticsState = logistics.state().orElseThrow();
+        var deliveryNeeds = uncoveredDeliveries(logistics.demands, logisticsState.jobs().values(), resource.state().orElseThrow().allocations());
         var weapons = FrontierV3GuardEquipmentAvailability.capture(level, bootstrap.ruleset(), bindings, state, protection);
         if (weapons.isEmpty()) return;
         var armament = weapons.orElseThrow().stream().map(FrontierV3GuardEquipmentAvailability.Stock::weapon).toList();
@@ -246,7 +260,9 @@ final class FrontierV3ResidentStaffing {
                 .filter(entry -> entry.getValue() > 0).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
         long timberSources = bindings.forestries().get(home.id()).state().stream().flatMap(forest -> forest.sources().values().stream()).filter(source -> source.tree().remaining() > 0).count();
         int proposedCrew = bindings.transports().get(home.id()).offers.values().stream().mapToInt(Set::size).max().orElse(0);
-        var readiness = new Readiness(supplied, vacant, deliveryNeeds, Set.copyOf(armament), rawNeeds, timberSources, proposedCrew);
+        var trade = bindings.trades().get(home.id());
+        var readiness = new Readiness(supplied, vacant, deliveryNeeds, logisticsState.jobs().keySet(), Set.copyOf(armament), rawNeeds,
+                timberSources, trade.opportunity, proposedCrew);
         if (level.getGameTime() < nextReview.getOrDefault(home.id(), 0L) && readiness.equals(reviewedReadiness.get(home.id()))) return;
         var scope = FrontierV3ActivityTrace.scope(level, home.id());
         if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope))
@@ -268,7 +284,7 @@ final class FrontierV3ResidentStaffing {
                 Optional.ofNullable(bindings.cultivations().get(home.id())).flatMap(FrontierV3SecurityOwners.CultivationHandle::state),
                 Optional.ofNullable(bindings.forestries().get(home.id())).flatMap(FrontierV3SecurityOwners.ForestryHandle::state),
                 Optional.ofNullable(bindings.extractions().get(home.id())).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state),
-                bindings.logistics().get(home.id()).state().orElseThrow(), bindings.logistics().get(home.id()).demands.size(), bindings.trades().get(home.id()).state().orElseThrow(), bindings.trades().get(home.id()).opportunity,
+                logisticsState, deliveryNeeds.size(), trade.state().orElseThrow(), trade.opportunity,
                         bindings.transports().get(home.id()).state().orElseThrow(), proposedCrew,
                         level.getGameTime()), readiness));
     }

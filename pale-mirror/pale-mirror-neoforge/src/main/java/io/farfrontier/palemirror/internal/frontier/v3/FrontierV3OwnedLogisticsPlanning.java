@@ -197,7 +197,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                 geometry = next;
             }
             input = latest;
-            currentNeed = input.needs().stream().flatMap(value -> value.remainingAfter(input.owner().jobs().values()).stream())
+            currentNeed = input.needs().stream().flatMap(value -> value.remainingAfter(input.owner().jobs().values(), input.stock().allocations()).stream())
                     .filter(value -> RequestKey.of(value).equals(selected.key().request())).findFirst().orElse(null);
             if (currentNeed == null) { exhausted = true; return Optional.of(new Step(Optional.empty())); }
             // Cargo kinds have no dependency on unrelated equipment publications.
@@ -493,7 +493,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         readyProfiles = input.workers().stream().filter(worker -> eligibleWorker(input, worker.body().location().navigationProfile(), worker))
                 .map(worker -> worker.body().location().navigationProfile()).collect(java.util.stream.Collectors.toUnmodifiableSet());
         var profiles = input.workers().stream().filter(worker -> worker.authority().alive()).map(worker -> worker.body().location().navigationProfile()).distinct().toList();
-        var needs = input.needs().stream().flatMap(value -> value.remainingAfter(input.owner().jobs().values()).stream()).distinct()
+        var needs = input.needs().stream().flatMap(value -> value.remainingAfter(input.owner().jobs().values(), input.stock().allocations()).stream()).distinct()
                 .flatMap(need -> profiles.stream().map(profile -> new Need(need, profile))).toList();
         var keys = needs.stream().map(Need::key).collect(java.util.stream.Collectors.toSet());
         tasks.entrySet().removeIf(entry -> { if (keys.contains(entry.getKey())) return false; event("RETIRED", "REQUEST_OR_PROFILE_WITHDRAWN", entry.getValue()); retire(entry.getValue()); return true; });
@@ -647,7 +647,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                 && value.body().location().supportingSurface().equals(offered.returnTo()) && value.body().location().navigationProfile().equals(cursor.selected.profile())
                 && value.authority().generation() == offered.admission().expectedGeneration()).findFirst();
         if (worker.isEmpty()) { event("RECONSIDERED", "WORKER_CHANGED", cursor); return Optional.empty(); }
-        var need = input.needs().stream().flatMap(value -> value.remainingAfter(input.owner().jobs().values()).stream())
+        var need = input.needs().stream().flatMap(value -> value.remainingAfter(input.owner().jobs().values(), input.stock().allocations()).stream())
                 .filter(value -> RequestKey.of(value).equals(cursor.selected.key().request())).findFirst();
         var current = need.flatMap(value -> forCurrentNeed(cursor.selected.value(), value, offered));
         if (current.isEmpty() || !sourceCurrent(current.orElseThrow(), input.stock())) { retry(cursor, input, tick, "NEED_OR_SOURCE_CHANGED"); return Optional.empty(); }

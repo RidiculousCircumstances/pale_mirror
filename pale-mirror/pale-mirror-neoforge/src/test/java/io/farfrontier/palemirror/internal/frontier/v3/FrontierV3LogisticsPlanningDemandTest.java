@@ -88,6 +88,36 @@ class FrontierV3LogisticsPlanningDemandTest {
         assertFalse(delivery.pendingDestination(before.requester(), destination, "minecraft:coal"));
         assertFalse(original.pendingDestination(before.requester(), new ResourceCustody.Container(DESTINATION), "minecraft:wheat"),
                 "independent OUTPUT collections must not serialize on an ordinary receiving warehouse");
+        var batch = new SubjectId("lot:current-batch");
+        var input = (ResourceCustody.Container) destination;
+        var step = new SettlementProductionPlan.Step(batch, before.requester(), BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,
+                input, Optional.empty(), Map.of(), Optional.empty(), Map.of(), Optional.empty(), 0, 0, Map.of());
+        var plan = new SettlementProductionPlan(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME.value()), 1,
+                Set.of(), Set.of("minecraft:wheat"), List.of(step), Map.of(), List.of(),
+                new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(), List.of());
+        var allocations = new ResourceAllocationState(Optional.of(plan), Map.of(), Map.of(), Set.of());
+        var oldCargo = delivery.allocated(new EconomicResourceUse(new SubjectId("lot:retired-batch"), before.requester(), input, "minecraft:wheat"))
+                .advance(LogisticsJob.Phase.TO_DESTINATION);
+        var currentCargo = delivery.allocated(new EconomicResourceUse(batch, before.requester(), input, "minecraft:wheat"))
+                .advance(LogisticsJob.Phase.TO_DESTINATION);
+        assertEquals(6, ((CargoDeliveryNeed.Material) next.remainingAfter(List.of(oldCargo), allocations).orElseThrow().payload()).quantity());
+        assertEquals(3, ((CargoDeliveryNeed.Material) next.remainingAfter(List.of(currentCargo), allocations).orElseThrow().payload()).quantity());
+    }
+    @Test void aCoveredManifestAndASettlingTripDoNotHideTheNextUncoveredDeliveryFromStaffing() {
+        var hauling = offer(3).advance(LogisticsJob.Phase.TO_DESTINATION);
+        var settling = new SubjectId("resident:clearing-courier");
+        var covered = need(3);
+        var fuel = new CargoDeliveryNeed(covered.requester(), new SubjectId("delivery:urgent-fuel"), covered.route(),
+                new CargoDeliveryNeed.Material("minecraft:coal", 2), true);
+        var requests = FrontierV3ResidentStaffing.uncoveredDeliveries(List.of(covered, fuel), List.of(hauling), ResourceAllocationState.fresh());
+        assertEquals(Set.of(FrontierV3OwnedLogisticsPlanning.RequestOrder.of(fuel)), requests);
+        var existing = Set.of(hauling.actor(), settling);
+        var staff = FrontierV3ResidentStaffing.logisticsDemand(new SettlementLabourRules.Entry(64, 0, 4),
+                existing, requests.size(), false, 0);
+        assertEquals(3, staff.minimumLocalStaff(), "both active trips and the separate ready one require workers");
+        assertEquals(existing, staff.retainedWorkers());
+        assertEquals(2, FrontierV3ResidentStaffing.logisticsDemand(new SettlementLabourRules.Entry(2, 0, 4),
+                existing, requests.size(), false, 0).targetWorkers());
     }
     @Test void endpointFilteringProgressesWhenThePreparationPrefixHasSpentItsHostGrant() throws Exception {
         var bootstrap = FrontierBootstrapper.create(new WorldId("test:logistics-contact-progress"), 140);
