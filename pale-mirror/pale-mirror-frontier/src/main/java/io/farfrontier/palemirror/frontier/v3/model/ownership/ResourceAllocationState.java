@@ -21,6 +21,8 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
     }
     public static ResourceAllocationState fresh() { return new ResourceAllocationState(Optional.empty(), Map.of(), Map.of(), Set.of()); }
     public long sequence() { return plan.map(SettlementProductionPlan::sequence).orElse(0L); }
+    /** Raw inputs requested by the published allocation, until a successor is admitted. */
+    public Map<String, Long> rawRequirements() { return plan.map(SettlementProductionPlan::shortfalls).orElseGet(Map::of); }
     public boolean manages(String kind) { return plan.filter(value -> value.managedItems().contains(kind)).isPresent(); }
     public long available(String kind, Optional<EconomicResourceUse> use) {
         if (!manages(kind)) return Long.MAX_VALUE;

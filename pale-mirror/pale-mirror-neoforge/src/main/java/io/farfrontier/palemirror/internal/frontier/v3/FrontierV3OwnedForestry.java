@@ -18,9 +18,8 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 /** Economically requested timber source admission. Survey/choice uses ordinary owner slices;
  * current land rights alone grant a tree, not discovery or an artificial order. */
 final class FrontierV3OwnedForestry {
-    private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SiteUseState rights, SettlementActivityState household, ResourceStockState stock,
-            List<ResidentProfile> living, List<ProductionStationOwnerState> stations, List<ContainerRecord> containers, long tick,
-            Set<TreeId> explorationSources, FrontierV3OwnedManufacturing.Input manufacturing) { }
+    private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SiteUseState rights,
+            Map<String, Long> rawRequirements, Set<TreeId> explorationSources) { }
     private static final class Preparation {
         final Input input;
         List<GrayboxForestPlan.Header> candidates;
@@ -33,9 +32,8 @@ final class FrontierV3OwnedForestry {
                         && !input.explorationSources().contains(source.tree().declaration().id())
                         && input.forest().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.felling().tree().equals(source.tree().reference()))))
                     return Optional.of(Optional.empty());
-                var economic = input.manufacturing().economy();
-                boolean timber = economic.production().filter(plan -> plan.sequence() == economic.productionAdmitted()).stream()
-                        .anyMatch(plan -> rules.forestry().harvests().stream().anyMatch(profile -> plan.shortfalls().getOrDefault(profile.outputItem(), 0L) > 0));
+                boolean timber = rules.forestry().harvests().stream()
+                        .anyMatch(profile -> input.rawRequirements().getOrDefault(profile.outputItem(), 0L) > 0);
                 if (!timber) return Optional.of(Optional.empty());
                 var origin = FrontierWorldStateSupport.settlement(input.geometry().bootstrap(), home).anchor();
                 candidates = ForestKnowledge.knownBy(input.geometry(), home).stream().sorted(Comparator
@@ -67,7 +65,6 @@ final class FrontierV3OwnedForestry {
     }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
-    private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
     private final ActorSystem<?> system;
     private final Runnable ready;
     private final List<FrontierV3SecurityOwners.ForestryHandle> homes;
@@ -78,7 +75,7 @@ final class FrontierV3OwnedForestry {
     FrontierV3OwnedForestrySources sources() { return sources; }
     FrontierV3OwnedForestry(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
-        this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
+        this.bootstrap = bootstrap; this.bindings = bindings; this.system = system; this.ready = ready;
         homes = bindings.forestries().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList();
         sources = new FrontierV3OwnedForestrySources(bootstrap, bindings, system, ready);
         work = new FrontierV3OwnedForestryWork(bootstrap, bindings, residents, system, ready);
@@ -111,21 +108,15 @@ final class FrontierV3OwnedForestry {
             task.delivery.whenComplete((ignored, error) -> bindings.signalEconomicReady(home.owner, ready)); return;
         }
         if (state.pending().isPresent() || tick < Math.max(state.nextReviewTick(), nextReview.getOrDefault(id, 0L))) return;
-        var stock = bindings.resources().get(id); var household = bindings.activities().get(id);
-        if (stock == null || stock.state().isEmpty() || household == null || household.state().isEmpty()) return;
-        var living = new ArrayList<ResidentProfile>();
-        for (var actor : household.state().orElseThrow().people().keySet()) {
-            var resident = residents.get(actor); if (resident == null || resident.authorityView().isEmpty()) return;
-            var authority = resident.authorityView().orElseThrow().state(); if (authority.alive()) living.add(authority.profile().orElseThrow());
-        }
-        var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(stock.owner)).flatMap(value -> value.state().stream()).toList();
-        var containers = stock.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
+        var stock = bindings.resources().get(id);
+        if (stock == null || stock.state().isEmpty()) return;
+        var rawRequirements = stock.state().orElseThrow().allocations().rawRequirements();
         var explorationSources = work.explorationSources(state);
         if (ActivityTrace.enabled(FrontierV3ActivityTrace.scope(level, id)))
             ActivityTrace.record(FrontierV3ActivityTrace.scope(level, id), null, "forestry-discovery", ActivityTrace.Kind.DECISION,
                     explorationSources.isEmpty() ? "ORDINARY" : "EXPLORING_ALTERNATIVE", "", "source-discovery", tick, state.revision(), "",
-                    Map.of("explorationSources", explorationSources));
-        tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), household.state().orElseThrow(), stock.state().orElseThrow(), living, stations, containers, tick, explorationSources,
-                FrontierV3OwnedManufacturing.capture(bootstrap, bindings, id, stock.state().orElseThrow(), containers, household.state().orElseThrow(), stations, living, tick))));
+                    Map.of("explorationSources", explorationSources, "stockPlan", stock.state().orElseThrow().allocations().sequence(),
+                            "rawRequirements", rawRequirements, "selection", work.routeStatus(id)));
+        tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), rawRequirements, explorationSources)));
     }
 }

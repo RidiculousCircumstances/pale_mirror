@@ -16,7 +16,7 @@ import java.util.concurrent.*;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.storage.LevelResource;
 
-/** One-home external stage adapter. All methods except allowsStart run on the
+/** External stage adapter. All methods except allowsStart run on the
  * game thread; callbacks only wake that thread. Temporal alone chooses stages. */
 public final class FrontierV3TemporalBakery {
     private static final Gson JSON = new Gson();
@@ -26,8 +26,7 @@ public final class FrontierV3TemporalBakery {
     private record Key(String world, String station) { }
     private static final Map<Key, Map<String, Stage>> GRANTS = new ConcurrentHashMap<>();
     private record Saved(Order order, Stage remote, List<Observation> evidence, int baked, int stored, Set<String> receipts) { }
-    private final String home;
-    private final URI endpoint;
+    private final Set<String> enabledHomes;
     private final Map<SubjectId, Entry> orders = new HashMap<>();
     private final Path path;
     private final FrontierBootstrap bootstrap;
@@ -44,15 +43,18 @@ public final class FrontierV3TemporalBakery {
     }
     FrontierV3TemporalBakery(Path path, FrontierBootstrap bootstrap, Runnable ready, java.util.function.Supplier<java.util.UUID> incarnation, String home, URI endpoint) {
         this.bootstrap = bootstrap; this.ready = ready; this.incarnation = incarnation;
-        this.path = path; this.home = home; this.endpoint = endpoint;
+        this.path = path;
+        enabledHomes = bootstrap.settlements().stream().map(settlement -> settlement.id().value())
+                .filter(id -> home.equals("*") || home.equals(id)).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        if (!home.isEmpty() && enabledHomes.isEmpty()) throw new IllegalArgumentException("unknown Temporal bakery settlement: " + home);
         if (!Set.of("127.0.0.1", "localhost").contains(endpoint.getHost())) throw new IllegalArgumentException("food bridge must be loopback");
-        http = home.isEmpty() ? null : new FrontierV3TemporalRequests(endpoint);
+        http = enabled() ? new FrontierV3TemporalRequests(endpoint) : null;
         try {
             if (Files.exists(path)) {
                 if (Files.size(path) > MAX_CHECKPOINT_BYTES) throw new IllegalStateException("food checkpoint too large");
                 for (var saved : JSON.fromJson(Files.readString(path), Saved[].class)) {
-                    if (!saved.order().world().startsWith(bootstrap.worldId().value() + "@") || !saved.order().home().equals(home))
-                        throw new IllegalStateException("food checkpoint needs the same world and pilot home");
+                    if (!saved.order().world().startsWith(bootstrap.worldId().value() + "@") || !enabledHomes.contains(saved.order().home()))
+                        throw new IllegalStateException("food checkpoint needs the same world and an enabled home");
                     if (terminal(saved.remote())) continue;
                     var entry = new Entry(saved.order());
                     saved.evidence().forEach(value -> entry.evidence.put(value.stage(), value));
@@ -68,7 +70,7 @@ public final class FrontierV3TemporalBakery {
         return grant == null || !grant.containsKey(operation.outputId().value()) || grant.get(operation.outputId().value()) == Stage.BAKE;
     }
     private static boolean terminal(Stage stage) { return stage == Stage.DONE || stage == Stage.NO_DELIVERY || stage == Stage.CANCELLED; }
-    boolean enabled() { return !home.isEmpty(); }
+    boolean enabled() { return !enabledHomes.isEmpty(); }
     /** One producing order overlaps a bounded quantity awaiting delivery.
      * Small completed batches do not each occupy an entire output buffer. */
     boolean manages(ProductionStationOwnerState state) {
@@ -79,9 +81,10 @@ public final class FrontierV3TemporalBakery {
                 || retained.stream().mapToLong(entry -> Math.max(1, (entry.baked > 0 ? entry.baked : entry.plannedQuantity) - entry.stored)).sum() >= DISPATCH_BUFFER_ITEMS;
     }
     private boolean pilot(ProductionStationOwnerState state, StationSupplyOrder order) {
+        if (!enabledHomes.contains(state.home().value())) return false;
         String product = bootstrap.ruleset().production().require(order.recipe()).product().itemKind();
-        return !home.isEmpty() && state.home().value().equals(home) && (product.equals("minecraft:bread")
-                || bootstrap.ruleset().production().fuels().stream().anyMatch(fuel -> fuel.itemKind().equals(product)));
+        return product.equals("minecraft:bread")
+                || bootstrap.ruleset().production().fuels().stream().anyMatch(fuel -> fuel.itemKind().equals(product));
     }
     boolean submit(ProductionStationOwnerState state, StationSupplyOrder order) {
         if (!pilot(state, order)) return false;
@@ -176,11 +179,8 @@ public final class FrontierV3TemporalBakery {
         advance(level.getGameTime(), bindings, evidencePending);
     }
     void advance(long tick, FrontierV3SecurityOwners.Bindings bindings, java.util.function.Predicate<SubjectId> evidencePending) {
-        if (closed || home.isEmpty()) return;
-        // Owner publications can precede adoption of their review futures.
-        // Reconcile confirmed takes before considering terminal dispatch.
-        var household = bindings.activities().get(new SubjectId(home));
-        if (household != null) household.state().ifPresent(state -> state.people().keySet().forEach(actor -> mealDelivered(state, actor)));
+        if (closed || orders.isEmpty()) return;
+        var reconciledMeals = new HashSet<SubjectId>();
         for (var entry : orders.values()) {
             if (!entry.order.world().equals(bootstrap.worldId().value() + "@" + incarnation.get())) throw new IllegalStateException("food order belongs to another world incarnation");
             var handle = bindings.stations().get(new SubjectId(entry.order.station()));
@@ -236,6 +236,12 @@ public final class FrontierV3TemporalBakery {
                         .filter(account -> account.lotQuantities().containsKey(new SubjectId(entry.order.output()))).isEmpty() && !evidencePending.test(state.home())) {
                 var couriers = bindings.logistics().get(state.home());
                 if (couriers != null && couriers.state().isPresent()) {
+                    // Owner publications can precede adoption of their review futures.
+                    // Reconcile confirmed takes once per dispatching household.
+                    if (reconciledMeals.add(state.home())) {
+                        var household = bindings.activities().get(state.home());
+                        if (household != null) household.state().ifPresent(activity -> activity.people().keySet().forEach(actor -> mealDelivered(activity, actor)));
+                    }
                     boolean unfinished = couriers.state().orElseThrow().jobs().values().stream().anyMatch(job ->
                             job.requester().equals(state.owner()) && job.cargo() instanceof LogisticsJob.Materials material
                                 && ((ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion()).lotQuantities().containsKey(new SubjectId(entry.order.output()))
@@ -323,7 +329,7 @@ public final class FrontierV3TemporalBakery {
     }
     void close() {
         if (closed) return; closed = true;
-        if (home.isEmpty()) return;
+        if (!enabled()) return;
         http.close();
         orders.values().forEach(Entry::removeGrant);
         var saved = orders.values().stream().map(value -> new Saved(value.order, value.remote, List.copyOf(value.evidence.values()), value.baked, value.stored, Set.copyOf(value.receipts))).toList();
@@ -343,7 +349,7 @@ public final class FrontierV3TemporalBakery {
         Stage remote;
         int baked, stored;
         CompletableFuture<HttpResponse<String>> request;
-        boolean observing, reporting, started, grantChanged;
+        boolean observing, reporting, started, grantChanged, readRequired;
         Progress progress, reported, reportingProgress;
         long nextRequest;
         Runnable wake = ready;
@@ -377,19 +383,21 @@ public final class FrontierV3TemporalBakery {
                         var state = JSON.fromJson(response.body(), State.class);
                         if (!order.equals(state.order())) throw new IllegalStateException("Temporal returned a foreign bread order");
                         started = true; grantChanged |= remote != state.stage(); remote = state.stage(); publishGrant(remote);
+                        readRequired = false;
                     }
                 } catch (CompletionException unavailable) { /* transport failure retains the exact order; no legacy fallback */ }
                 finally { request = null; nextRequest = System.nanoTime() + 500_000_000L; http.wakeAfter(Duration.ofMillis(500), wake); }
             }
             if (System.nanoTime() < nextRequest || terminal(remote)) return;
-            var observation = remote == null ? null : evidence.get(remote);
+            var observation = readRequired || remote == null ? null : evidence.get(remote);
             observing = observation != null;
-            reporting = !observing && started && progress != null && !progress.sameCondition(reported);
+            reporting = !readRequired && !observing && started && progress != null && !progress.sameCondition(reported);
             reportingProgress = reporting ? progress : null;
             request = http.post(observing ? "/observed" : reporting ? "/progress" : started ? "/state" : "/order", observing ? observation : reporting ? reportingProgress : order);
             request.whenComplete((ignored, failure) -> wake.run());
-            // After a signal, query the authoritative stage on the next visit.
-            if (observing) remote = null;
+            // A signal can close the workflow even if its HTTP response is lost.
+            // Read the authoritative stage before sending another signal.
+            if (observing || reporting) readRequired = true;
         }
     }
 }

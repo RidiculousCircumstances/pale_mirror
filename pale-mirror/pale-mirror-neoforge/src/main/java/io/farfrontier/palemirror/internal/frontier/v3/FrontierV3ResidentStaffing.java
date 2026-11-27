@@ -87,10 +87,8 @@ final class FrontierV3ResidentStaffing {
             if (phase == 3) {
                 if (input.production().isPresent() && input.forestry().isPresent() && rules.labour().entries().containsKey(ResidentWorkKind.FORESTRY)) {
                     var production = input.production().orElseThrow(); var forest = input.forestry().orElseThrow();
-                    var living = input.people().stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
-                            .map(person -> person.authority().profile().orElseThrow()).toList();
-                    boolean timber = input.economy().production().filter(plan -> plan.sequence() == input.economy().productionAdmitted()).stream()
-                            .anyMatch(plan -> rules.forestry().harvests().stream().anyMatch(profile -> plan.shortfalls().getOrDefault(profile.outputItem(), 0L) > 0));
+                    var rawRequirements = production.stock().allocations().rawRequirements();
+                    boolean timber = rules.forestry().harvests().stream().anyMatch(profile -> rawRequirements.getOrDefault(profile.outputItem(), 0L) > 0);
                     long available = forest.sources().values().stream().filter(source -> source.tree().remaining() > 0).count();
                     int target = !timber ? 0 : (int) Math.min(available, Math.min(rules.forestry().workersPerSettlement(), rules.labour().entries().get(ResidentWorkKind.FORESTRY).targetWorkers()));
                     target = Math.max(target, forest.jobs().size());
@@ -238,8 +236,8 @@ final class FrontierV3ResidentStaffing {
         var weapons = FrontierV3GuardEquipmentAvailability.capture(level, bootstrap.ruleset(), bindings, state, protection);
         if (weapons.isEmpty()) return;
         var armament = weapons.orElseThrow().stream().map(FrontierV3GuardEquipmentAvailability.Stock::weapon).toList();
-        var rawNeeds = state.production().filter(decision -> decision.sequence() == state.productionAdmitted()).stream()
-                .flatMap(decision -> decision.shortfalls().entrySet().stream()).filter(entry -> entry.getValue() > 0).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
+        var rawNeeds = resource.state().orElseThrow().allocations().rawRequirements().entrySet().stream()
+                .filter(entry -> entry.getValue() > 0).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
         long timberSources = bindings.forestries().get(home.id()).state().stream().flatMap(forest -> forest.sources().values().stream()).filter(source -> source.tree().remaining() > 0).count();
         int proposedCrew = bindings.transports().get(home.id()).offers.values().stream().mapToInt(Set::size).max().orElse(0);
         var readiness = new Readiness(supplied, vacant, deliveryNeeds, Set.copyOf(armament), rawNeeds, timberSources, proposedCrew);
@@ -250,7 +248,9 @@ final class FrontierV3ResidentStaffing {
                     io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION, "PREPARING",
                     readiness.equals(reviewedReadiness.get(home.id())) ? "REVIEW_DEADLINE" : "EXECUTABLE_INPUT_CHANGED", home.id().value(),
                     level.getGameTime(), state.revision(), "", Map.of("suppliedStations", supplied.stream().sorted().map(SubjectId::value).toList(),
-                            "vacantResidents", vacant.size(), "deliveryNeeds", deliveryNeeds.size(), "previousDeadline", nextReview.getOrDefault(home.id(), 0L)));
+                            "vacantResidents", vacant.size(), "deliveryNeeds", deliveryNeeds.size(), "previousDeadline", nextReview.getOrDefault(home.id(), 0L),
+                            "rawNeeds", new TreeSet<>(rawNeeds), "stockPlan", resource.state().orElseThrow().allocations().sequence(),
+                            "economyPlan", state.production().map(SettlementProductionPlan::sequence).orElse(0L), "foresters", state.permissions().workers().getOrDefault(ResidentWorkKind.FORESTRY, Set.of()).size()));
         var production = Optional.<Production>empty();
         if (bootstrap.ruleset().goodsTrade().supplyPlanning().reserves().isPresent()) {
             var stores = resource.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
