@@ -40,7 +40,7 @@ final class FrontierV3OwnedMealPlanning {
             this.basis = basis; geometry = basis.geometry(); latestGeometry = geometry;
             this.excludedDining = Set.copyOf(excludedDining); occupied = Set.copyOf(basis.occupied());
             execution = meal.activity().executionId(); order = meal.supply();
-            origin = meal.activity().carriesFood() ? basis.body().location().supportingSurface() : order.station();
+            origin = meal.activity().clearingSurface();
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, basis.controller().subject()),
                     new CommandId("executor:meal-dining/" + execution.activityOwnerId().value().replace(':', '/')));
         }
@@ -86,7 +86,7 @@ final class FrontierV3OwnedMealPlanning {
                     if (choice.isEmpty()) return Optional.empty();
                     if (choice.orElseThrow().isPresent()) {
                         var point = choice.orElseThrow().orElseThrow().route().destination().orElseThrow();
-                        return Optional.of(new Result(Optional.of(new SettlementMealReview.DiningUpdate.Choice(destination, point))));
+                        return Optional.of(new Result(Optional.of(new SettlementMealReview.DiningUpdate.Choice(destination, point, origin))));
                     }
                     alternatives = null;
                     if (!planningOccupancy.equals(occupied)) return Optional.empty();
@@ -168,7 +168,8 @@ final class FrontierV3OwnedMealPlanning {
 
     Optional<SettlementMealReview.DiningUpdate> dining(FrontierV3ResidentEnvironment environment, Input input, SettlementActivityState.Meal meal) {
         supply.clear();
-        if (task != null && !task.execution.equals(meal.activity().executionId())) clearDining();
+        if (task != null && (!task.execution.equals(meal.activity().executionId())
+                || !task.origin.equals(meal.activity().clearingSurface()))) clearDining();
         if (rejectionBasis != null && (!KnownPedestrianRouteKnowledge.sameGeometryInputs(rejectionBasis.geometry(), input.geometry())
                 || !rejectionBasis.body().location().navigationProfile().equals(input.body().location().navigationProfile()))) rejectedDining.clear();
         rejectionBasis = input;

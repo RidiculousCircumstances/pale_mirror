@@ -43,6 +43,50 @@ class SettlementMealConsequenceTest {
         assertEquals(atTable.activity().actorAccountId(), rerouted.activity().actorAccountId());
         assertEquals(atTable.activity().executionId(), rerouted.activity().executionId());
     }
+    @Test void clearedDinerEatsTheIssuedPortionWhileDiningSearchIsStillPending() {
+        var f = fixture(ResidentMeal.Phase.CLEAR_ACCESS);
+        var actor = f.authority().owner().subject();
+        var original = f.home().people().get(actor);
+        var job = original.meal().orElseThrow();
+        var point = job.station();
+        var waiting = original.withMeal(Optional.of(job.reconsiderDining(point, NOW)));
+        var home = new SettlementActivityState(HOUSEHOLD, 0, Map.of(actor, waiting), Optional.empty());
+        var stock = f.stock().apply(new ResourceStockChange.Release(STOCK,
+                new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), f.access()));
+        var base = f.input(home, stock, f.authority(), false);
+        assertTrue(SettlementMealReview.review(home, base, LIFE).isEmpty(), "still inside the service area");
+        var clear = new SettlementMealReview.Input(home.revision(), waiting, f.authority(), f.body(), stock, base.actuation(), base.arrival(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW, Optional.of(point));
+        var eating = SettlementMealReview.review(home, clear, LIFE).orElseThrow().apply(home);
+        eating = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(eating));
+        var meal = eating.people().get(actor).meal().orElseThrow();
+        assertEquals(new MealDestination.Here(point), meal.activity().destination());
+        assertEquals(ResidentMeal.Phase.CONSUME, meal.activity().phase());
+        assertEquals(job.activity().portion(), meal.activity().portion());
+        assertEquals(job.activity().executionId(), meal.activity().executionId());
+        assertEquals(PORTION, stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
+        assertEquals(0, eating.people().get(actor).mealsConsumed());
+
+        var late = new SettlementMealReview.DiningUpdate.Choice((MealDestination.DiningArea) job.activity().destination(), job.dining(), point);
+        var input = new SettlementMealReview.Input(eating.revision(), eating.people().get(actor), f.authority(), f.body(), stock, base.actuation(), base.arrival(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW, Optional.of(point), Optional.of(late));
+        assertTrue(SettlementMealReview.review(eating, input, LIFE).isEmpty(), "late dining cannot move a resident who is already eating");
+
+        long done = NOW + LIFE.routines().eatingTicks();
+        var ready = new SettlementMealReview.Input(eating.revision(), eating.people().get(actor), f.authority(), f.body(), stock, base.actuation(), base.arrival(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, done);
+        var loaned = SettlementMealReview.review(eating, ready, LIFE).orElseThrow().apply(eating);
+        stock = stock.apply(loaned.stock().orElseThrow().request());
+        var prepared = SettlementMealReview.review(loaned, f.input(loaned, stock, f.authority(), false), LIFE).orElseThrow().apply(loaned);
+        var debit = assertInstanceOf(ResourceStockChange.Consume.class, prepared.stock().orElseThrow().request());
+        var applied = outcome(debit, ResourceStockChange.Outcome.APPLIED);
+        var closed = new ResourceStockChange.Closed(applied, new OwnerOperationId(applied.operation().producer(), OwnerOperationId.Kind.RESOURCE_CLOSED, 1));
+        stock = stock.apply(debit).apply(applied).apply(closed);
+        var fed = SettlementMealReview.review(prepared, f.input(prepared, stock, f.authority(), false), LIFE).orElseThrow().apply(prepared);
+        assertEquals(1, fed.people().get(actor).mealsConsumed());
+        assertTrue(fed.people().get(actor).nutrition().satietyUnits() > 0);
+        assertEquals(0, stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
+    }
     @Test void staleConcurrentOfferCannotSendASecondDinerForTheSameLastPortion() {
         var f = fixture(ResidentMeal.Phase.TAKE); var firstActor = f.authority().owner().subject();
         var resident = HOME.residents().get(1); var actor = resident.id();

@@ -37,7 +37,8 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
         }
         public ActorContainerItemOrder supply() { return storageSupply.orElseThrow(() -> new IllegalStateException("personal meal has no storage visit")); }
         public Optional<SurfaceAnchor> chosenDining() {
-            return activity.destination() instanceof MealDestination.Pending ? Optional.empty() : Optional.of(dining);
+            return activity.destination() instanceof MealDestination.DiningArea || activity.destination() instanceof MealDestination.Seat
+                    ? Optional.of(dining) : Optional.empty();
         }
         public Meal chooseDining(MealDestination.DiningArea area, SurfaceAnchor station, long tick) {
             return new Meal(admission, activity.chooseDining(area, station), storageSupply, stage, tick, station, returnTo, release);
@@ -46,10 +47,15 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
             return new Meal(admission, activity.reconsiderDining(clearance), storageSupply, stage, tick, clearance, returnTo, release);
         }
         public Meal atRest(SurfaceAnchor point, long tick) {
-            if (!activity.portable() || !(activity.destination() instanceof MealDestination.Here)) throw new IllegalArgumentException("only an in-place personal meal can rebind its stopped station");
-            var next = new ResidentMeal(activity.residentId(), activity.settlementId(), activity.source(), point, new MealDestination.Here(point), activity.actorAccountId(), activity.portion(), activity.claimId(),
-                    activity.retainedWorkOwner(), ResidentMeal.Phase.CONSUME, activity.startedAtTick(), activity.waitReason(), Optional.empty(), Optional.empty(), activity.executionId());
-            return new Meal(admission, next, storageSupply, stage, tick, point, point, release);
+            boolean personal = activity.portable() && activity.destination() instanceof MealDestination.Here;
+            boolean carried = stage == Stage.ACTIVE && activity.carriesWhileMoving() && storageSupply.isPresent();
+            if ((!personal && !carried) || activity.pendingPhysicalStep().isPresent())
+                throw new IllegalArgumentException("in-place eating needs a settled personal or carried meal");
+            var source = new ResidentFoodSource.Personal(activity.residentId(), activity.actorAccountId(), activity.inventorySlot());
+            var next = new ResidentMeal(activity.residentId(), activity.settlementId(), source, point, new MealDestination.Here(point),
+                    activity.actorAccountId(), activity.portion(), activity.claimId(), activity.retainedWorkOwner(), ResidentMeal.Phase.CONSUME,
+                    activity.startedAtTick(), Optional.empty(), Optional.empty(), Optional.empty(), activity.executionId());
+            return new Meal(admission, next, Optional.empty(), stage, tick, point, point, release);
         }
         public Meal active(ResidentMeal next, long tick) { return new Meal(admission, next, storageSupply, Stage.ACTIVE, tick, dining, returnTo, Optional.empty()); }
         public Meal clearing(long tick) { return new Meal(admission, activity, storageSupply, Stage.CLEARING, tick, dining, returnTo, Optional.empty()); }

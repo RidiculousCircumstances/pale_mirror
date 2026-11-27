@@ -702,21 +702,8 @@ final class FrontierV3ResidentEconomy {
                     if (coldAction.isPresent()) { var request = coldAction.orElseThrow(); stock.prepareCold(request); coldPins.put(actor, request); }
                 }
             }
-            var publicClearance = Optional.<SurfaceAnchor>empty();
             var currentMeal = activity.meal().orElse(null);
             boolean pendingDining = currentMeal != null && currentMeal.activity().destination() instanceof MealDestination.Pending;
-            if (currentMeal != null && (currentMeal.stage() == SettlementActivityState.Stage.CLEARING
-                    || pendingDining && currentMeal.activity().phase() == ResidentMeal.Phase.CLEAR_ACCESS)) {
-                var at = body.body().location().supportingSurface();
-                var pickup = pendingDining ? stock.sources.get(currentMeal.activity().depotId()) : null;
-                if (FrontierV3MealContact.clearOfPickup(pickup, at)
-                        && ServiceClearanceRoutes.publicParkingPosition(environment.geometry(), body.body().location().navigationProfile(), at)) {
-                    publicClearance = Optional.of(at);
-                    if (hot.isPresent() && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident
-                            && FrontierV3SemanticMovement.arrived(level, resident, at))
-                        arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), at));
-                }
-            }
             var dining = Optional.<SettlementMealReview.DiningUpdate>empty();
             if (currentMeal != null && currentMeal.stage() == SettlementActivityState.Stage.ACTIVE && authority.permitsActuation(currentMeal.activity().executionId())) {
                 var planner = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor)));
@@ -743,6 +730,20 @@ final class FrontierV3ResidentEconomy {
                         planner.rejectDining(currentMeal.dining());
                         dining = Optional.of(new SettlementMealReview.DiningUpdate.Rejected(currentMeal.dining()));
                     }
+                }
+            }
+            var publicClearance = Optional.<SurfaceAnchor>empty();
+            if (currentMeal != null && (currentMeal.stage() == SettlementActivityState.Stage.CLEARING
+                    || currentMeal.activity().phase() == ResidentMeal.Phase.CLEAR_ACCESS
+                    || dining.orElse(null) instanceof SettlementMealReview.DiningUpdate.Rejected)) {
+                var at = body.body().location().supportingSurface();
+                var pickup = currentMeal.storageSupply().isPresent() ? stock.sources.get(currentMeal.activity().depotId()) : null;
+                if (FrontierV3MealContact.clearOfPickup(pickup, at)
+                        && ServiceClearanceRoutes.publicParkingPosition(environment.geometry(), body.body().location().navigationProfile(), at)) {
+                    publicClearance = Optional.of(at);
+                    if (hot.isPresent() && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident
+                            && FrontierV3SemanticMovement.arrived(level, resident, at))
+                        arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), at));
                 }
             }
             var input = new SettlementMealReview.Input(state.revision(), activity, authority, body, stock.state().orElseThrow(), hot, arrival, coldActor, coldAction, sourceAction, offer, step, unavailable, level.getGameTime(), publicClearance, dining);
@@ -889,7 +890,14 @@ final class FrontierV3ResidentEconomy {
                     mealReady = meal.isPresent();
                 }
             }
-            var attendance = new SettlementProductionReview.AttendancePlan(bootstrap.ruleset(), machine == null ? Optional.empty() : machine.preparingSuccessorOf, mealReady, mealPreparing);
+            var logistics = bindings.logistics().get(home.owner.subject());
+            var couriers = logistics == null || job == null || job.awaitingSupply().isEmpty() ? List.<LogisticsJob>of()
+                    : logistics.state().stream().flatMap(value -> value.jobs().values().stream())
+                            .filter(delivery -> station.filter(value -> value.owner().equals(delivery.requester())).isPresent())
+                            .filter(delivery -> delivery.phase() == LogisticsJob.Phase.TO_DESTINATION || delivery.phase() == LogisticsJob.Phase.PLACE)
+                            .filter(delivery -> courierAtPort(level, delivery)).toList();
+            var attendance = new SettlementProductionReview.AttendancePlan(bootstrap.ruleset(), machine == null ? Optional.empty() : machine.preparingSuccessorOf,
+                    mealReady, mealPreparing, couriers);
             var input = new SettlementProductionReview.Input(activity, authority, body, stock.state().orElseThrow(), economy, station, hot, arrival, coldActor, cold, offer, step,
                     unavailable, level.getGameTime(), produced, equipment.item(), equipmentAction, equipment.rejected(), Optional.of(attendance));
             var future = AskPattern.<PersistentSettlementActivity.Command,PersistentSettlementActivity.Receipt>ask(home.actor,
@@ -897,6 +905,16 @@ final class FrontierV3ResidentEconomy {
             awaitReview(actor, state, future);
         }
 
+    }
+    private boolean courierAtPort(ServerLevel level, LogisticsJob job) {
+        var courier = residents.get(job.actor());
+        if (courier == null || courier.authorityView().filter(value -> value.state().permitsActuation(job.admission().successor())).isEmpty())
+            return false;
+        var body = courier.bodyView().map(value -> value.state()).orElse(null);
+        if (body == null || body.travel().isPresent() || !body.body().location().supportingSurface().equals(job.target())) return false;
+        var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), job.actor()));
+        return entity instanceof Villager resident ? FrontierV3SemanticMovement.arrived(level, resident, job.target())
+                : FrontierV3BodyVacancy.read(level, body).isPresent();
     }
     private static boolean loadedContact(ServerLevel level, SurfaceAnchor station) {
         var support = new net.minecraft.core.BlockPos(station.x(), station.y(), station.z());

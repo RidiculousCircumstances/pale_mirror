@@ -34,12 +34,15 @@ public record StationSupplyOrder(CanonicalOwnerId producer, long sequence, Produ
         return readyBatch(definition, stock.resources(), station, home);
     }
     Optional<ReadyBatch> readyBatch(ProductionRecipe definition, FungibleResourceLedger stock, ProductionStationSpec station, SubjectId home) {
+        return readyBatch(definition, stock, station, home, batches);
+    }
+    Optional<ReadyBatch> readyBatch(ProductionRecipe definition, FungibleResourceLedger stock, ProductionStationSpec station, SubjectId home, int supportedBatches) {
         if (!recipe.equals(definition.id())) throw new IllegalArgumentException("supply batch has a foreign recipe");
         var account = ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.INPUT));
         if (!stock.accounts().containsKey(account)) return Optional.empty();
         var actual = new TreeMap<String, Integer>();
         materials.forEach((kind, quantity) -> actual.put(kind, Math.min(quantity, Math.toIntExact(stock.unclaimedQuantity(account, home, kind)))));
-        int maximum = Math.min(batches, actual.values().stream().mapToInt(Integer::intValue).sum() / definition.inputUnitsPerBatch());
+        int maximum = Math.min(Math.min(batches, supportedBatches), actual.values().stream().mapToInt(Integer::intValue).sum() / definition.inputUnitsPerBatch());
         if (definition.outcome() instanceof ProductionRecipeOutcome.Fungible)
             maximum = Math.min(maximum, StationOutputCapacity.remaining(stock, station, home, definition.product().itemKind()) / definition.product().quantity());
         else if (stock.accounts().containsKey(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.OUTPUT))))

@@ -159,7 +159,7 @@ public record ResidentMeal(SubjectId residentId, SubjectId settlementId, Residen
     public ResidentMeal chooseDining(MealDestination.DiningArea area, SurfaceAnchor station) {
         if (!(destination instanceof MealDestination.Pending) || pendingPhysicalStep.isPresent())
             throw new IllegalArgumentException("dining selection requires an uncommitted contact");
-        return new ResidentMeal(residentId, settlementId, source, station, area, actorAccountId, portion, claimId,
+        return new ResidentMeal(residentId, settlementId, source, clearingSurface, area, actorAccountId, portion, claimId,
                 retainedWorkOwner, phase == Phase.CLEAR_ACCESS ? Phase.MOVE_TO_DINING : phase,
                 startedAtTick, Optional.empty(), Optional.empty(), Optional.empty(), executionId);
     }

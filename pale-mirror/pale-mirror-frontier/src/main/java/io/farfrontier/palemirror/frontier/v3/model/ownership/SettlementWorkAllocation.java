@@ -58,11 +58,12 @@ final class SettlementWorkAllocation {
     }
 
     boolean resume(SettlementProductionPlan.Step step) {
-        return support(step, Map.of());
+        return support(step, Map.of(), step.currentHeat(), true);
     }
 
     Optional<StationSupplyOrder.ReadyBatch> prepare(SettlementProductionPlan.Step step, ProductionRecipe recipe,
-            int maximum, boolean retained, Collection<LogisticsJob> couriers) {
+            int maximum, boolean retained, Collection<LogisticsJob> couriers,
+            long heatPerBatch, long combustionAndIncoming) {
         var order = step.preparation().orElseThrow();
         var arrivedOrEnRoute = new HashMap<String, Integer>();
         var available = new HashMap<String, Integer>();
@@ -83,7 +84,8 @@ final class SettlementWorkAllocation {
                 long target = (long) quantity - arrivedOrEnRoute.get(item);
                 if (target > 0) targets.put(item, target);
             });
-            if (support(step, targets)) {
+            long needed = Math.max(0, Math.multiplyExact(heatPerBatch, count) - combustionAndIncoming);
+            if (support(step, targets, needed, recipe.processingMode() == ProductionRecipe.ProcessingMode.ATTENDED)) {
                 groups.add(new SettlementProductionPlan.Allocation(step.id(), true, Map.of(), Map.of()));
                 return Optional.of(new StationSupplyOrder.ReadyBatch(count, quantities));
             }
@@ -91,41 +93,45 @@ final class SettlementWorkAllocation {
         return Optional.empty();
     }
 
-    private boolean support(SettlementProductionPlan.Step step, Map<String, Long> materials) {
-        var fuel = fuel(step, materials, true);
-        if (fuel.isEmpty() && step.currentHeat() > 0 && coveredHeat(step) == 0) return false;
-        return assign(step, materials, fuel);
+    private boolean support(SettlementProductionPlan.Step step, Map<String, Long> materials, long requiredHeat, boolean compatibleAfterIgnition) {
+        long missing = requiredHeat - coveredHeat(step);
+        var fuel = reserveFuel(step, materials, missing, true, compatibleAfterIgnition);
+        return (missing <= 0 || !fuel.isEmpty()) && assign(step, materials, fuel);
+    }
+
+    boolean reservePartialHeat(SettlementProductionPlan.Step step) {
+        var fuel = reserveFuel(step, Map.of(), step.currentHeat() - coveredHeat(step), false, true);
+        return !fuel.isEmpty() && assign(step, false, Map.of(), fuel);
     }
 
     void replenish(SettlementProductionPlan.Step step) {
-        // Stock beyond the next usable batch is offered only after other
-        // ready work has had its claim on the same stock.
         var materials = new TreeMap<String, Long>();
         step.materials().forEach((item, count) -> materials.put(item, (long) count));
         assign(step, false, materials, Map.of());
-        assign(step, false, Map.of(), fuel(step, Map.of(), false));
+        long backed = coveredHeat(step);
+        long target = step.preferredFuel().isPresent() ? step.heat() : step.currentHeat();
+        assign(step, false, Map.of(), reserveFuel(step, Map.of(), target - backed, false, step.phase() == SettlementProductionPlan.Phase.WORK));
     }
 
-    private Map<String, Long> fuel(SettlementProductionPlan.Step step, Map<String, Long> materials, boolean firstUnit) {
-        if (step.fuelPort().isEmpty() || step.heat() == 0) return Map.of();
+    private Map<String, Long> reserveFuel(SettlementProductionPlan.Step step, Map<String, Long> materials,
+            long missing, boolean complete, boolean compatibleAfterIgnition) {
+        if (step.fuelPort().isEmpty() || missing <= 0) return Map.of();
         var port = step.fuelPort().orElseThrow();
-        long backed = coveredHeat(step);
-        if (firstUnit && (step.currentHeat() == 0 || backed > 0)) return Map.of();
         var reserved = step.fuels().keySet().stream().filter(item -> budget.reserved(use(step, port, item)) > 0).min(String::compareTo);
         var present = step.fuels().keySet().stream().filter(item -> SettlementProductionPlanning.present(stock, port, item) > 0).min(String::compareTo);
         var candidates = step.fuels().keySet().stream().sorted(Comparator
-                .comparing((String kind) -> step.preferredFuel().filter(kind::equals).isEmpty()).thenComparing(kind -> kind)).toList();
+                .comparing((String kind) -> step.phase() == SettlementProductionPlan.Phase.SUPPLY && present.filter(kind::equals).isEmpty())
+                .thenComparing(kind -> step.preferredFuel().filter(kind::equals).isEmpty()).thenComparing(kind -> kind)).toList();
         for (String kind : candidates) {
             if (reserved.filter(item -> !item.equals(kind)).isPresent()) continue;
             boolean preferred = step.preferredFuel().filter(kind::equals).isPresent();
-            if (!preferred && present.filter(item -> !item.equals(kind)).isPresent()) continue;
-            long missing = (preferred ? step.heat() : step.currentHeat()) - backed;
-            if (missing <= 0) continue;
+            if (present.filter(item -> !item.equals(kind)).isPresent() && (!compatibleAfterIgnition
+                    || step.phase() == SettlementProductionPlan.Phase.WORK && !preferred)) continue;
             long incomingMaterial = Math.max(0, materials.getOrDefault(kind, 0L) - budget.covered(use(step, step.input(), kind)));
             long onPort = budget.covered(use(step, port, kind));
-            long wanted = firstUnit ? 1 : Math.ceilDiv(missing, step.fuels().get(kind));
+            long wanted = Math.ceilDiv(missing, step.fuels().get(kind));
             long units = Math.min(Math.min(wanted, 64 - onPort), budget.free(kind) - incomingMaterial);
-            if (units > 0) return Map.of(kind, onPort + units);
+            if (units > 0 && (!complete || wanted == units)) return Map.of(kind, onPort + units);
         }
         return Map.of();
     }

@@ -15,7 +15,7 @@ public final class SettlementMealReview {
         public ActorContainerItemOrder supply() { return storageSupply.orElseThrow(() -> new IllegalStateException("personal food has no storage visit")); }
     }
     public sealed interface DiningUpdate {
-        record Choice(MealDestination.DiningArea area, SurfaceAnchor station) implements DiningUpdate { }
+        record Choice(MealDestination.DiningArea area, SurfaceAnchor station, SurfaceAnchor departure) implements DiningUpdate { }
         record Unreachable() implements DiningUpdate { }
         record Rejected(SurfaceAnchor station) implements DiningUpdate { }
     }
@@ -266,21 +266,29 @@ public final class SettlementMealReview {
                             || earlier.activity().startedAtTick() == meal.activity().startedAtTick()
                                 && earlier.activity().residentId().compareTo(meal.activity().residentId()) < 0))))
             return changed(state, actor, before.withMeal(Optional.of(meal.clearing(input.tick()))), state.stock());
-        if (input.dining().orElse(null) instanceof DiningUpdate.Choice choice
-                && meal.activity().destination() instanceof MealDestination.Pending && !diningTaken(state, actor, choice.station()))
-            return changed(state, actor, before.withMeal(Optional.of(meal.chooseDining(choice.area(), choice.station(), input.tick()))), state.stock());
-        if (input.dining().orElse(null) instanceof DiningUpdate.Rejected rejected && (phase == ResidentMeal.Phase.MOVE_TO_DINING || phase == ResidentMeal.Phase.CLEAR_ACCESS)
-                && meal.storageSupply().isPresent() && meal.chosenDining().filter(rejected.station()::equals).isPresent())
-            return changed(state, actor, before.withMeal(Optional.of(meal.reconsiderDining(meal.returnTo(), input.tick()))), state.stock());
+        var safe = input.publicClearance().filter(point -> arrived(input, point));
+        if (input.dining().orElse(null) instanceof DiningUpdate.Rejected rejected && phase == ResidentMeal.Phase.MOVE_TO_DINING
+                && meal.storageSupply().isPresent() && meal.chosenDining().filter(rejected.station()::equals).isPresent()) {
+            var next = safe.isPresent() && carriesPortion(input.resources().resources(), meal.activity())
+                    ? meal.atRest(safe.orElseThrow(), input.tick()) : meal.reconsiderDining(meal.activity().clearingSurface(), input.tick());
+            return changed(state, actor, before.withMeal(Optional.of(next)), state.stock());
+        }
         if (phase == ResidentMeal.Phase.MOVE && arrived(input, meal.supply().station()))
             return changed(state, actor, before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.TAKE), input.tick()))), state.stock());
         if (phase == ResidentMeal.Phase.CLEAR_ACCESS) {
             if (meal.chosenDining().isPresent() && arrived(input, meal.activity().clearingSurface()))
                 return changed(state, actor, before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.MOVE_TO_DINING), input.tick()))), state.stock());
-            if (meal.chosenDining().isEmpty()
-                    && input.dining().orElse(null) instanceof DiningUpdate.Unreachable
-                    && (input.publicClearance().filter(point -> arrived(input, point)).isPresent() || arrived(input, meal.activity().clearingSurface())))
-                return changed(state, actor, before.withMeal(Optional.of(meal.clearing(input.tick()))), state.stock());
+            if (safe.isPresent()) {
+                var point = safe.orElseThrow();
+                SettlementActivityState.Meal next;
+                if (!carriesPortion(input.resources().resources(), meal.activity())) next = meal.clearing(input.tick());
+                else if (nutrition.satietyUnits() > 0 && meal.activity().destination() instanceof MealDestination.Pending
+                        && input.dining().orElse(null) instanceof DiningUpdate.Choice choice && choice.departure().equals(point)
+                        && arrived(input, choice.departure()) && !diningTaken(state, actor, choice.station()))
+                    next = meal.chooseDining(choice.area(), choice.station(), input.tick());
+                else next = meal.atRest(point, input.tick());
+                return changed(state, actor, before.withMeal(Optional.of(next)), state.stock());
+            }
         }
         if (phase == ResidentMeal.Phase.MOVE_TO_DINING && arrived(input, meal.dining()))
             return changed(state, actor, before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.CONSUME), input.tick()))), state.stock());

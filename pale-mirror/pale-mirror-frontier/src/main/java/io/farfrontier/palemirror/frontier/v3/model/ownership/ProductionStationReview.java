@@ -31,7 +31,7 @@ public final class ProductionStationReview {
         // An automatic machine owns starting its supplied successor, including
         // rollover while the prior compatible output is still being dispatched.
         if (operation == null || operation.transformed()) {
-            var start = startAutomatically(state, stock, recipes, tick);
+            var start = startAutomatically(state, stock, recipes, work, tick);
             if (start.isPresent()) return start;
         }
         if (operation == null) return Optional.empty();
@@ -126,7 +126,7 @@ public final class ProductionStationReview {
                 Optional.of(new ProductionStationOwnerState.Effect(UUID.nameUUIDFromBytes((state.owner().world().value() + "|" + state.owner().kind().wireTag() + "|"
                         + state.owner().subject().value() + "|" + Math.incrementExact(state.revision())).getBytes(java.nio.charset.StandardCharsets.UTF_8)), use, cold, hot, false)), tick);
     }
-    private static Optional<ProductionStationOwnerState.Changed> startAutomatically(ProductionStationOwnerState state, ResourceStockState stock, ProductionCatalog recipes, long tick) {
+    private static Optional<ProductionStationOwnerState.Changed> startAutomatically(ProductionStationOwnerState state, ResourceStockState stock, ProductionCatalog recipes, WorkCatalog work, long tick) {
         var order = state.supply().orElse(null);
         if (order == null) return Optional.empty();
         var recipe = recipes.require(order.recipe());
@@ -134,9 +134,11 @@ public final class ProductionStationReview {
         order.require(recipes, state.station());
         var input = stock.resources().accounts().get(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.INPUT)));
         if (input == null || !input.custody().equals(state.station().custody(ActorContainerItemOrder.StationPort.INPUT))
-                || !input.claimQuantities().isEmpty() || order.readyBatch(recipe, stock, state.station(), state.home()).isEmpty()) return Optional.empty();
+                || !input.claimQuantities().isEmpty()) return Optional.empty();
+        var batch = StationSupplyPlanning.suppliedBatch(work, recipes, state, stock, 1000, tick);
+        if (batch.isEmpty()) return Optional.empty();
         var operation = StationSupplyPlanning.bind(recipes, state, stock, new io.farfrontier.palemirror.frontier.v3.api.SubjectId(
-                "production:station-" + state.station().id().value().replace(':', '-') + "-" + order.sequence()));
+                "production:station-" + state.station().id().value().replace(':', '-') + "-" + order.sequence()), batch.orElseThrow());
         var quantities = new TreeMap<String, Integer>();
         operation.inputCustody().materials().orElseThrow().lots().forEach((id, count) -> {
             var lot = stock.resources().lots().get(id);

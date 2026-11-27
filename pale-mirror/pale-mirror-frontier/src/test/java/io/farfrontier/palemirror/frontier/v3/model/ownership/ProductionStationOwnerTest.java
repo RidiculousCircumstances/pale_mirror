@@ -442,9 +442,12 @@ class ProductionStationOwnerTest {
         var noFuel = ResourceStockState.fresh(f.stock().owner(), f.stock().resources().destroy(fuel, Map.of(COAL, 2), Map.of()), f.stock().controllers(), f.stock().sources());
         var state = review(f, idle, noFuel, 0, false);
         assertTrue(state.worker().isEmpty(), "automatic start must not fabricate a resident's grant");
+        assertEquals(Optional.of(order), state.supply());
+        assertTrue(state.machine().operation().isEmpty());
+        assertEquals(state, review(f, state, noFuel, 200, false));
+        var stock = f.stock();
+        state = review(f, state, stock, 200, false);
         assertTrue(state.supply().isEmpty());
-        state = review(f, state, noFuel, 200, false); assertEquals(0, state.machine().operation().orElseThrow().progress().orElseThrow().completedMilliWork());
-        assertTrue(state.pending().isEmpty()); var stock = f.stock();
         for (long tick = 201; tick < 5000 && !state.machine().operation().orElseThrow().transformed(); tick += 20) {
             state = review(f, state, stock, tick, false);
             if (state.pending().isPresent()) {
@@ -612,7 +615,7 @@ class ProductionStationOwnerTest {
         }
     }
 
-    @Test void aSuppliedBatchCanStartWithOneFuelUnitWithoutFillingItsSingleSlotForTheWholeOperation() {
+    @Test void aSuppliedBatchStartsOnlyTheNumberItsHeatCanFinish() {
         var f = fixture(); var spec = f.station().station();
         var registration = ((ProductionOutputAuthority.Independent) f.station().machine().outputAuthority()).world();
         var station = ProductionStationOwnerState.fresh(registration, HOME, spec);
@@ -629,12 +632,18 @@ class ProductionStationOwnerTest {
         var stock = ResourceStockState.fresh(f.stock().owner(), resources, f.stock().controllers(), f.stock().sources());
         long batchBurn = Math.multiplyExact(order.batches(), ProductionFuelPolicy.remainingBurnTicks(RULES.workCatalog(), recipe, station.machine(), 1000, 0));
         assertTrue(batchBurn > RULES.production().fuels().stream().filter(value -> value.itemKind().equals("minecraft:oak_log")).findFirst().orElseThrow().burnTicks());
-        assertTrue(StationSupplyPlanning.ready(RULES, station, stock, List.of(), 1000, 0),
-                "a real ignitable first fuel unit must let the worker start and free the slot for subsequent delivery");
+        assertFalse(StationSupplyPlanning.ready(RULES, station, stock, List.of(), 1000, 0),
+                "one ignitable unit is insufficient to finish even one loaf at this speed");
+        int speed = 2000;
+        long heat = RULES.production().requireFuel("minecraft:oak_log").burnTicks();
+        var batch = StationSupplyPlanning.suppliedBatch(RULES.workCatalog(), RULES.production(), station, stock, speed, 0).orElseThrow();
+        int expected = Math.toIntExact(heat / ProductionFuelPolicy.batchBurnTicks(RULES.workCatalog(), recipe, speed));
+        assertEquals(expected, batch.batches());
+        assertEquals(Map.of("minecraft:wheat", expected * recipe.inputUnitsPerBatch()), batch.materials());
         var unfuelled = ResourceStockState.fresh(stock.owner(), resources.destroy(fuel.id(), Map.of(COAL, 1), Map.of()), stock.controllers(), stock.sources());
         assertFalse(StationSupplyPlanning.ready(RULES, station, unfuelled, List.of(), 1000, 0), "no fuel cannot authorize a powered operation");
         var missingInput = ResourceStockState.fresh(stock.owner(), resources.destroy(input.id(), Map.of(WHEAT, 1), Map.of()), stock.controllers(), stock.sources());
-        assertTrue(StationSupplyPlanning.ready(RULES, station, missingInput, List.of(), 1000, 0), "losing the last wheat must not block the twenty complete supplied batches");
+        assertTrue(StationSupplyPlanning.ready(RULES, station, missingInput, List.of(), speed, 0), "losing one wheat must not block a batch still covered by grain and heat");
         assertEquals(20, order.readyBatch(recipe, missingInput, spec, HOME).orElseThrow().batches());
     }
     @Test void woodFuelBudgetAccountsForSpeedPaidWorkPortFuelAndForeignOrReservedStock() {
@@ -686,8 +695,10 @@ class ProductionStationOwnerTest {
                 ledger, HOME, List.of(storage), 10, 0).orElseThrow();
         assertEquals("minecraft:oak_planks", delivery.item()); assertEquals(62, delivery.quantity());
         var incompatibleOnly = ledger.destroy(id, Map.of(spare, 64), Map.of());
-        assertTrue(ProductionFuelPolicy.nextDelivery(RULES.production(), work, recipe, ProductionStations.Machine.installed(spec.id()), spec,
-                incompatibleOnly, HOME, List.of(storage), 10, 0).isEmpty(), "another fuel must wait until the occupied slot clears");
+        var prefetched = ProductionFuelPolicy.nextDelivery(RULES.production(), work, recipe, ProductionStations.Machine.installed(spec.id()), spec,
+                incompatibleOnly, HOME, List.of(storage), 10, 0).orElseThrow();
+        assertEquals("minecraft:birch_log", prefetched.item());
+        assertEquals(0, capacity.remaining(incompatibleOnly, port, prefetched.item()), "preparation does not make an incompatible port writable");
         var full = ledger.transfer(id, portId, Map.of(spare, 62), Map.of());
         assertTrue(ProductionFuelPolicy.nextDelivery(RULES.production(), work, recipe, ProductionStations.Machine.installed(spec.id()), spec,
                 full, HOME, List.of(storage), 1, 0).isEmpty());

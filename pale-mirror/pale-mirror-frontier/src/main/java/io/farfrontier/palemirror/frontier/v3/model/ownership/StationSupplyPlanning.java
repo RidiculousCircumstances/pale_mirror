@@ -48,9 +48,14 @@ public final class StationSupplyPlanning {
     }
     public static ProductionOperation bind(ProductionCatalog recipes, ProductionStationOwnerState state, ResourceStockState stock, SubjectId work) {
         var order = state.supply().orElseThrow();
+        var batch = order.readyBatch(recipes.require(order.recipe()), stock, state.station(), state.home()).orElseThrow();
+        return bind(recipes, state, stock, work, batch);
+    }
+    static ProductionOperation bind(ProductionCatalog recipes, ProductionStationOwnerState state, ResourceStockState stock, SubjectId work,
+            StationSupplyOrder.ReadyBatch batch) {
+        var order = state.supply().orElseThrow();
         if (order.maintenance().isPresent()) throw new IllegalArgumentException("maintenance retains its own target admission");
         var recipe = recipes.require(order.recipe());
-        var batch = order.readyBatch(recipe, stock, state.station(), state.home()).orElseThrow();
         var account = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.INPUT));
         var lots = new TreeMap<SubjectId, Integer>();
         batch.materials().forEach((kind, quantity) -> FungibleResourceCustodySupport.selectAtAccount(stock.resources(), account, state.home(), kind, quantity).orElseThrow()
@@ -64,21 +69,58 @@ public final class StationSupplyPlanning {
             Collection<ExactEquipmentState> equipment, int speed, long tick) {
         var order = station.supply().orElse(null);
         if (order == null || station.machine().operation().filter(operation -> !operation.transformed()).isPresent() || station.pending().isPresent()
-                || order.readyBatch(rules.production().require(order.recipe()), stock, station.station(), station.home()).isEmpty()) return false;
+                || suppliedBatch(rules.workCatalog(), rules.production(), station, stock, speed, tick).isEmpty()) return false;
         if (order.maintenance().isPresent()) {
             var target = order.maintenance().orElseThrow();
             if (equipment.stream().noneMatch(value -> value.owner().subject().equals(target.id()) && !value.nativePending() && value.reservation().isEmpty()
                     && value.currentItem().filter(item -> item.custody().equals(new InventoryCustody.ContainerSlot(station.station().containerId(), station.station().maintenanceSlot().orElseThrow()))).isPresent())) return false;
         }
-        var recipe = rules.production().require(order.recipe()); if (!recipe.requiresCombustion()) return true;
+        return true;
+    }
+    static Optional<StationSupplyOrder.ReadyBatch> suppliedBatch(WorkCatalog work, ProductionCatalog catalog, ProductionStationOwnerState station,
+            ResourceStockState stock, int speed, long tick) {
+        return suppliedBatch(work, catalog, station, stock, speed, tick, List.of());
+    }
+    static Optional<StationSupplyOrder.ReadyBatch> suppliedBatch(WorkCatalog work, ProductionCatalog catalog, ProductionStationOwnerState station,
+            ResourceStockState stock, int speed, long tick, List<LogisticsJob> couriers) {
+        var order = station.supply().orElseThrow();
+        var recipe = catalog.require(order.recipe());
+        long perBatch = ProductionFuelPolicy.batchBurnTicks(work, recipe, speed);
+        long heat = heatAtPort(catalog, station, stock, tick);
+        // An already arrived courier can use the slot as soon as ignition
+        // empties it. A warehouse assignment or a walk still in progress
+        // cannot authorize a batch's first irreversible step.
+        if (heat > 0 && heat < perBatch)
+            heat += waitingFuel(catalog, station, stock, order, couriers);
+        int supported = perBatch == 0 ? order.batches() : (int) Math.min(order.batches(), heat / perBatch);
+        return supported == 0 ? Optional.empty() : order.readyBatch(recipe, stock.resources(), station.station(), station.home(), supported);
+    }
+    private static long waitingFuel(ProductionCatalog catalog, ProductionStationOwnerState station, ResourceStockState stock,
+            StationSupplyOrder order, List<LogisticsJob> couriers) {
+        var port = station.station().custody(ActorContainerItemOrder.StationPort.FUEL);
+        long heat = 0;
+        var counted = new HashSet<SubjectId>();
+        for (var job : couriers) {
+            if (job.pendingPickup() || !(job.cargo() instanceof LogisticsJob.Materials material)) continue;
+            var load = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
+            if (!job.pendingDestination(station.owner(), port, load.itemKind())
+                    || job.economicUse().filter(use -> use.step().equals(order.output())).isEmpty()
+                    || counted.contains(load.sourceAccountId())
+                    || !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(), new FungibleResourceCustodySupport.LotSelection(load.sourceAccountId(), load.lotQuantities()))) continue;
+            var fuel = catalog.fuels().stream().filter(candidate -> candidate.itemKind().equals(load.itemKind())).findFirst();
+            if (fuel.isEmpty()) continue;
+            counted.add(load.sourceAccountId());
+            heat = Math.addExact(heat, Math.multiplyExact(fuel.orElseThrow().burnTicks(), load.lotQuantities().values().stream().mapToLong(Integer::longValue).sum()));
+        }
+        return heat;
+    }
+    static long heatAtPort(ProductionCatalog catalog, ProductionStationOwnerState station, ResourceStockState stock, long tick) {
         long heat = station.machine().burnRemaining(tick);
         var account = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL));
-        if (stock.resources().accounts().containsKey(account)) for (var fuel : rules.production().fuels())
+        if (stock.resources().accounts().containsKey(account)) for (var fuel : catalog.fuels()) {
             heat = Math.addExact(heat, Math.multiplyExact(stock.resources().unclaimedQuantity(account, station.home(), fuel.itemKind()), fuel.burnTicks()));
-        // Starting consumes one real fuel unit; subsequent deliveries replenish
-        // the same operation as it advances. Requiring the entire batch in this
-        // single slot deadlocks a first fuel kind against a different next one.
-        return heat > 0;
+        }
+        return heat;
     }
     public static Optional<StationSupplyOrder> prepare(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             List<ContainerRecord> stores, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers, OwnedProductionDemand.Result demand, long tick) {

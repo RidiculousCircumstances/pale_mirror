@@ -6,7 +6,10 @@ import java.util.Objects;
 
 /** Neutral delivery request. The requesting domain declares the complete route
  * policy and payload; logistics never needs its recipe, station job or role. */
-public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload) {
+public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload, boolean unblocksWork) {
+    public CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload) {
+        this(requester, id, route, payload, false);
+    }
     /** Current material deficit, less manifests already committed to this port.
      * Ordinary warehouse collection and exact equipment remain indivisible. */
     public java.util.Optional<CargoDeliveryNeed> remainingAfter(java.util.Collection<LogisticsJob> jobs) {
@@ -17,7 +20,7 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
                 .map(job -> (LogisticsJob.Materials) job.cargo())
                 .mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
         return committed >= material.quantity() ? java.util.Optional.empty() : java.util.Optional.of(new CargoDeliveryNeed(requester, id, route,
-                new Material(material.kind(), Math.toIntExact(material.quantity() - committed))));
+                new Material(material.kind(), Math.toIntExact(material.quantity() - committed)), unblocksWork));
     }
     public java.util.Optional<ResourceCustody> materialDestination() {
         var destination = route instanceof Supply supply ? supply.receiving() : route instanceof Relocate move ? move.receiving() : null;

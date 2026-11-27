@@ -135,6 +135,24 @@ class EconomicResourceAllocationTest {
         assertEquals(4, state.allocations().available(LOG, Optional.empty()));
         assertEquals(state, state.apply(applied));
     }
+    @Test void scarceHeatFinishesTheReachableBatchBeforePartiallyFuelingTheOther() {
+        var other = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:other-oven"));
+        var otherFuel = new ResourceCustody.Container(new SubjectId("container:other-oven"), ContainerSectionId.FUEL);
+        var distant = new SettlementProductionPlan.Step(new SubjectId("lot:unfinishable"), other, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,
+                new ResourceCustody.Container(otherFuel.containerId(), ContainerSectionId.INPUT), Optional.of(otherFuel), Map.of(), Optional.empty(),
+                Map.of(LOG, 300L), Optional.of(LOG), 2700, 2700, Map.of());
+        var finishable = new SettlementProductionPlan.Step(new SubjectId("lot:finishable"), OVEN, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,
+                new ResourceCustody.Container(FUEL.containerId(), ContainerSectionId.INPUT), Optional.of(FUEL), Map.of(), Optional.empty(),
+                Map.of(LOG, 300L), Optional.of(LOG), 1136, 1136, Map.of());
+        var stock = initial(false);
+        var allocation = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK));
+        assertFalse(allocation.resume(distant));
+        assertTrue(allocation.resume(finishable));
+        assertTrue(allocation.reservePartialHeat(distant));
+        var confirmed = admit(stock, decision(1, List.of(distant, finishable), allocation.groups()));
+        assertEquals(new FuelRequirement(LOG, 4), confirmed.allocations().fuel(OVEN).orElseThrow());
+        assertEquals(new FuelRequirement(LOG, 4), confirmed.allocations().fuel(other).orElseThrow());
+    }
     @Test void alternativeFuelIsAssignedBeforePreviousKindDrainsWithoutMixingThePhysicalPort() {
         var oven = new SettlementProductionPlan.Step(new SubjectId("lot:bread-order"), OVEN, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,
                 new ResourceCustody.Container(FUEL.containerId(), new ContainerSectionId("input")), Optional.of(FUEL), Map.of(), Optional.empty(),
@@ -188,7 +206,7 @@ class EconomicResourceAllocationTest {
                 INPUT, Optional.empty(), order.materials(), Optional.of(order), Map.of(), Optional.empty(), 0, 0, Map.of());
         var allocation = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK));
         assertTrue(allocation.resume(oven));
-        assertEquals(2, allocation.prepare(sticks, recipe, 3, false, List.of()).orElseThrow().batches());
+        assertEquals(2, allocation.prepare(sticks, recipe, 3, false, List.of(), 0, 0).orElseThrow().batches());
         var confirmed = admit(stock, decision(1, List.of(sticks, oven), allocation.groups()));
         assertEquals(new FuelRequirement(PLANK, 1), confirmed.allocations().fuel(OVEN).orElseThrow());
         assertEquals(4, confirmed.allocations().available(PLANK, Optional.of(new EconomicResourceUse(STEP, MILL, INPUT, PLANK))));

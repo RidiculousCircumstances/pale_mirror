@@ -107,6 +107,7 @@ public final class SettlementProductionPlanning {
                         priorities.get(rules.production().require(step.recipe()).product().itemKind()), Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(step -> step.phase() != SettlementProductionPlan.Phase.WORK)
                         .thenComparing(step -> !retained.contains(step.id()))
+                        .thenComparingLong(SettlementProductionPlan.Step::currentHeat)
                         .thenComparing(step -> step.id().value())).toList();
         var allocation = new SettlementWorkAllocation(stock, warehouses, managed);
         allocation.retainPickups(candidates, commitments);
@@ -123,7 +124,13 @@ public final class SettlementProductionPlanning {
             int limit = existing || order.maintenance().isPresent() ? order.batches()
                     : Math.toIntExact(Math.min(order.batches(), remaining.getOrDefault(step.recipe().value(), 0L)));
             var recipe = rules.production().require(step.recipe());
-            var supplied = allocation.prepare(step, recipe, limit, existing || order.maintenance().isPresent() || allocation.hasPickup(step.id()), couriers);
+            var station = stationStates.get(step.producer());
+            int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, living);
+            if (speed == 0) continue;
+            long perBatch = ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed);
+            long backed = backedHeat(step.fuels(), step.fuelPort(), station, couriers, tick);
+            var supplied = allocation.prepare(step, recipe, limit, existing || order.maintenance().isPresent() || allocation.hasPickup(step.id()),
+                    couriers, perBatch, backed);
             if (supplied.isEmpty()) continue;
             var batch = supplied.orElseThrow();
             ready.add(step.id());
@@ -131,13 +138,16 @@ public final class SettlementProductionPlanning {
             remaining.merge(step.recipe().value(), -(long) batch.batches(), Math::addExact);
             var resized = new StationSupplyOrder(order.producer(), order.sequence(), order.recipe(), batch.batches(),
                     batch.materials(), order.maintenance(), order.output());
-            var station = stationStates.get(step.producer());
             allocation.resize(step(rules, station, step.id(), step.recipe(), step.phase(), resized.materials(), Optional.of(resized),
                     stock, living, couriers, demand, food, stations, stores, tick), step);
         }
         var executable = candidates.stream().filter(step -> step.phase() != SettlementProductionPlan.Phase.SUPPLY
                 || retained.contains(step.id()) || ready.contains(step.id()) || allocation.hasPickup(step.id()))
                 .map(allocation::resized).toList();
+        // A single unfinished operation can accumulate the residue. Do not take
+        // heat from a finishable batch or start several equally stranded ones.
+        executable.stream().filter(step -> step.phase() == SettlementProductionPlan.Phase.WORK && !ready.contains(step.id()))
+                .anyMatch(allocation::reservePartialHeat);
         executable.stream().filter(step -> ready.contains(step.id())).forEach(allocation::replenish);
         return new SettlementProductionPlan(economy.owner(), economy.production().map(SettlementProductionPlan::sequence).orElse(0L) + 1,
                 warehouses, managed, executable, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups());
@@ -209,9 +219,7 @@ public final class SettlementProductionPlanning {
             int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, living);
             if (speed > 0) {
                 int batches = preparation.map(StationSupplyOrder::batches).orElse(1);
-                long incomingHeat = 0;
-                for (var fuel : fuels.entrySet()) incomingHeat = Math.addExact(incomingHeat, Math.multiplyExact(fuel.getValue(), incoming(couriers, station.owner(), fuelPort.orElseThrow(), fuel.getKey())));
-                long backed = Math.addExact(station.machine().burnRemaining(tick), incomingHeat);
+                long backed = backedHeat(fuels, fuelPort, station, couriers, tick);
                 currentHeat = Math.max(0, ProductionFuelPolicy.requiredBurnTicks(rules.workCatalog(), recipe, station.machine(), batches, speed, tick, 0) - backed);
                 long floor = HouseholdFuelDemand.nextLoadBurnTicks(rules, food, stock, stations, station, stores, speed);
                 heat = Math.max(currentHeat, Math.max(0, ProductionFuelPolicy.requiredBurnTicks(rules.workCatalog(), recipe, station.machine(), batches, speed, tick, floor) - backed));
@@ -220,6 +228,15 @@ public final class SettlementProductionPlanning {
         return new SettlementProductionPlan.Step(id, station.owner(), recipeId, phase, input, fuelPort,
                 outstanding, preparation, fuels, preferred, heat, currentHeat, dependencies);
     }
+    private static long backedHeat(Map<String, Long> fuels, Optional<ResourceCustody.Container> port,
+            ProductionStationOwnerState station, Collection<LogisticsJob> couriers, long tick) {
+        if (port.isEmpty()) return 0;
+        long heat = station.machine().burnRemaining(tick);
+        for (var fuel : fuels.entrySet()) heat = Math.addExact(heat, Math.multiplyExact(fuel.getValue(),
+                incoming(couriers, station.owner(), port.orElseThrow(), fuel.getKey())));
+        return heat;
+    }
+
     static int incoming(Collection<LogisticsJob> jobs, CanonicalOwnerId owner, ResourceCustody destination, String kind) {
         return Math.toIntExact(jobs.stream().filter(job -> !job.pendingPickup() && job.pendingDestination(owner, destination, kind))
                 .map(job -> (LogisticsJob.Materials) job.cargo()).mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion())

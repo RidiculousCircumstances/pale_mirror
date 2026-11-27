@@ -497,14 +497,22 @@ final class FrontierV3OwnedLogisticsPlanning {
     }
     Optional<LogisticsJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick, boolean canAdmit) {
         var needs = currentNeeds(input);
-        var candidates = needs.stream().filter(need -> runnable(need, tick, canAdmit)).toList();
+        var candidates = preferBlockingInputs(needs.stream().filter(need -> runnable(need, tick, canAdmit)).toList());
         var selected = turns.nextReady(candidates, Need::key, need -> continuation(tasks.get(need.key()), canAdmit));
         return selected.flatMap(need -> advanceSelected(environment, input, tick, canAdmit, need, needs));
     }
     Optional<LogisticsJob> advanceCompleted(FrontierV3ResidentEnvironment environment, Input input, long tick, boolean canAdmit) {
         var needs = currentNeeds(input);
-        var selected = completions.next(needs.stream().filter(need -> continuation(tasks.get(need.key()), canAdmit)).toList(), Need::key);
+        var selected = completions.next(preferBlockingInputs(needs.stream().filter(need -> continuation(tasks.get(need.key()), canAdmit)).toList()), Need::key);
         return selected.flatMap(need -> advanceSelected(environment, input, tick, canAdmit, need, needs));
+    }
+    private boolean ordinaryDeliveryNext;
+    private List<Need> preferBlockingInputs(List<Need> runnable) {
+        var blocking = runnable.stream().filter(need -> need.value().unblocksWork()).toList();
+        if (blocking.isEmpty() || blocking.size() == runnable.size()) return runnable;
+        var preferred = ordinaryDeliveryNext ? runnable.stream().filter(need -> !need.value().unblocksWork()).toList() : blocking;
+        ordinaryDeliveryNext = !ordinaryDeliveryNext;
+        return preferred;
     }
     private Optional<LogisticsJob> advanceSelected(FrontierV3ResidentEnvironment environment, Input input, long tick,
             boolean canAdmit, Need need, List<Need> needs) {

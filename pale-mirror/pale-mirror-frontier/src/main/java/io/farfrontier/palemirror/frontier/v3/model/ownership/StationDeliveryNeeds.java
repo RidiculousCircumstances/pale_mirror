@@ -46,10 +46,28 @@ public final class StationDeliveryNeeds {
                     .mapToLong(order -> ((ActorContainerItemOrder.Portion.Fungible) order.portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
             long quantity = entry.getValue() + carried + pinned;
             if (quantity > 0) result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, (target == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + use.item()),
-                    new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity)))));
+                    new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity))),
+                    target == ActorContainerItemOrder.StationPort.INPUT && unblocksWork(rules, state, stock, speed, tick, use.item(), quantity)));
         }
         return prioritizeActiveHeat(rules, state, stock, tick, couriers, result);
     }
+    private static boolean unblocksWork(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
+            int speed, long tick, String item, long quantity) {
+        var order = state.supply().orElse(null);
+        if (order == null || !order.materials().containsKey(item)
+                || state.machine().operation().filter(operation -> !operation.transformed()).isPresent()) return false;
+        var recipe = rules.production().require(order.recipe());
+        if (StationSupplyPlanning.heatAtPort(rules.production(), state, stock, tick)
+                < ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed)) return false;
+        var actual = new HashMap<String, Integer>();
+        var input = state.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+        order.materials().forEach((kind, count) -> actual.put(kind,
+                Math.min(count, SettlementProductionPlanning.present(stock, input, kind))));
+        if (recipe.allocate(actual, 1).isPresent()) return false;
+        actual.computeIfPresent(item, (kind, count) -> Math.toIntExact(Math.min(order.materials().get(kind), count + quantity)));
+        return recipe.allocate(actual, 1).isPresent();
+    }
+
     private static List<CargoDeliveryNeed> prioritizeActiveHeat(FrontierRuleset rules, ProductionStationOwnerState station,
             ResourceStockState stock, long tick, Collection<LogisticsJob> couriers, List<CargoDeliveryNeed> needs) {
         var operation = station.machine().operation().orElse(null);

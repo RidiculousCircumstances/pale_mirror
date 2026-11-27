@@ -48,8 +48,7 @@ public final class StationFuelReceiving {
             canConsume = station.pending().isEmpty() && station.supply().filter(order -> order.maintenance().isEmpty())
                     .filter(order -> {
                         var recipe = catalog.require(order.recipe());
-                        return recipe.requiresCombustion() && order.readyBatch(recipe, stock, station.station(), station.home())
-                                .filter(batch -> batch.batches() == order.batches()).isPresent();
+                        return recipe.requiresCombustion() && order.readyBatch(recipe, stock, station.station(), station.home()).isPresent();
                     }).isPresent();
         }
         long availableHeat = backed;

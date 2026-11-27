@@ -485,8 +485,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                         if (!passages.contains(passage)) passages.add(passage);
                     var local = person.authority().profile().map(profile -> PedestrianLocalDeparture.forOwnedResident(geometry, profile, person.body(), passages))
                             .orElseGet(() -> PedestrianLocalDeparture.departure(geometry, origin, passages).forOwnedActor(person.body()));
-                    var contacts = endpoint instanceof ShipmentEndpoint.ProductionPort port
-                            ? ProductionInteractionStations.potential(port.spec(), person.body().location().navigationProfile())
+                    var contacts = endpoint instanceof ShipmentEndpoint.ProductionPort
+                            ? List.of(endpoint.station())
                             : StorageInteractionStations.potential(home.sources().get(endpoint.containerId()).surface().position(), endpoint.station());
                     for (var point : contacts) {
                         if (!local.surfacesAt(point.x(), point.z()).contains(point) || !local.clearStation(point)) continue;

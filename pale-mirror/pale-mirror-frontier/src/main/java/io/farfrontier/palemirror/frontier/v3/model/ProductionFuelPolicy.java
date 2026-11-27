@@ -82,12 +82,17 @@ public final class ProductionFuelPolicy {
         if (!recipe.requiresCombustion()) return 0;
         boolean processing = machine.operation().filter(operation -> !operation.transformed()).isPresent();
         long required = processing ? remainingBurnTicks(work, recipe, machine, speedPermille, tick)
-                : Math.multiplyExact(Math.ceilDiv(Math.multiplyExact(work.require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), 1000L), speedPermille), batches);
+                : Math.multiplyExact(batchBurnTicks(work, recipe, speedPermille), batches);
         // Running INPUT already backs its own remaining work. Warehouse-backed
         // next-load heat is additional, otherwise it appears only as this load
         // runs out and the courier is dispatched too late for continuous work.
         required = processing ? Math.addExact(required, backedHeatFloor) : Math.max(required, backedHeatFloor);
         return required;
+    }
+    public static long batchBurnTicks(WorkCatalog work, ProductionRecipe recipe, int speedPermille) {
+        if (!recipe.requiresCombustion()) return 0;
+        int speed = recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC ? 1000 : speedPermille;
+        return Math.ceilDiv(Math.multiplyExact(work.require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), 1000L), speed);
     }
     /** Heat obligation alone, before choosing a source or deducting existing fuel. */
     public static long remainingBurnTicks(WorkCatalog work, ProductionRecipe recipe, ProductionStations.Machine machine, int speedPermille, long tick) {
