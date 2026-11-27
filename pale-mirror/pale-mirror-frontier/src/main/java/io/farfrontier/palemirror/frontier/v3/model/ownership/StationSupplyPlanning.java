@@ -86,13 +86,14 @@ public final class StationSupplyPlanning {
         var order = station.supply().orElseThrow();
         var recipe = catalog.require(order.recipe());
         long perBatch = ProductionFuelPolicy.batchBurnTicks(work, recipe, speed);
+        if (perBatch == 0) return order.readyBatch(recipe, stock, station.station(), station.home());
         long heat = heatAtPort(catalog, station, stock, tick);
         // An already arrived courier can use the slot as soon as ignition
         // empties it. A warehouse assignment or a walk still in progress
         // cannot authorize a batch's first irreversible step.
         if (heat > 0 && heat < perBatch)
             heat += waitingFuel(catalog, station, stock, order, couriers);
-        int supported = perBatch == 0 ? order.batches() : (int) Math.min(order.batches(), heat / perBatch);
+        int supported = (int) Math.min(order.batches(), heat / perBatch);
         return supported == 0 ? Optional.empty() : order.readyBatch(recipe, stock.resources(), station.station(), station.home(), supported);
     }
     private static long waitingFuel(ProductionCatalog catalog, ProductionStationOwnerState station, ResourceStockState stock,
@@ -115,6 +116,7 @@ public final class StationSupplyPlanning {
         return heat;
     }
     static long heatAtPort(ProductionCatalog catalog, ProductionStationOwnerState station, ResourceStockState stock, long tick) {
+        if (station.station().fuelSlot().isEmpty()) return 0;
         long heat = station.machine().burnRemaining(tick);
         var account = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL));
         if (stock.resources().accounts().containsKey(account)) for (var fuel : catalog.fuels()) {
