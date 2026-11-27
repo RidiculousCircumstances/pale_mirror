@@ -65,6 +65,26 @@ class LogisticsOwnerWorkTest {
         var outstanding = state.changed(courier, Optional.of(access));
         assertTrue(review(outstanding, current).jobs().get(ACTOR).release().isEmpty(), "cargo authority must settle before body handoff");
     }
+    @Test void aCourierCanRetargetItsExitWhileAnotherCourierBorrowsStock() {
+        var courier = job(ACTOR, LogisticsJob.Phase.CLEARING, new SubjectId("delivery:completed"));
+        var other = job(OTHER, LogisticsJob.Phase.TAKE, new SubjectId("delivery:next"));
+        var access = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_BORROW, 1), LOGISTICS, other.grant());
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier, OTHER, other), Optional.of(access), 1);
+        var at = input(ACTOR, authority(ACTOR, true), stock(), TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        var exit = SurfaceAnchor.at(TO.x() + 1, TO.y(), TO.z());
+        var plan = new LogisticsReview.Clearance(TO, courier.returnTo(), exit);
+        var retarget = new LogisticsReview.Input(at.authority(), at.body(), at.resources(), at.economy(), at.actuation(), at.arrival(), at.coldActor(),
+                at.coldAction(), at.sourceAction(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(),
+                at.equipmentAction(), at.equipmentRejected(), at.publicClearance(), false, at.materialNeed(), at.tick(), false, Optional.of(plan));
+        var departing = review(state, retarget);
+        assertEquals(exit, departing.jobs().get(ACTOR).target());
+        assertTrue(departing.jobs().get(ACTOR).release().isEmpty());
+        assertEquals(departing, review(departing, retarget));
+        var stopped = input(ACTOR, authority(ACTOR, true), stock(), exit, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        var released = review(departing, withClearance(stopped, Optional.of(exit)));
+        assertTrue(released.jobs().get(ACTOR).release().isPresent());
+        assertEquals(Optional.of(access), released.stock());
+    }
     @Test void pickupWaitDoesNotBorrowStockAndAnUnreachableReceiverLeavesTheSourceIntact() {
         var courier = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:receiver-recheck"));
         var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);

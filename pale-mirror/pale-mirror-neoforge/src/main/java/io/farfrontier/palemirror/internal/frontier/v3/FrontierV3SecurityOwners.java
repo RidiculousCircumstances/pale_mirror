@@ -1151,7 +1151,7 @@ final class FrontierV3SecurityOwners {
                 var home=homes.get(publication.state().owner().subject());
                 if(home!=null)home.actor().tell(new PersistentSettlementSecurity.StockChanged(publication.state(),publication.changedClients()));
                 var household = activities.get(publication.state().owner().subject());
-                if (household != null) { household.actor.tell(new PersistentSettlementActivity.StockChanged(publication.state())); bindings.economicClientReady(household.owner); }
+                if (household != null) { household.actor.tell(new PersistentSettlementActivity.StockChanged(publication.state())); bindings.economyReady(household.owner); }
                 for (var station : homeStations.getOrDefault(handle.owner.subject(), List.of())) {
                     station.actor.tell(new PersistentProductionStation.StockChanged(publication.state())); bindings.economicClientReady(station.owner);
                 }

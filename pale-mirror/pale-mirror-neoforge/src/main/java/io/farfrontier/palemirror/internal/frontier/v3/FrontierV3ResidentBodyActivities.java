@@ -326,20 +326,30 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 List.of(job.target()), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
         var goal = new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
-            var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, grant.controller().subject(), job.returnTo()));
+            var passages = new ArrayList<>(courierPassages(addresses, geometry, job));
+            passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, grant.controller().subject(), job.returnTo()));
             passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, grant.controller().subject(), job.target()));
-            if (job.cargo() instanceof LogisticsJob.Equipment item) {
-                passages.addAll(ShipmentEndpointComposition.passages(geometry, item.pickup())); passages.addAll(ShipmentEndpointComposition.passages(geometry, item.receiving()));
-            } else if (job.cargo() instanceof LogisticsJob.Materials material) for (var endpoint : List.of(material.trip().take().containerEndpoint(), material.trip().place().containerEndpoint())) {
-                var source = addresses.resources().get(grant.controller().subject()).sources.get(endpoint.containerId());
-                if (source != null && source.container().storage().isPresent()) passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));
-            }
             return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
                     ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(job.actor()))), authority), passages);
         });
         if (job.phase() == LogisticsJob.Phase.CLEARING)
             goal = goal.withCheckpoint(point -> ServiceClearanceRoutes.publicParkingPosition(geometry, body.location().navigationProfile(), point));
         return Optional.of(goal);
+    }
+    static List<KnownPedestrianRouteKnowledge.SettlementPassage> courierPassages(FrontierV3SecurityOwners.Bindings addresses,
+            FrontierWorldState geometry, LogisticsJob job) {
+        var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
+        if (job.cargo() instanceof LogisticsJob.Equipment item) {
+            passages.addAll(ShipmentEndpointComposition.passages(geometry, item.pickup()));
+            passages.addAll(ShipmentEndpointComposition.passages(geometry, item.receiving()));
+        } else if (job.cargo() instanceof LogisticsJob.Materials material) {
+            var sources = addresses.resources().get(job.admission().operation().producer().subject()).sources;
+            for (var endpoint : List.of(material.trip().take().containerEndpoint(), material.trip().place().containerEndpoint())) {
+                var source = sources.get(endpoint.containerId());
+                if (source != null) source.container().storage().ifPresent(storage -> passages.addAll(ShipmentEndpointComposition.passages(geometry, storage.endpoint())));
+            }
+        }
+        return passages;
     }
     private static boolean clinicalBirth(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         var handle = addresses.clinicals().get(grant.controller().subject());

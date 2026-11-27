@@ -23,6 +23,11 @@ final class FrontierV3DueQueue<K> {
     OptionalLong deadline(K key) {
         var entry = scheduled.get(key); return entry == null ? OptionalLong.empty() : OptionalLong.of(entry.tick());
     }
+    OptionalLong firstDeadline() { return due.isEmpty() ? OptionalLong.empty() : OptionalLong.of(due.first().tick()); }
+    void cancel(K key) {
+        var entry = scheduled.remove(key);
+        if (entry != null) due.remove(entry);
+    }
     boolean ready(long tick) { return !due.isEmpty() && due.first().tick() <= tick; }
     Optional<K> poll(long tick) { return ready(tick) ? Optional.of(take(due.first())) : Optional.empty(); }
     Optional<K> poll(long tick, Predicate<K> preferred) {

@@ -139,8 +139,11 @@ public final class StationDeliveryNeeds {
             });
             for (var kind : kinds) {
                 int present = stock.resources().unclaimedQuantity(output.id(), state.home(), kind);
+                boolean unblocksWork = operation != null && operation.transformed()
+                        && output.lotQuantities().containsKey(operation.outputId())
+                        && rules.production().require(operation.recipeId()).product().itemKind().equals(kind);
                 if (present > 0) result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, "output-" + kind),
-                        new CargoDeliveryNeed.Collect(outputPort), new CargoDeliveryNeed.Material(kind, Math.min(64, present))));
+                        new CargoDeliveryNeed.Collect(outputPort), new CargoDeliveryNeed.Material(kind, Math.min(64, present)), unblocksWork));
             }
         }
         if (operation != null && operation.transformed()

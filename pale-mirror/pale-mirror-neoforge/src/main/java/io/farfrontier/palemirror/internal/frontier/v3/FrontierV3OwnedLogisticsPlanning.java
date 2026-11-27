@@ -15,7 +15,10 @@ final class FrontierV3OwnedLogisticsPlanning {
     private static final int SEARCH_ALTERNATIVES_PER_LEG = 2;
     record Worker(ResidentAuthorityState authority, ActorActuationFacts body) {
         Worker { if (!authority.owner().subject().equals(body.actorId()) || !authority.owner().world().equals(body.world())) throw new IllegalArgumentException("foreign courier facts"); }
-        boolean available() { return authority.alive() && authority.current().isEmpty() && authority.pending().isEmpty() && authority.continuations().isEmpty(); }
+        boolean available() { return available(authority); }
+        static boolean available(ResidentAuthorityState authority) {
+            return authority.alive() && authority.current().isEmpty() && authority.pending().isEmpty() && authority.continuations().isEmpty();
+        }
     }
     record Input(FrontierWorldState geometry, LogisticsOwnerState owner, ResourceStockState stock,
             Map<SubjectId, ResourceStockGenesis.Source> sources, List<ExactEquipmentState> equipment,

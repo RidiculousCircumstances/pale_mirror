@@ -70,6 +70,7 @@ final class FrontierV3OwnedLogistics {
         final Map<SubjectId, ActorContainerItemOrder> alternativeReceivers = new HashMap<>();
         final Map<SubjectId, Map<SubjectId, Long>> exactRejected = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentReceiving> exactReceiving = new HashMap<>();
+        final Map<SubjectId, FrontierV3OwnedServiceParking> parking = new HashMap<>();
         final Map<SubjectId, FrontierV3FollowingApproach> onward = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange.Transfer> pins = new HashMap<>();
         final Map<SubjectId, ResourceStockSourceTransfer> sourcePins = new HashMap<>();
@@ -106,7 +107,14 @@ final class FrontierV3OwnedLogistics {
                 var person = residents.get(actor);
                 if (person == null) continue;
                 person.onBodyChange(owner.owner, () -> wakeBody(person));
-                person.onAuthorityChange(owner.owner, () -> wakeCourier(actor));
+                person.onAuthorityChange(owner.owner, () -> {
+                    wakeCourier(actor);
+                    if (!owner.demands.isEmpty() && currentJob(actor) == null
+                            && person.authorityView().filter(view -> FrontierV3OwnedLogisticsPlanning.Worker.available(view.state())).isPresent()
+                            && bindings.economies().get(owner.owner.subject()).state().filter(economy ->
+                                economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor)).isPresent())
+                        ready.run();
+                });
             }
         }
         private void signalCurrent() {
@@ -146,8 +154,10 @@ final class FrontierV3OwnedLogistics {
             var entity = nativeLevel == null ? null : nativeLevel.getEntity(ActorBodyId.entityId(bootstrap.worldId(), job.actor()));
             return !(entity instanceof Villager resident) || FrontierV3SemanticMovement.arrived(nativeLevel, resident, job.target());
         }
-        private boolean canAdmit(LogisticsOwnerState state) {
-            return reply == null && state.stock().isEmpty();
+        private boolean canAdmit() {
+            // Admission owns the approach. The subsequent TAKE/PLACE still
+            // competes for the single stock visit on actual arrival.
+            return reply == null;
         }
         private FrontierV3OwnedLogisticsPlanning.Input preparationInput(FrontierV3ResidentEnvironment environment,
                 LogisticsOwnerState state, ResourceStockState resources, SettlementEconomyState economy) {
@@ -172,7 +182,7 @@ final class FrontierV3OwnedLogistics {
                     if (currentJob != null && currentJob.id().equals(execution.activityOwnerId()))
                         continuations.signal(currentJob.admission().successor());
                 }
-                boolean prepared = planning.readyContinuation(canAdmit(receipt.state()));
+                boolean prepared = planning.readyContinuation(canAdmit());
                 suppressReview = !receipt.accepted() && !prepared;
                 if (receipt.accepted() || prepared) ready.run();
             }
@@ -180,7 +190,7 @@ final class FrontierV3OwnedLogistics {
             var current = owner.state().orElse(null); var resources = stock.state().orElse(null);
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null);
             if (current == null || resources == null || economy == null) return;
-            boolean canAdmit = canAdmit(current);
+            boolean canAdmit = canAdmit();
             if (canAdmit && continuations.hasReady() || !planning.readyContinuation(canAdmit)) return;
             var offer = planning.advanceCompleted(nativeEnvironment, preparationInput(nativeEnvironment, current, resources, economy),
                     level.getGameTime(), canAdmit);
@@ -210,6 +220,12 @@ final class FrontierV3OwnedLogistics {
             exactReceiving.entrySet().removeIf(entry -> {
                 if (state.jobs().containsKey(entry.getKey())) return false; entry.getValue().clear(); return true;
             });
+            parking.entrySet().removeIf(entry -> {
+                var job = state.jobs().get(entry.getKey());
+                if (job != null && job.phase() == LogisticsJob.Phase.CLEARING) return false;
+                entry.getValue().clear();
+                return true;
+            });
             onward.entrySet().removeIf(entry -> {
                 var job = state.jobs().get(entry.getKey());
                 if (job != null && job.pendingPickup() && residents.get(entry.getKey()).authorityView()
@@ -223,7 +239,7 @@ final class FrontierV3OwnedLogistics {
             updateDemands(level, environment);
             if (reply != null && reply.isDone()) { adoptCompleted(level); suppressReview = false; return; }
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null); if (economy == null) return;
-            boolean canAdmit = canAdmit(state);
+            boolean canAdmit = canAdmit();
             if (preparationTurn || state.jobs().isEmpty() || planning.readyContinuation(canAdmit)) {
                 preparationTurn = false;
                 var offer = planning.advance(environment, preparationInput(environment, state, stock.state().orElseThrow(), economy),
@@ -265,7 +281,7 @@ final class FrontierV3OwnedLogistics {
             if (state == null || resources == null || economy == null || owner.failed() || stock.failed()) return;
             var request = state.stock().orElse(null);
             if (request == null) reviewedStockResponse = null;
-            var stockExecution = Optional.ofNullable(request).map(value -> LogisticsOwnerState.access(value).activity().execution());
+            var stockExecution = Optional.<ActorExecutionId>empty();
             if (request != null) {
                 if (!LogisticsReview.stockResponseReady(resources, request, owner.refusedStock())) {
                     var pending = resources.pending().get(owner.owner);
@@ -273,21 +289,30 @@ final class FrontierV3OwnedLogistics {
                         if (budget.tryStart()) cargo.advance(level);
                         else signalCurrent();
                     }
-                    return;
+                } else if (!request.equals(reviewedStockResponse)) {
+                    stockExecution = Optional.of(LogisticsOwnerState.access(request).activity().execution());
+                    continuations.signal(stockExecution.orElseThrow());
                 }
-                if (!request.equals(reviewedStockResponse)) continuations.signal(stockExecution.orElseThrow());
             }
             var candidates = continuations.eligible(actor -> {
-                var job = currentJob(actor);
+                var job = state.jobs().get(actor);
                 return job == null ? null : job.admission().successor();
             }, stockExecution);
+            if (request != null && stockExecution.isEmpty()) {
+                var holder = LogisticsOwnerState.access(request).activity().execution().actorId();
+                candidates = candidates.stream().filter(execution -> {
+                    var job = state.jobs().get(execution.actorId());
+                    return !execution.actorId().equals(holder)
+                            && (job.phase() == LogisticsJob.Phase.CLEARING || job.phase() == LogisticsJob.Phase.RELEASING);
+                }).toList();
+            }
             if (owner.state().orElse(null) != state) { signalCurrent(); return; }
             if (candidates.isEmpty()) return;
             if (!budget.tryStart()) { signalCurrent(); return; }
             var execution = continuations.next(candidates);
             if (execution.isEmpty()) { signalCurrent(); return; }
             var job = state.jobs().get(execution.orElseThrow().actorId());
-            if (request != null) reviewedStockResponse = request;
+            if (stockExecution.equals(execution)) reviewedStockResponse = request;
             nativeLevel = level; nativeEnvironment = environment;
             retireTransfers(state);
             reviewJob(level, environment, state, economy, job, true);
@@ -438,17 +463,29 @@ final class FrontierV3OwnedLogistics {
                 }
             }
             var publicClearance = Optional.<SurfaceAnchor>empty();
+            var clearance = Optional.<LogisticsReview.Clearance>empty();
             if (job != null && job.phase() == LogisticsJob.Phase.CLEARING) {
                 var at = body.body().location().supportingSurface();
-                if (ServiceClearanceRoutes.publicParkingPosition(environment.geometry(), body.body().location().navigationProfile(), at)) {
+                var geometry = environment.geometry();
+                if (ServiceClearanceRoutes.publicParkingPosition(geometry, body.body().location().navigationProfile(), at)) {
                     publicClearance = Optional.of(at);
                     if (hot.isPresent() && entity instanceof Villager resident && FrontierV3SemanticMovement.arrived(level, resident, at))
                         arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), at));
+                } else if (body.travel().isEmpty() && authority.permitsActuation(job.admission().successor())
+                        && state.stock().filter(request -> LogisticsOwnerState.access(request).activity().execution().actorId().equals(actor)).isEmpty()) {
+                    var exit = parking.computeIfAbsent(actor, ignored -> new FrontierV3OwnedServiceParking());
+                    var execution = job.admission().successor();
+                    var previous = job.returnTo();
+                    if (!exit.selected(execution, previous, geometry) || navigation.get(actor).goalRejected())
+                        clearance = exit.select(environment, geometry, authority, facts, execution, previous,
+                                () -> FrontierV3ResidentBodyActivities.courierPassages(bindings, geometry, job),
+                                point -> ServiceClearanceRoutes.publicParkingPosition(geometry, facts.location().navigationProfile(), point),
+                                () -> wakeCourier(actor)).map(point -> new LogisticsReview.Clearance(at, previous, point));
                 }
             }
             var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy, hot, arrival, coldActor, cold, sourceAction, transfer,
                     owner.refusedStock(), Optional.empty(), receiving, exact.item(), exactAction, exact.rejected(), publicClearance, unavailable,
-                    Optional.empty(), level.getGameTime(), receivingPending);
+                    Optional.empty(), level.getGameTime(), receivingPending, clearance);
             var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (job != null && ActivityTrace.enabled(traceScope)) {
                 var diagnostic = new TreeMap<String, Object>();

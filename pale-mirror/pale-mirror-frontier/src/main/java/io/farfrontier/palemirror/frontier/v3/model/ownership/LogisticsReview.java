@@ -9,12 +9,24 @@ import java.util.*;
  * outside this reducer; inventory effects use the existing shared protocols. */
 public final class LogisticsReview {
     private LogisticsReview() { }
+    public record Clearance(SurfaceAnchor from, SurfaceAnchor previous, SurfaceAnchor destination) { }
     public record Input(ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources, SettlementEconomyState economy,
             Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor,
             Optional<ResourceStockColdChange.Transfer> coldAction, Optional<ResourceStockSourceTransfer> sourceAction, Optional<ActorItemTransferStep> transfer,
             Optional<ResourceStockChange> rejectedStock, Optional<LogisticsJob> offer, Optional<LogisticsJob.Cargo> rerouting,
             Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
-            Optional<SurfaceAnchor> publicClearance, boolean unavailable, Optional<CargoDeliveryNeed> materialNeed, long tick, boolean receivingPending) { }
+            Optional<SurfaceAnchor> publicClearance, boolean unavailable, Optional<CargoDeliveryNeed> materialNeed, long tick, boolean receivingPending,
+            Optional<Clearance> clearance) {
+        public Input(ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources, SettlementEconomyState economy,
+                Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor,
+                Optional<ResourceStockColdChange.Transfer> coldAction, Optional<ResourceStockSourceTransfer> sourceAction, Optional<ActorItemTransferStep> transfer,
+                Optional<ResourceStockChange> rejectedStock, Optional<LogisticsJob> offer, Optional<LogisticsJob.Cargo> rerouting,
+                Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
+                Optional<SurfaceAnchor> publicClearance, boolean unavailable, Optional<CargoDeliveryNeed> materialNeed, long tick, boolean receivingPending) {
+            this(authority, body, resources, economy, actuation, arrival, coldActor, coldAction, sourceAction, transfer, rejectedStock, offer, rerouting,
+                    equipment, equipmentAction, equipmentRejected, publicClearance, unavailable, materialNeed, tick, receivingPending, Optional.empty());
+        }
+    }
     /** Persist the exact new reference before acknowledging RESUMING_ACTIVITY. */
     public static Optional<LogisticsOwnerState.Changed> adoptResumption(LogisticsOwnerState state, ResidentAuthorityState authority) {
         if (!state.owner().world().equals(authority.owner().world())) return Optional.empty();
@@ -171,7 +183,14 @@ public final class LogisticsReview {
             // A local delivery owns only clearing shared access. A confirmed
             // public exit need not finish the optional journey to its old origin.
             boolean cleared = input.publicClearance().filter(point -> arrived(input, point)).isPresent();
-            if (!cleared && !arrived(input, job.returnTo())) return Optional.empty();
+            if (!cleared) {
+                var exit = input.clearance().orElse(null);
+                if (exit != null && exit.previous().equals(job.returnTo()) && !exit.destination().equals(job.returnTo())
+                        && !exit.destination().equals(exit.from()) && input.body().travel().isEmpty()
+                        && input.body().body().location().supportingSurface().equals(exit.from()))
+                    return change(state, state.changed(job.clearingAt(exit.destination()), state.stock()));
+                if (!arrived(input, job.returnTo())) return Optional.empty();
+            }
             var request = new ResidentAuthorityChange.Release(input.authority().owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE,
                     input.authority().acceptedSequences().getOrDefault(state.owner(), 0L) + 1), grant.execution().generation(), grant.execution());
             return change(state, state.changed(job.releasing(request), state.stock()));

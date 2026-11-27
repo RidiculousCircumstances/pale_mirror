@@ -131,7 +131,10 @@ final class FrontierV3ResidentEconomy {
             int index = i; completed.put(bindings.cultivations().get(fieldOwners.get(i)).owner, level -> cultivation.adoptCompleted(level, index));
             current.put(bindings.cultivations().get(fieldOwners.get(i)).owner, (level, environment, budget) -> cultivation.resumeCurrent(level, environment, index, budget));
         }
-        homes.forEach(home -> completed.put(home.home.owner, home::adoptCompleted));
+        homes.forEach(home -> {
+            completed.put(home.home.owner, home::adoptCompleted);
+            current.put(home.home.owner, home::resumeCurrent);
+        });
         for (int i = 0; i < stationOwners.size(); i++) {
             int index = i; completed.put(bindings.stations().get(stationOwners.get(i)).owner, level -> stations.adoptCompleted(level, index));
         }
@@ -336,6 +339,11 @@ final class FrontierV3ResidentEconomy {
         final FrontierV3SecurityOwners.ResourceHandle stock;
         final FrontierV3OwnedResourceExecutor resources;
         final FrontierV3DueQueue<SubjectId> due = new FrontierV3DueQueue<>(Comparator.naturalOrder());
+        final FrontierV3DueQueue<SubjectId> mealDeadlines = new FrontierV3DueQueue<>(Comparator.naturalOrder());
+        SettlementActivityState mealClockState;
+        ResourceStockChange reviewedStock;
+        SubjectId timedMealReview;
+        final java.util.concurrent.atomic.AtomicBoolean stockExecutionReady = new java.util.concurrent.atomic.AtomicBoolean();
         final Map<SubjectId, FrontierV3OwnedMealPlanning> plans = new HashMap<>();
         long outputStockRevision = -1;
         Map<SubjectId, Map<SubjectId, Integer>> withheldOutput = Map.of();
@@ -436,8 +444,77 @@ final class FrontierV3ResidentEconomy {
                         && value.supply().equals(request.order())).isPresent();
         }
         private void wakeStock() {
-            home.state().flatMap(SettlementActivityState::stock).ifPresent(use -> wake(use.resident()));
+            stockExecutionReady.set(true);
+            bindings.economicCompletionReady(home.owner);
             ready.run();
+        }
+        private void observeMealDeadlines(SettlementActivityState state, long tick) {
+            if (state == mealClockState) return;
+            var before = mealClockState;
+            mealClockState = state;
+            boolean tracing = FrontierV3DelayTrace.mealsEnabled();
+            state.people().forEach((actor, person) -> {
+                var meal = person.meal();
+                var old = before == null ? null : before.people().get(actor);
+                boolean changed = old == null || !old.meal().equals(meal);
+                if (tracing && meal.isPresent()) {
+                    var use = state.stock().filter(value -> value.resident().equals(actor));
+                    if (changed || !before.stock().filter(value -> value.resident().equals(actor)).equals(use))
+                        FrontierV3DelayTrace.mealProgress(tick, actor, meal.orElseThrow(),
+                                use.map(value -> value.request().getClass().getSimpleName()).orElse(""), person.mealsConsumed());
+                }
+                if (!changed) return;
+                mealDeadlines.cancel(actor);
+                meal.filter(value -> value.stage() == SettlementActivityState.Stage.ACTIVE
+                        && value.activity().phase() == ResidentMeal.Phase.CONSUME)
+                        .ifPresent(value -> mealDeadlines.schedule(actor,
+                                Math.addExact(value.phaseAt(), bootstrap.ruleset().residentLife().routines().eatingTicks())));
+            });
+        }
+        private void resumeCurrent(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) {
+            var state = home.state().orElse(null);
+            var resourcesAtReview = stock.state().orElse(null);
+            if (state == null || resourcesAtReview == null || home.failed() || stock.failed()) return;
+            long tick = level.getGameTime();
+            observeMealDeadlines(state, tick);
+            var use = state.stock().orElse(null);
+            if (use != null) {
+                if (home.state().orElse(null) != state) { bindings.economicCompletionReady(home.owner); return; }
+                var request = use.request();
+                if (request instanceof ResourceStockChange.Prepared prepared
+                        && Optional.ofNullable(resourcesAtReview.pending().get(home.owner)).filter(pending -> pending.request().equals(prepared)).isPresent()) {
+                    if (!budget.tryStart()) { bindings.economicCompletionReady(home.owner); return; }
+                    nativeLevel = level;
+                    resources.advance(level);
+                    return;
+                }
+                if (!resourcesAtReview.accepted(request) || request.equals(reviewedStock) && !stockExecutionReady.get()) return;
+                if (!budget.tryStart()) { bindings.economicCompletionReady(home.owner); return; }
+                var pending = reviews.get(use.resident());
+                if (pending != null && !pending.isDone()) return;
+                stockExecutionReady.set(false);
+                reviewedStock = request;
+                advanceReady(level, environment, use.resident());
+                return;
+            }
+            reviewedStock = null;
+            var awaiting = reviews.get(timedMealReview);
+            if (awaiting != null && !awaiting.isDone()) return;
+            if (!mealDeadlines.ready(tick)) {
+                mealDeadlines.firstDeadline().ifPresent(at -> currentDeadlines.schedule(home.owner, at));
+                return;
+            }
+            if (!budget.tryStart()) { bindings.economicCompletionReady(home.owner); return; }
+            var actor = mealDeadlines.poll(tick, candidate -> !reviews.containsKey(candidate), candidate -> {
+                var pending = reviews.get(candidate);
+                return pending == null || pending.isDone();
+            }).orElse(null);
+            if (actor == null) return;
+            timedMealReview = actor;
+            advanceReady(level, environment, actor);
+            if (mealDeadlines.ready(tick)) {
+                if (!reviews.containsKey(actor)) bindings.economicCompletionReady(home.owner);
+            } else mealDeadlines.firstDeadline().ifPresent(at -> currentDeadlines.schedule(home.owner, at));
         }
         /** Adopt one answered resident review; the ordinary lane owns its next decision. */
         void adoptCompleted(ServerLevel level) {
@@ -474,6 +551,10 @@ final class FrontierV3ResidentEconomy {
             try {
                 var receipt = future.join(); foodPilot.mealDelivered(receipt.state(), actor);
                 home.published(new PersistentSettlementActivity.Projection(receipt.state().revision(), receipt.state()));
+                if (!receipt.accepted()) {
+                    receipt.state().stock().filter(use -> use.resident().equals(actor) && use.request().equals(reviewedStock))
+                            .ifPresent(use -> reviewedStock = null);
+                }
                 var pin = coldPins.get(actor);
                 var nativePin=sourcePins.get(actor);
                 if(nativePin!=null && receipt.state().stock().filter(value -> value.request().equals(nativePin)).isEmpty()) {

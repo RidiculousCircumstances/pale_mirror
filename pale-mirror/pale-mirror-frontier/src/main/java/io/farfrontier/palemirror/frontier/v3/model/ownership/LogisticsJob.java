@@ -86,6 +86,10 @@ public record LogisticsJob(ResidentAuthorityChange.Acquire admission, CanonicalO
         return new LogisticsJob(admission, requester, request, cargo, Phase.CLEARING, position, Optional.empty(), transition + 1, economicUse);
     }
     public LogisticsJob advance(Phase next) { return new LogisticsJob(admission, requester, request, cargo, next, returnTo, Optional.empty(), transition + 1, economicUse); }
+    LogisticsJob clearingAt(SurfaceAnchor target) {
+        if (phase != Phase.CLEARING) throw new IllegalStateException("courier must finish transferring before changing its exit");
+        return new LogisticsJob(admission, requester, request, cargo, phase, target, Optional.empty(), transition + 1, economicUse);
+    }
     public LogisticsJob cargo(Cargo next, Phase nextPhase) {
         var retained = economicUse.filter(use -> next instanceof Materials material
                 && material.trip().place().portion() instanceof ActorContainerItemOrder.Portion.Fungible portion

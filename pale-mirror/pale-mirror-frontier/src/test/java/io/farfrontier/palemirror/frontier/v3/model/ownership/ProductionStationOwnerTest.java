@@ -60,8 +60,10 @@ class ProductionStationOwnerTest {
         var output = stock.resources().accounts().get(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)));
         assertEquals(Map.of(old.outputId(), 1, next.output(), 1), output.lotQuantities(), "both exact lineages survive; no warehouse receipt is fabricated");
         assertEquals(stock, ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock)));
-        assertEquals(2, StationDeliveryNeeds.read(RULES, state, stock, List.of(), List.of(), state.station().workerStation(), 1000, tick).stream()
-                .filter(need -> need.route() instanceof CargoDeliveryNeed.Collect).map(need -> (CargoDeliveryNeed.Material) need.payload()).findFirst().orElseThrow().quantity());
+        var dispatch = StationDeliveryNeeds.read(RULES, state, stock, List.of(), List.of(), state.station().workerStation(), 1000, tick).stream()
+                .filter(need -> need.route() instanceof CargoDeliveryNeed.Collect).findFirst().orElseThrow();
+        assertEquals(2, ((CargoDeliveryNeed.Material) dispatch.payload()).quantity());
+        assertTrue(dispatch.unblocksWork(), "the completed batch occupies the attended oven until its output is collected");
     }
     @Test void completedAttendanceReleasesAtWorkplaceWithoutAnEmptyReturnJourney() {
         var f = fixture(); var machine = f.station(); var stock = f.stock();

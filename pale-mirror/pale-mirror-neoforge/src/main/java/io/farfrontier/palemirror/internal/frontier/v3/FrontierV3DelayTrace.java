@@ -28,6 +28,7 @@ final class FrontierV3DelayTrace {
     private static final EventType TURNS = EventType.getEventType(Turn.class);
     private static final EventType ATTEMPTS = EventType.getEventType(Attempt.class);
     private static final EventType STAGES = EventType.getEventType(Stage.class);
+    private static final EventType MEALS = EventType.getEventType(MealProgress.class);
     private FrontierV3DelayTrace() { }
 
     @Name("pale_mirror.DelayPoint") @Label("Simulation dependency lifecycle") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
@@ -38,6 +39,20 @@ final class FrontierV3DelayTrace {
     }
     @Name("pale_mirror.DeliveryDelayPoint") @Label("Delivery dependency lifecycle") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
     static final class DeliveryPoint extends Point { }
+    @Name("pale_mirror.MealProgress") @Label("Resident meal progress") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
+    static final class MealProgress extends Event {
+        String settlement, resident, meal, stage, phase, stock;
+        long tick, phaseSince, mealsConsumed;
+    }
+    static boolean mealsEnabled() { return MEALS.isEnabled(); }
+    static void mealProgress(long tick, SubjectId resident, io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementActivityState.Meal meal,
+            String stock, long mealsConsumed) {
+        var event = new MealProgress();
+        event.settlement = meal.activity().settlementId().value(); event.resident = resident.value();
+        event.meal = meal.activity().claimId().value(); event.stage = meal.stage().name(); event.phase = meal.activity().phase().name();
+        event.stock = stock; event.tick = tick; event.phaseSince = meal.phaseAt(); event.mealsConsumed = mealsConsumed;
+        event.commit();
+    }
     @Name("pale_mirror.ClockTurn") @Label("Simulation owner turn and following gate") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
     static final class Turn extends Event {
         long sequence, id, parent, previousTurn, previousAdvance, previousCause, startedNanos, endedNanos, startedCpuNanos, endedCpuNanos, beforeTick, afterTick, beforeDebt, debt, revision, dependency;

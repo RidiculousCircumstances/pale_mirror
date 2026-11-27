@@ -101,9 +101,7 @@ final class FrontierV3OwnedMealPlanning {
         }
     }
     private Planning task;
-    private record Parking(ActorExecutionId execution, SurfaceAnchor from, SurfaceAnchor previous,
-            FrontierWorldState geometry, CompletableFuture<Optional<SurfaceAnchor>> result) { }
-    private Parking parking;
+    private final FrontierV3OwnedServiceParking parking = new FrontierV3OwnedServiceParking();
     private String gate = "NOT_VISITED";
     private boolean preparing;
     boolean preparing() { return preparing; }
@@ -170,7 +168,7 @@ final class FrontierV3OwnedMealPlanning {
     }
 
     Optional<SettlementMealReview.DiningUpdate> dining(FrontierV3ResidentEnvironment environment, Input input, SettlementActivityState.Meal meal) {
-        clearParking();
+        parking.clear();
         supply.clear();
         if (task != null && (!task.execution.equals(meal.activity().executionId())
                 || !task.origin.equals(meal.activity().clearingSurface()))) clearDining();
@@ -233,28 +231,13 @@ final class FrontierV3OwnedMealPlanning {
         clearDiningRoute();
         var meal = job.activity();
         var from = body.location().supportingSurface(); var previous = meal.clearingSurface();
-        if (parking != null && (!parking.execution().equals(meal.executionId()) || !parking.from().equals(from)
-                || !parking.previous().equals(previous) || !KnownPedestrianRouteKnowledge.sameGeometryInputs(parking.geometry(), geometry))) clearParking();
-        if (parking == null) {
-            var owner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, meal.settlementId());
-            environment.<Optional<SurfaceAnchor>>prepareOwnerSlices(owner, ScheduledExecutionUrgency.ORDINARY, () -> Optional.of(
-                    ImmutablePlanningScope.within(() -> {
-                        var portion = (ActorContainerItemOrder.Portion.Fungible) job.supply().portion();
-                        var passages = source == null ? List.<KnownPedestrianRouteKnowledge.SettlementPassage>of()
-                                : ShipmentEndpointComposition.withdrawal(geometry.bootstrap(), source.container(), meal.settlementId(), portion.sourceCustody(), true)
-                                    .map(endpoint -> ShipmentEndpointComposition.passages(geometry, endpoint)).orElse(List.of());
-                        var departure = PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(), body, passages);
-                        var clearance = ServiceClearanceRoutes.fromOwned(geometry, body, departure, Set.of());
-                        return ServiceAreaDestinations.select(clearance, meal.residentId(), from, Set.of(previous),
-                                point -> FrontierV3MealContact.safeParking(geometry, body.location().navigationProfile(), source, point), point -> true);
-                    }))).ifPresent(result -> {
-                        parking = new Parking(meal.executionId(), from, previous, geometry, result);
-                        result.whenComplete((ignored, failure) -> ready.run());
-                    });
-        }
         gate = "PARKING_AFTER_PICKUP";
-        if (parking == null || !parking.result().isDone()) return Optional.empty();
-        return parking.result().join().map(point -> new SettlementMealReview.DiningUpdate.Clearance(from, previous, point));
+        return parking.select(environment, geometry, authority, body, meal.executionId(), previous, () -> {
+            var portion = (ActorContainerItemOrder.Portion.Fungible) job.supply().portion();
+            return source == null ? List.of() : ShipmentEndpointComposition.withdrawal(geometry.bootstrap(), source.container(),
+                    meal.settlementId(), portion.sourceCustody(), true).map(endpoint -> ShipmentEndpointComposition.passages(geometry, endpoint)).orElse(List.of());
+        }, point -> FrontierV3MealContact.safeParking(geometry, body.location().navigationProfile(), source, point), ready)
+                .map(point -> new SettlementMealReview.DiningUpdate.Clearance(from, previous, point));
     }
     private static Optional<SettlementMealReview.DiningUpdate> diningUpdate(Result result) {
         return Optional.of(result.choice().<SettlementMealReview.DiningUpdate>map(value -> value)
@@ -270,13 +253,8 @@ final class FrontierV3OwnedMealPlanning {
                 }).distinct().flatMap(endpoint -> ShipmentEndpointComposition.passages(current, endpoint).stream()).distinct().toList();
     }
     void clearDining() {
-        clearParking();
+        parking.clear();
         clearDiningRoute();
-    }
-    private void clearParking() {
-        if (parking == null) return;
-        parking.result().cancel(false);
-        parking = null;
     }
     private void clearDiningRoute() {
         var previous = task;
