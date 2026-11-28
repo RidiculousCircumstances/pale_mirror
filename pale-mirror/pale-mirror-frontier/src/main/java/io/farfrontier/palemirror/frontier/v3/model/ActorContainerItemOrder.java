@@ -233,6 +233,8 @@ public record ActorContainerItemOrder(SubjectId ownerId, SubjectId actorId, Dire
     @Override public void requireStationLayout(FungibleResourceLedger ledger, CustodyAccount source,
                                                 List<PhysicalStackBinding> destinationBindings) {
         if (!(containerEndpoint instanceof ContainerEndpoint.FungibleStation endpoint)) return;
+        if (direction == Direction.TAKE && source == null)
+            throw new IllegalArgumentException("machine pickup no longer has a source account");
         var portion = (Portion.Fungible) this.portion;
         var allowed = endpoint.spec().slots(endpoint.port());
         var layout = direction == Direction.PLACE ? destinationBindings

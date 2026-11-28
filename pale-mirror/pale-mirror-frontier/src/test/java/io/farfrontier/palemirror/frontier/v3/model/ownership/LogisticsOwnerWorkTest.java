@@ -120,6 +120,8 @@ class LogisticsOwnerWorkTest {
         var offer = original.cargo(new LogisticsJob.Materials(new CargoTrip(take, trip.place())), original.phase());
         var resources = FungibleResourceLedger.empty().issue(new ResourceLot(LOT, HOME, old.itemKind(), 2, "cold-production-output", List.of()),
                 new CustodyAccount(ContainerResourceAccounts.id(source), source, Map.of(LOT, 2), Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> take.requireSourceEvidence(FungibleResourceLedger.empty()),
+                "a wholly consumed output account retires the pickup before slot evidence is read");
         var cold = ResourceStockSource.fresh(STOCK, machine.containerId());
         var loading = cold.begin(new OwnerOperationId(owner(CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME),
                 OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, 1), List.of(), ContainerExactImage.empty(STOCK, machine.containerId()));
