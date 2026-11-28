@@ -140,7 +140,7 @@ public final class StationDeliveryNeeds {
                     new CargoDeliveryNeed.Supply(port(state, ActorContainerItemOrder.StationPort.INPUT, exterior)),
                     new CargoDeliveryNeed.Material(material.getKey(), Math.min(64, material.getValue() - present))));
         }
-        if (order != null) {
+        if (order != null && StationSupplyPlanning.readyForMaintenanceDelivery(rules, state, stock, order, speed)) {
             order.maintenance().ifPresent(target -> equipment.stream().filter(value -> value.owner().subject().equals(target.id()) && !value.nativePending() && value.reservation().isEmpty())
                     .flatMap(value -> value.currentItem().stream()).filter(item -> item.custody() instanceof InventoryCustody.ContainerSlot slot
                             && !(slot.containerId().equals(state.station().containerId()) && slot.slot() == state.station().maintenanceSlot().orElse(-1)))

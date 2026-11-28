@@ -138,6 +138,7 @@ public final class SettlementProductionPlanning {
             if (speed == 0) continue;
             long perBatch = ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed);
             long backed = backedHeat(step.id(), step.fuels(), step.fuelPort(), station, couriers, tick);
+            if (order.maintenance().isPresent()) backed -= station.machine().burnRemaining(tick);
             var supplied = allocation.prepare(step, recipe, limit, existing || order.maintenance().isPresent() || allocation.hasPickup(step.id()),
                     couriers, perBatch, backed);
             if (supplied.isEmpty()) {
@@ -170,7 +171,8 @@ public final class SettlementProductionPlanning {
         // heat from a finishable batch or start several equally stranded ones.
         executable.stream().filter(step -> step.phase() == SettlementProductionPlan.Phase.WORK && !ready.contains(step.id()))
                 .anyMatch(allocation::reservePartialHeat);
-        executable.stream().filter(step -> ready.contains(step.id())).forEach(allocation::replenish);
+        executable.stream().filter(step -> ready.contains(step.id())
+                && step.preparation().flatMap(StationSupplyOrder::maintenance).isEmpty()).forEach(allocation::replenish);
         return new SettlementProductionPlan(economy.owner(), economy.production().map(SettlementProductionPlan::sequence).orElse(0L) + 1,
                 warehouses, managed, executable, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups());
     }
@@ -243,7 +245,10 @@ public final class SettlementProductionPlanning {
             int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, living);
             if (speed > 0) {
                 int batches = preparation.map(StationSupplyOrder::batches).orElse(1);
-                long backed = backedHeat(id, fuels, fuelPort, station, couriers, tick);
+                // A repair vacancy is released on stationary supplies, which must
+                // still be usable after the exact item returns and is transported.
+                long backed = preparation.flatMap(StationSupplyOrder::maintenance).isPresent()
+                        ? 0 : backedHeat(id, fuels, fuelPort, station, couriers, tick);
                 currentHeat = Math.max(0, ProductionFuelPolicy.requiredBurnTicks(rules.workCatalog(), recipe, station.machine(), batches, speed, tick, 0) - backed);
                 long floor = HouseholdFuelDemand.nextLoadBurnTicks(rules, food, stock, stations, station, stores, speed);
                 heat = Math.max(currentHeat, Math.max(0, ProductionFuelPolicy.requiredBurnTicks(rules.workCatalog(), recipe, station.machine(), batches, speed, tick, floor) - backed));

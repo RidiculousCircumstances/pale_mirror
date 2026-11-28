@@ -128,32 +128,50 @@ public final class StationSupplyPlanning {
         }
         return heat;
     }
-    /** A worker may return the tool after this batch once the workshop has
-     * real backing for the repair. Advice alone cannot interrupt its use. */
+    /** Book the job while the exact tool is still in use. Release it at the
+     * next safe boundary only when the workshop has the stationary supplies. */
     public static boolean maintenanceBacked(ResourceStockState stock, SubjectId item) {
         var allocation = stock.allocations();
         var step = allocation.plan().stream().flatMap(plan -> plan.steps().stream())
                 .filter(value -> value.id().equals(item) && value.preparation().filter(order ->
                         order.maintenance().isPresent() && allocation.acceptsPreparation(order)).isPresent()).findFirst().orElse(null);
         if (step == null) return false;
-        if (step.currentHeat() == 0) return true;
-        var port = step.fuelPort().orElseThrow();
-        long heat = 0;
-        for (var fuel : step.fuels().entrySet()) {
-            int present = SettlementProductionPlanning.present(stock, port, fuel.getKey());
-            var use = new EconomicResourceUse(step.id(), step.producer(), port, fuel.getKey());
-            heat = Math.addExact(heat, Math.multiplyExact(present + allocation.remaining().getOrDefault(use, 0L), fuel.getValue()));
-        }
-        return heat >= step.currentHeat();
+        var order = step.preparation().orElseThrow();
+        if (order.materials().entrySet().stream().anyMatch(input ->
+                SettlementProductionPlanning.present(stock, step.input(), input.getKey()) < input.getValue())) return false;
+        if (step.fuelPort().isEmpty()) return true;
+        return step.currentHeat() > 0 && fuelAtPort(stock, step.fuelPort().orElseThrow(), step.fuels()) >= step.currentHeat();
+    }
+
+    /** Do not lock an otherwise usable exact tool in a cold station. A repair
+     * shipment starts from physical ingredients and an unlit load that survives transit. */
+    static boolean readyForMaintenanceDelivery(FrontierRuleset rules, ProductionStationOwnerState station,
+            ResourceStockState stock, StationSupplyOrder order, int speed) {
+        var recipe = rules.production().require(order.recipe());
+        if (order.maintenance().isEmpty() || !stock.allocations().acceptsPreparation(order) || speed <= 0
+                || order.readyBatch(recipe, stock, station.station(), station.home()).isEmpty()) return false;
+        long required = ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed);
+        return required == 0 || fuelAtPort(rules.production(), station, stock) >= required;
     }
 
     static long heatAtPort(ProductionCatalog catalog, ProductionStationOwnerState station, ResourceStockState stock, long tick) {
-        if (station.station().fuelSlot().isEmpty()) return 0;
-        long heat = station.machine().burnRemaining(tick);
+        return station.station().fuelSlot().isEmpty() ? 0
+                : Math.addExact(station.machine().burnRemaining(tick), fuelAtPort(catalog, station, stock));
+    }
+
+    private static long fuelAtPort(ProductionCatalog catalog, ProductionStationOwnerState station, ResourceStockState stock) {
         var account = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL));
-        if (stock.resources().accounts().containsKey(account)) for (var fuel : catalog.fuels()) {
+        if (!stock.resources().accounts().containsKey(account)) return 0;
+        long heat = 0;
+        for (var fuel : catalog.fuels())
             heat = Math.addExact(heat, Math.multiplyExact(stock.resources().unclaimedQuantity(account, station.home(), fuel.itemKind()), fuel.burnTicks()));
-        }
+        return heat;
+    }
+
+    private static long fuelAtPort(ResourceStockState stock, ResourceCustody.Container port, Map<String, Long> fuels) {
+        long heat = 0;
+        for (var fuel : fuels.entrySet())
+            heat = Math.addExact(heat, Math.multiplyExact(SettlementProductionPlanning.present(stock, port, fuel.getKey()), fuel.getValue()));
         return heat;
     }
     public static Optional<StationSupplyOrder> prepare(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,

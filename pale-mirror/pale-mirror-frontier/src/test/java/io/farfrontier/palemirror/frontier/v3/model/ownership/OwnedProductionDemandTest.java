@@ -504,10 +504,32 @@ class OwnedProductionDemandTest {
         var admitted = f.stock().apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
         assertTrue(admitted.allocations().acceptsPreparation(repair));
         assertEquals(2L, admitted.allocations().available(iron, Optional.empty()), "one actual ingot funds the repair");
-        assertEquals(hasFuel, StationSupplyPlanning.maintenanceBacked(admitted, axe.id()),
-                "the forester can give up the axe when the repair has enough real heat");
+        assertEquals(hasFuel, admitted.allocations().fuel(forge.owner()).isPresent());
+        assertFalse(StationSupplyPlanning.maintenanceBacked(admitted, axe.id()), "a warehouse allocation cannot release the usable tool");
         var staged = forge.prepared(repair).apply(forge);
+        assertFalse(StationSupplyPlanning.readyForMaintenanceDelivery(RULES, staged, admitted, repair, 1000));
         assertFalse(StationSupplyPlanning.ready(RULES, staged, admitted, equipment, 1000, 0), "a planned repair must wait for its exact target and actual heat");
+        if (hasFuel) {
+            var sources = new ArrayList<>(admitted.sources().containers().values());
+            sources.add(ResourceStockSource.fresh(STOCK, forge.station().containerId()));
+            var declaredSources = ResourceStockSources.fresh(sources);
+            var input = forge.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+            var metal = new ResourceLot(new SubjectId("lot:repair-metal"), HOME, iron, 1, "test:station-preparation", List.of());
+            var ledger = admitted.resources().issue(metal, new CustodyAccount(ContainerResourceAccounts.id(input), input, Map.of(metal.id(), 1), Map.of()));
+            var warmer = new ProductionStationOwnerState(staged.owner(), staged.home(), staged.station(), staged.revision(),
+                    staged.machine().ignited(RULES.production().requireFuel("minecraft:coal"), 0), staged.worker(), staged.pending(), staged.nextReviewTick(), staged.supply());
+            var onlyMetal = ResourceStockState.fresh(STOCK, ledger, admitted.controllers(), declaredSources);
+            assertFalse(StationSupplyPlanning.readyForMaintenanceDelivery(RULES, warmer, onlyMetal, repair, 1000),
+                    "residual combustion can expire before the courier brings the tool");
+            var fuelPort = forge.station().custody(ActorContainerItemOrder.StationPort.FUEL);
+            var coal = new ResourceLot(new SubjectId("lot:repair-coal"), HOME, "minecraft:coal", 1, "test:station-preparation", List.of());
+            ledger = ledger.issue(coal, new CustodyAccount(ContainerResourceAccounts.id(fuelPort), fuelPort, Map.of(coal.id(), 1), Map.of()));
+            var delivered = ResourceStockState.fresh(STOCK, ledger, admitted.controllers(), declaredSources)
+                    .apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+            assertTrue(StationSupplyPlanning.maintenanceBacked(delivered, axe.id()), "the next batch can release the tool after delivery of metal and unlit fuel");
+            assertTrue(StationSupplyPlanning.readyForMaintenanceDelivery(RULES, staged, delivered, repair, 1000));
+            assertFalse(StationSupplyPlanning.ready(RULES, staged, delivered, equipment, 1000, 0), "station attendance still requires the exact item to arrive");
+        }
         assertEquals(damage, equipment.getFirst().item().condition().damage());
     }
 
