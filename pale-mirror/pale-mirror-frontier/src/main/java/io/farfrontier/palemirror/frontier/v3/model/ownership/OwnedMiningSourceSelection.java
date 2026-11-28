@@ -23,6 +23,10 @@ public final class OwnedMiningSourceSelection {
     private final Input input;
     private FrontierWorldState geometry;
     private final Map<String, Long> missing;
+    private final Set<BlockPosition> indexedOrOpened = new HashSet<>();
+    private Set<String> wanted;
+    private Iterator<List<NativeMineralProspects.Prospect>> alternatives;
+    private int surveyedTiles;
     private List<NativeMineralProspects.Prospect> candidates;
     private DevelopmentGroundKnowledge ground;
     private List<SurfaceAnchor> departures;
@@ -37,6 +41,7 @@ public final class OwnedMiningSourceSelection {
     public Map<String, Object> progress() {
         var facts = new TreeMap<String, Object>();
         facts.put("missing", missing); facts.put("candidates", candidates == null ? -1 : candidates.size()); facts.put("candidateCursor", candidate);
+        facts.put("alternativeSurveyTiles", surveyedTiles);
         facts.put("directionCursor", direction); facts.put("distance", distance); facts.put("departureCursor", departure); facts.put("pendingOrigins", pendingOrigins.size());
         facts.put("blueprintReason", blueprintReason); facts.put("blueprintsRejected", rejectedBlueprints); facts.put("routesRejected", rejectedRoutes); facts.put("targetsRejected", rejectedTargets);
         facts.put("routeReason", routeReason); facts.put("routeAwaitable", routeAwaitable); facts.put("equivalentOriginsSkipped", equivalentOriginsSkipped);
@@ -62,9 +67,13 @@ public final class OwnedMiningSourceSelection {
                     .map(BlockExtraction.Output::itemKind).collect(java.util.stream.Collectors.toSet());
             if (input.mines().sources().size() >= policy.maximumSitesPerSettlement() && input.mines().sources().values().stream()
                     .noneMatch(this::canExtend)) { traceGate = "SOURCE_BUDGET_EXHAUSTED"; return Optional.of(Optional.empty()); }
-            candidates = NativeMineralProspects.read(bootstrap, input.rights(), home).stream().filter(prospect -> prospect.material().coldOutput().stream()
-                    .anyMatch(output -> missing.getOrDefault(output.itemKind(), 0L) > 0 && !reservedProducts.contains(output.itemKind())))
-                    .filter(prospect -> input.mines().sources().values().stream().noneMatch(source -> source.deposit().site().layout().cellsByPosition().containsKey(prospect.source())))
+            wanted = missing.entrySet().stream().filter(entry -> entry.getValue() > 0 && !reservedProducts.contains(entry.getKey()))
+                    .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            if (wanted.isEmpty()) { traceGate = "NO_NEEDED_UNADMITTED_PROSPECT"; return Optional.of(Optional.empty()); }
+            input.mines().sources().values().forEach(source -> indexedOrOpened.addAll(source.deposit().site().layout().cellsByPosition().keySet()));
+            candidates = NativeMineralProspects.read(bootstrap, input.rights(), home).stream()
+                    .filter(prospect -> prospect.material().coldOutput().stream().anyMatch(output -> wanted.contains(output.itemKind())))
+                    .filter(prospect -> indexedOrOpened.add(prospect.source()))
                     .toList();
             ground = new DevelopmentGroundKnowledge(geometry, LandUseExclusions.columns(geometry, input.fields()));
             departures = FrontierWorldStateSupport.settlement(bootstrap, home).structures().stream().flatMap(facility -> FrontierTraversalPlan.facilityPorts(facility).stream()
@@ -73,9 +82,19 @@ public final class OwnedMiningSourceSelection {
             return Optional.empty();
         }
         var budget = PreparationSliceBudget.bounded(128);
-        while (candidate < candidates.size() && budget.tryAcquire()) {
+        while (budget.tryAcquire()) {
+            if (candidate >= candidates.size()) {
+                if (alternatives == null) alternatives = NativeMineralProspects.alternatives(bootstrap, input.rights(), home, wanted);
+                if (!alternatives.hasNext()) { traceGate = "PROSPECTS_EXHAUSTED"; return Optional.of(Optional.empty()); }
+                candidates = alternatives.next().stream().filter(prospect -> !indexedOrOpened.contains(prospect.source())).toList();
+                candidate = 0; surveyedTiles++;
+                traceGate = "SURVEYING_ALTERNATIVE_PROSPECTS";
+                continue;
+            }
             var prospect = candidates.get(candidate);
-            if (!input.rights().available(prospect.area(), SiteUseState.Kind.EXTRACTION, home)) { next(policy); continue; }
+            if (!input.rights().available(prospect.area(), SiteUseState.Kind.EXTRACTION, home)) {
+                candidate++; direction = 0; distance = 1; continue;
+            }
             if (target == null) {
                 var source = prospect.source(); var outward = OUTWARD.get(direction);
                 int x = source.x() + outward.x() * distance, z = source.z() + outward.z() * distance;
@@ -84,7 +103,9 @@ public final class OwnedMiningSourceSelection {
                 var selection = new NativeMineralTarget(prospect.area(), prospect.material().id(), source, outward, new SurfaceAnchor(new BlockPosition(x, height.getAsInt(), z)));
                 var compiled = NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(geometry, input.rights(), ground), home, selection,
                         reason -> blueprintReason = reason + " source=" + selection.source() + " entrance=" + selection.entrance());
-                if (compiled.isEmpty()) { rejectedBlueprints++; traceGate = "BLUEPRINT_REJECTED"; next(policy); continue; }
+                boolean overlapsField = compiled.filter(value -> !NativeMiningBlueprint.avoidsFields(value.layout(), input.fields().values())).isPresent();
+                if (overlapsField) blueprintReason = "FIELD_COLUMN_CONFLICT source=" + selection.source() + " entrance=" + selection.entrance();
+                if (compiled.isEmpty() || overlapsField) { rejectedBlueprints++; traceGate = "BLUEPRINT_REJECTED"; next(policy); continue; }
                 target = selection; plan = compiled.orElseThrow(); departure = 0;
                 departures = departures.stream().sorted(Comparator.comparingLong(value -> value.manhattanDistance(target.entrance()))).toList();
             }
@@ -158,7 +179,7 @@ public final class OwnedMiningSourceSelection {
             traceGate = "SURVEYED_FACE_SELECTED";
             return Optional.of(Optional.of(new ExtractionOwnerState.Pending(site, new SiteUseState.Operation(SiteUseState.Kind.EXTRACTION, site.id()), areas, predecessor)));
         }
-        return candidate >= candidates.size() ? Optional.of(Optional.empty()) : Optional.empty();
+        return Optional.empty();
     }
     private boolean canExtend(ExtractionOwnerState.Source source) {
         return source.deposit().cells().values().stream().noneMatch(cell -> cell.disposition() == ExtractionDeposit.Disposition.PRESENT)

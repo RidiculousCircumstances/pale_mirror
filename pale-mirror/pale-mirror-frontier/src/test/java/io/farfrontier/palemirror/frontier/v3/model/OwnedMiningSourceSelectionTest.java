@@ -122,4 +122,29 @@ class OwnedMiningSourceSelectionTest {
         assertTrue(observed.requests().isEmpty(), "invalid advice is local reconsideration, not an invented route wait");
         assertEquals("SELECTED_BLUEPRINT_CHANGED", selection.gate());
     }
+    @Test void aDisjointSurveyedOpeningRemainsAvailableAfterAllIndexedEntrancesFail() {
+        var home = WORLD.bootstrap().settlements().getFirst().id();
+        var primary = NativeMineralProspects.read(WORLD, home).stream()
+                .map(NativeMineralProspects.Prospect::source).collect(java.util.stream.Collectors.toSet());
+        var blockedEntrances = new HashSet<SurfaceAnchor>();
+        int maximumDistance = WORLD.bootstrap().ruleset().extraction().nativeSources().orElseThrow().maximumInitialDepth() + 2;
+        for (var prospect : NativeMineralProspects.read(WORLD, home)) {
+            if (!prospect.material().before().kind().equals("minecraft:stone")) continue;
+            var source = prospect.source();
+            for (var direction : FacilityFacing.values()) for (int distance = 1; distance <= maximumDistance; distance++) {
+                int x = source.x() + direction.x() * distance, z = source.z() + direction.z() * distance;
+                if (WORLD.bootstrap().terrain().surveyedTerrain().orElseThrow().data().groundAt(x, z)
+                        .orElse(Integer.MIN_VALUE) == source.y() + distance - 2)
+                    blockedEntrances.add(SurfaceAnchor.at(x, source.y() + distance - 2, z));
+            }
+        }
+        var selection = selection();
+        Optional<Optional<ExtractionOwnerState.Pending>> result = Optional.empty();
+        while (result.isEmpty() && !Thread.currentThread().isInterrupted())
+            result = step(selection, WORLD, (geometry, from, to) -> blockedEntrances.contains(to) ? denied() : found(from, to)).result();
+        var origin = (io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionOrigin.Surveyed)
+                result.orElseThrow().orElseThrow().site().origin();
+        assertFalse(primary.contains(origin.target().source()));
+        assertFalse(blockedEntrances.contains(origin.target().entrance()));
+    }
 }
