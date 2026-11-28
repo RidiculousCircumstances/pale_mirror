@@ -39,9 +39,14 @@ final class FrontierV3ResidentNavigation {
         });
         var traceWorld = environment.geometry().bootstrap().worldId().value();
         var recastLibrary = System.getProperty("pale_mirror.navigation.recastLibrary");
-        planner = recastLibrary == null ? new CooperativePedestrianPlanner(sliced, routeObserver(traceWorld))
-                : CooperativePedestrianPlanner.withNativeLocalRoutes(sliced, routeObserver(traceWorld),
-                        java.nio.file.Path.of(recastLibrary));
+        var observer = routeObserver(traceWorld);
+        if (recastLibrary != null) {
+            planner = CooperativePedestrianPlanner.withNativeLocalRoutes(sliced, observer, java.nio.file.Path.of(recastLibrary));
+        } else if (PaleMirrorServerConfig.RECAST_NAVIGATION.get()) {
+            planner = CooperativePedestrianPlanner.withBundledRecast(sliced, observer);
+        } else {
+            planner = new CooperativePedestrianPlanner(sliced, observer);
+        }
         planner.demandOwners(waits::firstPendingOwner);
         binding = PedestrianRoutePlanning.bind(planner); owner = environment; ready = Objects.requireNonNull(signal);
         planner.onReady(() -> { calculationReady.set(true); signal.run(); });
@@ -194,6 +199,7 @@ final class FrontierV3ResidentNavigation {
         return Map.ofEntries(Map.entry("ready", true), Map.entry("tick", tick), Map.entry("workUnits", planner.workUnits()),
                 Map.entry("ownerNanosRemaining", remainingNanos), Map.entry("algorithmWorkRemaining", allowance == null ? 0 : allowance.available()),
                 Map.entry("immediateRoutes", planner.immediateDiagnostics()),
+                Map.entry("recast", planner.recastDiagnostics()),
                 Map.entry("pending", planner.pendingCount()), Map.entry("inFlight", planner.inFlightCount()), Map.entry("deferred", planner.deferredCount()),
                 Map.entry("workerLimit", workers.getCorePoolSize()), Map.entry("workerThreads", workers.getPoolSize()),
                 Map.entry("subscribedDemands", waits.retainedKeys().size()), Map.entry("unobservedCalculations", planner.unobservedCalculationCount(waits.retainedKeys())),

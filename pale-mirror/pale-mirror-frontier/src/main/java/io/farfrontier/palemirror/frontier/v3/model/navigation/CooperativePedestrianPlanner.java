@@ -118,6 +118,9 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                                                                       java.nio.file.Path library) {
         return new CooperativePedestrianPlanner(executor, observer, new RecastLocalRoutes(library));
     }
+    public static CooperativePedestrianPlanner withBundledRecast(java.util.concurrent.Executor executor, Observer observer) {
+        return new CooperativePedestrianPlanner(executor, observer, new RecastLocalRoutes(null));
+    }
     private void trace(PedestrianRouteRequest request, String phase, String detail, long value) {
         if (!traceIds.isEmpty()) {
             var id = traceIds.get(request);
@@ -922,6 +925,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     public synchronized Map<String, Long> goalFieldDiagnostic() { return regions.goalFieldDiagnostic(); }
     public synchronized PedestrianRegionCacheDiagnostic regionCacheDiagnostic() { return regions.diagnostic(); }
     /** Observational counters include real query calls, not read-fact validation. */
+    public Map<String, Long> recastDiagnostics() { return recast == null ? Map.of() : recast.diagnostics(); }
     public Map<String, Long> immediateDiagnostics() {
         return Map.of("edges", immediateEdges.sum(), "locations", immediateLocations.sum());
     }

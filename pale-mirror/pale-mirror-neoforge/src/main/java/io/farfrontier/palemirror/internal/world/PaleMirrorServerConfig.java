@@ -14,6 +14,7 @@ public final class PaleMirrorServerConfig {
     public static final ModConfigSpec.DoubleValue RUNTIME_BUDGET_MILLIS;
     public static final ModConfigSpec.IntValue RUNTIME_WEIGHT_BUDGET;
     public static final ModConfigSpec.IntValue NAVIGATION_WORKERS;
+    public static final ModConfigSpec.BooleanValue RECAST_NAVIGATION;
     public static final ModConfigSpec.IntValue ADVICE_WORKERS;
     public static final ModConfigSpec.IntValue NAVIGATION_SLICES_PER_TURN;
     public static final ModConfigSpec.BooleanValue DH_CACHE_ONLY_CONTROL;
@@ -53,6 +54,8 @@ public final class PaleMirrorServerConfig {
                 .defineInRange("runtime.adviceWorkers", 2, 1, 4);
         NAVIGATION_WORKERS = builder.comment("Bounded immutable route-search workers. Reloaded between turns; running searches continue.")
                 .defineInRange("runtime.navigationWorkers", 2, 1, 4);
+        RECAST_NAVIGATION = builder.comment("Use the bundled Recast and Detour route backend. Restart required. Linux x86-64 artifact.")
+                .define("runtime.recastNavigation", false);
         NAVIGATION_SLICES_PER_TURN = builder.comment("Background navigation work quanta per observed host turn; short slices return unused work to that same turn. Total in-flight ceiling remains eight.")
                 .defineInRange("runtime.navigationSlicesPerTurn", 8, 1, 8);
         DH_CACHE_ONLY_CONTROL = builder.comment(

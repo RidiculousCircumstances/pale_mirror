@@ -15,6 +15,7 @@ final class PedestrianLocalSearch {
     private final Consumer<SurfaceAnchor> observed;
     private final boolean reverseEdges;
     private final long maximumWork;
+    private final java.util.function.LongPredicate allowedColumns;
     private long workUnits;
     private final Map<SurfaceAnchor, Integer> distances = new HashMap<>();
     private final Map<SurfaceAnchor, SurfaceAnchor> previous = new HashMap<>();
@@ -40,10 +41,15 @@ final class PedestrianLocalSearch {
     }
     PedestrianLocalSearch(PedestrianRouteGeometry geometry, SurfaceAnchor start, Collection<SurfaceAnchor> targets,
                           Consumer<SurfaceAnchor> observed, boolean reverseEdges, long maximumWork) {
+        this(geometry, start, targets, observed, reverseEdges, maximumWork, null);
+    }
+    PedestrianLocalSearch(PedestrianRouteGeometry geometry, SurfaceAnchor start, Collection<SurfaceAnchor> targets,
+                          Consumer<SurfaceAnchor> observed, boolean reverseEdges, long maximumWork,
+                          java.util.function.LongPredicate allowedColumns) {
         if (maximumWork < 1) throw new IllegalArgumentException("positive local probe work required");
         this.geometry = geometry; this.targets = Set.copyOf(targets); this.observed = observed;
         goalBounds = GoalBounds.covering(targets);
-        this.reverseEdges = reverseEdges; this.maximumWork = maximumWork;
+        this.reverseEdges = reverseEdges; this.maximumWork = maximumWork; this.allowedColumns = allowedColumns;
         distances.put(start, 0); queue.add(new Candidate(start, 0, goalBounds.distance(start.x(), start.z())));
     }
     static boolean nearby(SurfaceAnchor start, SurfaceAnchor target) { return distance(start, target) <= 64; }
@@ -84,7 +90,8 @@ final class PedestrianLocalSearch {
             int x = expanding.x() + (direction == 0 ? 1 : direction == 2 ? -1 : 0);
             int z = expanding.z() + (direction == 1 ? 1 : direction == 3 ? -1 : 0);
             var bounds = geometry.bounds();
-            if (x < bounds.minX() || x >= bounds.maxXExclusive() || z < bounds.minZ() || z >= bounds.maxZExclusive()) {
+            if (x < bounds.minX() || x >= bounds.maxXExclusive() || z < bounds.minZ() || z >= bounds.maxZExclusive()
+                    || allowedColumns != null && !allowedColumns.test(column(x, z))) {
                 direction++; neighbours = null; continue;
             }
             if (neighbours == null) {
@@ -115,6 +122,7 @@ final class PedestrianLocalSearch {
         if (workUnits == maximumWork) finished = true;
         return work;
     }
+    static long column(int x, int z) { return ((long) x << 32) | (z & 0xffff_ffffL); }
     long workUnits() { return workUnits; }
     int nodeCount() { return distances.size(); }
     /** The bounding rectangle gives a constant-cost lower bound for A*. */

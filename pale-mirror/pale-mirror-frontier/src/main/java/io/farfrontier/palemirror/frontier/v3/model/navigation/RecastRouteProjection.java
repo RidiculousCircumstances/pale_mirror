@@ -6,6 +6,8 @@ import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeomet
 import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Optional;
 
 /** Positive-only adapter from a continuous Detour path to exact cardinal movement steps. */
@@ -86,6 +88,28 @@ final class RecastRouteProjection {
             }
         }
         return best;
+    }
+
+    /** Include adjacent support columns so independent corner rounding cannot sever a polygon corridor. */
+    static Set<Long> refinementColumns(BlockPosition origin, float[] points) {
+        var columns = new HashSet<Long>();
+        int remaining = MAX_SAMPLES;
+        for (int i = 3; i < points.length; i += 3) {
+            double dx = points[i] - points[i - 3], dz = points[i + 2] - points[i - 1];
+            int samples = Math.max(1, (int) Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) * 2));
+            if (samples + 1 > remaining) return Set.of();
+            remaining -= samples + 1;
+            for (int j = 0; j <= samples; j++) {
+                double ratio = (double) j / samples;
+                int x = origin.x() + (int) Math.floor(points[i - 3] + ratio * dx);
+                int z = origin.z() + (int) Math.floor(points[i - 1] + ratio * dz);
+                for (int adjacentX = x - 1; adjacentX <= x + 1; adjacentX++) {
+                    for (int adjacentZ = z - 1; adjacentZ <= z + 1; adjacentZ++)
+                        columns.add(PedestrianLocalSearch.column(adjacentX, adjacentZ));
+                }
+            }
+        }
+        return columns;
     }
 
     private static boolean inColumn(float x, float z, BlockPosition origin, SurfaceAnchor surface) {

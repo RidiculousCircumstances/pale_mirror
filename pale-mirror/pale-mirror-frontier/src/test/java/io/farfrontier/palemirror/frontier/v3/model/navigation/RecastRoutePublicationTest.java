@@ -17,9 +17,9 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfSystemProperty(named = "pale_mirror.navigation.recastLibrary", matches = ".+")
 class RecastRoutePublicationTest {
     private static final int GRANT = HierarchicalPedestrianSearch.MIN_SLICE_WORK * 4;
-    private static final WorldBounds BOUNDS = new WorldBounds(-4, -4, 24, 24);
+    private static final WorldBounds BOUNDS = new WorldBounds(-4, -4, 40, 24);
 
-    @Test void completedNativeWorkerCannotPublishThroughAChangedPassage() {
+    @Test void completedNativeWorkerCannotPublishAcrossAChangedTileBoundary() {
         var scope = new Object();
         var baseline = new Object();
         var open = geometry(scope, baseline, false);
@@ -28,16 +28,18 @@ class RecastRoutePublicationTest {
         try (var planner = CooperativePedestrianPlanner.withNativeLocalRoutes(worker::addLast,
                 new CooperativePedestrianPlanner.Observer() { },
                 Path.of(System.getProperty("pale_mirror.navigation.recastLibrary")))) {
-            var before = PedestrianRouteRequest.of(open, SurfaceAnchor.at(4, 0, 6), SurfaceAnchor.at(12, 0, 6));
+            var goal = SurfaceAnchor.at(24, 0, 6);
+            var before = PedestrianRouteRequest.toAny(open, SurfaceAnchor.at(4, 0, 6),
+                    List.of(goal, SurfaceAnchor.at(28, 0, 8)));
             planner.retainDemands(List.of(before));
             planner.query(before, PedestrianPlanningService.ORDINARY);
             var initial = finish(planner, worker, before);
             assertEquals("RECAST_LOCAL_ROUTE", initial.reason());
             assertEquals(before.start(), initial.route().getFirst());
-            assertEquals(before.target(), initial.route().getLast());
+            assertEquals(goal, initial.route().getLast());
             assertTrue(PedestrianPathValidation.supportsRoute(open, initial.route()));
 
-            var inFlight = PedestrianRouteRequest.of(open, SurfaceAnchor.at(4, 0, 7), SurfaceAnchor.at(12, 0, 7));
+            var inFlight = PedestrianRouteRequest.of(open, SurfaceAnchor.at(4, 0, 7), SurfaceAnchor.at(24, 0, 7));
             planner.retainDemands(List.of(inFlight));
             planner.query(inFlight, PedestrianPlanningService.ORDINARY);
             planner.advance(GRANT);
@@ -66,14 +68,14 @@ class RecastRoutePublicationTest {
     private static PedestrianRouteGeometry geometry(Object scope, Object baseline, boolean sealed) {
         var token = new Object();
         var revisions = new java.util.HashMap<PedestrianGeometryRevision.Region, Object>();
-        if (sealed) for (int z = -1; z <= 1; z++) revisions.put(new PedestrianGeometryRevision.Region(0, z), token);
+        if (sealed) for (int z = -1; z <= 1; z++) revisions.put(new PedestrianGeometryRevision.Region(1, z), token);
         var revision = new PedestrianGeometryRevision(scope, baseline, revisions).publishedAt(sealed ? 2 : 1);
         var terrain = new PedestrianRouteGeometry() {
             @Override public WorldBounds bounds() { return BOUNDS; }
             @Override public Object version() { return revision; }
             @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
             @Override public Optional<NavigationCollisionView> collisions() {
-                return Optional.of(p -> BOUNDS.contains(p) ? Optional.of(p.y() <= 0 || sealed && p.x() == 8 && p.y() <= 6
+                return Optional.of(p -> BOUNDS.contains(p) ? Optional.of(p.y() <= 0 || sealed && p.x() == 16 && p.y() <= 6
                         ? NavigationCell.SOLID : NavigationCell.AIR) : Optional.empty());
             }
             @Override public SurfaceAnchor supportAt(int x, int z) {
@@ -81,7 +83,7 @@ class RecastRoutePublicationTest {
                 return BOUNDS.contains(support.support()) ? support : null;
             }
             @Override public boolean supportColumnKnown(int x, int z) { return supportAt(x, z) != null; }
-            @Override public boolean blocked(SurfaceAnchor surface) { return sealed && surface.x() == 8; }
+            @Override public boolean blocked(SurfaceAnchor surface) { return sealed && surface.x() == 16; }
             @Override public boolean supportAvailable(SurfaceAnchor surface) { return knowsSupport(surface); }
         };
         return new ProfiledPedestrianGeometry(terrain, UnitNavigationProfile.VILLAGER, NavigationObstacleView.indexed(java.util.Set.of()));
