@@ -60,7 +60,14 @@ class FrontierV3IndependentStoredBodyTest {
                 "positive disk proof confirms the captured departure, not a later activity");
         var unloaded=receipt.unload(next.owner());
         assertEquals(Optional.of(first),unloaded.expectedExecution(),"a new activity cannot restamp the captured physical departure");
-        assertTrue(state.unloaded(unloaded,new WorldBounds(-10,-10,30,30)).recovery().current().isEmpty(),"a later task cannot pin an already saved body");
+        var retired = state.unloaded(unloaded,new WorldBounds(-10,-10,30,30));
+        assertTrue(retired.recovery().current().isEmpty(),"a later task cannot pin an already saved body");
+        assertTrue(FrontierV3BodyVacancy.retiredForHandoff(new ActorBodyOwnerState(retired, Optional.empty())),
+                "canonical retirement closes the previous physical execution even if the next activity cannot yet travel COLD");
+        assertFalse(FrontierV3BodyVacancy.retiredForHandoff(access.owner()));
+        var prepared = retired.prepare(new ActorBodyId(actor, 2));
+        assertFalse(FrontierV3BodyVacancy.retiredForHandoff(new ActorBodyOwnerState(prepared, Optional.empty())),
+                "a superseding prepared incarnation still has its own physical effect fence");
         var wrong=state.inspected(new ActorBodyInspected(id,ActorBodyInspected.Source.INDEXED_LIVING,state.location().body(),state.location().condition().health(),
                 new BodyPosition(3,64,4),state.location().condition().health(),Optional.of(successor),Optional.empty(),Optional.empty()),new WorldBounds(-10,-10,30,30));
         assertThrows(IllegalArgumentException.class,()->receipt.unload(new ActorBodyOwnerState(wrong,Optional.empty())),"changed task does not excuse a changed physical body");

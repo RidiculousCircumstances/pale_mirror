@@ -31,7 +31,6 @@ final class FrontierV3OwnedActorHandoff {
     }
     interface Source {
         Optional<Access> current();
-        default Optional<ActorColdTravel.Vacancy> cold(ServerLevel level, Access access) { return Optional.empty(); }
     }
     enum Step { IDLE, WAITING_FACTS, WAITING_ACTIVITY, WAITING_EFFECTS, WAITING_NATIVE, WAITING_CANONICAL, PROGRESSED, SUPERSEDED, FAILED }
     private final CanonicalOwnerId owner;
@@ -75,9 +74,7 @@ final class FrontierV3OwnedActorHandoff {
         var journal = FrontierV3OperationLedger.get(level);
         Mob body = null; ActorBodyId bodyId = null;
         if (binding == null) {
-            var proof = source.cold(level, access);
-            if (entity != null || proof.isEmpty()) return Step.WAITING_FACTS;
-            proof.orElseThrow().require(access.body().body());
+            if (!FrontierV3BodyVacancy.readyForHandoff(level, access.body())) return Step.WAITING_FACTS;
         } else {
             bodyId = new ActorBodyId(owner.subject(), binding.authorityEpoch());
             if (!(entity instanceof Mob nativeBody) || !FrontierV3ActorActuation.currentBody(facts, bodyId, nativeBody)) return Step.WAITING_FACTS;

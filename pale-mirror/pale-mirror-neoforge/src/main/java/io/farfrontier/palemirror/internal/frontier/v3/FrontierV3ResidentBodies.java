@@ -56,15 +56,10 @@ final class FrontierV3ResidentBodies {
             vitality = new FrontierV3OwnedVitality(resident, confirmation, motion);
             travel = new FrontierV3OwnedBodyTravel(resident, confirmation, motion, ready, travelDue);
             placement = new FrontierV3OwnedBodyPlacement(resident, ready);
-            handoff = new FrontierV3OwnedActorHandoff(resident.bodyId(), resident.authority(), system, new FrontierV3OwnedActorHandoff.Source() {
-                public Optional<FrontierV3OwnedActorHandoff.Access> current() {
-                    if (confirmation.pending() || confirmation.pinned()) return Optional.empty();
-                    return resident.authorityView().flatMap(authority -> confirmation.published()
-                            .map(body -> new FrontierV3OwnedActorHandoff.Access(authority.state(), body)));
-                }
-                public Optional<ActorColdTravel.Vacancy> cold(ServerLevel level, FrontierV3OwnedActorHandoff.Access access) {
-                    return FrontierV3BodyVacancy.read(level, access.body());
-                }
+            handoff = new FrontierV3OwnedActorHandoff(resident.bodyId(), resident.authority(), system, () -> {
+                if (confirmation.pending() || confirmation.pinned()) return Optional.empty();
+                return resident.authorityView().flatMap(authority -> confirmation.published()
+                        .map(body -> new FrontierV3OwnedActorHandoff.Access(authority.state(), body)));
             }, ready, java.time.Duration.ofSeconds(3));
         }
     }
@@ -134,6 +129,7 @@ final class FrontierV3ResidentBodies {
                 + ",\"bodySequence\":" + owner.sequence() + ",\"bodyEpoch\":"
                 + (binding != null ? binding.authorityEpoch() : tombstone != null ? tombstone.retiredEpoch() : 0)
                 + ",\"bodyPhase\":\"" + (binding != null ? binding.phase().name() : tombstone != null ? "RETIRED" : "UNMATERIALIZED")
+                + "\",\"bodyRetirement\":\"" + (tombstone == null ? "NONE" : tombstone.disposition().name())
                 + "\",\"entityUuid\":\"" + entityId + "\",\"nativePresent\":" + (nativeBody != null)
                 + ",\"nativeRecorded\":" + (nativeBody != null && FrontierV3ActorBodyRecognition.recorded(level, state, nativeBody))
                 + ",\"nativeHealth\":" + (nativeBody instanceof Mob mob ? Float.toString(mob.getHealth()) : "null")
@@ -160,6 +156,10 @@ final class FrontierV3ResidentBodies {
                 + ",\"bodyReturnRead\":" + ledger.returnRead(actor)
                 + ",\"authorityRecovered\":" + authority.isPresent()
                 + ",\"authorityDead\":" + authority.map(value -> value.state().death().isPresent()).orElse(false)
+                + authority.flatMap(value -> value.state().pending()).map(pending ->
+                    ",\"authorityHandoff\":{\"change\":\"" + pending.change().getClass().getSimpleName()
+                    + "\",\"activityReady\":" + pending.activityReady() + ",\"physicalReady\":" + pending.physicalReady()
+                    + ",\"resumeReady\":" + pending.resumeReady() + "}").orElse("")
                 + (FrontierV3PersistentHosts.security(level) == null ? "" : FrontierV3PersistentHosts.security(level).actorDiagnostic(level, actor)) + "}";
     }
     String diagnostic(ServerLevel level) {
