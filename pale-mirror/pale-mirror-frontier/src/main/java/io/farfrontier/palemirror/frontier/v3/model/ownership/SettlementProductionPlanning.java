@@ -111,6 +111,10 @@ public final class SettlementProductionPlanning {
         var candidates = steps.stream().map(step -> retainPickups(step, stock, commitments))
                 .sorted(Comparator.comparing((SettlementProductionPlan.Step step) ->
                         priorities.get(rules.production().require(step.recipe()).product().itemKind()), Comparator.nullsLast(Comparator.naturalOrder()))
+                        // At equal urgency, restore the exact tool that supplies the
+                        // chain before allocating another batch's uncommitted fuel.
+                        .thenComparing(step -> step.preparation().flatMap(StationSupplyOrder::maintenance).isEmpty()
+                                || !restorations.contains(rules.production().require(step.recipe()).product().itemKind()))
                         .thenComparing(step -> step.phase() != SettlementProductionPlan.Phase.WORK)
                         .thenComparing(step -> !restorations.contains(rules.production().require(step.recipe()).product().itemKind()))
                         .thenComparing(step -> !retained.contains(step.id()))

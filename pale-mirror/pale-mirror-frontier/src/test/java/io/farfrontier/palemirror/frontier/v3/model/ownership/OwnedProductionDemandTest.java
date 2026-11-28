@@ -463,8 +463,8 @@ class OwnedProductionDemandTest {
         return plan.steps().stream().flatMap(step -> step.preparation().stream()).filter(order -> order.recipe().equals(BakeryRecipes.BREAD)).mapToInt(StationSupplyOrder::batches).sum();
     }
 
-    @ParameterizedTest @CsvSource({"249, false, false", "243, false, false", "243, true, false", "243, true, true"})
-    void aRepairCanBeFundedBeforeTheForesterReturnsTheUsableAxe(int damage, boolean borrowed, boolean hasFuel) {
+    @ParameterizedTest @CsvSource({"249, false, false, false", "243, false, false, false", "243, true, false, false", "243, true, true, false", "243, true, true, true"})
+    void aRepairCanBeFundedBeforeTheForesterReturnsTheUsableAxe(int damage, boolean borrowed, boolean hasFuel, boolean ovenWaiting) {
         String iron = "minecraft:iron_ingot";
         var f = batchStock(hasFuel ? Map.of("minecraft:wheat", 30, iron, 3, "minecraft:coal", 1)
                 : Map.of("minecraft:wheat", 30, iron, 3));
@@ -472,6 +472,21 @@ class OwnedProductionDemandTest {
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
         var forge = station("capital_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
         var oven = station("capital_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var stock = f.stock();
+        if (ovenWaiting) {
+            var bread = RULES.production().require(BakeryRecipes.BREAD);
+            var custody = oven.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+            var input = ContainerResourceAccounts.id(custody);
+            var lot = new ResourceLot(new SubjectId("lot:oven-grain"), HOME, "minecraft:wheat", 3, "test:oven-input", List.of());
+            var ledger = stock.resources().issue(lot, new CustodyAccount(input, custody, Map.of(lot.id(), 3), Map.of()));
+            stock = OwnedStockFixtures.fresh(STOCK, ledger, stock.controllers());
+            var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("operation:oven")), oven.station().id(),
+                    new SubjectId("work:baking"), bread.id(), new ProductionOperation.FungibleInput(input, Map.of(lot.id(), 3), Map.of()),
+                    new SubjectId("lot:oven-bread"), 3, 1, Optional.of(WorkProgress.pending(320, 0)), false,
+                    new ProductionOperation.SettlementInitiator(HOME), Optional.empty());
+            oven = new ProductionStationOwnerState(oven.owner(), HOME, oven.station(), 1,
+                    oven.machine().start(operation), Optional.empty(), Optional.empty(), 0);
+        }
         var axe = new ExactItemStack(new SubjectId("item:spent-axe"), HOME, "minecraft:iron_axe", 1,
                 new InventoryCustody.ContainerSlot(f.stores().getFirst().id(), 0), new ItemCondition(250, damage));
         var forest = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.FORESTRY, HOME);
@@ -494,17 +509,22 @@ class OwnedProductionDemandTest {
         var need = new EquipmentDemand("food-fuel", List.of(new ToolRequirement(ToolAbilities.CHOP, 2, 4)), 1, 8, 10)
                 .supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY);
         var economy = guardEconomy(0);
-        var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, f.stock(), f.stores(), List.of(need), equipment, household,
+        var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, stock, f.stores(), List.of(need), equipment, household,
                 List.of(forge, oven), List.of(worker), Map.of(FoodCatalog.BREAD, 20L, "pale_mirror:iron_arrowhead", 12L), List.of(), 0,
                 new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
-        var plan = SettlementProductionPlanning.choose(RULES, economy, f.stock(), f.stores(), equipment, List.of(worker), household,
+        var plan = SettlementProductionPlanning.choose(RULES, economy, stock, f.stores(), equipment, List.of(worker), household,
                 List.of(forge, oven), List.of(), demand, 0);
         var repair = plan.step(forge.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow(() -> new AssertionError(diagnostic(demand)));
         assertEquals(Optional.of(tool.item()), repair.maintenance());
-        var admitted = f.stock().apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        var admitted = stock.apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
         assertTrue(admitted.allocations().acceptsPreparation(repair));
         assertEquals(2L, admitted.allocations().available(iron, Optional.empty()), "one actual ingot funds the repair");
-        assertEquals(hasFuel, admitted.allocations().fuel(forge.owner()).isPresent());
+        assertEquals(hasFuel, admitted.allocations().fuel(forge.owner()).isPresent(),
+                "the heat that restores the food chain must survive competition from another cooking batch");
+        if (ovenWaiting) {
+            assertEquals(Set.of(FoodCatalog.BREAD), demand.capacityRestoration().get(axe.itemKind()));
+            assertTrue(admitted.allocations().fuel(oven.owner()).isEmpty(), "one coal cannot be assigned twice");
+        }
         assertFalse(StationSupplyPlanning.maintenanceBacked(admitted, axe.id()), "a warehouse allocation cannot release the usable tool");
         var staged = forge.prepared(repair).apply(forge);
         assertFalse(StationSupplyPlanning.readyForMaintenanceDelivery(RULES, staged, admitted, repair, 1000));
