@@ -56,7 +56,7 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
         pending.values().forEach(work -> work.observed(captured));
     }
 
-    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, Set<BlockPosition> demands,
+    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, Set<BlockPosition> demands, Set<BlockPosition> shortcuts,
             Set<PedestrianDemandKey> liveConsumers, Function<Region, Set<PedestrianDemandKey>> consumers,
             Predicate<Region> needsSurvey, Predicate<ChunkPos> presented,
             Consumer<SurveyedTerrain> publish, Consumer<BlockPosition> observe) {
@@ -64,6 +64,12 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
         this.level = level;
         var requested = new LinkedHashMap<Region, List<BlockPosition>>();
         for (var point : demands) {
+            var region = new Region(point.x() >> 4, point.z() >> 4);
+            if (needsSurvey.test(region) || level.getChunkSource().getChunkNow(region.x(), region.z()) == null)
+                requested.computeIfAbsent(region, ignored -> new ArrayList<>()).add(point);
+        }
+        var required = List.copyOf(requested.keySet());
+        for (var point : shortcuts) {
             var region = new Region(point.x() >> 4, point.z() >> 4);
             if (needsSurvey.test(region) || level.getChunkSource().getChunkNow(region.x(), region.z()) == null)
                 requested.computeIfAbsent(region, ignored -> new ArrayList<>()).add(point);
@@ -111,8 +117,9 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
                 failed(region, failure);
             }
         }
-        if (pending.size() == WINDOW || requested.isEmpty()) return;
-        var candidates = List.copyOf(requested.keySet());
+        if (pending.size() == WINDOW || requested.isEmpty() || required.isEmpty() && !pending.isEmpty()) return;
+        // Live blocking routes have first claim on the bounded terrain window.
+        var candidates = required.isEmpty() ? List.copyOf(requested.keySet()) : required;
         for (int visits = 0; visits < candidates.size() && pending.size() < WINDOW; visits++) {
             cursor = Math.floorMod(cursor, candidates.size()); var region = candidates.get(cursor++);
             if (pending.containsKey(region) || failedUntil.getOrDefault(region, Long.MIN_VALUE) > level.getGameTime()) continue;
@@ -124,6 +131,7 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
             level.getChunkSource().addRegionTicket(TICKET, column, 0, ticket);
             try { pending.put(region, new Pending(new NeoForgeWorld(level).getChunkAtAsync(region.x(), region.z()), interested, requested.get(region))); }
             catch (RuntimeException failure) { failed(region, failure); }
+            if (required.isEmpty()) break;
         }
     }
     private void failed(Region region, RuntimeException failure) {

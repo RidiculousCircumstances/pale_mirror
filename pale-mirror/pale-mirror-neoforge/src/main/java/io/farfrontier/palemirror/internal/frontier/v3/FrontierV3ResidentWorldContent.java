@@ -91,7 +91,8 @@ final class FrontierV3ResidentWorldContent {
         if (observedAt == level.getGameTime()) return;
         observedAt = level.getGameTime();
         var demands = FrontierV3ResidentNavigation.knowledgeDemands(environment);
-        terrain.advance(level, environment, demands,
+        var shortcuts = FrontierV3ResidentNavigation.shortcutKnowledgeDemands(environment);
+        terrain.advance(level, environment, demands, shortcuts,
                 FrontierV3ResidentNavigation.liveKnowledgeConsumers(environment),
                 region -> FrontierV3ResidentNavigation.knowledgeConsumers(environment, region),
                 this::needsTerrainSurvey,
@@ -102,11 +103,13 @@ final class FrontierV3ResidentWorldContent {
                     geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(next));
                     FrontierV3ResidentNavigation.coverageObserved(environment);
                     var region = survey.tiles().keySet().iterator().next();
-                    var changed = demands.stream().filter(p -> p.x() >> 4 == region.x() && p.z() >> 4 == region.z())
+                    var changed = java.util.stream.Stream.concat(demands.stream(), shortcuts.stream())
+                            .filter(p -> p.x() >> 4 == region.x() && p.z() >> 4 == region.z())
                             .collect(java.util.stream.Collectors.toSet());
+                    FrontierV3ResidentNavigation.shortcutGeometryObserved(changed);
                     FrontierV3ResidentNavigation.geometryObserved(environment, changed);
                 }, this::enqueue);
-        if (!demandCursor.hasNext()) demandCursor = FrontierV3ResidentNavigation.knowledgeDemands(environment).iterator();
+        if (!demandCursor.hasNext()) demandCursor = java.util.stream.Stream.concat(demands.stream(), shortcuts.stream()).iterator();
         for (int i = 0; i < 125 && demandCursor.hasNext() && dirty.size() < MAX_PENDING; i++) {
             var point = demandCursor.next();
             // A coarse sample addresses a whole missing column. Observing its
@@ -150,6 +153,14 @@ final class FrontierV3ResidentWorldContent {
         lastCaptured = observations.size();
         if (observations.isEmpty()) return;
         publish(environment, observations); dirty.removeAll(observations.keySet());
+        if (!shortcuts.isEmpty()) {
+            var confirmed = new HashSet<BlockPosition>();
+            for (var marker : shortcuts) {
+                var observation = observations.get(marker);
+                if (observation != null && observation.cell().isPresent()) confirmed.add(marker);
+            }
+            FrontierV3ResidentNavigation.shortcutGeometryObserved(confirmed);
+        }
         terrain.observed(observations.keySet());
     }
     Map<String, Object> diagnostic() {

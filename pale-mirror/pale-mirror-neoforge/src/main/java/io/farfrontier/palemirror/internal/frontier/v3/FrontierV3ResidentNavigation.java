@@ -21,6 +21,9 @@ final class FrontierV3ResidentNavigation {
     private static final AtomicBoolean calculationReady = new AtomicBoolean();
     private static final PedestrianPreparationWaitIndex waits = new PedestrianPreparationWaitIndex();
     private static final Map<PedestrianPreparationWaitIndex.Key, Runnable> wakes = new HashMap<>();
+    private record ShortcutSurvey(PedestrianDemandKey demand, BlockPosition point, long expiresAt) { }
+    private static final Map<PedestrianPreparationWaitIndex.Key, ShortcutSurvey> shortcutSurveys = new LinkedHashMap<>();
+    private static long shortcutSurveysRequested, shortcutSurveysConfirmed, shortcutsAdopted;
     private FrontierV3ResidentNavigation() { }
     static synchronized void start(FrontierV3ResidentEnvironment environment, Runnable signal) {
         if (owner != null) throw new IllegalStateException("resident navigation already has an owner");
@@ -65,6 +68,7 @@ final class FrontierV3ResidentNavigation {
         if (parallelism != workers.getCorePoolSize()) resizeWorkers(parallelism);
         if (allowance != null) allowance.close();
         tick = nativeTick;
+        shortcutSurveys.values().removeIf(value -> value.expiresAt() <= nativeTick);
         int slices = io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.NAVIGATION_SLICES_PER_TURN.get();
         allowance = new PedestrianPlanningAllowance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * slices);
         remainingNanos = (long) (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D);
@@ -111,6 +115,25 @@ final class FrontierV3ResidentNavigation {
         return owner.prepareOwnerSlices(key.owner(), urgency,
                 () -> Optional.of(PedestrianRoutePlanning.prepareReplay(view, reads, query)));
     }
+    static synchronized Optional<CompletableFuture<PedestrianShortcutSearch.Outcome>> prepareShortcut(
+            PedestrianPreparationWaitIndex.Key key, PedestrianShortcutSearch search) {
+        return owner == null ? Optional.empty()
+                : owner.prepareOwnerSlices(key.owner(), ScheduledExecutionUrgency.BACKGROUND, search::advance);
+    }
+    static synchronized boolean requestShortcutSurvey(PedestrianPreparationWaitIndex.Key key, PedestrianDemandKey demand,
+                                                       BlockPosition point, long expiresAt) {
+        if (owner == null || shortcutSurveys.size() >= 16) return false;
+        shortcutSurveys.put(key, new ShortcutSurvey(demand, point, expiresAt));
+        shortcutSurveysRequested++;
+        return true;
+    }
+    static synchronized boolean shortcutSurveyPending(PedestrianPreparationWaitIndex.Key key) {
+        return shortcutSurveys.containsKey(key);
+    }
+    static synchronized void releaseShortcutSurvey(PedestrianPreparationWaitIndex.Key key) {
+        shortcutSurveys.remove(key);
+    }
+    static synchronized void shortcutAdopted() { shortcutsAdopted++; }
     static synchronized PedestrianCalculationMemory nativeReads(PedestrianPreparationWaitIndex.Key key) { return waits.reads(key); }
     static synchronized boolean nativeReady(PedestrianPreparationWaitIndex.Key key) { return waits.ready(key); }
     /** Exact passive dependency evidence, requested only by an enabled activity capture. */
@@ -197,6 +220,8 @@ final class FrontierV3ResidentNavigation {
                 Map.entry("awaitingPublication", planner.awaitingPublicationCount()), Map.entry("retainedResults", planner.retainedResultCount()),
                 Map.entry("regionCache", planner.regionCacheDiagnostic()), Map.entry("searchRetention", planner.searchRetentionDiagnostic()),
                 Map.entry("goalFields", planner.goalFieldDiagnostic()),
+                Map.entry("shortcuts", Map.of("surveysRequested", shortcutSurveysRequested,
+                        "surveysConfirmed", shortcutSurveysConfirmed, "adopted", shortcutsAdopted, "waiting", shortcutSurveys.size())),
                 Map.entry("protectedResults", planner.protectedResultCount()), Map.entry("completed", planner.completedCount()),
                 Map.entry("outcomes", planner.completedOutcomes()), Map.entry("services", planner.serviceDiagnostics()), Map.entry("active", planner.activeDiagnostics()),
                 Map.entry("unknownGeometry", planner.knowledgeDiagnostics(8).stream().map(value -> Map.of(
@@ -207,16 +232,40 @@ final class FrontierV3ResidentNavigation {
                 Map.entry("resultInvalidations", planner.scopeResultInvalidations()), Map.entry("recentInvalidations", planner.scopeInvalidations()));
     }
     static synchronized Set<BlockPosition> knowledgeDemands(FrontierV3ResidentEnvironment environment) { require(environment); return planner.knowledgeDemands(waits.retainedKeys()); }
+    static synchronized Set<BlockPosition> shortcutKnowledgeDemands(FrontierV3ResidentEnvironment environment) {
+        require(environment);
+        var points = new LinkedHashSet<BlockPosition>();
+        shortcutSurveys.values().forEach(value -> points.add(value.point()));
+        return points;
+    }
     static synchronized Set<PedestrianDemandKey> knowledgeConsumers(FrontierV3ResidentEnvironment environment,
-            PedestrianGeometryRevision.Region region) { require(environment); return planner.knowledgeConsumers(region, waits.retainedKeys()); }
+            PedestrianGeometryRevision.Region region) {
+        require(environment);
+        var required = planner.knowledgeConsumers(region, waits.retainedKeys());
+        if (shortcutSurveys.isEmpty()) return required;
+        var consumers = new HashSet<>(required);
+        for (var survey : shortcutSurveys.values())
+            if (survey.point().x() >> 4 == region.x() && survey.point().z() >> 4 == region.z()) consumers.add(survey.demand());
+        return consumers;
+    }
     static synchronized Set<PedestrianDemandKey> liveKnowledgeConsumers(FrontierV3ResidentEnvironment environment) {
-        require(environment); return waits.retainedKeys();
+        require(environment);
+        if (shortcutSurveys.isEmpty()) return waits.retainedKeys();
+        var live = new HashSet<>(waits.retainedKeys());
+        shortcutSurveys.values().forEach(value -> live.add(value.demand()));
+        return live;
     }
     static synchronized void coverageObserved(FrontierV3ResidentEnvironment environment) {
         require(environment); planner.coverageObserved(); calculationReady.set(true); ready.run();
     }
     static synchronized void geometryObserved(FrontierV3ResidentEnvironment environment, Set<BlockPosition> positions) {
-        require(environment); planner.geometryObserved(positions); calculationReady.set(true); ready.run();
+        require(environment);
+        planner.geometryObserved(positions); calculationReady.set(true); ready.run();
+    }
+    static synchronized void shortcutGeometryObserved(Set<BlockPosition> positions) {
+        int pending = shortcutSurveys.size();
+        shortcutSurveys.values().removeIf(value -> positions.contains(value.point()));
+        shortcutSurveysConfirmed += pending - shortcutSurveys.size();
     }
     private static void require(FrontierV3ResidentEnvironment environment) {
         if (owner != environment) throw new IllegalStateException("foreign resident navigation owner");
@@ -224,7 +273,8 @@ final class FrontierV3ResidentNavigation {
     static synchronized void forget(FrontierV3ResidentEnvironment environment) {
         if (owner != environment) return;
         if (allowance != null) allowance.close();
-        waits.clear(); wakes.clear(); workers.shutdownNow();
+        waits.clear(); wakes.clear(); shortcutSurveys.clear(); workers.shutdownNow();
+        shortcutSurveysRequested = shortcutSurveysConfirmed = shortcutsAdopted = 0;
         try { binding.close(); } catch (Exception error) { throw new IllegalStateException("resident route binding did not close", error); }
         finally { owner = null; planner = null; workers = null; binding = null; allowance = null; ready = null; tick = Long.MIN_VALUE; }
     }

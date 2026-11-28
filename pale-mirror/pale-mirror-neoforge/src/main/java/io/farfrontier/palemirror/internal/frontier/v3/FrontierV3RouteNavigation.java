@@ -82,7 +82,11 @@ final class FrontierV3RouteNavigation {
                 || result.status() == FrontierV3MinecraftGoalNavigation.Status.WAITING
                 || result.blockReason().equals(Optional.of(FrontierV3GoalNavigation.BlockReason.TRAFFIC_BLOCKED));
         if (continuing && journey.permission().current(actor)) JOURNEYS.put(actor, journey);
-        else { JOURNEYS.remove(actor); releaseRouteWait(actor); }
+        else {
+            JOURNEYS.remove(actor);
+            releaseRouteWait(actor);
+            FrontierV3ShortcutNavigation.stop(actor);
+        }
     }
 
     private static FrontierV3MinecraftGoalNavigation.Result pursueRetained(ServerLevel level, Mob actor,
@@ -164,15 +168,24 @@ final class FrontierV3RouteNavigation {
             var continued = afterTransitHandoff(leg, passing.orElseThrow());
             if (continued.isEmpty()) {
                 LEGS.remove(actor);
+                FrontierV3ShortcutNavigation.stop(actor);
                 return pursueSelected(level, actor, goal, permission); // Original semantic goal remains unacknowledged.
             }
             leg = continued.orElseThrow(); LEGS.put(actor, leg);
+        }
+        var shortcut = FrontierV3ShortcutNavigation.betterRoute(level, actor, leg, permission);
+        if (!shortcut.isEmpty()) {
+            releaseRouteWait(actor);
+            FrontierV3MinecraftGoalNavigation.stop(actor);
+            leg = leg(goal, shortcut, 0);
+            LEGS.put(actor, leg);
         }
         var result = pursueLeg(level, actor, leg, permission);
         if (refineLocalRefusal(result)) {
             // A terminal native attempt can also be a failed fallback from a
             // transit leg. Its refusal must return to the shared route graph;
             // retaining that direct leg forever prevents any further refinement.
+            FrontierV3ShortcutNavigation.stop(actor);
             if (!leg.stations().stream().allMatch(goal.legalStations()::contains) && local(actor, goal.legalStations())) {
                 leg = new Leg(goal, goal.legalStations(), 0, goal.legalStations());
                 LEGS.put(actor, leg);
@@ -197,6 +210,7 @@ final class FrontierV3RouteNavigation {
         if (next == leg.route().size() - 1) {
             // Refine the next prefix from the actual body, retaining the same order.
             LEGS.remove(actor);
+            FrontierV3ShortcutNavigation.stop(actor);
             return pursueSelected(level, actor, goal, permission);
         }
         leg = leg(goal, leg.route(), next); LEGS.put(actor, leg);
@@ -362,5 +376,8 @@ final class FrontierV3RouteNavigation {
         var pending = ROUTE_WAITS.remove(actor);
         if (pending != null) FrontierV3ResidentNavigation.releaseNative(pending.key());
     }
-    static void stop(Mob actor) { releaseRouteWait(actor); LEGS.remove(actor); RETRIES.remove(actor); JOURNEYS.remove(actor); }
+    static void stop(Mob actor) {
+        FrontierV3ShortcutNavigation.stop(actor);
+        releaseRouteWait(actor); LEGS.remove(actor); RETRIES.remove(actor); JOURNEYS.remove(actor);
+    }
 }
