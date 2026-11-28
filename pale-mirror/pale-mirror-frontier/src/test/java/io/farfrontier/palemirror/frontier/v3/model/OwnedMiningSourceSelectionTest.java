@@ -126,6 +126,35 @@ class OwnedMiningSourceSelectionTest {
         var home = WORLD.bootstrap().settlements().getFirst().id();
         var primary = NativeMineralProspects.read(WORLD, home).stream()
                 .map(NativeMineralProspects.Prospect::source).collect(java.util.stream.Collectors.toSet());
+        var blockedEntrances = indexedStoneEntrances();
+        var selection = selection();
+        Optional<Optional<ExtractionOwnerState.Pending>> result = Optional.empty();
+        while (result.isEmpty() && !Thread.currentThread().isInterrupted())
+            result = step(selection, WORLD, (geometry, from, to) -> blockedEntrances.contains(to) ? denied() : found(from, to)).result();
+        var origin = (io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionOrigin.Surveyed)
+                result.orElseThrow().orElseThrow().site().origin();
+        assertFalse(primary.contains(origin.target().source()));
+        assertFalse(blockedEntrances.contains(origin.target().entrance()));
+    }
+    @Test void rejectedBlueprintDoesNotRequireAHostTurnBeforeTheNextCpuSlice() {
+        var observations = new HashMap<BlockPosition, NavigationObservation>();
+        indexedStoneEntrances().forEach(entrance -> observations.put(entrance.support(), NavigationObservation.unavailable(NavigationObservation.Kind.NOT_OBSERVED)));
+        var obstructed = WORLD.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(new NavigationGeometryState(1, observations)));
+        var selection = selection();
+        while (!Thread.currentThread().isInterrupted()) {
+            var prepared = PedestrianRoutePlanning.prepareCursor((geometry, from, to) -> {
+                throw new AssertionError("invalid blueprints must never make a route request");
+            }, PedestrianCalculationMemory.empty(), () -> selection.advance(obstructed));
+            assertTrue(prepared.observation().result().isEmpty());
+            if (!selection.gate().equals("BLUEPRINT_REJECTED")) continue;
+            assertTrue(PedestrianRoutePlanning.completedStep(prepared).isEmpty(),
+                    "a CPU-only yield must retain the cursor in the worker scheduler");
+            return;
+        }
+        fail("expected a rejected blueprint");
+    }
+    private static Set<SurfaceAnchor> indexedStoneEntrances() {
+        var home = WORLD.bootstrap().settlements().getFirst().id();
         var blockedEntrances = new HashSet<SurfaceAnchor>();
         int maximumDistance = WORLD.bootstrap().ruleset().extraction().nativeSources().orElseThrow().maximumInitialDepth() + 2;
         for (var prospect : NativeMineralProspects.read(WORLD, home)) {
@@ -138,13 +167,6 @@ class OwnedMiningSourceSelectionTest {
                     blockedEntrances.add(SurfaceAnchor.at(x, source.y() + distance - 2, z));
             }
         }
-        var selection = selection();
-        Optional<Optional<ExtractionOwnerState.Pending>> result = Optional.empty();
-        while (result.isEmpty() && !Thread.currentThread().isInterrupted())
-            result = step(selection, WORLD, (geometry, from, to) -> blockedEntrances.contains(to) ? denied() : found(from, to)).result();
-        var origin = (io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionOrigin.Surveyed)
-                result.orElseThrow().orElseThrow().site().origin();
-        assertFalse(primary.contains(origin.target().source()));
-        assertFalse(blockedEntrances.contains(origin.target().entrance()));
+        return blockedEntrances;
     }
 }

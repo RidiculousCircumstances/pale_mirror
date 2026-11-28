@@ -187,7 +187,9 @@ public final class OwnedMiningSourceSelection {
                 && input.mines().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.site().equals(source.deposit().site().id()));
     }
     private void next(NativeMineralRules policy) {
-        PedestrianRoutePlanning.retireCompletedReadPhase();
+        // Failed blueprints never reached navigation; another CPU slice can
+        // continue directly without publishing an empty route checkpoint.
+        if (target != null) PedestrianRoutePlanning.retireCompletedReadPhase();
         target = null; plan = null; departure = 0; pendingOrigins.clear(); rejectedComponents.clear();
         if (++distance > policy.maximumInitialDepth() + 2) { distance = 1; if (++direction == OUTWARD.size()) { direction = 0; candidate++; } }
     }
