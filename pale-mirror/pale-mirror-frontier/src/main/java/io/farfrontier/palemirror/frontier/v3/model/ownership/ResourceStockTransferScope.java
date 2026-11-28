@@ -21,6 +21,8 @@ public final class ResourceStockTransferScope {
             instruction.requireSourceEvidence(stock.resources()); return;
         }
         var account = stock.resources().requireActorOrderSource(order);
+        if (!stock.allocations().permitsStationPickup(stock.owner(), order))
+            throw new IllegalArgumentException("machine pickup would withdraw committed station inputs");
         if (!account.custody().equals(endpoint.spec().custody(endpoint.port())))
             throw new IllegalArgumentException("machine pickup changed its declared canonical compartment");
         var source = stock.sources().containers().get(endpoint.containerId());

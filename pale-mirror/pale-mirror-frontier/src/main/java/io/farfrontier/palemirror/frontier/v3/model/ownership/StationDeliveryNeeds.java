@@ -31,7 +31,10 @@ public final class StationDeliveryNeeds {
             long backedHeatFloor, Map<String, Integer> successorInputs, Collection<CargoDeliveryNeed> previous, Collection<LogisticsJob> couriers) {
         var result = new ArrayList<>(readPorts(rules, state, stock, stores, equipment, exterior, speed, tick, backedHeatFloor, successorInputs, previous));
         var accepted = stock.allocations().plan().flatMap(plan -> plan.step(state.owner()));
-        if (accepted.isEmpty()) return prioritizeActiveHeat(rules, state, stock, tick, couriers, result);
+        if (accepted.isEmpty()) {
+            reclaimReleasedInputs(state, stock, exterior, result);
+            return prioritizeActiveHeat(rules, state, stock, tick, couriers, result);
+        }
         var step = accepted.orElseThrow();
         // A committed first batch can receive its materials and heat together.
         // Physical arrival is still required before binding the operation.
@@ -59,6 +62,31 @@ public final class StationDeliveryNeeds {
                     new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity))), priority));
         }
         return prioritizeActiveHeat(rules, state, stock, tick, couriers, result);
+    }
+    private static void reclaimReleasedInputs(ProductionStationOwnerState state, ResourceStockState stock, SurfaceAnchor exterior,
+            List<CargoDeliveryNeed> result) {
+        if (!stock.allocations().releasesStationInputs(state.owner()) || state.supply().isPresent()
+                || state.machine().operation().isPresent() || state.pending().isPresent()) return;
+        var plan = stock.allocations().plan().orElseThrow();
+        var wanted = new HashSet<>(plan.shortfalls().keySet());
+        plan.chain().forEach(process -> {
+            wanted.addAll(process.inputs().keySet());
+            wanted.addAll(process.fuels().keySet());
+        });
+        if (wanted.isEmpty()) return;
+        for (var section : List.of(ActorContainerItemOrder.StationPort.INPUT, ActorContainerItemOrder.StationPort.FUEL)) {
+            if (section == ActorContainerItemOrder.StationPort.FUEL && state.station().fuelSlot().isEmpty()) continue;
+            var pickup = port(state, section, exterior);
+            var account = stock.resources().accounts().get(ContainerResourceAccounts.id(pickup.custody()));
+            if (account == null) continue;
+            for (var item : account.lotQuantities().keySet().stream().map(stock.resources().lots()::get)
+                    .map(ResourceLot::itemKind).filter(wanted::contains).distinct().sorted().toList()) {
+                int quantity = stock.resources().unclaimedQuantity(account.id(), state.home(), item);
+                if (quantity > 0) result.add(new CargoDeliveryNeed(state.owner(),
+                        id(state, 0, "reclaim-" + (section == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + item),
+                        new CargoDeliveryNeed.Collect(pickup), new CargoDeliveryNeed.Material(item, Math.min(64, quantity)), true));
+            }
+        }
     }
     private static long urgentFuel(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
             int speed, long tick, String item, boolean backedInputs) {

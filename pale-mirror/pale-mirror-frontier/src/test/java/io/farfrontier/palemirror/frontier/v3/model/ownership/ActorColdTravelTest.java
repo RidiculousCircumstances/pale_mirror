@@ -39,8 +39,10 @@ class ActorColdTravelTest {
         state = state.apply(event(state, new ActorBodyOwnerEvent.Observed(new ActorBodyPresent(id, at.body(), at.condition().health(),
                 at.body(), at.condition().health(), Optional.empty(), Optional.empty()))), BOUNDS);
         var live = state; var airborne = at.body().offset(0, 1, 0);
+        var formerContact = new ActorDeparturePose(id, new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(
+                airborne.supportingSurface(), .5, airborne.y(), .5));
         state = state.apply(event(state, new ActorBodyOwnerEvent.Observed(new ActorBodyUnloaded(id, at.body(), at.condition().health(),
-                airborne, at.condition().health(), Optional.empty(), Optional.empty(), Optional.empty()))), BOUNDS);
+                airborne, at.condition().health(), Optional.empty(), Optional.empty(), Optional.of(formerContact)))), BOUNDS);
         var vacancy = new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1);
         var settle = event(state, new ActorBodyOwnerEvent.ColdSettled(vacancy, airborne, ROUTE.getFirst()));
         var landed = state.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(settle)), BOUNDS);
@@ -48,6 +50,7 @@ class ActorColdTravelTest {
         assertEquals(at.body(), restored.body().location().body());
         assertEquals(at.condition(), restored.body().location().condition());
         assertEquals(state.body().recovery(), restored.body().recovery());
+        assertTrue(restored.body().location().departurePose().isEmpty());
         assertTrue(restored.travel().isEmpty(), "settling is not travel or task arrival");
         assertSame(restored, restored.apply(settle, BOUNDS));
         assertThrows(IllegalArgumentException.class, () -> restored.apply(event(restored, settle.change()), BOUNDS),

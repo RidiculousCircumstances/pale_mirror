@@ -127,6 +127,9 @@ public final class FrontierV3TemporalBakery {
         var stage = grant(state); return stage == null || stage == Stage.BAKE;
     }
     boolean allowsNeed(ProductionStationOwnerState station, CargoDeliveryNeed need, FungibleResourceLedger stock) {
+        if (need.fungibleCollection() && need.route() instanceof CargoDeliveryNeed.Collect collect
+                && collect.pickup() instanceof ShipmentEndpoint.ProductionPort port && port.port() != ActorContainerItemOrder.StationPort.OUTPUT)
+            return !manages(station);
         if (need.fungibleCollection()) {
             var material = (CargoDeliveryNeed.Material) need.payload();
             var output = stock.accounts().get(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)));

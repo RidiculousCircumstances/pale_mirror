@@ -191,8 +191,9 @@ final class FrontierV3OwnedBodyTravel {
             }
             if (route.settling().isPresent()) {
                 var settling = route.settling().orElseThrow();
-                if (!settling.from().equals(body.location().body()) || !settling.vacancy().equals(vacancy.orElseThrow())
-                        || body.location().departurePose().isPresent()) { clear(); gate = "REVALIDATING_COLD_CONTACT"; return true; }
+                if (!settling.from().equals(body.location().body()) || !settling.vacancy().equals(vacancy.orElseThrow())) {
+                    clear(); gate = "REVALIDATING_COLD_CONTACT"; return true;
+                }
                 confirmation.change(command("cold-settle", state.sequence()), settling);
                 clear(); gate = "SETTLING_COLD_CONTACT"; return true;
             }
@@ -240,8 +241,8 @@ final class FrontierV3OwnedBodyTravel {
             Supplier<PedestrianRoutePlanning.Prepared<Optional<Route>>> read = () -> PedestrianRoutePlanning.prepare(view, reads, () -> {
                 try {
                     var knowledge = selected.knowledge().get();
-                    var landing = vacancy.isPresent() && location.departurePose().isEmpty()
-                            ? PedestrianVerticalSettlement.confirmed(location.body(), knowledge.geometry(), location.navigationProfile())
+                    var landing = vacancy.isPresent()
+                            ? PedestrianVerticalSettlement.confirmed(location, knowledge.geometry())
                             : Optional.<SurfaceAnchor>empty();
                     if (landing.isPresent()) return Optional.of(new Route(selected, new ActorBodyOwnerEvent.ColdSettled(
                             vacancy.orElseThrow(), location.body(), landing.orElseThrow()), location.navigationProfile()));

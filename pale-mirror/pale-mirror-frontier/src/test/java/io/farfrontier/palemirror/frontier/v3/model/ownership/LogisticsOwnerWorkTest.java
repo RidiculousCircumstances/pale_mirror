@@ -65,6 +65,16 @@ class LogisticsOwnerWorkTest {
         var outstanding = state.changed(courier, Optional.of(access));
         assertTrue(review(outstanding, current).jobs().get(ACTOR).release().isEmpty(), "cargo authority must settle before body handoff");
     }
+    @Test void completedCargoReleasesTheGrantWhenTheNativeBodyIsAbsent() {
+        var courier = job(ACTOR, LogisticsJob.Phase.CLEARING, new SubjectId("delivery:absent-courier"));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);
+        var at = input(ACTOR, authority(ACTOR, true), stock(), TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        assertEquals(state, review(state, at));
+        var absent = new LogisticsReview.Input(at.authority(), at.body(), at.resources(), at.economy(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, Optional.empty(), at.tick(), false, Optional.empty(), true);
+        assertEquals(courier.grant().execution(), review(state, absent).jobs().get(ACTOR).release().orElseThrow().execution());
+    }
     @Test void aCourierCanRetargetItsExitWhileAnotherCourierBorrowsStock() {
         var courier = job(ACTOR, LogisticsJob.Phase.CLEARING, new SubjectId("delivery:completed"));
         var other = job(OTHER, LogisticsJob.Phase.TAKE, new SubjectId("delivery:next"));
@@ -100,6 +110,19 @@ class LogisticsOwnerWorkTest {
         assertEquals(LogisticsJob.Phase.CLEARING, retired.jobs().get(ACTOR).phase());
         assertTrue(retired.stock().isEmpty());
         assertTrue(source.resources().accounts().values().stream().allMatch(account -> account.custody() instanceof ResourceCustody.Container));
+    }
+    @Test void aRetainedWarehousePickupWithNoSpendableStockReleasesItsCourierWithoutBorrowingAgain() {
+        var courier = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:warehouse-overcommitted"));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);
+        var economy = owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
+        String iron = "minecraft:iron_ingot";
+        var plan = new SettlementProductionPlan(economy, 1, Set.of(RECEIVER), Set.of(iron), List.of(), Map.of(),
+                List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(), List.of());
+        var stock = stock().apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan));
+        var result = review(state, input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        assertEquals(LogisticsJob.Phase.CLEARING, result.jobs().get(ACTOR).phase());
+        assertTrue(result.stock().isEmpty());
+        assertEquals(4, stock.resources().totalQuantity(HOME, iron));
     }
     private static LogisticsReview.Input withClearance(LogisticsReview.Input input, Optional<SurfaceAnchor> clearance) {
         return new LogisticsReview.Input(input.authority(), input.body(), input.resources(), input.economy(), input.actuation(), input.arrival(), input.coldActor(),

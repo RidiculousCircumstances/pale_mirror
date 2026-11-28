@@ -25,7 +25,7 @@ public record ActorBodyOwnerState(ActorBodyState body, Optional<ActorBodyOwnerEv
             settled.vacancy().require(body);
             long rise = (long) settled.landing().y() - body.location().supportingSurface().y();
             var profile = body.location().navigationProfile();
-            if (travel.isPresent() || !body.location().body().equals(settled.from()) || body.location().departurePose().isPresent()
+            if (travel.isPresent() || !body.location().body().equals(settled.from())
                     || !bounds.contains(settled.landing().support()) || rise > profile.stepUpBlocks() || -rise > profile.dropBlocks())
                 throw new IllegalArgumentException("COLD settling lost its vacant pose or bounded vertical contact");
             var moved = new ActorBodyState(body.owner(), body.location().withBody(settled.landing().standingBody()), body.recovery());

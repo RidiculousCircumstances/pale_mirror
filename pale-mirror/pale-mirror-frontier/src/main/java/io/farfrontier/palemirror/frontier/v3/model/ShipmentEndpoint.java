@@ -67,8 +67,8 @@ public sealed interface ShipmentEndpoint extends ResourceSourceEndpoint permits 
             return new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(spec, port);
         }
         @Override public ActorContainerItemOrder.ContainerEndpoint pickupPort() {
-            if (port != ActorContainerItemOrder.StationPort.OUTPUT)
-                throw new IllegalArgumentException("logistics cannot withdraw reserved machine inputs or fuel");
+            if (port == ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET)
+                throw new IllegalArgumentException("resource logistics cannot withdraw the exact maintenance target");
             return new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(spec, port);
         }
     }

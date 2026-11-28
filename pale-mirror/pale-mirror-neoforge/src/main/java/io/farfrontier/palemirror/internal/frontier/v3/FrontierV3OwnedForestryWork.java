@@ -122,11 +122,8 @@ final class FrontierV3OwnedForestryWork {
         List<ForestryOwnerState.Source> trees;
         KnownPedestrianRouteKnowledge knowledge;
         PedestrianContactSet pickups;
-        PedestrianAlternativeRoutes<ForestryOwnerState.Source> treeRoutes;
-        List<ForestryOwnerState.Source> routeCandidates = List.of();
-        private final Set<SurfaceAnchor> rejectedPickups = new HashSet<>();
         SurfaceAnchor pickup;
-        int person, tool, firstTree;
+        int person, tool, treeIndex;
         final Set<TreeId> explorationSources = new HashSet<>();
         boolean mixedGeometry;
         volatile ActivityTrace.Scope traceScope;
@@ -143,8 +140,7 @@ final class FrontierV3OwnedForestryWork {
                 var facts = new TreeMap<String, Object>();
                 facts.put("peopleEligible", people == null ? -1 : people.size()); facts.put("tools", input.tools().size());
                 facts.put("trees", trees == null ? -1 : trees.size()); facts.put("personCursor", person); facts.put("toolCursor", tool);
-                facts.put("treeCursor", firstTree);
-                if (treeRoutes != null) facts.put("routeProgress", treeRoutes.progress());
+                facts.put("treeCursor", treeIndex);
                 facts.put("routeReason", routeReason); facts.put("source", traceSource); facts.put("tool", traceTool);
                 facts.put("worker", traceWorker); facts.put("workerHot", traceWorkerHot); facts.put("sourceNative", traceSourceNative);
                 facts.put("sourcePermitsCold", traceSourceCold); facts.put("explorationSources", result.map(Result::explorationSources).orElse(Set.of()));
@@ -158,17 +154,16 @@ final class FrontierV3OwnedForestryWork {
             }
             return result;
         }
-        private void nextTreeBatch() {
-            firstTree = Math.min(trees.size(), firstTree + TREES_PER_SEARCH);
-            resetContacts();
-        }
         private void resetContacts() {
-            treeRoutes = null;
-            routeCandidates = List.of();
             knowledge = null;
             pickups = null;
             pickup = null;
-            rejectedPickups.clear();
+        }
+        private Optional<Result> nextTool() {
+            tool++;
+            treeIndex = 0;
+            resetContacts();
+            return Optional.empty();
         }
         private Optional<Result> advanceStep() {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.forest().owner().subject();
@@ -190,17 +185,17 @@ final class FrontierV3OwnedForestryWork {
                 traceGate = person >= people.size() ? "WORKERS_EXHAUSTED" : trees.isEmpty() ? "NO_AVAILABLE_TREE" : "WORKER_LIMIT";
                 return Optional.of(new Result(Optional.empty(), person >= people.size() && !people.isEmpty() ? explorationSources : Set.of()));
             }
-            if (tool >= input.tools().size()) { person++; tool = 0; firstTree = 0; resetContacts(); return Optional.empty(); }
-            if (firstTree >= trees.size()) { tool++; firstTree = 0; resetContacts(); return Optional.empty(); }
+            if (tool >= input.tools().size()) { person++; tool = 0; treeIndex = 0; resetContacts(); return Optional.empty(); }
+            if (treeIndex >= trees.size()) return nextTool();
             var worker = people.get(person); var source = input.tools().get(tool); var item = source.state();
             toolRouteReady = false; routeReason = "";
             traceTool = item.lastItem().itemKind();
             traceWorker = worker.authority().owner().subject().value(); traceWorkerHot = worker.hot();
             if (!(source.hot() || source.cold()) || item.retired() || item.nativePending() || item.reservation().isPresent()
                     || !(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(source.storage().container().id())
-                    || !rules.tools().serviceable(item.item(), rules.forestry().tool())) { traceGate = "TOOL_UNAVAILABLE"; tool++; firstTree = 0; resetContacts(); return Optional.empty(); }
+                    || !rules.tools().serviceable(item.item(), rules.forestry().tool())) { traceGate = "TOOL_UNAVAILABLE"; return nextTool(); }
             var declared = EquipmentSourceAccess.pickup(source.storage(), item.item(), input.geometry().bootstrap());
-            if (declared.isEmpty()) { traceGate = "NO_PICKUP_CONTACT"; tool++; firstTree = 0; resetContacts(); return Optional.empty(); }
+            if (declared.isEmpty()) { traceGate = "NO_PICKUP_CONTACT"; return nextTool(); }
             var declaredEndpoint = declared.orElseThrow();
             var returnEndpoint = source.returning().container().storage().orElseThrow().endpoint();
             var returnSlot = slot.containerId().equals(returnEndpoint.containerId()) ? slot : new InventoryCustody.ContainerSlot(returnEndpoint.containerId(), 0);
@@ -215,15 +210,15 @@ final class FrontierV3OwnedForestryWork {
                 if (pickups == null) pickups = new PedestrianContactSet(EquipmentSourceAccess.pickupContacts(
                         source.storage(), declaredEndpoint));
                 if (!pickups.advance(knowledge::clearStation, budget)) return Optional.empty();
-                var targets = pickups.targets().stream().filter(point -> !rejectedPickups.contains(point)).toList();
-                if (targets.isEmpty()) { nextTreeBatch(); return Optional.empty(); }
+                var targets = pickups.targets();
+                if (targets.isEmpty()) return nextTool();
                 try {
                     var request = knowledge.routeToAnyRequest(worker.facts().location().supportingSurface(), targets, PedestrianRouteExtent.ACTIVITY_SEGMENT);
                     pickup = KnownPedestrianNavigation.approach(request).destination().orElseThrow();
                 }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) {
                     routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), "");
-                    if (!wait.awaitable()) { tool++; firstTree = 0; resetContacts(); }
+                    if (!wait.awaitable()) return nextTool();
                     return Optional.empty();
                 }
             }
@@ -233,44 +228,31 @@ final class FrontierV3OwnedForestryWork {
                     new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, worker.authority().acceptedSequences().getOrDefault(controller, 0L) + 1),
                     worker.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.FORESTRY, input.forest().jobId(input.forest().workSequence() + 1),
                         ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
-            if (treeRoutes == null) {
-                int end = Math.min(trees.size(), firstTree + TREES_PER_SEARCH);
-                routeCandidates = trees.subList(firstTree, end).stream().filter(candidate ->
-                        sourceUsable(candidate, worker.hot()) && TreeFelling.affordableLogs(candidate.tree(), item.item(), rules) > 0).toList();
-                var rejected = new HashMap<SurfaceAnchor, Set<TreeId>>();
-                input.rejected().forEach(value -> rejected.computeIfAbsent(value.station(), ignored -> new HashSet<>()).add(value.tree()));
-                treeRoutes = new PedestrianAlternativeRoutes<>(routeCandidates, candidate -> {
-                    var selected = candidate.tree();
-                    traceSource = selected.declaration().id().value().toString();
-                    traceSourceCold = candidate.surface().filter(value -> value.permitsCold(selected)).isPresent();
-                    traceSourceNative = candidate.surface().filter(value -> !value.cold() && value.loading().isEmpty()).isPresent();
-                    int logs = TreeFelling.affordableLogs(selected, item.item(), rules);
-                    var felling = TreeFelling.prepareKnown(selected, acquire.successor(), pickup, acquire.successor().activityOwnerId().value(),
-                            rules.forestry(), logs);
-                    traceWorkContact = felling.batch().contact().toString();
-                    var access = knowledge.interactionAccess(felling.batch().contact(),
-                            io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN);
-                    contactCoverageComplete = access.coverageComplete();
-                    observedContacts = access.candidates().size();
-                    var possible = access.candidates().stream()
-                            .filter(point -> !rejected.getOrDefault(point, Set.of()).contains(selected.declaration().id())).toList();
-                    if (possible.isEmpty()) explorationSources.add(selected.declaration().id());
-                    return possible;
-                }, TREES_PER_SEARCH);
+            traceGate = "TREE_CONTACT";
+            // The first leg ends at the tool. The retained job prepares its
+            // approach to the tree while the resident walks to this pickup.
+            while (treeIndex < trees.size() && budget.tryAcquire()) {
+                var candidate = trees.get(treeIndex++);
+                var selected = candidate.tree();
+                int logs = TreeFelling.affordableLogs(selected, item.item(), rules);
+                if (logs == 0 || !sourceUsable(candidate, worker.hot())) continue;
+                traceSource = selected.declaration().id().value().toString();
+                traceSourceCold = candidate.surface().filter(value -> value.permitsCold(selected)).isPresent();
+                traceSourceNative = candidate.surface().filter(value -> !value.cold() && value.loading().isEmpty()).isPresent();
+                var felling = TreeFelling.prepareKnown(selected, acquire.successor(), pickup, acquire.successor().activityOwnerId().value(),
+                        rules.forestry(), logs);
+                traceWorkContact = felling.batch().contact().toString();
+                var access = knowledge.interactionAccess(felling.batch().contact(),
+                        io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN);
+                contactCoverageComplete = access.coverageComplete();
+                observedContacts = access.candidates().size();
+                var station = access.candidates().stream().filter(knowledge::clearStation)
+                        .filter(point -> !input.rejected().contains(new TreeContact(selected.declaration().id(), point)))
+                        .min(Comparator.comparingLong(point -> point.support().manhattanDistance(pickup.support())));
+                if (station.isPresent())
+                    return offer(rules, worker, item, endpoint, returnEndpoint, returnSlot, acquire, candidate, station.orElseThrow(), logs);
+                explorationSources.add(selected.declaration().id());
             }
-            traceGate = "TREE_ROUTE";
-            var result = treeRoutes.advance((from, targets) -> knowledge.routeToAnyRequest(from, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT),
-                    pickup, knowledge::clearStation, budget);
-            if (result.isEmpty()) return Optional.empty();
-            var selected = result.orElseThrow();
-            if (selected.isPresent()) {
-                var choice = selected.orElseThrow();
-                return offer(rules, worker, item, endpoint, returnEndpoint, returnSlot, acquire, choice.value(),
-                        choice.route().destination().orElseThrow(), TreeFelling.affordableLogs(choice.value().tree(), item.item(), rules));
-            }
-            traceGate = "NO_KNOWN_WORK_CONTACT";
-            routeCandidates.forEach(candidate -> explorationSources.add(candidate.tree().declaration().id()));
-            nextTreeBatch();
             return Optional.empty();
         }
 

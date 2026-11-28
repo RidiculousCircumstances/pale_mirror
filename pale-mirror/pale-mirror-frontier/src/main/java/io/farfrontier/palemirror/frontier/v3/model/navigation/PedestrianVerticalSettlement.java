@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
+import io.farfrontier.palemirror.frontier.v3.model.ActorLocation;
 import io.farfrontier.palemirror.frontier.v3.model.BodyPosition;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry;
@@ -43,5 +44,18 @@ public final class PedestrianVerticalSettlement {
                 surface.y() == pose.y() || geometry.collisions().filter(view -> NavigationBodyGeometry.contacts(view, surface, profile, .5, .5)
                         .stream().anyMatch(contact -> NavigationBodyGeometry.canDescend(view, profile,
                                 pose.x() + .5, pose.y(), pose.z() + .5, contact))).isPresent());
+    }
+
+    /** A retired physical contact may be superseded only by known geometry.
+     * Preserve exact sub-cell contact while it still fits the current terrain. */
+    public static Optional<SurfaceAnchor> confirmed(ActorLocation location, PedestrianRouteGeometry geometry) {
+        var result = confirmed(location.body(), geometry, location.navigationProfile());
+        return result.filter(ignored -> location.departurePose().map(pose -> {
+            var contact = pose.contact();
+            return geometry.clearanceKnown(contact.support()) && geometry.collisions().filter(view ->
+                    NavigationBodyGeometry.contacts(view, contact.support(), location.navigationProfile(),
+                            contact.x() - contact.support().x(), contact.z() - contact.support().z()).stream()
+                            .noneMatch(current -> Math.abs(current.feetY() - contact.feetY()) < 0.00001)).isPresent();
+        }).orElse(true));
     }
 }

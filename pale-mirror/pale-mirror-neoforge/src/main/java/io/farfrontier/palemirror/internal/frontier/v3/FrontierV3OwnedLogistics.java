@@ -478,6 +478,7 @@ final class FrontierV3OwnedLogistics {
             }
             var publicClearance = Optional.<SurfaceAnchor>empty();
             var clearance = Optional.<LogisticsReview.Clearance>empty();
+            boolean nativeBodyAbsent = entity == null && body.body().recovery().current().isEmpty();
             if (job != null && job.phase() == LogisticsJob.Phase.CLEARING) {
                 var at = body.body().location().supportingSurface();
                 var geometry = environment.geometry();
@@ -499,7 +500,7 @@ final class FrontierV3OwnedLogistics {
             }
             var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy, hot, arrival, coldActor, cold, sourceAction, transfer,
                     owner.refusedStock(), Optional.empty(), receiving, exact.item(), exactAction, exact.rejected(), publicClearance, unavailable,
-                    Optional.empty(), level.getGameTime(), receivingPending, clearance);
+                    Optional.empty(), level.getGameTime(), receivingPending, clearance, nativeBodyAbsent);
             var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (job != null && ActivityTrace.enabled(traceScope)) {
                 var diagnostic = new TreeMap<String, Object>();

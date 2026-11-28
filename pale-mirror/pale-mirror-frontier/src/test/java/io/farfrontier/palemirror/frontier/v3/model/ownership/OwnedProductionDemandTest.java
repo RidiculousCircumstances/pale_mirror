@@ -668,6 +668,44 @@ class OwnedProductionDemandTest {
         assertNotEquals(sticks.output(), successor.output());
     }
 
+    @Test void aReleasedOvenReturnsUsefulFuelAndAReplacementOrderProtectsIt() {
+        var oven = station("reclaim_bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var compartment = oven.station().custody(ActorContainerItemOrder.StationPort.FUEL);
+        var account = ContainerResourceAccounts.id(compartment);
+        var fuel = new SubjectId("lot:reclaim-coal");
+        var ledger = new FungibleResourceLedger(Map.of(fuel, new ResourceLot(fuel, HOME, "minecraft:coal", 2, "finite fuel", List.of())),
+                Map.of(), Map.of(account, new CustodyAccount(account, compartment, Map.of(fuel, 2), Map.of())), Map.of());
+        var stock = OwnedStockFixtures.fresh(STOCK, ledger, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var economy = guardEconomy(0).owner();
+        var decision = new SettlementProductionPlan(economy, 1, Set.of(STORE), Set.of("minecraft:coal"),
+                List.of(), Map.of("minecraft:coal", 2L), List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), List.of());
+        var released = stock.apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(economy, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), decision));
+        var need = StationDeliveryNeeds.read(RULES, oven, released, List.of(), List.of(), FLOOR, 1000, 0)
+                .stream().filter(CargoDeliveryNeed::fungibleCollection).findFirst().orElseThrow();
+        var pickup = ((CargoDeliveryNeed.Collect) need.route()).pickup();
+        assertEquals(compartment, pickup.custody());
+        assertEquals(new CargoDeliveryNeed.Material("minecraft:coal", 2), need.payload());
+        var resident = BOOTSTRAP.settlements().getFirst().residents().getFirst().id();
+        var take = new ActorContainerItemOrder(new SubjectId("work:courier-reclaim"), resident, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(account, compartment, new SubjectId("custody:reclaim-actor"), new ResourceCustody.Actor(resident),
+                        Optional.empty(), "minecraft:coal", Map.of(fuel, 2)), pickup.pickupPort(), pickup.station(), new ActorItemSlot.Pocket(0), 0, 1);
+        assertTrue(released.allocations().permitsStationPickup(STOCK, take));
+
+        var order = new StationSupplyOrder(oven.owner(), 1, BakeryRecipes.BREAD, 1, Map.of("minecraft:wheat", 3),
+                Optional.empty(), new SubjectId("lot:reclaim-replacement"));
+        var step = new SettlementProductionPlan.Step(order.output(), oven.owner(), order.recipe(), SettlementProductionPlan.Phase.SUPPLY,
+                oven.station().custody(ActorContainerItemOrder.StationPort.INPUT), Optional.of(compartment),
+                order.materials(), Optional.of(order), Map.of("minecraft:coal", 1600L), Optional.of("minecraft:coal"), 320, 0, Map.of());
+        var replacement = new SettlementProductionPlan(economy, 2, Set.of(STORE), Set.of("minecraft:coal"),
+                List.of(step), Map.of("minecraft:coal", 2L), List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), List.of());
+        var committed = released.apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(economy, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 2), replacement));
+        assertFalse(committed.allocations().permitsStationPickup(STOCK, take));
+        assertFalse(StationDeliveryNeeds.read(RULES, oven, committed, List.of(), List.of(), FLOOR, 1000, 0)
+                .stream().anyMatch(CargoDeliveryNeed::fungibleCollection));
+    }
+
     @Test void aContractedIngredientReducesRemainingImportWithoutInventingExecutableStock() {
         var f = batchStock(Map.of("minecraft:oak_planks", 20));
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);

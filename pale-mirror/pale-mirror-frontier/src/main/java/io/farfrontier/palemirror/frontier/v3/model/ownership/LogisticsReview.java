@@ -16,7 +16,7 @@ public final class LogisticsReview {
             Optional<ResourceStockChange> rejectedStock, Optional<LogisticsJob> offer, Optional<LogisticsJob.Cargo> rerouting,
             Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
             Optional<SurfaceAnchor> publicClearance, boolean unavailable, Optional<CargoDeliveryNeed> materialNeed, long tick, boolean receivingPending,
-            Optional<Clearance> clearance) {
+            Optional<Clearance> clearance, boolean nativeBodyAbsent) {
         public Input(ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources, SettlementEconomyState economy,
                 Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor,
                 Optional<ResourceStockColdChange.Transfer> coldAction, Optional<ResourceStockSourceTransfer> sourceAction, Optional<ActorItemTransferStep> transfer,
@@ -24,7 +24,18 @@ public final class LogisticsReview {
                 Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
                 Optional<SurfaceAnchor> publicClearance, boolean unavailable, Optional<CargoDeliveryNeed> materialNeed, long tick, boolean receivingPending) {
             this(authority, body, resources, economy, actuation, arrival, coldActor, coldAction, sourceAction, transfer, rejectedStock, offer, rerouting,
-                    equipment, equipmentAction, equipmentRejected, publicClearance, unavailable, materialNeed, tick, receivingPending, Optional.empty());
+                    equipment, equipmentAction, equipmentRejected, publicClearance, unavailable, materialNeed, tick, receivingPending,
+                    Optional.empty(), false);
+        }
+        public Input(ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources, SettlementEconomyState economy,
+                Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor,
+                Optional<ResourceStockColdChange.Transfer> coldAction, Optional<ResourceStockSourceTransfer> sourceAction, Optional<ActorItemTransferStep> transfer,
+                Optional<ResourceStockChange> rejectedStock, Optional<LogisticsJob> offer, Optional<LogisticsJob.Cargo> rerouting,
+                Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
+                Optional<SurfaceAnchor> publicClearance, boolean unavailable, Optional<CargoDeliveryNeed> materialNeed, long tick, boolean receivingPending,
+                Optional<Clearance> clearance) {
+            this(authority, body, resources, economy, actuation, arrival, coldActor, coldAction, sourceAction, transfer, rejectedStock, offer, rerouting,
+                    equipment, equipmentAction, equipmentRejected, publicClearance, unavailable, materialNeed, tick, receivingPending, clearance, false);
         }
     }
     /** Persist the exact new reference before acknowledging RESUMING_ACTIVITY. */
@@ -60,6 +71,7 @@ public final class LogisticsReview {
                     if (purpose.isEmpty() || stock.allocations().available(receiving.itemKind(), purpose) < quantity) return Optional.empty();
                     offered = offered.allocated(purpose.orElseThrow());
                 }
+                if (!permittedPickup(stock, offered, material.trip().take())) return Optional.empty();
             }
             return change(state, state.changed(offered, state.stock()));
         }
@@ -120,12 +132,9 @@ public final class LogisticsReview {
         var retained = job;
         var grant = input.authority().current().filter(value -> value.controller().equals(state.owner()) && value.execution().activityOwnerId().equals(retained.id())
                 && input.authority().permitsActuation(value.execution())).orElse(null);
-        if (job.pendingPickup() && grant != null && job.economicUse().isPresent() && state.stock().isEmpty()
+        if (job.pendingPickup() && grant != null && state.stock().isEmpty()
                 && !stock.access().containsKey(state.owner()) && !stock.pending().containsKey(state.owner()) && job.cargo() instanceof LogisticsJob.Materials material) {
-            var purpose = job.economicUse().orElseThrow();
-            long quantity = ((ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum();
-            boolean current = stock.allocations().plan().flatMap(plan -> plan.step(purpose.producer())).filter(step -> step.id().equals(purpose.step())).isPresent();
-            if (!current || stock.allocations().available(purpose.item(), Optional.of(purpose)) < quantity)
+            if (!permittedPickup(stock, job, material.trip().take()))
                 return change(state, state.changed(abandonPickup(job, stock, input.body().body().location().supportingSurface()), state.stock()));
         }
         if (job.phase() == LogisticsJob.Phase.TO_SOURCE && grant != null && job.cargo() instanceof LogisticsJob.Materials material) {
@@ -187,7 +196,8 @@ public final class LogisticsReview {
         if (job.phase() == LogisticsJob.Phase.CLEARING) {
             // A local delivery owns only clearing shared access. A confirmed
             // public exit need not finish the optional journey to its old origin.
-            boolean cleared = input.publicClearance().filter(point -> arrived(input, point)).isPresent();
+            boolean cleared = input.publicClearance().filter(point -> arrived(input, point)).isPresent()
+                    || canCloseWithoutPhysicalExit(input, job);
             if (!cleared) {
                 var exit = input.clearance().orElse(null);
                 if (exit != null && exit.previous().equals(job.returnTo()) && !exit.destination().equals(job.returnTo())
@@ -223,6 +233,30 @@ public final class LogisticsReview {
             return change(state, state.changed(job, Optional.of(access)));
         }
         return Optional.empty();
+    }
+    private static boolean permittedPickup(ResourceStockState stock, LogisticsJob job, ActorContainerItemOrder take) {
+        var allocations = stock.allocations();
+        var purpose = job.economicUse();
+        if (purpose.isPresent() && allocations.plan().isEmpty()
+                || purpose.filter(use -> !allocations.retains(use.producer(), use.step())).isPresent()
+                || !allocations.permitsStationPickup(stock.owner(), take)) return false;
+        var portion = CargoTrip.material(take);
+        return portion.claimId().isPresent()
+                || portion.quantity() <= allocations.pickupLimit(portion.sourceCustody(), portion.itemKind(), purpose);
+    }
+
+    private static boolean canCloseWithoutPhysicalExit(Input input, LogisticsJob job) {
+        var body = input.body();
+        if (!input.nativeBodyAbsent() || input.actuation().isPresent() || body.travel().isPresent()
+                || !body.body().recovery().current().isEmpty()) return false;
+        return switch (job.cargo()) {
+            case LogisticsJob.Materials materials -> {
+                var cargo = input.resources().resources().accounts().get(CargoTrip.material(materials.trip().place()).sourceAccountId());
+                yield cargo == null || cargo.lotQuantities().isEmpty();
+            }
+            case LogisticsJob.Equipment equipment -> equipment.pending().isEmpty()
+                    && input.equipment().filter(item -> item.owner().equals(equipment.item()) && !item.nativePending() && item.bodyCustodyReleased(job.actor())).isPresent();
+        };
     }
     private static boolean carriedMatches(ResourceStockState stock, ActorContainerItemOrder place) {
         var portion = (ActorContainerItemOrder.Portion.Fungible) place.portion();

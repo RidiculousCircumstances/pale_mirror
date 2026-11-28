@@ -442,11 +442,15 @@ final class FrontierV3OwnedLogisticsPlanning {
             var contacts = pair.pickupAt(index - range.getKey());
             var portion = Optional.<FungibleResourceCustodySupport.LotSelection>empty();
             if (currentNeed.payload() instanceof CargoDeliveryNeed.Material material) {
+                var allocations = input.stock().allocations();
+                var purpose = allocations.purpose(currentNeed.requester(), receiver.custody(), material.kind());
+                int limit = (int) Math.min(material.quantity(), allocations.pickupLimit(pickup.custody(), material.kind(), purpose));
+                if (limit == 0) return Optional.empty();
                 var account = FungibleResourceCustodySupport.accountsAt(input.stock().resources(), pickup.custody()).stream()
                         .filter(value -> pickupQuantity(value, material.kind()) > 0).max(Comparator.comparingInt(value -> pickupQuantity(value, material.kind()))).orElse(null);
                 if (account == null) return Optional.empty();
                 portion = FungibleResourceCustodySupport.selectAtAccount(input.stock().resources(), account.id(), input.owner().owner().subject(), material.kind(),
-                        Math.min(material.quantity(), pickupQuantity(account, material.kind())), unavailablePickupLots(account));
+                        Math.min(limit, pickupQuantity(account, material.kind())), unavailablePickupLots(account));
                 if (portion.isEmpty()) return Optional.empty();
             } else {
                 var exact = (CargoDeliveryNeed.Equipment) selected.value().payload();
@@ -469,12 +473,16 @@ final class FrontierV3OwnedLogisticsPlanning {
             return Optional.of(knowledge.routeToAnyRequest(worker.body().location().supportingSurface(), transfer.pickupContacts().contacts(), PedestrianRouteExtent.ACTIVITY_SEGMENT));
         }
         private CargoTrip extraPickup(Transfer first, CargoTrip trip, CargoDeliveryNeed.Material material, SurfaceAnchor pickup, List<SurfaceAnchor> confirmedRoute) {
-            int headroom = material.quantity() - ((ActorContainerItemOrder.Portion.Fungible) trip.take().portion()).quantity();
-            if (headroom <= 0 || currentNeed.unblocksWork()
+            if (currentNeed.unblocksWork()
                     || input.geometry().bootstrap().ruleset().fields().cultivationCrops().stream().noneMatch(crop -> crop.resourceKind().equals(material.kind()))
                     || !(currentNeed.route() instanceof CargoDeliveryNeed.Supply supply)
                     || !(supply.receiving() instanceof ShipmentEndpoint.ProductionPort port)
                     || port.port() != ActorContainerItemOrder.StationPort.INPUT) return trip;
+            var allocations = input.stock().allocations();
+            var purpose = allocations.purpose(currentNeed.requester(), port.custody(), material.kind());
+            int headroom = (int) Math.min(material.quantity(), allocations.pickupLimit(first.pickup().custody(), material.kind(), purpose))
+                    - trip.take().portion().quantity();
+            if (headroom <= 0) return trip;
             var authoredBuffers = input.buffers();
             var existing = input.sources().get(first.pickup().containerId());
             if (existing == null || !LocalBufferDeliveries.isBuffer(existing.container(), authoredBuffers)) return trip;

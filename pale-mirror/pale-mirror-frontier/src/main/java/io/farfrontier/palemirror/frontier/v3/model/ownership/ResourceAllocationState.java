@@ -28,6 +28,9 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         if (!manages(kind)) return Long.MAX_VALUE;
         return use.map(value -> remaining.getOrDefault(value, 0L)).orElseGet(() -> unassigned.getOrDefault(kind, 0L));
     }
+    public long pickupLimit(ResourceCustody source, String kind, Optional<EconomicResourceUse> use) {
+        return warehouse(source) ? available(kind, use) : Long.MAX_VALUE;
+    }
     public Optional<EconomicResourceUse> purpose(CanonicalOwnerId producer, ResourceCustody destination, String item) {
         if (!(destination instanceof ResourceCustody.Container container)) return Optional.empty();
         return plan.flatMap(value -> value.step(producer)).filter(step -> step.input().equals(container) || step.fuelPort().filter(container::equals).isPresent())
@@ -48,6 +51,15 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
      * plan, stations still follow their registered local processing policy. */
     public boolean retains(CanonicalOwnerId producer, SubjectId stepId) {
         return plan.isEmpty() || plan.orElseThrow().step(producer).filter(step -> step.id().equals(stepId)).isPresent();
+    }
+    public boolean releasesStationInputs(CanonicalOwnerId producer) {
+        return plan.filter(value -> value.owner().world().equals(producer.world()) && value.step(producer).isEmpty()).isPresent();
+    }
+    public boolean permitsStationPickup(CanonicalOwnerId stock, ActorContainerItemOrder order) {
+        if (order.direction() != ActorContainerItemOrder.Direction.TAKE
+                || !(order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation station)
+                || station.port() == ActorContainerItemOrder.StationPort.OUTPUT) return true;
+        return releasesStationInputs(new CanonicalOwnerId(stock.world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, station.spec().id()));
     }
     public ResourceAllocationState admit(ResourceStockState stock, SettlementProductionPlan decision) {
         if (!stock.owner().world().equals(decision.owner().world()) || !stock.owner().subject().equals(decision.owner().subject()) || decision.sequence() <= sequence())
@@ -126,6 +138,8 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
 
     public ResourceAllocationState spend(ResourceStockState stock, ResourceStockChange.Borrow access, ActorResourceItemOrder instruction) {
         if (!(instruction instanceof ActorContainerItemOrder order) || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)) return this;
+        if (!permitsStationPickup(stock.owner(), order))
+            throw new IllegalArgumentException("station inputs still back a production step");
         if (plan.isPresent() && order.direction() == ActorContainerItemOrder.Direction.PLACE && portion.destinationCustody() instanceof ResourceCustody.Container destination
                 && !warehouse(destination) && manages(portion.itemKind())) {
             var purpose = access.economicUse().orElseThrow(() -> new IllegalArgumentException("ECONOMIC_ALLOCATION_REQUIRED destination " + portion.itemKind()));

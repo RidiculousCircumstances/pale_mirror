@@ -1,5 +1,8 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import org.junit.jupiter.api.Test;
@@ -32,6 +35,15 @@ class PedestrianVerticalSettlementTest {
         assertEquals(Optional.of(floor), PedestrianVerticalSettlement.confirmed(airborne, geometry, UnitNavigationProfile.VILLAGER));
         assertFalse(geometry.knowsSupport(airborne.supportingSurface()));
         assertTrue(PedestrianVerticalSettlement.confirmed(new BodyPosition(0,66,0), geometry, UnitNavigationProfile.VILLAGER).isEmpty());
+    }
+    @Test void onlyASupersededPhysicalContactCanSettleToTheKnownFloorBelow() {
+        var id = new ActorBodyId(new SubjectId("resident:settling"), 1);
+        var contact = new NavigationContact(airborne.supportingSurface(), .5, airborne.y(), .5);
+        var location = new ActorLocation(airborne, ActorCondition.HEALTHY, ActorKind.RESIDENT,
+                UnitNavigationProfile.VILLAGER, Optional.of(new ActorDeparturePose(id, contact)));
+        assertEquals(Optional.of(floor), PedestrianVerticalSettlement.confirmed(location, geometry(Map.of(), false)));
+        assertTrue(PedestrianVerticalSettlement.confirmed(location,
+                geometry(Map.of(airborne.supportingSurface().support(), Optional.of(NavigationCell.SOLID)), true)).isEmpty());
     }
     @Test void neverSettlesThroughKnownFloorUnknownBlocksFluidsOrObstructions() {
         assertTrue(PedestrianVerticalSettlement.confirmed(airborne, geometry(Map.of(),true), UnitNavigationProfile.VILLAGER).isEmpty());
