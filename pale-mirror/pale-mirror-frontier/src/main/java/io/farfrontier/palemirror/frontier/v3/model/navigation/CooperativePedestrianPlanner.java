@@ -118,6 +118,10 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                                                                       java.nio.file.Path library) {
         return new CooperativePedestrianPlanner(executor, observer, new RecastLocalRoutes(library));
     }
+    public static boolean bundledRecastAvailable() { return NativeRecastMesh.bundledAvailable(); }
+    public void setRecastEnabled(boolean enabled) {
+        if (recast != null) recast.enabled(enabled);
+    }
     public static CooperativePedestrianPlanner withBundledRecast(java.util.concurrent.Executor executor, Observer observer) {
         return new CooperativePedestrianPlanner(executor, observer, new RecastLocalRoutes(null));
     }

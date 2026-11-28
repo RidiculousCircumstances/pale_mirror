@@ -14,6 +14,7 @@ final class FrontierV3ResidentNavigation {
     private static FrontierV3ResidentEnvironment owner;
     private static CooperativePedestrianPlanner planner;
     private static ThreadPoolExecutor workers;
+    private static boolean recastPathOverride;
     private static AutoCloseable binding;
     private static Runnable ready;
     private static PedestrianPlanningAllowance allowance;
@@ -40,13 +41,15 @@ final class FrontierV3ResidentNavigation {
         var traceWorld = environment.geometry().bootstrap().worldId().value();
         var recastLibrary = System.getProperty("pale_mirror.navigation.recastLibrary");
         var observer = routeObserver(traceWorld);
-        if (recastLibrary != null) {
+        recastPathOverride = recastLibrary != null;
+        if (recastPathOverride) {
             planner = CooperativePedestrianPlanner.withNativeLocalRoutes(sliced, observer, java.nio.file.Path.of(recastLibrary));
-        } else if (PaleMirrorServerConfig.RECAST_NAVIGATION.get()) {
+        } else if (PaleMirrorServerConfig.RECAST_NAVIGATION.get() || CooperativePedestrianPlanner.bundledRecastAvailable()) {
             planner = CooperativePedestrianPlanner.withBundledRecast(sliced, observer);
         } else {
             planner = new CooperativePedestrianPlanner(sliced, observer);
         }
+        planner.setRecastEnabled(recastPathOverride || PaleMirrorServerConfig.RECAST_NAVIGATION.get());
         planner.demandOwners(waits::firstPendingOwner);
         binding = PedestrianRoutePlanning.bind(planner); owner = environment; ready = Objects.requireNonNull(signal);
         planner.onReady(() -> { calculationReady.set(true); signal.run(); });
@@ -69,6 +72,7 @@ final class FrontierV3ResidentNavigation {
     static synchronized void beginTurn(FrontierV3ResidentEnvironment environment, long nativeTick) {
         require(environment);
         if (tick == nativeTick) return;
+        planner.setRecastEnabled(recastPathOverride || PaleMirrorServerConfig.RECAST_NAVIGATION.get());
         int parallelism = PaleMirrorServerConfig.NAVIGATION_WORKERS.get();
         if (parallelism != workers.getCorePoolSize()) resizeWorkers(parallelism);
         if (allowance != null) allowance.close();

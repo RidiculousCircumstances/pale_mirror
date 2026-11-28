@@ -7,10 +7,13 @@
 #include "DetourNavMeshQuery.h"
 #include "DetourNode.h"
 #include "Recast.h"
+#include "RecastAlloc.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <new>
@@ -34,6 +37,55 @@ constexpr int maxPath = 1024;
 // Keep the scratch state with the existing Java worker. Each call rebinds it
 // to a pinned mesh, and never calls through its prior mesh pointer.
 thread_local dtNavMeshQuery query;
+// Recast temporaries belong to a single bake. JNI heap limits do not constrain
+// these allocations and upstream may not unwind every intermediate array.
+class RecastAllocations {
+    struct alignas(std::max_align_t) Block {
+        RecastAllocations* owner;
+        Block* previous;
+        Block* next;
+        std::size_t bytes;
+    };
+    static constexpr std::size_t budget = 64 * 1024 * 1024;
+    static thread_local RecastAllocations* active;
+    Block* head = nullptr;
+    std::size_t used = 0;
+
+public:
+    RecastAllocations() { active = this; }
+    RecastAllocations(const RecastAllocations&) = delete;
+    RecastAllocations& operator=(const RecastAllocations&) = delete;
+    ~RecastAllocations() {
+        while (head) free(head + 1);
+        active = nullptr;
+    }
+
+    static void* allocate(std::size_t bytes, rcAllocHint) {
+        if (!active || bytes > budget - sizeof(Block) || bytes + sizeof(Block) > budget - active->used)
+            throw std::runtime_error("Recast tile exhausted its native allocation budget");
+        const auto total = bytes + sizeof(Block);
+        auto* storage = std::malloc(total);
+        if (!storage) throw std::bad_alloc();
+        auto* block = new (storage) Block{active, nullptr, active->head, total};
+        if (active->head) active->head->previous = block;
+        active->head = block;
+        active->used += total;
+        return block + 1;
+    }
+
+    static void free(void* pointer) {
+        if (!pointer) return;
+        auto* block = static_cast<Block*>(pointer) - 1;
+        auto* owner = block->owner;
+        if (block->previous) block->previous->next = block->next;
+        else owner->head = block->next;
+        if (block->next) block->next->previous = block->previous;
+        owner->used -= block->bytes;
+        std::free(block);
+    }
+};
+thread_local RecastAllocations* RecastAllocations::active = nullptr;
+
 
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
@@ -88,6 +140,7 @@ jbyteArray build(JNIEnv* env, jfloatArray input, int tileX, int tileZ, int minim
     config.bmax[2] = config.bmin[2] + buildSide;
     rcCalcGridSize(config.bmin, config.bmax, cellSize, &config.width, &config.height);
 
+    RecastAllocations allocations;
     rcContext context(false);
     rcHeightfield field;
     require(rcCreateHeightfield(&context, field, config.width, config.height, config.bmin, config.bmax,
@@ -171,6 +224,11 @@ dtNavMesh* meshAt(jlong handle) {
 }
 
 } // namespace
+
+extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM*, void*) {
+    rcAllocSetCustom(RecastAllocations::allocate, RecastAllocations::free);
+    return JNI_VERSION_1_8;
+}
 
 extern "C" JNIEXPORT jint JNICALL
 Java_io_farfrontier_palemirror_frontier_v3_model_navigation_NativeRecastMesh_abiVersion0(JNIEnv*, jclass) {

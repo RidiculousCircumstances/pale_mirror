@@ -39,6 +39,17 @@ class RecastRoutePublicationTest {
             assertEquals(goal, initial.route().getLast());
             assertTrue(PedestrianPathValidation.supportsRoute(open, initial.route()));
 
+            var javaOnly = PedestrianRouteRequest.of(open, SurfaceAnchor.at(4, 0, 8), SurfaceAnchor.at(24, 0, 8));
+            planner.setRecastEnabled(false);
+            planner.retainDemands(List.of(javaOnly));
+            planner.query(javaOnly, PedestrianPlanningService.ORDINARY);
+            var fromJava = finish(planner, worker, javaOnly);
+            assertEquals(0L, planner.recastDiagnostics().get("enabled"));
+            assertNotEquals("RECAST_LOCAL_ROUTE", fromJava.reason());
+            assertFalse(fromJava.route().isEmpty());
+            assertTrue(PedestrianPathValidation.supportsRoute(open, fromJava.route()));
+
+            planner.setRecastEnabled(true);
             var inFlight = PedestrianRouteRequest.of(open, SurfaceAnchor.at(4, 0, 7), SurfaceAnchor.at(24, 0, 7));
             planner.retainDemands(List.of(inFlight));
             planner.query(inFlight, PedestrianPlanningService.ORDINARY);

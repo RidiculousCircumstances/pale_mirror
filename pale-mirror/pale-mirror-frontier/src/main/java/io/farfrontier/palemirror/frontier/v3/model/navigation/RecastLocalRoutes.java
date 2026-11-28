@@ -40,7 +40,11 @@ final class RecastLocalRoutes implements AutoCloseable {
             .build();
     private final Set<TileKey> building = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<String, LongAdder> counters = new ConcurrentHashMap<>();
+
+    private volatile boolean enabled = true;
     private boolean closed;
+
+    void enabled(boolean enabled) { this.enabled = enabled; }
 
     private void count(String name) { add(name, 1); }
     private void add(String name, long value) {
@@ -49,6 +53,7 @@ final class RecastLocalRoutes implements AutoCloseable {
     Map<String, Long> diagnostics() {
         var snapshot = new java.util.TreeMap<String, Long>();
         counters.forEach((name, value) -> snapshot.put(name, value.sum()));
+        snapshot.put("enabled", enabled ? 1L : 0L);
         return Map.copyOf(snapshot);
     }
     private Optional<Attempt> unsupported(String reason) {
@@ -66,10 +71,12 @@ final class RecastLocalRoutes implements AutoCloseable {
     }
 
     Optional<Attempt> attempt(PedestrianRouteGeometry geometry, SurfaceAnchor start, List<SurfaceAnchor> targets) {
+        if (!enabled) return Optional.empty();
         count("attempts");
+        var meshGeometry = geometry.meshGeometry();
         var profile = geometry.navigationProfile();
-        var revision = geometry.regionalRevision();
-        var collisions = geometry.collisions();
+        var revision = meshGeometry.regionalRevision();
+        var collisions = meshGeometry.collisions();
         if (profile.isEmpty() || revision.isEmpty() || collisions.isEmpty()) return unsupported("noProfileOrGeometry");
         var body = profile.orElseThrow();
         if (body.width() / 2 + 3d / 8 > PAD) return unsupported("bodyWidth");
@@ -90,7 +97,7 @@ final class RecastLocalRoutes implements AutoCloseable {
                 return unsupported("scopeBoundary");
             image.add(key(origin, halo, body, facts));
         }
-        return Optional.of(new Attempt(origin, start, targets, body, geometry, transit(collisions.orElseThrow(), body), List.copyOf(image)));
+        return Optional.of(new Attempt(origin, start, targets, body, meshGeometry, transit(collisions.orElseThrow(), body), List.copyOf(image)));
     }
 
     /** A compact, cardinally joined speculative footprint; the exact planner still owns all other detours. */
@@ -145,6 +152,7 @@ final class RecastLocalRoutes implements AutoCloseable {
         }
 
         Step advance(PedestrianRouteGeometry current, int budget, java.util.function.BooleanSupplier mayContinue) {
+            if (!enabled) return Step.DECLINED;
             if (refinement != null) {
                 int spent = refinement.advance(budget, mayContinue);
                 if (!refinement.finished()) return new Step(true, List.of(), spent);
@@ -182,7 +190,7 @@ final class RecastLocalRoutes implements AutoCloseable {
             var liveFacts = current.collisions().map(view -> transit(view, body));
             if (liveFacts.isEmpty()) return declined("noCurrentGeometry");
             var view = liveFacts.orElseThrow();
-            var from = centreContact(view, start, body);
+            var from = current.departureContact(start).or(() -> centreContact(view, start, body));
             if (from.isEmpty()) return declined("originContact");
             var contacts = new ArrayList<NavigationContact>();
             for (var target : targets) {

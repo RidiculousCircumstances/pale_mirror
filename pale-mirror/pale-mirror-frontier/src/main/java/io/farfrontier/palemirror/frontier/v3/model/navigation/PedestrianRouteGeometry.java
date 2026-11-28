@@ -9,6 +9,11 @@ public interface PedestrianRouteGeometry {
     default Object version() { return this; }
     /** Explicit compatible scope and per-region revisions; absent providers invalidate conservatively. */
     default java.util.Optional<PedestrianGeometryRevision> regionalRevision() { return java.util.Optional.empty(); }
+    /** Reusable terrain/physical envelope. Per-departure edge rules stay on this query view. */
+    default PedestrianRouteGeometry meshGeometry() { return this; }
+    default java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> departureContact(SurfaceAnchor start) {
+        return java.util.Optional.empty();
+    }
     WorldBounds bounds();
     default java.util.Optional<UnitNavigationProfile> navigationProfile() { return java.util.Optional.empty(); }
     default java.util.Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return java.util.Optional.empty(); }

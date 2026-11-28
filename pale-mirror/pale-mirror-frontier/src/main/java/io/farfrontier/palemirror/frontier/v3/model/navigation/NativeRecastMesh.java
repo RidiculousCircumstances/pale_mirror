@@ -43,12 +43,16 @@ final class NativeRecastMesh implements AutoCloseable {
         if (abiVersion0() != ABI_VERSION) throw new IllegalStateException("Pale Mirror Recast ABI mismatch");
     }
 
-    static synchronized void loadBundled() {
-        if (bundledLoaded) return;
+    static boolean bundledAvailable() {
         var os = System.getProperty("os.name");
         var arch = System.getProperty("os.arch");
-        if (!os.equals("Linux") || !(arch.equals("amd64") || arch.equals("x86_64")))
-            throw new IllegalStateException("This Pale Mirror artifact offers Recast only for Linux x86-64");
+        return os.equals("Linux") && (arch.equals("amd64") || arch.equals("x86_64"))
+                && NativeRecastMesh.class.getResource(BUNDLED_LINUX_LIBRARY) != null;
+    }
+
+    static synchronized void loadBundled() {
+        if (bundledLoaded) return;
+        if (!bundledAvailable()) throw new IllegalStateException("This Pale Mirror artifact has no Recast library for this platform");
         try (var resource = NativeRecastMesh.class.getResourceAsStream(BUNDLED_LINUX_LIBRARY)) {
             if (resource == null) throw new IllegalStateException("The Pale Mirror artifact does not contain Recast");
             Path extracted = Files.createTempFile("pale-mirror-recast-", ".so");
