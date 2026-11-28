@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency;
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -23,8 +24,7 @@ final class FrontierV3ResidentNavigation {
     private FrontierV3ResidentNavigation() { }
     static synchronized void start(FrontierV3ResidentEnvironment environment, Runnable signal) {
         if (owner != null) throw new IllegalStateException("resident navigation already has an owner");
-        var config = io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.NAVIGATION_WORKERS;
-        int parallelism = config.get();
+        int parallelism = PaleMirrorServerConfig.NAVIGATION_WORKERS.get();
         workers = new ThreadPoolExecutor(parallelism, parallelism, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(8),
                 Thread.ofPlatform().daemon(true).name("pm-v3-navigation-", 0).factory(), new ThreadPoolExecutor.AbortPolicy());
         var traced = FrontierV3DelayTrace.executor(workers, "NAVIGATION_SLICE", environment.geometry().bootstrap().worldId().value());
@@ -61,12 +61,20 @@ final class FrontierV3ResidentNavigation {
     static synchronized void beginTurn(FrontierV3ResidentEnvironment environment, long nativeTick) {
         require(environment);
         if (tick == nativeTick) return;
+        int parallelism = PaleMirrorServerConfig.NAVIGATION_WORKERS.get();
+        if (parallelism != workers.getCorePoolSize()) resizeWorkers(parallelism);
         if (allowance != null) allowance.close();
         tick = nativeTick;
         int slices = io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.NAVIGATION_SLICES_PER_TURN.get();
         allowance = new PedestrianPlanningAllowance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * slices);
         remainingNanos = (long) (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D);
         calculationReady.set(true);
+    }
+    /** Resizing preserves submitted work, readiness callbacks, and the queue bound. */
+    private static void resizeWorkers(int parallelism) {
+        if (parallelism > workers.getMaximumPoolSize()) workers.setMaximumPoolSize(parallelism);
+        workers.setCorePoolSize(parallelism);
+        if (parallelism < workers.getMaximumPoolSize()) workers.setMaximumPoolSize(parallelism);
     }
     static synchronized void resume(FrontierV3ResidentEnvironment environment) {
         require(environment);
@@ -184,6 +192,7 @@ final class FrontierV3ResidentNavigation {
                 Map.entry("ownerNanosRemaining", remainingNanos), Map.entry("algorithmWorkRemaining", allowance == null ? 0 : allowance.available()),
                 Map.entry("immediateRoutes", planner.immediateDiagnostics()),
                 Map.entry("pending", planner.pendingCount()), Map.entry("inFlight", planner.inFlightCount()), Map.entry("deferred", planner.deferredCount()),
+                Map.entry("workerLimit", workers.getCorePoolSize()), Map.entry("workerThreads", workers.getPoolSize()),
                 Map.entry("subscribedDemands", waits.retainedKeys().size()), Map.entry("unobservedCalculations", planner.unobservedCalculationCount(waits.retainedKeys())),
                 Map.entry("awaitingPublication", planner.awaitingPublicationCount()), Map.entry("retainedResults", planner.retainedResultCount()),
                 Map.entry("regionCache", planner.regionCacheDiagnostic()), Map.entry("searchRetention", planner.searchRetentionDiagnostic()),

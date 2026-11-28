@@ -51,7 +51,7 @@ public final class PaleMirrorServerConfig {
                 .defineInRange("runtime.weightBudget", 256, 16, 4096);
         ADVICE_WORKERS = builder.comment("Bounded immutable economic forecast workers; restart required. Exact preparation and owner publication remain serial.")
                 .defineInRange("runtime.adviceWorkers", 2, 1, 4);
-        NAVIGATION_WORKERS = builder.comment("Bounded immutable route-search workers; restart required. Never access live Minecraft state.")
+        NAVIGATION_WORKERS = builder.comment("Bounded immutable route-search workers. Reloaded between turns; running searches continue.")
                 .defineInRange("runtime.navigationWorkers", 2, 1, 4);
         NAVIGATION_SLICES_PER_TURN = builder.comment("Background navigation work quanta per observed host turn; short slices return unused work to that same turn. Total in-flight ceiling remains eight.")
                 .defineInRange("runtime.navigationSlicesPerTurn", 8, 1, 8);

@@ -13,6 +13,10 @@ import java.util.Set;
 /** One known-route boundary for local and distant goals; never reads loaded blocks or awards arrival. */
 public final class KnownPedestrianNavigation {
     private KnownPedestrianNavigation() { }
+    private static final java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> AIR =
+            java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.AIR);
+    private static final java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> SOLID =
+            java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID);
 
     public static final class RouteUnavailable extends IllegalArgumentException {
         private final PedestrianRouteResult.Status status;
@@ -59,13 +63,9 @@ public final class KnownPedestrianNavigation {
             // This geometry captures immutable survey/obstacle inputs. Repeated
             // body/edge queries share facts only within that captured revision;
             // a new view cannot inherit a known cell or a missing-fact verdict.
-            private final io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<BlockPosition,
-                    java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell>> cells =
-                    io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo.readMostly(8_192);
+            private final SectionNavigationCells cells = regionalRevision.isPresent() ? new SectionNavigationCells(this::read) : null;
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> cell(BlockPosition position) {
-                if (regionalRevision.isEmpty()) return read(position);
-                var retained = cells.getIfPresent(position);
-                return retained != null ? retained : cells.get(position, () -> read(position));
+                return cells == null ? read(position) : cells.cell(position);
             }
             private java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> read(BlockPosition position) {
                 if (!bootstrap.bounds().contains(position) || !surveyed.blockKnown(position)) return java.util.Optional.empty();
@@ -73,8 +73,7 @@ public final class KnownPedestrianNavigation {
                 if (observed.isPresent()) return observed;
                 boolean solid = hard.contains(position) || surveyed.surfacesAt(position.x(), position.z()).stream()
                         .anyMatch(surface -> surface.support().equals(position));
-                return java.util.Optional.of(solid ? io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID
-                        : io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.AIR);
+                return solid ? SOLID : AIR;
             }
             @Override public boolean detailedAt(int x, int z) { return surveyed.detailedCollisionAt(x, z); }
         };

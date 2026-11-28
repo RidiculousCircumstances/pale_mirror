@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner;
 /** Bounded, work-conserving admission and weighted rotation; no resident or job knowledge. */
 final class PedestrianPlanningFairness {
     enum Lane { CLEARANCE, MOVEMENT, OPERATION, LOCAL, DISTANT, ESTIMATE }
+    private static final Lane[] LANES = Lane.values();
     private static final List<Lane> ROTATION = List.of(Lane.CLEARANCE, Lane.MOVEMENT, Lane.OPERATION, Lane.DISTANT,
             Lane.CLEARANCE, Lane.MOVEMENT, Lane.LOCAL, Lane.DISTANT, Lane.ESTIMATE);
     private final Map<PedestrianRouteRequest, Lane> lanes = new HashMap<>();
@@ -24,7 +25,7 @@ final class PedestrianPlanningFairness {
     void owners(Function<PedestrianRouteRequest, ScheduledExecutionOwner> ownerOf) { this.ownerOf = Objects.requireNonNull(ownerOf); }
     private long nextOrder;
     private int cursor;
-    PedestrianPlanningFairness() { for (var lane : Lane.values()) { waiting.put(lane, new TreeMap<>()); localWaiting.put(lane, new TreeMap<>()); } }
+    PedestrianPlanningFairness() { for (var lane : LANES) { waiting.put(lane, new TreeMap<>()); localWaiting.put(lane, new TreeMap<>()); } }
     private boolean canProbe(PedestrianRouteRequest request) {
         return request.canProbeLocally();
     }
@@ -92,7 +93,7 @@ final class PedestrianPlanningFairness {
     private Collection<PedestrianRouteRequest> eligibleHeads(EnumMap<Lane, NavigableMap<Long, PedestrianRouteRequest>> index,
             java.util.function.Predicate<PedestrianRouteRequest> eligible, java.util.function.Predicate<Lane> allowedLane) {
         var heads = new ArrayList<PedestrianRouteRequest>();
-        for (var lane : Lane.values()) {
+        for (var lane : LANES) {
             if (!allowedLane.test(lane)) continue;
             // A bounded view of new requests complements the complete set of
             // already retained cursors. Pure callers still use FIFO.
@@ -105,19 +106,33 @@ final class PedestrianPlanningFairness {
         return heads;
     }
     PedestrianRouteRequest nextAdmission(Collection<PedestrianRouteRequest> active, Collection<PedestrianRouteRequest> eligible) {
-        var heads = new EnumMap<Lane, PedestrianRouteRequest>(Lane.class);
+        if (eligible.isEmpty()) return null;
+        var heads = new PedestrianRouteRequest[LANES.length];
+        var owners = new ScheduledExecutionOwner[LANES.length];
         for (var request : eligible) {
-            if (!waitingOrder.containsKey(request)) continue;
-            var old = heads.get(lane(request));
-            if (old == null) { heads.put(lane(request), request); continue; }
-            int ownerPriority = compareOwners(request, old, lastAdmission.get(lane(request)));
-            if (ownerPriority < 0 || ownerPriority == 0 && waitingOrder.get(request) < waitingOrder.get(old))
-                heads.put(lane(request), request);
+            var order = waitingOrder.get(request);
+            if (order == null) continue;
+            var lane = lane(request);
+            int index = lane.ordinal();
+            var previous = heads[index];
+            var owner = ownerOf.apply(request);
+            int priority = previous == null ? -1 : compareOwners(owner, owners[index], lastAdmission.get(lane));
+            if (priority < 0 || priority == 0 && order < waitingOrder.get(previous)) {
+                heads[index] = request;
+                owners[index] = owner;
+            }
         }
-        // Each service head is indexed. Re-reading a pending calculation must
-        // not scan every deferred demand, especially for an empty priority lane.
-        for (var lane : Lane.values()) if (count(active, lane) < quota(lane) && heads.containsKey(lane)) return heads.get(lane);
-        return heads.values().stream().min(Comparator.comparingLong(waitingOrder::get)).orElse(null);
+        int[] activeCounts = new int[LANES.length];
+        for (var request : active) activeCounts[lane(request).ordinal()]++;
+        PedestrianRouteRequest oldest = null;
+        for (var lane : LANES) {
+            int index = lane.ordinal();
+            var head = heads[index];
+            if (head == null) continue;
+            if (activeCounts[index] < quota(lane)) return head;
+            if (oldest == null || waitingOrder.get(head) < waitingOrder.get(oldest)) oldest = head;
+        }
+        return oldest;
     }
     boolean needsQuota(PedestrianRouteRequest demand, Collection<PedestrianRouteRequest> active) {
         return count(active, lane(demand)) < quota(lane(demand));
@@ -132,17 +147,26 @@ final class PedestrianPlanningFairness {
         // A borrowed slot belongs to all waiting peers after its quantum, not
         // permanently to the lane that first found spare capacity. Its lane's
         // oldest guaranteed quota remains protected below.
-        for (var request : ready) if (reclaimQuota ? lane(request) != wanted : served.contains(request)) {
+        for (var request : ready) {
+            var candidateLane = lane(request);
+            if (reclaimQuota ? candidateLane == wanted : !served.contains(request)) continue;
             long order = arrivalOrder.get(request);
-            long older = active.stream().filter(value -> lane(value) == lane(request) && arrivalOrder.get(value) < order).count();
-            if (older >= quota(lane(request)) && (victim == null || order > arrivalOrder.get(victim))) victim = request;
+            if (victim != null && order <= arrivalOrder.get(victim)) continue;
+            int olderNeeded = quota(candidateLane);
+            for (var other : active) {
+                if (lane(other) == candidateLane && arrivalOrder.get(other) < order && --olderNeeded == 0) {
+                    victim = request;
+                    break;
+                }
+            }
         }
-        // A minimum belongs to the service, not permanently to its first
-        // request. After a real work quantum a same-service peer may replace it;
-        // every other service keeps its own quota and the exact prefix is saved.
-        if (victim == null && !reclaimQuota)
-            victim = ready.stream().filter(request -> lane(request) == wanted && served.contains(request))
-                    .min(Comparator.comparingLong(arrivalOrder::get)).orElse(null);
+        // A minimum belongs to the service. After a real work quantum a
+        // same-service peer may replace it while other quotas stay protected.
+        if (victim == null && !reclaimQuota) {
+            for (var request : ready)
+                if (lane(request) == wanted && served.contains(request)
+                        && (victim == null || arrivalOrder.get(request) < arrivalOrder.get(victim))) victim = request;
+        }
         return victim;
     }
     void sliceReturned(PedestrianRouteRequest request, int work) {
@@ -160,22 +184,31 @@ final class PedestrianPlanningFairness {
         if (completed == quantum || cpuYielded) served.add(request);
     }
     PedestrianRouteRequest take(Collection<PedestrianRouteRequest> ready) {
+        int occupied = 0;
+        for (var request : ready) occupied |= 1 << lane(request).ordinal();
         for (int i = 0; i < ROTATION.size(); i++) {
-            var lane = ROTATION.get(cursor); cursor = (cursor + 1) % ROTATION.size();
+            var lane = ROTATION.get(cursor);
+            cursor = (cursor + 1) % ROTATION.size();
+            if ((occupied & (1 << lane.ordinal())) == 0) continue;
+
+            var previous = lastGrant.get(lane);
             PedestrianRouteRequest selected = null;
-            for (var request : ready) if (lane(request) == lane
-                    && (selected == null || compareOwners(request, selected, lastGrant.get(lane)) < 0))
-                selected = request;
-            if (selected != null) {
-                ready.remove(selected);
-                lastGrant.put(lane, ownerOf.apply(selected));
-                return selected;
+            ScheduledExecutionOwner selectedOwner = null;
+            for (var request : ready) {
+                if (lane(request) != lane) continue;
+                var owner = ownerOf.apply(request);
+                if (selected == null || compareOwners(owner, selectedOwner, previous) < 0) {
+                    selected = request;
+                    selectedOwner = owner;
+                }
             }
+            ready.remove(selected);
+            lastGrant.put(lane, selectedOwner);
+            return selected;
         }
         throw new IllegalStateException("nonempty planning rotation lost its declared lane");
     }
-    private int compareOwners(PedestrianRouteRequest left, PedestrianRouteRequest right, ScheduledExecutionOwner previous) {
-        var first = ownerOf.apply(left); var second = ownerOf.apply(right);
+    private static int compareOwners(ScheduledExecutionOwner first, ScheduledExecutionOwner second, ScheduledExecutionOwner previous) {
         if (Objects.equals(first, second)) return 0;
         int wrapped = Boolean.compare(OWNER_ORDER.compare(first, previous) <= 0, OWNER_ORDER.compare(second, previous) <= 0);
         return wrapped == 0 ? OWNER_ORDER.compare(first, second) : wrapped;

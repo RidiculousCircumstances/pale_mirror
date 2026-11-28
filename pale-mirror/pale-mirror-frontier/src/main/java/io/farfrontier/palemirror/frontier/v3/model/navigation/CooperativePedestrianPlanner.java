@@ -246,25 +246,24 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         // Each request has its own dependency proof. A completed slice cannot
         // wait for an unrelated earlier request, including one in the same lane.
         // Publication remains bounded and server-owned, never a worker callback.
-        int publications = MAX_PENDING;
-        for (var task : java.util.List.copyOf(inFlight)) {
-            if (publications-- == 0 || !mayContinue.getAsBoolean()) break;
-            var request = task.request();
-            if (pending.get(request) != task) {
-                // Cancellation retires authority, not the accepted executor slot.
-                // Keep it occupied until that exact slice has actually returned;
-                // otherwise rapid invalidations can overfill the bounded pool.
-                var retired = task.poll();
-                if (retired != null) { inFlight.remove(task); settle(task, retired.spent()); workUnits += retired.spent(); }
-                continue;
-            }
+        for (var flights = inFlight.iterator(); flights.hasNext() && mayContinue.getAsBoolean();) {
+            var task = flights.next();
             var step = task.poll();
             if (step == null) continue;
-            inFlight.remove(task); settle(task, step.spent()); workUnits += step.spent();
+            flights.remove();
+            settle(task, step.spent());
+            workUnits += step.spent();
+            var request = task.request();
+            // A cancelled flight still owns its executor slot and allowance up
+            // to this return. Its result cannot revive the retired demand.
+            if (pending.get(request) != task) continue;
             if (step.spent() > 0) progressRevision++;
-            if (step.result().status() == PedestrianRouteResult.Status.PLANNING) { fairness.sliceReturned(request, step.spent(), step.cpuYielded()); ready.add(request); }
-            else complete(request, task, step.result(), false);
+            if (step.result().status() == PedestrianRouteResult.Status.PLANNING) {
+                fairness.sliceReturned(request, step.spent(), step.cpuYielded());
+                ready.add(request);
+            } else complete(request, task, step.result(), false);
         }
+        if (ready.isEmpty() && (deferred.isEmpty() || pending.size() == MAX_PENDING)) return;
         var inventory = admitDeferred(mayContinue);
         int slice = HierarchicalPedestrianSearch.MIN_SLICE_WORK;
         while (allowance.available() >= slice && !ready.isEmpty() && inFlight.size() < MAX_PENDING && mayContinue.getAsBoolean()) {
@@ -318,10 +317,11 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         var inventory = refreshReservations();
         // A local probe can finish its bounded phase without a regional permit.
         // It yields its CPU slot immediately, retaining its exact prefix.
-        for (var request : java.util.List.copyOf(ready)) {
+        for (var waiting = ready.iterator(); waiting.hasNext();) {
+            var request = waiting.next();
             var task = pending.get(request);
             if (task.awaitingHeavyPermit() && !inventory.heavyAvailable(fairness.lane(request))) {
-                ready.remove(request); pending.remove(request); suspended.put(request, task);
+                waiting.remove(); pending.remove(request); suspended.put(request, task);
                 trace(request, "ADMISSION_WAIT", "HEAVY_CAPACITY", task.workUnits());
                 deferred.put(request, waiting("PLANNING_HEAVY_CAPACITY")); fairness.defer(request);
             }
@@ -330,16 +330,16 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         // Also used after invalidation frees capacity, before a new caller can overtake retained waiters.
         int visits = MAX_PENDING;
         while (!deferred.isEmpty() && visits-- > 0 && mayContinue.getAsBoolean()) {
-            java.util.function.Predicate<PedestrianRouteRequest> eligible = request -> {
-                var task = suspended.get(request);
-                return task == null || !task.awaitingHeavyPermit() || inventory.heavyAvailable(fairness.lane(request));
-            };
-            var candidates = new java.util.ArrayList<>(suspended.keySet().stream().filter(eligible).toList());
+            if (pending.size() == MAX_PENDING && ready.isEmpty()) break;
+            var candidates = new java.util.ArrayList<PedestrianRouteRequest>();
+            suspended.forEach((request, task) -> {
+                if (!task.awaitingHeavyPermit() || inventory.heavyAvailable(fairness.lane(request))) candidates.add(request);
+            });
             // Retained candidates are bounded. In a lane that can allocate,
             // finding its first unallocated head skips only retained cursors.
             candidates.addAll(fairness.eligibleHeads(request -> !suspended.containsKey(request), inventory::cursorAvailable));
             candidates.addAll(fairness.eligibleProbeHeads(request -> !suspended.containsKey(request), inventory::cursorAvailable));
-            candidates = preferRetainedGraphs(candidates);
+            preferRetainedGraphs(candidates);
             var admitted = fairness.nextAdmission(pending.keySet(), candidates);
             if (admitted == null) break;
             PedestrianRouteRequest victim = null;
@@ -386,25 +386,27 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     /** A graph reservation must get CPU instead of waiting behind an entire
      * stream of new preliminary probes. Preserve a probe opportunity in its
      * own urgency class; with only one CPU slot it still yields after a quantum. */
-    private java.util.ArrayList<PedestrianRouteRequest> preferRetainedGraphs(java.util.List<PedestrianRouteRequest> candidates) {
+    private void preferRetainedGraphs(java.util.List<PedestrianRouteRequest> candidates) {
         var holders = java.util.EnumSet.noneOf(PedestrianPlanningFairness.Lane.class);
-        var probes = java.util.EnumSet.noneOf(PedestrianPlanningFairness.Lane.class);
-        var activeProbeLanes = java.util.EnumSet.noneOf(PedestrianPlanningFairness.Lane.class);
-        pending.forEach((request, task) -> { if (task.initialLocalProbe()) activeProbeLanes.add(fairness.lane(request)); });
         for (var request : candidates) {
             var task = suspended.get(request);
             if (task != null && !task.lightweightRetention()) holders.add(fairness.lane(request));
-            if (initialLocalProbe(request)) probes.add(fairness.lane(request));
         }
-        var result = new java.util.ArrayList<PedestrianRouteRequest>();
-        for (var request : candidates) {
+        if (holders.isEmpty()) return;
+
+        var probes = java.util.EnumSet.noneOf(PedestrianPlanningFairness.Lane.class);
+        var activeProbeLanes = java.util.EnumSet.noneOf(PedestrianPlanningFairness.Lane.class);
+        pending.forEach((request, task) -> { if (task.initialLocalProbe()) activeProbeLanes.add(fairness.lane(request)); });
+        for (var request : candidates)
+            if (holders.contains(fairness.lane(request)) && initialLocalProbe(request)) probes.add(fairness.lane(request));
+
+        candidates.removeIf(request -> {
             var lane = fairness.lane(request);
-            if (!holders.contains(lane)) { result.add(request); continue; }
-            boolean serviceProbe = !activeProbeLanes.contains(lane) && probes.contains(lane);
+            if (!holders.contains(lane)) return false;
+            if (!activeProbeLanes.contains(lane) && probes.contains(lane)) return !initialLocalProbe(request);
             var task = suspended.get(request);
-            if (serviceProbe ? initialLocalProbe(request) : task != null && !task.lightweightRetention()) result.add(request);
-        }
-        return result;
+            return task == null || task.lightweightRetention();
+        });
     }
     private java.util.Set<PedestrianSearchTask> retainedTasks() {
         var tasks = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<PedestrianSearchTask, Boolean>());
@@ -412,14 +414,23 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         return tasks;
     }
     private ReservationInventory refreshReservations() {
-        var retained = retainedTasks();
-        reservationLanes.keySet().removeIf(task -> !retained.contains(task));
-        // A live demand may be promoted to a more urgent service. Retired
-        // in-flight workers keep their last lane until their actual return.
-        reservationLanes.replaceAll((task, lane) -> pending.get(task.request()) == task || suspended.get(task.request()) == task
-                ? fairness.lane(task.request()) : lane);
         var inventory = new ReservationInventory();
-        reservationLanes.forEach(inventory::add);
+        for (var entries = reservationLanes.entrySet().iterator(); entries.hasNext();) {
+            var entry = entries.next();
+            var task = entry.getKey();
+            var request = task.request();
+            var lane = entry.getValue();
+            if (pending.get(request) == task || suspended.get(request) == task) {
+                // Live demands may be promoted. A retired worker retains its
+                // previous lane until the executor slot actually returns.
+                lane = fairness.lane(request);
+                entry.setValue(lane);
+            } else if (!inFlight.contains(task)) {
+                entries.remove();
+                continue;
+            }
+            inventory.add(task, lane);
+        }
         return inventory;
     }
     /** One owner-side batch image. Polling has finished before it is built;
