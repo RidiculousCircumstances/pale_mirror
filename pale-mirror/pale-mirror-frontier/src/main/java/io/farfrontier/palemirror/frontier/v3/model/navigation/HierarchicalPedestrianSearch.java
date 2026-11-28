@@ -63,8 +63,6 @@ public final class HierarchicalPedestrianSearch {
     private int expansionNode, expansionEdge, expansionDirection = -1, expansionPortal;
     private List<PedestrianItineraryCache.Portal> expansionLinks;
     private PedestrianRegion.Refinement segmentRefinement;
-    private RecastLocalRoutes.Attempt segmentRecast;
-    private boolean segmentRecastChecked;
     private long turnLimit;
     private int retainedSurfaces;
     private List<Map.Entry<Node, Edge>> publishingExits;
@@ -78,9 +76,6 @@ public final class HierarchicalPedestrianSearch {
     private final PedestrianCorridorCache corridors;
     private final PedestrianRouteExtent extent;
     private final PedestrianItineraryCache itineraries;
-    private final RecastLocalRoutes recast;
-    private boolean recastChecked;
-    private RecastLocalRoutes.Attempt recastAttempt;
     private PedestrianMacroSearch itineraryJoin;
     private boolean warmItinerary;
     private boolean reusePrepared;
@@ -121,11 +116,6 @@ public final class HierarchicalPedestrianSearch {
 
     HierarchicalPedestrianSearch(PedestrianRouteRequest request, PedestrianRegionCache regionCache,
             PedestrianCorridorCache corridors, PedestrianItineraryCache itineraries) {
-        this(request, regionCache, corridors, itineraries, null);
-    }
-
-    HierarchicalPedestrianSearch(PedestrianRouteRequest request, PedestrianRegionCache regionCache,
-            PedestrianCorridorCache corridors, PedestrianItineraryCache itineraries, RecastLocalRoutes recast) {
         geometry = request.geometry();
         start = request.start();
         targets = request.targets();
@@ -136,7 +126,6 @@ public final class HierarchicalPedestrianSearch {
         this.corridors = corridors;
         this.extent = request.extent();
         this.itineraries = itineraries;
-        this.recast = recast;
         if (request.canProbeLocally()) {
             java.util.function.Consumer<SurfaceAnchor> observe = surface -> {
                     var tile = PedestrianRegion.Tile.at(surface);
@@ -340,24 +329,6 @@ public final class HierarchicalPedestrianSearch {
         }
         if (itineraryJoin != null && warmItinerary && !advanceItinerary(limit))
             return result(PedestrianRouteResult.Status.PLANNING, "ITINERARY_CONNECTION_IN_PROGRESS");
-        if (recast != null && !recastChecked && localSearch != null
-                && work < limit && mayContinue.getAsBoolean()) {
-            work++;
-            if (recastAttempt == null) recastAttempt = recast.attempt(geometry, start, targets).orElse(null);
-            var candidate = recastAttempt == null ? null : recastAttempt.advance(geometry, Math.toIntExact(limit - work), mayContinue);
-            if (candidate != null) work += candidate.work();
-            if (candidate != null && candidate.pending())
-                return result(PedestrianRouteResult.Status.PLANNING, "RECAST_TILE_BUILD");
-            recastChecked = true;
-            recastAttempt = null;
-            if (candidate != null && !candidate.path().isEmpty()) {
-                var path = candidate.path();
-                observeRecastPath(path);
-                return finishLocal(path, "RECAST_LOCAL_ROUTE");
-            }
-            if (work >= limit || !mayContinue.getAsBoolean())
-                return result(PedestrianRouteResult.Status.PLANNING, "LOCAL_SEARCH_IN_PROGRESS");
-        }
         if (localSearch != null) {
             int spent = localSearch.advance(Math.toIntExact(limit - work), mayContinue);
             work += spent; optimisticWork += spent;
@@ -475,37 +446,17 @@ public final class HierarchicalPedestrianSearch {
                 refinementStart = forwardEdge(refinement++).entrance();
                 continue;
             }
-            List<SurfaceAnchor> segment = null;
-            if (recast != null && !segmentRecastChecked && !refinementStart.equals(end)) {
-                if (segmentRecast == null) segmentRecast = recast.attempt(geometry, refinementStart, List.of(end))
-                        .filter(RecastLocalRoutes.Attempt::tilesReady).orElse(null);
-                work++;
-                var candidate = segmentRecast == null ? null
-                        : segmentRecast.advance(geometry, Math.toIntExact(limit - work), mayContinue);
-                if (candidate != null) work += candidate.work();
-                if (candidate != null && candidate.pending()) break;
-                segmentRecast = null;
-                segmentRecastChecked = true;
-                if (candidate != null && !candidate.path().isEmpty()) {
-                    segment = candidate.path();
-                    observeRecastPath(segment);
-                }
+            if (segmentRefinement == null) {
+                var graph = region(PedestrianRegion.Tile.at(refinementStart));
+                if (terminal != null) return terminal;
+                if (graph == null || work >= limit) break;
+                segmentRefinement = regionCache.refine(geometry, graph, refinementStart, end);
             }
-            if (segment == null) {
-                if (work >= limit || !mayContinue.getAsBoolean()) break;
-                if (segmentRefinement == null) {
-                    var graph = region(PedestrianRegion.Tile.at(refinementStart));
-                    if (terminal != null) return terminal;
-                    if (graph == null || work >= limit) break;
-                    segmentRefinement = regionCache.refine(geometry, graph, refinementStart, end);
-                }
-                // A local refinement is itself resumable; keep each admitted piece small.
-                work += segmentRefinement.advance(Math.min(256, Math.toIntExact(limit - work)));
-                segment = segmentRefinement.result();
-                if (segment == null) continue;
-            }
+            // A local refinement is itself resumable; keep each admitted piece small.
+            work += segmentRefinement.advance(Math.min(256, Math.toIntExact(limit - work)));
+            var segment = segmentRefinement.result();
+            if (segment == null) continue;
             segmentRefinement = null;
-            segmentRecastChecked = false;
             int offset = route.isEmpty() ? 0 : 1;
             int remaining = extent.maximumSurfaces() - route.size();
             if (!extent.equals(PedestrianRouteExtent.COMPLETE) && segment.size() - offset >= remaining) {
@@ -865,14 +816,6 @@ public final class HierarchicalPedestrianSearch {
         missingGeometry = search.missingGeometry();
         return finish(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, reason);
     }
-    private void observeRecastPath(List<SurfaceAnchor> path) {
-        var revision = geometry.regionalRevision();
-        for (var point : path) {
-            var tile = PedestrianRegion.Tile.at(point);
-            dependencies.put(tile, revision.map(value -> value.at(tile.x(), tile.z())).orElse(geometry.version()));
-        }
-    }
-
     private PedestrianRouteResult finishLocal(List<SurfaceAnchor> path, String reason) {
         target = path.getLast();
         if (!extent.estimateOnly()) {

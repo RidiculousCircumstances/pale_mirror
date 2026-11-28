@@ -24,17 +24,6 @@ tasks.register('frontierV3OwnerFactsDiagnostic', JavaExec) {
     def output = providers.gradleProperty('ownerFactsOutput')
     doFirst { args(snapshot.get(), output.get()) }
 }
-// The deployment build passes a CMake-verified platform artifact. Java-only developer
-// builds and supported platforms without a compiled library use the ordinary planner.
-def recastBuild = providers.gradleProperty('nativeRecastLinuxX64Directory').orNull
-if (recastBuild != null) {
-    def library = file("${recastBuild}/libpale_mirror_recast.so")
-    def license = file("${recastBuild}/LICENSE-Recast.txt")
-    if (!library.isFile() || !license.isFile()) throw new GradleException('Missing Recast library or license in ' + recastBuild)
-    tasks.named('processResources') {
-        from([library, license]) { into 'pale_mirror_native/recast/linux-x86_64' }
-    }
-}
 sourceSets.named('test') {
     compileClasspath += sourceSets.testFixtures.output
     runtimeClasspath += sourceSets.testFixtures.output
@@ -46,8 +35,6 @@ tasks.withType(Test).configureEach {
     maxHeapSize = '4g'
     forkEvery = 32
     useJUnitPlatform()
-    def nativeRecastLibrary = providers.gradleProperty('nativeRecastLibrary').orNull
-    if (nativeRecastLibrary != null) systemProperty 'pale_mirror.navigation.recastLibrary', file(nativeRecastLibrary).absolutePath
     if (name != 'frontierV3AnnualAudit' && name != 'frontierV3ScaleAudit') {
         useJUnitPlatform {
             excludeTags 'annual-audit'

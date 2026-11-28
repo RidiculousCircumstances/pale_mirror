@@ -14,7 +14,6 @@ final class FrontierV3ResidentNavigation {
     private static FrontierV3ResidentEnvironment owner;
     private static CooperativePedestrianPlanner planner;
     private static ThreadPoolExecutor workers;
-    private static boolean recastPathOverride;
     private static AutoCloseable binding;
     private static Runnable ready;
     private static PedestrianPlanningAllowance allowance;
@@ -39,17 +38,7 @@ final class FrontierV3ResidentNavigation {
             }
         });
         var traceWorld = environment.geometry().bootstrap().worldId().value();
-        var recastLibrary = System.getProperty("pale_mirror.navigation.recastLibrary");
-        var observer = routeObserver(traceWorld);
-        recastPathOverride = recastLibrary != null;
-        if (recastPathOverride) {
-            planner = CooperativePedestrianPlanner.withNativeLocalRoutes(sliced, observer, java.nio.file.Path.of(recastLibrary));
-        } else if (PaleMirrorServerConfig.RECAST_NAVIGATION.get() || CooperativePedestrianPlanner.bundledRecastAvailable()) {
-            planner = CooperativePedestrianPlanner.withBundledRecast(sliced, observer);
-        } else {
-            planner = new CooperativePedestrianPlanner(sliced, observer);
-        }
-        planner.setRecastEnabled(recastPathOverride || PaleMirrorServerConfig.RECAST_NAVIGATION.get());
+        planner = new CooperativePedestrianPlanner(sliced, routeObserver(traceWorld));
         planner.demandOwners(waits::firstPendingOwner);
         binding = PedestrianRoutePlanning.bind(planner); owner = environment; ready = Objects.requireNonNull(signal);
         planner.onReady(() -> { calculationReady.set(true); signal.run(); });
@@ -72,7 +61,6 @@ final class FrontierV3ResidentNavigation {
     static synchronized void beginTurn(FrontierV3ResidentEnvironment environment, long nativeTick) {
         require(environment);
         if (tick == nativeTick) return;
-        planner.setRecastEnabled(recastPathOverride || PaleMirrorServerConfig.RECAST_NAVIGATION.get());
         int parallelism = PaleMirrorServerConfig.NAVIGATION_WORKERS.get();
         if (parallelism != workers.getCorePoolSize()) resizeWorkers(parallelism);
         if (allowance != null) allowance.close();
@@ -203,7 +191,6 @@ final class FrontierV3ResidentNavigation {
         return Map.ofEntries(Map.entry("ready", true), Map.entry("tick", tick), Map.entry("workUnits", planner.workUnits()),
                 Map.entry("ownerNanosRemaining", remainingNanos), Map.entry("algorithmWorkRemaining", allowance == null ? 0 : allowance.available()),
                 Map.entry("immediateRoutes", planner.immediateDiagnostics()),
-                Map.entry("recast", planner.recastDiagnostics()),
                 Map.entry("pending", planner.pendingCount()), Map.entry("inFlight", planner.inFlightCount()), Map.entry("deferred", planner.deferredCount()),
                 Map.entry("workerLimit", workers.getCorePoolSize()), Map.entry("workerThreads", workers.getPoolSize()),
                 Map.entry("subscribedDemands", waits.retainedKeys().size()), Map.entry("unobservedCalculations", planner.unobservedCalculationCount(waits.retainedKeys())),

@@ -53,7 +53,6 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         this.revision = terrain.regionalRevision().map(source -> source.profiled(profile));
     }
     @Override public Object version() { return version; }
-    @Override public Optional<UnitNavigationProfile> navigationProfile() { return Optional.of(profile); }
     @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return revision; }
     @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianKnownRegionCoverage> knownRegionCoverage() { return terrain.knownRegionCoverage(); }
     @Override public WorldBounds bounds() { return terrain.bounds(); }
