@@ -34,10 +34,23 @@ final class FrontierV3ResidentOwners {
         private volatile PersistentBodyOwner.Projection bodyView;
         private volatile boolean failed;
         private FrontierV3OwnedRouteRejection routeRejection;
-        void rejectedRoute(FrontierV3OwnedRouteRejection value) { routeRejection = value; }
+        void rejectedRoute(FrontierV3OwnedRouteRejection value) {
+            if (value.equals(routeRejection)) return;
+            routeRejection = value;
+            var listener = bodyListeners.get(value.grant().controller());
+            if (listener != null) listener.run();
+        }
         boolean rejectedRoute(ResidentAuthorityState.Grant grant, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order,
                 io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState geometry) {
-            return routeRejection != null && bodyView != null && routeRejection.matches(grant, order, bodyView.state().body().location().supportingSurface(), geometry);
+            return movementFailure(grant, order, geometry)
+                    .filter(status -> status == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH).isPresent();
+        }
+        Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status> movementFailure(ResidentAuthorityState.Grant grant,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order,
+                io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState geometry) {
+            return routeRejection != null && bodyView != null
+                    && routeRejection.matches(grant, order, bodyView.state().body().location().supportingSurface(), geometry)
+                    ? Optional.of(routeRejection.failure()) : Optional.empty();
         }
         private final Map<CanonicalOwnerId, Runnable> bodyListeners = new java.util.concurrent.ConcurrentHashMap<>();
         private final Map<CanonicalOwnerId, Runnable> authorityListeners = new java.util.concurrent.ConcurrentHashMap<>();

@@ -9,6 +9,7 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -462,19 +463,36 @@ class OwnedProductionDemandTest {
         return plan.steps().stream().flatMap(step -> step.preparation().stream()).filter(order -> order.recipe().equals(BakeryRecipes.BREAD)).mapToInt(StationSupplyOrder::batches).sum();
     }
 
-    @Test void restoringLostFoodCapacityCanPrepareRepairBeforeTheForgeHasHeat() {
+    @ParameterizedTest @CsvSource({"249, false, false", "243, false, false", "243, true, false", "243, true, true"})
+    void aRepairCanBeFundedBeforeTheForesterReturnsTheUsableAxe(int damage, boolean borrowed, boolean hasFuel) {
         String iron = "minecraft:iron_ingot";
-        var f = batchStock(Map.of("minecraft:wheat", 30, iron, 3));
+        var f = batchStock(hasFuel ? Map.of("minecraft:wheat", 30, iron, 3, "minecraft:coal", 1)
+                : Map.of("minecraft:wheat", 30, iron, 3));
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
         var forge = station("capital_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
         var oven = station("capital_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var axe = new ExactItemStack(new SubjectId("item:spent-axe"), HOME, "minecraft:iron_axe", 1,
-                new InventoryCustody.ContainerSlot(f.stores().getFirst().id(), 0), new ItemCondition(250, 249));
-        var equipment = List.of(ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, axe.id()), axe,
-                Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))));
-        var need = new EquipmentDemand("food-fuel", List.of(new ToolRequirement(ToolAbilities.CHOP, 2, 4)), 1, 4, 10)
-                .supporting(Set.of(FoodCatalog.BREAD));
+                new InventoryCustody.ContainerSlot(f.stores().getFirst().id(), 0), new ItemCondition(250, damage));
+        var forest = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.FORESTRY, HOME);
+        var tool = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, axe.id()), axe,
+                Map.of(forest, Set.of(ActorActivityKind.FORESTRY)));
+        if (borrowed) {
+            var acquire = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, worker.id()),
+                    new OwnerOperationId(forest, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                    new ResidentAuthorityChange.Activity(ActorActivityKind.FORESTRY, new SubjectId("forest-work:renewal"),
+                            ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+            var endpoint = f.stores().getFirst().storage().orElseThrow().endpoint();
+            tool = tool.apply(new ExactEquipmentChange.Reserve(tool.owner(), new OwnerOperationId(forest, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1),
+                    tool.revision(), axe, acquire, endpoint));
+            tool = new ExactEquipmentState(tool.owner(), axe.withCustody(new InventoryCustody.Actor(worker.id())), tool.revision(),
+                    tool.permittedUses(), tool.acceptedSequences(), tool.reservation(), tool.lastAccepted(), tool.transfer(), tool.lastSettled(),
+                    tool.meleeUse(), tool.death(), tool.rangedUse(), tool.groundPickup(), tool.playerToss(), tool.groundLoss(),
+                    tool.containerMove(), tool.actorDrop(), tool.coldUse(), tool.lastWork());
+        }
+        var equipment = List.of(tool);
+        var need = new EquipmentDemand("food-fuel", List.of(new ToolRequirement(ToolAbilities.CHOP, 2, 4)), 1, 8, 10)
+                .supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY);
         var economy = guardEconomy(0);
         var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, f.stock(), f.stores(), List.of(need), equipment, household,
                 List.of(forge, oven), List.of(worker), Map.of(FoodCatalog.BREAD, 20L, "pale_mirror:iron_arrowhead", 12L), List.of(), 0,
@@ -482,13 +500,15 @@ class OwnedProductionDemandTest {
         var plan = SettlementProductionPlanning.choose(RULES, economy, f.stock(), f.stores(), equipment, List.of(worker), household,
                 List.of(forge, oven), List.of(), demand, 0);
         var repair = plan.step(forge.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow(() -> new AssertionError(diagnostic(demand)));
-        assertEquals(Optional.of(axe), repair.maintenance());
+        assertEquals(Optional.of(tool.item()), repair.maintenance());
         var admitted = f.stock().apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
         assertTrue(admitted.allocations().acceptsPreparation(repair));
-        assertEquals(2L, admitted.allocations().available(iron, Optional.empty()), "one actual ingot must remain assigned when the forge is still cold");
+        assertEquals(2L, admitted.allocations().available(iron, Optional.empty()), "one actual ingot funds the repair");
+        assertEquals(hasFuel, StationSupplyPlanning.maintenanceBacked(admitted, axe.id()),
+                "the forester can give up the axe when the repair has enough real heat");
         var staged = forge.prepared(repair).apply(forge);
         assertFalse(StationSupplyPlanning.ready(RULES, staged, admitted, equipment, 1000, 0), "a planned repair must wait for its exact target and actual heat");
-        assertEquals(249, equipment.getFirst().item().condition().damage());
+        assertEquals(damage, equipment.getFirst().item().condition().damage());
     }
 
     @Test void aFiniteFuelOutputStagesOnlyOneOvenAndDoesNotGiveEitherOvenFuel() {

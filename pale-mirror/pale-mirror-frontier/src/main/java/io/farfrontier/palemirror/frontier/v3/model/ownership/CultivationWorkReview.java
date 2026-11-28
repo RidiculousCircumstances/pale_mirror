@@ -241,7 +241,8 @@ public final class CultivationWorkReview {
             var cargo = input.stock().resources().accounts().get(job.cargoAccount());
             boolean needsTool = tool.retired() || !FieldEquipment.requirements(state.fields().declarations().get(job.site()).kind()).serviceable(rules.tools(), tool.item());
             boolean carrying = cargo != null && !cargo.lotQuantities().isEmpty();
-            boolean delivering = carrying && (control == CultivationProcessControl.Operation.DEPOSIT || !coordinated && (needsTool
+            boolean delivering = carrying && (control == CultivationProcessControl.Operation.DEPOSIT
+                    || control == CultivationProcessControl.Operation.CLOSE || !coordinated && (needsTool
                     || cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum() >= input.harvestDeliveryQuantity()
                     || !input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor()) || !FieldWorkDemand.available(state.fields().cycle(job.site()), input.harvestDemand())));
             if (delivering) {
@@ -250,7 +251,7 @@ public final class CultivationWorkReview {
                         || !portion.sourceAccountId().equals(cargo.id()) || !portion.lotQuantities().equals(cargo.lotQuantities()) || !cargo.claimQuantities().isEmpty()) return Optional.empty();
                 return change(input, Optional.of(job.transition(CultivationJob.Phase.TO_STORE, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), tick)));
             }
-            if (control == CultivationProcessControl.Operation.CLOSE) return carrying ? Optional.empty() : returnTool(input, job);
+            if (control == CultivationProcessControl.Operation.CLOSE) return returnTool(input, job);
             if (control == CultivationProcessControl.Operation.DEPOSIT) return Optional.empty();
             if (coordinated && (needsTool || !input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor())
                     || !FieldWorkDemand.available(state.fields().cycle(job.site()), input.harvestDemand())

@@ -597,7 +597,9 @@ final class FrontierV3OwnedFieldWork {
         var cropKind = state.fields().declarations().get(retained.site()).kind();
         var consumerBatch = demandAdvice.map(value -> value.batches().get(cropKind)).orElse(new OwnedCropDemand.DeliveryBatch(64, 64));
         OwnedCropDemand.Dispatch dispatch = null;
-        if (job != null && job.phase() == CultivationJob.Phase.SELECT_CELL && job.stock().isEmpty() && admissionOpen) {
+        var process = job == null ? CultivationProcessControl.Operation.LOCAL : fieldPilot.operation(job);
+        if (job != null && job.phase() == CultivationJob.Phase.SELECT_CELL && job.stock().isEmpty() && admissionOpen
+                && process != CultivationProcessControl.Operation.CLOSE) {
             // Existing effects and transfers settle without this advice. Only
             // starting the next cell waits for the first ordinary demand slice.
             if (demandAdvice.isEmpty()) return;
@@ -745,7 +747,8 @@ final class FrontierV3OwnedFieldWork {
                 Map.of("window", readiness.householdKnown() ? readiness.window().name() : "NO_HOUSEHOLD", "hungry", readiness.checked() ? Boolean.toString(readiness.hungry()) : "NOT_CHECKED",
                         "foodStockAbsent", readiness.checked() && readiness.hungry() ? Boolean.toString(readiness.foodStockAbsent()) : "NOT_CHECKED", "stockRevision", resources.state().orElseThrow().revision()));
         var deposit = job != null && job.phase() == CultivationJob.Phase.SELECT_CELL
-                && (fieldPilot.operation(job) == CultivationProcessControl.Operation.LOCAL || fieldPilot.operation(job) == CultivationProcessControl.Operation.DEPOSIT)
+                && (process == CultivationProcessControl.Operation.LOCAL || process == CultivationProcessControl.Operation.DEPOSIT
+                    || process == CultivationProcessControl.Operation.CLOSE)
                 ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount(), List.of(job.returnTo()), true),
                 coldActor.isPresent()) : Optional.<ActorContainerItemOrder>empty();
         var transfer = job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
@@ -858,7 +861,8 @@ final class FrontierV3OwnedFieldWork {
     }
     private boolean currentReady(CultivationOwnerState state, Home home, CultivationJob job) {
         if (job.stock().isPresent()) return true;
-        if (job.phase() == CultivationJob.Phase.SELECT_CELL) return home.selections.containsKey(job.actor());
+        if (job.phase() == CultivationJob.Phase.SELECT_CELL) return home.selections.containsKey(job.actor())
+                || fieldPilot.operation(job) == CultivationProcessControl.Operation.CLOSE;
         if (job.phase() == CultivationJob.Phase.EFFECT || job.phase() == CultivationJob.Phase.ACKNOWLEDGE)
             return job.work().flatMap(CultivationJob.CellWork::execution).isPresent();
         if (switch (job.phase()) {
@@ -900,7 +904,8 @@ final class FrontierV3OwnedFieldWork {
         var current = new ArrayList<CultivationJob>();
         CultivationJob next = null;
         for (var job : state.jobs().values().stream().sorted(Comparator.comparing(CultivationJob::actor)).toList()) {
-            if (home.selections.containsKey(job.actor()) || !home.readyActors.contains(job.actor())) continue;
+            if (home.selections.containsKey(job.actor()) || !home.readyActors.contains(job.actor())
+                    || fieldPilot.operation(job) == CultivationProcessControl.Operation.CLOSE) continue;
             if (job.phase() == CultivationJob.Phase.SELECT_CELL && job.stock().isEmpty()) current.add(job);
             else if (next == null && job.phase() == CultivationJob.Phase.ACKNOWLEDGE) next = job;
         }

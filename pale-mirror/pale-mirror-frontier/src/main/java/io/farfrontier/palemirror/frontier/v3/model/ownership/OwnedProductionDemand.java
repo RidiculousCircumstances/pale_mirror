@@ -285,7 +285,10 @@ public final class OwnedProductionDemand {
                 var tool = input.rules().tools().require(recipe.product().itemKind());
                 equipment.putIfAbsent(order.output(), new EquipmentStockProjection.Unit(order.output(), tool.itemKind(), tool.pristine()));
             } else if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair repair) {
-                var target = order.maintenance().orElseThrow(); equipment.put(target.id(), new EquipmentStockProjection.Unit(target.id(), target.itemKind(), repair.repaired(target.condition())));
+                var target = order.maintenance().orElseThrow();
+                var current = equipment.get(target.id());
+                var condition = current == null ? target.condition() : current.condition();
+                equipment.put(target.id(), new EquipmentStockProjection.Unit(target.id(), target.itemKind(), repair.repaired(condition)));
             } else if (promisedOutputs.add(order.output())) promised.merge(recipe.product().itemKind(), (long) Math.multiplyExact(recipe.product().quantity(), order.batches()), Math::addExact);
         });
         for (var operation : operations.values()) {
@@ -352,7 +355,6 @@ public final class OwnedProductionDemand {
         var physicalNeeds = input.equipmentNeeds().stream().filter(need -> !need.capacityConsumers().isEmpty()).toList();
         var restores = new HashMap<String, Set<String>>();
         for (var deficit : EquipmentStockProjection.deficits(input.rules().tools(), actualEquipment, physicalNeeds)) {
-            if (deficit.missingUnits() == 0) continue;
             input.rules().tools().definitions().values().stream().filter(deficit.demand()::supports).forEach(tool ->
                     restores.computeIfAbsent(tool.itemKind(), ignored -> new TreeSet<>()).addAll(deficit.demand().capacityConsumers()));
         }
@@ -372,15 +374,11 @@ public final class OwnedProductionDemand {
                 for (var recipe : repairRecipes) {
                     var definition = input.rules().tools().require(recipe.product().itemKind()); if (!deficit.demand().supports(definition)) continue;
                     for (var state : input.equipment()) {
-                        if (state.retired() || state.nativePending() || state.reservation().isPresent()) continue;
+                        if (state.retired() || state.nativePending()) continue;
                         var item = state.item();
                         if (repairing.contains(item.id()) || !item.economicOwnerId().equals(input.home()) || !item.itemKind().equals(recipe.product().itemKind())
-                                || item.condition().damage() == 0 || !(item.custody() instanceof InventoryCustody.ContainerSlot slot)) continue;
-                        boolean stored = input.stores().stream().anyMatch(store -> store.id().equals(slot.containerId())
-                                && ResourceStorageSelection.permitsWithdrawal(store, input.home(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)));
-                        boolean parked = input.stations().stream().anyMatch(station -> station.station().containerId().equals(slot.containerId())
-                                && station.station().maintenanceSlot().orElse(-1) == slot.slot() && supports(input.rules().production(), station.station(), recipe));
-                        if (!stored && !parked || input.stations().stream().noneMatch(station -> supports(input.rules().production(), station.station(), recipe)
+                                || item.condition().damage() == 0 || !maintenanceCandidate(state, item, recipe, deficit.demand())) continue;
+                        if (input.stations().stream().noneMatch(station -> supports(input.rules().production(), station.station(), recipe)
                                 && maintenanceStationAvailable(input.equipment(), station.station(), item))) continue;
                         long before = deficit.demand().usableWear(definition, item.condition());
                         long after = deficit.demand().usableWear(definition, ((ProductionRecipeOutcome.Repair) recipe.outcome()).repaired(item.condition()));
@@ -404,6 +402,7 @@ public final class OwnedProductionDemand {
                             .compareTo(BigInteger.valueOf(costs.get(b.recipe().id().value())).multiply(BigInteger.valueOf(a.useful())));
                     if (cost != 0) return cost;
                     int recipe = a.recipe().id().value().compareTo(b.recipe().id().value()); if (recipe != 0) return recipe;
+                    int custody = Boolean.compare(inUse(a), inUse(b)); if (custody != 0) return custody;
                     return a.target().map(ExactItemStack::id).map(SubjectId::value).orElse("").compareTo(b.target().map(ExactItemStack::id).map(SubjectId::value).orElse(""));
                 });
                 if (selected.isEmpty()) { blocked.put(deficit.demand().pool(), "NO_LOCAL_MANUFACTURE_CAPABILITY"); break; }
@@ -520,6 +519,21 @@ public final class OwnedProductionDemand {
                 .forEach(kind -> result.merge(kind, resources.unclaimedQuantity(account, stock.owner().subject(), kind), Math::addExact));
         return result;
     }
+    private static boolean inUse(EquipmentChoice choice) {
+        return choice.target().filter(item -> item.custody() instanceof InventoryCustody.Actor).isPresent();
+    }
+
+    private boolean maintenanceCandidate(ExactEquipmentState state, ExactItemStack item, ProductionRecipe recipe, EquipmentDemand demand) {
+        if (item.custody() instanceof InventoryCustody.Actor carrier)
+            return state.reservation().filter(loan -> loan.activity().successor().actorId().equals(carrier.actorId())
+                    && demand.maintenanceDuringLoan().filter(loan.activity().successor().activityKind()::equals).isPresent()).isPresent();
+        if (state.reservation().isPresent() || !(item.custody() instanceof InventoryCustody.ContainerSlot slot)) return false;
+        return input.stores().stream().anyMatch(store -> store.id().equals(slot.containerId())
+                        && ResourceStorageSelection.permitsWithdrawal(store, input.home(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                || input.stations().stream().anyMatch(station -> station.station().containerId().equals(slot.containerId())
+                        && station.station().maintenanceSlot().orElse(-1) == slot.slot() && supports(input.rules().production(), station.station(), recipe));
+    }
+
     public static boolean maintenanceStationAvailable(Collection<ExactEquipmentState> equipment, ProductionStationSpec station, ExactItemStack target) {
         if (station.maintenanceSlot().isEmpty()) return false;
         var destination = new InventoryCustody.ContainerSlot(station.containerId(), station.maintenanceSlot().orElseThrow());

@@ -39,7 +39,8 @@ public final class ForestryWorkReview {
                     || offered.admission().expectedGeneration() != authority.generation() || !offered.admission().operation().producer().equals(state.owner())
                     || offered.phase() != ForestryJob.Phase.ADMITTING || !offered.returnTo().equals(input.body().body().location().supportingSurface())
                     || !offered.toolClaim().target().equals(tool.owner()) || offered.toolClaim().expectedRevision() != tool.revision() || !offered.toolClaim().expectedItem().equals(tool.lastItem())
-                    || tool.retired() || tool.nativePending() || tool.reservation().isPresent() || !rules.tools().serviceable(tool.item(), rules.forestry().tool())) return Optional.empty();
+                    || tool.retired() || tool.nativePending() || tool.reservation().isPresent() || !rules.tools().serviceable(tool.item(), rules.forestry().tool())
+                    || StationSupplyPlanning.maintenanceBacked(input.stock(), tool.owner().subject())) return Optional.empty();
             var work = offered.work().orElseThrow(); var source = state.sources().get(work.felling().tree().id());
             if (source == null || !work.felling().matchesCurrent(source.tree(), rules.forestry())
                     || TreeFelling.affordableLogs(source.tree(), tool.item(), rules) < work.felling().batch().effects().size()) return Optional.empty();
@@ -195,6 +196,7 @@ public final class ForestryWorkReview {
                     return input.ordinaryWork() ? change(input, job.phase(ForestryJob.Phase.TO_TREE, tick)) : Optional.empty();
             }
             if (input.ordinaryWork() && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor())
+                    && !StationSupplyPlanning.maintenanceBacked(input.stock(), job.toolClaim().target().subject())
                     && !tool.retired() && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))
                     && tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))
                     && rules.tools().serviceable(tool.item(), rules.forestry().tool())) {

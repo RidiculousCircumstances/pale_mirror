@@ -199,8 +199,8 @@ final class FrontierV3OwnedBodyTravel {
             if (route.path().isEmpty()) {
                 clear(); var failure = route.failure().orElseThrow();
                 blocked = new Blocked(selected, body.location().supportingSurface(), geometry, failure, route.reason());
-                if (failure == PedestrianRouteResult.Status.NO_PATH)
-                    resident.rejectedRoute(new FrontierV3OwnedRouteRejection(selected.grant(), selected.order(), body.location().supportingSurface(), geometry));
+                if (failure == PedestrianRouteResult.Status.NO_PATH || failure == PedestrianRouteResult.Status.SAFETY_LIMIT)
+                    resident.rejectedRoute(new FrontierV3OwnedRouteRejection(selected.grant(), selected.order(), body.location().supportingSurface(), geometry, failure));
                 gate = failure == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
             }
             var journey = new TimedKnownRoute(ActorMovement.segmentOrder(selected.order(), route.path().getLast()), route.path(), level.getGameTime(), selected.ticksPerEdge(), selected.grant().execution().generation());

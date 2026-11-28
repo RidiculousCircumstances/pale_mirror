@@ -128,6 +128,25 @@ public final class StationSupplyPlanning {
         }
         return heat;
     }
+    /** A worker may return the tool after this batch once the workshop has
+     * real backing for the repair. Advice alone cannot interrupt its use. */
+    public static boolean maintenanceBacked(ResourceStockState stock, SubjectId item) {
+        var allocation = stock.allocations();
+        var step = allocation.plan().stream().flatMap(plan -> plan.steps().stream())
+                .filter(value -> value.id().equals(item) && value.preparation().filter(order ->
+                        order.maintenance().isPresent() && allocation.acceptsPreparation(order)).isPresent()).findFirst().orElse(null);
+        if (step == null) return false;
+        if (step.currentHeat() == 0) return true;
+        var port = step.fuelPort().orElseThrow();
+        long heat = 0;
+        for (var fuel : step.fuels().entrySet()) {
+            int present = SettlementProductionPlanning.present(stock, port, fuel.getKey());
+            var use = new EconomicResourceUse(step.id(), step.producer(), port, fuel.getKey());
+            heat = Math.addExact(heat, Math.multiplyExact(present + allocation.remaining().getOrDefault(use, 0L), fuel.getValue()));
+        }
+        return heat >= step.currentHeat();
+    }
+
     static long heatAtPort(ProductionCatalog catalog, ProductionStationOwnerState station, ResourceStockState stock, long tick) {
         if (station.station().fuelSlot().isEmpty()) return 0;
         long heat = station.machine().burnRemaining(tick);

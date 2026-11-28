@@ -69,11 +69,14 @@ public final class SettlementProductionPlanning {
                 demand.toolDeficits(), demand.supply(), demand.valuation(), demand.chain(), demand.targets(), demand.capacityRestoration());
         var priorOrders = new HashMap<CanonicalOwnerId, StationSupplyOrder>();
         var repairTargets = new HashSet<SubjectId>();
+        var lostTools = equipment.stream().filter(item -> item.retired() || !item.lastItem().economicOwnerId().equals(stock.owner().subject()))
+                .map(item -> item.owner().subject()).collect(java.util.stream.Collectors.toSet());
         for (var state : ordered) {
             var prior = state.supply().filter(order -> stock.allocations().retains(state.owner(), order.output()))
                     .or(() -> economy.production().flatMap(plan -> plan.step(state.owner()))
                     .flatMap(SettlementProductionPlan.Step::preparation)
-                    .filter(order -> state.canPrepare() && order.sequence() == state.revision() + 1));
+                    .filter(order -> state.canPrepare() && order.sequence() == state.revision() + 1))
+                    .filter(order -> order.maintenance().filter(item -> lostTools.contains(item.id())).isEmpty());
             prior.ifPresent(order -> {
                 priorOrders.put(state.owner(), order);
                 if (order.maintenance().isPresent()) repairTargets.add(order.output());

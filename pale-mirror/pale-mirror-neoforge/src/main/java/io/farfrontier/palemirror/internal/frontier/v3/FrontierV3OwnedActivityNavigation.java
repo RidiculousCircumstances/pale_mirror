@@ -66,8 +66,11 @@ final class FrontierV3OwnedActivityNavigation {
     }
     /** A current negative result, never a route wait, traffic or stale origin. */
     boolean goalRejected() {
-        var current = goal().orElse(null);
-        return current != null && resident.rejectedRoute(current.grant(), current.order(), current.geometry());
+        return movementFailure().filter(status -> status == PedestrianRouteResult.Status.NO_PATH).isPresent();
+    }
+
+    Optional<PedestrianRouteResult.Status> movementFailure() {
+        return goal().flatMap(current -> resident.movementFailure(current.grant(), current.order(), current.geometry()));
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         try { advanceOwned(level, environment); }
