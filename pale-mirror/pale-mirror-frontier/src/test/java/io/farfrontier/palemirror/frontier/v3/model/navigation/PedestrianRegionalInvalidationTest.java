@@ -221,18 +221,24 @@ class PedestrianRegionalInvalidationTest {
     }
 
     @Test void unfinishedSearchUsesNewGeometryWhenItExpandsIntoAPreviouslyUnvisitedChangedRegion() {
-        var revision = PedestrianGeometryRevision.initial(); var bounds = new WorldBounds(0, 0, 512, 16);
-        var start = SurfaceAnchor.at(1, 63, 1); var end = SurfaceAnchor.at(480, 63, 1);
+        var revision = PedestrianGeometryRevision.initial(); var bounds = new WorldBounds(0, 0, 1_536, 16);
+        var start = SurfaceAnchor.at(1, 63, 1); var end = SurfaceAnchor.at(1_504, 63, 1);
         var frozen = new java.util.concurrent.atomic.AtomicBoolean();
+        var reads = new java.util.concurrent.atomic.AtomicInteger();
         var old = geometry(revision, bounds, (x, z) -> {
             // An unfinished cached builder may still read an unchanged region's
             // immutable facts. It cannot survey the region whose token changed.
-            assertFalse(frozen.get() && x >= 192 && x < 208, "changed region cannot use its obsolete geometry after rebase");
+            if (x >= 768 && x < 784) {
+                reads.incrementAndGet();
+                assertFalse(frozen.get(), "changed region cannot use its obsolete geometry after rebase");
+            }
             return SurfaceAnchor.at(x, 63, z); }, s -> false);
         try (var planner = new CooperativePedestrianPlanner()) {
             planner.query(old, start, end); planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
-            long work = planner.workUnits(); frozen.set(true);
-            var current = flat(revision.changed(Set.of(new PedestrianGeometryRevision.Region(12, 0))), bounds, s -> s.x() == 192);
+            long work = planner.workUnits();
+            assertEquals(0, reads.get(), "this case changes a region that neither search frontier has surveyed");
+            frozen.set(true);
+            var current = flat(revision.changed(Set.of(new PedestrianGeometryRevision.Region(48, 0))), bounds, s -> s.x() == 768);
             assertEquals(PedestrianRouteResult.Status.PLANNING, planner.query(current, start, end).status());
             assertEquals(work, planner.workUnits(), "rebase compares knowledge tokens, not another search");
             assertEquals(1, (planner.pendingCount() + planner.deferredCount()));

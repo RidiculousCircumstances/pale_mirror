@@ -162,6 +162,22 @@ class PedestrianCertifiedRegionTest {
         for (var value : ((Map<?, ?>) field.get(cache)).values()) ((java.lang.ref.Reference<?>) value).clear();
     }
 
+    @Test void smallUnfinishedSurveysDoNotEvictCompletedMapWithCapacityToSpare() {
+        var cache = new PedestrianRegionCache();
+        var geometry = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 32_768, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        for (int x = 0; x < 1_920; x++)
+            assertNotNull(cache.region(geometry, new PedestrianRegion.Tile(x, 0), 10_000).region());
+        for (int x = 1_920; x < 1_960; x++)
+            assertNull(cache.region(geometry, new PedestrianRegion.Tile(x, 0), 1).region());
+
+        assertEquals(0, cache.diagnostic().evictions());
+        assertEquals(1_960L * 256, cache.retentionDiagnostic().get("reservedSurfaceSlots"));
+        assertNotNull(cache.region(geometry, new PedestrianRegion.Tile(0, 0), 1).region());
+    }
     @Test void retiredGeometryScopesReleaseEveryRetentionQueue() {
         for (boolean versioned : List.of(false, true)) {
             var cache = new PedestrianRegionCache(); var tile = new PedestrianRegion.Tile(0, 0);

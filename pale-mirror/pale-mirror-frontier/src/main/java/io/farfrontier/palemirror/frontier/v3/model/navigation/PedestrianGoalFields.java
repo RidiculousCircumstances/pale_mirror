@@ -11,29 +11,35 @@ import java.util.function.BooleanSupplier;
 /** Planner-owned bounded goal fields. Current graphs share work; changed images only borrow settled labels. */
 final class PedestrianGoalFields {
     private static final int MAX_FIELDS = 128, MAX_NODES = 65_536;
-    private record Key(PedestrianRegion region, SurfaceAnchor goal) { }
-    private record Scope(Object geometry, WorldBounds bounds, Object baseline, PedestrianRegion.Tile tile, SurfaceAnchor goal) { }
+    private record Key(PedestrianRegion region, List<SurfaceAnchor> goals) { }
+    private record Scope(Object geometry, WorldBounds bounds, Object baseline, PedestrianRegion.Tile tile, List<SurfaceAnchor> goals) { }
+    private record Demand(Scope scope, Object revision) {
+        @Override public int hashCode() { return scope.hashCode(); }
+    }
     private final Map<Key, Entry> fields = new LinkedHashMap<>(16, .75f, true);
     private final Map<Scope, WeakReference<Entry>> seeds = new LinkedHashMap<>();
+    private final Map<Demand, SurfaceAnchor> seen = new LinkedHashMap<>(16, .75f, true);
     private int nodes;
     private final AtomicLong hits = new AtomicLong(), builds = new AtomicLong(), repairs = new AtomicLong(), reused = new AtomicLong(), updates = new AtomicLong(), work = new AtomicLong();
     final class Entry {
         private final PedestrianRegion region;
-        private final SurfaceAnchor goal;
+        private final List<SurfaceAnchor> goals;
+        private final Set<SurfaceAnchor> goalSet;
         private final WeakReference<Entry> seed;
         private final ReentrantLock lock = new ReentrantLock();
         private IncrementalGoalField<SurfaceAnchor> field;
         private volatile IncrementalGoalField.Image<SurfaceAnchor> image;
         private int snapshotMark;
         private long countedReuse, countedUpdates;
-        Entry(PedestrianRegion region, SurfaceAnchor goal, WeakReference<Entry> seed) {
-            this.region = region; this.goal = goal; this.seed = seed;
+        Entry(PedestrianRegion region, List<SurfaceAnchor> goals, WeakReference<Entry> seed) {
+            this.region = region; this.goals = goals; this.seed = seed;
+            goalSet = Set.copyOf(goals);
         }
         private void initialize() {
             if (field != null) return;
             var parent = seed == null ? null : seed.get();
             var previous = parent == null ? null : parent.image;
-            field = new IncrementalGoalField<>(region.goalGraph(), goal, previous);
+            field = new IncrementalGoalField<>(region.goalGraph(), goals, previous);
             if (previous != null) repairs.incrementAndGet(); else builds.incrementAndGet();
         }
         private void publish() {
@@ -47,7 +53,7 @@ final class PedestrianGoalFields {
         }
         boolean ready(SurfaceAnchor from) {
             if (!lock.tryLock()) return false;
-            try { return field != null && field.settled(from) && field.distance(from) <= PedestrianReuseBudget.cells(from, goal); }
+            try { return field != null && field.settled(from) && field.distance(from) <= PedestrianReuseBudget.cells(from, goals.getFirst()); }
             finally { lock.unlock(); }
         }
         Cursor cursor(SurfaceAnchor from) { return new Cursor(this, from); }
@@ -68,7 +74,7 @@ final class PedestrianGoalFields {
                 if (!entry.field.settled(origin)) return spent;
                 while (spent < budget && result == null && mayContinue.getAsBoolean()) {
                     spent++; route.add(at);
-                    if (at.equals(entry.goal)) { result = List.copyOf(route); entry.publish(); }
+                    if (entry.goalSet.contains(at)) { result = List.copyOf(route); entry.publish(); }
                     else at = Objects.requireNonNull(entry.field.next(at), "regional goal field lost its connected path");
                 }
                 return spent;
@@ -77,11 +83,35 @@ final class PedestrianGoalFields {
         List<SurfaceAnchor> result() { return result; }
     }
     synchronized Entry acquire(PedestrianRouteGeometry geometry, PedestrianRegion region, SurfaceAnchor goal) {
-        var key = new Key(region, goal); var previous = fields.get(key);
+        return acquire(geometry, new Key(region, List.of(goal)));
+    }
+    /** A distinct origin confirms demand. The first local request retains its
+     * ordinary search and never pays to initialise a one-use goal field. */
+    synchronized Entry recurring(PedestrianRouteGeometry geometry, PedestrianRegion region,
+                                 SurfaceAnchor origin, List<SurfaceAnchor> goals) {
+        var key = new Key(region, goals);
+        if (fields.containsKey(key)) return acquire(geometry, key);
+        var revision = geometry.regionalRevision().orElseThrow();
+        var demand = new Demand(scope(geometry, revision, key), revision.at(region.tile.x(), region.tile.z()));
+        var prior = seen.get(demand);
+        if (prior == null) {
+            if (seen.size() >= MAX_FIELDS) seen.remove(seen.keySet().iterator().next());
+            seen.put(demand, origin);
+            return null;
+        }
+        if (origin.equals(prior)) return null;
+        seen.remove(demand);
+        return acquire(geometry, key);
+    }
+    private static Scope scope(PedestrianRouteGeometry geometry, PedestrianGeometryRevision revision, Key key) {
+        return new Scope(revision.geometryScope(), geometry.bounds(), revision.baseline(), key.region().tile, key.goals());
+    }
+    private Entry acquire(PedestrianRouteGeometry geometry, Key key) {
+        var previous = fields.get(key);
         if (previous != null) { hits.incrementAndGet(); return previous; }
-        Scope scope = geometry.regionalRevision().map(revision -> new Scope(revision.geometryScope(), geometry.bounds(),
-                revision.baseline(), region.tile, goal)).orElse(null);
-        var next = new Entry(region, goal, scope == null ? null : seeds.get(scope));
+        var region = key.region();
+        Scope scope = geometry.regionalRevision().map(revision -> scope(geometry, revision, key)).orElse(null);
+        var next = new Entry(region, key.goals(), scope == null ? null : seeds.get(scope));
         while (!fields.isEmpty() && (fields.size() >= MAX_FIELDS || nodes + region.size() > MAX_NODES)) {
             var iterator = fields.entrySet().iterator(); var old = iterator.next(); iterator.remove(); nodes -= old.getKey().region().size();
         }
@@ -93,7 +123,7 @@ final class PedestrianGoalFields {
         return next;
     }
     synchronized Entry completed(PedestrianRegion region, SurfaceAnchor goal, SurfaceAnchor from) {
-        var value = fields.get(new Key(region, goal));
+        var value = fields.get(new Key(region, List.of(goal)));
         if (value != null && value.ready(from)) { hits.incrementAndGet(); return value; }
         return null;
     }
@@ -102,7 +132,7 @@ final class PedestrianGoalFields {
                 "seededLabels", reused.get(), "updates", updates.get(), "work", work.get(), "fields", (long) fields.size(), "nodes", (long) nodes);
     }
     synchronized void clear() {
-        fields.clear(); seeds.clear(); nodes = 0;
+        fields.clear(); seeds.clear(); seen.clear(); nodes = 0;
         hits.set(0); builds.set(0); repairs.set(0); reused.set(0); updates.set(0); work.set(0);
     }
 }

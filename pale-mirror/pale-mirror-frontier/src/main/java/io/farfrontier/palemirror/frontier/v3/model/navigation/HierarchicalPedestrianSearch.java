@@ -314,7 +314,9 @@ public final class HierarchicalPedestrianSearch {
             work += sharedLocal.advance(Math.toIntExact(limit - work), mayContinue);
             if (sharedLocal.result() == null) return result(PedestrianRouteResult.Status.PLANNING, "SHARED_LOCAL_FIELD_IN_PROGRESS");
             var path = sharedLocal.result(); sharedLocal = null;
-            return finishLocal(path, "SHARED_LOCAL_GOAL_FIELD");
+            var goal = path.getLast();
+            if (!multipleTargets() || !geometry.supportExcluded(goal) && geometry.clearanceKnown(goal))
+                return finishLocal(path, "SHARED_LOCAL_GOAL_FIELD");
         }
         if (corridorJoin != null) {
             work += corridorJoin.advance(Math.toIntExact(limit - work), mayContinue);
@@ -453,7 +455,7 @@ public final class HierarchicalPedestrianSearch {
                 segmentRefinement = regionCache.refine(geometry, graph, refinementStart, end);
             }
             // A local refinement is itself resumable; keep each admitted piece small.
-            work += segmentRefinement.advance(Math.min(256, Math.toIntExact(limit - work)));
+            work += segmentRefinement.advance(Math.min(256, Math.toIntExact(limit - work)), mayContinue);
             var segment = segmentRefinement.result();
             if (segment == null) continue;
             segmentRefinement = null;
@@ -584,10 +586,10 @@ public final class HierarchicalPedestrianSearch {
         prepareReuse(true);
     }
     synchronized void prepareReuse(boolean allowHeavy) {
-        if (multipleTargets() || terminal != null || itinerary != null || rewind != null) return;
+        if (terminal != null || itinerary != null || rewind != null) return;
         if (!allowHeavy) return;
         prepareLocalReuse();
-        if (sharedLocal != null || corridorJoin != null) return;
+        if (multipleTargets() || sharedLocal != null || corridorJoin != null) return;
         // An actually warm source connection can avoid repeating both cell
         // probes for every nearby contact. Unrelated/cold hints still cannot
         // capture memory or build endpoint graphs ahead of the cheap walk.
@@ -621,11 +623,13 @@ public final class HierarchicalPedestrianSearch {
         if (!localPending) reusePrepared = true;
     }
     private void prepareLocalReuse() {
-        if (!multipleTargets() && !localReuseChecked && localSearch != null && work == 0) {
+        if (!localReuseChecked && localSearch != null && work == 0) {
             localReuseChecked = true;
-            sharedLocal = regionCache.sharedLocal(geometry, start, target);
+            sharedLocal = multipleTargets() ? regionCache.recurringLocal(geometry, start, targets)
+                    : regionCache.sharedLocal(geometry, start, target);
             if (sharedLocal != null) {
-                localSearch = null; reverseLocalSearch = null; heavyRetention = true;
+                if (!multipleTargets()) { localSearch = null; reverseLocalSearch = null; }
+                heavyRetention = true;
                 var tile = PedestrianRegion.Tile.at(start);
                 dependencies.put(tile, geometry.regionalRevision().map(value -> value.at(tile.x(), tile.z())).orElse(geometry.version()));
             }

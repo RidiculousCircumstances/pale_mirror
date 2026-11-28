@@ -46,8 +46,10 @@ final class PedestrianRegionCache {
         private PedestrianRegionBuild build;
         private volatile PedestrianRegion region;
         private volatile boolean limited;
-        // Accounted only under the cache lock, independently of a worker's private builder.
-        private int accountedSize = PedestrianRegionBuild.MAX_SURFACES;
+        // A worker publishes the allocated capacity after a slice. Its private
+        // growth between slices is bounded by MAX_SURFACES and the worker pool.
+        private volatile int buildingSize = PedestrianRegion.CELLS;
+        private int accountedSize = PedestrianRegion.CELLS;
         private boolean accountedBuilding = true;
         private boolean countedCompletion, reuseObserved;
         Entry(PedestrianRouteGeometry geometry, PedestrianRegion.Tile tile, Bucket<?> bucket, Object key) {
@@ -59,7 +61,9 @@ final class PedestrianRegionCache {
             try {
                 if (region != null || limited) return new Lookup(region, 1, limited);
                 if (build == null) { build = new PedestrianRegionBuild(initialGeometry, tile, OptionalInt.empty()); initialGeometry = null; }
-                int work = build.advance(budget, mayContinue); region = build.result(); limited = build.limited();
+                int work = build.advance(budget, mayContinue);
+                buildingSize = build.surfaceCapacity();
+                region = build.result(); limited = build.limited();
                 if (region != null || limited) build = null;
                 return new Lookup(region, work, limited);
             } finally { builderLock.unlock(); }
@@ -123,6 +127,19 @@ final class PedestrianRegionCache {
         if (region == null || region.certifiedPlane() || region.component(from) < 0 || region.component(from) != region.component(to)) return null;
         var field = goalFields.completed(region, to, from);
         return field == null ? null : region.refine(from, to, field);
+    }
+    synchronized PedestrianRegion.Refinement recurringLocal(PedestrianRouteGeometry geometry,
+            io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor from,
+            List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> goals) {
+        // The host only checks a small approach set on an already published
+        // graph. Knowledge acquisition and large sets keep the normal search.
+        if (goals.size() > PedestrianRegion.SIDE) return null;
+        var region = completed(geometry, PedestrianRegion.Tile.at(from));
+        if (region == null || region.unknown() || region.certifiedPlane()) return null;
+        int component = region.component(from);
+        if (component < 0 || goals.stream().anyMatch(goal -> region.component(goal) != component)) return null;
+        var field = goalFields.recurring(geometry, region, from, goals);
+        return field == null ? null : region.refine(from, goals.getFirst(), field);
     }
     private record Component(Object scope, Object geometryScope, PedestrianRegion region, int index) { }
     /** Completed immutable graph only: no build, terrain read or search acquisition. */
@@ -213,12 +230,17 @@ final class PedestrianRegionCache {
                 if (result.region().certifiedPlane()) certifiedPlanes++; else layeredGraphs++;
                 entry.countedCompletion = true;
             }
-            if (bucket.entries.get(key) == entry && entry.accountedBuilding && (entry.region != null || entry.limited)) {
-                int size = entry.region == null ? 0 : entry.region.size();
+            if (bucket.entries.get(key) == entry && entry.accountedBuilding) {
+                var graph = entry.region;
+                boolean finished = graph != null || entry.limited;
+                int size = finished ? (graph == null ? 0 : graph.size()) : entry.buildingSize;
                 slots += size - entry.accountedSize; bucket.slots += size - entry.accountedSize;
-                entry.accountedSize = size; entry.accountedBuilding = false; bucket.builders--;
-                building.remove(entry); probation.add(entry);
-                if (entry.reuseObserved) touch(entry);
+                entry.accountedSize = size;
+                if (finished) {
+                    entry.accountedBuilding = false; bucket.builders--;
+                    building.remove(entry); probation.add(entry);
+                    if (entry.reuseObserved) touch(entry);
+                }
             }
             trim();
         }

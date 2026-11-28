@@ -127,4 +127,5 @@ final class PedestrianRegionBuild {
     }
     PedestrianRegion result() { return result; }
     boolean limited() { return limited; }
+    int surfaceCapacity() { return parents.length; }
 }

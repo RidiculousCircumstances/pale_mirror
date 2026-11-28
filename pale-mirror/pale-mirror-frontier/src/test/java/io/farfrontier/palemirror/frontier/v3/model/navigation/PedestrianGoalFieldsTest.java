@@ -54,6 +54,40 @@ class PedestrianGoalFieldsTest {
         settle(upper); assertTrue(upper.result().stream().allMatch(p -> p.y() == 67));
         cache.clear(); assertEquals(0, cache.goalFieldDiagnostic().get("fields"));
     }
+    @Test void alternativeApproachesShareOneLocalFieldAndAClosedApproachIsReconsidered() {
+        var revision = PedestrianGeometryRevision.initial();
+        var cache = new PedestrianRegionCache();
+        var open = geometry(revision, false);
+        var near = SurfaceAnchor.at(5, 63, 5);
+        var far = SurfaceAnchor.at(12, 63, 11);
+        var approaches = List.of(near, far);
+        region(cache, open);
+        search(cache, open, SurfaceAnchor.at(0, 63, 5), approaches);
+        assertEquals(0, cache.goalFieldDiagnostic().get("builds"), "the first demand uses the normal local search");
+        var west = search(cache, open, SurfaceAnchor.at(1, 63, 5), approaches);
+        var east = search(cache, open, SurfaceAnchor.at(14, 63, 11), approaches);
+        assertEquals("SHARED_LOCAL_GOAL_FIELD", west.reason());
+        assertEquals("SHARED_LOCAL_GOAL_FIELD", east.reason());
+        assertEquals(near, west.route().getLast());
+        assertEquals(far, east.route().getLast());
+        assertEquals(1, cache.goalFieldDiagnostic().get("builds"));
+
+        var closed = geometry(revision.changed(Set.of(new PedestrianGeometryRevision.Region(0, 0))), true);
+        region(cache, closed);
+        var detour = search(cache, closed, SurfaceAnchor.at(1, 63, 5), approaches);
+        assertEquals(far, detour.route().getLast());
+        assertTrue(detour.route().stream().noneMatch(p -> p.x() == 5 && p.z() < 10));
+    }
+    private static PedestrianRouteResult search(PedestrianRegionCache cache, PedestrianRouteGeometry geometry,
+            SurfaceAnchor start, List<SurfaceAnchor> targets) {
+        var search = new HierarchicalPedestrianSearch(PedestrianRouteRequest.toAny(geometry, start, targets), cache, null, null);
+        search.prepareReuse();
+        var result = search.advance(128);
+        for (int i = 0; i < 1_000 && result.status() == PedestrianRouteResult.Status.PLANNING; i++) result = search.advance(128);
+        assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+        KnownPedestrianNavigation.requireRoute(geometry, result.route());
+        return result;
+    }
     private static PedestrianRegion region(PedestrianRegionCache cache, PedestrianRouteGeometry geometry) {
         PedestrianRegion found = null;
         for (int turn = 0; turn < 100 && found == null; turn++) found = cache.region(geometry, new PedestrianRegion.Tile(0, 0), 1024).region();

@@ -30,8 +30,8 @@ final class PedestrianBoundaryCache {
     private record Advance(List<PedestrianItineraryCache.Portal> portals, int work, int checks) { }
     private final Map<Key, Entry> entries = new HashMap<>();
     private final Map<Object, Set<Key>> scopes = new HashMap<>();
-    private final LinkedHashSet<Entry> completed = new LinkedHashSet<>(), building = new LinkedHashSet<>();
-    private int retainedPortals;
+    private final LinkedHashSet<Entry> probation = new LinkedHashSet<>(), reused = new LinkedHashSet<>(), building = new LinkedHashSet<>();
+    private int retainedPortals, reusedPortals;
     private long generation, lookups, hits, buildsStarted, buildsCompleted, traversalChecks, certifiedPlanes, evictions;
     private static final class Entry {
         final Key key;
@@ -62,7 +62,7 @@ final class PedestrianBoundaryCache {
             lookups++; entry = entries.get(key);
             if (entry != null && entry.portals != null) {
                 hits++;
-                if (entry.accounted) { completed.remove(entry); completed.add(entry); }
+                if (entry.accounted) touch(entry);
             }
         }
         int proofWork = 0;
@@ -91,19 +91,34 @@ final class PedestrianBoundaryCache {
             if (entry.generation == generation) traversalChecks += result.checks();
             if (entries.get(key) == entry && !entry.accounted && result.portals() != null) {
                 buildsCompleted++;
-                entry.accounted = true; building.remove(entry); completed.add(entry);
+                entry.accounted = true; building.remove(entry); probation.add(entry);
                 retainedPortals += result.portals().size(); trim();
             }
         }
         return new Lookup(result.portals(), result.work() + proofWork);
     }
+    // Long surveys should not displace every well-used seam on local routes.
+    // Reuse is counted only for complete boundaries, never partial polls.
+    private void touch(Entry entry) {
+        probation.remove(entry);
+        if (!reused.remove(entry)) reusedPortals += entry.portals.size();
+        reused.add(entry);
+        while (reused.size() > MAX_ENTRIES / 2 || reusedPortals > MAX_PORTALS / 2) {
+            var oldest = reused.getFirst();
+            reused.remove(oldest);
+            reusedPortals -= oldest.portals.size();
+            probation.add(oldest);
+        }
+    }
     private void trim() {
         while (entries.size() > MAX_ENTRIES || retainedPortals > MAX_PORTALS || building.size() > MAX_BUILDERS)
-            remove(building.size() > MAX_BUILDERS ? building.getFirst() : completed.getFirst());
+            remove(building.size() > MAX_BUILDERS ? building.getFirst()
+                    : !probation.isEmpty() ? probation.getFirst() : reused.getFirst());
     }
     private void remove(Entry entry) {
         if (!entries.remove(entry.key, entry)) throw new IllegalStateException("boundary cache lost its exact entry");
-        building.remove(entry); completed.remove(entry);
+        building.remove(entry); probation.remove(entry);
+        if (reused.remove(entry)) reusedPortals -= entry.portals.size();
         if (entry.accounted) retainedPortals -= entry.portals.size();
         var keys = scopes.get(entry.key.scope()); keys.remove(entry.key);
         if (keys.isEmpty()) scopes.remove(entry.key.scope());
@@ -114,7 +129,7 @@ final class PedestrianBoundaryCache {
         if (keys != null) for (var key : List.copyOf(keys)) remove(entries.get(key));
     }
     synchronized void clear() {
-        generation++; entries.clear(); scopes.clear(); completed.clear(); building.clear(); retainedPortals = 0;
+        generation++; entries.clear(); scopes.clear(); probation.clear(); reused.clear(); building.clear(); retainedPortals = reusedPortals = 0;
         lookups = hits = buildsStarted = buildsCompleted = traversalChecks = certifiedPlanes = evictions = 0;
     }
     synchronized PedestrianBoundaryCacheDiagnostic diagnostic() {

@@ -13,7 +13,7 @@ final class IncrementalGoalField<N> {
         default int cost(N from, N to) { return 1; }
         default boolean unitCosts() { return true; }
     }
-    record Image<N>(Graph<N> graph, N goal, Map<N, Integer> distances, boolean complete) { }
+    record Image<N>(Graph<N> graph, List<N> goals, Map<N, Integer> distances, boolean complete) { }
     private static final int INFINITY = Integer.MAX_VALUE / 4;
     private static final int MAX_NODES = PedestrianRegionBuild.MAX_SURFACES;
     private static final class Label<N> {
@@ -24,7 +24,8 @@ final class IncrementalGoalField<N> {
     }
     private record Open<N>(int cost, int order, Label<N> label) { }
     private final Graph<N> graph;
-    private final N goal;
+    private final List<N> goals;
+    private final Set<N> goalSet;
     private final Image<N> seed;
     private final Map<N, Label<N>> labels = new HashMap<>();
     private final LinkedHashSet<N> dirty = new LinkedHashSet<>();
@@ -45,14 +46,21 @@ final class IncrementalGoalField<N> {
     private int finite;
 
     IncrementalGoalField(Graph<N> graph, N goal, Image<N> seed) {
-        this.graph = Objects.requireNonNull(graph); this.goal = Objects.requireNonNull(goal); this.seed = seed;
+        this(graph, List.of(goal), seed);
+    }
+    IncrementalGoalField(Graph<N> graph, List<N> goals, Image<N> seed) {
+        this.graph = Objects.requireNonNull(graph); this.goals = List.copyOf(goals); this.seed = seed;
+        goalSet = Set.copyOf(goals);
+        if (goalSet.isEmpty() || goalSet.size() != goals.size()) throw new IllegalArgumentException("invalid goal roots");
         if (graph.nodes().size() > MAX_NODES) throw new IllegalArgumentException("goal field exceeds its graph bound");
-        if (seed != null && !seed.goal().equals(goal)) throw new IllegalArgumentException("goal field seed addresses another goal");
+        if (seed != null && !seed.goals().equals(this.goals)) throw new IllegalArgumentException("goal field seed addresses other goals");
         if (seed == null) {
             initialized = true;
             if (graph.unitCosts()) {
-                if (graph.contains(goal)) { var root = label(goal); root.distance = root.rhs = 0; finite++; fresh.add(goal); }
-            } else dirty.add(goal);
+                for (N goal : this.goals) if (graph.contains(goal)) {
+                    var root = label(goal); root.distance = root.rhs = 0; finite++; fresh.add(goal);
+                }
+            } else dirty.addAll(this.goals);
         } else initialization = graph.nodes().iterator();
     }
     int advance(int budget, BooleanSupplier mayContinue) { return advance(Optional.empty(), budget, mayContinue); }
@@ -76,7 +84,7 @@ final class IncrementalGoalField<N> {
             }
             if (!initialized) {
                 work++;
-                if (!initialization.hasNext()) { initialized = true; dirty.add(goal); continue; }
+                if (!initialization.hasNext()) { initialized = true; dirty.addAll(goals); continue; }
                 N node = initialization.next(); var label = label(node);
                 label.distance = seed.distances().getOrDefault(node, INFINITY); label.rhs = label.distance;
                 if (label.distance < INFINITY) finite++;
@@ -108,14 +116,14 @@ final class IncrementalGoalField<N> {
             if (!dirty.isEmpty()) {
                 updating = label(dirty.removeFirst());
                 if (updating.open != null) queue.remove(updating.open); updating.open = null;
-                rhs = updating.node.equals(goal) && graph.contains(goal) ? 0 : INFINITY;
+                rhs = goalSet.contains(updating.node) && graph.contains(updating.node) ? 0 : INFINITY;
                 successors = graph.successors(updating.node).iterator(); continue;
             }
             if (queue.isEmpty()) {
                 if (saving == null) { saving = labels.values().iterator(); saved = new HashMap<>(); }
                 if (saving.hasNext()) {
                     var value = saving.next(); if (value.distance < INFINITY && graph.contains(value.node)) saved.put(value.node, value.distance);
-                } else image = new Image<>(graph, goal, Map.copyOf(saved), true);
+                } else image = new Image<>(graph, goals, Map.copyOf(saved), true);
                 continue;
             }
             var head = queue.removeFirst(); var value = head.label(); value.open = null;
@@ -150,7 +158,7 @@ final class IncrementalGoalField<N> {
         if (image != null) return image;
         var values = new HashMap<N, Integer>();
         labels.forEach((node, value) -> { if (value.distance < INFINITY && graph.contains(node) && settled(node)) values.put(node, value.distance); });
-        return new Image<>(graph, goal, Map.copyOf(values), complete());
+        return new Image<>(graph, goals, Map.copyOf(values), complete());
     }
     int distance(N node) {
         if (!settled(node)) throw new IllegalStateException("unsettled goal-field vertex");

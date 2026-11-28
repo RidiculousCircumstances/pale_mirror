@@ -49,6 +49,27 @@ class PedestrianBoundaryCacheTest {
         cache.clear(); assertEquals(0, cache.diagnostic().boundaries().retainedEntries());
         assertNotSame(connected, links(cache, geometry, from, to));
     }
+    @Test void aSurveyCannotEvictARepeatedlyUsedDirectedBoundary() {
+        var geometry = geometry(PedestrianGeometryRevision.initial(), false, false);
+        var boundaries = new PedestrianBoundaryCache();
+        var from = PedestrianRegion.certifiedPlane(LEFT, 63);
+        var to = PedestrianRegion.certifiedPlane(RIGHT, 63);
+        var scope = new Object();
+        var baseline = new Object();
+        var local = new PedestrianBoundaryCache.Key(scope, geometry.bounds(), LEFT, RIGHT, baseline, baseline, baseline);
+        var links = boundaries.lookup(local, geometry, from, to, 128, () -> true, () -> true).portals();
+        assertNotNull(links);
+        assertSame(links, boundaries.lookup(local, geometry, from, to, 1, () -> true, () -> true).portals());
+        for (int i = 0; i < 8_200; i++) {
+            var remote = new PedestrianRegion.Tile(i + 2, 0);
+            var next = new PedestrianRegion.Tile(i + 3, 0);
+            var key = new PedestrianBoundaryCache.Key(scope, geometry.bounds(), remote, next, baseline, baseline, baseline);
+            assertNotNull(boundaries.lookup(key, geometry, PedestrianRegion.certifiedPlane(remote, 63),
+                    PedestrianRegion.certifiedPlane(next, 63), 128, () -> true, () -> true).portals());
+        }
+        assertSame(links, boundaries.lookup(local, geometry, from, to, 1, () -> true, () -> true).portals());
+        assertTrue(boundaries.diagnostic().retainedPortals() <= 131_072);
+    }
     @Test void layeredIncomingConnectionsRemainDirectedAndRetainBothFloors() {
         var revision = PedestrianGeometryRevision.initial();
         PedestrianRouteGeometry geometry = new PedestrianRouteGeometry() {
