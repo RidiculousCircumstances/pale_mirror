@@ -35,6 +35,8 @@ tasks.withType(Test).configureEach {
     maxHeapSize = '4g'
     forkEvery = 32
     useJUnitPlatform()
+    def nativeRecastLibrary = providers.gradleProperty('nativeRecastLibrary').orNull
+    if (nativeRecastLibrary != null) systemProperty 'pale_mirror.navigation.recastLibrary', file(nativeRecastLibrary).absolutePath
     if (name != 'frontierV3AnnualAudit' && name != 'frontierV3ScaleAudit') {
         useJUnitPlatform {
             excludeTags 'annual-audit'

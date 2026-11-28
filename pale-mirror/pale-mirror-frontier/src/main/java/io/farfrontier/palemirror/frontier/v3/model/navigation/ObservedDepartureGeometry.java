@@ -34,6 +34,7 @@ public final class ObservedDepartureGeometry implements PedestrianRouteGeometry 
             && !delegate.supportExcluded(origin()) && NavigationBodyGeometry.supports(collisions,profile,pose.contact());}
     @Override public Object version(){return version;}
     @Override public Optional<PedestrianGeometryRevision> regionalRevision(){return revision;}
+    @Override public Optional<UnitNavigationProfile> navigationProfile() { return delegate.navigationProfile(); }
     @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianKnownRegionCoverage> knownRegionCoverage() { return delegate.knownRegionCoverage(); }
     @Override public WorldBounds bounds(){return delegate.bounds();}
     @Override public OptionalInt uniformSupport(WorldBounds area){return area.contains(origin().support())?OptionalInt.empty():delegate.uniformSupport(area);}

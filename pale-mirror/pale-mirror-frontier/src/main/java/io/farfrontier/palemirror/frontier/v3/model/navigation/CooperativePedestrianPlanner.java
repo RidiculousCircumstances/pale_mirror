@@ -97,16 +97,26 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     }
     private static final Observer NO_OBSERVER = new Observer() { };
     private final Observer observer;
+    private final RecastLocalRoutes recast;
     private final Map<PedestrianRouteRequest, Long> traceIds = new LinkedHashMap<>();
 
-    public CooperativePedestrianPlanner() { executor = null; observer = NO_OBSERVER; }
+    public CooperativePedestrianPlanner() { executor = null; observer = NO_OBSERVER; recast = null; }
     /** The adapter owns a bounded executor. This planner owns deterministic admission/publication. */
     public CooperativePedestrianPlanner(java.util.concurrent.Executor executor) {
         this(executor, NO_OBSERVER);
     }
     public CooperativePedestrianPlanner(java.util.concurrent.Executor executor, Observer observer) {
+        this(executor, observer, null);
+    }
+    private CooperativePedestrianPlanner(java.util.concurrent.Executor executor, Observer observer, RecastLocalRoutes recast) {
         this.executor = java.util.Objects.requireNonNull(executor);
         this.observer = java.util.Objects.requireNonNull(observer);
+        this.recast = recast;
+    }
+    /** Enables local Recast/Detour work on the same bounded calculation workers. */
+    public static CooperativePedestrianPlanner withNativeLocalRoutes(java.util.concurrent.Executor executor, Observer observer,
+                                                                      java.nio.file.Path library) {
+        return new CooperativePedestrianPlanner(executor, observer, new RecastLocalRoutes(library));
     }
     private void trace(PedestrianRouteRequest request, String phase, String detail, long value) {
         if (!traceIds.isEmpty()) {
@@ -115,7 +125,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         }
     }
     private PedestrianSearchTask task(PedestrianRouteRequest request) {
-        var task = new PedestrianSearchTask(request, value -> new HierarchicalPedestrianSearch(value, regions, corridors, itineraries));
+        var task = new PedestrianSearchTask(request, value -> new HierarchicalPedestrianSearch(value, regions, corridors, itineraries, recast));
         reservationLanes.put(task, fairness.lane(request));
         return task;
     }
@@ -945,5 +955,6 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         regions.clear(); corridors.clear(); itineraries.clear(); estimates.clear(); retainedSurfaces = 0; retainedRegions = 0;
         synchronizedScopes.clear();
         knowledgeDemandCache = null;
+        if (recast != null) recast.close();
     }
 }

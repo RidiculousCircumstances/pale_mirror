@@ -76,6 +76,8 @@ public final class HierarchicalPedestrianSearch {
     private final PedestrianCorridorCache corridors;
     private final PedestrianRouteExtent extent;
     private final PedestrianItineraryCache itineraries;
+    private final RecastLocalRoutes recast;
+    private boolean recastChecked;
     private PedestrianMacroSearch itineraryJoin;
     private boolean warmItinerary;
     private boolean reusePrepared;
@@ -116,6 +118,11 @@ public final class HierarchicalPedestrianSearch {
 
     HierarchicalPedestrianSearch(PedestrianRouteRequest request, PedestrianRegionCache regionCache,
             PedestrianCorridorCache corridors, PedestrianItineraryCache itineraries) {
+        this(request, regionCache, corridors, itineraries, null);
+    }
+
+    HierarchicalPedestrianSearch(PedestrianRouteRequest request, PedestrianRegionCache regionCache,
+            PedestrianCorridorCache corridors, PedestrianItineraryCache itineraries, RecastLocalRoutes recast) {
         geometry = request.geometry();
         start = request.start();
         targets = request.targets();
@@ -126,6 +133,7 @@ public final class HierarchicalPedestrianSearch {
         this.corridors = corridors;
         this.extent = request.extent();
         this.itineraries = itineraries;
+        this.recast = recast;
         if (request.canProbeLocally()) {
             java.util.function.Consumer<SurfaceAnchor> observe = surface -> {
                     var tile = PedestrianRegion.Tile.at(surface);
@@ -329,6 +337,23 @@ public final class HierarchicalPedestrianSearch {
         }
         if (itineraryJoin != null && warmItinerary && !advanceItinerary(limit))
             return result(PedestrianRouteResult.Status.PLANNING, "ITINERARY_CONNECTION_IN_PROGRESS");
+        if (recast != null && !recastChecked && !multipleTargets() && !extent.estimateOnly() && localSearch != null
+                && work < limit && mayContinue.getAsBoolean()) {
+            recastChecked = true;
+            work++;
+            var candidate = recast.query(geometry, start, target);
+            if (candidate.isPresent()) {
+                var path = candidate.orElseThrow();
+                for (var point : path) {
+                    var tile = PedestrianRegion.Tile.at(point);
+                    dependencies.put(tile, geometry.regionalRevision().map(revision -> revision.at(tile.x(), tile.z()))
+                            .orElse(geometry.version()));
+                }
+                return finishLocal(path, "RECAST_LOCAL_ROUTE");
+            }
+            if (work >= limit || !mayContinue.getAsBoolean())
+                return result(PedestrianRouteResult.Status.PLANNING, "LOCAL_SEARCH_IN_PROGRESS");
+        }
         if (localSearch != null) {
             int spent = localSearch.advance(Math.toIntExact(limit - work), mayContinue);
             work += spent; optimisticWork += spent;

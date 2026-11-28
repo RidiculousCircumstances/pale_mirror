@@ -38,7 +38,10 @@ final class FrontierV3ResidentNavigation {
             }
         });
         var traceWorld = environment.geometry().bootstrap().worldId().value();
-        planner = new CooperativePedestrianPlanner(sliced, routeObserver(traceWorld));
+        var recastLibrary = System.getProperty("pale_mirror.navigation.recastLibrary");
+        planner = recastLibrary == null ? new CooperativePedestrianPlanner(sliced, routeObserver(traceWorld))
+                : CooperativePedestrianPlanner.withNativeLocalRoutes(sliced, routeObserver(traceWorld),
+                        java.nio.file.Path.of(recastLibrary));
         planner.demandOwners(waits::firstPendingOwner);
         binding = PedestrianRoutePlanning.bind(planner); owner = environment; ready = Objects.requireNonNull(signal);
         planner.onReady(() -> { calculationReady.set(true); signal.run(); });

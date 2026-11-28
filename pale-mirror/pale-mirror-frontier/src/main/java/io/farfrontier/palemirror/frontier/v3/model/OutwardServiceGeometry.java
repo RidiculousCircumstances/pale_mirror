@@ -41,6 +41,7 @@ final class OutwardServiceGeometry implements PedestrianRouteGeometry {
     // Passing through terrain-only tokens would lend another caller's permission;
     // omitting revision entirely would lose async results on each rebuilt view.
     @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return revision; }
+    @Override public Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> navigationProfile() { return source.navigationProfile(); }
     // A uniform-plane certificate would bypass the directed edge checks. Absent.
     @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianKnownRegionCoverage> knownRegionCoverage() { return source.knownRegionCoverage(); }
     @Override public WorldBounds bounds() { return source.bounds(); }
