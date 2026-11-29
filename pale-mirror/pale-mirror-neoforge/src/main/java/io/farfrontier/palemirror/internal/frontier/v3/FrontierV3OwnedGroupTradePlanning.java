@@ -723,6 +723,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 || !old.offer().delivery().equals(next.offer().delivery())) { priceRevision++; ready.run(); }
     }
     private int nextTask;
+    private int nextInspectionTask;
     private boolean preferRouteContinuation;
     private long retryAfter;
     private int nextOrdinal;
@@ -740,7 +741,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (tick < retryAfter) return Optional.empty();
             var choices = Task.choices(input); var preparing = new ArrayList<Task>();
             for (var choice : Task.bySupplyPriority(input, choices)) preparing.add(new Task(input, choice, nextOrdinal++));
-            tasks = List.copyOf(preparing); basis = input; nextTask = 0;
+            tasks = List.copyOf(preparing); basis = input; nextTask = 0; nextInspectionTask = 0;
             if (tasks.isEmpty()) { retryAfter = tick + retryInterval(input); return Optional.empty(); }
         }
         var currentOptions = reconcile(input, outcomes);
@@ -752,16 +753,21 @@ final class FrontierV3OwnedGroupTradePlanning {
         // route. Both kinds of work still use the same settlement dispatcher.
         for (int inspected = 0; inspected < Math.min(8, tasks.size()); inspected++) {
             int selectedIndex = nextTask;
+            boolean inspectionTurn = false;
             if (inspection != null && inspection.future.isDone()) selectedIndex = tasks.indexOf(inspection);
-            else if (active >= MAX_ACTIVE_OPTIONS && (preferRouteContinuation || inspection != null)) {
-                for (int offset = 0; offset < tasks.size(); offset++) {
-                    int index = (nextTask + offset) % tasks.size();
-                    var option = tasks.get(index);
-                    if (option.future != null && option.future.isDone() || option.waiting
-                            && FrontierV3ResidentNavigation.nativeReady(option.key)) { selectedIndex = index; break; }
+            else if (active >= MAX_ACTIVE_OPTIONS) {
+                int readyIndex = preferRouteContinuation || inspection != null ? readyTaskIndex() : -1;
+                if (readyIndex >= 0) selectedIndex = readyIndex;
+                else if (inspection == null) {
+                    // Resuming a woken route must not jump the inspection
+                    // cursor backwards to the same handful of alternatives.
+                    selectedIndex = nextInspectionTask;
+                    nextInspectionTask = (nextInspectionTask + 1) % tasks.size();
+                    inspectionTurn = true;
                 }
             }
-            var chosen = tasks.get(selectedIndex); nextTask = (selectedIndex + 1) % tasks.size();
+            var chosen = tasks.get(selectedIndex);
+            if (!inspectionTurn && chosen != inspection) nextTask = (selectedIndex + 1) % tasks.size();
             if (chosen.complete) {
                 if (tick < chosen.retryAt) continue;
                 var previous = chosen.candidates.getFirst();
@@ -870,6 +876,15 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         return Optional.empty();
     }
+    private int readyTaskIndex() {
+        for (int offset = 0; offset < tasks.size(); offset++) {
+            int index = (nextTask + offset) % tasks.size();
+            var option = tasks.get(index);
+            if (option.future != null && option.future.isDone() || option.waiting
+                    && FrontierV3ResidentNavigation.nativeReady(option.key)) return index;
+        }
+        return -1;
+    }
     List<Candidate> reconcile(Input input) {
         return reconcile(input, Optional.empty());
     }
@@ -900,6 +915,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         for (var choice : Task.bySupplyPriority(input, options.values())) retained.add(new Task(input, choice, nextOrdinal++));
         tasks = List.copyOf(retained); if (task != null && !tasks.contains(task)) task = null;
         nextTask = tasks.isEmpty() ? 0 : nextTask % tasks.size();
+        nextInspectionTask = tasks.isEmpty() ? 0 : nextInspectionTask % tasks.size();
         return current;
     }
     private static String interestLost(Input input, Task cursor) {
@@ -955,7 +971,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         if (selected == null) return;
         clear();
         selected.complete = false; selected.waiting = false; selected.priceWait = null;
-        tasks = List.of(selected); task = selected; basis = selected.latestInput;
+        tasks = List.of(selected); task = selected; basis = selected.latestInput; nextInspectionTask = 0;
     }
     Map<String, Object> observation() {
         var current = task;
