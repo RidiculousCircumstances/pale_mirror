@@ -245,18 +245,25 @@ public final class SupplyPlanner {
      * the same unit that the owner already needs for another selected service. */
     public Assessment assess(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
                              SourcingMarket market, Map<String, Long> directUses) {
-        return assess(facts, capacities, commitments, directUses, market.allocate(), Map.of());
+        return assess(facts, capacities, commitments, directUses, market.allocate(), Map.of(), Map.of());
     }
     public Assessment assessScoped(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
             SourcingMarket market, Map<String, ProductionChainAllocation.ProcessStock> local, Map<String, Long> directUses) {
-        return assess(facts, capacities, commitments, directUses, market.allocate(), local);
+        return assessScoped(facts, capacities, commitments, market, local, directUses, Map.of());
+    }
+    public Assessment assessScoped(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
+            SourcingMarket market, Map<String, ProductionChainAllocation.ProcessStock> local, Map<String, Long> directUses,
+            Map<String, Long> unsecuredOutput) {
+        return assess(facts, capacities, commitments, directUses, market.allocate(), local, unsecuredOutput);
     }
     public Assessment reconcileScoped(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
-            Plan selected, Map<String, Long> costs, Map<String, ProductionChainAllocation.ProcessStock> local, Map<String, Long> directUses) {
-        return assess(facts, capacities, commitments, directUses, SourcingMarket.retained(selected, costs), local);
+            Plan selected, Map<String, Long> costs, Map<String, ProductionChainAllocation.ProcessStock> local, Map<String, Long> directUses,
+            Map<String, Long> unsecuredOutput) {
+        return assess(facts, capacities, commitments, directUses, SourcingMarket.retained(selected, costs), local, unsecuredOutput);
     }
     private Assessment assess(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
-            Map<String, Long> directUses, SourcingMarket.Allocation sourcing, Map<String, ProductionChainAllocation.ProcessStock> local) {
+            Map<String, Long> directUses, SourcingMarket.Allocation sourcing, Map<String, ProductionChainAllocation.ProcessStock> local,
+            Map<String, Long> unsecuredOutput) {
         var observed = Map.copyOf(facts); var processes = List.copyOf(capacities);
         directUses = Map.copyOf(directUses);
         commitments = List.copyOf(commitments);
@@ -275,14 +282,16 @@ public final class SupplyPlanner {
         validateDependencies(observed, processes, commitments);
         var resources = new SupplyResources(observed, processes, directUses, local);
         var unsecured = resources.retain(commitments);
-        var pendingUnsecured = new HashMap<String, Long>();
+        var pendingUnsecured = new HashMap<>(unsecuredOutput);
+        for (var product : unsecured) pendingUnsecured.put(product, observed.get(product).promisedProduction());
         var backed = new HashMap<>(observed);
-        for (var product : unsecured) {
-            var value = observed.get(product);
-            pendingUnsecured.put(product, value.promisedProduction());
-            backed.put(product, new Stock(value.available(), value.incoming(), 0, value.target(),
+        pendingUnsecured.forEach((product, quantity) -> {
+            var value = requireStock(observed, product);
+            if (quantity < 0 || quantity > value.promisedProduction()) throw new IllegalArgumentException("invalid unsecured output quantity");
+            resources.withholdUnsecuredOutput(product, quantity);
+            backed.put(product, new Stock(value.available(), value.incoming(), value.promisedProduction() - quantity, value.target(),
                     value.protectedMinimum(), value.consumptionUnits(), value.consumptionPeriodTicks(), value.policy(), value.arrivals(), value.plannedReorderPoint(), value.requiredInput()));
-        }
+        });
         var stocks = Map.copyOf(backed);
         var demands = new TreeMap<String, Demand>();
         var allocatedBatches = new HashMap<String, Long>();
@@ -328,19 +337,8 @@ public final class SupplyPlanner {
                 if (deadline <= stock.policy().leadTicks()) reasons.add(Reason.CRITICAL_PRODUCTION_DEADLINE);
             }
             if (deadline <= stock.policy().leadTicks()) reasons.add(Reason.CONSUMPTION_DEADLINE);
-            // An existing unfunded job keeps its identity and dependency demand. Do not
-            // invent another job, but do not let its output suppress the purchase fallback.
-            long pending = Math.min(missing, pendingUnsecured.getOrDefault(entry.getKey(), 0L));
-            if (pending > 0) {
-                reasons.add(Reason.UNSECURED_PRODUCTION);
-                var combined = EnumSet.copyOf(reasons); combined.addAll(retained.reasons());
-                demands.put(entry.getKey(), new Demand(Math.addExact(retained.purchase(), pending), retained.production(),
-                        retained.recoveryProduction(), retained.protectedInput(), Math.min(deadline, retained.deadlineTicks()),
-                        combined, retained.process(), Math.min(Math.addExact(retained.purchase(), pending),
-                                Math.max(retained.urgentPurchase(), consumptionShortfall(stock, retained.production())))));
-            }
-            if (missing > pending) expand(stocks, processes, demands, allocatedBatches, resources,
-                    entry.getKey(), missing - pending, deadline, reasons, new HashSet<>(), sourcing);
+            expand(stocks, processes, demands, allocatedBatches, resources,
+                    entry.getKey(), missing, deadline, reasons, new HashSet<>(), sourcing);
         }
         return new Assessment(new Plan(demands, Map.of(), sourcing.spending(), sourcing.purchased(), resources.inputRequirements(),
                 Optional.empty(), resources.backedRecipes()), resources.restarts());
@@ -349,6 +347,22 @@ public final class SupplyPlanner {
                         String item, long amount, long deadline, Set<Reason> reasons, Set<String> ancestors, SourcingMarket.Allocation sourcing) {
         if (!ancestors.add(item)) throw new IllegalArgumentException("cyclic production dependency at " + item);
         var stock = requireStock(stocks, item);
+        sourcing.limitToUncovered(item, Math.max(0, Math.max(stock.target(), resources.inputRequired(item)) - stock.covered()));
+        long pending = resources.useUnsecuredOutput(item, amount);
+        if (pending > 0) {
+            // An admitted order retains its own inputs. Its unsecured output
+            // may need a replacement purchase, never a duplicate production job.
+            long timely = sourcing.preferPurchase(item, pending, deadline, Optional.empty());
+            sourcing.preferPurchase(item, pending - timely, Long.MAX_VALUE, Optional.empty());
+            var retained = demands.get(item); var combined = EnumSet.of(Reason.UNSECURED_PRODUCTION);
+            combined.addAll(reasons); combined.addAll(retained.reasons());
+            long purchase = Math.addExact(retained.purchase(), pending);
+            demands.put(item, new Demand(purchase, retained.production(), retained.recoveryProduction(),
+                    retained.protectedInput(), Math.min(deadline, retained.deadlineTicks()), combined, retained.process(),
+                    Math.min(purchase, Math.max(retained.urgentPurchase(), consumptionShortfall(stock, retained.production())))));
+            amount -= pending;
+            if (amount == 0) { ancestors.remove(item); return; }
+        }
         long requested = amount;
         final long selectionAmount = amount;
         var selected = capacities.stream().filter(p -> p.product().equals(item)
@@ -363,7 +377,6 @@ public final class SupplyPlanner {
         boolean backedPeer = selected.isPresent() && capacities.stream().anyMatch(value -> value.product().equals(item)
                 && !value.id().equals(chosen.orElseThrow().id()) && feasibleBatches(value, resources,
                         allocatedBatches.getOrDefault(value.id(), 0L), selectionAmount, Long.MAX_VALUE) > 0);
-        sourcing.limitToUncovered(item, Math.max(0, Math.max(stock.target(), resources.inputRequired(item)) - stock.covered()));
         long purchased = sourcing.preferPurchase(item, amount, deadline, selected);
         amount -= purchased;
         if (amount > 0 && !backedPeer && sourcing.hasAvailableOffer(item)) {

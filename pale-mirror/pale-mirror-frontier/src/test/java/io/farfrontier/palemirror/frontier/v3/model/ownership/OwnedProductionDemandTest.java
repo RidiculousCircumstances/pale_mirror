@@ -95,6 +95,25 @@ class OwnedProductionDemandTest {
         var misplaced = demand(Map.of("minecraft:oak_log", 2, "minecraft:stick", 2), new ResourceCustody.Actor(new SubjectId("resident:unavailable")));
         assertFalse(misplaced.requests().stream().anyMatch(request -> request.inputsReady()), "other custody cannot back an immediate manufacturing input");
     }
+    @Test void anUnsuppliedStationOrderCannotHideAGenuineRecoveryPurchase() {
+        String product = "minecraft:oak_planks";
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var bench = station("recovery_planks", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING);
+        var order = new StationSupplyOrder(bench.owner(), 1, new ProductionRecipe.Id("pale_mirror:oak_planks"),
+                1, Map.of("minecraft:oak_log", 1), Optional.empty(), new SubjectId("lot:recovery-planks"));
+        var staged = bench.prepared(order).apply(bench);
+        var empty = batchStock();
+        var offer = new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer("real-supplier", product, 4, 10, 10, 400, 5, 5);
+        var market = new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket(45, 0, Map.of(), List.of(offer));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, empty.stock(), empty.stores(), List.of(), List.of(), household,
+                List.of(staged), List.of(worker), Map.of(product, 4L), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+        var result = OwnedProductionDemand.calculate(input, market, Map.of());
+        assertEquals(4L, result.supply().preferredPurchaseQuantities().getOrDefault(product, 0L));
+        assertEquals(45L, result.supply().preferredPurchaseSpending().getOrDefault(product, 0L));
+        assertEquals(0, empty.stock().resources().totalQuantity(HOME, product));
+    }
+
     @Test void missingHoesForMatureWheatAreCapacityRestorationForTheFoodChain() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var permissions = new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(worker.id())));

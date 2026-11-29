@@ -55,6 +55,17 @@ class EconomicSourcingTest {
         assertEquals(2, plan.require("food").production());
         assertEquals(0, facts.get("food").incoming(), "an affordable offer does not record incoming cargo");
     }
+    @Test void aRetainedIntermediateOrderAndItsConsumerShareOneRecoveryInput() {
+        var facts = Map.of("meal", stock(0, 1), "meal_input", new SupplyPlanner.Stock(0, 0, 1, 0, 0, 0, 100, POLICY),
+                "raw", stock(0, 1));
+        var market = new SourcingMarket(20, 0, Map.of(), List.of(offer("raw-supplier", "raw", 2, 10)));
+        var plan = new SupplyPlanner().assessScoped(facts,
+                List.of(process("kitchen", "meal", Map.of("meal_input", 1)), process("mill", "meal_input", Map.of("raw", 1))),
+                List.of(), market, Map.of(), Map.of("raw", 1L), Map.of("meal_input", 1L)).plan();
+        assertEquals(Map.of("raw", 1L), plan.preferredPurchaseQuantities());
+        assertEquals(0, plan.require("meal_input").recoveryProduction());
+        assertEquals(1, plan.require("meal").recoveryProduction());
+    }
     @Test void cheapPartialPurchaseAndOwnProductionShareOneDemandWithoutInventingIncomingGoods() {
         var facts = Map.of("food", stock(0, 10), "input", stock(10, 0));
         var own = process("station", "food", Map.of("input", 1));

@@ -63,7 +63,7 @@ public final class OwnedProductionDemand {
     }
     private final Input input;
     private final Map<String, Integer> available;
-    private final Map<String, Long> incoming = new HashMap<>(), promised = new HashMap<>(), references = new TreeMap<>();
+    private final Map<String, Long> incoming = new HashMap<>(), promised = new HashMap<>(), unsecured = new HashMap<>(), references = new TreeMap<>();
     private final Map<SubjectId, EquipmentStockProjection.Unit> equipment = new LinkedHashMap<>();
     private List<EquipmentStockProjection.Unit> actualEquipment;
     private final List<ProductionRecipe> recipes, repairRecipes;
@@ -137,12 +137,13 @@ public final class OwnedProductionDemand {
      * enters the globally transferable commodity budget. */
     private record ScopedAllocation(ProductionChainAllocation planner, Map<String, String> recipes,
             List<SupplyPlanner.Process> processes, Map<String, ProductionChainAllocation.ProcessStock> local) {
-        SupplyPlanner.Plan supply(Map<String, SupplyPlanner.Stock> facts, SourcingMarket market, Optional<SettlementProductionPlan> accepted) {
+        SupplyPlanner.Plan supply(Map<String, SupplyPlanner.Stock> facts, SourcingMarket market, Optional<SettlementProductionPlan> accepted,
+                Map<String, Long> unsecured) {
             var costs = new TreeMap<String, Long>(); recipes.forEach((alias, original) -> costs.put(alias, market.processUnitCosts().getOrDefault(original, Long.MAX_VALUE)));
             var planner = new SupplyPlanner();
             var direct = new TreeMap<String, Long>(); facts.forEach((item, value) -> direct.put(item, value.target()));
-            var plan = accepted.isPresent() ? planner.reconcileScoped(facts, processes, List.of(), accepted.orElseThrow().supply(), costs, local, direct).plan()
-                    : planner.assessScoped(facts, processes, List.of(), new SourcingMarket(market.availableMoney(), market.switchingSavingsPermille(), costs, market.offers()), local, direct).plan();
+            var plan = accepted.isPresent() ? planner.reconcileScoped(facts, processes, List.of(), accepted.orElseThrow().supply(), costs, local, direct, unsecured).plan()
+                    : planner.assessScoped(facts, processes, List.of(), new SourcingMarket(market.availableMoney(), market.switchingSavingsPermille(), costs, market.offers()), local, direct, unsecured).plan();
             var demands = new TreeMap<String, SupplyPlanner.Demand>();
             plan.demands().forEach((item, value) -> demands.put(item, new SupplyPlanner.Demand(value.purchase(), value.production(), value.recoveryProduction(),
                     value.protectedInput(), value.deadlineTicks(), value.reasons(), value.process().map(recipes::get), value.urgentPurchase())));
@@ -287,7 +288,7 @@ public final class OwnedProductionDemand {
                 .flatMap(job -> job.processing().stream()).forEach(operation -> operations.put(operation.id(), operation));
         input.stations().stream().flatMap(station -> station.machine().operation().stream()).forEach(operation -> operations.put(operation.id(), operation));
         var promisedOutputs = new HashSet<SubjectId>();
-        input.stations().stream().flatMap(station -> station.supply().stream()).forEach(order -> {
+        for (var station : input.stations()) station.supply().ifPresent(order -> {
             var recipe = input.rules().production().require(order.recipe());
             if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) {
                 var tool = input.rules().tools().require(recipe.product().itemKind());
@@ -297,7 +298,18 @@ public final class OwnedProductionDemand {
                 var current = equipment.get(target.id());
                 var condition = current == null ? target.condition() : current.condition();
                 equipment.put(target.id(), new EquipmentStockProjection.Unit(target.id(), target.itemKind(), repair.repaired(condition)));
-            } else if (promisedOutputs.add(order.output())) promised.merge(recipe.product().itemKind(), (long) Math.multiplyExact(recipe.product().quantity(), order.batches()), Math::addExact);
+            } else if (promisedOutputs.add(order.output()) && input.stock().allocations().retains(station.owner(), order.output())) {
+                // Retain the order and its undelivered input needs separately.
+                // Only physically supplied recipes cover the output forecast;
+                // a second copy of the order from the worker adds no coverage.
+                int speed = StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers());
+                int supplied = speed == 0 ? 0 : StationSupplyPlanning.suppliedBatch(input.rules().workCatalog(), input.rules().production(), station,
+                        input.stock(), speed, input.tick()).map(StationSupplyOrder.ReadyBatch::batches).orElse(0);
+                var product = recipe.product();
+                promised.merge(product.itemKind(), (long) Math.multiplyExact(product.quantity(), order.batches()), Math::addExact);
+                if (supplied < order.batches()) unsecured.merge(product.itemKind(),
+                        (long) Math.multiplyExact(product.quantity(), order.batches() - supplied), Math::addExact);
+            }
         });
         for (var operation : operations.values()) {
             var recipe = input.rules().production().require(operation.recipeId());
@@ -448,13 +460,14 @@ public final class OwnedProductionDemand {
                     consumption.numerator().longValueExact(), consumption.denominator().longValueExact(), policy,
                     timed.arrivals().getOrDefault(kind, List.of()), OptionalLong.empty()));
         });
-        var plan = allocation(processes).supply(facts, sourcing, accepted);
+        var plan = allocation(processes).supply(facts, sourcing, accepted, unsecured);
         var byId = recipes.stream().collect(java.util.stream.Collectors.toMap(recipe -> recipe.id().value(), recipe -> recipe));
         // Select a single finite branch across roots. Retain its actual recursive
         // fuel choices: per-station advice must not independently spend the same
         // conversion feedstock as raw fuel.
         var anticipated = new TreeMap<>(incoming);
-        promised.forEach((kind, count) -> anticipated.merge(kind, count, Math::addExact));
+        promised.forEach((kind, count) -> anticipated.merge(kind, count - Math.min(unsecured.getOrDefault(kind, 0L),
+                plan.preferredPurchaseQuantities().getOrDefault(kind, 0L)), Math::addExact));
         plan.preferredPurchaseQuantities().forEach((kind, count) -> anticipated.merge(kind, count, Math::addExact));
         var scoped = allocation(processes, anticipated); var shared = scoped.planner();
         for (var root : targets.entrySet().stream().sorted(Comparator

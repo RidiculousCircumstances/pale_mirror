@@ -6,6 +6,7 @@ import java.util.*;
 final class SupplyResources {
     private final Map<String, NavigableMap<Long, Long>> available = new HashMap<>();
     private final Map<String, Long> undated = new HashMap<>();
+    private final Map<String, Long> unsecuredOutput = new HashMap<>();
     private final Map<String, String> fuels = new HashMap<>();
     private final Map<String, Long> processReady = new HashMap<>();
     private final Map<String, Long> inputRequirements = new HashMap<>();
@@ -19,6 +20,15 @@ final class SupplyResources {
     }
     private final Map<String, Long> recoveryInputs = new TreeMap<>();
     void requireRecovery(String resource, long quantity) { recoveryInputs.put(resource, quantity); }
+    void withholdUnsecuredOutput(String item, long quantity) {
+        undated.merge(item, -quantity, Math::addExact);
+        unsecuredOutput.put(item, quantity);
+    }
+    long useUnsecuredOutput(String item, long needed) {
+        long used = Math.min(needed, unsecuredOutput.getOrDefault(item, 0L));
+        if (used > 0) unsecuredOutput.merge(item, -used, Math::addExact);
+        return used;
+    }
     List<SupplyPlanner.Restart> restarts() {
         var result = new ArrayList<SupplyPlanner.Restart>();
         // Buying a finished recovery input and producing that input are separate
