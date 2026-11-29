@@ -279,18 +279,20 @@ public final class HierarchicalPedestrianSearch {
         if (budget < 1) throw new IllegalArgumentException("navigation slice work must be positive");
         if (terminal != null) return terminal;
         if (allowHeavy) prepareLocalReuse();
-        if (!multipleTargets() && !coverageChecked) {
+        if (!coverageChecked) {
             coverageChecked = true;
             var coverage = geometry.knownRegionCoverage();
-            if (coverage.filter(value -> !value.mayConnect(start, target)).isPresent()
+            // A set of storage or work contacts can span coverage components.
+            // Only a gap affecting every candidate can replace the search.
+            if (coverage.filter(value -> !value.mayConnect(List.of(start), targets)).isPresent()
                     && geometry.knowsSupport(start) && geometry.clearanceKnown(start)
-                    && geometry.knowsSupport(target) && geometry.clearanceKnown(target)) {
-                missingGeometry = coverage.orElseThrow().missingToward(start, target);
+                    && targets.stream().allMatch(goal -> geometry.knowsSupport(goal) && geometry.clearanceKnown(goal))) {
+                var nearest = targets.stream().min(Comparator.comparingLong(start::manhattanDistance)).orElseThrow();
+                missingGeometry = coverage.orElseThrow().missingToward(start, nearest);
                 work++;
-                for (var point : missingGeometry) {
-                    var tile = PedestrianRegion.Tile.at(new SurfaceAnchor(point));
-                    dependencies.put(tile, geometry.regionalRevision().map(value -> value.at(tile.x(), tile.z())).orElse(geometry.version()));
-                }
+                observeTile(PedestrianRegion.Tile.at(start));
+                targets.forEach(goal -> observeTile(PedestrianRegion.Tile.at(goal)));
+                for (var point : missingGeometry) observeTile(PedestrianRegion.Tile.at(new SurfaceAnchor(point)));
                 return finish(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, "DISCONNECTED_KNOWN_REGION_COVERAGE");
             }
         }

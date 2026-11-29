@@ -70,6 +70,33 @@ class PedestrianPlanningDemandTest {
         assertTrue(envelope.mayConnect(List.of(isolated), List.of(receiver, SurfaceAnchor.at(100, 63, 1))),
                 "a provider without coverage for an endpoint must get the ordinary exact search");
     }
+    @Test void alternativeContactsExposeTheSharedGapWithoutConsumingARegionalGraphSlot() {
+        var epoch = PedestrianGeometryRevision.initial();
+        var start = SurfaceAnchor.at(1, 63, 1);
+        var targets = List.of(SurfaceAnchor.at(40, 63, 1), SurfaceAnchor.at(43, 63, 1));
+        var origin = new PedestrianGeometryRevision.Region(0, 0);
+        var gap = new PedestrianGeometryRevision.Region(1, 0);
+        var destination = new PedestrianGeometryRevision.Region(2, 0);
+        var islands = coverageGround(epoch, Set.of(origin, destination), false, false);
+        var disconnected = new HierarchicalPedestrianSearch(PedestrianRouteRequest.toAny(islands, start, targets, PedestrianRouteExtent.ESTIMATE),
+                new PedestrianRegionCache(), null, null);
+        var waiting = disconnected.advance(2, () -> true, false);
+        assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, waiting.status());
+        assertEquals(Set.of(new BlockPosition(24, 63, 8)), waiting.missingGeometry());
+        assertEquals(0, waiting.regions());
+
+        var bridge = coverageGround(epoch, Set.of(origin, gap, destination), false, false);
+        assertFalse(disconnected.dependencies().matches(bridge));
+        var connected = new HierarchicalPedestrianSearch(PedestrianRouteRequest.toAny(bridge, start, targets, PedestrianRouteExtent.ESTIMATE),
+                new PedestrianRegionCache(), null, null);
+        assertEquals(PedestrianRouteResult.Status.ESTIMATED, connected.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK).status());
+
+        var nearby = SurfaceAnchor.at(8, 63, 1);
+        var mixed = new HierarchicalPedestrianSearch(PedestrianRouteRequest.toAny(islands, start, List.of(targets.getFirst(), nearby), PedestrianRouteExtent.ESTIMATE),
+                new PedestrianRegionCache(), null, null);
+        assertEquals(nearby, mixed.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK).estimate().orElseThrow().destination());
+    }
+
     @Test void anAlternativeCoverageBridgeInvalidatesTheOldGapEvenWhenItsSampleTokensDidNotChange() {
         var epoch = PedestrianGeometryRevision.initial(); var start = SurfaceAnchor.at(1,63,1); var target = SurfaceAnchor.at(40,63,1);
         var islands = coverageGround(epoch, Set.of(new PedestrianGeometryRevision.Region(0,0), new PedestrianGeometryRevision.Region(2,0)), false, false);
