@@ -134,6 +134,8 @@ final class FrontierV3OwnedGroupTradePlanning {
         Priced advice;
         ProvisionNeed provisionNeed;
         PriceWait priceWait;
+        boolean inspecting;
+        long nextInspection;
         volatile boolean researchingWithdrawnQuote;
         Task(Input input, Candidate choice, int ordinal) {
             this.input = input; latestInput = input; geometry = input.geometry();
@@ -721,6 +723,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 || !old.offer().delivery().equals(next.offer().delivery())) { priceRevision++; ready.run(); }
     }
     private int nextTask;
+    private boolean preferRouteContinuation;
     private long retryAfter;
     private int nextOrdinal;
     FrontierV3OwnedGroupTradePlanning(Runnable ready, java.util.function.Consumer<SubjectId> provisionChanged) {
@@ -742,19 +745,21 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         var currentOptions = reconcile(input, outcomes);
         if (tasks.isEmpty()) return Optional.empty();
-        long active = tasks.stream().filter(cursor -> cursor.waiting || cursor.future != null).count();
-        // Waiting for one route never prevents another market option from being
-        // admitted. Inspect only a bounded rotation, and submit at most one slice.
+        long active = tasks.stream().filter(cursor -> cursor.waiting || cursor.future != null && !cursor.inspecting).count();
+        var inspection = tasks.stream().filter(cursor -> cursor.inspecting).findFirst().orElse(null);
+        // The acquired route window may all be waiting for terrain. Let one
+        // additional candidate use completed reads without acquiring another
+        // route. Both kinds of work still use the same settlement dispatcher.
         for (int inspected = 0; inspected < Math.min(8, tasks.size()); inspected++) {
             int selectedIndex = nextTask;
-            // With spare capacity the rotation must be allowed to start new
-            // alternatives. A long chain of fast wakes otherwise takes every
-            // visit, even while most of this buyer's window remains empty.
-            if (active >= MAX_ACTIVE_OPTIONS) for (int offset = 0; offset < tasks.size(); offset++) {
-                int index = (nextTask + offset) % tasks.size();
-                var option = tasks.get(index);
-                if (option.future != null && option.future.isDone() || option.waiting
-                        && FrontierV3ResidentNavigation.nativeReady(option.key)) { selectedIndex = index; break; }
+            if (inspection != null && inspection.future.isDone()) selectedIndex = tasks.indexOf(inspection);
+            else if (active >= MAX_ACTIVE_OPTIONS && (preferRouteContinuation || inspection != null)) {
+                for (int offset = 0; offset < tasks.size(); offset++) {
+                    int index = (nextTask + offset) % tasks.size();
+                    var option = tasks.get(index);
+                    if (option.future != null && option.future.isDone() || option.waiting
+                            && FrontierV3ResidentNavigation.nativeReady(option.key)) { selectedIndex = index; break; }
+                }
             }
             var chosen = tasks.get(selectedIndex); nextTask = (selectedIndex + 1) % tasks.size();
             if (chosen.complete) {
@@ -771,8 +776,10 @@ final class FrontierV3OwnedGroupTradePlanning {
                 }
             }
             var cursor = chosen;
-            if (active >= MAX_ACTIVE_OPTIONS && !cursor.waiting && cursor.future == null) continue;
-            if (cursor.waiting || cursor.future != null) active--;
+            if (active >= MAX_ACTIVE_OPTIONS && !cursor.waiting && cursor.future == null
+                    && (inspection != null || tick < cursor.nextInspection)) continue;
+            boolean acquired = cursor.waiting || cursor.future != null && !cursor.inspecting;
+            if (acquired) active--;
             task = cursor;
             if (cursor.priceWait != null && cursor.advice != null && cursor.advice.offer().expires() <= tick) cursor.priceWait = null;
             if (cursor.priceWait != null) {
@@ -782,15 +789,16 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
             if (cursor.waiting) {
                 if (!FrontierV3ResidentNavigation.nativeReady(cursor.key)
-                        && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, input.geometry())
                         && (cursor.researchingWithdrawnQuote || tick < cursor.provisioningReviewAfter)) { active++; continue; }
                 // Keep the addressed wake until the owner actually grants a
                 // replacement portion. A full worker lane is not a consumed wait.
             }
             if (cursor.future != null) {
-                if (!cursor.future.isDone()) { active++; continue; }
+                if (!cursor.future.isDone()) { if (acquired) active++; continue; }
                 FrontierV3DelayTrace.observed(cursor.future);
                 var result = cursor.future.join(); cursor.future = null;
+                boolean inspectedOnly = cursor.inspecting;
+                if (inspectedOnly) { cursor.inspecting = false; inspection = null; }
                 if (result.observation().result().isPresent()) {
                     var step = result.observation().result().orElseThrow();
                     if (step.awaitingPrice() || step.exhausted()) outcomes.ifPresent(sink -> sink.accept(cursor.outcome(step)));
@@ -818,6 +826,13 @@ final class FrontierV3OwnedGroupTradePlanning {
                     }
                     FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
                 } else {
+                    if (inspectedOnly && active >= MAX_ACTIVE_OPTIONS) {
+                        // The detached step may have reached a new dependency.
+                        // Do not acquire it from the inspection lane. A later
+                        // ordinary turn can resume this same cursor when room opens.
+                        cursor.nextInspection = tick + retryInterval(input);
+                        continue;
+                    }
                     try (var trade = FrontierV3DelayTrace.operation(input.buyer().owner(), cursor.key.command().value(), tick,
                             input.buyer().revision())) {
                         cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready);
@@ -826,6 +841,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     continue;
                 }
             }
+            boolean inspect = active >= MAX_ACTIVE_OPTIONS;
             var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
             Optional<CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>>> admitted;
             try (var trade = FrontierV3DelayTrace.operation(input.buyer().owner(), cursor.key.command().value(), tick,
@@ -837,6 +853,8 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
             if (admitted.isPresent()) {
                 cursor.waiting = false;
+                cursor.inspecting = inspect;
+                preferRouteContinuation = inspect;
                 cursor.future = admitted.orElseThrow(); cursor.future.whenComplete((ignored, failure) -> ready.run());
                 if (tasks.stream().anyMatch(pending -> pending.future != null && pending.future.isDone())) ready.run();
                 return Optional.empty();
@@ -949,6 +967,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 "complete", complete(), "lastRefusal", current == null ? "NONE" : current.lastRefusal));
         result.put("readyResults", tasks.stream().filter(cursor -> cursor.future != null && cursor.future.isDone()).count());
         result.put("pendingPreparations", tasks.stream().filter(cursor -> cursor.future != null && !cursor.future.isDone()).count());
+        result.put("routeInspections", tasks.stream().filter(cursor -> cursor.inspecting).count());
         if (current != null) {
             result.put("gate", current.gate); result.put("routeReason", current.routeReason);
             result.put("preparationPending", current.future != null && !current.future.isDone());
