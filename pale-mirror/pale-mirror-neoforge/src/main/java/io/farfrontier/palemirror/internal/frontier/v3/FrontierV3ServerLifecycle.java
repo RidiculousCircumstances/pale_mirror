@@ -146,6 +146,12 @@ public final class FrontierV3ServerLifecycle {
 
     static boolean enabled() { return Boolean.getBoolean(ENABLED_PROPERTY); }
 
+    /** Recover work against the saved clock before native simulation can spend elapsed time. */
+    public static boolean holdsRecoveryClock(MinecraftServer server) {
+        var host = enabled() ? FrontierV3PersistentHosts.get(server) : null;
+        return host != null && host.environment() == null;
+    }
+
     public static void start(MinecraftServer server) {
         Objects.requireNonNull(server, "server");
         if (!enabled() || FrontierV3PersistentHosts.contains(server)) return;
