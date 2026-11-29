@@ -148,6 +148,9 @@ class ResidentAuthorityRulesTest {
         var next = acquire(vacant, COMBAT, 3, ActorActivityKind.SAFETY, "next", Interruption.TERMINAL_ONLY,
                 ResidentAuthorityChange.Admission.VACANT);
         assertTrue(RULES.admits(vacant, next));
+        assertTrue(vacant.acquired(working.current().orElseThrow().request()));
+        assertFalse(vacant.permitsActuation(working.current().orElseThrow().execution()));
+        assertFalse(vacant.acquired(next));
         var unrelated = acquire(vacant, WORK, 2, ActorActivityKind.PRODUCTION, "another-job", Interruption.RETAIN_CONTINUATION,
                 ResidentAuthorityChange.Admission.VACANT);
         assertFalse(RULES.admits(vacant, unrelated));

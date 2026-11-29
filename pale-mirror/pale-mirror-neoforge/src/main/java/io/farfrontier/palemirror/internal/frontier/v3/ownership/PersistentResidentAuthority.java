@@ -117,7 +117,7 @@ public final class PersistentResidentAuthority extends EventSourcedBehavior<Pers
         }
         if (state.lastCompleted().equals(Optional.of(request)))
             return Effect().reply(command.replyTo(), receipt(Status.COMPLETED, request, state));
-        if (state.pending().isEmpty() && state.current().filter(grant -> grant.request().equals(request)).isPresent())
+        if (request instanceof ResidentAuthorityChange.Acquire acquisition && state.acquired(acquisition))
             return Effect().reply(command.replyTo(), receipt(Status.COMPLETED, request, state));
         if (!rules.admits(state, request)) return Effect().reply(command.replyTo(), receipt(Status.REJECTED, request, state));
         if (request instanceof ResidentAuthorityChange.Retire retirement)

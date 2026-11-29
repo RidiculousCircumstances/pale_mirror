@@ -117,6 +117,11 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
         return alive() && pending.isEmpty()
                 && current.map(Grant::execution).equals(Optional.of(execution));
     }
+    /** Exact admitted requests remain acknowledged while their activity is paused. */
+    public boolean acquired(ResidentAuthorityChange.Acquire request) {
+        return current.filter(grant -> grant.request().equals(request)).isPresent()
+                || continuations.stream().anyMatch(grant -> grant.request().equals(request));
+    }
     /** Completion survives a later controller's resume overwriting lastCompleted.
      * An accepted-but-pending release or the same retained activity is not done. */
     public boolean released(ResidentAuthorityChange.Release release) {
