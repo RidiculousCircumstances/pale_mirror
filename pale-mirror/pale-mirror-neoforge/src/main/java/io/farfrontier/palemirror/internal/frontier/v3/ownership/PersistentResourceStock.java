@@ -63,9 +63,13 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             List<ResourceStockNativeChange.Prepared> nativeIntentions) {
         public Indexed { busyActors = Set.copyOf(busyActors); }
     }
-    public record Projection(long sequence,Indexed read,Set<CanonicalOwnerId> changedClients) {
+    public record Projection(long sequence,Indexed read,Set<CanonicalOwnerId> changedClients,boolean sharedStockChanged) {
+        public Projection(long sequence, Indexed read, Set<CanonicalOwnerId> changedClients) {
+            this(sequence, read, changedClients, true);
+        }
         public Projection {changedClients=Set.copyOf(changedClients);}
         public ResourceStockState state(){return read.state();}
+        public boolean concerns(CanonicalOwnerId client) { return sharedStockChanged || changedClients.contains(client); }
     }
     private final ActorContext<Command> context;
     private final ResourceStockState initial;
@@ -169,7 +173,9 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state,reason));
         }
         return Effect().persist(command.request()).thenRun(next->{
-            ActivityTraceOwners.stock(traceScope,command.request(),next.revision()); publish(next,clients(command.request()));
+            ActivityTraceOwners.stock(traceScope,command.request(),next.revision());
+            boolean accessOnly = command.request() instanceof ResourceStockChange.Borrow || command.request() instanceof ResourceStockChange.Release;
+            publish(next,clients(command.request()),!accessOnly);
             if (command.request() instanceof ResourceAllocationChanged) ActivityTraceOwners.allocation(traceScope, next);
             io.farfrontier.palemirror.internal.frontier.v3.FrontierV3Observatory.stock(traceScope.incarnation(), command.request(), state, next);
         }).thenReply(command.reply(),next->new Receipt(Status.CURRENT,next));
@@ -210,7 +216,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
     };}
     @Override public SignalHandler<ResourceStockState> signalHandler(){return newSignalHandlerBuilder().onSignal(RecoveryCompleted.class,(state,signal)->publish(state)).build();}
     private void publish(ResourceStockState state) {
-        var clients=new HashSet<>(state.access().keySet());clients.addAll(state.pending().keySet());clients.addAll(state.closed().keySet());publish(state,clients);
+        var clients=new HashSet<>(state.access().keySet());clients.addAll(state.pending().keySet());clients.addAll(state.closed().keySet());publish(state,clients,true);
     }
     private static Set<CanonicalOwnerId> clients(ResourceStockChange change) {
         return switch(change) {
@@ -231,8 +237,17 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             case ResourceStockNativeChange ignored -> Set.of();
         };
     }
-    private void publish(ResourceStockState state,Set<CanonicalOwnerId> clients) {
+    private void publish(ResourceStockState state,Set<CanonicalOwnerId> clients,boolean sharedStockChanged) {
         if(lastSequenceNumber(context)!=state.revision())throw new IllegalStateException("resource journal diverged from local revision");
+        // A borrow/release changes a client's permission to propose an effect.
+        // Stock, pending effects, source fences and custody indexes stay equal.
+        if (!sharedStockChanged && lastPublished != null) {
+            var prior = lastPublished;
+            lastPublished = new Indexed(state, prior.accounts(), prior.bindings(), prior.layouts(), prior.busyAccounts(),
+                    prior.busyActors(), prior.actors(), prior.supply(), prior.nativeIntentions());
+            publications.tell(new Projection(state.revision(), lastPublished, clients, false));
+            return;
+        }
         // Prepare each owner's immutable native view locally. The shared
         // directory only routes it and never serializes stock scans of towns.
         var effectBusy=java.util.stream.Stream.concat(state.pending().values().stream().flatMap(value->value.request().accounts().stream()),

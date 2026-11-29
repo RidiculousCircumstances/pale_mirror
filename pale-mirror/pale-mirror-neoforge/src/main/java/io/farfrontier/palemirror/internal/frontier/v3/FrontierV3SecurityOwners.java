@@ -1153,25 +1153,33 @@ final class FrontierV3SecurityOwners {
                 ready.run();advanceDiscovery();return this;
             }).onMessage(ResourcePublished.class,message->{
                 var publication=message.projection();var handle=resources.get(publication.state().owner().subject());
-                var before=handle.read().map(bindings::stockActors).orElse(Set.of());
-                handle.published(publication);var after=bindings.stockActors(handle.read().orElseThrow());bindings.stockActors(handle,before,after);
-                var affected=new HashSet<>(before);affected.addAll(after);wakeDeadBodies(affected);
-                if(!publication.read().nativeIntentions().isEmpty())bindings.nativeStockReady(handle.owner.subject());
-                var home=homes.get(publication.state().owner().subject());
-                if(home!=null)home.actor().tell(new PersistentSettlementSecurity.StockChanged(publication.state(),publication.changedClients()));
-                var household = activities.get(publication.state().owner().subject());
-                if (household != null) { household.actor.tell(new PersistentSettlementActivity.StockChanged(publication.state())); bindings.economyReady(household.owner); }
-                for (var station : homeStations.getOrDefault(handle.owner.subject(), List.of())) {
-                    station.actor.tell(new PersistentProductionStation.StockChanged(publication.state())); bindings.economicClientReady(station.owner);
+                var state = publication.state(); var settlement = handle.owner.subject();
+                var before = publication.sharedStockChanged() ? handle.read().map(bindings::stockActors).orElse(Set.of()) : Set.<SubjectId>of();
+                handle.published(publication);
+                if (publication.sharedStockChanged()) {
+                    var after = bindings.stockActors(handle.read().orElseThrow()); bindings.stockActors(handle, before, after);
+                    var affected = new HashSet<>(before); affected.addAll(after); wakeDeadBodies(affected);
+                    if (!publication.read().nativeIntentions().isEmpty()) bindings.nativeStockReady(settlement);
                 }
-                var cultivation = cultivations.get(handle.owner.subject()); if (cultivation != null) { cultivation.actor.tell(new PersistentCultivation.StockChanged(publication.state())); bindings.economicClientReady(cultivation.owner); }
-                var mine = extractions.get(handle.owner.subject()); if (mine != null) { mine.actor.tell(new PersistentExtraction.StockChanged(publication.state())); bindings.economicClientReady(mine.owner); }
-                var courier = logistics.get(handle.owner.subject()); if (courier != null) { courier.actor.tell(new PersistentLogistics.StockChanged(publication.state())); bindings.economicClientReady(courier.owner); }
-                var clinical = clinicals.get(handle.owner.subject()); if (clinical != null) { clinical.actor.tell(new PersistentClinical.StockChanged(publication.state())); bindings.economicClientReady(clinical.owner); }
-                var forest = forestries.get(handle.owner.subject()); if (forest != null) { forest.actor.tell(new PersistentForestry.StockChanged(publication.state())); bindings.economicClientReady(forest.owner); }
+                var home = homes.get(settlement);
+                if (home != null && (publication.sharedStockChanged() || publication.changedClients().stream().anyMatch(client -> client.kind() == CanonicalOwnerId.Kind.COMBAT)))
+                    home.actor().tell(new PersistentSettlementSecurity.StockChanged(state, publication.changedClients()));
+                var household = activities.get(settlement);
+                if (household != null && publication.concerns(household.owner)) { household.actor.tell(new PersistentSettlementActivity.StockChanged(state)); bindings.economyReady(household.owner); }
+                if (publication.sharedStockChanged()) for (var station : homeStations.getOrDefault(settlement, List.of())) {
+                    station.actor.tell(new PersistentProductionStation.StockChanged(state)); bindings.economicClientReady(station.owner);
+                }
+                var cultivation = cultivations.get(settlement); if (cultivation != null && publication.concerns(cultivation.owner)) { cultivation.actor.tell(new PersistentCultivation.StockChanged(state)); bindings.economicClientReady(cultivation.owner); }
+                var mine = extractions.get(settlement); if (mine != null && publication.concerns(mine.owner)) { mine.actor.tell(new PersistentExtraction.StockChanged(state)); bindings.economicClientReady(mine.owner); }
+                var courier = logistics.get(settlement); if (courier != null && publication.concerns(courier.owner)) { courier.actor.tell(new PersistentLogistics.StockChanged(state)); bindings.economicClientReady(courier.owner); }
+                var clinical = clinicals.get(settlement); if (clinical != null && publication.concerns(clinical.owner)) { clinical.actor.tell(new PersistentClinical.StockChanged(state)); bindings.economicClientReady(clinical.owner); }
+                var forest = forestries.get(settlement); if (forest != null && publication.concerns(forest.owner)) { forest.actor.tell(new PersistentForestry.StockChanged(state)); bindings.economicClientReady(forest.owner); }
                 publication.changedClients().forEach(bindings::economicClientReady);
-                bindings.staffingReady(handle.owner.subject());
-                bindings.responseReady(publication.state().owner().subject());ready.run();return this;
+                if (publication.sharedStockChanged()) {
+                    bindings.staffingReady(settlement);
+                    bindings.responseReady(settlement);
+                }
+                ready.run(); return this;
             }).onMessage(CombatPublished.class, message -> {
                 var state = message.projection().state(); fights.get(state.owner().subject()).published(message.projection());
                 encounters.get(fightHomes.get(state.owner().subject())).actor.tell(new PersistentEncounter.CombatChanged(state)); ready.run(); return this;
