@@ -53,6 +53,7 @@ public final class FrontierV3WorldGenesis {
             var rules=FrontierV3WorldgenSettings.ruleset();
             if(rules.genesis().provider()==WorldGenesisSpec.Provider.NATURAL_NOISE && !net.neoforged.fml.ModList.get().isLoaded("chunky"))
                 throw new IllegalStateException("natural geography preparation requires Chunky1.4.23");
+            FrontierV3ServerLifecycle.beginSavedWorldRecovery(level);
             OWNERS.get(rules.genesis().provider()).levelLoad().accept(level,rules);
         }
     }

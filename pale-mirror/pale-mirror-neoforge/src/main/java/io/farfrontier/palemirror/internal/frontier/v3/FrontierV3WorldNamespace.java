@@ -23,6 +23,10 @@ final class FrontierV3WorldNamespace extends FrontierV3CheckpointData {
         return FrontierV3CheckpointData.get(level, FrontierV3PhysicalStoreKind.WORLD_NAMESPACE,
                 () -> new FrontierV3WorldNamespace(Map.of()), FrontierV3WorldNamespace::load);
     }
+    boolean hasRegisteredWorld() {
+        var root = namespace.get("root");
+        return root != null && root.registered();
+    }
     Stamp open(ServerLevel level, CanonicalOwnerId owner, long seed, String bootstrapSha256) {
         if (!owner.world().equals(FrontierV3PhysicalWorld.WORLD_ID)) throw new IllegalArgumentException("namespace belongs to another physical world");
         var retained = namespace.get("root");

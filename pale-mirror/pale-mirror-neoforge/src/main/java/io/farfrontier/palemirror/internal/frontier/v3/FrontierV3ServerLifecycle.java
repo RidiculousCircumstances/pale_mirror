@@ -5,14 +5,17 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /** Single native lifecycle for independent persistent owners and whole-world checkpoints. */
 public final class FrontierV3ServerLifecycle {
     private static final String ENABLED_PROPERTY = "pale_mirror.frontier_v3.enabled";
     private static final Map<MinecraftServer, Boolean> STOPPING = new IdentityHashMap<>();
+    private static final Set<MinecraftServer> RESTORING_SAVED_WORLD = Collections.newSetFromMap(new IdentityHashMap<>());
     private FrontierV3ServerLifecycle() { }
     public static java.util.concurrent.CompletableFuture<Void> prepareSourceChunk(ServerLevel level,
             net.minecraft.world.level.chunk.ChunkAccess chunk) {
@@ -146,10 +149,15 @@ public final class FrontierV3ServerLifecycle {
 
     static boolean enabled() { return Boolean.getBoolean(ENABLED_PROPERTY); }
 
+    static void beginSavedWorldRecovery(ServerLevel level) {
+        if (FrontierV3WorldNamespace.get(level).hasRegisteredWorld()) RESTORING_SAVED_WORLD.add(level.getServer());
+    }
+
     /** Recover work against the saved clock before native simulation can spend elapsed time. */
     public static boolean holdsRecoveryClock(MinecraftServer server) {
-        var host = enabled() ? FrontierV3PersistentHosts.get(server) : null;
-        return host != null && host.environment() == null;
+        if (!enabled()) return false;
+        var host = FrontierV3PersistentHosts.get(server);
+        return host == null ? RESTORING_SAVED_WORLD.contains(server) : host.environment() == null;
     }
 
     public static void start(MinecraftServer server) {
@@ -160,6 +168,7 @@ public final class FrontierV3ServerLifecycle {
         var rules=FrontierV3WorldgenSettings.ruleset();
         if(!FrontierV3WorldGenesis.ready(level,rules))return;
         FrontierV3PersistentHosts.start(server, FrontierV3WorldGenesis.prepare(level,rules));
+        RESTORING_SAVED_WORLD.remove(server);
     }
     public static void tick(MinecraftServer server) {
         if(!stopping(server) && enabled() && !FrontierV3PersistentHosts.contains(server))start(server);
@@ -179,6 +188,7 @@ public final class FrontierV3ServerLifecycle {
             FrontierV3OwnedResultControl.forget(server);
             FrontierV3PlayerNativeInputs.forget(server);
             FrontierV3DiagnosticTrace.forget(server);
+            RESTORING_SAVED_WORLD.remove(server);
             STOPPING.remove(server);
         }
     }
