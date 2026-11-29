@@ -680,6 +680,16 @@ class ProductionStationOwnerTest {
         assertTrue(batchBurn > RULES.production().fuels().stream().filter(value -> value.itemKind().equals("minecraft:oak_log")).findFirst().orElseThrow().burnTicks());
         assertFalse(StationSupplyPlanning.ready(RULES, station, stock, List.of(), 1000, 0),
                 "one ignitable unit is insufficient to finish even one loaf at this speed");
+        var capabilities = new EnumMap<HumanCapability, Integer>(workerProfile().capabilities());
+        capabilities.put(HumanCapability.INDUSTRY, 1);
+        var slow = workerProfile().withCapabilities(capabilities);
+        capabilities.put(HumanCapability.INDUSTRY, 100);
+        var fast = new ResidentProfile(new SubjectId("resident:craftsman"), slow.householdId(), HOME,
+                slow.role(), slow.name(), slow.birthTick(), slow.skills(), capabilities,
+                slow.characteristics(), slow.combatStyle(), slow.combatProfile());
+        assertFalse(StationSupplyPlanning.readyForStaffing(RULES, station, stock, List.of(), List.of(slow), 0, List.of()));
+        assertTrue(StationSupplyPlanning.readyForStaffing(RULES, station, stock, List.of(), List.of(slow, fast), 0, List.of()),
+                "a slower resident cannot hide an already fuel-backed job from the available faster baker");
         int speed = 2000;
         long heat = RULES.production().requireFuel("minecraft:oak_log").burnTicks();
         var batch = StationSupplyPlanning.suppliedBatch(RULES.workCatalog(), RULES.production(), station, stock, speed, 0).orElseThrow();

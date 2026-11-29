@@ -13,9 +13,12 @@ public final class StationSupplyPlanning {
     }
     public static int provisioningSpeed(FrontierRuleset rules, ProductionRecipe recipe, Collection<ResidentProfile> workers) {
         if (recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC) return 1000;
+        return attendanceSpeeds(rules, recipe, workers).min().orElse(0);
+    }
+    private static java.util.stream.IntStream attendanceSpeeds(FrontierRuleset rules, ProductionRecipe recipe, Collection<ResidentProfile> workers) {
         var definition = rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE);
         return workers.stream().filter(worker -> worker.capability(HumanCapability.INDUSTRY) > 0)
-                .mapToInt(worker -> ResidentWorkStatistics.speedPermille(worker, definition, rules.workCatalog())).min().orElse(0);
+                .mapToInt(worker -> ResidentWorkStatistics.speedPermille(worker, definition, rules.workCatalog()));
     }
     /** Active appointments occupy capacity; each independently supplied idle
      * station needs an additional worker, rather than competing with that count. */
@@ -40,7 +43,10 @@ public final class StationSupplyPlanning {
         return station.supply().filter(order -> {
             var recipe = rules.production().require(order.recipe());
             if (recipe.processingMode() != ProductionRecipe.ProcessingMode.ATTENDED) return false;
-            int speed = provisioningSpeed(rules, recipe, living);
+            // Publish a staffing need when a real worker could run one batch.
+            // Conservative purchase reserves still use provisioningSpeed;
+            // the exact appointee rechecks their speed before admission.
+            int speed = attendanceSpeeds(rules, recipe, living).max().orElse(0);
             return speed > 0 && ready(rules, station, stock, equipment, speed, tick, arrivedSupplies);
         }).isPresent();
     }
