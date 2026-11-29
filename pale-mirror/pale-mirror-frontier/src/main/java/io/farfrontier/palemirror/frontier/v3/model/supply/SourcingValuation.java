@@ -31,7 +31,8 @@ public final class SourcingValuation {
         if (!visiting.add(process.product())) throw new IllegalArgumentException("cyclic sourcing capability");
         // Long-run unit valuation amortizes an operation over its actual recipe capacity.
         // Forecast/admission still charge a full operation for a partial batch.
-        long total = Math.ceilDiv(Math.multiplyExact(process.labourTicksPerOperation(), labour), process.recipesPerOperation());
+        long operationCost = Math.addExact(Math.multiplyExact(process.labourTicksPerOperation(), labour), process.expensePerOperation());
+        long total = Math.ceilDiv(operationCost, process.recipesPerOperation());
         for (var input : process.inputs().entrySet())
             total = Math.addExact(total, Math.multiplyExact(input.getValue(),
                     replacement(input.getKey(), capacities, prices, quoted, costs, visiting, labour)));

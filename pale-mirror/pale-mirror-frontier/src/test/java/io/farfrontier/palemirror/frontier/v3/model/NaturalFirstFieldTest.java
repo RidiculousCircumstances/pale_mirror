@@ -143,6 +143,27 @@ class NaturalFirstFieldTest {
         assertThrows(IllegalArgumentException.class,()->survey.require(changed,home,List.of()));
         var codec=new FrontierWorldStateCodec();assertEquals(changed,codec.decode(codec.encode(changed)));
     }
+    @Test void firstFieldCanUseAReachableSurveyedParcelBeyondTheInitialFarmRadius() {
+        var state = world(new SurfaceClimate("test:plain", 700, 700, true, false));
+        var home = state.bootstrap().settlements().getFirst();
+        var farm = home.structures().stream().filter(value -> value.kind() == StructureKind.FARM).findFirst().orElseThrow();
+        var approaches = FrontierTraversalPlan.facilityPorts(farm).stream().flatMap(port -> port.exteriorApproach().stream()).toList();
+        int inner = state.bootstrap().ruleset().fields().cultivation().orElseThrow().searchRadius();
+        int x = approaches.stream().mapToInt(SurfaceAnchor::x).min().orElseThrow() - inner - 12;
+        int z = approaches.getFirst().z();
+        var id = new SubjectId("test:far-cropland");
+        var area = new SiteUseState.Area(id, SiteUseState.Kind.CULTIVATION,
+                new BlockVolume(new BlockPosition(x - 3, 63, z - 3), new BlockPosition(x, 64, z + 3)), Set.of(home.id()));
+        var rights = new SiteUseState(0, Map.of(id, area), Map.of());
+        var prepared = state.withChanges(FrontierWorldStateUpdate.begin().siteUses(rights));
+        var survey = FieldDevelopmentLand.survey(prepared, home.id(), List.of(), 8);
+        var admitted = FieldLandAdmission.admit(prepared, prepared.resourceSites(), home.id(), List.of(), survey,
+                state.bootstrap().ruleset().fields().cultivation().orElseThrow());
+        assertFalse(admitted.declared().isEmpty(), "an available surveyed parcel can support a first field beyond the farm approaches");
+        var field = admitted.sites().cycle(admitted.declared().getFirst());
+        assertTrue(field.layout().cells().stream().allMatch(cell -> area.extent().contains(cell.crop())));
+        assertTrue(field.layout().cells().stream().allMatch(cell -> field.cell(cell.id()).crop() == ResourceFieldCycle.Crop.ABSENT));
+    }
     @Test void nativeForestKnowledgeDoesNotGrantLandAndSelectionRetainsAnExclusiveRecoverableRight() {
         var initial=world(new SurfaceClimate("test:plain",700,700,true,false));
         var home=new SubjectId("settlement:1");var other=new SubjectId("settlement:2");

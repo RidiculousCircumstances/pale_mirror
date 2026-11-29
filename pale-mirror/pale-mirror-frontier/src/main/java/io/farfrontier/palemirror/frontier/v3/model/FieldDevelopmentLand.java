@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import java.util.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
@@ -32,8 +33,33 @@ public final class FieldDevelopmentLand {
     private record Origin(SubjectId facilityId,List<SurfaceAnchor> starts) {
         private Origin { Objects.requireNonNull(facilityId);starts=List.copyOf(starts);if(starts.isEmpty())throw new IllegalArgumentException("field origin lacks a declared approach"); }
     }
-    private record Query(SubjectId home,ResourceSiteKind crop, int limit) { }
-    private record Facts(FrontierBootstrap bootstrap, List<ResourceSite> fields, Origin origin,
+    private record Query(SubjectId home, ResourceSiteKind crop, int limit) { }
+    private record SearchArea(SurfaceAnchor origin, int radius, List<SiteUseState.Area> parcels, boolean extended) {
+        boolean permits(BlockPosition point) { return parcels.stream().anyMatch(parcel -> parcel.extent().contains(point)); }
+        long distance(SurfaceAnchor surface) {
+            return parcels.stream().mapToLong(parcel -> distance(parcel, surface)).min().orElse(Long.MAX_VALUE);
+        }
+        private static long distance(SiteUseState.Area parcel, SurfaceAnchor surface) {
+            var min = parcel.extent().min(); var max = parcel.extent().max();
+            return Math.max(0L, Math.max((long) min.x() - surface.x(), (long) surface.x() - max.x()))
+                    + Math.max(0L, Math.max((long) min.z() - surface.z(), (long) surface.z() - max.z()));
+        }
+        static SearchArea select(Input state, SubjectId home, Origin origin) {
+            var centre = origin.starts().getFirst();
+            int radius = state.bootstrap().ruleset().fields().cultivation().orElseThrow().searchRadius();
+            var available = availableAreas(state, home);
+            boolean natural = state.bootstrap().terrain().surveyedTerrain().isPresent();
+            int searchRadius = natural ? Math.min(128, radius * 2) : radius;
+            var local = available.stream().filter(parcel -> intersects(parcel, centre, searchRadius)).toList();
+            return new SearchArea(centre, searchRadius, local, natural);
+        }
+        private static boolean intersects(SiteUseState.Area parcel, SurfaceAnchor centre, int radius) {
+            var min = parcel.extent().min(); var max = parcel.extent().max();
+            return min.x() <= centre.x() + radius && max.x() >= centre.x() - radius
+                    && min.z() <= centre.z() + radius && max.z() >= centre.z() - radius;
+        }
+    }
+    private record Facts(FrontierBootstrap bootstrap, List<ResourceSite> fields, Origin origin, SearchArea search,
             Object geometryVersion,
             Optional<PedestrianGeometryRevision> regional,
             Set<Region> regions,
@@ -74,6 +100,12 @@ public final class FieldDevelopmentLand {
         public ResourceSiteKind crop() { return crop; }
         public List<FieldDevelopmentCell> cells() { return cells; }
         public int originStartCount() { return origin.map(value -> value.starts().size()).orElse(0); }
+        String emptyReason() {
+            if (limit == 0) return "NO_LAND_EXPANSION_DEMAND";
+            if (origin.isEmpty()) return "NO_REACHABLE_FARM_APPROACH";
+            if (limit < 0) return "NO_REGISTERED_PARCEL_IN_RANGE";
+            return cells.isEmpty() ? "NO_REACHABLE_CELLS_FOUND" : "NO_NEW_CELLS_SELECTED";
+        }
         public SubjectId facilityId() { return origin.orElseThrow(()->new IllegalArgumentException("land survey lacks a facility origin")).facilityId(); }
         public Survey select(List<FieldDevelopmentCell> selected) {
             if (!new HashSet<>(cells).containsAll(selected) || new HashSet<>(selected).size() != selected.size())
@@ -176,13 +208,8 @@ public final class FieldDevelopmentLand {
             var origin=origin(state,home,fields,geometry);
             if(origin.isEmpty())return new Survey(state,home,cropKind,fields,List.of(),Optional.empty());
             var selectedOrigin=origin.orElseThrow();
-            var start=selectedOrigin.starts().getFirst();int radius=state.bootstrap().ruleset().fields().cultivation().orElseThrow().searchRadius();
-            var use=io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.CULTIVATION;
-            boolean localArea=state.siteUses().areas().values().stream().anyMatch(area->area.kind()==use
-                    && state.siteUses().available(area.id(),use,home)
-                    && area.extent().min().x()<=start.x()+radius && area.extent().max().x()>=start.x()-radius
-                    && area.extent().min().z()<=start.z()+radius && area.extent().max().z()>=start.z()-radius);
-            if(!localArea)return new Survey(state,home,cropKind,fields,List.of(),origin);
+            var search = SearchArea.select(state, home, selectedOrigin);
+            if (search.parcels().isEmpty()) return new Survey(state, home, cropKind, fields, List.of(), origin);
             var query = new Query(home,cropKind, limit);
             Facts retained;
             synchronized (LAND) { retained = LAND.get(query); }
@@ -192,7 +219,7 @@ public final class FieldDevelopmentLand {
                     : Objects.equals(geometry.version(), retained.geometryVersion()));
             if (retained != null && retained.bootstrap() == state.bootstrap()
                     && retained.fields().equals(fields) && retained.origin().equals(selectedOrigin)
-                    && sameGeometry && retained.blocks().matches(knowledge)) {
+                    && retained.search().equals(search) && sameGeometry && retained.blocks().matches(knowledge)) {
                 // Only selection facts are reused. Refresh each admitted sample's
                 // revision from this exact state; old observation metadata cannot
                 // become permission for new development.
@@ -206,15 +233,15 @@ public final class FieldDevelopmentLand {
             // including every seed and adjacent body columns. Regional source
             // tokens avoid dropping a large survey's proof at the point-read
             // ceiling; providers without them retain that unchanged ceiling.
-            var footprint = regions(state, selectedOrigin);
+            var footprint = regions(search, selectedOrigin);
             var regionalBlocks=KnownBlockReadWitness.regional(knowledge,footprint);
             var reads = new KnownBlockReadWitness.Recorder<NavigationBlockState>(knowledge, MAX_QUERY_READS);
-            discovery = new Discovery(state,cropKind,selectedOrigin,limit,regionalBlocks.isPresent()?knowledge:reads,geometry);
+            discovery = new Discovery(state,cropKind,selectedOrigin,search,limit,regionalBlocks.isPresent()?knowledge:reads,geometry);
             finish = cells -> {
                 Optional<Facts> evidence=Optional.empty();
                 var complete = regionalBlocks.or(reads::completed);
                 if (complete.isPresent()) {
-                    var facts = new Facts(state.bootstrap(), List.copyOf(fields), selectedOrigin, currentRegional.isPresent() ? null : geometry.version(),
+                    var facts = new Facts(state.bootstrap(), List.copyOf(fields), selectedOrigin, search, currentRegional.isPresent() ? null : geometry.version(),
                             currentRegional.map(revision -> revision.restrictedTo(footprint)), footprint, complete.orElseThrow(), cells);
                     evidence=Optional.of(facts);
                     synchronized (LAND) {
@@ -256,7 +283,7 @@ public final class FieldDevelopmentLand {
         private final Input state;
         private final ResourceSiteKind crop;
         private final List<SurfaceAnchor> starts;
-        private final SurfaceAnchor origin;
+        private final SearchArea search;
         private final int limit,radius,searchBudget;
         private final KnownBlockGeometry<NavigationBlockState> knowledge;
         private final PedestrianRouteGeometry geometry;
@@ -266,13 +293,14 @@ public final class FieldDevelopmentLand {
         private boolean nearby,grid,gridColumn;
         private ReachableSurfaceArea.Search flood;
         private List<FieldDevelopmentCell> completed;
-        private Discovery(Input state,ResourceSiteKind crop,Origin source,int limit,
+        private Discovery(Input state,ResourceSiteKind crop,Origin source,SearchArea search,int limit,
                 KnownBlockGeometry<NavigationBlockState> knowledge,PedestrianRouteGeometry geometry) {
-            this.state=state;this.crop=crop;starts=source.starts();origin=starts.getFirst();this.limit=limit;
+            this.state=state;this.crop=crop;starts=source.starts();this.search=search;this.limit=limit;
             this.knowledge=knowledge;this.geometry=geometry;
             var rules=state.bootstrap().ruleset().fields().cultivation().orElseThrow();
-            radius=rules.searchRadius();searchBudget=Math.min(65536,Math.multiplyExact(rules.maximumCells(),4));
-            x=origin.x()-radius;z=origin.z()-radius;
+            radius=search.radius();searchBudget=Math.min(65536,Math.multiplyExact(rules.maximumCells(),4));
+            x=search.origin().x()-radius;z=search.origin().z()-radius;
+            if (search.extended()) { nearby = true; beginFlood(); }
         }
         Optional<List<FieldDevelopmentCell>> advance(int workBudget) {
             if(completed!=null)return Optional.of(completed);
@@ -286,7 +314,7 @@ public final class FieldDevelopmentLand {
                 workBudget--;
                 if(!grid) {
                     if(surfaces.hasNext()) {
-                        if(candidate(state.bootstrap(),crop,knowledge,surfaces.next()).isPresent()) {
+                        if(candidateInParcel(surfaces.next()).isPresent()) {
                             nearby=true;surfaces=Collections.emptyIterator();
                         }
                     } else if(offset<OFFSETS.length) {
@@ -298,8 +326,8 @@ public final class FieldDevelopmentLand {
                 } else if(surfaces.hasNext()) {
                     if(++samples>65536) { nearby=true;beginFlood();continue; }
                     var surface=surfaces.next();
-                    candidate(state.bootstrap(),crop,knowledge,surface).ifPresent(cell->accepted.put(surface,cell));
-                } else if(x>origin.x()+radius) {
+                    candidateInParcel(surface).ifPresent(cell->accepted.put(surface,cell));
+                } else if(x>search.origin().x()+radius) {
                     if(accepted.isEmpty()) { completed=List.of();return Optional.of(completed); }
                     beginFlood();
                 } else if(!gridColumn) {
@@ -307,19 +335,24 @@ public final class FieldDevelopmentLand {
                     surfaces=geometry.surfacesAt(x,z).iterator();gridColumn=true;
                 } else {
                     gridColumn=false;
-                    if(++z>origin.z()+radius) { z=origin.z()-radius;x++; }
+                    if(++z>search.origin().z()+radius) { z=search.origin().z()-radius;x++; }
                 }
             }
             return Optional.empty();
         }
         private void beginFlood() {
             surfaces=Collections.emptyIterator();
-            flood=new ReachableSurfaceArea.Search(geometry,starts,origin,radius,nearby?limit:Math.min(limit,accepted.size()),
+            var guide = search.extended() ? Comparator.<SurfaceAnchor>comparingLong(search::distance)
+                    .thenComparingLong(surface -> search.origin().manhattanDistance(surface)) : null;
+            flood=new ReachableSurfaceArea.Search(geometry,starts,search.origin(),radius,nearby?limit:Math.min(limit,accepted.size()),
                     searchBudget,surface->{
-                        var cell=candidate(state.bootstrap(),crop,knowledge,surface);
+                        var cell=candidateInParcel(surface);
                         if(cell.isEmpty() || !geometry.clearStation(surface))return false;
                         accepted.put(surface,cell.orElseThrow());return true;
-                    });
+                    }, guide);
+        }
+        private Optional<FieldDevelopmentCell> candidateInParcel(SurfaceAnchor surface) {
+            return search.permits(surface.support().offset(0, 1, 0)) ? candidate(state.bootstrap(), crop, knowledge, surface) : Optional.empty();
         }
     }
     private static Optional<FieldDevelopmentCell> candidate(FrontierBootstrap bootstrap,ResourceSiteKind cropKind,KnownBlockGeometry<NavigationBlockState> knowledge, SurfaceAnchor surface) {
@@ -334,10 +367,10 @@ public final class FieldDevelopmentLand {
      * every initial station and the adjacent support/body-clearance columns.
      * Regional tokens already include the geometry provider's shape dependencies. */
     private static Set<Region>
-            regions(Input state, Origin source) {
+            regions(SearchArea search, Origin source) {
         var starts=source.starts();
-        var origin = starts.getFirst();
-        int radius = state.bootstrap().ruleset().fields().cultivation().orElseThrow().searchRadius() + 1;
+        var origin = search.origin();
+        int radius = search.radius() + 1;
         var regions = new HashSet<Region>();
         for (int x = Math.floorDiv(origin.x() - radius, 16); x <= Math.floorDiv(origin.x() + radius, 16); x++)
             for (int z = Math.floorDiv(origin.z() - radius, 16); z <= Math.floorDiv(origin.z() + radius, 16); z++)
@@ -347,19 +380,16 @@ public final class FieldDevelopmentLand {
         return Set.copyOf(regions);
     }
     private static Optional<Origin> origin(Input state,SubjectId home,List<ResourceSite> fields,PedestrianRouteGeometry geometry) {
-        if(!fields.isEmpty()) {
-            var facility=fields.getFirst().facilityId();
-            var starts=fields.stream().filter(field->field.facilityId().equals(facility)).flatMap(field->field.layout().cells().stream())
-                    .map(ResourceFieldLayout.Cell::workstation).distinct().toList();
-            return Optional.of(new Origin(facility,starts));
-        }
-        // Admission discovers an eligible real farm. Continuation retains its exact relationship in the declaration.
-        return FrontierWorldStateSupport.settlement(state.bootstrap(),home).structures().stream()
-                .filter(farm->farm.kind()==StructureKind.FARM && FacilityFunctionAvailability.mayUse(state.geometry(),farm.id()))
-                .sorted(Comparator.comparing(SettlementStructure::id)).map(farm->{
-                    var starts=FrontierTraversalPlan.facilityPorts(farm).stream().flatMap(port->port.exteriorApproach().stream())
-                            .distinct().filter(geometry::clearStation).toList();
-                    return starts.isEmpty()?Optional.<Origin>empty():Optional.of(new Origin(farm.id(),starts));
+        var facility = fields.isEmpty() ? Optional.<SubjectId>empty() : Optional.of(fields.getFirst().facilityId());
+        return FrontierWorldStateSupport.settlement(state.bootstrap(), home).structures().stream()
+                .filter(farm -> farm.kind() == StructureKind.FARM && facility.map(farm.id()::equals).orElse(true)
+                        && FacilityFunctionAvailability.mayUse(state.geometry(), farm.id()))
+                .sorted(Comparator.comparing(SettlementStructure::id)).map(farm -> {
+                    var exits = FrontierTraversalPlan.facilityPorts(farm).stream().flatMap(port -> port.exteriorApproach().stream());
+                    var established = fields.stream().filter(field -> field.facilityId().equals(farm.id()))
+                            .flatMap(field -> field.layout().cells().stream()).map(ResourceFieldLayout.Cell::workstation);
+                    var starts = java.util.stream.Stream.concat(exits, established).distinct().filter(geometry::clearStation).toList();
+                    return starts.isEmpty() ? Optional.<Origin>empty() : Optional.of(new Origin(farm.id(), starts));
                 }).flatMap(Optional::stream).findFirst();
     }
     static Survey survey(FrontierWorldState state, SubjectId home, List<ResourceSite> fields, int limit) {

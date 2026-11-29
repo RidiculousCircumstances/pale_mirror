@@ -47,7 +47,7 @@ public final class ReachableSurfaceArea {
         private final int radius, limit, budget;
         private final Predicate<SurfaceAnchor> suitable;
         private final Iterator<SurfaceAnchor> seeds;
-        private final ArrayDeque<SurfaceAnchor> queue = new ArrayDeque<>();
+        private final Queue<SurfaceAnchor> queue;
         private final Set<SurfaceAnchor> seen = new HashSet<>();
         private final List<SurfaceAnchor> selected = new ArrayList<>();
         private Iterator<SurfaceAnchor> neighbours = Collections.emptyIterator();
@@ -56,8 +56,14 @@ public final class ReachableSurfaceArea {
         private Result completed;
         public Search(PedestrianRouteGeometry geometry, Collection<SurfaceAnchor> starts,
                 SurfaceAnchor origin, int radius, int limit, int budget, Predicate<SurfaceAnchor> suitable) {
+            this(geometry, starts, origin, radius, limit, budget, suitable, null);
+        }
+        public Search(PedestrianRouteGeometry geometry, Collection<SurfaceAnchor> starts,
+                SurfaceAnchor origin, int radius, int limit, int budget, Predicate<SurfaceAnchor> suitable,
+                Comparator<SurfaceAnchor> guide) {
             if (radius < 1 || radius > 128 || limit < 1 || budget < 1 || budget > 65536)
                 throw new IllegalArgumentException("unbounded surface discovery");
+            queue = guide == null ? new ArrayDeque<>() : new PriorityQueue<>(guide.thenComparing(ORDER));
             this.geometry = Objects.requireNonNull(geometry); this.origin = Objects.requireNonNull(origin);
             this.radius = radius; this.limit = limit; this.budget = budget; this.suitable = Objects.requireNonNull(suitable);
             seeds = starts.stream().sorted(ORDER).toList().iterator();
@@ -72,11 +78,11 @@ public final class ReachableSurfaceArea {
                 if (seeds.hasNext()) {
                     var seed = seeds.next();
                     if (geometry.knowsSupport(seed) && geometry.clearanceKnown(seed) && !geometry.blocked(seed) && seen.add(seed))
-                        queue.addLast(seed);
+                        queue.add(seed);
                 } else if (neighbours.hasNext()) {
                     var next = neighbours.next();
                     if (!seen.contains(next) && geometry.bounds().contains(next.support()) && geometry.clearanceKnown(next)
-                            && geometry.canTraverse(current, next)) { seen.add(next); queue.addLast(next); }
+                            && geometry.canTraverse(current, next)) { seen.add(next); queue.add(next); }
                 } else if (current != null && offset < OFFSETS.length) {
                     var step = OFFSETS[offset++];
                     int x = Math.addExact(current.x(), step[0]), z = Math.addExact(current.z(), step[1]);
@@ -88,7 +94,7 @@ public final class ReachableSurfaceArea {
                         completed = new Result(selected, examined, examined == budget && !queue.isEmpty());
                         return Optional.of(completed);
                     }
-                    current = queue.removeFirst(); examined++; offset = 0;
+                    current = queue.remove(); examined++; offset = 0;
                     if (suitable.test(current)) selected.add(current);
                 }
             }

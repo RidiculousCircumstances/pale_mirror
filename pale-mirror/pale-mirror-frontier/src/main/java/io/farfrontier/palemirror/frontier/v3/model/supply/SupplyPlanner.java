@@ -367,26 +367,21 @@ public final class SupplyPlanner {
         long purchased = sourcing.preferPurchase(item, amount, deadline, selected);
         amount -= purchased;
         if (amount > 0 && !backedPeer && sourcing.hasAvailableOffer(item)) {
-            // Preserve every backed local batch, timely or recovering. A merely
-            // potential restart is not a cheaper executable supplier for the
-            // remaining shortage. In particular, an exhausted stock's deadline=0
-            // cannot forbid its only funded route back to having any stock.
-            long backedOutput = 0;
+            long timelyOutput = 0, backedOutput = 0;
             if (selected.isPresent()) {
                 var process = selected.orElseThrow();
-                backedOutput = Math.multiplyExact(feasibleBatches(process, resources,
-                        allocatedBatches.getOrDefault(process.id(), 0L), amount, Long.MAX_VALUE), process.outputPerBatch());
+                long allocated = allocatedBatches.getOrDefault(process.id(), 0L);
+                timelyOutput = Math.multiplyExact(feasibleBatches(process, resources, allocated, amount, deadline), process.outputPerBatch());
+                backedOutput = Math.multiplyExact(feasibleBatches(process, resources, allocated, amount, Long.MAX_VALUE), process.outputPerBatch());
             }
-            long unbacked = Math.max(0, amount - backedOutput);
-            if (unbacked > 0) {
-                // Timely offers still go first. Only the uncovered remainder may
-                // use late recovery; the same allocation retains exact cash,
-                // transport cost and quote capacity across all commodities.
-                long additional = sourcing.preferPurchase(item, unbacked, deadline, Optional.empty());
-                if (additional < unbacked) additional = Math.addExact(additional,
-                        sourcing.preferPurchase(item, unbacked - additional, Long.MAX_VALUE, Optional.empty()));
-                purchased = Math.addExact(purchased, additional); amount -= additional;
-            }
+            // A local recovery batch cannot serve as the price benchmark for
+            // the portion that it would deliver after the buyer needs it.
+            long timelyPurchase = sourcing.preferPurchase(item, Math.max(0, amount - timelyOutput), deadline, Optional.empty());
+            amount -= timelyPurchase;
+            // For late replenishment, preserve all executable local work.
+            long recoveryPurchase = sourcing.preferPurchase(item, Math.max(0, amount - backedOutput), Long.MAX_VALUE, Optional.empty());
+            purchased = Math.addExact(purchased, Math.addExact(timelyPurchase, recoveryPurchase));
+            amount -= recoveryPurchase;
         }
         long produced = 0, recovery = 0;
         if (selected.isPresent() && amount > 0) {

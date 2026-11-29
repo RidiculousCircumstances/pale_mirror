@@ -44,6 +44,17 @@ class EconomicSourcingTest {
         assertEquals(2, plan.require("input").protectedInput());
         assertEquals(0, facts.get("food").incoming());
     }
+    @Test void timelyDeliveryCoversThePartThatCheapLocalWorkCannotDeliverByTheDeadline() {
+        var essential = new SupplyPolicy(1000, 1, 64, 100, 500, true);
+        var facts = Map.of("food", new SupplyPlanner.Stock(1, 0, 0, 5, 0, 1, 100, essential));
+        var slow = new SupplyPlanner.Process("own", "food", 1, Map.of(), 0, Map.of(), 0, 30, 60, 4, 10);
+        var delivery = new SourcingMarket.Offer("supplier", "food", 4, 5, 5, 50, 1, 1);
+        var plan = new SupplyPlanner().plan(facts, List.of(slow), List.of(),
+                new SourcingMarket(30, 100, Map.of("own", 1L), List.of(delivery)));
+        assertEquals(2, plan.preferredPurchaseQuantities().getOrDefault("food", 0L));
+        assertEquals(2, plan.require("food").production());
+        assertEquals(0, facts.get("food").incoming(), "an affordable offer does not record incoming cargo");
+    }
     @Test void cheapPartialPurchaseAndOwnProductionShareOneDemandWithoutInventingIncomingGoods() {
         var facts = Map.of("food", stock(0, 10), "input", stock(10, 0));
         var own = process("station", "food", Map.of("input", 1));

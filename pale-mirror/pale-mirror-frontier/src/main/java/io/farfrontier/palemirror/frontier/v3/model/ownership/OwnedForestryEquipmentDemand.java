@@ -25,7 +25,7 @@ public final class OwnedForestryEquipmentDemand {
         long effort = rules.forestry().harvests().stream().mapToLong(value -> rules.workCatalog().require(value.logKind(), WorkOperation.EXTRACT).workUnits()).max().orElseThrow();
         // Continuing industry retains one executable batch per worker after
         // funded current work. This is wear capacity, not an extra axe count.
-        long planned = missingLogs > 0 && continuingIndustry ? Math.addExact(logs, Math.multiplyExact((long) workers, largest)) : logs;
+        long planned = continuingIndustry ? Math.addExact(logs, Math.multiplyExact((long) workers, largest)) : logs;
         return List.of(new EquipmentDemand("forestry", List.of(operation), workers, Math.multiplyExact(planned, rules.forestry().tool().wear()),
                 Math.max(1, Math.ceilDiv(effort, rules.forestry().tool().wear()))));
     }

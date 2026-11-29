@@ -14,12 +14,18 @@ public final class OwnedProductionDemand {
     public record Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
             List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
             List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
-            List<SupplyPlanner.Process> sources, long tick, SupplyPlanningWindow window) {
+            List<SupplyPlanner.Process> sources, long tick, SupplyPlanningWindow window, Map<String, Long> sourceExpenses) {
+        public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
+                List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
+                List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
+                List<SupplyPlanner.Process> sources, long tick, SupplyPlanningWindow window) {
+            this(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets, sources, tick, window, Map.of());
+        }
         public Input {
-            Objects.requireNonNull(window);
+            Objects.requireNonNull(window); sourceExpenses = Map.copyOf(sourceExpenses);
             stores = List.copyOf(stores); equipmentNeeds = List.copyOf(equipmentNeeds); equipment = List.copyOf(equipment);
             stations = List.copyOf(stations); workers = List.copyOf(workers); consumableTargets = Map.copyOf(consumableTargets); sources = List.copyOf(sources);
-            if (tick < 0 || !stock.owner().subject().equals(home) || !activities.owner().equals(new CanonicalOwnerId(stock.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home))
+            if (tick < 0 || sourceExpenses.values().stream().anyMatch(value -> value < 0) || !stock.owner().subject().equals(home) || !activities.owner().equals(new CanonicalOwnerId(stock.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home))
                     || stations.stream().anyMatch(value -> !value.home().equals(home) || !value.owner().world().equals(stock.owner().world()))
                     || workers.stream().anyMatch(value -> !value.settlementId().equals(home)) || consumableTargets.values().stream().anyMatch(value -> value < 0))
                 throw new IllegalArgumentException("production demand has foreign or negative facts");
@@ -62,6 +68,7 @@ public final class OwnedProductionDemand {
     private List<EquipmentStockProjection.Unit> actualEquipment;
     private final List<ProductionRecipe> recipes, repairRecipes;
     private final List<SupplyPlanner.Process> processes, valuationProcesses;
+    private final List<ProductionCost> valuations;
     private final Map<String, Long> costs;
     private final SourcingMarket sourcing;
     private final Optional<SettlementProductionPlan> accepted;
@@ -106,7 +113,8 @@ public final class OwnedProductionDemand {
         var valued = new ArrayList<>(processes);
         repairRecipes.forEach(recipe -> valued.add(process(recipe, ProductionRecipeInputs.select(recipe, references::get))));
         valuationProcesses = List.copyOf(valued);
-        costs = SourcingValuation.costs(valued.stream().map(ProductionCost::from).toList(), references, market.offers(),
+        valuations = valuationProcesses.stream().map(process -> ProductionCost.from(process, input.sourceExpenses().getOrDefault(process.id(), 0L))).toList();
+        costs = SourcingValuation.costs(valuations, references, market.offers(),
                 input.rules().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick());
         sourcing = new SourcingMarket(market.availableMoney(), market.switchingSavingsPermille(), costs, market.offers());
     }
@@ -500,7 +508,7 @@ public final class OwnedProductionDemand {
         raw.putAll(selectedSources);
         requests.sort(Comparator.comparing(Request::inputsReady).reversed().thenComparing(value -> value.recipe().id().value()));
         return new Result(requests, raw, blocked, deficits, plan,
-                GoodsProductionPricing.assess(valuationProcesses.stream().map(ProductionCost::from).toList(), processes, plan, costs), selectedChain, roots, restores);
+                GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores);
     }
     private Map<String, Long> labour() { return labour(processes); }
     private static Map<String, Long> labour(List<SupplyPlanner.Process> processes) {

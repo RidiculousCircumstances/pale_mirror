@@ -90,7 +90,7 @@ public final class CultivationLandPlanning {
         for (var field : fields) next = next.planSowing(field.id(), field.layout().cells().stream().filter(cell -> decision.sow().contains(cell.crop()))
                 .map(ResourceFieldLayout.Cell::id).collect(java.util.stream.Collectors.toSet()));
         var added = selected.cells().stream().filter(cell -> decision.sow().contains(cell.crop())).toList();
-        if (added.isEmpty()) { completed = new Result(next, Optional.empty(), observation(selected, candidates, decision, horizon, "NO_NEW_CELLS_SELECTED")); return Optional.of(completed); }
+        if (added.isEmpty()) { completed = new Result(next, Optional.empty(), observation(selected, candidates, decision, horizon, selected.emptyReason())); return Optional.of(completed); }
         proof = selected.select(added);
         var admitted = FieldLandAdmission.admit(input, next, owner.owner().subject(), crop, fields, selected.select(added), rules);
         if (admitted.deferred()) { completed = new Result(next, Optional.empty(), observation(selected, candidates, decision, horizon, "ADMISSION_DEFERRED")); return Optional.of(completed); }
