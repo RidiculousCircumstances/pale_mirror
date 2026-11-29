@@ -383,9 +383,9 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         var task = suspended.get(request);
         return task != null ? task.initialLocalProbe() : request.canProbeLocally();
     }
-    /** A graph reservation must get CPU instead of waiting behind an entire
-     * stream of new preliminary probes. Preserve a probe opportunity in its
-     * own urgency class; with only one CPU slot it still yields after a quantum. */
+    /** Give a retained graph a turn when its lane has none active. Once a
+     * graph occupies a slot, the lane can also admit a new regional demand
+     * through ordinary rotation, including a cheap missing-terrain result. */
     private void preferRetainedGraphs(java.util.List<PedestrianRouteRequest> candidates) {
         var holders = java.util.EnumSet.noneOf(PedestrianPlanningFairness.Lane.class);
         for (var request : candidates) {
@@ -396,13 +396,19 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
 
         var probes = java.util.EnumSet.noneOf(PedestrianPlanningFairness.Lane.class);
         var activeProbeLanes = java.util.EnumSet.noneOf(PedestrianPlanningFairness.Lane.class);
-        pending.forEach((request, task) -> { if (task.initialLocalProbe()) activeProbeLanes.add(fairness.lane(request)); });
+        var activeGraphLanes = java.util.EnumSet.noneOf(PedestrianPlanningFairness.Lane.class);
+        pending.forEach((request, task) -> {
+            var lane = fairness.lane(request);
+            if (task.initialLocalProbe()) activeProbeLanes.add(lane);
+            if (task.holdsHeavyPermit()) activeGraphLanes.add(lane);
+        });
         for (var request : candidates)
             if (holders.contains(fairness.lane(request)) && initialLocalProbe(request)) probes.add(fairness.lane(request));
 
         candidates.removeIf(request -> {
             var lane = fairness.lane(request);
             if (!holders.contains(lane)) return false;
+            if (activeGraphLanes.contains(lane) && !initialLocalProbe(request)) return false;
             if (!activeProbeLanes.contains(lane) && probes.contains(lane)) return !initialLocalProbe(request);
             var task = suspended.get(request);
             return task == null || task.lightweightRetention();

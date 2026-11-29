@@ -114,6 +114,53 @@ class PedestrianWorkerPlanningTest {
         } finally { workers.drain(); }
     }
 
+    @Test void aNewRegionalEstimateCanRequestTerrainWhileOlderGraphsRemainRetained() {
+        var workers = new ManualWorkers();
+        workers.grantChecks = 4096;
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 4096, 128); }
+            public SurfaceAnchor supportAt(int x, int z) { assertTrue(workers.calculating); return SurfaceAnchor.at(x, 63 + x / 8 % 2, z); }
+            public boolean blocked(SurfaceAnchor surface) { return surface.x() == 512 && surface.z() < 96; }
+        };
+        var islands = new PedestrianKnownRegionCoverage(Set.of(new PedestrianGeometryRevision.Region(0, 0),
+                new PedestrianGeometryRevision.Region(100, 0)));
+        var incomplete = new PedestrianRouteGeometry() {
+            public Object version() { return islands; }
+            public WorldBounds bounds() { return geometry.bounds(); }
+            public SurfaceAnchor supportAt(int x, int z) { return geometry.supportAt(x, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+            public Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return Optional.of(islands); }
+        };
+        var start = SurfaceAnchor.at(1, 63, 1);
+        var frontier = SurfaceAnchor.at(1600, 63, 1);
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            for (int n = 0; n < 9; n++) {
+                int x = 2048 + n * 8;
+                planner.query(geometry, start, SurfaceAnchor.at(x, 63 + n % 2, 1), PedestrianRouteExtent.ESTIMATE);
+            }
+            for (int turn = 0; turn < 256 && planner.searchRetentionDiagnostic().get("heavy") < 9; turn++) {
+                planner.advance(BUDGET * 4);
+                workers.drain();
+            }
+            assertEquals(9L, planner.searchRetentionDiagnostic().get("heavy"));
+            assertTrue(planner.suspendedCount() > 0);
+            planner.query(incomplete, start, frontier, PedestrianRouteExtent.ESTIMATE);
+            PedestrianRouteResult result = null;
+            for (int turn = 0; turn < 40; turn++) {
+                planner.advance(BUDGET * 4);
+                workers.drain();
+                result = planner.peek(incomplete, start, frontier, PedestrianRouteExtent.ESTIMATE).orElseThrow();
+                if (!result.awaitable() || result.status() == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY) break;
+            }
+            assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, result.status());
+            assertFalse(result.missingGeometry().isEmpty());
+            assertTrue(planner.completedCount() < 10, "older jobs still retain real contention");
+        } finally { workers.drain(); }
+    }
+
     @Test void anOverflowBatchFinishesWithoutRestartingNeededSearchesAndKeepsReactionCapacity() {
         var workers = new ManualWorkers(); workers.grantChecks = 4096;
         var revision = PedestrianGeometryRevision.initial();
