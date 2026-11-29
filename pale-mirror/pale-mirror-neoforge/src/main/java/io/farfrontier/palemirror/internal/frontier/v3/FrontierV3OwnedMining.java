@@ -74,7 +74,9 @@ final class FrontierV3OwnedMining {
         sources = new FrontierV3OwnedMiningSources(bootstrap, bindings, system, ready); work = new FrontierV3OwnedMiningWork(bootstrap, bindings, residents, system, ready);
     }
     void resumeCurrent(ServerLevel level, FrontierV3ResidentEnvironment environment, int index, FrontierV3PhysicalTransitionBudget budget) {
-        work.resumeCurrent(level, environment, homes.get(index), budget);
+        var home = homes.get(index);
+        sources.resumeCurrent(level, home, budget);
+        work.resumeCurrent(level, environment, home, budget);
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         var home = homes.get(index); var state = home.state().orElse(null); var land = bindings.land().orElse(null);

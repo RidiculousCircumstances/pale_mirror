@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentExtraction;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import java.time.Duration;
 import java.util.*;
 import java.util.function.BiConsumer;
@@ -21,6 +22,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
  * before native exposure. It creates neither chunks nor economic output. */
 final class FrontierV3OwnedMiningSources {
     private static final Comparator<ExtractionGeometryIndex.Chunk> COLUMN_ORDER = Comparator.comparingInt(ExtractionGeometryIndex.Chunk::x).thenComparingInt(ExtractionGeometryIndex.Chunk::z);
+    private record StoredRead(FrontierV3StoredTerrainInspection.Snapshot snapshot, long finishedNanos) { }
     private static final class Capture {
         final ExtractionOwnerState.Source expected;
         final List<ExtractionGeometryIndex.Chunk> columns;
@@ -29,14 +31,16 @@ final class FrontierV3OwnedMiningSources {
         final Map<ExtractionGeometryIndex.Chunk, FrontierV3StoredMiningImage> images = new HashMap<>();
         final Set<BlockPosition> foreign = new HashSet<>();
         final Map<BlockPosition, BlockExtraction.Block> observed = new HashMap<>();
-        CompletableFuture<FrontierV3StoredTerrainInspection.Snapshot> reading;
+        CompletableFuture<StoredRead> reading;
         CompletableFuture<PersistentExtraction.Receipt> delivery;
+        long readStartedNanos;
         int column, point;
         Capture(ExtractionOwnerState.Source source) {
             expected = source;
             columns = MiningSurface.regions(source.deposit()).stream().map(region -> new ExtractionGeometryIndex.Chunk(region.chunkX(), region.chunkZ())).sorted(COLUMN_ORDER).toList();
             footprint = MiningSurface.footprint(source.deposit()).stream().sorted(Comparator.comparingInt(BlockPosition::x).thenComparingInt(BlockPosition::y).thenComparingInt(BlockPosition::z)).toList();
         }
+        boolean ready() { return delivery != null ? delivery.isDone() : reading == null || reading.isDone(); }
     }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
@@ -52,8 +56,13 @@ final class FrontierV3OwnedMiningSources {
     }
     private CompletableFuture<PersistentExtraction.Receipt> ask(FrontierV3SecurityOwners.ExtractionHandle owner,
             java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentExtraction.Receipt>, PersistentExtraction.Command> request) {
+        return ask(owner, request, () -> bindings.signalEconomicReady(owner.owner, ready));
+    }
+    private CompletableFuture<PersistentExtraction.Receipt> ask(FrontierV3SecurityOwners.ExtractionHandle owner,
+            java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentExtraction.Receipt>, PersistentExtraction.Command> request, Runnable onReady) {
         var future = AskPattern.<PersistentExtraction.Command, PersistentExtraction.Receipt>ask(owner.actor, request::apply, Duration.ofSeconds(5), system.scheduler()).toCompletableFuture();
-        future.whenComplete((ignored, error) -> bindings.signalEconomicReady(owner.owner, ready)); return future;
+        future.whenComplete((ignored, error) -> onReady.run());
+        return future;
     }
     void advance(ServerLevel level, FrontierV3SecurityOwners.ExtractionHandle owner) {
         var state = owner.state().orElse(null); if (state == null || state.sources().isEmpty()) return;
@@ -66,11 +75,6 @@ final class FrontierV3OwnedMiningSources {
             var receipt = soil.receipt().join();
             if (!receipt.accepted()) soilReviewed.remove(soil.source().deposit().site().id());
             owner.published(new PersistentExtraction.Projection(receipt.state().revision(), receipt.state())); return;
-        }
-        if (capture != null && capture.delivery != null) {
-            if (!capture.delivery.isDone()) return;
-            if (capture.delivery.isCompletedExceptionally()) { captures.remove(id); return; }
-            var receipt = capture.delivery.join(); owner.published(new PersistentExtraction.Projection(receipt.state().revision(), receipt.state())); captures.remove(id); return;
         }
         if (capture == null) {
             var sources = state.sources().values().stream().sorted(Comparator.comparing(value -> value.deposit().site().id())).toList();
@@ -85,29 +89,92 @@ final class FrontierV3OwnedMiningSources {
             }
             if (source.deposit().cells().values().stream().noneMatch(cell -> cell.disposition() == ExtractionDeposit.Disposition.PRESENT)
                     || source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isPresent()) return;
-            captures.put(id, new Capture(source)); bindings.signalEconomicReady(owner.owner, ready); return;
+            capture = new Capture(source);
+            captures.put(id, capture);
+            trace(level, owner, capture, "STARTED", "", 0L, 0L);
+            captureReady(owner);
+            return;
         }
-        if (!capture.expected.equals(state.sources().get(capture.expected.deposit().site().id())) || capture.columns.stream().anyMatch(column ->
-                !FrontierV3StoredTerrainInspection.unloaded(level, new ChunkPos(column.x(), column.z())))) { captures.remove(id); return; }
+        if (capture.ready()) resumeCapture(level, owner, state, capture);
+    }
+    void resumeCurrent(ServerLevel level, FrontierV3SecurityOwners.ExtractionHandle owner, FrontierV3PhysicalTransitionBudget budget) {
+        var capture = captures.get(owner.owner.subject());
+        if (capture == null || !capture.ready()) return;
+        if (!budget.tryStart()) { captureReady(owner); return; }
+        owner.state().ifPresent(state -> resumeCapture(level, owner, state, capture));
+    }
+    private void resumeCapture(ServerLevel level, FrontierV3SecurityOwners.ExtractionHandle owner, ExtractionOwnerState state, Capture capture) {
+        var id = owner.owner.subject();
+        if (capture.delivery != null) {
+            if (capture.delivery.isCompletedExceptionally()) { discard(level, owner, capture, "OWNER_REPLY_FAILED"); return; }
+            var receipt = capture.delivery.join();
+            owner.published(new PersistentExtraction.Projection(receipt.state().revision(), receipt.state()));
+            trace(level, owner, capture, receipt.accepted() ? "CAPTURED" : "DISCARDED",
+                    receipt.accepted() ? "" : "OWNER_REFUSED", 0L, 0L);
+            captures.remove(id);
+            if (receipt.accepted()) bindings.signalEconomicReady(owner.owner, ready);
+            return;
+        }
+        if (!capture.expected.equals(state.sources().get(capture.expected.deposit().site().id()))) {
+            discard(level, owner, capture, "SOURCE_CHANGED");
+            return;
+        }
+        if (capture.columns.stream().anyMatch(column -> !FrontierV3StoredTerrainInspection.unloaded(level, new ChunkPos(column.x(), column.z())))) {
+            discard(level, owner, capture, "NATIVE_COLUMNS_BUSY");
+            return;
+        }
         if (capture.column < capture.columns.size()) {
             var column = capture.columns.get(capture.column);
             if (capture.reading == null) {
-                capture.reading = FrontierV3StoredTerrainInspection.inspect(level, new ChunkPos(column.x(), column.z())); capture.reading.whenComplete((ignored, error) -> bindings.signalEconomicReady(owner.owner, ready)); return;
+                capture.readStartedNanos = System.nanoTime();
+                capture.reading = FrontierV3StoredTerrainInspection.inspect(level, new ChunkPos(column.x(), column.z()))
+                        .thenApply(snapshot -> new StoredRead(snapshot, System.nanoTime()));
+                capture.reading.whenComplete((ignored, error) -> captureReady(owner));
+                return;
             }
-            if (!capture.reading.isDone()) return;
-            var snapshot = capture.reading.join(); capture.reading = null;
-            if (!snapshot.current(level) || !snapshot.hasData()) { captures.remove(id); return; }
-            capture.snapshots.put(column, snapshot); capture.images.put(column, new FrontierV3StoredMiningImage(bootstrap, snapshot.data().orElseThrow(), column)); capture.column++; bindings.signalEconomicReady(owner.owner, ready); return;
+            var read = capture.reading.join();
+            var snapshot = read.snapshot();
+            trace(level, owner, capture, "READ", "", read.finishedNanos() - capture.readStartedNanos, System.nanoTime() - read.finishedNanos());
+            capture.reading = null;
+            if (!snapshot.current(level) || !snapshot.hasData()) {
+                discard(level, owner, capture, snapshot.hasData() ? "STORED_READ_STALE" : "NO_SAVED_COLUMN");
+                return;
+            }
+            capture.snapshots.put(column, snapshot);
+            capture.images.put(column, new FrontierV3StoredMiningImage(bootstrap, snapshot.data().orElseThrow(), column));
+            capture.column++;
+            captureReady(owner);
+            return;
         }
         int end = Math.min(capture.footprint.size(), capture.point + 16);
         while (capture.point < end) {
             var point = capture.footprint.get(capture.point++); var image = capture.images.get(new ExtractionGeometryIndex.Chunk(point.x() >> 4, point.z() >> 4));
             capture.observed.put(point, image.read(point)); if (image.foreign(point)) capture.foreign.add(point);
         }
-        if (capture.point < capture.footprint.size()) { bindings.signalEconomicReady(owner.owner, ready); return; }
-        if (capture.snapshots.values().stream().anyMatch(snapshot -> !snapshot.current(level))) { captures.remove(id); return; }
+        if (capture.point < capture.footprint.size()) { captureReady(owner); return; }
+        if (capture.snapshots.values().stream().anyMatch(snapshot -> !snapshot.current(level))) {
+            discard(level, owner, capture, "STORED_READ_STALE");
+            return;
+        }
         var observation = new ExtractionOwnerState.SourceCaptured(capture.expected, capture.observed, capture.foreign);
-        capture.delivery = ask(owner, reply -> new PersistentExtraction.Capture(observation, reply));
+        capture.delivery = ask(owner, reply -> new PersistentExtraction.Capture(observation, reply), () -> captureReady(owner));
+    }
+    private void captureReady(FrontierV3SecurityOwners.ExtractionHandle owner) {
+        bindings.economicCompletionReady(owner.owner);
+        ready.run();
+    }
+    private void discard(ServerLevel level, FrontierV3SecurityOwners.ExtractionHandle owner, Capture capture, String reason) {
+        trace(level, owner, capture, "DISCARDED", reason, 0L, 0L);
+        captures.remove(owner.owner.subject());
+    }
+    private static void trace(ServerLevel level, FrontierV3SecurityOwners.ExtractionHandle owner, Capture capture,
+            String phase, String reason, long readNanos, long readyWaitNanos) {
+        var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+        if (!ActivityTrace.enabled(scope)) return;
+        ActivityTrace.record(scope, null, "mining-source-capture", ActivityTrace.Kind.DECISION, phase, reason,
+                capture.expected.deposit().site().id().value(), level.getGameTime(), owner.state().orElseThrow().revision(), "COLD",
+                Map.of("columnsRead", capture.column, "columns", capture.columns.size(), "pointsRead", capture.point,
+                        "points", capture.footprint.size(), "readNanos", readNanos, "readyWaitNanos", readyWaitNanos));
     }
     CompletableFuture<CompoundTag> restore(ServerLevel level, ChunkPos column, CompoundTag raw, BiConsumer<BlockPosition, BlockState> edits) {
         var key = new ExtractionGeometryIndex.Chunk(column.x, column.z); var chain = CompletableFuture.completedFuture(raw);
