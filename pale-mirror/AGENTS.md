@@ -133,3 +133,8 @@ retain unchanged context. Host-required skills still apply. In particular:
   histories and useful evidence; touch no unrelated services. Watch RAM/capacity
   during heavy work. Raw retained proof storage is capped at 64 GiB unless the
   user authorizes an exception; cleanup must target exact disposable artifacts.
+- Check allocated size and free space before heavy captures, checkouts or staging
+  and include temporary copies and derived indexes in the estimate. Leave 64 GiB
+  free on the project filesystem. Keep concise findings and remove regenerable
+  task data before adding more if a budget is reached. Installation and checkpoint
+  writers enforce their own retention limits in the pack repository.
