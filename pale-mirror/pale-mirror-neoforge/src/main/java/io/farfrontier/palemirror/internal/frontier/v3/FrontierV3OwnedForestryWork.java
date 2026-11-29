@@ -554,9 +554,15 @@ final class FrontierV3OwnedForestryWork {
         }
         if (job != null && job.phase() == ForestryJob.Phase.TO_STORE && routeRejected)
             home.cargo.rejectedContact(job.delivery().orElseThrow(), geometry);
+        var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
+        var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
+                resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
+        boolean ordinary = readiness.permitted();
         var alternateApproach = Optional.<SurfaceAnchor>empty();
         boolean awaitingAlternate = false;
-        if (job != null && (treeApproachRejected && !currentLegRejected || job.phase() == ForestryJob.Phase.TO_TREE && routeRejected)) {
+        // Only an active search for a follow-up during work may defer the rejection.
+        // Otherwise the pause would retain the invalid contact and resume it next shift.
+        if (job != null && (treeApproachRejected && !currentLegRejected || job.phase() == ForestryJob.Phase.TO_TREE && routeRejected && ordinary)) {
             var work = job.work().orElseThrow();
             var tree = work.felling().tree().id();
             var rejectedStation = work.felling().batch().workStation();
@@ -658,10 +664,6 @@ final class FrontierV3OwnedForestryWork {
             effect = entity instanceof Villager nativeBody ? FrontierV3OwnedForestryEffect.prepare(level, bootstrap.ruleset(), state, job, grant, hot.orElseThrow(), item, resources.state().orElseThrow(), nativeBody, navigator) : Optional.empty();
         if (job != null && job.phase() == ForestryJob.Phase.WORK && job.work().orElseThrow().progress().complete() && coldActor.isPresent() && grant != null)
             effect = OwnedForestryWork.cold(bootstrap.ruleset(), state, job, grant, item, resources.state().orElseThrow(), coldActor.orElseThrow());
-        var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
-        var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
-                resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
-        boolean ordinary = readiness.permitted();
         var deposit = Optional.<ActorContainerItemOrder>empty();
         if (job != null && grant != null && (hot.isPresent() || coldActor.isPresent())) {
             var cargo = new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount(), List.of(job.returnTo()));
