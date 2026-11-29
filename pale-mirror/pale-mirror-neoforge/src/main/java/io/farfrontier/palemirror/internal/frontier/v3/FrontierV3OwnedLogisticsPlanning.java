@@ -829,11 +829,11 @@ final class FrontierV3OwnedLogisticsPlanning {
         facts.put("catalogProgress", view.catalog());
         facts.put("waiting", cursor.waiting); facts.put("preparationPending", cursor.future != null && !cursor.future.isDone());
         facts.put("workerWaitProven", cursor.waitingForWorker);
-        facts.put("routeWait", FrontierV3ResidentNavigation.diagnostic(cursor.key, 2));
+        facts.put("routeWait", FrontierV3ResidentNavigation.diagnostic(cursor.key, 1));
         var current = witness;
         if (current != null) {
             facts.put("workerPoolSize", current.workers().size());
-            facts.put("workerPool", current.workers().stream().limit(6).map(worker -> {
+            facts.put("workerPool", current.workers().stream().limit(3).map(worker -> {
                 var actor = worker.body().actorId();
                 boolean pocket = ActorConsumables.freePocket(current.stock().resources(), actor).isPresent();
                 var carried = pocket ? List.of() : ActorCarriedResources.accounts(current.stock().resources(), actor).stream().limit(2).map(account -> Map.of(

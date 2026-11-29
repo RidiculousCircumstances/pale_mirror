@@ -200,8 +200,10 @@ final class FrontierV3OwnedLogistics {
             var current = owner.state().orElse(null); var resources = stock.state().orElse(null);
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null);
             if (current == null || resources == null || economy == null) return;
-            boolean canAdmit = canAdmit();
-            if (canAdmit && continuations.hasReady() || !planning.readyContinuation(canAdmit)) return;
+            // Adopt the finished calculation even if an existing courier has
+            // priority for the next owner transition. The offer can wait intact.
+            boolean canAdmit = canAdmit() && !continuations.hasReady();
+            if (!planning.readyContinuation(canAdmit)) return;
             var offer = planning.advanceCompleted(nativeEnvironment, preparationInput(nativeEnvironment, current, resources, economy),
                     level.getGameTime(), canAdmit);
             offer.ifPresent(job -> submitPreparedOffer(level, current, economy, job));
