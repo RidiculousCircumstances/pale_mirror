@@ -277,6 +277,11 @@ public final class SettlementMealReview {
         if (phase == ResidentMeal.Phase.MOVE && arrived(input, meal.supply().station()))
             return changed(state, actor, before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.TAKE), input.tick()))), state.stock());
         if (phase == ResidentMeal.Phase.CLEAR_ACCESS) {
+            if (input.coldActor().isPresent() && input.actuation().isEmpty()
+                    && carriesPortion(input.resources().resources(), meal.activity())) {
+                var point = input.body().body().location().supportingSurface();
+                return changed(state, actor, before.withMeal(Optional.of(meal.atRest(point, input.tick()))), state.stock());
+            }
             if (meal.chosenDining().isPresent() && arrived(input, meal.activity().clearingSurface()))
                 return changed(state, actor, before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.MOVE_TO_DINING), input.tick()))), state.stock());
             if (safe.isPresent()) {

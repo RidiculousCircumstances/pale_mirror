@@ -181,6 +181,30 @@ class SettlementMealConsequenceTest {
         assertTrue(stock.resources().bindingsAtAccount(meal.activity().actorAccountId()).isEmpty());
         assertEquals(PORTION,stock.resources().accounts().get(meal.activity().actorAccountId()).lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
         assertSame(stock,stock.apply(observed));
+
+        var releasedStock = stock.apply((ResourceStockChange.Release) next.stock().orElseThrow().request());
+        var release = new SettlementMealReview.Input(next.revision(), next.people().get(actor), f.authority(), body,
+                releasedStock, Optional.empty(), Optional.empty(), Optional.of(absent), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, NOW + 1);
+        var cleared = SettlementMealReview.review(next, release, LIFE).orElseThrow().apply(next);
+        var waiting = cleared.people().get(actor);
+        for (var witness : List.of(Optional.<ResourceStockColdChange.Actor>empty(), Optional.of(absent))) {
+            var approach = new SettlementMealReview.Input(cleared.revision(), waiting, f.authority(), body,
+                    releasedStock, Optional.empty(), Optional.empty(), witness, Optional.empty(), Optional.empty(),
+                    Optional.empty(), Optional.empty(), false, NOW + 2);
+            var result = SettlementMealReview.review(cleared, approach, LIFE);
+            assertEquals(witness.isPresent(), result.isPresent());
+            result.ifPresent(change -> {
+                var diner = change.apply(cleared).people().get(actor);
+                var eating = diner.meal().orElseThrow().activity();
+                assertEquals(ResidentMeal.Phase.CONSUME, eating.phase());
+                assertEquals(new MealDestination.Here(body.body().location().supportingSurface()), eating.destination());
+                assertEquals(meal.activity().portion(), eating.portion());
+                assertEquals(meal.activity().executionId(), eating.executionId());
+                assertEquals(waiting.nutrition(), diner.nutrition());
+                assertEquals(0, diner.mealsConsumed());
+            });
+        }
     }
     @Test void absentDinerStartsAndRetainsOneLoanWhileItsNativeFoodSourceLoads() {
         var f = fixture(ResidentMeal.Phase.TAKE); var actor = f.authority().owner().subject();
