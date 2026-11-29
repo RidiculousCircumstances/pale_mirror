@@ -129,7 +129,9 @@ public final class FrontierV3TemporalBakery {
     boolean allowsNeed(ProductionStationOwnerState station, CargoDeliveryNeed need, FungibleResourceLedger stock) {
         if (need.fungibleCollection() && need.route() instanceof CargoDeliveryNeed.Collect collect
                 && collect.pickup() instanceof ShipmentEndpoint.ProductionPort port && port.port() != ActorContainerItemOrder.StationPort.OUTPUT)
-            return !manages(station);
+            // The stock owner's released-input request is independent of the
+            // old workflow acknowledgement. Pickup still checks the current allocation.
+            return station.supply().isEmpty() && station.machine().operation().isEmpty() && station.pending().isEmpty();
         if (need.fungibleCollection()) {
             var material = (CargoDeliveryNeed.Material) need.payload();
             var output = stock.accounts().get(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)));

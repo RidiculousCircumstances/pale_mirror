@@ -147,6 +147,24 @@ class FrontierV3TemporalBakeryTest {
             } finally { pilot.close(); }
         }
     }
+    @Test void workflowWaitingForCancellationDoesNotWithholdReleasedInputs(@TempDir Path directory) throws Exception {
+        try (var bridge = new Bridge()) {
+            var pilot = pilot(directory.resolve("released-inputs.json"), bridge);
+            try {
+                var station = station(0);
+                var stopped = order(station, "lot:withdrawn-bread");
+                pilot.submit(station, stopped);
+                assertTrue(pilot.manages(station));
+                var port = new ShipmentEndpoint.ProductionPort(HOME, station.station(), ActorContainerItemOrder.StationPort.INPUT, station.station().workerStation());
+                var release = new CargoDeliveryNeed(station.owner(), new SubjectId("delivery:released-grain"),
+                        new CargoDeliveryNeed.Collect(port), new CargoDeliveryNeed.Material("minecraft:wheat", 3));
+                assertTrue(pilot.allowsNeed(station, release, FungibleResourceLedger.empty()));
+                assertFalse(pilot.allowsNeed(station.prepared(stopped).apply(station), release, FungibleResourceLedger.empty()));
+            } finally {
+                pilot.close();
+            }
+        }
+    }
     private static final Gson JSON = new Gson();
     private static final FrontierBootstrap BOOT = FrontierBootstrapper.create(new WorldId("test:bread-pipeline"), 140);
     private static final SubjectId HOME = BOOT.settlements().getFirst().id();

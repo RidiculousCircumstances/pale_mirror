@@ -108,7 +108,12 @@ public final class SettlementProductionPlanning {
         var commitments = pickupCommitments(couriers);
         var fuelsToProduce = demand.chain().stream().flatMap(process -> process.fuels().keySet().stream())
                 .collect(java.util.stream.Collectors.toSet());
-        var candidates = steps.stream().map(step -> retainPickups(step, stock, commitments))
+        var stationStates = ordered.stream().collect(java.util.stream.Collectors.toMap(ProductionStationOwnerState::owner, state -> state));
+        var candidates = steps.stream().map(step -> retainPickups(step, stock, commitments)).toList();
+        var missingFirstInputs = new HashMap<SubjectId, Integer>();
+        for (var step : candidates) if (step.phase() == SettlementProductionPlan.Phase.SUPPLY)
+            missingFirstInputs.put(step.id(), missingFirstInputs(rules, step, stationStates.get(step.producer()), stock, living, couriers, tick));
+        candidates = candidates.stream()
                 .sorted(Comparator.comparing((SettlementProductionPlan.Step step) ->
                         priorities.get(rules.production().require(step.recipe()).product().itemKind()), Comparator.nullsLast(Comparator.naturalOrder()))
                         // At equal urgency, restore the exact tool that supplies the
@@ -117,6 +122,7 @@ public final class SettlementProductionPlanning {
                                 || !restorations.contains(rules.production().require(step.recipe()).product().itemKind()))
                         .thenComparing(step -> step.phase() != SettlementProductionPlan.Phase.WORK)
                         .thenComparing(step -> !restorations.contains(rules.production().require(step.recipe()).product().itemKind()))
+                        .thenComparingInt(step -> missingFirstInputs.getOrDefault(step.id(), 0))
                         .thenComparing(step -> !retained.contains(step.id()))
                         .thenComparing(step -> !fuelsToProduce.contains(rules.production().require(step.recipe()).product().itemKind()))
                         .thenComparingLong(SettlementProductionPlan.Step::currentHeat)
@@ -125,7 +131,6 @@ public final class SettlementProductionPlanning {
         allocation.retainPickups(candidates, commitments);
         var ready = new HashSet<SubjectId>();
         var staged = new HashSet<SubjectId>();
-        var stationStates = ordered.stream().collect(java.util.stream.Collectors.toMap(ProductionStationOwnerState::owner, state -> state));
         for (var step : candidates) {
             if (step.phase() == SettlementProductionPlan.Phase.DISPATCH) continue;
             if (step.phase() == SettlementProductionPlan.Phase.WORK) {
@@ -179,6 +184,26 @@ public final class SettlementProductionPlanning {
                 && step.preparation().flatMap(StationSupplyOrder::maintenance).isEmpty()).forEach(allocation::replenish);
         return new SettlementProductionPlan(economy.owner(), economy.production().map(SettlementProductionPlan::sequence).orElse(0L) + 1,
                 warehouses, managed, executable, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups());
+    }
+
+    /** Prefer the otherwise equally urgent first batch with fewer port
+     * shortages. Warehouse supplies must still be allocated to that batch. */
+    private static int missingFirstInputs(FrontierRuleset rules, SettlementProductionPlan.Step step, ProductionStationOwnerState station,
+            ResourceStockState stock, Collection<ResidentProfile> workers, Collection<LogisticsJob> couriers, long tick) {
+        var order = step.preparation().orElseThrow();
+        var recipe = rules.production().require(order.recipe());
+        var supplied = new TreeMap<String, Integer>();
+        order.materials().forEach((item, limit) -> supplied.put(item,
+                Math.min(limit, present(stock, step.input(), item) + incoming(couriers, step.id(), station.owner(), step.input(), item))));
+        int missing = recipe.allocate(supplied, 1).isEmpty() ? 1 : 0;
+        if (!recipe.requiresCombustion()) return missing;
+        int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, workers);
+        if (speed == 0) return Integer.MAX_VALUE;
+        long heat = backedHeat(step.id(), step.fuels(), step.fuelPort(), station, couriers, tick);
+        var port = step.fuelPort().orElseThrow();
+        for (var fuel : step.fuels().entrySet())
+            heat = Math.addExact(heat, Math.multiplyExact(fuel.getValue(), present(stock, port, fuel.getKey())));
+        return heat < ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed) ? missing + 1 : missing;
     }
 
     /** The earliest downstream shortage also sets the priority of its selected inputs. */

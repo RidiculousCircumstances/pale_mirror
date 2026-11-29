@@ -432,6 +432,18 @@ class OwnedProductionDemandTest {
         return assignedBread(warehouseWheat, inputWheat, fuelInPort, false, 3);
     }
     private static int assignedBread(int warehouseWheat, int inputWheat, boolean fuelInPort, boolean twoBakeries, int wanted) {
+        return assignBread(warehouseWheat, inputWheat, fuelInPort, twoBakeries ? inputWheat : 0, twoBakeries, wanted).steps().stream()
+                .flatMap(step -> step.preparation().stream()).filter(order -> order.recipe().equals(BakeryRecipes.BREAD))
+                .mapToInt(StationSupplyOrder::batches).sum();
+    }
+    @Test void limitedBreadDemandUsesTheCloserToReadyStation() {
+        var plan = assignBread(3, 0, false, 3, true, 1);
+        var station = station("bakery2", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var first = plan.steps().getFirst();
+        assertEquals(station.owner(), first.producer(), "the existing grain should back the first batch");
+        assertEquals(1, first.preparation().orElseThrow().batches());
+    }
+    private static SettlementProductionPlan assignBread(int warehouseWheat, int inputWheat, boolean fuelInPort, int secondInputWheat, boolean twoBakeries, int wanted) {
         var oven = station("bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var second = station("bakery2", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var bakeries = twoBakeries ? List.of(oven, second) : List.of(oven);
@@ -444,7 +456,8 @@ class OwnedProductionDemandTest {
         if (!fuelInPort) stored.put("minecraft:coal", 4);
         if (!stored.isEmpty()) groups.put(new ResourceCustody.Container(STORE), stored);
         if (inputWheat > 0) groups.put(oven.station().custody(ActorContainerItemOrder.StationPort.INPUT), Map.of("minecraft:wheat", inputWheat));
-        if (twoBakeries && inputWheat > 0) groups.put(second.station().custody(ActorContainerItemOrder.StationPort.INPUT), Map.of("minecraft:wheat", inputWheat));
+        if (twoBakeries && secondInputWheat > 0)
+            groups.put(second.station().custody(ActorContainerItemOrder.StationPort.INPUT), Map.of("minecraft:wheat", secondInputWheat));
         if (fuelInPort) groups.put(oven.station().custody(ActorContainerItemOrder.StationPort.FUEL), Map.of("minecraft:coal", 4));
         groups.forEach((custody, quantities) -> {
             var bound = new TreeMap<SubjectId, Integer>();
@@ -459,8 +472,7 @@ class OwnedProductionDemandTest {
         var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, stock, List.of(store), List.of(), List.of(), household,
                 bakeries, List.of(worker), Map.of(FoodCatalog.BREAD, (long) wanted), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), ResidentWorkPermissions.none());
-        var plan = SettlementProductionPlanning.choose(RULES, economy, stock, List.of(store), List.of(), List.of(worker), household, bakeries, List.of(), demand, 0);
-        return plan.steps().stream().flatMap(step -> step.preparation().stream()).filter(order -> order.recipe().equals(BakeryRecipes.BREAD)).mapToInt(StationSupplyOrder::batches).sum();
+        return SettlementProductionPlanning.choose(RULES, economy, stock, List.of(store), List.of(), List.of(worker), household, bakeries, List.of(), demand, 0);
     }
 
     @Test void coldForgeCanAllocateAnIngotToRestoreForestryBeforeMoreFuelExists() {
