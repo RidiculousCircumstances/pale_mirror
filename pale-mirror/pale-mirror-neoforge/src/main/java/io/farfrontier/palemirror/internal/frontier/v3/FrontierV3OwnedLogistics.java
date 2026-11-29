@@ -26,7 +26,7 @@ final class FrontierV3OwnedLogistics {
     private final Runnable ready;
     private final List<Home> homes;
     private record DemandPreparation(List<CargoDeliveryNeed> deliveries, Map<SubjectId, StationFuelReceiving.Requirement> fuel,
-            Set<SubjectId> buffers) {
+            Set<SubjectId> buffers, long plannedAtTick, long completedAtNanos) {
         DemandPreparation { deliveries = List.copyOf(deliveries); fuel = Map.copyOf(fuel); buffers = Set.copyOf(buffers); }
     }
     FrontierV3OwnedLogistics(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
@@ -178,6 +178,7 @@ final class FrontierV3OwnedLogistics {
                     workers, owner.demands, buffers, withheld);
         }
         void adoptCompleted(ServerLevel level) {
+            adoptDemands(level);
             if (reply != null && reply.isDone()) {
                 var receipt = reply.join();
                 tracePlacement(replyBasis, receipt.state(), replyStock, level.getGameTime());
@@ -575,14 +576,35 @@ final class FrontierV3OwnedLogistics {
                     owner::failed, error -> io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_LOGISTICS_REPLY_WAIT owner={} result=UNKNOWN retaining=true", owner.owner), Duration.ofSeconds(3));
             reply.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(owner.owner); ready.run(); });
         }
+        private void adoptDemands(ServerLevel level) {
+            if (demands == null || !demands.isDone()) return;
+            var selected = demands.join();
+            demands = null;
+            long tick = level.getGameTime();
+            boolean changed = !owner.demands.equals(selected.deliveries());
+            traceDemandChanges(owner.demands, selected.deliveries(), tick);
+            owner.demands = selected.deliveries();
+            fuelRequirements = selected.fuel();
+            buffers = selected.buffers();
+            nextDemands = tick + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
+            if (changed) {
+                bindings.staffingReady(owner.owner.subject());
+                ready.run();
+            }
+            var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+            if (ActivityTrace.enabled(scope)) {
+                ActivityTrace.record(scope, null, "logistics-demand", ActivityTrace.Kind.DECISION,
+                        "PUBLISHED", "", owner.owner.subject().value(), tick, owner.state().orElseThrow().revision(), "ADVISORY",
+                        Map.of("plannedAtTick", selected.plannedAtTick(), "publicationWaitMillis",
+                                Math.max(0L, (System.nanoTime() - selected.completedAtNanos()) / 1_000_000),
+                                "requests", selected.deliveries().size(), "changed", changed));
+            }
+        }
+
         void updateDemands(ServerLevel level, FrontierV3ResidentEnvironment environment) {
             if (demands != null) {
-                if (!demands.isDone()) return;
-                var selected = demands.join(); demands = null;
-                if (!owner.demands.equals(selected.deliveries())) bindings.staffingReady(owner.owner.subject());
-                traceDemandChanges(owner.demands, selected.deliveries(), level.getGameTime());
-                owner.demands = selected.deliveries(); fuelRequirements = selected.fuel(); buffers = selected.buffers();
-                nextDemands = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()); return;
+                adoptDemands(level);
+                return;
             }
             if (level.getGameTime() < nextDemands) return;
             var stations = bindings.homeStations(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList();
@@ -638,8 +660,8 @@ final class FrontierV3OwnedLogistics {
                             .forEach((crop, batch) -> crops.put(crop.resourceKind(), (long) batch.buffer()));
                     result.addAll(LocalBufferDeliveries.read(owner.owner, resources, stores, localBuffers, items, courierManifests, result, crops));
                 }
-                return Optional.of(new DemandPreparation(result, heat, localBuffers));
-            }).ifPresent(future -> { demands = future; future.whenComplete((ignored, failure) -> ready.run()); });
+                return Optional.of(new DemandPreparation(result, heat, localBuffers, tick, System.nanoTime()));
+            }).ifPresent(future -> { demands = future; future.whenComplete((ignored, failure) -> signalCurrent()); });
         }
         private void traceDemandChanges(List<CargoDeliveryNeed> before, List<CargoDeliveryNeed> after, long tick) {
             if (!FrontierV3DelayTrace.pointsEnabled()) return;
