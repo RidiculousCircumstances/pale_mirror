@@ -65,6 +65,15 @@ public final class PedestrianCalculationMemory {
             return request.geometry().regionalRevision().map(revision -> new Read(request, result,
                     new Regional(dependencies, revision.baseline()))).orElseGet(() -> conservative(request, result));
         }
+        /** The chosen directed leg is positive evidence in the same walking scope. */
+        Read selectedEstimate(PedestrianRouteRequest original, PedestrianRouteRequest exact) {
+            var estimate = result().estimate().orElseThrow();
+            if (original.geometry() != exact.geometry() || !key.equals(PedestrianDemandKey.of(original)) || !original.multipleTargets()
+                    || exact.multipleTargets() || !original.extent().equals(exact.extent()) || !estimate.origin().equals(exact.start())
+                    || !estimate.destination().equals(exact.target()) || !original.targets().contains(exact.target()))
+                throw new IllegalArgumentException("estimate alias changed its proven leg or walking scope");
+            return new Read(exact, result(), fence);
+        }
         public PedestrianRouteResult result() { return saved.restore(); }
         long retainedUnits() { return 32L + query.targets().size() + fence.retainedUnits() + saved.coordinates(); }
         public Query query() { return query; }

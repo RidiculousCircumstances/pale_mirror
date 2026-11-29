@@ -22,6 +22,14 @@ final class PedestrianEstimateAtlas {
         if (!request.extent().estimateOnly() || prepared.isEmpty()) return;
         var read = prepared.orElseThrow();
         if (read.result().status() != PedestrianRouteResult.Status.ESTIMATED || read.retainedUnits() > MAX_UNITS) return;
+        retain(request, read);
+        if (request.multipleTargets()) {
+            var destination = read.result().estimate().orElseThrow().destination();
+            var exact = new PedestrianRouteRequest(request.geometry(), request.version(), request.start(), destination, request.extent());
+            if (find(facts, exact).isEmpty()) retain(exact, read.selectedEstimate(request, exact));
+        }
+    }
+    private void retain(PedestrianRouteRequest request, PedestrianCalculationMemory.Read read) {
         var key = PedestrianDemandKey.of(request); var prior = facts.get(key);
         if (prior != null) { units -= prior.retainedUnits(); facts = ImmutableLookupMap.withoutEntry(facts, key); order.remove(key); }
         while (!order.isEmpty() && (facts.size() >= MAX_ESTIMATES || units + read.retainedUnits() > MAX_UNITS)) {

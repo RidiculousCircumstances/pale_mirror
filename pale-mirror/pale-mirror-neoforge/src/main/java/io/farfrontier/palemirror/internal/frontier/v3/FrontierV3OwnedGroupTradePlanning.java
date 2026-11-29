@@ -121,7 +121,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         ShipmentEndpoint pickup;
         SubjectId sourceAccount;
         int available;
-        SurfaceAnchor receivingContact;
+        SurfaceAnchor receivingContact, departure;
         SelectedPath selectedPath;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         boolean waiting, complete;
@@ -292,21 +292,13 @@ final class FrontierV3OwnedGroupTradePlanning {
                     next(); return empty();
                 }
             }
-            if (knowledge == null) {
-                var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
-                sources.forEach(value -> passages.addAll(ShipmentEndpointComposition.passages(geometry, value.container().storage().orElseThrow().endpoint())));
-                receivers.forEach(value -> passages.addAll(ShipmentEndpointComposition.passages(geometry, value.container().storage().orElseThrow().endpoint())));
-                choice.crew().forEach(person -> passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, home.transport().owner().subject(), person.body().location().supportingSurface())));
-                var profiles = new ArrayList<>(choice.crew().stream().map(person -> person.body().location().navigationProfile()).toList());
-                choice.asset().ifPresent(value -> profiles.add(home.assets().get(value.actorId()).body().location().navigationProfile()));
-                knowledge = KnownPedestrianRouteKnowledge.forJourney(geometry, passages).forProfile(UnitNavigationProfile.enclosing(profiles));
-            }
-            gate = "RENDEZVOUS";
-            var homePoint = choice.asset().map(TransportAsset::homeStation).orElseGet(() -> GroupRendezvous.select(knowledge,
-                    choice.crew().getFirst().body().location().supportingSurface(), Set.of(choice.crew().getFirst().body().location().supportingSurface()), choice.crew().size()));
             if (pickup == null) {
                 if (source >= sources.size()) { next(); return empty(); }
                 var store = sources.get(source);
+                knowledge = journey(choice, store.container().storage().orElseThrow().endpoint());
+                gate = "RENDEZVOUS";
+                var homePoint = choice.asset().map(TransportAsset::homeStation).orElseGet(() -> GroupRendezvous.select(knowledge,
+                        choice.crew().getFirst().body().location().supportingSurface(), Set.of(choice.crew().getFirst().body().location().supportingSurface()), choice.crew().size()));
                 if (sourcePoints == null) sourcePoints = contacts(store);
                 var account = FungibleResourceCustodySupport.accountsAt(merchandise, store.container().storage().orElseThrow().endpoint().custody()).stream()
                         .max(Comparator.comparingInt(value -> merchandise.unclaimedQuantity(value.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind()))).orElse(null);
@@ -324,6 +316,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 routeReason = "CONNECTED_ESTIMATE";
                 sourceAccount = account == null ? null : account.id();
                 pickup = store.container().storage().orElseThrow().endpoint().withStation(point);
+                departure = homePoint;
                 return empty();
             }
             if (receiving >= receivers.size()) {
@@ -333,6 +326,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                 return empty();
             }
             var receiver = receivers.get(receiving);
+            var receiverEndpoint = receiver.container().storage().orElseThrow().endpoint();
+            knowledge = journey(choice, pickup, receiverEndpoint);
             if (receivingPoints == null) receivingPoints = contacts(receiver);
             if (receivingPoints.isEmpty()) { nextReceiver(); return empty(); }
             if (receivingContact == null) {
@@ -344,18 +339,18 @@ final class FrontierV3OwnedGroupTradePlanning {
                 }
             }
             gate = "RETURN_ROUTE";
-            try { knowledge.estimateBetween(receivingContact, homePoint); }
+            try { knowledge.estimateBetween(receivingContact, departure); }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) {
                 if (awaitRoute(wait)) return Optional.empty();
                 receivingPoints.remove(receivingContact); receivingContact = null; receivingPoint++;
                 return empty();
             }
-            var endpoint = receiver.container().storage().orElseThrow().endpoint().withStation(receivingContact);
+            var endpoint = receiverEndpoint.withStation(receivingContact);
             routeReason = "CONNECTED_ESTIMATE";
             // A found road is technical progress, not current economic consent.
             // The original quote/crew may be old after asynchronous route waits.
             // Build the agreement only through refreshSelected on today's inputs.
-            selectedPath = new SelectedPath(choice, pickup, endpoint, homePoint);
+            selectedPath = new SelectedPath(choice, pickup, endpoint, departure);
             next(); return empty();
         }
         private List<SurfaceAnchor> contacts(ResourceStockGenesis.Source storage) {
@@ -401,12 +396,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))) return refuse("STORAGE_PERMISSION_CHANGED");
             pickup = source.container().storage().orElseThrow().endpoint().withStation(selectedPath.pickup().station());
             var endpoint = receiver.container().storage().orElseThrow().endpoint().withStation(selectedPath.receiving().station());
-            var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
-            passages.addAll(ShipmentEndpointComposition.passages(geometry, pickup)); passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint));
-            crew.forEach(person -> passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, home.transport().owner().subject(), person.body().location().supportingSurface())));
-            var profiles = new ArrayList<>(crew.stream().map(person -> person.body().location().navigationProfile()).toList());
-            asset.ifPresent(value -> profiles.add(home.assets().get(value.actorId()).body().location().navigationProfile()));
-            knowledge = KnownPedestrianRouteKnowledge.forJourney(geometry, passages).forProfile(UnitNavigationProfile.enclosing(profiles));
+            knowledge = journey(choice, pickup, endpoint);
             var homePoint = asset.map(TransportAsset::homeStation).orElse(selectedPath.home());
             if (!supported(homePoint) || !supported(pickup.station()) || !supported(endpoint.station())) return refuse("CONTACT_UNAVAILABLE");
             var merchandise = seller.stock().resources();
@@ -415,10 +405,23 @@ final class FrontierV3OwnedGroupTradePlanning {
             available = account == null ? 0 : merchandise.unclaimedQuantity(account.id(), seller.trade().owner().subject(), ask.itemKind());
             if (!choice.prospective() && available == 0) return refuse("NO_SOURCE_STOCK");
             sourceAccount = account == null ? null : account.id();
-            var legs = knowledge.estimateBatch(List.of(new PedestrianRouteLeg(homePoint, pickup.station()),
-                    new PedestrianRouteLeg(pickup.station(), endpoint.station()), new PedestrianRouteLeg(endpoint.station(), homePoint)));
-            long outbound = Math.addExact(legs.get(0).estimatedEdges(), legs.get(1).estimatedEdges());
-            return prepare(choice, homePoint, endpoint, outbound, legs.get(2).estimatedEdges());
+            long approach = journey(choice, pickup).estimateBetween(homePoint, pickup.station()).estimatedEdges();
+            var legs = knowledge.estimateBatch(List.of(new PedestrianRouteLeg(pickup.station(), endpoint.station()),
+                    new PedestrianRouteLeg(endpoint.station(), homePoint)));
+            long outbound = Math.addExact(approach, legs.getFirst().estimatedEdges());
+            return prepare(choice, homePoint, endpoint, outbound, legs.getLast().estimatedEdges());
+        }
+        private KnownPedestrianRouteKnowledge journey(Candidate choice, ShipmentEndpoint... endpoints) {
+            var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
+            for (var endpoint : endpoints) passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint));
+            var home = choice.home();
+            choice.crew().forEach(person -> passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry,
+                    home.transport().owner().subject(), person.body().location().supportingSurface())));
+            var profiles = new ArrayList<>(choice.crew().stream().map(person -> person.body().location().navigationProfile()).toList());
+            choice.asset().ifPresent(value -> profiles.add(home.assets().get(value.actorId()).body().location().navigationProfile()));
+            var terrain = passages.isEmpty() ? KnownPedestrianRouteKnowledge.forFrontier(geometry)
+                    : KnownPedestrianRouteKnowledge.forJourney(geometry, passages);
+            return terrain.forProfile(UnitNavigationProfile.enclosing(profiles));
         }
         private record ProvisioningFacts(Map<SubjectId, List<ActorItemSlot.Pocket>> free,
                 List<ExpeditionProvisioning.Member> roster, int foodAvailable) { }
@@ -664,7 +667,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             });
         }
         boolean supported(SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
-        void next() { PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; knowledge = null; }
+        void next() { PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; departure = null; knowledge = null; }
         Optional<Step> empty() { return Optional.of(new Step(Optional.empty(), false)); }
     }
     private final Runnable ready;

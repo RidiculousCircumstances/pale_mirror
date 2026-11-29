@@ -23,6 +23,22 @@ class PedestrianRouteCandidatesTest {
     private static PedestrianRouteResult found(SurfaceAnchor start, SurfaceAnchor target) {
         return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, java.util.stream.IntStream.rangeClosed(start.x(), target.x()).mapToObj(x -> GROUND.supportAt(x, 0)).toList(), 1, 1, "ready");
     }
+    @Test void aChosenEstimateCanAnswerItsExactDirectedLegInTheSameGeometry() {
+        var selected = GROUND.supportAt(6, 0);
+        var alternate = GROUND.supportAt(9, 0);
+        var extent = PedestrianRouteExtent.ESTIMATE;
+        var choices = PedestrianRouteRequest.toAny(GROUND, START, List.of(selected, alternate), extent);
+        var estimate = new PedestrianRouteEstimate(START, selected, 6);
+        var result = new PedestrianRouteResult(PedestrianRouteResult.Status.ESTIMATED, List.of(), 100, 3,
+                "known route", Optional.of(estimate));
+        var atlas = new PedestrianEstimateAtlas();
+        atlas.remember(choices, Optional.of(PedestrianCalculationMemory.Read.conservative(choices, result)));
+        assertEquals(estimate, atlas.find(PedestrianRouteRequest.of(GROUND, START, selected, extent))
+                .orElseThrow().result().estimate().orElseThrow());
+        assertTrue(atlas.find(PedestrianRouteRequest.of(GROUND, START, alternate, extent)).isEmpty());
+        assertTrue(atlas.find(PedestrianRouteRequest.of(GROUND, selected, START, extent)).isEmpty());
+        assertTrue(atlas.find(PedestrianRouteRequest.of(GROUND, START, selected)).isEmpty());
+    }
     @Test void sharedSlotsCanExhaustAfterAnEarlierUnacquiredMetadataWait() {
         var candidates = new PedestrianRouteCandidates<Long>(2, 2);
         var denied = new java.util.concurrent.atomic.AtomicBoolean();
