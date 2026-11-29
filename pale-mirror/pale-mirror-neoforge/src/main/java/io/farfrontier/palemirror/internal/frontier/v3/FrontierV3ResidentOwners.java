@@ -42,14 +42,15 @@ final class FrontierV3ResidentOwners {
         }
         boolean rejectedRoute(ResidentAuthorityState.Grant grant, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order,
                 io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState geometry) {
-            return movementFailure(grant, order, geometry)
+            return movementFailure(grant, order, geometry, Optional.empty())
                     .filter(status -> status == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH).isPresent();
         }
         Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status> movementFailure(ResidentAuthorityState.Grant grant,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order,
-                io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState geometry) {
+                io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState geometry,
+                Optional<java.util.function.Supplier<io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianRouteKnowledge>> knowledge) {
             return routeRejection != null && bodyView != null
-                    && routeRejection.matches(grant, order, bodyView.state().body().location().supportingSurface(), geometry)
+                    && routeRejection.matches(grant, order, bodyView.state().body().location().supportingSurface(), geometry, knowledge)
                     ? Optional.of(routeRejection.failure()) : Optional.empty();
         }
         private final Map<CanonicalOwnerId, Runnable> bodyListeners = new java.util.concurrent.ConcurrentHashMap<>();

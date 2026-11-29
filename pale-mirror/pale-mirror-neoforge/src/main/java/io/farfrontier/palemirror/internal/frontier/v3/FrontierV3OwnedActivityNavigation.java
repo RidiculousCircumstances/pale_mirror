@@ -74,10 +74,10 @@ final class FrontierV3OwnedActivityNavigation {
     }
 
     Optional<PedestrianRouteResult.Status> movementFailure() {
-        return goal().flatMap(current -> resident.movementFailure(current.grant(), current.order(), current.geometry()));
+        return environment == null ? Optional.empty() : movementFailure(environment.geometry());
     }
     Optional<PedestrianRouteResult.Status> movementFailure(FrontierWorldState geometry) {
-        return goal(geometry).flatMap(current -> resident.movementFailure(current.grant(), current.order(), geometry));
+        return goal(geometry).flatMap(current -> resident.movementFailure(current.grant(), current.order(), geometry, Optional.of(current.knowledge())));
     }
 
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {

@@ -37,14 +37,16 @@ final class FrontierV3OwnedForestryWork {
 
     private static final class RouteWork<T> {
         private final PedestrianPreparationWaitIndex.Key key;
+        private final boolean movementRequired;
         private final java.util.function.Supplier<Optional<Optional<T>>> slice;
         private CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Optional<T>>>> future;
         private Optional<Optional<T>> result = Optional.empty();
         private boolean waiting;
 
-        RouteWork(ScheduledExecutionOwner owner, SubjectId visit, String leg,
+        RouteWork(ScheduledExecutionOwner owner, SubjectId visit, String leg, boolean movementRequired,
                 java.util.function.Supplier<Optional<Optional<T>>> slice) {
             this.slice = slice;
+            this.movementRequired = movementRequired;
             key = new PedestrianPreparationWaitIndex.Key(owner,
                     new CommandId("executor:forestry/" + leg + "/" + visit.value().replace(':', '/')));
         }
@@ -62,7 +64,8 @@ final class FrontierV3OwnedForestryWork {
                 var view = PedestrianRoutePlanning.readView();
                 var reads = FrontierV3ResidentNavigation.nativeReads(key);
                 environment.prepareOwnerSlices(key.owner(), ScheduledExecutionUrgency.ORDINARY,
-                        () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(slice)))
+                        () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(
+                                () -> movementRequired ? PedestrianRoutePlanning.forMovementExecution(slice) : slice.get())))
                         .ifPresent(value -> {
                             future = value;
                             waiting = false;
@@ -584,7 +587,7 @@ final class FrontierV3OwnedForestryWork {
                 home.rejected.keySet().stream().filter(contact -> contact.tree().equals(tree)).map(TreeContact::station).forEach(rejected::add);
                 var preparation = new TreeApproachPreparation(geometry, authority.profile().orElseThrow(), facts,
                         work.felling().batch().contact(), departure, Set.copyOf(rejected));
-                alternate = new AlternateApproach(rerouted, new RouteWork<>(home.key.owner(), job.id(), "alternate", preparation::advance));
+                alternate = new AlternateApproach(rerouted, new RouteWork<>(home.key.owner(), job.id(), "alternate", true, preparation::advance));
                 home.alternateApproaches.put(actor, alternate);
                 ActivityTrace.record(FrontierV3ActivityTrace.scope(level, owner.owner.subject()), job.admission().successor(),
                         "forestry-recovery", ActivityTrace.Kind.DECISION, "RESELECTING_APPROACH", "ROUTE_REJECTED", job.id().value(),
@@ -720,7 +723,7 @@ final class FrontierV3OwnedForestryWork {
                 if (candidate == null) {
                     var preparation = new NextTreePreparation(state, job, grant, authority, facts, item, geometry,
                             Set.copyOf(home.rejected.keySet()), Set.copyOf(home.exhausted.keySet()), requested, hot.isPresent(), level.getGameTime());
-                    candidate = new NextTree(departure, new RouteWork<>(home.key.owner(), job.id(), "next", preparation::advance));
+                    candidate = new NextTree(departure, new RouteWork<>(home.key.owner(), job.id(), "next", false, preparation::advance));
                     home.nextTrees.put(actor, candidate);
                 }
                 var execution = job.admission().successor();

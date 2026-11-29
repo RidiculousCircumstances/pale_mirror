@@ -62,7 +62,7 @@ final class FrontierV3OwnedBodyTravel {
                     profile.footprintRadius() + 3), Optional.empty(), "", Optional.of(settling));
         }
     }
-    private record Blocked(Goal goal, SurfaceAnchor origin, FrontierWorldState geometry, PedestrianRouteResult.Status failure, String reason) { }
+    private record Blocked(FrontierV3OwnedRouteRejection rejection, String reason) { }
     private final FrontierV3ResidentOwners.ResidentHandle resident;
     private final FrontierV3OwnedBodyConfirmation confirmation;
     private final Source source;
@@ -87,8 +87,9 @@ final class FrontierV3OwnedBodyTravel {
     Map<String, Object> routeDiagnostic() {
         var facts = new LinkedHashMap<String, Object>();
         if (blocked != null) {
-            facts.put("status", blocked.failure().name()); facts.put("reason", blocked.reason());
-            facts.put("origin", blocked.origin().toString()); facts.put("order", blocked.goal().order().toString());
+            var failure = blocked.rejection();
+            facts.put("status", failure.failure().name()); facts.put("reason", blocked.reason());
+            facts.put("origin", failure.origin().toString()); facts.put("order", failure.order().toString());
         }
         if (key != null) facts.put("wait", FrontierV3ResidentNavigation.diagnostic(key));
         return facts;
@@ -161,9 +162,8 @@ final class FrontierV3OwnedBodyTravel {
             // releasing ownership. Do not start the obsolete remainder again.
             clear(); blocked = null; gate = "WAITING_ACTIVITY_CLEARANCE"; return true;
         }
-        if (blocked != null && blocked.goal().grant().equals(selected.grant()) && blocked.goal().order().equals(selected.order())
-                && blocked.origin().equals(body.location().supportingSurface()) && KnownPedestrianRouteKnowledge.sameGeometryInputs(blocked.geometry(), geometry)) {
-            gate = blocked.failure() == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
+        if (blocked != null && blocked.rejection().matches(selected.grant(), selected.order(), body.location().supportingSurface(), geometry, Optional.of(selected.knowledge()))) {
+            gate = blocked.rejection().failure() == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
         }
         blocked = null;
         var origin = body.location().supportingSurface();
@@ -182,8 +182,20 @@ final class FrontierV3OwnedBodyTravel {
                 waiting = FrontierV3ResidentNavigation.awaitNative(key, step, ready); gate = "WAITING_KNOWN_ROUTE"; return true;
             }
             var route = step.observation().result().orElseThrow();
+            var failed = route.failure().map(status -> {
+                // A single-target denial can keep the search's actual regional
+                // dependencies. With multiple goals, skipped contacts would
+                // also need evidence before a negative may survive a rebase.
+                var stations = route.goal().order().legalStations();
+                var proof = status == PedestrianRouteResult.Status.NO_PATH && stations.size() == 1
+                        ? step.reads().completedReads().stream().filter(read -> read.result().status() == status
+                                && read.query().start().equals(origin) && read.query().targets().equals(stations)
+                                && read.query().extent().equals(PedestrianRouteExtent.ACTIVITY_SEGMENT)).findFirst()
+                        : Optional.<PedestrianCalculationMemory.Read>empty();
+                return new FrontierV3OwnedRouteRejection(route.goal().grant(), route.goal().order(), origin, route.goal().geometry(), status, proof);
+            });
             boolean currentGeometry = route.regions().isEmpty()
-                    ? KnownPedestrianRouteKnowledge.sameGeometryInputs(route.goal().geometry(), geometry)
+                    ? failed.orElseThrow().geometryCurrent(geometry, Optional.of(selected.knowledge()))
                     : KnownPedestrianRouteKnowledge.sameGeometryInputs(route.goal().geometry(), geometry, route.regions());
             if (!currentGeometry || !route.profile().equals(body.location().navigationProfile())
                     || !route.path().isEmpty() && !route.path().getFirst().equals(body.location().supportingSurface())) {
@@ -198,10 +210,10 @@ final class FrontierV3OwnedBodyTravel {
                 clear(); gate = "SETTLING_COLD_CONTACT"; return true;
             }
             if (route.path().isEmpty()) {
-                clear(); var failure = route.failure().orElseThrow();
-                blocked = new Blocked(selected, body.location().supportingSurface(), geometry, failure, route.reason());
+                clear(); var rejection = failed.orElseThrow(); var failure = rejection.failure();
+                blocked = new Blocked(rejection, route.reason());
                 if (failure == PedestrianRouteResult.Status.NO_PATH || failure == PedestrianRouteResult.Status.SAFETY_LIMIT)
-                    resident.rejectedRoute(new FrontierV3OwnedRouteRejection(selected.grant(), selected.order(), body.location().supportingSurface(), geometry, failure));
+                    resident.rejectedRoute(rejection);
                 gate = failure == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
             }
             var journey = new TimedKnownRoute(ActorMovement.segmentOrder(selected.order(), route.path().getLast()), route.path(), level.getGameTime(), selected.ticksPerEdge(), selected.grant().execution().generation());
