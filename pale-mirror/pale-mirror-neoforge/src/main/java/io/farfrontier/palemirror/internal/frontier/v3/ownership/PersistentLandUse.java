@@ -73,13 +73,9 @@ public final class PersistentLandUse extends EventSourcedBehavior<PersistentLand
                     case LandUseOwnerState.Discover discover -> LandUseOwnerCodec.discovery(discover);
                 };
             }
-            public String manifest(LandUseOwnerState.Change value) { return value instanceof LandUseOwnerState.Discover ? "discovery" : ""; }
+            public String manifest(LandUseOwnerState.Change value) { return ""; }
             public EventSeq<LandUseOwnerState.Change> fromJournal(byte[] bytes, String manifest) {
-                return EventSeq.single(switch (manifest) {
-                    case "" -> LandUseOwnerCodec.event(bytes);
-                    case "discovery" -> LandUseOwnerCodec.discovery(bytes);
-                    default -> throw new IllegalArgumentException("unknown land event");
-                });
+                return EventSeq.single(LandUseOwnerCodec.change(bytes));
             }
         };
     }

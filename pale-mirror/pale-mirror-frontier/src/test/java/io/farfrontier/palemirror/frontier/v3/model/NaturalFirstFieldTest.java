@@ -190,7 +190,10 @@ class NaturalFirstFieldTest {
         var area = new SiteUseState.Area(new SubjectId("natural:scouted-cultivation"), SiteUseState.Kind.CULTIVATION, volume, Set.of(home));
         var event = new LandUseOwnerState.Discover(home, area, Optional.of(terrain));
         var codec = LandUseOwnerCodec.discovery(event);
-        var admitted = LandUseOwnerCodec.discovery(codec).apply(start);
+        var admitted = LandUseOwnerCodec.change(codec).apply(start);
+        var firstRelease = codec.clone();
+        firstRelease[0] = 1;
+        assertEquals(admitted, LandUseOwnerCodec.change(firstRelease).apply(start));
         var recovered = LandUseOwnerCodec.snapshot(
                 LandUseOwnerCodec.snapshot(admitted));
         assertTrue(recovered.rights().grants().isEmpty());

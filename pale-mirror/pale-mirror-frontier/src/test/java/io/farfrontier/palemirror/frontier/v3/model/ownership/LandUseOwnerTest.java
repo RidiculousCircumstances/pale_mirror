@@ -40,7 +40,7 @@ class LandUseOwnerTest {
                         b, new SiteUseState.Area(b, kind, bounds, Set.of(first, second))), Map.of()));
         var operation = new SiteUseState.Operation(kind, new SubjectId("site:first"));
         var request = new LandUseOwnerState.Admit(first, Map.of(operation, Set.of(a)));
-        state = LandUseOwnerCodec.snapshot(LandUseOwnerCodec.snapshot(LandUseOwnerCodec.event(LandUseOwnerCodec.event(request)).apply(state)));
+        state = LandUseOwnerCodec.snapshot(LandUseOwnerCodec.snapshot(LandUseOwnerCodec.change(LandUseOwnerCodec.event(request)).apply(state)));
         var granted = state.rights().operations().get(operation);
         assertSame(state, request.apply(state), "a lost reply resumes the same nominal admission without another generation");
         var competitor = new LandUseOwnerState.Admit(second, Map.of(new SiteUseState.Operation(kind, new SubjectId("site:competitor")), Set.of(a)));

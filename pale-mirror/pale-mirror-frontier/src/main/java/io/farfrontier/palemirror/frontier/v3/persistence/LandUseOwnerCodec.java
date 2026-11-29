@@ -10,7 +10,8 @@ import java.util.*;
 
 /** Reuses the declared geography codec; events contain only one bounded admission. */
 public final class LandUseOwnerCodec {
-    private static final int FORMAT = 1, MAX_BYTES = 16 * 1024 * 1024, MAX_TERRAIN_TILE_BYTES = 48 * 1024;
+    private static final int FORMAT = 1, DISCOVERY_FORMAT = 2;
+    private static final int MAX_BYTES = 16 * 1024 * 1024, MAX_TERRAIN_TILE_BYTES = 48 * 1024;
     private LandUseOwnerCodec() { }
     public static byte[] snapshot(LandUseOwnerState state) {
         return write(out -> {
@@ -45,19 +46,21 @@ public final class LandUseOwnerCodec {
         });
     }
     public static LandUseOwnerState.Admit event(byte[] bytes) {
-        return read(bytes, in -> { var home = CombatWire.id(in); int count = UnitGroupStateCodec.count(in, 16);
-            var values = new LinkedHashMap<SiteUseState.Operation, Set<SubjectId>>();
-            for (int i = 0; i < count; i++) {
-                var operation = new SiteUseState.Operation(SiteUseState.Kind.require(in.readUnsignedByte()), CombatWire.id(in));
-                int size = UnitGroupStateCodec.count(in, SiteUseState.MAX_AREAS); var areas = new HashSet<SubjectId>();
-                for (int j = 0; j < size; j++) if (!areas.add(CombatWire.id(in))) throw new IOException("duplicate land area");
-                if (values.putIfAbsent(operation, areas) != null) throw new IOException("duplicate land operation");
-            }
-            return new LandUseOwnerState.Admit(home, values);
-        });
+        return read(bytes, in -> readAdmission(in, CombatWire.id(in)));
+    }
+    private static LandUseOwnerState.Admit readAdmission(DataInputStream in, SubjectId home) throws IOException {
+        int count = UnitGroupStateCodec.count(in, 16);
+        var values = new LinkedHashMap<SiteUseState.Operation, Set<SubjectId>>();
+        for (int i = 0; i < count; i++) {
+            var operation = new SiteUseState.Operation(SiteUseState.Kind.require(in.readUnsignedByte()), CombatWire.id(in));
+            int size = UnitGroupStateCodec.count(in, SiteUseState.MAX_AREAS); var areas = new HashSet<SubjectId>();
+            for (int j = 0; j < size; j++) if (!areas.add(CombatWire.id(in))) throw new IOException("duplicate land area");
+            if (values.putIfAbsent(operation, areas) != null) throw new IOException("duplicate land operation");
+        }
+        return new LandUseOwnerState.Admit(home, values);
     }
     public static byte[] discovery(LandUseOwnerState.Discover event) {
-        return write(out -> {
+        return write(DISCOVERY_FORMAT, out -> {
             CombatWire.id(out, event.home());
             CombatWire.id(out, event.area().id());
             out.writeByte(event.area().kind().wireTag());
@@ -67,15 +70,31 @@ public final class LandUseOwnerCodec {
         });
     }
     public static LandUseOwnerState.Discover discovery(byte[] bytes) {
-        return read(bytes, in -> {
+        var decoded = change(bytes);
+        if (decoded instanceof LandUseOwnerState.Discover event) return event;
+        throw new IllegalArgumentException("expected land discovery");
+    }
+    public static LandUseOwnerState.Change change(byte[] bytes) {
+        return readPayload(bytes, in -> {
+            int format = in.readUnsignedByte();
+            if (format != FORMAT && format != DISCOVERY_FORMAT) throw new IOException("land event format");
             var home = CombatWire.id(in);
-            var id = CombatWire.id(in);
-            var kind = SiteUseState.Kind.require(in.readUnsignedByte());
-            var extent = new io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume(
-                    FrontierWorldStateCodec.readPosition(in), FrontierWorldStateCodec.readPosition(in));
-            var terrain = in.available() == 0 ? Optional.<SurveyedTerrain>empty() : Optional.of(readTerrain(in));
-            return new LandUseOwnerState.Discover(home, new SiteUseState.Area(id, kind, extent, Set.of(home)), terrain);
+            if (format == DISCOVERY_FORMAT) return readDiscovery(in, home);
+            // R2DBC omitted the adapter manifest on discovery rows written by the first release.
+            // A bounded admission count starts with zero; a nonempty UTF area id starts with its length.
+            in.mark(Short.BYTES);
+            int prefix = in.readUnsignedShort();
+            in.reset();
+            return prefix == 0 ? readAdmission(in, home) : readDiscovery(in, home);
         });
+    }
+    private static LandUseOwnerState.Discover readDiscovery(DataInputStream in, SubjectId home) throws IOException {
+        var id = CombatWire.id(in);
+        var kind = SiteUseState.Kind.require(in.readUnsignedByte());
+        var extent = new io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume(
+                FrontierWorldStateCodec.readPosition(in), FrontierWorldStateCodec.readPosition(in));
+        var terrain = in.available() == 0 ? Optional.<SurveyedTerrain>empty() : Optional.of(readTerrain(in));
+        return new LandUseOwnerState.Discover(home, new SiteUseState.Area(id, kind, extent, Set.of(home)), terrain);
     }
     public static boolean fitsTerrainBudget(LandUseOwnerState.Discover discovery) {
         return discovery.terrain().map(tile -> SurveyedTerrainCodec.encode(tile).length <= MAX_TERRAIN_TILE_BYTES).orElse(true);
@@ -94,14 +113,23 @@ public final class LandUseOwnerCodec {
     private interface Writer { void write(DataOutputStream out) throws IOException; }
     private interface Reader<T> { T read(DataInputStream in) throws IOException; }
     private static byte[] write(Writer writer) {
-        try { var bytes = new ByteArrayOutputStream(); try (var out = new DataOutputStream(bytes)) { out.writeByte(FORMAT); writer.write(out); }
+        return write(FORMAT, writer);
+    }
+    private static byte[] write(int format, Writer writer) {
+        try { var bytes = new ByteArrayOutputStream(); try (var out = new DataOutputStream(bytes)) { out.writeByte(format); writer.write(out); }
             if (bytes.size() > MAX_BYTES) throw new IOException("land payload bound"); return bytes.toByteArray(); }
         catch (IOException invalid) { throw new IllegalArgumentException("cannot encode land", invalid); }
     }
     private static <T> T read(byte[] bytes, Reader<T> reader) {
+        return readPayload(bytes, in -> {
+            if (in.readUnsignedByte() != FORMAT) throw new IOException("land format");
+            return reader.read(in);
+        });
+    }
+    private static <T> T readPayload(byte[] bytes, Reader<T> reader) {
         if (bytes.length < 1 || bytes.length > MAX_BYTES) throw new IllegalArgumentException("land payload bound");
         try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            if (in.readUnsignedByte() != FORMAT) throw new IOException("land format"); var value = reader.read(in);
+            var value = reader.read(in);
             if (in.available() != 0) throw new IOException("trailing land bytes"); return value;
         } catch (IOException invalid) { throw new IllegalArgumentException("cannot decode land", invalid); }
     }
