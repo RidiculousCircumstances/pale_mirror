@@ -322,10 +322,11 @@ final class FrontierV3OwnedForestryWork {
         Optional<UUID> cancelledTicket = Optional.empty(); UUID cancelledIntent;
 
         final FrontierV3ActivityContinuations continuations = new FrontierV3ActivityContinuations();
+        final FrontierV3FairTurn<SubjectId> workTurns = new FrontierV3FairTurn<>();
         void wake(ActorExecutionId execution) {
             if (continuations.signal(execution)) ready.run();
         }
-        int cursor, nativeCursor;
+        int nativeCursor;
         long nextPlan;
     }
     private final FrontierBootstrap bootstrap;
@@ -515,8 +516,13 @@ final class FrontierV3OwnedForestryWork {
             var job = state.jobs().get(actor);
             return job == null ? null : job.admission().successor();
         }, Optional.empty());
-        var actor = offer.map(ForestryJob::actor).or(() -> home.continuations.next(addressed).map(ActorExecutionId::actorId)).orElseGet(() -> {
-            var actors = state.jobs().keySet().stream().sorted().toList(); home.cursor = Math.floorMod(home.cursor, actors.size()); return actors.get(home.cursor++);
+        var actor = offer.map(ForestryJob::actor).orElseGet(() -> {
+            // Route preparation can keep re-enqueuing one resident. Service a
+            // finite cohort of ready work before reviewing any waiting peers.
+            var selected = home.workTurns.nextReady(state.jobs().values(), ForestryJob::actor,
+                    job -> addressed.contains(job.admission().successor())).orElseThrow();
+            home.continuations.consume(selected.admission().successor());
+            return selected.actor();
         });
         var job = state.jobs().get(actor); var offered = offer.orElse(null); var retained = job == null ? offered : job;
         var person = residents.get(actor); if (person == null || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
