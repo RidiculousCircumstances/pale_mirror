@@ -112,6 +112,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     private static final class Task {
         Input input; volatile Input latestInput;
         final List<Candidate> candidates; final PedestrianPreparationWaitIndex.Key key; final SubjectId tradeId, missionId;
+        final long commercialHorizon;
         volatile FrontierWorldState geometry;
         KnownPedestrianRouteKnowledge knowledge;
         List<ResourceStockGenesis.Source> sources, receivers;
@@ -133,6 +134,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         Priced advice;
         ProvisionNeed provisionNeed;
         PriceWait priceWait;
+        boolean researchingFormerOffer;
         Task(Input input, Candidate choice, int ordinal) {
             this.input = input; latestInput = input; geometry = input.geometry();
             tradeId = new SubjectId("trade:group-" + input.buyer().owner().subject().value().replace(':', '-') + "-" + (input.buyer().sequence() + 1));
@@ -140,6 +142,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.buyer().owner().subject()),
                     new CommandId("executor:group-trade-plan/" + tradeId.value().replace(':', '/') + "/candidate-" + ordinal));
             candidates = List.of(choice);
+            commercialHorizon = Math.min(input.buyer().quoteExpires(), choice.seller().trade().quoteExpires());
         }
         static List<Candidate> choices(Input input) {
             if (input.buyer().quoteExpires() <= input.tick()) return List.of();
@@ -827,12 +830,19 @@ final class FrontierV3OwnedGroupTradePlanning {
         var options = new LinkedHashMap<OptionKey, Candidate>();
         for (var choice : current) options.putIfAbsent(OptionKey.of(choice), choice);
         var retained = new ArrayList<Task>();
+        boolean retainedStudy = false;
         for (var cursor : tasks) {
             cursor.latestInput = input;
             var fresh = options.remove(OptionKey.of(cursor.candidates.getFirst()));
-            if (fresh != null) retained.add(cursor);
-            else if (commerciallyCurrent(input, cursor.candidates.getFirst())) retained.add(cursor);
-            else {
+            if (fresh != null || commerciallyCurrent(input, cursor.candidates.getFirst())) {
+                cursor.researchingFormerOffer = false;
+                retained.add(cursor);
+            } else if (!retainedStudy && canRetainRouteStudy(input, cursor)) {
+                if (!cursor.researchingFormerOffer) outcomes.ifPresent(sink -> sink.accept(cursor.outcome("RESEARCH", "SELL_INTEREST_LOST")));
+                cursor.researchingFormerOffer = true;
+                retained.add(cursor);
+                retainedStudy = true;
+            } else {
                 if (cursor.future != null || cursor.waiting || cursor.priceWait != null) outcomes.ifPresent(sink -> {
                     var option = cursor.candidates.getFirst();
                     boolean buyerInterested = input.buyer().intents().stream().anyMatch(intent ->
@@ -847,6 +857,21 @@ final class FrontierV3OwnedGroupTradePlanning {
         tasks = List.copyOf(retained); if (task != null && !tasks.contains(task)) task = null;
         nextTask = tasks.isEmpty() ? 0 : nextTask % tasks.size();
         return current;
+    }
+    /** A recurring crop source can withdraw a temporary surplus while the
+     * journey is still being learned. Retain at most one already-started
+     * technical search within the original commercial horizon. Actual pricing,
+     * proceeds and dispatch still need current consent and physical stock. */
+    private static boolean canRetainRouteStudy(Input input, Task cursor) {
+        if (cursor.commercialHorizon <= input.tick() || cursor.complete || cursor.priceWait != null
+                || cursor.future == null && !cursor.waiting) return false;
+        var prior = cursor.candidates.getFirst();
+        if (prior.prospective() || !prior.seller().crops().contains(prior.ask().itemKind())
+                || !cursor.researchingFormerOffer && FrontierV3ResidentNavigation.nativeReads(cursor.key).completedReads().isEmpty()) return false;
+        return input.buyer().intents().stream().anyMatch(intent -> intent.side() == GoodsTradeOrder.Side.BUY
+                && intent.itemKind().equals(prior.ask().itemKind()))
+                && input.sellers().stream().anyMatch(seller -> seller.trade().owner().equals(prior.seller().trade().owner())
+                    && seller.crops().contains(prior.ask().itemKind()));
     }
     /** Worker availability is checked at finalization. A momentarily busy crew
      * must not discard a road while the same commercial opportunity lives. */
