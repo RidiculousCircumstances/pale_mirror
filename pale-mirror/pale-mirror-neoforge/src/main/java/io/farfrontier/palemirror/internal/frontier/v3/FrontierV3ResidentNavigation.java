@@ -52,7 +52,8 @@ final class FrontierV3ResidentNavigation {
             @Override public long request(PedestrianRouteRequest request, boolean newDemand) {
                 if (!FrontierV3DelayTrace.hasOperation()) return 0;
                 return FrontierV3DelayTrace.route(traceWorld, newDemand,
-                        request.start() + " → " + (request.multipleTargets() ? request.targets().size() + " targets" : request.target()) + " / " + request.extent());
+                        request.start() + " → " + (request.multipleTargets() ? request.targets().size() + " targets" : request.target()) + " / " + request.extent()
+                                + " demand=" + PedestrianDemandKey.of(request).hashCode() + " view=" + request.version().hashCode());
             }
             @Override public void linked(long id) { FrontierV3DelayTrace.dependency(id, "DEPENDS_ON_ROUTE", ""); }
             @Override public void phase(long id, String phase, String detail, long value) {
@@ -148,6 +149,7 @@ final class FrontierV3ResidentNavigation {
             var live = planner.peek(request);
             dependencies.add(Map.ofEntries(Map.entry("start", request.start().toString()), Map.entry("target", request.targets().getFirst().toString()),
                     Map.entry("targetCount", request.targets().size()), Map.entry("extent", request.extent().toString()), Map.entry("version", request.version().hashCode()),
+                    Map.entry("demand", PedestrianDemandKey.of(request).hashCode()),
                     Map.entry("readDelivered", reads.holdsReadFor(request)),
                     Map.entry("readCurrent", reads.completedReads().stream().anyMatch(read -> read.matches(request))),
                     Map.entry("liveStatus", live.map(value -> value.status().name()).orElse("ABSENT")),

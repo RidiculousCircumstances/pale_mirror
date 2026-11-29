@@ -789,6 +789,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
             if (cursor.future != null) {
                 if (!cursor.future.isDone()) { active++; continue; }
+                FrontierV3DelayTrace.observed(cursor.future);
                 var result = cursor.future.join(); cursor.future = null;
                 if (result.observation().result().isPresent()) {
                     var step = result.observation().result().orElseThrow();
@@ -817,16 +818,23 @@ final class FrontierV3OwnedGroupTradePlanning {
                     }
                     FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
                 } else {
-                    cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready);
+                    try (var trade = FrontierV3DelayTrace.operation(input.buyer().owner(), cursor.key.command().value(), tick,
+                            input.buyer().revision())) {
+                        cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready);
+                    }
                     if (cursor.waiting) active++;
                     continue;
                 }
             }
             var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
-            var admitted = environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
-                var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance)));
-                return PedestrianRoutePlanning.completedStep(result);
-            });
+            Optional<CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>>> admitted;
+            try (var trade = FrontierV3DelayTrace.operation(input.buyer().owner(), cursor.key.command().value(), tick,
+                    input.buyer().revision())) {
+                admitted = environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
+                    var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance)));
+                    return PedestrianRoutePlanning.completedStep(result);
+                });
+            }
             if (admitted.isPresent()) {
                 cursor.waiting = false;
                 cursor.future = admitted.orElseThrow(); cursor.future.whenComplete((ignored, failure) -> ready.run());

@@ -102,9 +102,12 @@ final class FrontierV3DelayTrace {
     interface Scope extends AutoCloseable { @Override void close(); }
     static boolean pointsEnabled() { return POINTS.isEnabled() || DELIVERY_POINTS.isEnabled(); }
     static Scope operation(CanonicalOwnerId requester, SubjectId request, long tick, long revision) {
+        return operation(requester, request.value(), tick, revision);
+    }
+    static Scope operation(CanonicalOwnerId requester, String request, long tick, long revision) {
         if (!pointsEnabled()) return () -> { };
         var local = CURRENT.get(); var previous = local.operation;
-        local.operation = new Operation(request.value(), requester.kind().name() + "/" + requester.subject().value(), tick, revision);
+        local.operation = new Operation(request, requester.kind().name() + "/" + requester.subject().value(), tick, revision);
         return () -> local.operation = previous;
     }
     static boolean hasOperation() { return pointsEnabled() && CURRENT.get().operation != null; }

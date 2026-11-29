@@ -153,13 +153,13 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         }
         else if (version != geometry.version()) {
             for (var prior : java.util.List.copyOf(pending.keySet())) if (prior.geometry().regionalRevision().isEmpty()) {
-                var removed = pending.remove(prior); removed.cancel(); ready.remove(prior); invalidated(prior);
+                var removed = pending.remove(prior); removed.cancel(); ready.remove(prior); invalidated(prior, "UNVERSIONED_GEOMETRY_CHANGED");
             }
             for (var prior : java.util.List.copyOf(completed.keySet())) if (prior.geometry().regionalRevision().isEmpty()) {
                 invalidateCompleted(prior);
             }
             for (var prior : java.util.List.copyOf(deferred.keySet())) if (prior.geometry().regionalRevision().isEmpty()) {
-                deferred.remove(prior); discardSuspended(prior); invalidated(prior);
+                deferred.remove(prior); discardSuspended(prior); invalidated(prior, "UNVERSIONED_GEOMETRY_CHANGED");
             }
             version = geometry.version();
             progressRevision++;
@@ -176,7 +176,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         boolean newDemand = false;
         if (!pending.containsKey(request)) {
             if (deferred.size() >= MAX_DEFERRED_DEMANDS && !deferred.containsKey(request)) {
-                invalidated(request);
+                invalidated(request, "DEMAND_CAPACITY");
                 return waiting("PLANNING_DEMAND_CAPACITY");
             }
             if (deferred.putIfAbsent(request, waiting("PLANNING_QUEUE_CAPACITY")) == null) { fairness.defer(request); newDemand = true; }
@@ -477,13 +477,13 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     }
     @Override public synchronized void discardUnobserved(PedestrianRouteRequest request) {
         for (var retained : java.util.List.copyOf(calculationAddresses.getOrDefault(PedestrianDemandKey.of(request), java.util.Set.of())))
-            discardExact(retained);
+            discardExact(retained, "NO_PENDING_CONSUMER");
     }
-    private void discardExact(PedestrianRouteRequest request) {
+    private void discardExact(PedestrianRouteRequest request, String reason) {
         var search = pending.remove(request);
         if (search != null) { awaitingPublication.remove(search); search.cancel(); ready.remove(request); }
         deferred.remove(request); discardSuspended(request);
-        if (admittedAt.containsKey(request)) invalidated(request);
+        if (admittedAt.containsKey(request)) invalidated(request, reason);
     }
     /** Bounded missing facts from completed unknown results; no active worker is polled or surveyed. */
     public synchronized java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> knowledgeDemands() {
@@ -558,8 +558,8 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         }
         fairness.remove(request);
     }
-    private void invalidated(PedestrianRouteRequest request) {
-        trace(request, "INVALIDATED", "", 0);
+    private void invalidated(PedestrianRouteRequest request, String reason) {
+        trace(request, "INVALIDATED", reason, 0);
         forgetAddress(request);
         changes.put(request, PedestrianPlanningChange.Kind.INVALIDATED);
     }
@@ -601,7 +601,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             if (!request.equals(replacement) && admittedAt.containsKey(replacement)) {
                 // The current address already has a cursor (or an admitted
                 // wait). Only its owner may publish the shared calculation.
-                discardExact(request);
+                discardExact(request, "CURRENT_ADDRESS_ALREADY_ACTIVE");
                 continue;
             }
             var traceId = traceIds.isEmpty() ? null : traceIds.get(request);
@@ -622,7 +622,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 if (scopeInvalidations.size() == 8) scopeInvalidations.removeFirst();
                 scopeInvalidations.addLast(new ScopeInvalidation(request.start(), request.targets().getFirst(), request.extent(), search.workUnits(),
                         search.stage(), request.geometry().version().hashCode(), geometry.version().hashCode(), search.dependencyChange()));
-                invalidated(request); fairness.remove(replacement); search.cancel(); ready.remove(request);
+                invalidated(request, "REGIONAL_DEPENDENCY_CHANGED"); fairness.remove(replacement); search.cancel(); ready.remove(request);
             }
             progressRevision++;
         }
@@ -636,7 +636,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             long since = admittedAt.get(request);
             var replacement = request.readdress(geometry);
             if (!request.equals(replacement) && admittedAt.containsKey(replacement)) {
-                discardExact(request);
+                discardExact(request, "CURRENT_ADDRESS_ALREADY_DEFERRED");
                 continue;
             }
             var traceId = traceIds.isEmpty() ? null : traceIds.get(request);
