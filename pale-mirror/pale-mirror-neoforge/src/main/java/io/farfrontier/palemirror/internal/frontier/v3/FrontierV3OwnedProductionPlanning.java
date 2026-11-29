@@ -35,7 +35,7 @@ final class FrontierV3OwnedProductionPlanning {
         return StationSupplyPlanning.ready(rules, station, input.stock().state(), input.manufacturing().equipment(), speed, input.manufacturing().tick(), input.arrivedSupplies());
     }
     private final class Planning {
-        final Input input; final long tick, sequence; final SubjectId claim; List<ProductionStationOwnerState> stations;
+        final Input input; final long tick, sequence; final SubjectId claim; List<SubjectId> stations;
         final PedestrianPreparationWaitIndex.Key key;
         PedestrianRouteCandidates<ProductionStationOwnerState> routes;
         List<StationOffer> offered;
@@ -56,7 +56,16 @@ final class FrontierV3OwnedProductionPlanning {
         Optional<Step> advance() {
             var current = offers(latestInput);
             if (!current.equals(offered)) {
-                offered = current; stations = ordered(latestInput); routes = new PedestrianRouteCandidates<>(stations.size(), 4);
+                offered = current;
+                var updatedStations = ordered(latestInput);
+                if (stations.equals(updatedStations)) {
+                    // The route belongs to the workplace, even when its supply
+                    // changes. Revisit eligibility without dropping other searches.
+                    routes.reconsiderDescriptions();
+                } else {
+                    stations = updatedStations;
+                    routes = new PedestrianRouteCandidates<>(stations.size(), 4);
+                }
             }
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
                 geometry = latest; routes.refreshDescriptions();
@@ -93,13 +102,13 @@ final class FrontierV3OwnedProductionPlanning {
             return Optional.of(new Step(Optional.of(new HouseholdProductionJob(admission, selected.station(), operation, List.of(), new HouseholdProductionJob.StationOutput(order.output()),
                     SettlementActivityState.Stage.ADMITTING, 0, HouseholdProductionJob.Phase.WORK, input.body().location().supportingSurface(), Optional.empty(), tick, 1, Optional.empty(), maintenance))));
         }
-        private List<ProductionStationOwnerState> ordered(Input source) {
+        private List<SubjectId> ordered(Input source) {
             return source.stations().stream().filter(value -> value.home().equals(source.controller().subject()))
                     .sorted(Comparator.comparingLong((ProductionStationOwnerState value) -> value.station().workerStation().manhattanDistance(source.body().location().supportingSurface()))
-                        .thenComparing(value -> value.station().id())).toList();
+                        .thenComparing(value -> value.station().id())).map(value -> value.station().id()).toList();
         }
         private Optional<PedestrianRouteCandidates.Choice<ProductionStationOwnerState>> candidate(long index) {
-            station = Math.toIntExact(index); var id = stations.get(station).station().id();
+            station = Math.toIntExact(index); var id = stations.get(station);
             if (offered.stream().noneMatch(value -> value.station().equals(id))) return Optional.empty();
             var selected = latestInput.stations().stream().filter(value -> value.station().id().equals(id)).findFirst().orElseThrow();
             if (!ready(latestInput, selected)) return Optional.empty();
@@ -148,7 +157,7 @@ final class FrontierV3OwnedProductionPlanning {
     }
     String diagnostic() {
         var cursor = task;
-        var station = cursor != null && cursor.station < cursor.stations.size() ? cursor.stations.get(cursor.station).station().id().value() : "";
+        var station = cursor != null && cursor.station < cursor.stations.size() ? cursor.stations.get(cursor.station).value() : "";
         return ",\"productionPlannerStage\":\"" + stage + "\",\"productionPlannerRouteWait\":" + (cursor != null && cursor.waiting)
                 + ",\"productionPlannerStation\":" + JSON.toJson(station)
                 + ",\"productionPlannerFuture\":" + JSON.toJson(cursor == null || cursor.future == null ? "ABSENT" : cursor.future.isDone() ? "READY" : "PENDING")
