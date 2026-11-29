@@ -1,5 +1,6 @@
 import jdk.jfr.consumer.*;
 import java.nio.file.*;
+import java.nio.charset.StandardCharsets;
 import java.io.*;
 import java.time.Instant;
 import java.util.*;
@@ -7,6 +8,7 @@ import java.util.*;
 /** Streaming, bounded, game-independent JFR normalization. Domain state is never opened. */
 public class SimulationTraceExport {
     static final long MAX_BYTES = 256L << 20;
+    static final long MAX_OUTPUT_BYTES = 512L << 20;
     static final int MAX_EVENTS = 1_000_000;
     static final Set<String> JDK = Set.of("jdk.ExecutionSample", "jdk.NativeMethodSample", "jdk.GCPhasePause",
             "jdk.ZAllocationStall", "jdk.ThreadPark", "jdk.JavaMonitorEnter", "jdk.ThreadSleep", "jdk.DataLoss");
@@ -57,8 +59,19 @@ public class SimulationTraceExport {
         if (first == Long.MAX_VALUE) throw new IOException("empty JFR recording");
         return new long[] {first, last};
     }
+    private static long writeLine(OutputStream out, Object value, long remaining) throws IOException {
+        byte[] bytes = json(value).getBytes(StandardCharsets.UTF_8);
+        long written = bytes.length + 1L;
+        if (written > remaining) throw new IOException("normalized trace exceeds remaining report budget");
+        out.write(bytes);
+        out.write('\n');
+        return remaining - written;
+    }
     public static void main(String[] args) throws Exception {
-        if (args.length != 2) throw new IllegalArgumentException("Usage: java SimulationTraceExport.java recording.jfr trace.ndjson");
+        if (args.length < 2 || args.length > 3)
+            throw new IllegalArgumentException("Usage: java SimulationTraceExport.java recording.jfr trace.ndjson [maximum-output-bytes]");
+        long remaining = args.length == 3 ? Long.parseLong(args[2]) : MAX_OUTPUT_BYTES;
+        if (remaining <= 0 || remaining > MAX_OUTPUT_BYTES) throw new IllegalArgumentException("invalid normalized trace budget");
         Path input = Path.of(args[0]), output = Path.of(args[1]);
         if (Files.size(input) > MAX_BYTES) throw new IllegalArgumentException("Recording exceeds256MiB; shorten capture, no silent truncation");
         Long anchor = null, anchorEpoch = null;
@@ -74,8 +87,8 @@ public class SimulationTraceExport {
         }
         if (anchor == null) throw new IllegalArgumentException("No simulation monotonic anchor; enable causal JFR events");
         Files.createDirectories(output.toAbsolutePath().getParent()); int count = 0;
-        try (var writer = Files.newBufferedWriter(output); var r = new RecordingFile(input)) {
-            writer.write(json(Map.of("event","trace.metadata","schema",2,"anchorMonotonicNanos",anchor,"anchorEpochNanos",anchorEpoch,"inputBytes",Files.size(input),"recordingFirstNs",bounds[0]-anchorEpoch,"recordingLastNs",bounds[1]-anchorEpoch,"boundsSource","closed_jfr_chunks"))); writer.newLine();
+        try (var writer = new BufferedOutputStream(Files.newOutputStream(output)); var r = new RecordingFile(input)) {
+            remaining = writeLine(writer, Map.of("event","trace.metadata","schema",2,"anchorMonotonicNanos",anchor,"anchorEpochNanos",anchorEpoch,"inputBytes",Files.size(input),"recordingFirstNs",bounds[0]-anchorEpoch,"recordingLastNs",bounds[1]-anchorEpoch,"boundsSource","closed_jfr_chunks"), remaining);
             while (r.hasMoreEvents()) {
                 var e = r.readEvent(); String type = e.getEventType().getName();
                 if (!type.startsWith("pale_mirror.") && !JDK.contains(type)) continue;
@@ -92,7 +105,7 @@ public class SimulationTraceExport {
                 row.put("tid",thread == null ? 0 : thread.getJavaThreadId()); row.put("thread",thread == null ? "" : thread.getJavaName());
                 if (e.getStackTrace()!=null) row.put("stack",e.getStackTrace().getFrames().stream().limit(32).map(f -> f.getMethod() == null ? "[unresolved " + f.getType() + " frame]"
                         : f.getMethod().getType().getName()+"."+f.getMethod().getName()+":"+f.getLineNumber()).toList());
-                writer.write(json(row)); writer.newLine();
+                remaining = writeLine(writer, row, remaining);
             }
         }
     }

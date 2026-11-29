@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import time
+from simulation_delay.storage import REPORT_BYTES, writable_bytes
 
 
 def run(*args): return subprocess.check_output(args,text=True).strip()
@@ -21,6 +22,7 @@ def main():
     p.add_argument("--seconds",type=int,default=30);p.add_argument("--output",type=Path,required=True)
     p.add_argument("--settings",type=Path,default=Path(__file__).with_name("simulation-delay.jfc"),
                    help="observational JFR settings; recorded by exact checksum")
+    p.add_argument("--summary-only", action="store_true", help="retain raw JFR and the status summary only")
     p.add_argument("--jdk",type=Path,default=Path(os.environ["JAVA_HOME"]) if "JAVA_HOME" in os.environ else None)
     a=p.parse_args();runtime=a.runtime.resolve();out=a.output.resolve()
     if not 10<=a.seconds<=120:p.error("capture must be bounded to10–120seconds")
@@ -41,6 +43,8 @@ def main():
         raise ValueError("source must be the clean exact frozen ref")
     if not a.artifact.resolve().is_relative_to(a.source_repo.resolve()):raise ValueError("artifact is outside frozen source")
     out.mkdir(parents=True,exist_ok=True);pid=pids[0];jdk=a.jdk
+    if writable_bytes(out) < REPORT_BYTES + (132 << 20):
+        p.error("capture and report budgets would reduce filesystem headroom below 64 GiB")
     java=str(jdk/"bin/java") if jdk else "java";jcmd=str(jdk/"bin/jcmd") if jdk else "jcmd"
     config=a.settings.resolve()
     if not config.is_file():raise ValueError("JFR settings file is unavailable")
@@ -63,7 +67,10 @@ def main():
         if after["birthTicks"]!=before["birthTicks"]:raise ValueError("captured process identity changed")
         identity["after"]=after;identity["processCpuSeconds"]=(after["cpuTicks"]-before["cpuTicks"])/identity["cpuTicksPerSecond"]
         identity["recordingSha256"]=sha(out/"recording.jfr");identity["status"]="captured";(out/"capture.json").write_text(json.dumps(identity,indent=2)+"\n")
-        subprocess.run(["python3",str(Path(__file__).with_name("simulation-delay-report.py")),str(out/"recording.jfr"),"--java",java,"--output",str(out/"report")],check=True)
+        report = ["python3",str(Path(__file__).with_name("simulation-delay-report.py")),str(out/"recording.jfr"),"--java",java,"--output",str(out/"report")]
+        if a.summary_only:
+            report.append("--summary-only")
+        subprocess.run(report,check=True)
     except Exception as error:
         identity.update(status="failed",error=str(error));(out/"capture.json").write_text(json.dumps(identity,indent=2)+"\n");raise
 

@@ -39,7 +39,14 @@ its source-file hashes separately from the producer artifact identity. `reported
 the tool ran, not that every causal dependency is known. Errors write failed
 status and never silently truncate or reuse earlier success. Reader bounds are
 256 MiB JFR, two million scanned events, one million retained events / 150,000
-nodes and 512 MiB normalized input; shorten a capture on capacity failure.
+nodes and 512 MiB normalized input. Every generated report has a combined
+512 MiB budget for normalization, reports, timelines and its status receipt.
+Capture and report creation require capacity above a 64 GiB filesystem reserve.
+Use `--summary-only` on the capture or report command to retain only the summary
+and the original recording. For a smaller report budget, set `--max-output-mib`
+on the report command. A failed report removes its generated partial files and
+retains the original recording and failure receipt. Shorten or narrow a capture
+if its normalized data exceeds the budget.
 
 ## Meaning and limits
 
