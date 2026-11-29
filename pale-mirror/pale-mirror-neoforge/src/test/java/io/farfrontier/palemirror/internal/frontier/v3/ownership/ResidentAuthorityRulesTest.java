@@ -137,6 +137,23 @@ class ResidentAuthorityRulesTest {
         assertFalse(resumed.permitsActuation(work.execution()));
     }
 
+    @Test void aNewThreatCanInterruptTheVacancyBeforeWorkResumes() {
+        var working = working();
+        var first = acquire(working, COMBAT, 1, ActorActivityKind.SAFETY, "first", Interruption.TERMINAL_ONLY,
+                ResidentAuthorityChange.Admission.SUSPEND);
+        var active = closeCheckpoints(working.opened(first), WORK);
+        var release = new ResidentAuthorityChange.Release(AUTHORITY, new OwnerOperationId(COMBAT, OwnerOperationId.Kind.ACTIVITY_RELEASE, 2),
+                active.generation(), first.successor());
+        var vacant = closeCheckpoints(active.opened(release), COMBAT);
+        var next = acquire(vacant, COMBAT, 3, ActorActivityKind.SAFETY, "next", Interruption.TERMINAL_ONLY,
+                ResidentAuthorityChange.Admission.VACANT);
+        assertTrue(RULES.admits(vacant, next));
+        var unrelated = acquire(vacant, WORK, 2, ActorActivityKind.PRODUCTION, "another-job", Interruption.RETAIN_CONTINUATION,
+                ResidentAuthorityChange.Admission.VACANT);
+        assertFalse(RULES.admits(vacant, unrelated));
+        assertEquals(vacant.continuations(), vacant.opened(next).completed().continuations());
+    }
+
     @Test void continuationBoundAndTerminalOnlyActivityCannotBeBypassed() {
         var state = working();
         for (int index = 0; index < 4; index++) {

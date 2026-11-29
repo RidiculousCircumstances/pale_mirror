@@ -71,10 +71,12 @@ public final class ResidentAuthorityRules implements AutoCloseable {
                 .addRule(PatternDSL.rule("vacant activity admission").build(
                         PatternDSL.pattern(basis), PatternDSL.pattern(current).expr("vacant", active -> active.grant().isEmpty()),
                         PatternDSL.pattern(policy),
-                        PatternDSL.pattern(chain).expr("no retained work", retained -> retained.grants().isEmpty()),
+                        PatternDSL.pattern(chain),
                         PatternDSL.pattern(acquire).expr("same vacant request", basis, (request, proof) ->
-                                request.equals(proof.change()) && request.admission() == ResidentAuthorityChange.Admission.VACANT)
-                                .expr("declared activity policy", policy, ResidentAuthorityRules::declaredPolicy),
+                                request.equals(proof.change()))
+                                .expr("vacancy with retained work", chain, (request, retained) -> request.acceptsVacancy(!retained.grants().isEmpty()))
+                                .expr("declared activity policy", policy, ResidentAuthorityRules::declaredPolicy)
+                                .expr("distinct retained owners", chain, ResidentAuthorityRules::newActivityOwner),
                         DSL.on(acquire).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
                 .addRule(PatternDSL.rule("replace explicitly releasable activity").build(
                         PatternDSL.pattern(basis),

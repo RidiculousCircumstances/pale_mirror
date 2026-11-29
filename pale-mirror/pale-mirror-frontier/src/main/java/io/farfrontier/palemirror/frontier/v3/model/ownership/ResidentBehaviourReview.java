@@ -166,7 +166,7 @@ public final class ResidentBehaviourReview {
 
     private static boolean admissible(Job job, ResidentAuthorityState authority) {
         var current = authority.current(); var admission = job.admission().admission();
-        if (current.isEmpty()) return admission == ResidentAuthorityChange.Admission.VACANT && authority.continuations().isEmpty();
+        if (current.isEmpty()) return job.admission().acceptsVacancy(!authority.continuations().isEmpty());
         if (job.purpose() == Purpose.LEISURE) return admission == ResidentAuthorityChange.Admission.REPLACE && current.orElseThrow().execution().activityKind() == ActorActivityKind.PRESENCE;
         if (current.orElseThrow().execution().activityKind() == ActorActivityKind.GUARD) return false;
         return switch (current.orElseThrow().request().activity().interruption()) {

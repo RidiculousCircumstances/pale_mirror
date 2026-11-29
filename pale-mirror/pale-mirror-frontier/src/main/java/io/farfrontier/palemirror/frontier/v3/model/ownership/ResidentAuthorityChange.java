@@ -31,6 +31,9 @@ public sealed interface ResidentAuthorityChange {
                     || (admission == Admission.REPLACE || admission == Admission.SUSPEND) && predecessor.isEmpty())
                 throw new IllegalArgumentException("activity admission has an inconsistent operation or predecessor");
         }
+        public boolean acceptsVacancy(boolean hasContinuations) {
+            return admission == Admission.VACANT && (!hasContinuations || activity.kind() == ActorActivityKind.SAFETY);
+        }
         public ActorExecutionId successor() {
             return new ActorExecutionId(target.subject(), activity.kind(), activity.owner(), Math.incrementExact(expectedGeneration));
         }

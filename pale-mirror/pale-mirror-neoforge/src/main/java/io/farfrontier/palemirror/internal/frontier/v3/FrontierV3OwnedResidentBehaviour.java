@@ -81,7 +81,10 @@ final class FrontierV3OwnedResidentBehaviour {
                     if (owner.state().filter(value -> value.jobs().containsKey(actor)).isPresent()) wake(actor);
                 });
                 resident.onAuthorityChange(owner.owner, () -> {
-                    if (owner.state().map(value -> value.jobs().get(actor)).filter(job -> job.purpose() == Purpose.SAFETY).isPresent()) wake(actor);
+                    if (owner.state().filter(state -> Optional.ofNullable(state.threats().get(actor))
+                                    .filter(threat -> observedTick < threat.quietUntil()).isPresent()
+                            || Optional.ofNullable(state.jobs().get(actor)).filter(job -> job.purpose() == Purpose.SAFETY).isPresent())
+                            .isPresent()) wake(actor);
                 });
             });
         }
