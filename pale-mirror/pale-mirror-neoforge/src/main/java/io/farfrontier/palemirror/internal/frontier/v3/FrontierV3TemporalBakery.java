@@ -188,6 +188,13 @@ public final class FrontierV3TemporalBakery {
             var state = handle == null ? null : handle.state().orElse(null);
             if (state == null) continue;
             if (entry.grantChanged) {
+                // A recovered machine can have an overdue attendance review
+                // already removed while the exact workflow grant was pending.
+                // Re-arm the station's retained deadline on grant adoption.
+                if (entry.remote == Stage.BAKE) {
+                    bindings.economicCompletionReady(handle.owner);
+                    ready.run();
+                }
                 var activity = bindings.activities().get(state.home());
                 if (activity != null) activity.actor.tell(new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementActivity.StationChanged(state));
                 outputReady.accept(state.home());
