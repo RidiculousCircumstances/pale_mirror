@@ -93,13 +93,15 @@ public final class TradeMarketPricing {
         for (var offer : offered) {
             if (offer.atTick() > tick || offer.expires() <= tick) continue;
             var buyer = views.get(offer.buyer());
-            if (buyer == null || !buyer.participant().known().stream().anyMatch(peer -> peer.party().id().equals(offer.seller()))) continue;
+            if (buyer == null || buyer.awaitingReview().contains(offer.item())
+                    || !buyer.participant().known().stream().anyMatch(peer -> peer.party().id().equals(offer.seller()))) continue;
             var need = buyer.supplyPlan().orElseThrow().require(offer.item());
             long missing = Math.addExact(need.production(), Math.max(need.purchase(), need.recoveryProduction()));
-            long cash = GoodsParticipantFunding.purchase(buyer, rules, offer.item()).raw();
-            // Price discovery asks whether a different ask could serve this
-            // physical demand. Current-price affordability belongs only to
-            // acquisition/rival advice and eventual execution, not that demand.
+            // Price the actual transport alternative before allocating the
+            // shared budget. A shortage with no offer cannot reserve the cash
+            // needed to assess a different one. The finance view already
+            // excludes actual holds; the sourcing plan allocates it only once.
+            long cash = buyer.availableMoney().raw();
             if (missing > 0 && cash > offer.cashFreight()) eligible.add(offer.quantity(Math.toIntExact(Math.min(offer.quantity(), missing))));
             int quantity = FundedCargoLot.quantity(Math.toIntExact(Math.min(offer.quantity(), missing)), offer.goods().raw(), offer.cashFreight(), cash);
             // Invoice rounding belongs to the whole lot, not a fictitious free
@@ -137,7 +139,7 @@ public final class TradeMarketPricing {
                 for (var seller : alternatives.stream().map(Offer::seller).filter(id -> !id.equals(offer.seller())).distinct().toList())
                     preferred(buyer, item, alternatives.stream().filter(value -> value.seller().equals(seller)).toList(), labour).ifPresent(value -> rivals.add(value.competing()));
                 var commodity = rules.policies().get(buyer.participant().policy()).stream().filter(value -> value.itemKind().equals(item)).findFirst().orElseThrow();
-                buyers.add(new SellerPriceDiscovery.Demand(buyer.participant().party().id(), offer.quantity(), GoodsParticipantFunding.purchase(buyer, rules, item),
+                buyers.add(new SellerPriceDiscovery.Demand(buyer.participant().party().id(), offer.quantity(), buyer.availableMoney(),
                         GoodsParticipantPricing.bid(buyer.participant(), commodity), FixedScalar.ZERO, rivals, offer.delivery().resourceExpense(), 1,
                         new FixedScalar(offer.cashFreight()), buyer.supplyPlan().orElseThrow().require(item).deadlineTicks(), offer.deliveryTicks(),
                         offer.delivery().workerTicks(), labour, offer.departure()));

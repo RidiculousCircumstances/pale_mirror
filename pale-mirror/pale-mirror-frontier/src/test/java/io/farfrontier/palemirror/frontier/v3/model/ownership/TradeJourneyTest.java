@@ -75,6 +75,16 @@ class TradeJourneyTest {
         assertEquals(FixedScalar.whole(50).raw(), delivery.sourcing(1).tripCashCost(), "supplier trip cash stays fixed when the planner selects a smaller parcel");
         assertTrue(TradeMarketPricing.assess(rules, buyer, Map.of(SELLER, seller), List.of(collection), 1000).acquisitions().isEmpty());
         assertTrue(TradeMarketPricing.assess(rules, buyer, Map.of(SELLER, seller), List.of(), 1).acquisitions().isEmpty(), "unknown delivery is absent, not free");
+
+        needs.put("minecraft:bread", new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(1000, 0, 0, 0, Set.of(), Optional.empty()));
+        var buyerWithUnquotedShortage = new GoodsParticipantView(f.buyer.participant(), 1, FixedScalar.whole(60), stocks, Map.of(),
+                Optional.of(new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(needs)));
+        assertEquals(FixedScalar.ZERO, GoodsParticipantFunding.purchase(buyerWithUnquotedShortage, rules, "minecraft:coal"),
+                "the speculative earlier need would exhaust the pre-quote policy envelope");
+        assertEquals(FixedScalar.whole(10), TradeMarketPricing.assess(rules, buyerWithUnquotedShortage, Map.of(SELLER, seller), List.of(collection), 1)
+                .acquisitions().get("minecraft:coal").total(), "a stock-backed offer can be valued before the shared budget chooses a purchase");
+        assertEquals(1, TradeMarketPricing.assess(rules, seller, Map.of(BUYER, buyerWithUnquotedShortage), List.of(collection), 1)
+                .markets().get("minecraft:coal").buyers().size(), "the same reachable demand reaches the seller's pricing policy");
     }
     @Test void unaffordableAskDoesNotHideFundedCounterDemandOrBecomeAnAcquisition() {
         var f = new Journey(); var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r42").goodsTrade();
