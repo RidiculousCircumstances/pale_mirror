@@ -102,7 +102,10 @@ class TradeJourneyTest {
         var deferred = new TradeMarketPricing.Offer(offer.reference(), BUYER, SELLER, BUYER, offer.item(), offer.quantity(),
                 budget, offer.delivery(), true, 100, 0, 1000,
                 io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.DEFERRED);
-        assertTrue(TradeMarketPricing.assess(rules, buyer, Map.of(SELLER, seller), List.of(deferred), 1).acquisitions().isEmpty());
+        var buyerAdvice = TradeMarketPricing.assess(rules, buyer, Map.of(SELLER, seller), List.of(deferred), 1);
+        assertTrue(buyerAdvice.acquisitions().isEmpty());
+        assertEquals(budget.raw(), buyerAdvice.conditionalUnitExpenses().get(deferred.item()));
+        assertTrue(TradeMarketPricing.assess(rules, buyer, Map.of(SELLER, seller), List.of(deferred), 1000).conditionalUnitExpenses().isEmpty());
         assertTrue(TradeMarketPricing.sourcingOffers(buyer.supplyPlan().orElseThrow(), BUYER, List.of(deferred), 1, 1).isEmpty());
         var conditional = TradeMarketPricing.assess(rules, seller, Map.of(BUYER, buyer), List.of(deferred), 1).markets().get("minecraft:coal");
         assertEquals(budget, io.farfrontier.palemirror.frontier.v3.model.market.SellerPriceDiscovery.ask(ask, 1, conditional, new FixedScalar(budget.raw() / 2)));

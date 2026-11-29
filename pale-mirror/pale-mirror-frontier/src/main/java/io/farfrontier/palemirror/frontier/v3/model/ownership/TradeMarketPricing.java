@@ -74,9 +74,14 @@ public final class TradeMarketPricing {
                 .forEach(quote -> chosen.putIfAbsent(new BuyerItem(quote.lane().buyer(), quote.lane().item()), quote));
         return List.copyOf(chosen.values());
     }
-    public record Context(Map<String, AcquisitionQuote> acquisitions, Map<String, SellerPriceDiscovery.Market> markets) {
-        public Context { acquisitions = Map.copyOf(acquisitions); markets = Map.copyOf(markets); }
-        public static Context empty() { return new Context(Map.of(), Map.of()); }
+    public record Context(Map<String, AcquisitionQuote> acquisitions, Map<String, SellerPriceDiscovery.Market> markets,
+            Map<String, Long> conditionalUnitExpenses) {
+        public Context {
+            acquisitions = Map.copyOf(acquisitions);
+            markets = Map.copyOf(markets);
+            conditionalUnitExpenses = Map.copyOf(conditionalUnitExpenses);
+        }
+        public static Context empty() { return new Context(Map.of(), Map.of(), Map.of()); }
     }
     private TradeMarketPricing() { }
     public static Context assess(GoodsTradeRules rules, GoodsParticipantView own, Map<SubjectId, GoodsParticipantView> peers,
@@ -84,6 +89,7 @@ public final class TradeMarketPricing {
         if (offered.isEmpty()) return Context.empty();
         var views = new HashMap<>(peers); views.put(own.participant().party().id(), own);
         var eligible = new ArrayList<Offer>(); var affordable = new ArrayList<Offer>();
+        var conditional = new ArrayList<Offer>();
         for (var offer : offered) {
             if (offer.atTick() > tick || offer.expires() <= tick) continue;
             var buyer = views.get(offer.buyer());
@@ -100,16 +106,26 @@ public final class TradeMarketPricing {
             // trip for a smaller parcel. This loop is bounded by offered cargo.
             while (quantity > 0 && Math.multiplyExact(quantity,
                     Math.addExact(offer.goods().raw(), Math.ceilDiv(offer.cashFreight(), quantity))) > cash) quantity--;
-            if (quantity > 0 && offer.departure() == ProcurementSelection.Departure.READY) affordable.add(offer.quantity(quantity));
+            if (quantity > 0) {
+                var funded = offer.quantity(quantity);
+                if (offer.departure() == ProcurementSelection.Departure.READY) affordable.add(funded);
+                else if (offer.buyer().equals(own.participant().party().id())) conditional.add(funded);
+            }
         }
         if (eligible.isEmpty()) return Context.empty();
         long labour = rules.supplyPlanning().sourcing().orElseThrow().labourValuePerTick();
         var acquisitions = new TreeMap<String, AcquisitionQuote>(); var markets = new TreeMap<String, SellerPriceDiscovery.Market>();
+        var conditionalUnitExpenses = new TreeMap<String, Long>();
         for (var item : rules.supplyPlanning().commodities().keySet()) {
             var ownOffers = affordable.stream().filter(offer -> offer.buyer().equals(own.participant().party().id()) && offer.item().equals(item)).toList();
             var selected = preferred(own, item, ownOffers, labour);
             selected.ifPresent(offer -> acquisitions.put(item, new AcquisitionQuote(offer.goods(),
                     new FixedScalar(Math.ceilDiv(offer.delivery().resourceExpense().raw(), offer.quantity())))));
+            if (selected.isEmpty()) {
+                var ownConditional = conditional.stream().filter(offer -> offer.item().equals(item)).toList();
+                preferred(own, item, ownConditional, labour).ifPresent(offer -> conditionalUnitExpenses.put(item,
+                        Math.addExact(offer.goods().raw(), Math.ceilDiv(offer.delivery().resourceExpense().raw(), offer.quantity()))));
+            }
             var buyers = new ArrayList<SellerPriceDiscovery.Demand>();
             for (var buyer : views.values()) {
                 if (buyer.participant().party().id().equals(own.participant().party().id())) continue;
@@ -128,7 +144,7 @@ public final class TradeMarketPricing {
             }
             markets.put(item, new SellerPriceDiscovery.Market(buyers));
         }
-        return new Context(acquisitions, markets);
+        return new Context(acquisitions, markets, conditionalUnitExpenses);
     }
     /** Alternative crews/accounts of one seller quote do not multiply that
      * seller's consent. Keep one preferred transport option per seller/item. */

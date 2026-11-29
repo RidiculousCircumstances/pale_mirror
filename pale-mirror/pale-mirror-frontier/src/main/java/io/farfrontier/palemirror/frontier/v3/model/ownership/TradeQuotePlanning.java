@@ -43,12 +43,14 @@ public final class TradeQuotePlanning {
             long shortage = needs.supply().require(commodity.itemKind()).purchase();
             int pressure = (int) Math.min(1000L, Math.multiplyExact(shortage, 1000L) / Math.max(1, target));
             var production = needs.valuation();
-            var economics = production.processes().isEmpty() && !market.acquisitions().containsKey(commodity.itemKind()) ? Optional.<ResourceEconomicValue>empty()
+            var acquisition = Optional.ofNullable(market.acquisitions().get(commodity.itemKind()));
+            var deferredExpense = market.conditionalUnitExpenses().get(commodity.itemKind());
+            var economics = production.processes().isEmpty() && acquisition.isEmpty() && deferredExpense == null ? Optional.<ResourceEconomicValue>empty()
                     : Optional.of(GoodsEconomicPricing.assess(rules.goodsTrade(), view, commodity.itemKind(), references, production,
-                            Optional.ofNullable(market.acquisitions().get(commodity.itemKind())), Optional.empty(), OptionalLong.empty()));
+                            acquisition, Optional.empty(), deferredExpense == null ? OptionalLong.empty() : OptionalLong.of(deferredExpense)));
             var context = new MarketPricePolicy.Context(floors.getOrDefault(commodity.itemKind(), FixedScalar.ZERO),
                     Optional.ofNullable(production.alternatives().get(commodity.itemKind())), pressure, market.markets().getOrDefault(commodity.itemKind(), SellerPriceDiscovery.Market.empty()),
-                    Optional.ofNullable(market.acquisitions().get(commodity.itemKind())), economics);
+                    acquisition, economics);
             prices.put(commodity.itemKind(), policy.review(commodity.minimumSellPrice(), commodity.maximumBuyPrice(), commodity.minimumSellPrice(), view.saleable(commodity),
                     Optional.empty(), Optional.ofNullable(participant.prices().get(commodity.itemKind())), tick, rules.goodsTrade().pricing(), context));
         }
