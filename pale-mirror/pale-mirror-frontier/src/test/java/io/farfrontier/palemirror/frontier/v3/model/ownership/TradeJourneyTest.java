@@ -98,6 +98,14 @@ class TradeJourneyTest {
         var market = TradeMarketPricing.assess(rules, seller, Map.of(BUYER, buyer), List.of(offer), 1).markets().get("minecraft:coal");
         assertNotNull(market, "current-price refusal must not erase a possible profitable counteroffer");
         assertEquals(budget, io.farfrontier.palemirror.frontier.v3.model.market.SellerPriceDiscovery.ask(ask, 1, market, new FixedScalar(budget.raw() / 2)));
+
+        var deferred = new TradeMarketPricing.Offer(offer.reference(), BUYER, SELLER, BUYER, offer.item(), offer.quantity(),
+                budget, offer.delivery(), true, 100, 0, 1000,
+                io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.DEFERRED);
+        assertTrue(TradeMarketPricing.assess(rules, buyer, Map.of(SELLER, seller), List.of(deferred), 1).acquisitions().isEmpty());
+        assertTrue(TradeMarketPricing.sourcingOffers(buyer.supplyPlan().orElseThrow(), BUYER, List.of(deferred), 1, 1).isEmpty());
+        var conditional = TradeMarketPricing.assess(rules, seller, Map.of(BUYER, buyer), List.of(deferred), 1).markets().get("minecraft:coal");
+        assertEquals(budget, io.farfrontier.palemirror.frontier.v3.model.market.SellerPriceDiscovery.ask(ask, 1, conditional, new FixedScalar(budget.raw() / 2)));
     }
     static final class Journey {
         final TradeJob offer;

@@ -6,11 +6,19 @@ import io.farfrontier.palemirror.frontier.v3.model.market.*;
 import java.util.*;
 
 /** Qualified transport advice, not an order, route authority or resource hold.
- * Unknown delivery has no Offer; collection still consumes resources/time. */
+ * Unknown delivery has no Offer; a known route awaiting food can inform
+ * pricing before its cargo enters the buyer's executable supply calculation. */
 public final class TradeMarketPricing {
     public record Offer(SubjectId reference, SubjectId buyer, SubjectId seller, SubjectId organizer, String item, int quantity,
-            FixedScalar goods, DeliveryCost delivery, boolean collection, long deliveryTicks, long atTick, long expires) {
+            FixedScalar goods, DeliveryCost delivery, boolean collection, long deliveryTicks, long atTick, long expires,
+            ProcurementSelection.Departure departure) {
+        public Offer(SubjectId reference, SubjectId buyer, SubjectId seller, SubjectId organizer, String item, int quantity,
+                FixedScalar goods, DeliveryCost delivery, boolean collection, long deliveryTicks, long atTick, long expires) {
+            this(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires,
+                    ProcurementSelection.Departure.READY);
+        }
         public Offer {
+            Objects.requireNonNull(departure);
             Objects.requireNonNull(reference); Objects.requireNonNull(buyer); Objects.requireNonNull(seller); Objects.requireNonNull(organizer);
             Objects.requireNonNull(item); Objects.requireNonNull(goods); Objects.requireNonNull(delivery);
             if (buyer.equals(seller) || !organizer.equals(collection ? buyer : seller) || item.isBlank() || quantity < 1
@@ -18,23 +26,25 @@ public final class TradeMarketPricing {
                 throw new IllegalArgumentException("invalid qualified trade price advice");
         }
         public io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer sourcing(long labourPerTick) {
+            if (departure != ProcurementSelection.Departure.READY)
+                throw new IllegalStateException("conditional price advice cannot supply a purchase");
             long expense = Math.addExact(delivery.resourceExpense().raw(), Math.multiplyExact(delivery.workerTicks(), labourPerTick));
             return new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer(reference.value(), item, quantity,
                     goods.raw(), goods.raw(), deliveryTicks, expense, cashFreight());
         }
         long cashFreight() { return collection ? 0 : delivery.resourceExpense().raw(); }
-        Offer quantity(int count) { return new Offer(reference, buyer, seller, organizer, item, count, goods, delivery, collection, deliveryTicks, atTick, expires); }
+        Offer quantity(int count) { return new Offer(reference, buyer, seller, organizer, item, count, goods, delivery, collection, deliveryTicks, atTick, expires, departure); }
         ProcurementSelection.Offer procurement() { return new ProcurementSelection.Offer(reference,
-                Map.of(item, new ProcurementSelection.Line(quantity, goods)), delivery.resourceExpense(), deliveryTicks, delivery.workerTicks(), ProcurementSelection.Departure.READY); }
+                Map.of(item, new ProcurementSelection.Line(quantity, goods)), delivery.resourceExpense(), deliveryTicks, delivery.workerTicks(), departure); }
         SellerPriceDiscovery.Offer competing() { return new SellerPriceDiscovery.Offer(seller, quantity, goods, delivery.resourceExpense(), new FixedScalar(cashFreight()), deliveryTicks,
-                delivery.workerTicks(), 1, ProcurementSelection.Departure.READY); }
+                delivery.workerTicks(), 1, departure); }
     }
     /** A provisioned lane and a current bid for future crop output. It
      * cannot be used as a stock-backed purchase or counted as incoming. */
     public record ProspectiveExport(Offer lane, FixedScalar deliveredCeiling, long buyerCash) {
         public ProspectiveExport {
             Objects.requireNonNull(lane); Objects.requireNonNull(deliveredCeiling);
-            if (deliveredCeiling.raw() < 1 || buyerCash < 0)
+            if (deliveredCeiling.raw() < 1 || buyerCash < 0 || lane.departure() != ProcurementSelection.Departure.READY)
                 throw new IllegalArgumentException("invalid prospective purchase consent");
         }
         public int affordable(long labour) { return affordable(labour, buyerCash); }
@@ -90,7 +100,7 @@ public final class TradeMarketPricing {
             // trip for a smaller parcel. This loop is bounded by offered cargo.
             while (quantity > 0 && Math.multiplyExact(quantity,
                     Math.addExact(offer.goods().raw(), Math.ceilDiv(offer.cashFreight(), quantity))) > cash) quantity--;
-            if (quantity > 0) affordable.add(offer.quantity(quantity));
+            if (quantity > 0 && offer.departure() == ProcurementSelection.Departure.READY) affordable.add(offer.quantity(quantity));
         }
         if (eligible.isEmpty()) return Context.empty();
         long labour = rules.supplyPlanning().sourcing().orElseThrow().labourValuePerTick();
@@ -114,7 +124,7 @@ public final class TradeMarketPricing {
                 buyers.add(new SellerPriceDiscovery.Demand(buyer.participant().party().id(), offer.quantity(), GoodsParticipantFunding.purchase(buyer, rules, item),
                         GoodsParticipantPricing.bid(buyer.participant(), commodity), FixedScalar.ZERO, rivals, offer.delivery().resourceExpense(), 1,
                         new FixedScalar(offer.cashFreight()), buyer.supplyPlan().orElseThrow().require(item).deadlineTicks(), offer.deliveryTicks(),
-                        offer.delivery().workerTicks(), labour, ProcurementSelection.Departure.READY));
+                        offer.delivery().workerTicks(), labour, offer.departure()));
             }
             markets.put(item, new SellerPriceDiscovery.Market(buyers));
         }
@@ -124,7 +134,8 @@ public final class TradeMarketPricing {
      * seller's consent. Keep one preferred transport option per seller/item. */
     public static List<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer> sourcingOffers(
             io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan needs, SubjectId buyer, List<Offer> offers, long labour, long tick) {
-        var groups = offers.stream().filter(offer -> offer.buyer().equals(buyer) && offer.atTick() <= tick && offer.expires() > tick)
+        var groups = offers.stream().filter(offer -> offer.departure() == ProcurementSelection.Departure.READY
+                        && offer.buyer().equals(buyer) && offer.atTick() <= tick && offer.expires() > tick)
                 .collect(java.util.stream.Collectors.groupingBy(offer -> offer.seller().value() + "/" + offer.item(), TreeMap::new, java.util.stream.Collectors.toList()));
         var result = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer>();
         for (var choices : groups.values()) {

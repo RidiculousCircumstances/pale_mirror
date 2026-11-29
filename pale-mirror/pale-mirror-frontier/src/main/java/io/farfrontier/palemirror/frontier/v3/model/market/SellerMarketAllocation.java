@@ -36,10 +36,15 @@ final class SellerMarketAllocation {
                     long invoice = Math.addExact(Math.multiplyExact(quantity, Math.addExact(source.goodsPrice().raw(), variable)), source.cashFreight().raw());
                     funded.put(source.seller(), new Funded(offer, quantity, invoice));
                 }
-                var selected = choice.select(List.of(new ProcurementSelection.Requirement("quoted-item", remaining, buyer.deadlineTicks())),
+                var selected = choice.preferred(new ProcurementSelection.Requirement("quoted-item", remaining, buyer.deadlineTicks()),
                         funded.values().stream().map(Funded::offer).toList(), buyer.labourValuePerTick());
                 if (selected.isEmpty()) break;
-                var id = selected.orElseThrow();
+                var option = selected.orElseThrow();
+                var id = option.id();
+                // Price the seller's conditional demand when its road is valid
+                // and provisions are still pending. Rival departures and real
+                // procurement still use their existing readiness requirements.
+                if (!id.equals(OWN) && option.departure() == ProcurementSelection.Departure.DEFERRED) break;
                 var value = funded.get(id);
                 remaining -= value.quantity();
                 budget -= value.invoice();
