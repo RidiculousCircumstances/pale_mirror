@@ -73,6 +73,12 @@ final class FrontierV3OwnedActivityNavigation {
         return movementFailure().filter(status -> status == PedestrianRouteResult.Status.NO_PATH).isPresent();
     }
 
+    boolean goalRejected(MovementOrder expected, FrontierWorldState geometry) {
+        return goal(geometry).filter(current -> current.order().equals(expected))
+                .flatMap(current -> resident.movementFailure(current.grant(), expected, geometry, Optional.of(current.knowledge())))
+                .filter(status -> status == PedestrianRouteResult.Status.NO_PATH).isPresent();
+    }
+
     Optional<PedestrianRouteResult.Status> movementFailure() {
         return environment == null ? Optional.empty() : movementFailure(environment.geometry());
     }

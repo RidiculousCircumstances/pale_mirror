@@ -249,12 +249,12 @@ final class FrontierV3OwnedTransport {
                     var source = stocks.get(permit.destination()).sources().containers().get(permit.receiving().containerId());
                     var rejected = rejectedReceivers.get(permit.delivery());
                     var currentOrder = TransportReview.order(job, base);
-                    boolean unreachable = actors.get(permit.actor()).rejectedRoute(job.grant(permit.actor()), currentOrder.movementOrder(), environment.geometry());
+                    boolean unreachable = rejectedContact(job, permit.actor(), currentOrder.movementOrder(), environment.geometry());
                     if (job.phase() == TransportJob.Phase.TO_DESTINATION) {
                         unreachable |= planning.unavailable(job, members, environment.geometry());
                         if (job.group().journey().isPresent()) for (var participant : job.admissions().keySet()) {
                             var station = job.target(participant);
-                            if (station.isPresent()) unreachable |= actors.get(participant).rejectedRoute(job.grant(participant),
+                            if (station.isPresent()) unreachable |= rejectedContact(job, participant,
                                     new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), participant, job.group().goalOrdinal(), job.group().revision(),
                                         List.of(station.orElseThrow()), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION), environment.geometry());
                         }
@@ -288,7 +288,7 @@ final class FrontierV3OwnedTransport {
                         var demand = job.rest().orElseThrow(); var contact = demand.contact().orElseThrow();
                         boolean modeChanged = FrontierV3SceneDemand.observe(level, new BlockPosition(contact.station().standingBody().x(), contact.station().standingBody().y(), contact.station().standingBody().z())).active()
                                 != FrontierV3SceneDemand.observe(level, members.get(demand.donor()).body().body().location()).active();
-                        if (modeChanged || actors.get(demand.recipient()).rejectedRoute(job.grant(demand.recipient()), contact.movementOrder(), environment.geometry()))
+                        if (modeChanged || rejectedContact(job, demand.recipient(), contact.movementOrder(), environment.geometry()))
                             rest = Optional.of(new TransportRest(demand.recipient(), demand.donor(), demand.sourceAccount(), demand.personalAccount(), demand.food(), demand.lots(), Optional.empty()));
                     }
                     var household = bindings.activities().get(owner.owner.subject());
@@ -319,11 +319,18 @@ final class FrontierV3OwnedTransport {
             return hot.containsKey(rest.recipient()) && hot.containsKey(rest.donor())
                     || members.get(rest.recipient()).cold().isPresent() && members.get(rest.donor()).cold().isPresent();
         }
+        private boolean rejectedContact(TransportJob job, SubjectId actor,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order, FrontierWorldState geometry) {
+            var navigator = navigation.get(actor);
+            return navigator != null && navigator.goalRejected(order, geometry)
+                    || actors.get(actor).rejectedRoute(job.grant(actor), order, geometry);
+        }
+
         Optional<ActorContainerItemOrder> replacementSupply(ServerLevel level, FrontierV3ResidentEnvironment environment, TransportJob job, TransportReview.Input input) {
             if (job.phase() != TransportJob.Phase.PROVISIONING || job.item() >= job.supplyOrders().size()) { supplies.clear(); return Optional.empty(); }
             unavailableSupplies.entrySet().removeIf(entry -> entry.getValue() <= level.getGameTime());
             var order = job.supplyOrders().get(job.item()); var stock = bindings.resources().get(owner.owner.subject());
-            boolean contactRejected = actors.get(order.actorId()).rejectedRoute(job.grant(order.actorId()), order.movementOrder(), environment.geometry());
+            boolean contactRejected = rejectedContact(job, order.actorId(), order.movementOrder(), environment.geometry());
             if (contactRejected) unavailableSupplies.put(order.station(), level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()));
             if (foodPilot.allowsPickup(owner.owner.world(), order) && TransportReview.currentProvision(job, stock.state().orElseThrow(), order) && !unavailableSupplies.containsKey(order.station())) { supplies.clear(); return Optional.empty(); }
             var member = input.members().get(order.actorId()); var person = actors.get(order.actorId());
