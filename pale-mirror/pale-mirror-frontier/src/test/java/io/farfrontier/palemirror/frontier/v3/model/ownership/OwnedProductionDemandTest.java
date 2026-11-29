@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapabi
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -621,6 +622,32 @@ class OwnedProductionDemandTest {
             assertFalse(StationSupplyPlanning.ready(RULES, staged, delivered, equipment, 1000, 0), "station attendance still requires the exact item to arrive");
         }
         assertEquals(damage, equipment.getFirst().item().condition().damage());
+    }
+
+    @Test void fuelForecastMatchesCommittedPortsAndCanUseTransferableIngredients() {
+        String wheat = "minecraft:wheat", coal = "minecraft:coal";
+        var f = batchStock(Map.of(wheat, 6, coal, 1));
+        var grainOven = station("grain_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var fuelOven = station("fuel_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var stations = List.of(grainOven, fuelOven);
+        var recipe = RULES.production().require(BakeryRecipes.BREAD);
+        var food = new HouseholdFoodDemand.Demand(2, 2, 6, 0, SupplyReservePlanner.Rate.ZERO, 0);
+        var ledger = f.stock().resources();
+        var warehouse = ledger.accounts().get(new SubjectId("custody:batch-0"));
+        var fuelLot = warehouse.lotQuantities().keySet().stream().filter(id -> ledger.lots().get(id).itemKind().equals(coal)).findFirst().orElseThrow();
+        var grainLot = warehouse.lotQuantities().keySet().stream().filter(id -> ledger.lots().get(id).itemKind().equals(wheat)).findFirst().orElseThrow();
+        var fuel = fuelOven.station().custody(ActorContainerItemOrder.StationPort.FUEL);
+        var input = grainOven.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+        var withHeat = ledger.transferToNewAccount(warehouse.id(),
+                new CustodyAccount(ContainerResourceAccounts.id(fuel), fuel, Map.of(fuelLot, 1), Map.of()));
+        var transferable = OwnedStockFixtures.fresh(STOCK, withHeat, f.stock().controllers());
+        assertEquals(0, HouseholdFuelDemand.missingBurnTicks(RULES, food, transferable, stations, f.stores(), Set.of(), Map.of(), 0));
+        var split = withHeat.transferToNewAccount(warehouse.id(),
+                new CustodyAccount(ContainerResourceAccounts.id(input), input, Map.of(grainLot, 6), Map.of()));
+        var stranded = OwnedStockFixtures.fresh(STOCK, split, f.stock().controllers());
+        assertEquals(2 * recipe.nominalBurnTicksPerBatch(RULES.workCatalog()),
+                HouseholdFuelDemand.missingBurnTicks(RULES, food, stranded, stations, f.stores(), Set.of(), Map.of(), 0),
+                "port heat cannot cover ingredients already locked to another station");
     }
 
     @Test void aFiniteFuelOutputStagesOnlyOneOvenAndDoesNotGiveEitherOvenFuel() {

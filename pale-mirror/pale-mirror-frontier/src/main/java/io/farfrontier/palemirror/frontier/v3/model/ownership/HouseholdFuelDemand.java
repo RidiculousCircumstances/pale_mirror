@@ -1,11 +1,13 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.util.*;
 
 /** Fuel work follows actual food demand backed by real ingredients. Bare
  * hunger with no grain creates field demand, never an arbitrary timber order. */
 public final class HouseholdFuelDemand {
+    private record StationRemainder(long grain, long heat) { }
     private HouseholdFuelDemand() { }
     /** Restore the food owner's next-load fuel buffer, bounded by unmet food
      * demand and real unallocated warehouse/INPUT wheat. Current operation inputs
@@ -32,30 +34,75 @@ public final class HouseholdFuelDemand {
             Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, ResidentProfile> workers, long tick) {
         var recipe = rules.production().require(BakeryRecipes.BREAD);
         if (!recipe.requiresCombustion() || food.breadMissing() == 0) return 0;
-        var home = stock.owner().subject(); long grain = 0, backed = 0, committedInput = 0, wanted = 0;
-        var fuelAccounts = new HashSet<>(inboundFuelAccounts); var grainAccounts = new HashSet<io.farfrontier.palemirror.frontier.v3.api.SubjectId>();
+        var home = stock.owner().subject();
+        var stores = new HashSet<SubjectId>();
         for (var container : containers) if (ResourceStorageSelection.permitsWithdrawal(container, home, Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
-            for (var account : FungibleResourceCustodySupport.accountsAt(stock.resources(), new ResourceCustody.Container(container.id()))) { fuelAccounts.add(account.id()); grainAccounts.add(account.id()); }
-        for (var station : stations) if (station.home().equals(home) && station.station().capability() == recipe.capability()) {
-            fuelAccounts.add(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL)));
-            grainAccounts.add(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.INPUT)));
-        }
-        for (var account : grainAccounts) if (stock.resources().accounts().containsKey(account)) grain = Math.addExact(grain, stock.resources().unclaimedQuantity(account, home, "minecraft:wheat"));
-        for (var account : fuelAccounts) if (stock.resources().accounts().containsKey(account)) for (var fuel : rules.production().fuels()) backed = Math.addExact(backed,
-                Math.multiplyExact(stock.resources().unclaimedQuantity(account, home, fuel.itemKind()), fuel.burnTicks()));
+            for (var account : FungibleResourceCustodySupport.accountsAt(stock.resources(), new ResourceCustody.Container(container.id()))) stores.add(account.id());
+        long mobileGrain = stores.stream().mapToLong(account -> stock.resources().unclaimedQuantity(account, home, "minecraft:wheat")).sum();
+        var mobileFuel = new HashSet<>(stores); mobileFuel.addAll(inboundFuelAccounts);
+        long perBatch = recipe.nominalBurnTicksPerBatch(rules.workCatalog());
+        int grainPerBatch = recipe.inputUnitsPerBatch();
+        long parkedBatches = 0, completeHeatBatches = 0, runningShortfall = 0;
+        var partialHeat = new ArrayList<Long>();
+        var remainders = new ArrayList<StationRemainder>();
         for (var station : stations) {
             if (!station.home().equals(home) || !station.owner().world().equals(stock.owner().world())) throw new IllegalArgumentException("foreign bakery fuel demand");
             if (station.station().capability() != recipe.capability()) continue;
-            backed = Math.addExact(backed, station.machine().burnRemaining(tick));
+            long grain = SettlementProductionPlanning.present(stock, station.station().custody(ActorContainerItemOrder.StationPort.INPUT), "minecraft:wheat");
+            long heat = StationSupplyPlanning.heatAtPort(rules.production(), station, stock, tick);
+            mobileFuel.remove(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL)));
             var operation = station.machine().operation().filter(value -> value.recipeId().equals(recipe.id()) && !value.transformed()).orElse(null);
-            if (operation == null) continue;
-            int speed = station.worker().map(grant -> workers.get(grant.execution().actorId())).map(profile ->
-                    ResidentWorkStatistics.speedPermille(profile, rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE), rules.workCatalog())).orElse(1000);
-            wanted = Math.addExact(wanted, ProductionFuelPolicy.remainingBurnTicks(rules.workCatalog(), recipe, station.machine(), speed, tick));
-            committedInput = Math.addExact(committedInput, operation.inputQuantity());
+            if (operation != null) {
+                int speed = station.worker().map(grant -> workers.get(grant.execution().actorId())).map(profile ->
+                        ResidentWorkStatistics.speedPermille(profile, rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE), rules.workCatalog())).orElse(1000);
+                long current = ProductionFuelPolicy.remainingBurnTicks(rules.workCatalog(), recipe, station.machine(), speed, tick);
+                runningShortfall = Math.addExact(runningShortfall, Math.max(0, current - heat));
+                heat = Math.max(0, heat - current);
+                if (operation.materialsPresent(stock.resources())) grain = Math.max(0, grain - operation.inputQuantity());
+            }
+            long batches = grain / grainPerBatch;
+            parkedBatches = Math.addExact(parkedBatches, batches);
+            long parkedNeed = Math.multiplyExact(batches, perBatch);
+            // Port stock is tied to its station. Heat left over there can only
+            // complement ingredients still transferable from shared storage.
+            long matchedHeat = Math.min(heat, parkedNeed);
+            completeHeatBatches = Math.addExact(completeHeatBatches, matchedHeat / perBatch);
+            if (matchedHeat % perBatch > 0) partialHeat.add(matchedHeat % perBatch);
+            remainders.add(new StationRemainder(grain % grainPerBatch, Math.max(0, heat - parkedNeed)));
         }
-        long batches = Math.min(Math.floorDiv(Math.max(0, grain - committedInput), recipe.inputUnitsPerBatch()), Math.ceilDiv(food.breadMissing(), recipe.product().quantity()));
-        wanted = Math.addExact(wanted, Math.multiplyExact(batches, recipe.nominalBurnTicksPerBatch(rules.workCatalog())));
-        return Math.max(0, wanted - backed);
+        var spareHeat = new ArrayList<Long>();
+        remainders.sort(Comparator.comparingLong(StationRemainder::grain).thenComparingLong(StationRemainder::heat).reversed());
+        // Fill partial batches from shared storage first. Two partial lots at
+        // different ports cannot combine without a physical transfer.
+        for (var remainder : remainders) {
+            long heat = remainder.heat();
+            long missingGrain = grainPerBatch - remainder.grain();
+            if (remainder.grain() > 0 && mobileGrain >= missingGrain) {
+                mobileGrain -= missingGrain;
+                parkedBatches++;
+                if (heat >= perBatch) completeHeatBatches++;
+                else if (heat > 0) partialHeat.add(heat);
+                heat = Math.max(0, heat - perBatch);
+            }
+            if (heat > 0) spareHeat.add(heat);
+        }
+        long mobileBatches = mobileGrain / grainPerBatch;
+        long batches = Math.min(Math.addExact(parkedBatches, mobileBatches), Math.ceilDiv(food.breadMissing(), recipe.product().quantity()));
+        spareHeat.sort(Comparator.reverseOrder());
+        for (long heat : spareHeat) {
+            long supplied = Math.min(mobileBatches, Math.ceilDiv(heat, perBatch));
+            mobileBatches -= supplied;
+            long matchedHeat = Math.min(heat, Math.multiplyExact(supplied, perBatch));
+            completeHeatBatches = Math.addExact(completeHeatBatches, matchedHeat / perBatch);
+            if (matchedHeat % perBatch > 0) partialHeat.add(matchedHeat % perBatch);
+        }
+        long unheatedBatches = Math.max(0, batches - completeHeatBatches);
+        partialHeat.sort(Comparator.reverseOrder());
+        long backing = partialHeat.stream().limit(unheatedBatches).mapToLong(Long::longValue).sum();
+        long fuel = 0;
+        for (var account : mobileFuel) if (stock.resources().accounts().containsKey(account)) for (var definition : rules.production().fuels())
+            fuel = Math.addExact(fuel, Math.multiplyExact(stock.resources().unclaimedQuantity(account, home, definition.itemKind()), definition.burnTicks()));
+        long successorShortfall = Math.multiplyExact(unheatedBatches, perBatch) - backing;
+        return Math.max(0, Math.addExact(runningShortfall, successorShortfall) - fuel);
     }
 }
