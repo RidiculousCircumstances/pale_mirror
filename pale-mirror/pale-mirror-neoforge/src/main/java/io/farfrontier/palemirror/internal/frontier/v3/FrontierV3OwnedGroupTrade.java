@@ -38,9 +38,10 @@ final class FrontierV3OwnedGroupTrade {
     FrontierV3OwnedGroupTrade(FrontierV3SecurityOwners.TradeHandle owner, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready, FrontierV3TemporalBakery foodPilot) {
         this.owner = owner; this.bindings = bindings; this.actors = actors; this.system = system; this.ready = ready; this.foodPilot = foodPilot;
-        planning = new FrontierV3OwnedGroupTradePlanning(ready);
+        planning = new FrontierV3OwnedGroupTradePlanning(ready, dispatcher -> bindings.economyReady(bindings.economies().get(dispatcher).owner));
     }
     long priceRevision() { return planning.priceRevision(); }
+    long provisionTarget(SubjectId dispatcher, long tick) { return planning.provisionTarget(dispatcher, tick); }
     java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>> prospectiveExports(long tick) { return planning.prospectiveExports(tick); }
     java.util.function.Supplier<List<TradeMarketPricing.Offer>> pricing(long tick) { return planning.pricing(tick); }
     /** True means this continuation owns the trade adapter visit. */

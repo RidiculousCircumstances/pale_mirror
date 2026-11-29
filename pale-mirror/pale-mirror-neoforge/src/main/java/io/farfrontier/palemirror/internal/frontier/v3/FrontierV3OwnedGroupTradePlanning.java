@@ -46,6 +46,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     private record Step(Optional<GroupTradeJob> job, boolean exhausted, Optional<Priced> pricing, boolean awaitingPrice) {
         Step(Optional<GroupTradeJob> job, boolean exhausted) { this(job, exhausted, Optional.empty(), false); }
     }
+    private record ProvisionNeed(Candidate candidate, int items, long expires, boolean routed) { }
     private record PriceWait(GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid) { }
     private record Priced(TradeMarketPricing.Offer offer, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
             List<SubjectId> crew, Optional<SubjectId> asset, SubjectId account, SubjectId receiver,
@@ -129,6 +130,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         Map<String, Object> provisionObservation = Map.of();
         Map<String, Object> valuation = Map.of();
         Priced advice;
+        ProvisionNeed provisionNeed;
         PriceWait priceWait;
         Task(Input input, Candidate choice, int ordinal) {
             this.input = input; latestInput = input; geometry = input.geometry();
@@ -211,6 +213,20 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
             var choice = candidates.get(candidate); var home = choice.home(); var merchandise = choice.seller().stock().resources();
             gate = "FILTERING";
+            if (sources == null) {
+                sources = choice.seller().sources().values().stream().filter(value -> ResourceStorageSelection.permitsWithdrawal(value.container(), choice.seller().trade().owner().subject(),
+                        Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                        .filter(value -> choice.prospective()
+                                ? value.container().storage().orElseThrow().filter().accepts(choice.ask().itemKind())
+                                : FungibleResourceCustodySupport.accountsAt(merchandise, value.container().storage().orElseThrow().endpoint().custody()).stream()
+                                    .anyMatch(account -> merchandise.unclaimedQuantity(account.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind()) > 0))
+                        .sorted(Comparator.comparing(value -> value.container().id())).toList();
+                receivers = input.stores().values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), input.buyer().owner().subject(), choice.ask().itemKind(),
+                        Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).sorted(Comparator.comparing(value -> value.container().id())).toList();
+            }
+            // Reject an empty commercial candidate before passages, rendezvous
+            // and contact enumeration; it cannot become an executable shipment.
+            if (sources.isEmpty() || receivers.isEmpty()) { lastRefusal = sources.isEmpty() ? "NO_SOURCE_STOCK" : "NO_RECEIVING_STORE"; next(); return empty(); }
             // A technical cursor may survive many meals and stock publications.
             // Recheck this necessary zero-distance bound with current stock and
             // time before spending another route slice. Temporary worker use
@@ -227,25 +243,12 @@ final class FrontierV3OwnedGroupTradePlanning {
                 var facts = provisioning(currentChoice);
                 var minimum = forecast(currentChoice, facts, 0, 0);
                 observeProvisioning(facts, minimum);
-                if (!minimum.feasible()) { lastRefusal = "MINIMUM_PROVISIONING_" + minimum.refusal(); next(); return empty(); }
+                if (!minimum.feasible()) {
+                    lastRefusal = "MINIMUM_PROVISIONING_" + minimum.refusal();
+                    requireProvisions(currentChoice, minimum, false);
+                    next(); return empty();
+                }
             }
-            if (sources == null) {
-                // Even zero distance and no cargo require the crew's actual
-                // first meal and free capacity. Longer routes cannot repair this
-                // negative; do not request remote geometry for an unfunded crew.
-                sources = choice.seller().sources().values().stream().filter(value -> ResourceStorageSelection.permitsWithdrawal(value.container(), choice.seller().trade().owner().subject(),
-                        Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
-                        .filter(value -> choice.prospective()
-                                ? value.container().storage().orElseThrow().filter().accepts(choice.ask().itemKind())
-                                : FungibleResourceCustodySupport.accountsAt(merchandise, value.container().storage().orElseThrow().endpoint().custody()).stream()
-                                    .anyMatch(account -> merchandise.unclaimedQuantity(account.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind()) > 0))
-                        .sorted(Comparator.comparing(value -> value.container().id())).toList();
-                receivers = input.stores().values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), input.buyer().owner().subject(), choice.ask().itemKind(),
-                        Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).sorted(Comparator.comparing(value -> value.container().id())).toList();
-            }
-            // Reject an empty commercial candidate before passages, rendezvous
-            // and contact enumeration; it cannot become an executable shipment.
-            if (sources.isEmpty() || receivers.isEmpty()) { lastRefusal = sources.isEmpty() ? "NO_SOURCE_STOCK" : "NO_RECEIVING_STORE"; next(); return empty(); }
             if (knowledge == null) {
                 var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
                 sources.forEach(value -> passages.addAll(ShipmentEndpointComposition.passages(geometry, value.container().storage().orElseThrow().endpoint())));
@@ -373,6 +376,13 @@ final class FrontierV3OwnedGroupTradePlanning {
             provisionObservation = Map.of("foodAvailable", facts.foodAvailable(), "foodRequired", plan.foodItems(),
                     "foodToLoad", plan.foodToLoad(), "members", facts.roster(), "durationTicks", plan.durationTicks(), "refusal", plan.refusal());
         }
+        private void requireProvisions(Candidate choice, ExpeditionProvisioning.Plan forecast, boolean routed) {
+            if (choice.prospective() || forecast.refusal() != ExpeditionProvisioning.Refusal.FOOD_STOCK
+                    || forecast.transport() == ExpeditionProvisioning.Transport.PACK_ANIMAL && choice.asset().isEmpty()
+                    || input.finance().ledger().availableToReserve(input.buyer().owner().subject()).compareTo(choice.ask().limit()) < 0) return;
+            provisionNeed = new ProvisionNeed(choice, forecast.foodToLoad(),
+                    Math.min(input.buyer().quoteExpires(), choice.seller().trade().quoteExpires()), routed);
+        }
         private ExpeditionProvisioning.Plan forecast(Candidate choice, ProvisioningFacts facts, long outbound, long returning) {
             var rules = geometry.bootstrap().ruleset(); var life = rules.residentLife(); var policy = rules.expedition();
             var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
@@ -387,7 +397,12 @@ final class FrontierV3OwnedGroupTradePlanning {
             gate = "PROVISIONING";
             var forecast = forecast(choice, facts, outbound, returning);
             observeProvisioning(facts, forecast);
-            if (!forecast.feasible()) { lastRefusal = "PROVISIONING_" + forecast.refusal(); return Optional.empty(); }
+            if (!forecast.feasible()) {
+                lastRefusal = "PROVISIONING_" + forecast.refusal();
+                requireProvisions(choice, forecast, true);
+                return Optional.empty();
+            }
+            provisionNeed = null;
             var foodLoad = supplies(choice, forecast, free).orElse(null);
             if (foodLoad == null) { lastRefusal = "PROVISION_SOURCE_OR_CAPACITY"; return Optional.empty(); }
             var supplies = foodLoad.orders();
@@ -561,13 +576,24 @@ final class FrontierV3OwnedGroupTradePlanning {
         Optional<Step> empty() { return Optional.of(new Step(Optional.empty(), false)); }
     }
     private final Runnable ready;
+    private final java.util.function.Consumer<SubjectId> provisionChanged;
     // Each quote/dispatch option owns only its pure cursor and route subscriptions.
     // They share the settlement's existing serial Pekko owner and CPU budget.
     private List<Task> tasks = List.of();
     private Task task, selectedTask;
     private Input basis, currentInput;
     private final Map<String, Priced> prices = new LinkedHashMap<>();
+    private final Map<OptionKey, ProvisionNeed> provisions = new LinkedHashMap<>();
     private long priceRevision;
+    long provisionTarget(SubjectId dispatcher, long tick) {
+        var input = currentInput;
+        if (input == null) return 0;
+        return provisions.values().stream().filter(need -> need.expires() > tick)
+                .filter(need -> need.candidate().home().transport().owner().subject().equals(dispatcher)
+                        && commerciallyCurrent(input, need.candidate()))
+                .min(Comparator.comparing(ProvisionNeed::routed).reversed().thenComparingInt(ProvisionNeed::items))
+                .map(ProvisionNeed::items).orElse(0);
+    }
     long priceRevision() { return priceRevision; }
     java.util.function.Supplier<List<TradeMarketPricing.Offer>> pricing(long tick) {
         var input = currentInput; var published = prices.values().stream().filter(entry -> !entry.prospective()).toList();
@@ -582,7 +608,11 @@ final class FrontierV3OwnedGroupTradePlanning {
                 .map(value -> new TradeMarketPricing.ProspectiveExport(value.offer(), value.bid().limit(),
                         input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw())).toList();
     }
-    void clearPricing() { if (!prices.isEmpty()) { prices.clear(); priceRevision++; } currentInput = null; }
+    void clearPricing() {
+        if (!prices.isEmpty()) { prices.clear(); priceRevision++; }
+        provisions.clear();
+        currentInput = null;
+    }
     private void price(Priced next, Input input, long tick) {
         if (!next.current(input, tick)) return;
         prices.values().removeIf(value -> value.offer().expires() <= tick);
@@ -593,10 +623,14 @@ final class FrontierV3OwnedGroupTradePlanning {
     private int nextTask;
     private long retryAfter;
     private int nextOrdinal;
-    FrontierV3OwnedGroupTradePlanning(Runnable ready) { this.ready = ready; }
+    FrontierV3OwnedGroupTradePlanning(Runnable ready, java.util.function.Consumer<SubjectId> provisionChanged) {
+        this.ready = ready;
+        this.provisionChanged = provisionChanged;
+    }
     Optional<GroupTradeJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick,
             Optional<java.util.function.Consumer<CandidateOutcome>> outcomes) {
         currentInput = input;
+        provisions.values().removeIf(need -> need.expires() <= tick || !commerciallyCurrent(input, need.candidate()));
         if (!tasks.isEmpty() && (basis.buyer().sequence() != input.buyer().sequence()
                 || input.buyer().quoteExpires() <= tick)) clear();
         if (tasks.isEmpty()) {
@@ -655,6 +689,13 @@ final class FrontierV3OwnedGroupTradePlanning {
                     var step = result.observation().result().orElseThrow();
                     if (step.awaitingPrice() || step.exhausted()) outcomes.ifPresent(sink -> sink.accept(cursor.outcome(step)));
                     step.pricing().ifPresent(value -> price(value, input, tick));
+                    if (step.exhausted() || step.awaitingPrice()) {
+                        var option = OptionKey.of(cursor.candidates.getFirst());
+                        var next = cursor.provisionNeed;
+                        var old = next == null ? provisions.remove(option) : provisions.put(option, next);
+                        if ((old == null ? 0 : old.items()) != (next == null ? 0 : next.items()))
+                            provisionChanged.accept(option.dispatcher().subject());
+                    }
                     if (step.awaitingPrice()) {
                         var evaluated = step.pricing().orElseThrow();
                         cursor.priceWait = new PriceWait(evaluated.ask(), evaluated.bid());

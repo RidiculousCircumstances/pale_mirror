@@ -39,7 +39,8 @@ final class FrontierV3OwnedTrade {
         long cash = bindings.finance().state().map(value -> value.ledger().availableToReserve(home).raw()).orElse(0L);
         return new FrontierV3OwnedManufacturing.Market(cash, homes.stream().map(value -> value.group.priceRevision()).toList(),
                 homes.stream().map(value -> value.group.pricing(tick)).toList(),
-                homes.stream().map(value -> value.group.prospectiveExports(tick)).toList(), tick, policy.switchingSavingsPermille(), policy.labourValuePerTick());
+                homes.stream().map(value -> value.group.prospectiveExports(tick)).toList(), tick, policy.switchingSavingsPermille(), policy.labourValuePerTick(),
+                homes.stream().mapToLong(value -> value.group.provisionTarget(home, tick)).max().orElse(0));
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
     private final class Home {

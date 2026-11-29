@@ -21,17 +21,17 @@ final class FrontierV3OwnedManufacturing {
      * qualification remains in the existing off-thread preparation. */
     record Market(long cash, List<Long> revisions, List<java.util.function.Supplier<List<TradeMarketPricing.Offer>>> prices,
             List<java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>>> prospective,
-            long tick, int switchingSavings, long labour) {
+            long tick, int switchingSavings, long labour, long provisionTarget) {
         Market { revisions = List.copyOf(revisions); prices = List.copyOf(prices); prospective = List.copyOf(prospective); }
-        Object basis() { return List.of(cash, revisions); }
+        Object basis() { return List.of(cash, revisions, provisionTarget); }
         OwnedProductionDemand.Result calculate(Input input) {
-            var domestic = input.calculate(SourcingMarket.none());
+            var domestic = input.calculate(SourcingMarket.none(), Optional.empty(), List.of(), provisionTarget);
             var offered = prices.stream().flatMap(value -> value.get().stream()).toList();
             var sources = TradeMarketPricing.sourcingOffers(domestic.supply(), input.home(), offered, labour, tick);
             var exports = TradeMarketPricing.preferredProspective(prospective.stream().flatMap(value -> value.get().stream()).toList(), labour)
                     .stream().filter(value -> value.lane().seller().equals(input.home())).toList();
             if (sources.isEmpty() && exports.isEmpty()) return domestic;
-            return input.calculate(new SourcingMarket(cash, switchingSavings, Map.of(), sources), Optional.empty(), exports);
+            return input.calculate(new SourcingMarket(cash, switchingSavings, Map.of(), sources), Optional.empty(), exports, provisionTarget);
         }
     }
     record Input(FrontierBootstrap bootstrap, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
@@ -60,10 +60,10 @@ final class FrontierV3OwnedManufacturing {
         }
         OwnedProductionDemand.Result calculate(SourcingMarket market) { return calculate(market, Optional.empty()); }
         private OwnedProductionDemand.Result calculate(SourcingMarket market, Optional<SettlementProductionPlan> accepted) {
-            return calculate(market, accepted, List.of());
+            return calculate(market, accepted, List.of(), 0);
         }
         private OwnedProductionDemand.Result calculate(SourcingMarket market, Optional<SettlementProductionPlan> accepted,
-                List<TradeMarketPricing.ProspectiveExport> exports) {
+                List<TradeMarketPricing.ProspectiveExport> exports, long provisionTarget) {
             var rules = rules();
             var food = HouseholdFoodDemand.calculate(rules, living, activities, stock, tick);
             var initialCrops = accepted.map(value -> OwnedCropDemand.read(rules, food, Map.of(), value.supply()))
@@ -97,7 +97,8 @@ final class FrontierV3OwnedManufacturing {
             var needs = new ArrayList<>(fields); needs.addAll(weapons);
             needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()).stream()
                     .map(need -> continuingTimber ? need.supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY) : need).toList());
-            var result = plan(food, needs, sources, expenses, market, accepted, exports);
+            long breadTarget = Math.addExact(food.breadTarget(), provisionTarget);
+            var result = plan(breadTarget, needs, sources, expenses, market, accepted, exports);
             var cropNeeds = OwnedCropDemand.read(rules, food, result.rawShortfalls(), accepted.map(SettlementProductionPlan::supply).orElse(result.supply()));
             fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, cropNeeds, economy.permissions())).orElse(List.of());
             long logs = Math.max(Math.ceilDiv(fuel, burn), timberMissing(result));
@@ -105,17 +106,17 @@ final class FrontierV3OwnedManufacturing {
             withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs, continuingTimber)).orElse(List.of()).stream()
                     .map(need -> continuingTimber ? need.supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY) : need).toList());
             withTimber.addAll(mining.map(value -> OwnedMiningEquipmentDemand.read(rules, value, living, result.rawShortfalls())).orElse(List.of()));
-            return withTimber.equals(needs) ? result : plan(food, withTimber, sources, expenses, market, accepted, exports);
+            return withTimber.equals(needs) ? result : plan(breadTarget, withTimber, sources, expenses, market, accepted, exports);
         }
         long timberMissing(OwnedProductionDemand.Result result) {
             var rules = rules();
             return rules.forestry().harvests().stream().mapToLong(profile -> result.rawShortfalls().getOrDefault(profile.outputItem(), 0L)).sum();
         }
-        private OwnedProductionDemand.Result plan(HouseholdFoodDemand.Demand food, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources, Map<String, Long> expenses, SourcingMarket market,
+        private OwnedProductionDemand.Result plan(long breadTarget, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources, Map<String, Long> expenses, SourcingMarket market,
                 Optional<SettlementProductionPlan> accepted, List<TradeMarketPricing.ProspectiveExport> exports) {
             var rules = rules();
             var input = new OwnedProductionDemand.Input(rules, home, stock, stores, needs, equipment, activities, stations,
-                    living, Map.of(FoodCatalog.BREAD, food.breadTarget(), rules.clinical().bandage(), OwnedClinicalDemand.bandages(rules.clinical(), clinical, living, stock),
+                    living, Map.of(FoodCatalog.BREAD, breadTarget, rules.clinical().bandage(), OwnedClinicalDemand.bandages(rules.clinical(), clinical, living, stock),
                             GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules, economy, security).target()), sources, tick, window(), expenses);
             var timber = forest.map(this::timberArrivals).orElse(OwnedProductionDemand.TimedSupply.EMPTY);
             return accepted.map(value -> OwnedProductionDemand.calculate(input, value, incoming, timber))

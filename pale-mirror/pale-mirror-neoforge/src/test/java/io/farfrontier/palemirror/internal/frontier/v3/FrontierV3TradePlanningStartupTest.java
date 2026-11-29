@@ -14,7 +14,7 @@ class FrontierV3TradePlanningStartupTest {
         var home = boot.settlements().getFirst().id();
         var participant = GoodsParticipantDeclarations.initial(boot).participants().get(home);
         var buyer = TradeOwnerState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.TRADE, home), Set.of(boot.settlements().getFirst().residents().getFirst().id()), participant);
-        var group = new FrontierV3OwnedGroupTradePlanning(() -> {});
+        var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {});
         var groupInput = new FrontierV3OwnedGroupTradePlanning.Input(null, buyer, null, Map.of(), null, null, List.of(), 0, List.of());
         assertDoesNotThrow(() -> { group.reconcile(groupInput); });
         assertTrue(group.complete());
