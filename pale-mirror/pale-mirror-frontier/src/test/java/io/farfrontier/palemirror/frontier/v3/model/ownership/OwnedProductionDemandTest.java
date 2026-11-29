@@ -463,6 +463,34 @@ class OwnedProductionDemandTest {
         return plan.steps().stream().flatMap(step -> step.preparation().stream()).filter(order -> order.recipe().equals(BakeryRecipes.BREAD)).mapToInt(StationSupplyOrder::batches).sum();
     }
 
+    @Test void coldForgeCanAllocateAnIngotToRestoreForestryBeforeMoreFuelExists() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        String iron = "minecraft:iron_ingot";
+        String axeKind = "minecraft:iron_axe";
+        var fixture = batchStock(Map.of(iron, 2));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+        var forge = station("cold_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var axe = new ExactItemStack(new SubjectId("item:spent-axe"), HOME, axeKind, 1,
+                new InventoryCustody.ContainerSlot(fixture.stores().getFirst().id(), 0), new ItemCondition(250, 249));
+        var tool = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, axe.id()),
+                axe, Map.of(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.FORESTRY, HOME), Set.of(ActorActivityKind.FORESTRY)));
+        var need = new EquipmentDemand("forestry", List.of(rules.forestry().tool()), 1, 12, 160)
+                .supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY);
+        var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(rules, HOME, fixture.stock(), fixture.stores(),
+                List.of(need), List.of(tool), household, List.of(forge), List.of(worker), Map.of(FoodCatalog.BREAD, 20L),
+                List.of(), 0, new SupplyPlanningWindow(rules.residentLife().dayTicks())));
+        var plan = SettlementProductionPlanning.choose(rules, guardEconomy(0), fixture.stock(), fixture.stores(),
+                List.of(tool), List.of(worker), household, List.of(forge), List.of(), demand, 0);
+        var step = plan.step(forge.owner()).orElseThrow(() -> new AssertionError(diagnostic(demand)));
+        var order = step.preparation().orElseThrow();
+        assertEquals("pale_mirror:repair_iron_axe", order.recipe().value());
+        assertEquals(Optional.of(axe), order.maintenance());
+        assertEquals(Map.of(iron, 1), order.materials());
+        assertTrue(step.fuelPort().isEmpty());
+        assertTrue(rules.production().require(new ProductionRecipe.Id("pale_mirror:make_iron_axe")).requiresCombustion());
+    }
+
     @ParameterizedTest @CsvSource({"249, false, false, false", "243, false, false, false", "243, true, false, false", "243, true, true, false", "243, true, true, true"})
     void aRepairCanBeFundedBeforeTheForesterReturnsTheUsableAxe(int damage, boolean borrowed, boolean hasFuel, boolean ovenWaiting) {
         String iron = "minecraft:iron_ingot";

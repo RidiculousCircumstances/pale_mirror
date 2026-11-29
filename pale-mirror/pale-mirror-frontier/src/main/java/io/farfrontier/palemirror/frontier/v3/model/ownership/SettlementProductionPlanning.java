@@ -142,7 +142,7 @@ public final class SettlementProductionPlanning {
             if (speed == 0) continue;
             long perBatch = ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed);
             long backed = backedHeat(step.id(), step.fuels(), step.fuelPort(), station, couriers, tick);
-            if (order.maintenance().isPresent()) backed -= station.machine().burnRemaining(tick);
+            if (order.maintenance().isPresent() && step.fuelPort().isPresent()) backed -= station.machine().burnRemaining(tick);
             var supplied = allocation.prepare(step, recipe, limit, existing || order.maintenance().isPresent() || allocation.hasPickup(step.id()),
                     couriers, perBatch, backed);
             if (supplied.isEmpty()) {

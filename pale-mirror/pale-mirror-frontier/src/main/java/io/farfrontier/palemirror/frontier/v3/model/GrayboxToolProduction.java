@@ -1,5 +1,10 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
+import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanningRules;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolAbilities;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolCatalog;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolDefinition;
 import java.util.*;
 
 /** Initial content only. Recipe execution and equipment selection have no material/tool-name branches. */
@@ -47,6 +52,51 @@ final class GrayboxToolProduction {
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
                 work, trade, base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
                 base.execution(), production, base.fields(), base.tools());
+    }
+    /** Attended maintenance consumes the replacement part without firing the forge.
+     * Work that produces new metal, tools or weapons keeps its declared heat need. */
+    static FrontierRuleset renewableTools(FrontierRuleset base, String id) {
+        var extractionAbilities = Set.of(ToolAbilities.CHOP, ToolAbilities.MINE, ToolAbilities.DIG, ToolAbilities.TILL, ToolAbilities.HARVEST);
+        var prior = base.production();
+        var recipes = new ArrayList<>(prior.recipes().stream().map(recipe -> {
+            if (!recipe.requiresCombustion() || !(recipe.outcome() instanceof ProductionRecipeOutcome.Repair)
+                    || base.tools().find(recipe.product().itemKind()).filter(tool ->
+                        !Collections.disjoint(tool.abilities().keySet(), extractionAbilities)).isEmpty()) return recipe;
+            return new ProductionRecipe(recipe.id(), recipe.capability(), recipe.ingredients(), recipe.product(), false,
+                    recipe.processingMode(), recipe.outcome(), recipe.nativeCraftingRecipe());
+        }).toList());
+        String axe = "minecraft:stone_axe", stone = "minecraft:cobblestone";
+        var tool = new ToolDefinition(axe, Map.of(ToolAbilities.CHOP, 1), 131, 1000, 1);
+        var definitions = new TreeMap<>(base.tools().definitions()); definitions.put(axe, tool);
+        var product = new ProductionRecipe.Product(axe, 1);
+        var fabrication = ProductionStationSpec.Capability.FABRICATION;
+        var attended = ProductionRecipe.ProcessingMode.ATTENDED;
+        recipes.add(new ProductionRecipe(new ProductionRecipe.Id("pale_mirror:make_stone_axe"), fabrication, List.of(
+                new ProductionRecipe.Ingredient(new ProductionRecipe.InputId("head"), Set.of(stone), 3),
+                new ProductionRecipe.Ingredient(new ProductionRecipe.InputId("handle"), Set.of("minecraft:stick"), 2)),
+                product, false, attended, new ProductionRecipeOutcome.Individual()).withNativeCraftingRecipes(List.of(
+                        new ProductionRecipe.Id(axe), new ProductionRecipe.Id("quark:tweaks/crafting/utility/better_stone_tools/axe"))));
+        recipes.add(new ProductionRecipe(new ProductionRecipe.Id("pale_mirror:repair_stone_axe"), fabrication,
+                new ProductionRecipe.Ingredient(Set.of(stone), 1), product, false, attended,
+                new ProductionRecipeOutcome.Repair(tool.durability() / 2)));
+        var production = new ProductionCatalog(recipes, prior.fuels(), prior.equipment(), prior.automaticPolicies(), prior.stockPolicies());
+        var work = base.workCatalog().withDefinition(new WorkCatalog.Definition(axe, WorkOperation.PRODUCE, HumanCapability.INDUSTRY, 160));
+        var oldTrade = base.goodsTrade(); var oldSupply = oldTrade.supplyPlanning();
+        var goods = new ArrayList<>(oldTrade.policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT));
+        var seed = FixedScalar.whole(5);
+        goods.add(new GoodsTradeRules.Commodity(axe, 0, 0, seed, seed,
+                new GoodsStockSpecification(GoodsStockSpecification.Representation.INDIVIDUAL, 1000)));
+        var policies = new EnumMap<GoodsPolicyKind, List<GoodsTradeRules.Commodity>>(GoodsPolicyKind.class);
+        policies.putAll(oldTrade.policies()); policies.put(GoodsPolicyKind.PUBLIC_SETTLEMENT, List.copyOf(goods));
+        var supplies = new TreeMap<>(oldSupply.commodities()); supplies.put(axe, oldSupply.require("minecraft:stone_pickaxe"));
+        var trade = new GoodsTradeRules(oldTrade.reviewInterval(), oldTrade.orderLifetime(), oldTrade.maximumBatch(), oldTrade.maximumPairReviews(),
+                policies, new SupplyPlanningRules(supplies, oldSupply.maximumOrderItems(), oldSupply.workCargoSlots(), oldSupply.personalFoodItems(),
+                        oldSupply.maximumTripCargoStacks(), oldSupply.reserves(), oldSupply.sourcing(), oldSupply.economics()), oldTrade.pricing());
+        return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
+                base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
+                work, trade, base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
+                base.execution(), production, base.fields(), new ToolCatalog(definitions), base.worldLayout(), base.forestry(), base.security(), base.ranged(),
+                base.clinical(), base.genesis());
     }
     private GrayboxToolProduction() { }
 }
