@@ -526,13 +526,14 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             }
         }
     }
-    /** A new coverage link can connect around the previously requested samples.
-     * Wake only coarse knowledge waits, never every detailed search/body. */
-    public synchronized void coverageObserved() {
-        for (var entry : java.util.List.copyOf(completed.entrySet()))
-            if (entry.getValue().result().reason().equals("DISCONNECTED_KNOWN_REGION_COVERAGE")) {
+    /** Exact samples and new links into an endpoint component can change a
+     * gap. Surveys in disconnected areas keep their independent waits. */
+    public synchronized void coverageObserved(java.util.Set<PedestrianGeometryRevision.Region> regions) {
+        for (var entry : java.util.List.copyOf(completed.entrySet())) {
+            var gap = entry.getValue().dependencies().coverage();
+            if (gap.isPresent() && regions.stream().anyMatch(gap.orElseThrow()::canAffect))
                 invalidateCompleted(entry.getKey());
-            }
+        }
     }
     @Override public synchronized boolean hasCalculation(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target,
                                                          PedestrianRouteExtent extent) {

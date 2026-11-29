@@ -257,8 +257,8 @@ final class FrontierV3ResidentNavigation {
         shortcutSurveys.values().forEach(value -> live.add(value.demand()));
         return live;
     }
-    static synchronized void coverageObserved(FrontierV3ResidentEnvironment environment) {
-        require(environment); planner.coverageObserved(); calculationReady.set(true); ready.run();
+    static synchronized void coverageObserved(FrontierV3ResidentEnvironment environment, Set<PedestrianGeometryRevision.Region> regions) {
+        require(environment); planner.coverageObserved(regions); calculationReady.set(true); ready.run();
     }
     static synchronized void geometryObserved(FrontierV3ResidentEnvironment environment, Set<BlockPosition> positions) {
         require(environment);

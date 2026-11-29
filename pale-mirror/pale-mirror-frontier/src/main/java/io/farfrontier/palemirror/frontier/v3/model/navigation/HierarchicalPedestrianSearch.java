@@ -171,7 +171,8 @@ public final class HierarchicalPedestrianSearch {
                 .map(PedestrianGeometryRevision::scope).orElse(geometry), geometry.regionalRevision()
                 .map(PedestrianGeometryRevision::geometryScope).orElse(geometry), resultDependencies(),
                 terminal != null && terminal.reason().equals("DISCONNECTED_KNOWN_REGION_COVERAGE")
-                        ? geometry.knownRegionCoverage() : java.util.Optional.empty());
+                        ? geometry.knownRegionCoverage().map(coverage -> coverage.gap(start, targets, terminal.missingGeometry()))
+                        : java.util.Optional.empty());
     }
 
     /** A positive receipt proves this route, not optimality over every explored
@@ -252,8 +253,7 @@ public final class HierarchicalPedestrianSearch {
         var before = oldRevision.orElseThrow(); var next = nextRevision.orElseThrow();
         if (!before.scope().equals(next.scope())) return Map.of("condition", "QUERY_SCOPE");
         if (!before.geometryScope().equals(next.geometryScope())) return Map.of("condition", "GEOMETRY_SCOPE");
-        if (terminal != null && dependencies().coverage().isPresent()
-                && !dependencies().coverage().equals(current.knownRegionCoverage()))
+        if (terminal != null && !dependencies().coverageMatches(current))
             return Map.of("condition", "KNOWLEDGE_COVERAGE");
         // A completed positive proof has already discarded explored
         // alternatives. Worker delivery uses the same footprint as the result

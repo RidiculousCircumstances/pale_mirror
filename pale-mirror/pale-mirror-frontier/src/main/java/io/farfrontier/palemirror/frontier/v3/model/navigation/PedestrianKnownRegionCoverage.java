@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.ImmutableRegionMap;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import java.util.*;
 
 /** Conservative support-region envelope. Connectivity permits a search, never a route.
@@ -48,6 +49,34 @@ public final class PedestrianKnownRegionCoverage {
         // An endpoint outside the declared envelope may be a separately supplied
         // departure/field overlay. Absence cannot reject that provider's facts.
         return a == null || b == null || a.equals(b);
+    }
+
+    /** A disconnected query remains useful while its endpoints are still
+     * disconnected and none of its specific survey requests have been met. */
+    record Gap(PedestrianKnownRegionCoverage basis, SurfaceAnchor start, List<SurfaceAnchor> targets,
+               Set<Region> requestedRegions, Set<Integer> endpointComponents) {
+        boolean stillMissing(PedestrianKnownRegionCoverage current) {
+            return current == basis || !current.mayConnect(List.of(start), targets)
+                    && requestedRegions.stream().noneMatch(region -> current.components.get(region) != null);
+        }
+        boolean canAffect(Region changed) {
+            return requestedRegions.contains(changed)
+                    || touches(changed.x(), changed.z()) || touches(changed.x() - 1, changed.z())
+                    || touches(changed.x() + 1, changed.z()) || touches(changed.x(), changed.z() - 1)
+                    || touches(changed.x(), changed.z() + 1);
+        }
+        private boolean touches(int x, int z) {
+            var component = basis.components.get(x, z);
+            return component != null && endpointComponents.contains(component);
+        }
+    }
+    Gap gap(SurfaceAnchor start, List<SurfaceAnchor> targets, Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> samples) {
+        var atEndpoints = new HashSet<Integer>();
+        atEndpoints.add(components.get(start.x() >> 4, start.z() >> 4));
+        targets.forEach(target -> atEndpoints.add(components.get(target.x() >> 4, target.z() >> 4)));
+        var requested = samples.stream().map(point -> new Region(point.x() >> 4, point.z() >> 4))
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        return new Gap(this, start, targets, requested, Set.copyOf(atEndpoints));
     }
 
     record ShortGap(PedestrianGeometryRevision.Region approach,

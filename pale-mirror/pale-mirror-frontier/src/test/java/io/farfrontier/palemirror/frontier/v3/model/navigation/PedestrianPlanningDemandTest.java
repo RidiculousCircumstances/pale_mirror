@@ -32,7 +32,10 @@ class PedestrianPlanningDemandTest {
             assertTrue(planner.knowledgeDemands().isEmpty());
             PedestrianRoutePlanning.query(islands, start, target);
             planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK); planner.drainChanges();
-            planner.coverageObserved();
+            planner.coverageObserved(Set.of(new PedestrianGeometryRevision.Region(12, 12)));
+            assertTrue(planner.drainChanges().isEmpty(), "independent survey must leave this subscriber and its exact samples waiting");
+            assertEquals(Set.of(new BlockPosition(24, 63, 8)), planner.knowledgeDemands(Set.of(demand)));
+            planner.coverageObserved(Set.of(new PedestrianGeometryRevision.Region(0, 1)));
             assertTrue(planner.drainChanges().stream().anyMatch(change -> change.kind() == PedestrianPlanningChange.Kind.INVALIDATED),
                     "a bridge around the old samples must also wake this exact coarse dependency");
         } catch (Exception failure) { throw new AssertionError(failure); }
@@ -103,6 +106,10 @@ class PedestrianPlanningDemandTest {
         var search = new HierarchicalPedestrianSearch(islands,start,target);
         assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, search.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK).status());
         assertTrue(search.dependencies().matches(islands));
+        var remote = coverageGround(epoch.changed(Set.of(new PedestrianGeometryRevision.Region(12, 12))),
+                Set.of(new PedestrianGeometryRevision.Region(0,0), new PedestrianGeometryRevision.Region(2,0),
+                        new PedestrianGeometryRevision.Region(12,12)), false, false);
+        assertTrue(search.dependencies().matches(remote), "regional rebasing retains the same gap across an unrelated survey");
         var alternate = coverageGround(epoch, Set.of(new PedestrianGeometryRevision.Region(0,0), new PedestrianGeometryRevision.Region(2,0),
                 new PedestrianGeometryRevision.Region(0,1), new PedestrianGeometryRevision.Region(1,1), new PedestrianGeometryRevision.Region(2,1)), false, false);
         assertFalse(search.dependencies().matches(alternate), "the envelope was read in addition to the sampled missing-region tokens");

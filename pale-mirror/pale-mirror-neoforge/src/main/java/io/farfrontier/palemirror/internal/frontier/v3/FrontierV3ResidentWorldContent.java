@@ -52,14 +52,17 @@ final class FrontierV3ResidentWorldContent {
         if (projectedSurveys.equals(surveys)) return;
         var previous = geometry.navigationGeometry();
         var next = previous;
+        var added = new HashSet<Region>();
         for (var entry : surveys.entrySet()) {
-            if (!projectedSurveys.containsKey(entry.getKey()))
+            if (!projectedSurveys.containsKey(entry.getKey())) {
                 next = next.surveyed(entry.getValue());
+                added.addAll(entry.getValue().tiles().keySet());
+            }
         }
         projectedSurveys = surveys;
         if (next == previous) return;
         geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(next));
-        FrontierV3ResidentNavigation.coverageObserved(environment);
+        FrontierV3ResidentNavigation.coverageObserved(environment, added);
     }
     /** Derived spatial data only. Keep real source rights consistent with the
      * represented declarations, without importing household jobs or authority. */
@@ -121,7 +124,7 @@ final class FrontierV3ResidentWorldContent {
                     // immutable bounds. Do not rescan every prior atlas/cell here.
                     var next = geometry.navigationGeometry().surveyed(survey);
                     geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(next));
-                    FrontierV3ResidentNavigation.coverageObserved(environment);
+                    FrontierV3ResidentNavigation.coverageObserved(environment, survey.tiles().keySet());
                     var region = survey.tiles().keySet().iterator().next();
                     var changed = java.util.stream.Stream.concat(demands.stream(), shortcuts.stream())
                             .filter(p -> p.x() >> 4 == region.x() && p.z() >> 4 == region.z())
