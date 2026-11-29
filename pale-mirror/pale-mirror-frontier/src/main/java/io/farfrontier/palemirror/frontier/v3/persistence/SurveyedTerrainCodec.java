@@ -44,6 +44,9 @@ public final class SurveyedTerrainCodec {
         }
     }
     static SurveyedTerrain read(DataInputStream in) throws IOException {
+        return read(in, SurveyedTerrain.MAX_TILES);
+    }
+    static SurveyedTerrain read(DataInputStream in, int maximumTiles) throws IOException {
         if(in.readInt()!=MAGIC || in.readUnsignedByte()!=VERSION)throw new IllegalArgumentException("unsupported surveyed terrain grammar");
         int minY=in.readShort(),maxY=in.readShort();String expected=in.readUTF();int count=in.readUnsignedShort();
         if(minY < -2048 || maxY > 2048 || minY>=maxY || count<1 || count>SurveyedTerrain.MAX_PALETTE || !expected.matches("[a-f0-9]{64}"))
@@ -56,7 +59,7 @@ public final class SurveyedTerrainCodec {
         for(int i=0;i<climateCount;i++)climates.add(new io.farfrontier.palemirror.frontier.v3.worldgen.SurfaceClimate(
                 in.readUTF(),in.readInt(),in.readInt(),in.readBoolean(),in.readBoolean()));
         int tileCount=in.readInt();
-        if(tileCount<1 || tileCount>SurveyedTerrain.MAX_TILES)throw new IllegalArgumentException("terrain tile limit exceeded");
+        if(tileCount<1 || tileCount>maximumTiles)throw new IllegalArgumentException("terrain tile limit exceeded");
         var tiles=new LinkedHashMap<Region,SurveyedTerrain.Tile>();long totalRuns=0;
         for(int t=0;t<tileCount;t++) {
             var region=new Region(in.readInt(),in.readInt());int tileMin=in.readShort(),tileMax=in.readShort();

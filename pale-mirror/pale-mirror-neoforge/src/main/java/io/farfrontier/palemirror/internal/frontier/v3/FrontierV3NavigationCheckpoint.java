@@ -50,16 +50,12 @@ final class FrontierV3NavigationCheckpoint {
             if (!input.readUTF().equals(registration.incarnation().toString())
                     || !input.readUTF().equals(registration.bootstrapSha256())
                     || input.readLong() != tick) return NavigationGeometryState.empty();
-            // The binary codecs use the exact remaining byte count for their
-            // allocation checks. A decompression stream reports only its buffer.
-            byte[] payload = input.readNBytes(MAX_IMAGE_BYTES + 1);
-            if (payload.length > MAX_IMAGE_BYTES) throw new IllegalArgumentException("navigation checkpoint expands past its byte limit");
-            try (var verified = new DataInputStream(new ByteArrayInputStream(payload))) {
-                var image = NavigationGeometryCodec.readCheckpoint(verified);
-                if (verified.read() != -1) throw new IllegalArgumentException("trailing navigation checkpoint data");
-                image.requireWithin(bounds);
-                return image;
-            }
+            // Read the same compressed image the writer can publish. The codec
+            // decodes bounded entries directly, without a second uncompressed copy.
+            var image = NavigationGeometryCodec.readCheckpoint(input);
+            if (input.read() != -1) throw new IllegalArgumentException("trailing navigation checkpoint data");
+            image.requireWithin(bounds);
+            return image;
         }
     }
     static void writeImage(Path target, WorldRegistration registration, long tick, NavigationGeometryState image) throws IOException {

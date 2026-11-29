@@ -24,14 +24,18 @@ public final class NavigationGeometryCodec {
         for (var survey : geometry.surveys().values()) SurveyedTerrainCodec.write(out, survey);
     }
     public static NavigationGeometryState readCheckpoint(DataInputStream in) throws IOException {
-        var observed = read(in);
+        long revision = in.readLong();
+        // A decompressor only reports its buffered bytes. Build the overlay
+        // from decoded entries without allocating against an unchecked count.
+        var cells = readCells(in, Integer.MAX_VALUE, false);
+        var definitions = readDefinitions(in, NavigationGeometryState.MAX_DEFINITIONS);
         int size = in.readInt();
         if (size < 0 || size > io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain.MAX_TILES)
             throw new IllegalArgumentException("unbounded navigation survey checkpoint");
         var surveyed = NavigationGeometryState.empty();
-        for (int i = 0; i < size; i++) surveyed = surveyed.surveyed(SurveyedTerrainCodec.read(in));
+        for (int i = 0; i < size; i++) surveyed = surveyed.surveyed(SurveyedTerrainCodec.read(in, 1));
         if (surveyed.surveys().size() != size) throw new IllegalArgumentException("duplicate checkpoint survey column");
-        return new NavigationGeometryState(observed.revision(), observed.cells(), observed.definitions(), surveyed.surveys());
+        return new NavigationGeometryState(revision, cells, definitions, surveyed.surveys());
     }
     private static void writeCells(DataOutputStream out, Map<BlockPosition, NavigationObservation> cells) throws IOException {
         out.writeInt(cells.size());
@@ -104,11 +108,15 @@ public final class NavigationGeometryCodec {
             }
     }
     private static Map<BlockPosition, NavigationObservation> readCells(DataInputStream in, int bound) throws IOException {
+        return readCells(in, bound, true);
+    }
+    private static Map<BlockPosition, NavigationObservation> readCells(DataInputStream in, int bound, boolean sizedInput) throws IOException {
         // Every entry needs at least position(12), kind(4), presence(1) and
         // dependency count(4). Bound allocation by this actual byte-array image,
         // independently of the smaller command batch limit supplied by callers.
         int count = in.readInt();
-        if (count < 0 || count > bound || count > in.available() / 21) throw new IllegalArgumentException("unbounded geometry cells");
+        if (count < 0 || count > bound || sizedInput && count > in.available() / 21)
+            throw new IllegalArgumentException("unbounded geometry cells");
         var cells = new LinkedHashMap<BlockPosition, NavigationObservation>();
         for (int i = 0; i < count; i++) {
             var position = FrontierWorldStateCodec.readPosition(in);
