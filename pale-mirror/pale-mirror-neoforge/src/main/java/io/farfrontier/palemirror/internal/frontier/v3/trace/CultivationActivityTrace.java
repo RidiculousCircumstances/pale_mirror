@@ -14,6 +14,7 @@ public final class CultivationActivityTrace {
         for (var job : state.jobs().values()) {
             var facts = new TreeMap<String, Object>(); facts.put("site", job.site().value()); facts.put("phaseSince", job.changedAt());
             job.goal().ifPresent(value -> facts.put("goal", value.toString()));
+            job.stock().ifPresent(use -> facts.put("stockStage", use.request().getClass().getSimpleName()));
             job.delivery().ifPresent(order -> {
                 if (order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
                     facts.put("load", portion.lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
@@ -38,6 +39,9 @@ public final class CultivationActivityTrace {
         facts.put("ordinaryWork", input.ordinaryWork()); facts.put("staffing", input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor()));
         facts.put("authorityPermits", execution != null && input.authority().permitsActuation(execution)); facts.put("arrival", input.arrival().isPresent());
         facts.put("stockRevision", input.stock().revision()); facts.put("toolRevision", input.tool().revision()); facts.put("transferUnavailable", input.transferUnavailable());
+        var lease = input.stock().access().get(state.owner());
+        if (lease != null) facts.put("stockHolder", lease.activity().execution().actorId().value());
+        facts.put("stockVisitAvailable", CultivationWorkReview.stockVisitAvailable(state, input.stock()));
         facts.put("bodyTravelling", input.body().travel().isPresent()); facts.put("coldBody", input.coldActor().isPresent());
         facts.put("harvestDemand", input.harvestDemand());
         facts.put("harvestDeliveryQuantity", input.harvestDeliveryQuantity());
@@ -47,6 +51,9 @@ public final class CultivationActivityTrace {
             facts.put("coldSource", surface != null && surface.permitsCold(cycle,work.target().cellId()));
             facts.put("nativeSource", surface != null && surface.permitsNative(cycle,work.target().cellId()));
             facts.put("savedCell", surface != null && surface.saved().containsKey(work.target().cellId()));
+            var progress = work.progress();
+            facts.put("labourComplete", input.tick() >= progress.evaluatedAtTick()
+                    && progress.completedAt(input.tick()) == progress.requiredMilliWork());
             facts.put("sourceLoadingColumns", surface == null ? -1 : surface.loading().size());
         }
         ActivityTrace.record(scope, execution, "field-decision", ActivityTrace.Kind.DECISION, result, "INPUT:" + reason, input.actor().value(), input.tick(), state.revision(),
