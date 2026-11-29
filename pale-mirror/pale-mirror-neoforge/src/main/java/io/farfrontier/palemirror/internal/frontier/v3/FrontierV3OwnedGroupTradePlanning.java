@@ -205,9 +205,23 @@ final class FrontierV3OwnedGroupTradePlanning {
             // The bounded route window should investigate actual goods against
             // the buyer's economic deadlines before spending it on alternatives
             // from earlier seller/commodity enumeration order.
-            return options.stream().sorted(Comparator.comparing(Candidate::prospective)
+            var ordered = options.stream().sorted(Comparator.comparing(Candidate::prospective)
                     .thenComparing(choice -> priorities.get(choice.bid().itemKind()))
                     .thenComparingLong(choice -> distances.get(choice.seller().trade().owner().subject()))).toList();
+            record OfferFamily(SubjectId seller, String item) { }
+            var seen = new HashSet<OfferFamily>();
+            var first = new ArrayList<Candidate>();
+            var alternatives = new ArrayList<Candidate>();
+            for (var choice : ordered) {
+                var family = new OfferFamily(choice.seller().trade().owner().subject(), choice.ask().itemKind());
+                // Partitions the same stock-backed offer's crew and vehicle
+                // options. These alternatives retain their economic order and
+                // can use idle room after independent offers get a turn.
+                if (!choice.prospective() && seen.add(family)) first.add(choice);
+                else alternatives.add(choice);
+            }
+            first.addAll(alternatives);
+            return List.copyOf(first);
         }
         Optional<Step> advance() {
             var budget = PreparationSliceBudget.bounded(8);
