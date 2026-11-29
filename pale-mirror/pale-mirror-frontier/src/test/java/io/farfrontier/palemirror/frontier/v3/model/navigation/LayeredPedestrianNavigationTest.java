@@ -75,7 +75,9 @@ class LayeredPedestrianNavigationTest {
                 finish(map, SurfaceAnchor.at(1, 60, 0), SurfaceAnchor.at(46, 63, 0)).status());
     }
     @Test void severalIsolatedTargetsDoNotFloodTheLargeGroundComponent() {
-        var isolated = List.of(SurfaceAnchor.at(21, 70, 1), SurfaceAnchor.at(22, 70, 1), SurfaceAnchor.at(35, 70, 1));
+        // The first two points have incoming portals across a region seam,
+        // but every directed predecessor remains on the same raised island.
+        var isolated = List.of(SurfaceAnchor.at(15, 70, 1), SurfaceAnchor.at(16, 70, 1), SurfaceAnchor.at(35, 70, 1));
         var map = geometry(new WorldBounds(0, 0, 256, 256), (x, z) -> {
             var raised = SurfaceAnchor.at(x, 70, z);
             var ground = SurfaceAnchor.at(x, 63, z);

@@ -88,6 +88,7 @@ public final class HierarchicalPedestrianSearch {
     private PedestrianCalculationMemory.Read preparedRead;
     private PedestrianRegionDependencies preparedDependencies;
     private boolean destinationChecked;
+    private boolean destinationCellChecked;
     private boolean coverageChecked;
     private int endpointsChecked;
     private int destinationNode, destinationEdge, destinationDirection = -1, destinationPortal;
@@ -667,17 +668,20 @@ public final class HierarchicalPedestrianSearch {
     private int probeDestination(Node goal, SurfaceAnchor station, Node source) {
         var local = regions.get(goal.tile());
         if (source.equals(goal)) { work++; return 1; }
-        if (local.unknown()) {
-            // Unknown elsewhere in a chunk says nothing about this goal's
-            // incoming component. Exhaust its bounded exact frontier first.
-            if (destinationProbe == null) destinationProbe = new PedestrianLocalSearch(geometry, station, start, surface -> {
-                var tile = PedestrianRegion.Tile.at(surface);
-                dependencies.put(tile, geometry.regionalRevision().map(revision -> revision.at(tile.x(), tile.z())).orElse(geometry.version()));
-            }, true);
+        if (!destinationCellChecked && (local.unknown() || multipleTargets() && PedestrianLocalSearch.nearby(start, station))) {
+            // A finite island can have incoming portals from another tile.
+            // Explore its actual directed neighbours before allowing it to
+            // trigger expansion across the entire source component.
+            if (destinationProbe == null) destinationProbe = new PedestrianLocalSearch(geometry, station, start,
+                    surface -> observeTile(PedestrianRegion.Tile.at(surface)), true,
+                    multipleTargets() ? OPTIMISTIC_LOCAL_WORK : Long.MAX_VALUE);
             work += destinationProbe.advance(Math.toIntExact(turnLimit - work), mayContinue);
             if (!destinationProbe.finished()) return 0;
             if (destinationProbe.knowledgeBlocked()) return -2;
-            return destinationProbe.disconnected() ? -1 : 1;
+            if (destinationProbe.disconnected()) return -1;
+            if (destinationProbe.result() != null || local.unknown()) return 1;
+            if (work >= turnLimit || !mayContinue.getAsBoolean()) return 0;
+            destinationCellChecked = true;
         }
         if (destinationDirection < 0) {
             work++;
@@ -712,6 +716,7 @@ public final class HierarchicalPedestrianSearch {
     }
     private void clearDestinationProbe() {
         destinationProbe = null;
+        destinationCellChecked = false;
         destinationNode = destinationEdge = destinationPortal = 0;
         destinationDirection = -1;
         destinationLinks = null;
