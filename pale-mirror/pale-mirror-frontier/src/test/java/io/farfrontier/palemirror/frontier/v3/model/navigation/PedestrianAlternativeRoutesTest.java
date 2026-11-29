@@ -85,4 +85,15 @@ class PedestrianAlternativeRoutesTest {
         assertTrue(advance(routes, 1).orElseThrow().isEmpty());
         assertTrue(routes.exhausted());
     }
+
+    @Test void unusableEndpointsDoNotEachRequireAnOwnerRoundTrip() {
+        var alternatives = java.util.stream.IntStream.rangeClosed(0, 12)
+                .mapToObj(i -> i == 12 ? "ready" : "empty-" + i).toList();
+        var routes = new PedestrianAlternativeRoutes<>(alternatives,
+                endpoint -> endpoint.equals("ready") ? List.of(READY) : List.of(), 2);
+        var prepared = PedestrianRoutePlanning.prepareCursor(planner(new HashSet<>()),
+                PedestrianCalculationMemory.empty(), () -> advance(routes, 16));
+
+        assertEquals("ready", prepared.observation().result().orElseThrow().orElseThrow().value());
+    }
 }

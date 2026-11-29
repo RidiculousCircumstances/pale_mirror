@@ -46,34 +46,33 @@ public final class PedestrianAlternativeRoutes<T> {
 
     public Optional<Optional<PedestrianRouteCandidates.Selected<T>>> advance(BiFunction<SurfaceAnchor, List<SurfaceAnchor>, PedestrianRouteRequest> request,
             SurfaceAnchor start, Predicate<SurfaceAnchor> eligible, PreparationSliceBudget budget) {
-        boolean complete = next == alternatives.size();
-        if (complete || (selectionTurn && !groups.isEmpty())) {
-            selectionTurn = false;
-            var selected = complete ? select(request, start, budget)
-                    : PedestrianRoutePlanning.prefetchWhileRunnable(() -> select(request, start, budget));
-            if (complete || (selected.isPresent() && selected.orElseThrow().isPresent())) {
-                exhausted = selected.isPresent() && selected.orElseThrow().isEmpty();
-                return selected;
+        while (budget.hasCapacity()) {
+            boolean complete = next == alternatives.size();
+            if (complete || (selectionTurn && !groups.isEmpty())) {
+                selectionTurn = false;
+                var selected = complete ? select(request, start, budget)
+                        : PedestrianRoutePlanning.prefetchWhileRunnable(() -> select(request, start, budget));
+                if (complete || selected.flatMap(result -> result).isPresent()) {
+                    exhausted = selected.isPresent() && selected.orElseThrow().isEmpty();
+                    return selected;
+                }
             }
+            if (contacts == null) {
+                if (!budget.tryAcquire()) break;
+                if (next == catalog.size()) catalog.add(List.copyOf(describeContacts.apply(alternatives.get(next))));
+                contacts = new PedestrianContactSet(catalog.get(next));
+            }
+            if (!contacts.advance(eligible, budget)) break;
+            var targets = contacts.targets();
+            for (int offset = 0; offset < targets.size(); offset += PedestrianRouteRequest.MAX_TARGETS) {
+                groups.add(new Group<>(alternatives.get(next),
+                        targets.subList(offset, Math.min(targets.size(), offset + PedestrianRouteRequest.MAX_TARGETS))));
+            }
+            routes.extendTo(groups.size());
+            next++;
+            contacts = null;
+            selectionTurn = true;
         }
-        if (contacts == null) {
-            if (!budget.tryAcquire()) return Optional.empty();
-            if (next == catalog.size()) catalog.add(List.copyOf(describeContacts.apply(alternatives.get(next))));
-            contacts = new PedestrianContactSet(catalog.get(next));
-        }
-        if (!contacts.advance(eligible, budget)) {
-            routes.prefetchPending();
-            return Optional.empty();
-        }
-        var targets = contacts.targets();
-        for (int offset = 0; offset < targets.size(); offset += PedestrianRouteRequest.MAX_TARGETS) {
-            groups.add(new Group<>(alternatives.get(next),
-                    targets.subList(offset, Math.min(targets.size(), offset + PedestrianRouteRequest.MAX_TARGETS))));
-        }
-        routes.extendTo(groups.size());
-        next++;
-        contacts = null;
-        selectionTurn = true;
         routes.prefetchPending();
         return Optional.empty();
     }
