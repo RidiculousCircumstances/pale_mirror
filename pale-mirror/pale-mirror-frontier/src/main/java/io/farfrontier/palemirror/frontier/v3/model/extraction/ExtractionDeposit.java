@@ -71,10 +71,29 @@ public record ExtractionDeposit(ExtractionSite site, Map<Long, CellState> cells,
     /** Known source/standing clearance; development permission is a separate owner decision. */
     public List<ExtractionLayout.Cell> accessibleSources(Set<Long> reserved) {
         return site.layout().cells().stream().filter(cell -> cells.get(cell.id()).disposition() == Disposition.PRESENT
-                && !reserved.contains(cell.id()) && cell.prerequisites().stream().allMatch(id ->
-                    cells.get(id).knownBlock().equals(site.layout().require(id).definition().after())
-                    || io.farfrontier.palemirror.frontier.v3.model.geometry.KnownBlockClearance
-                        .emptyCollision(cells.get(id).knownBlock().kind()))).toList();
+                && !reserved.contains(cell.id()) && cell.prerequisites().stream().allMatch(this::cleared)).toList();
+    }
+    private boolean cleared(long id) {
+        var known = cells.get(id).knownBlock();
+        return known.equals(site.layout().require(id).definition().after())
+                || io.farfrontier.palemirror.frontier.v3.model.geometry.KnownBlockClearance.emptyCollision(known.kind());
+    }
+    /** Outstanding permitted cuts for one mineral, including the target. An
+     * external solid obstruction or unopened required cell invalidates the branch. */
+    public Set<Long> remainingCuts(long target) {
+        if (cells.get(target).disposition() != Disposition.PRESENT) return Set.of();
+        var pending = new ArrayDeque<Long>(); var visited = new HashSet<Long>(); var cuts = new HashSet<Long>();
+        pending.add(target);
+        while (!pending.isEmpty()) {
+            long id = pending.removeFirst();
+            if (!visited.add(id)) continue;
+            if (id == target || !cleared(id)) {
+                if (!development.openedCells().contains(id) || cells.get(id).disposition() != Disposition.PRESENT) return Set.of();
+                cuts.add(id);
+            }
+            pending.addAll(site.layout().require(id).prerequisites());
+        }
+        return Set.copyOf(cuts);
     }
     public ExtractionDeposit observe(long cellId, long expectedRevision, BlockExtraction.Block actual) {
         return transition(cellId, expectedRevision, Disposition.EXTERNALLY_CHANGED, actual, cells.get(cellId).extractionOperation());

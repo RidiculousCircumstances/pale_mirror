@@ -4,7 +4,6 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
-import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.EquipmentDemand;
@@ -104,28 +103,14 @@ final class FrontierV3OwnedManufacturing {
                     .orElseGet(() -> OwnedProductionDemand.calculate(input, market, incoming, timber, exports));
         }
         private List<SupplyPlanner.Process> mineralCapacity(ExtractionOwnerState input) {
-            var rules = rules();
             var labour = new TreeMap<String, Long>();
-            living.stream().filter(worker -> worker.capability(HumanCapability.EXTRACTION) > 0).forEach(worker -> labour.put(worker.id().value(), workTicks()));
-            if (labour.isEmpty()) return List.of();
-            // A surveyed prospect has neither an admitted opening nor completed access
-            // prerequisites. It remains discovery input, never dated production backing.
-            var remaining = new HashMap<BlockExtraction.Definition, Integer>();
-            input.sources().values().forEach(source -> source.deposit().available(Set.of())
-                    .forEach(cell -> remaining.merge(cell.definition(), 1, Math::addExact)));
-            var result = new ArrayList<SupplyPlanner.Process>();
-            for (var entry : remaining.entrySet().stream().sorted(Comparator.comparing(value -> value.getKey().id())).toList()) {
-                var material = entry.getKey(); if (material.outputPolicy() == BlockExtraction.OutputPolicy.CLEARING) continue;
-                var output = material.coldOutput().getFirst();
-                // Excavation also exposes access spoil, which is not necessarily
-                // an economic commodity and cannot become a supply-planner node.
-                if (!rules.goodsTrade().supplyPlanning().commodities().containsKey(output.itemKind())) continue;
-                long duration = rules.workCatalog().require(material.before().kind(), WorkOperation.EXTRACT).workUnits();
-                result.add(new SupplyPlanner.Process("mining-capacity:" + home.value() + "/" + material.id(), output.itemKind(), output.quantity(), Map.of(), 0, Map.of(), 0,
-                        duration, duration, Math.min(entry.getValue(), rules.goodsTrade().supplyPlanning().maximumOrderItems()), duration, labour));
-            }
-            return List.copyOf(result);
+            // Mining demand itself can create the staffing mandate. Current
+            // authorizations apply only to worker admission.
+            living.stream().filter(worker -> worker.capability(HumanCapability.EXTRACTION) > 0)
+                    .forEach(worker -> labour.put(worker.id().value(), workTicks()));
+            return OwnedMiningWork.capacity(rules(), input, labour);
         }
+
         private List<SupplyPlanner.Process> timberCapacity(ForestryOwnerState forest) {
             var rules = rules();
             var origin = FrontierWorldStateSupport.settlement(bootstrap, home).anchor();

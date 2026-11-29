@@ -18,24 +18,29 @@ class MiningToolRenewalTest {
     private static final SubjectId HOME = BOOTSTRAP.settlements().getFirst().id();
     private static final List<ResidentProfile> LIVING = BOOTSTRAP.settlements().getFirst().residents().stream()
             .map(value -> HumanPopulation.initialProfile(BOOTSTRAP, value, 0)).toList();
-    private static ExtractionOwnerState mines(int count) {
+    private static ExtractionOwnerState mines(int count) { return mines(count, false); }
+    private static ExtractionOwnerState mines(int count, boolean fuel) {
         var materials = RULES.extraction().nativeSources().orElseThrow().materials();
         var stone = RULES.extraction().source();
         var dirt = materials.stream().filter(value -> value.before().kind().equals("minecraft:dirt")).findFirst().orElseThrow();
         var iron = materials.stream().filter(value -> value.before().kind().equals("minecraft:iron_ore")).findFirst().orElseThrow();
+        var coal = materials.stream().filter(value -> value.before().kind().equals("minecraft:coal_ore")).findFirst().orElseThrow();
         var sources = new HashMap<SubjectId, ExtractionOwnerState.Source>();
         for (int n = 0; n < count; n++) {
             var areaId = new SubjectId("area:mine-" + n); var id = new SubjectId("mine:renewal-" + n);
             var origin = new BlockPosition(n * 32, 64, 0); var standing = new SurfaceAnchor(origin.offset(-1, 0, 0));
-            var layout = ExtractionLayout.surveyed(List.of(new ExtractionLayout.Cell(1, origin.offset(0, 2, 0), standing, stone, Set.of()),
+            var material = fuel ? coal : iron;
+            var cuts = new ArrayList<>(List.of(new ExtractionLayout.Cell(1, origin.offset(0, 2, 0), standing, stone, Set.of()),
                     new ExtractionLayout.Cell(2, origin.offset(0, 1, 0), standing, dirt, Set.of(1L)),
-                    new ExtractionLayout.Cell(3, origin, standing, iron, Set.of(2L))), List.of(standing), standing, Map.of(standing.support(), stone.before()));
-            var target = new NativeMineralTarget(areaId, iron.id(), origin, FacilityFacing.WEST, standing);
+                    new ExtractionLayout.Cell(3, origin, standing, material, Set.of(2L))));
+            if (fuel) cuts.add(new ExtractionLayout.Cell(4, standing.support().offset(0, 1, 1), standing, iron, Set.of()));
+            var layout = ExtractionLayout.surveyed(cuts, List.of(standing), standing, Map.of(standing.support(), stone.before()));
+            var target = new NativeMineralTarget(areaId, material.id(), origin, FacilityFacing.WEST, standing);
             var site = new ExtractionSite(id, HOME, layout, Set.of(), new ExtractionOrigin.Surveyed(WorldTerrainSurvey.Producer.NATIVE_GENERATOR,
                     BOOTSTRAP.worldId(), "a".repeat(64), target));
             var area = new SiteUseState.Area(areaId, SiteUseState.Kind.EXTRACTION,
                     new BlockVolume(origin.offset(-16, -4, -16), origin.offset(15, 16, 15)), Set.of(HOME));
-            sources.put(id, new ExtractionOwnerState.Source(ExtractionDeposit.initial(site, Set.of(1L, 2L, 3L)),
+            sources.put(id, new ExtractionOwnerState.Source(ExtractionDeposit.initial(site, cuts.stream().map(ExtractionLayout.Cell::id).collect(java.util.stream.Collectors.toSet())),
                     new SiteUseState.Operation(SiteUseState.Kind.EXTRACTION, id), Map.of(areaId, area),
                     Set.of(new SiteUseState.Grant(areaId, SiteUseState.Kind.EXTRACTION, HOME, n + 1)), Optional.empty()));
         }
@@ -55,6 +60,32 @@ class MiningToolRenewalTest {
                 "the same pick handles stone then iron; one source cannot employ two miners at once");
         assertEquals(4, demands.stream().mapToLong(EquipmentDemand::plannedWear).sum(), "actual operation wear remains one stone + one soil + two iron");
         assertTrue(OwnedMiningEquipmentDemand.read(RULES, mines(1), LIVING, Map.of()).isEmpty(), "covered materials do not order idle mining equipment");
+    }
+    @Test void coalBehindTwoCutsRequestsOnlyTheRelatedEquipmentAndReadyWork() {
+        var state = mines(1, true);
+        var source = state.sources().values().iterator().next(); var deposit = source.deposit();
+        var coal = Map.of("minecraft:coal", 1L);
+        var labour = Map.of(LIVING.getFirst().id().value(), 2_000L);
+        assertEquals(List.of(1L, 4L), deposit.available(Set.of()).stream().map(ExtractionLayout.Cell::id).toList());
+        var capacity = OwnedMiningWork.capacity(RULES, state, labour).stream()
+                .filter(process -> process.product().equals("minecraft:coal")).findFirst().orElseThrow();
+        long opening = List.of(1L, 2L, 3L).stream().map(deposit.site().layout()::require).mapToLong(cell ->
+                RULES.workCatalog().require(cell.definition().before().kind(), WorkOperation.EXTRACT).workUnits()).sum();
+        assertEquals(0, capacity.recipesAvailableBy(opening - 1));
+        assertEquals(1, capacity.recipesAvailableBy(opening));
+        assertEquals(List.of(1L), OwnedMiningWork.candidates(state, coal).stream().map(value -> value.cell().id()).toList());
+        long expectedWear = List.of(1L, 2L, 3L).stream().map(deposit.site().layout()::require)
+                .mapToLong(cell -> cell.definition().toolRequirement().wear()).sum();
+        assertEquals(expectedWear, OwnedMiningEquipmentDemand.read(RULES, state, LIVING, coal).stream().mapToLong(EquipmentDemand::plannedWear).sum());
+
+        var closed = ExtractionDeposit.initial(deposit.site(), Set.of(1L, 3L, 4L));
+        var blocked = deposit.observe(2, 1, new BlockExtraction.Block("minecraft:bedrock", Map.of()));
+        for (var unavailable : List.of(closed, blocked)) {
+            var unavailableSource = new ExtractionOwnerState.Source(unavailable, source.operation(), source.areas(), source.grants(), Optional.empty());
+            var unavailableState = new ExtractionOwnerState(state.owner(), 1, Map.of(deposit.site().id(), unavailableSource), Optional.empty(), 0, 0, Map.of());
+            assertTrue(OwnedMiningWork.capacity(RULES, unavailableState, labour).stream().noneMatch(process -> process.product().equals("minecraft:coal")));
+            assertTrue(OwnedMiningWork.candidates(unavailableState, coal).isEmpty());
+        }
     }
     @Test void independentSourcesStillNeedIndependentUsablePicks() {
         var demands = demands(2); var shovel = tool("shovel", "stone_shovel", 100); var secondShovel = tool("shovel-2", "stone_shovel", 100);

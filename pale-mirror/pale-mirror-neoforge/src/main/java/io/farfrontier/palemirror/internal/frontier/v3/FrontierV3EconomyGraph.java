@@ -309,8 +309,11 @@ final class FrontierV3EconomyGraph {
                 facts.put("admittedCuts", sources.size());
                 facts.put("sourceAvailability", sources.stream().limit(8).map(source -> {
                     var deposit = source.deposit(); var cells = deposit.site().layout();
+                    var accessible = deposit.accessibleSources(Set.of());
+                    var available = accessible.stream().filter(cell -> deposit.development().openedCells().contains(cell.id())).toList();
                     return row("site", deposit.site().id().value(), "opened", deposit.development().openedCells().size(),
-                            "available", deposit.available(Set.of()).size(), "accessible", deposit.accessibleSources(Set.of()).size(),
+                            "available", available.size(), "accessible", accessible.size(),
+                            "availableMaterial", available.stream().filter(cell -> cell.definition().equals(material)).count(),
                             "firstPresent", cells.cells().stream().filter(cell -> cell.definition().equals(material)
                                     && deposit.cells().get(cell.id()).disposition() == io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionDeposit.Disposition.PRESENT)
                                     .findFirst().map(cell -> row("cell", cell.id(), "position", cell.source(),

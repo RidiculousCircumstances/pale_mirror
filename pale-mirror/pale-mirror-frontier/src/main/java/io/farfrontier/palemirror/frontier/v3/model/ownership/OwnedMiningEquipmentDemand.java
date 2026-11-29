@@ -2,7 +2,6 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
-import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import java.util.*;
 
@@ -29,9 +28,8 @@ public final class OwnedMiningEquipmentDemand {
         // into independently reserved stone/iron-cut pools.
         var work = new HashMap<String, Work>();
         for (var source : mines.sources().values()) {
-            if (!OwnedMiningWork.needed(source.deposit(), missing)) continue;
-            for (var cell : source.deposit().site().layout().cells()) {
-                if (source.deposit().cells().get(cell.id()).disposition() != ExtractionDeposit.Disposition.PRESENT) continue;
+            for (long id : OwnedMiningWork.neededCuts(source.deposit(), missing)) {
+                var cell = source.deposit().site().layout().require(id);
                 var tool = cell.definition().toolRequirement();
                 work.computeIfAbsent(tool.ability(), ignored -> new Work(tool)).add(tool,
                         rules.workCatalog().require(cell.definition().before().kind(), WorkOperation.EXTRACT).workUnits(), source.deposit().site().id());
