@@ -141,7 +141,13 @@ public final class OwnedMiningSourceSelection {
                 }
                 routeReason = result.reason(); routeAwaitable = result.awaitable();
                 traceGate = "ROUTE_" + result.status() + (result.awaitable() ? "_WAIT" : "_TERMINAL");
-                if (result.status() == PedestrianRouteResult.Status.FOUND) { reachable = true; break; }
+                if (result.status() == PedestrianRouteResult.Status.FOUND) {
+                    if (plan.layout().preservesApproach(result.route())) { reachable = true; break; }
+                    // This path reaches the entrance before the cut, but loses
+                    // one of its supports. Another origin may keep a real approach.
+                    traceGate = "ENTRANCE_APPROACH_DEPENDS_ON_CUT";
+                    rejectedRoutes++; PedestrianRoutePlanning.retireCompletedReadPhase(); continue;
+                }
                 if (result.awaitable()) { pendingOrigins.add(index); waits.add(request); }
                 else {
                     rejectedRoutes++;

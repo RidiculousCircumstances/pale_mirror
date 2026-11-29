@@ -112,6 +112,29 @@ class OwnedMiningSourceSelectionTest {
         while (result.isEmpty() && !Thread.currentThread().isInterrupted()) result = step(selection, WORLD, routes).result();
         assertTrue(result.orElseThrow().isPresent()); assertEquals(2, calls.get());
     }
+    @Test void mineOpeningCannotUseItsPlannedCutAsTheReturnStep() {
+        var preview = selection();
+        park(preview, (geometry, from, to) -> waiting());
+        var first = step(preview, WORLD, (geometry, from, to) -> found(from, to)).result().orElseThrow().orElseThrow();
+        var unsafe = first.site().layout();
+        var ledge = new SurfaceAnchor(unsafe.cells().getFirst().source());
+        var selection = selection();
+        park(selection, (geometry, from, to) -> waiting());
+        var checked = new AtomicInteger();
+        PedestrianRoutePlanner routes = (geometry, from, to) -> {
+            if (!to.equals(unsafe.entrance())) return found(from, to);
+            checked.incrementAndGet();
+            var path = new ArrayList<>(found(from, ledge).route());
+            var finalLeg = found(ledge, to).route();
+            path.addAll(finalLeg.subList(1, finalLeg.size()));
+            return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, path, 1, 1, "test:approach-uses-cut-ledge");
+        };
+        Optional<Optional<ExtractionOwnerState.Pending>> result = Optional.empty();
+        while (result.isEmpty() && !Thread.currentThread().isInterrupted()) result = step(selection, WORLD, routes).result();
+        assertTrue(checked.get() > 0);
+        assertNotEquals(unsafe.entrance(), result.orElseThrow().orElseThrow().site().layout().entrance());
+    }
+
     @Test void aChangedSelectedEntranceCannotBorrowTheOldPositivePlan() {
         var selection = selection(); var entrance = new AtomicReference<SurfaceAnchor>();
         park(selection, (geometry, from, to) -> { entrance.set(to); return waiting(); });

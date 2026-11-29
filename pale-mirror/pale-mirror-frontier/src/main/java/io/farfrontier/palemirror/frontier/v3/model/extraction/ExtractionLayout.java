@@ -75,6 +75,12 @@ public final class ExtractionLayout {
         this(cells, fixedBlocks, accessSurfaces, entrance, Optional.of(new StorageSocket(container)), storagePort,
                 infrastructureIds, terrainSupports, terrainIds);
     }
+    /** A proven approach needs a standing support after every planned cut. */
+    public boolean preservesApproach(List<SurfaceAnchor> path) {
+        return path.stream().map(SurfaceAnchor::support).map(cellsByPosition::get).filter(Objects::nonNull)
+                .allMatch(cell -> cell.definition().before().equals(cell.definition().after()));
+    }
+
     /** A surveyed face uses independently selected storage and declares no fabricated site infrastructure. */
     public static ExtractionLayout surveyed(List<Cell> cells, List<SurfaceAnchor> surfaces, SurfaceAnchor entrance,
             Map<BlockPosition, BlockExtraction.Block> knownTerrain) {
