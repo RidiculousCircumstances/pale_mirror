@@ -10,6 +10,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OwnedDepartureKnowledgeTest {
+    @Test void serviceParkingWaitsWhenTheOwnedDepartureLosesBlockEvidence() {
+        var world = new WorldId("frontier:unobserved-parking");
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(world, 140L,
+                FrontierRulesets.installed("frontier-v3-ranged-guards-r34")));
+        var bounds = state.bootstrap().bounds();
+        var origin = SurfaceAnchor.at(bounds.minX() + 16, state.bootstrap().terrain().baselineSupportY(), bounds.minZ() + 16);
+        var unknown = NavigationObservation.unavailable(NavigationObservation.Kind.CHUNK_UNAVAILABLE);
+        state = state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(
+                state.navigationGeometry().observe(0, Map.of(origin.support(), unknown, origin.support().offset(0, 1, 0), unknown))));
+        var actor = new SubjectId("resident:owned-contact");
+        var facts = new ActorActuationFacts(world, actor, ActorLocation.standingOn(origin, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER),
+                Optional.empty(), Optional.empty(), false);
+        var departure = KnownPedestrianRouteKnowledge.forFrontier(state);
+        var clearance = ServiceClearanceRoutes.fromOwned(state, facts, departure, Set.of());
+        var unavailable = assertThrows(KnownPedestrianNavigation.RouteUnavailable.class, () -> clearance.knowledge().localMovementRoutes(origin));
+        assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, unavailable.status());
+        assertTrue(ServiceAreaDestinations.select(clearance, actor, origin, Set.of(), surface -> true, surface -> true).isEmpty());
+        assertTrue(ServiceAreaDestinations.selectTransientClearance(clearance, actor, origin, Set.of(), surface -> true, surface -> true).isEmpty());
+    }
+
     @Test void onlySupportedPublicParkingCanFinishClearanceAndAnInteriorSidestepCannot() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:public-clearance"), 139L,
                 FrontierRulesets.installed("frontier-v3-furnished-restaurant-r38")));

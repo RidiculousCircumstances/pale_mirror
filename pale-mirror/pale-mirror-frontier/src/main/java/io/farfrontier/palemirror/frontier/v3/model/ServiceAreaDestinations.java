@@ -1,7 +1,9 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -36,7 +38,8 @@ public final class ServiceAreaDestinations {
             SurfaceAnchor start, Set<SurfaceAnchor> excluded,
             java.util.function.Predicate<SurfaceAnchor> available,
             java.util.function.Predicate<SurfaceAnchor> reachable) {
-        var local = clearance.knowledge().localMovementRoutes(start);
+        var local = knownLocalRoutes(clearance.knowledge(), start);
+        if (local.isEmpty()) return Optional.empty();
         var candidates = local.keySet().stream().filter(surface -> !surface.equals(start))
                 .sorted(java.util.Comparator.comparingLong((SurfaceAnchor surface) ->
                         Math.abs((long) surface.x() - start.x()) + Math.abs((long) surface.y() - start.y())
@@ -69,7 +72,8 @@ public final class ServiceAreaDestinations {
             java.util.function.Predicate<SurfaceAnchor> reachable) {
         // Local traffic clearance must not wait for a whole-world hierarchical
         // route when the same geometry already proves a bounded sidestep.
-        var local = knowledge.localMovementRoutes(start);
+        var local = knownLocalRoutes(knowledge, start);
+        if (local.isEmpty()) return Optional.empty();
         var nearby = local.keySet().stream().filter(candidate -> !candidate.equals(start))
                 .sorted(java.util.Comparator.comparingLong((SurfaceAnchor candidate) ->
                         Math.abs((long) candidate.x() - start.x()) + Math.abs((long) candidate.y() - start.y())
@@ -87,6 +91,16 @@ public final class ServiceAreaDestinations {
                 candidate -> hasStandingClearance(candidate, excluded) && available.test(candidate) && !temporary.test(candidate),
                 route -> routeAllowed.test(route) && reachable.test(route.getLast()))
                 .map(receipt -> receipt.route().getLast());
+    }
+
+    private static Map<SurfaceAnchor, List<SurfaceAnchor>> knownLocalRoutes(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor start) {
+        try {
+            return knowledge.localMovementRoutes(start);
+        } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+            // A verified departure is required for both searches. A new geometry
+            // publication lets the caller try this optional movement again.
+            return Map.of();
+        }
     }
 
     /** Idle placement leaves a pedestrian-width gap; this is not a route obstacle policy. */
