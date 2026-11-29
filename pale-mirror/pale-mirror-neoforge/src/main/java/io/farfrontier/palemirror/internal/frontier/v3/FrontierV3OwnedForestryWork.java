@@ -945,7 +945,7 @@ final class FrontierV3OwnedForestryWork {
             if (routes == null) {
                 var candidates = candidates();
                 candidateCount = candidates.size();
-                routes = new PedestrianAlternativeRoutes<>(candidates, this::contacts, 2);
+                routes = PedestrianAlternativeRoutes.sharedSearch(candidates, this::contacts, 2);
             }
             return routes.advance((start, targets) -> knowledge.routeToAnyRequest(start, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT),
                     origin, knowledge::clearStation, PreparationSliceBudget.bounded(24)).map(result -> Optional.of(

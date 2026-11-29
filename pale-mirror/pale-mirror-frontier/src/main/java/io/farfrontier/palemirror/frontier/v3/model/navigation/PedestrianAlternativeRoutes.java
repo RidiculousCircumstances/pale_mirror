@@ -3,30 +3,47 @@ package io.farfrontier.palemirror.frontier.v3.model.navigation;
 import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-/** Streams one route demand per group of interchangeable contacts of an endpoint. */
+/** Streams route demands over eligible contacts, keeping the exact selected endpoint. */
 public final class PedestrianAlternativeRoutes<T> {
-    private record Group<T>(T alternative, List<SurfaceAnchor> targets) { }
+    private record Group<T>(List<SurfaceAnchor> targets, Function<PedestrianRouteResult, T> selected) { }
 
     private final List<T> alternatives;
     private final Function<T, List<SurfaceAnchor>> describeContacts;
     private final int window;
+    private final boolean sharedSearch;
     private final List<List<SurfaceAnchor>> catalog = new ArrayList<>();
     private final List<Group<T>> groups = new ArrayList<>();
-    private PedestrianRouteCandidates<T> routes;
+    private final Map<SurfaceAnchor, T> sharedContacts = new LinkedHashMap<>();
+    private PedestrianRouteCandidates<Group<T>> routes;
     private PedestrianContactSet contacts;
     private int next;
     private boolean selectionTurn, exhausted;
 
     public PedestrianAlternativeRoutes(List<T> alternatives, Function<T, List<SurfaceAnchor>> describeContacts, int window) {
+        this(alternatives, describeContacts, window, false);
+    }
+
+    /** Equally eligible endpoints may share a search whose result names the chosen contact. */
+    public static <T> PedestrianAlternativeRoutes<T> sharedSearch(List<T> alternatives,
+            Function<T, List<SurfaceAnchor>> describeContacts, int window) {
+        return new PedestrianAlternativeRoutes<>(alternatives, describeContacts, window, true);
+    }
+
+    private PedestrianAlternativeRoutes(List<T> alternatives, Function<T, List<SurfaceAnchor>> describeContacts,
+            int window, boolean sharedSearch) {
         this.alternatives = List.copyOf(alternatives);
         this.describeContacts = describeContacts;
         this.window = window;
+        this.sharedSearch = sharedSearch;
         routes = new PedestrianRouteCandidates<>(0, window);
     }
 
@@ -38,6 +55,7 @@ public final class PedestrianAlternativeRoutes<T> {
 
     public void refreshDescriptions() {
         groups.clear();
+        sharedContacts.clear();
         routes = new PedestrianRouteCandidates<>(0, window);
         contacts = null;
         next = 0;
@@ -49,6 +67,7 @@ public final class PedestrianAlternativeRoutes<T> {
         while (budget.hasCapacity()) {
             boolean complete = next == alternatives.size();
             if (complete || (selectionTurn && !groups.isEmpty())) {
+                if (complete) addSharedGroup();
                 selectionTurn = false;
                 var selected = complete ? select(request, start, budget)
                         : PedestrianRoutePlanning.prefetchWhileRunnable(() -> select(request, start, budget));
@@ -63,12 +82,7 @@ public final class PedestrianAlternativeRoutes<T> {
                 contacts = new PedestrianContactSet(catalog.get(next));
             }
             if (!contacts.advance(eligible, budget)) break;
-            var targets = contacts.targets();
-            for (int offset = 0; offset < targets.size(); offset += PedestrianRouteRequest.MAX_TARGETS) {
-                groups.add(new Group<>(alternatives.get(next),
-                        targets.subList(offset, Math.min(targets.size(), offset + PedestrianRouteRequest.MAX_TARGETS))));
-            }
-            routes.extendTo(groups.size());
+            addContacts(alternatives.get(next), contacts.targets());
             next++;
             contacts = null;
             selectionTurn = true;
@@ -77,12 +91,36 @@ public final class PedestrianAlternativeRoutes<T> {
         return Optional.empty();
     }
 
+    private void addContacts(T alternative, List<SurfaceAnchor> targets) {
+        if (sharedSearch) {
+            for (var point : targets) {
+                sharedContacts.putIfAbsent(point, alternative);
+                if (sharedContacts.size() == PedestrianRouteRequest.MAX_TARGETS) addSharedGroup();
+            }
+            return;
+        }
+        for (int offset = 0; offset < targets.size(); offset += PedestrianRouteRequest.MAX_TARGETS) {
+            groups.add(new Group<>(targets.subList(offset, Math.min(targets.size(), offset + PedestrianRouteRequest.MAX_TARGETS)),
+                    ignored -> alternative));
+        }
+        routes.extendTo(groups.size());
+    }
+
+    private void addSharedGroup() {
+        if (sharedContacts.isEmpty()) return;
+        var selected = Map.copyOf(sharedContacts);
+        groups.add(new Group<>(List.copyOf(sharedContacts.keySet()), route ->
+                Objects.requireNonNull(selected.get(route.destination().orElseThrow()), "route chose a foreign contact")));
+        sharedContacts.clear();
+        routes.extendTo(groups.size());
+    }
+
     private Optional<Optional<PedestrianRouteCandidates.Selected<T>>> select(BiFunction<SurfaceAnchor, List<SurfaceAnchor>, PedestrianRouteRequest> request,
             SurfaceAnchor start, PreparationSliceBudget budget) {
         return routes.advance(index -> {
             var group = groups.get(Math.toIntExact(index));
-            return Optional.of(new PedestrianRouteCandidates.Choice<>(group.alternative(),
-                    request.apply(start, group.targets())));
-        }, budget);
+            return Optional.of(new PedestrianRouteCandidates.Choice<>(group, request.apply(start, group.targets())));
+        }, budget).map(result -> result.map(choice ->
+                new PedestrianRouteCandidates.Selected<>(choice.value().selected().apply(choice.route()), choice.route())));
     }
 }

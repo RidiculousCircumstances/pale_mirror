@@ -56,6 +56,24 @@ class PedestrianAlternativeRoutesTest {
         fail("pending warehouse hid the reachable warehouse");
     }
 
+    @Test void equallyEligibleEndpointsShareOneSearchAndUseItsExactContact() {
+        var farther = SurfaceAnchor.at(3, 63, 0);
+        var routes = PedestrianAlternativeRoutes.sharedSearch(List.of("pending", "ready", "also-ready"),
+                endpoint -> endpoint.equals("pending") ? List.of(farther) : List.of(READY), 2);
+        var queries = new HashSet<List<SurfaceAnchor>>();
+        for (int turn = 0; turn < 6; turn++) {
+            var prepared = PedestrianRoutePlanning.prepareCursor(planner(queries),
+                    PedestrianCalculationMemory.empty(), () -> advance(routes, 3));
+            var selected = prepared.observation().result().flatMap(value -> value);
+            if (selected.isEmpty()) continue;
+            assertEquals("ready", selected.orElseThrow().value());
+            assertEquals(READY, selected.orElseThrow().route().destination().orElseThrow());
+            assertEquals(Set.of(List.of(farther, READY)), queries);
+            return;
+        }
+        fail("no destination was selected from the shared contacts");
+    }
+
     @Test void metadataYieldsAndEmptyAlternativeDoNotConsumeAnUnpreparedChoice() {
         var reads = new AtomicInteger();
         var routes = new PedestrianAlternativeRoutes<>(List.of("empty", "ready"), key -> {
