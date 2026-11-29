@@ -54,9 +54,18 @@ final class FrontierV3OwnedProductionStations {
         this.bootstrap = bootstrap; this.residents = residents; this.system = system; this.ready = ready; this.bindings = bindings; this.manufacture = manufacture; this.deadline = Objects.requireNonNull(deadline);
         entries = bindings.stations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Entry::new).toList();
         byOwner = entries.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(entry -> entry.handle.owner, java.util.function.Function.identity()));
+        entries.forEach(entry -> entry.handle.state().ifPresent(entry::scheduleCurrent));
     }
     int size() { return entries.size(); }
-    void adoptCompleted(ServerLevel level, int index) { entries.get(index).adoptCompleted(level); }
+    void adoptCompleted(ServerLevel level, int index) {
+        var entry = entries.get(index);
+        if (entry.reply == null) entry.handle.state().ifPresent(entry::scheduleCurrent);
+        else entry.adoptCompleted(level);
+    }
+    static boolean hasCurrentDeadline(ProductionStationOwnerState state) {
+        return state.nextReviewTick() < Long.MAX_VALUE
+                && state.machine().operation().filter(operation -> !operation.transformed()).isPresent();
+    }
     /** A clock/contact renewal never enters supply selection or manufacture. */
     void resumeCurrentReviews(ServerLevel level, FrontierV3PhysicalTransitionBudget budget) {
         // A local adoption can reschedule its own overdue key. Hold repeats
@@ -75,7 +84,9 @@ final class FrontierV3OwnedProductionStations {
             if (entry.reply != null) continue; // Reconciliation must be adopted before another mutation.
             state = entry.handle.state().orElseThrow();
             var stock = entry.handle.stock.state().orElse(null);
-            if (stock != null && state.machine().operation().isPresent() && !state.machine().operation().orElseThrow().transformed()) entry.reviewCurrent(level, state, stock);
+            if (stock == null) entry.waitForCurrentInput(level, state);
+            else if (state.machine().operation().filter(operation -> !operation.transformed()).isPresent())
+                entry.reviewCurrent(level, state, stock);
         }
         deferred.forEach(entry -> entry.handle.state().ifPresent(entry::scheduleCurrent));
     }
@@ -165,8 +176,10 @@ final class FrontierV3OwnedProductionStations {
             reviewCurrent(level, state, stock);
         }
         private void scheduleCurrent(ProductionStationOwnerState state) {
-            if (state.machine().operation().filter(operation -> !operation.transformed()).isPresent() && state.nextReviewTick() < Long.MAX_VALUE)
-                currentReviews.schedule(handle.owner, state.nextReviewTick());
+            if (hasCurrentDeadline(state)) currentReviews.schedule(handle.owner, state.nextReviewTick());
+        }
+        private void waitForCurrentInput(ServerLevel level, ProductionStationOwnerState state) {
+            if (hasCurrentDeadline(state)) currentReviews.schedule(handle.owner, Math.max(state.nextReviewTick(), level.getGameTime() + 1));
         }
         private void reviewCurrent(ServerLevel level, ProductionStationOwnerState state, ResourceStockState stock) {
             if (reply != null) return;
@@ -194,19 +207,36 @@ final class FrontierV3OwnedProductionStations {
             var authorityView = worker.authorityView().orElse(null);
             var authority = authorityView == null ? null : authorityView.state();
             var bodyView = worker.bodyView().orElse(null);
-            if (authority == null || bodyView == null) return;
+            if (authority == null || bodyView == null) {
+                waitForCurrentInput(level, state);
+                return;
+            }
             if (reviewed >= 0 && level.getGameTime() < state.nextReviewTick() && stockRevision == stock.revision()
                     && authorityRevision == authorityView.sequence() && bodyRevision == bodyView.sequence()) return;
             var body = bodyView.state(); boolean arrived = false;
             var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), worker.declaration().id()));
-            if (entity instanceof Villager resident) {
-                var binding = body.body().recovery().current().get(ActorBodyId.recoveryBindingId(worker.declaration().id()));
-                var facts = ActorActuationFacts.owned(body.body().owner(), body.body().location(), Optional.ofNullable(binding), authority);
-                arrived = binding != null && facts.executionAdmitted() && FrontierV3ActorActuation.current(facts,
-                        new ActorActuationId(new ActorBodyId(worker.declaration().id(), binding.authorityEpoch()), state.worker().orElseThrow().execution()), resident)
-                        && FrontierV3SemanticMovement.arrived(level, resident, state.station().workerStation());
+            var execution = state.worker().orElseThrow().execution();
+            boolean needsAttendance = state.pending().isEmpty() && !state.machine().operation().orElseThrow().transformed();
+            if (authority.permitsActuation(execution) && body.travel().isEmpty()
+                    && body.body().location().supportingSurface().equals(state.station().workerStation())) {
+                if (entity instanceof Villager resident) {
+                    var binding = body.body().recovery().current().get(ActorBodyId.recoveryBindingId(worker.declaration().id()));
+                    var facts = ActorActuationFacts.owned(body.body().owner(), body.body().location(), Optional.ofNullable(binding), authority);
+                    if (binding != null && facts.executionAdmitted() && FrontierV3ActorActuation.current(facts,
+                            new ActorActuationId(new ActorBodyId(worker.declaration().id(), binding.authorityEpoch()), execution), resident))
+                        arrived = FrontierV3SemanticMovement.arrived(level, resident, state.station().workerStation());
+                    else if (needsAttendance) {
+                        waitForCurrentInput(level, state);
+                        return;
+                    }
+                } else {
+                    arrived = FrontierV3BodyVacancy.read(level, body).isPresent();
+                    if (!arrived && needsAttendance) {
+                        waitForCurrentInput(level, state);
+                        return;
+                    }
+                }
             }
-            else arrived = FrontierV3BodyVacancy.read(level, body).isPresent() && body.travel().isEmpty() && body.body().location().supportingSurface().equals(state.station().workerStation());
             var definition = bootstrap.ruleset().workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE);
             int speed = ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), definition, bootstrap.ruleset().workCatalog());
             var attendance = new ProductionStationReview.Attendance(authority, body, arrived, speed);

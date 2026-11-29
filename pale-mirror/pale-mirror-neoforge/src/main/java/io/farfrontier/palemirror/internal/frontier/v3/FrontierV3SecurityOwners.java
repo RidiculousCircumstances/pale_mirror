@@ -1039,7 +1039,12 @@ final class FrontierV3SecurityOwners {
                 if (opened && cultivations.values().stream().allMatch(value -> value.state().isPresent())) bindings.fieldsRecovered.complete(null);
                 ready.run(); return this;
             }).onMessage(StationPublished.class, message -> {
-                var state = message.projection().state(); stations.get(state.owner().subject()).published(message.projection());
+                var state = message.projection().state();
+                var station = stations.get(state.owner().subject());
+                boolean recovered = station.state().isEmpty();
+                station.published(message.projection());
+                if (recovered && FrontierV3OwnedProductionStations.hasCurrentDeadline(state))
+                    bindings.economicCompletionReady(state.owner());
                 var home = activities.get(state.home()); if (home != null) home.actor.tell(new PersistentSettlementActivity.StationChanged(state));
                 bindings.nativeStockReady(state.home()); bindings.economicClientReady(message.projection().state().owner());
                 bindings.staffingReady(state.home()); ready.run(); return this;
