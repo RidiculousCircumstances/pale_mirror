@@ -53,18 +53,17 @@ final class FrontierV3ResidentStaffing {
             if (phase == 1) {
                 if (input.production().isPresent() && rules.labour().entries().containsKey(ResidentWorkKind.PRODUCTION)) {
                     var production = input.production().orElseThrow();
-                    var living = input.people().stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
-                            .map(person -> person.authority().profile().orElseThrow()).toList();
-                    var food = HouseholdFoodDemand.calculate(rules, living, production.household(), production.stock(), input.tick());
-                    manufacturing = production.manufacturing().calculate();
                     var retained = production.household().people().entrySet().stream().filter(entry -> entry.getValue().production().isPresent()).map(Map.Entry::getKey)
                             .collect(java.util.stream.Collectors.toSet());
-                    int target = StationSupplyPlanning.workerTarget(rules, production.stations(), production.stock(),
-                            production.manufacturing().equipment(), living, production.household().people().values().stream()
+                    var candidates = input.people().stream().filter(person -> person.authority().alive()
+                                    && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
+                            .map(person -> person.authority().profile().orElseThrow()).filter(person -> !retained.contains(person.id())).toList();
+                    var staffing = StationSupplyPlanning.staffing(rules, production.stations(), production.stock(),
+                            production.manufacturing().equipment(), candidates, production.household().people().values().stream()
                                     .flatMap(person -> person.production().stream()).filter(HouseholdProductionJob::occupiesStation).map(job -> job.station().id())
                                     .collect(java.util.stream.Collectors.toSet()), retained.size(), input.tick(), production.arrivedSupplies());
-                    demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, target, target,
-                            rules.labour().entries().get(ResidentWorkKind.PRODUCTION).priority(), retained));
+                    demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, staffing.target(), staffing.target(),
+                            rules.labour().entries().get(ResidentWorkKind.PRODUCTION).priority(), retained, Set.of(), Optional.of(staffing.eligible())));
                 }
                 phase++; return Optional.empty();
             }

@@ -7,6 +7,9 @@ import java.util.*;
 /** Production stages one economic order. An appointment requires a batch
  * supported by current station inventory. Arrival binds its actual lots. */
 public final class StationSupplyPlanning {
+    public record Staffing(int target, Set<SubjectId> eligible) {
+        public Staffing { eligible = Set.copyOf(eligible); }
+    }
     private StationSupplyPlanning() { }
     public static boolean requiresWorker(ProductionCatalog recipes, ProductionStationOwnerState station) {
         return station.supply().filter(order -> recipes.require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.ATTENDED).isPresent();
@@ -30,13 +33,29 @@ public final class StationSupplyPlanning {
     public static int workerTarget(FrontierRuleset rules, Collection<ProductionStationOwnerState> stations,
             ResourceStockState stock, Collection<ExactEquipmentState> equipment,
             Collection<ResidentProfile> living, Set<SubjectId> occupiedStations, int retained, long tick, List<LogisticsJob> arrivedSupplies) {
+        return staffing(rules, stations, stock, equipment, living, occupiedStations, retained, tick, arrivedSupplies).target();
+    }
+    public static Staffing staffing(FrontierRuleset rules, Collection<ProductionStationOwnerState> stations,
+            ResourceStockState stock, Collection<ExactEquipmentState> equipment,
+            Collection<ResidentProfile> candidates, Set<SubjectId> occupiedStations, int retained, long tick, List<LogisticsJob> arrivedSupplies) {
         if (retained < 0 || retained > ResidentWorkPermissions.MAX_WORKERS_PER_KIND || occupiedStations.size() > retained)
             throw new IllegalArgumentException("invalid retained production workforce");
-        long waiting = stations.stream().filter(station -> !occupiedStations.contains(station.station().id()))
-                .filter(station -> readyForStaffing(rules, station, stock, equipment, living, tick, arrivedSupplies))
-                .map(station -> station.station().id()).distinct().count();
-        return Math.max(retained, Math.toIntExact(Math.min(Math.addExact(retained, waiting),
-                ResidentWorkPermissions.MAX_WORKERS_PER_KIND)));
+        var waiting = new HashSet<SubjectId>();
+        var eligible = new HashSet<SubjectId>();
+        for (var station : stations) {
+            var id = station.station().id();
+            if (occupiedStations.contains(id) || waiting.contains(id)
+                    || !readyForStaffing(rules, station, stock, equipment, candidates, tick, arrivedSupplies)) continue;
+            waiting.add(id);
+            var recipe = station.supply().orElseThrow().recipe();
+            for (var worker : candidates) {
+                if (worker.capability(HumanCapability.INDUSTRY) > 0 && !eligible.contains(worker.id())
+                        && ready(rules, station, stock, equipment, attendanceSpeed(rules, recipe, worker), tick, arrivedSupplies))
+                    eligible.add(worker.id());
+            }
+        }
+        int additions = Math.min(waiting.size(), eligible.size());
+        return new Staffing(Math.min(retained + additions, ResidentWorkPermissions.MAX_WORKERS_PER_KIND), eligible);
     }
     public static boolean readyForStaffing(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             Collection<ExactEquipmentState> equipment, Collection<ResidentProfile> living, long tick, List<LogisticsJob> arrivedSupplies) {

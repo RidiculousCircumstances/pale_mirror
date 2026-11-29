@@ -690,6 +690,15 @@ class ProductionStationOwnerTest {
         assertFalse(StationSupplyPlanning.readyForStaffing(RULES, station, stock, List.of(), List.of(slow), 0, List.of()));
         assertTrue(StationSupplyPlanning.readyForStaffing(RULES, station, stock, List.of(), List.of(slow, fast), 0, List.of()),
                 "a slower resident cannot hide an already fuel-backed job from the available faster baker");
+        var staffing = StationSupplyPlanning.staffing(RULES, List.of(station), stock, List.of(), List.of(slow, fast), Set.of(), 0, 0, List.of());
+        var demand = new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY,
+                staffing.target(), staffing.target(), 1, Set.of(), Set.of(), Optional.of(staffing.eligible()));
+        var previous = new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Map.of(slow.id(), 1)), Map.of());
+        var workers = List.of(new SettlementStaffingPolicy.Worker(slow, true, true, true, false),
+                new SettlementStaffingPolicy.Worker(fast, true, true, true, false));
+        var permissions = SettlementStaffingPolicy.allocate(HOME, previous, workers, List.of(demand));
+        assertEquals(Set.of(fast.id()), permissions.workers().get(ResidentWorkKind.PRODUCTION),
+                "prior permission cannot hold a cold recipe when only another resident can finish it");
         int speed = 2000;
         long heat = RULES.production().requireFuel("minecraft:oak_log").burnTicks();
         var batch = StationSupplyPlanning.suppliedBatch(RULES.workCatalog(), RULES.production(), station, stock, speed, 0).orElseThrow();
