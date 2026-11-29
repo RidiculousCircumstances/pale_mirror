@@ -74,6 +74,28 @@ class LayeredPedestrianNavigationTest {
         assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY,
                 finish(map, SurfaceAnchor.at(1, 60, 0), SurfaceAnchor.at(46, 63, 0)).status());
     }
+    @Test void severalIsolatedTargetsDoNotFloodTheLargeGroundComponent() {
+        var isolated = List.of(SurfaceAnchor.at(21, 70, 1), SurfaceAnchor.at(22, 70, 1), SurfaceAnchor.at(35, 70, 1));
+        var map = geometry(new WorldBounds(0, 0, 256, 256), (x, z) -> {
+            var raised = SurfaceAnchor.at(x, 70, z);
+            var ground = SurfaceAnchor.at(x, 63, z);
+            return isolated.contains(raised) ? List.of(ground, raised) : List.of(ground);
+        }, Set.of(), UnitNavigationProfile.VILLAGER);
+        var start = SurfaceAnchor.at(1, 63, 1);
+        var request = PedestrianRouteRequest.toAny(map, start, isolated, PedestrianRouteExtent.ACTIVITY_SEGMENT);
+        var denied = finish(new HierarchicalPedestrianSearch(request, new PedestrianRegionCache(), null, null));
+        assertEquals(PedestrianRouteResult.Status.NO_PATH, denied.status());
+        assertTrue(denied.regions() < 24, "isolated goal components should not expand across the whole known plain");
+
+        var reachable = SurfaceAnchor.at(30, 63, 1);
+        var mixed = new ArrayList<>(isolated);
+        mixed.add(reachable);
+        var found = finish(new HierarchicalPedestrianSearch(PedestrianRouteRequest.toAny(map, start, mixed,
+                PedestrianRouteExtent.ACTIVITY_SEGMENT), new PedestrianRegionCache(), null, null));
+        assertEquals(PedestrianRouteResult.Status.FOUND, found.status());
+        assertEquals(Optional.of(reachable), found.destination());
+        KnownPedestrianNavigation.requireRoute(map, found.route());
+    }
     @Test void shortCombatManeuversUseRealStairRoutesAndRejectTheDamagedConnection(){
         var origin=SurfaceAnchor.at(0,58,0);var enemy=SurfaceAnchor.at(5,63,0);
         var execution=new ActorExecutionId(new SubjectId("resident:test"),ActorActivityKind.GUARD,new SubjectId("guard:test"),1);
