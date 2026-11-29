@@ -18,7 +18,7 @@ public record ColdContainerCapacity(CanonicalOwnerId publisher, ResourceStockSou
     public int remaining(FungibleResourceLedger resources, ResourceCustody.Container destination, String kind) {
         if (!destination.containerId().equals(source.container())) throw new IllegalArgumentException("capacity belongs to another receiver");
         var quantities = new HashMap<String, Integer>();
-        for (var account : resources.accounts().values()) if (account.custody().equals(destination))
+        for (var account : FungibleResourceCustodySupport.accountsAt(resources, destination))
             account.lotQuantities().forEach((id, count) -> quantities.merge(resources.lots().get(id).itemKind(), count, Math::addExact));
         long slots = layout.slots(destination.section()).stream().filter(slot -> !individualSlots.contains(slot)).count();
         long otherSlots = quantities.entrySet().stream().filter(entry -> !entry.getKey().equals(kind)).mapToLong(entry -> Math.ceilDiv(entry.getValue(), 64)).sum();

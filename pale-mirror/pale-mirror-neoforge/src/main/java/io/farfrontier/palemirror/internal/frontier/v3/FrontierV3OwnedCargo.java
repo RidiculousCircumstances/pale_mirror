@@ -214,17 +214,19 @@ final class FrontierV3OwnedCargo {
     }
     record RetainedReceiving(CargoReceivingRules.Action action,
                              Optional<ActorContainerItemOrder> refreshed, boolean capacityPending, boolean receiverUnavailable) { }
-    /** Quantity-only changes have their own derived facts; they do not enter the
-     * all-store route selector. The existing movement provider owns route validity,
-     * and the resource executor still admits the actual capacity/physical effect. */
-    boolean stationReceiverFull(ActorContainerItemOrder place, boolean cold) {
-        if (!cold || !(place.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation)
-                || !(place.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
+    /** The same detached capacity proof applies to warehouse and station receivers. */
+    boolean receiverFull(ActorContainerItemOrder place, boolean cold) {
+        if (!cold || !(place.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
                 || !(portion.destinationCustody() instanceof ResourceCustody.Container destination)) return false;
-        var read = resource.state().orElseThrow(); var source = read.sources().containers().get(destination.containerId());
-        if (source == null) return false;
-        return FrontierV3ColdStorageCapacity.capture(bindings, resource, source, portion.itemKind())
-                .map(capacity -> capacity.remaining(read.resources(), destination, portion.itemKind()) < CargoManifestRefresh.read(read, place).remaining().values().stream().mapToInt(Integer::intValue).sum()).orElse(false);
+        var read = resource.state().orElseThrow();
+        int quantity = CargoManifestRefresh.read(read, place).remaining().values().stream().mapToInt(Integer::intValue).sum();
+        return receiverFull(read, destination, portion.itemKind(), quantity);
+    }
+    private boolean receiverFull(ResourceStockState read, ResourceCustody.Container destination, String kind, int quantity) {
+        var source = read.sources().containers().get(destination.containerId());
+        if (source == null || quantity == 0) return false;
+        return FrontierV3ColdStorageCapacity.capture(bindings, resource, source, kind)
+                .map(capacity -> capacity.remaining(read.resources(), destination, kind) < quantity).orElse(false);
     }
     RetainedReceiving retainedContact(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job,
             ActorContainerItemOrder place, boolean cold, boolean rejected, boolean stationFull, boolean capacityPending) {
@@ -336,12 +338,15 @@ final class FrontierV3OwnedCargo {
                 choice.nextPlan = level.getGameTime() + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval());
             }
         }
+        int quantity = loaded ? cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum() : 1;
+        boolean checkWarehouseRoom = cold && fixedTemplate.isEmpty();
         if (choice.selected.isPresent()) {
             var target = choice.selected.orElseThrow();
             var source = stock.sources().containers().get(target.container());
-            if (source != null && available(source, cold, job.nativeSourceExecution()))
+            if (source != null && available(source, cold, job.nativeSourceExecution())
+                    && (!checkWarehouseRoom || !receiverFull(stock, new ResourceCustody.Container(target.container()), kind, quantity)))
                 return loaded ? Optional.of(order(job, fixedTemplate, stock, cargo, kind, target)) : Optional.empty();
-            choice.selected = Optional.empty(); choice.plan = null;
+            clear(job.actor());
         }
         if (choice.preparing != null || choice.waiting || level.getGameTime() < choice.nextPlan) return Optional.empty();
         if (choice.plan == null) {
@@ -357,7 +362,9 @@ final class FrontierV3OwnedCargo {
                     .orElseGet(() -> ResourceStorageSelection.permits(value.container(), resource.owner.subject(), kind,
                             Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
                             && Optional.ofNullable(stock.sources().containers().get(value.container().id())).filter(source -> available(source, cold, job.nativeSourceExecution())).isPresent()
-                        && unavailable.getOrDefault(value.container().id(), 0L) <= level.getGameTime()).sorted(Comparator.comparingLong((ResourceStockGenesis.Source value) -> value.surface().position().manhattanDistance(origin))
+                        && unavailable.getOrDefault(value.container().id(), 0L) <= level.getGameTime())
+                    .filter(value -> !checkWarehouseRoom || !receiverFull(stock, new ResourceCustody.Container(value.container().id()), kind, quantity))
+                    .sorted(Comparator.comparingLong((ResourceStockGenesis.Source value) -> value.surface().position().manhattanDistance(origin))
                                 .thenComparing(value -> value.container().id())).toList();
             unavailableContacts.entrySet().removeIf(entry -> !KnownPedestrianRouteKnowledge.sameGeometryInputs(entry.getValue(), environment.geometry()));
             choice.plan = new Plan(environment.geometry(), job, anticipated, kind, facts, person.authorityView().orElseThrow().state().profile(),

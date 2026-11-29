@@ -206,6 +206,42 @@ class FrontierV3LogisticsPlanningDemandTest {
         assertTrue(demands.size() > stores.size(), "continuous pending refreshes cannot suppress fallback contacts after the first complete pass");
         assertTrue(owner.jobs().isEmpty(), "a speculative query grants no courier or stock custody");
     }
+    @Test void fullColdChestIsExcludedUntilItsEquipmentSlotsFreeUp() throws Exception {
+        var world = new WorldId("test:logistics-full-receiver");
+        var bootstrap = FrontierBootstrapper.create(world, 140);
+        var geometry = FrontierWorldState.initial(bootstrap);
+        var seed = FrontierV3InitialResources.from(bootstrap, geometry.inventory()).stock().stream()
+                .filter(value -> value.sources().stream().filter(source -> source.container().storage().isPresent()).count() >= 3)
+                .findFirst().orElseThrow();
+        var stock = seed.initial(world);
+        var stores = seed.sources().stream().filter(source -> source.container().storage().isPresent()).limit(3).toList();
+        var full = stores.get(1).container();
+        var alternate = stores.get(2).container().storage().orElseThrow().endpoint();
+        var endpoints = stores.stream().collect(java.util.stream.Collectors.toMap(source -> source.container().id(), source -> source));
+        var owner = LogisticsOwnerState.fresh(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.LOGISTICS, seed.settlement()), Set.of(ACTOR));
+        var request = new CargoDeliveryNeed(owner.owner(), new SubjectId("delivery:full-receiver"),
+                new CargoDeliveryNeed.Collect(stores.getFirst().container().storage().orElseThrow().endpoint()),
+                new CargoDeliveryNeed.Material("minecraft:wheat", 1));
+        var occupied = full.compartmentLayout().slots(ContainerSectionId.STOCK).stream().map(slot -> {
+            var id = new SubjectId("item:receiver-tool-" + slot);
+            var item = new ExactItemStack(id, seed.settlement(), "minecraft:iron_hoe", 1,
+                    new InventoryCustody.ContainerSlot(full.id(), slot), new ItemCondition(250, 0));
+            return ExactEquipmentState.fresh(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXACT_CUSTODY, id), item,
+                    Map.of(owner.owner(), Set.of(ActorActivityKind.COURIER)));
+        }).toList();
+        var cursor = planningCursor(new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock, endpoints,
+                occupied, List.of(), List.of(request)), request);
+        var receivers = cursor.getClass().getDeclaredField("latestReceivers"); receivers.setAccessible(true);
+        var latest = cursor.getClass().getDeclaredField("latest"); latest.setAccessible(true);
+        advanceCursor(cursor);
+        var candidates = (List<?>) receivers.get(cursor);
+        assertFalse(candidates.contains(full.storage().orElseThrow().endpoint()));
+        assertTrue(candidates.contains(alternate));
+        latest.set(cursor, new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock, endpoints,
+                List.of(), List.of(), List.of(request)));
+        advanceCursor(cursor);
+        assertTrue(((List<?>) receivers.get(cursor)).contains(full.storage().orElseThrow().endpoint()));
+    }
     @Test void aRoutableDeliveryPublishesWorkerWaitAndResumesWithTheSameRequest() throws Exception {
         var bootstrap = FrontierBootstrapper.create(new WorldId("test:logistics-worker-wait"), 140);
         var geometry = FrontierWorldState.initial(bootstrap);

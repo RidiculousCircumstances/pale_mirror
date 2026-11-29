@@ -23,8 +23,10 @@ final class FrontierV3ColdStorageCapacity {
             if (!item.retired() && item.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(source.container())) occupied.add(slot.slot());
         }
         var kinds = new HashSet<String>(); incoming.ifPresent(kinds::add);
-        for (var account : read.resources().accounts().values()) if (account.custody() instanceof ResourceCustody.Container container && container.containerId().equals(source.container()))
-            account.lotQuantities().keySet().forEach(id -> kinds.add(read.resources().lots().get(id).itemKind()));
+        var ledger = read.resources();
+        for (var section : installed.container().compartmentLayout().sections().keySet())
+            for (var account : FungibleResourceCustodySupport.accountsAt(ledger, new ResourceCustody.Container(source.container(), section)))
+                account.lotQuantities().keySet().forEach(id -> kinds.add(ledger.lots().get(id).itemKind()));
         if (kinds.stream().anyMatch(kind -> FrontierV3FungibleItemStacks.stack(kind, 1).getMaxStackSize() != 64)) return Optional.empty();
         return Optional.of(new ColdContainerCapacity(new CanonicalOwnerId(stock.owner.world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, stock.owner.subject()),
                 source, installed.container().compartmentLayout(), occupied));

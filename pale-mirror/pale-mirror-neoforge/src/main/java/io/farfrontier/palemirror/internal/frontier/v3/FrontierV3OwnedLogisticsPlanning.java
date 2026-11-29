@@ -124,8 +124,11 @@ final class FrontierV3OwnedLogisticsPlanning {
         int sourceIndex, receiverIndex, nextPair;
         boolean pairingPickup;
         Endpoint pairing;
-        Object catalogResources, catalogJobs, catalogEquipment, catalogSources;
+        Object catalogResources, catalogJobs, catalogEquipment, catalogSources, catalogSourcePhases;
         Set<SubjectId> catalogBuffers = Set.of();
+        List<ExactEquipmentState> equipmentPublications = List.of();
+        Map<SubjectId, Set<Integer>> occupiedSlots = Map.of();
+        final Map<ShipmentEndpoint, Integer> receivingRoom = new HashMap<>();
         long readyWaitMillis = -1;
         boolean waiting, exhausted, catalogRefresh, consumerTurn, initialCatalogComplete;
         boolean compactedCatalog, allContacts, primaryCatalog;
@@ -149,6 +152,31 @@ final class FrontierV3OwnedLogisticsPlanning {
         private int pickupQuantity(CustodyAccount account, String kind) {
             return FungibleResourceCustodySupport.unclaimedQuantity(input.stock().resources(), account.id(), input.owner().owner().subject(), kind,
                     unavailablePickupLots(account));
+        }
+        private Map<SubjectId, Set<Integer>> occupiedSlots() {
+            if (equipmentPublications != input.equipment()) {
+                equipmentPublications = input.equipment();
+                var slots = new HashMap<SubjectId, Set<Integer>>();
+                for (var item : equipmentPublications) {
+                    if (!item.retired() && item.lastItem().custody() instanceof InventoryCustody.ContainerSlot slot)
+                        slots.computeIfAbsent(slot.containerId(), ignored -> new HashSet<>()).add(slot.slot());
+                }
+                occupiedSlots = slots;
+            }
+            return occupiedSlots;
+        }
+        /** Optimistic stacking bound for detached advice; execution validates the full capacity proof. */
+        private int receivingRoom(ShipmentEndpoint endpoint, String kind) {
+            return receivingRoom.computeIfAbsent(endpoint, target -> {
+                if (!(target instanceof ShipmentEndpoint.Storage || target instanceof ShipmentEndpoint.Depot)) return Integer.MAX_VALUE;
+                var source = input.stock().sources().containers().get(target.containerId());
+                var installed = input.sources().get(target.containerId());
+                if (source == null || !source.permitsCold() || installed == null) return Integer.MAX_VALUE;
+                var publisher = new CanonicalOwnerId(source.owner().world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, source.owner().subject());
+                var capacity = new ColdContainerCapacity(publisher, source, installed.container().compartmentLayout(),
+                        occupiedSlots.getOrDefault(target.containerId(), Set.of()));
+                return capacity.remaining(input.stock().resources(), new ResourceCustody.Container(target.containerId()), kind);
+            });
         }
         private List<ShipmentEndpoint> stores(boolean source) {
             var need = currentNeed;
@@ -175,7 +203,9 @@ final class FrontierV3OwnedLogisticsPlanning {
             return input.sources().values().stream().filter(value -> source ? ResourceStorageSelection.permitsWithdrawal(value.container(), input.owner().owner().subject(), roles)
                         : ResourceStorageSelection.permits(value.container(), input.owner().owner().subject(), kind, roles))
                     .filter(value -> !draining || LocalBufferDeliveries.isWarehouse(value.container(), buffers))
-                    .filter(value -> !source || !(need.payload() instanceof CargoDeliveryNeed.Material) || effort.containsKey(value.container().id()))
+                    .filter(value -> !(need.payload() instanceof CargoDeliveryNeed.Material) || (source
+                            ? effort.containsKey(value.container().id())
+                            : receivingRoom(value.container().storage().orElseThrow().endpoint(), kind) > 0))
                     .sorted((left, right) -> {
                         if (source && need.payload() instanceof CargoDeliveryNeed.Material) {
                             var a = effort.get(left.container().id()); var b = effort.get(right.container().id());
@@ -224,13 +254,16 @@ final class FrontierV3OwnedLogisticsPlanning {
             currentNeed = input.needs().stream().flatMap(value -> value.remainingAfter(input.owner().jobs().values(), input.stock().allocations()).stream())
                     .filter(value -> RequestKey.of(value).equals(selected.key().request())).findFirst().orElse(null);
             if (currentNeed == null) { exhausted = true; return Optional.of(new Step(Optional.empty())); }
-            // Cargo kinds have no dependency on unrelated equipment publications.
-            // Borrow/release metadata does not change actual warehouse quantities.
-            Object equipmentBasis = selected.value().payload() instanceof CargoDeliveryNeed.Equipment exact
+            // Warehouse capacity also depends on native item slots owned independently of stock lots.
+            boolean returnsMaterial = currentNeed.payload() instanceof CargoDeliveryNeed.Material
+                    && !(currentNeed.route() instanceof CargoDeliveryNeed.Supply);
+            Object equipmentBasis = returnsMaterial ? occupiedSlots() : selected.value().payload() instanceof CargoDeliveryNeed.Equipment exact
                     ? input.equipment().stream().filter(item -> item.owner().equals(exact.item())).findFirst() : Optional.empty();
             if (sources == null || catalogResources != input.stock().resources()
                     || !Objects.equals(catalogJobs, input.owner().jobs()) || !Objects.equals(catalogEquipment, equipmentBasis)
-                    || catalogSources != input.sources() || !catalogBuffers.equals(input.buffers())) {
+                    || catalogSources != input.sources() || !catalogBuffers.equals(input.buffers())
+                    || returnsMaterial && catalogSourcePhases != input.stock().sources().containers()) {
+                receivingRoom.clear();
                 catalogReviews++;
                 var route = selected.value().route();
                 var freshSources = switch (route) {
@@ -246,6 +279,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                 currentSources = from; currentReceivers = to;
                 latestSources = freshSources; latestReceivers = freshReceivers;
                 catalogResources = input.stock().resources(); catalogJobs = input.owner().jobs(); catalogEquipment = equipmentBasis; catalogSources = input.sources(); catalogBuffers = input.buffers();
+                catalogSourcePhases = input.stock().sources().containers();
             }
             if (sources == null) beginCatalog();
             if (catalogFinished()) {
@@ -444,7 +478,8 @@ final class FrontierV3OwnedLogisticsPlanning {
             if (currentNeed.payload() instanceof CargoDeliveryNeed.Material material) {
                 var allocations = input.stock().allocations();
                 var purpose = allocations.purpose(currentNeed.requester(), receiver.custody(), material.kind());
-                int limit = (int) Math.min(material.quantity(), allocations.pickupLimit(pickup.custody(), material.kind(), purpose));
+                int limit = (int) Math.min(Math.min(material.quantity(), receivingRoom(receiver, material.kind())),
+                        allocations.pickupLimit(pickup.custody(), material.kind(), purpose));
                 if (limit == 0) return Optional.empty();
                 var account = FungibleResourceCustodySupport.accountsAt(input.stock().resources(), pickup.custody()).stream()
                         .filter(value -> pickupQuantity(value, material.kind()) > 0).max(Comparator.comparingInt(value -> pickupQuantity(value, material.kind()))).orElse(null);

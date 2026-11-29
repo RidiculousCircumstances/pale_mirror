@@ -90,7 +90,10 @@ final class FrontierV3OwnedForestryWork {
             var request = knowledge.routeToAnyRequest(departure, candidates, PedestrianRouteExtent.ACTIVITY_SEGMENT);
             return Optional.of(KnownPedestrianNavigation.approach(request).destination());
         } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-            return unavailable.awaitable() ? Optional.empty() : Optional.of(Optional.empty());
+            // A failed tree or a continuation with a tool can move on to another
+            // candidate when this one needs scouting. Keep a live calculation's cursor.
+            return unavailable.awaitable() && unavailable.status() != PedestrianRouteResult.Status.UNKNOWN_GEOMETRY
+                    ? Optional.empty() : Optional.of(Optional.empty());
         }
     }
     private record Result(Optional<ForestryJob> job, Set<TreeId> explorationSources) {
@@ -567,12 +570,20 @@ final class FrontierV3OwnedForestryWork {
                         work.felling().batch().contact(), departure, Set.copyOf(rejected));
                 alternate = new AlternateApproach(rerouted, new RouteWork<>(home.key.owner(), job.id(), "alternate", preparation::advance));
                 home.alternateApproaches.put(actor, alternate);
+                ActivityTrace.record(FrontierV3ActivityTrace.scope(level, owner.owner.subject()), job.admission().successor(),
+                        "forestry-recovery", ActivityTrace.Kind.DECISION, "RESELECTING_APPROACH", "ROUTE_REJECTED", job.id().value(),
+                        reviewTick, state.revision(), hot.isPresent() ? "HOT" : "COLD", Map.of("tree", tree.toString(), "contact", rejectedStation.toString()));
             }
             var result = alternate.preparation().advance(environment, home.ready);
             awaitingAlternate = result.isEmpty();
             if (!awaitingAlternate) {
                 alternateApproach = result.orElseThrow();
                 if (alternateApproach.isEmpty()) home.exhausted.put(tree, rejection.until());
+                var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+                if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, job.admission().successor(),
+                        "forestry-recovery", ActivityTrace.Kind.DECISION, alternateApproach.isPresent() ? "ALTERNATE_READY" : "CHANGE_TREE",
+                        "APPROACH_REVIEW_COMPLETE", job.id().value(), reviewTick, state.revision(), hot.isPresent() ? "HOT" : "COLD",
+                        Map.of("tree", tree.toString(), "contact", alternateApproach.map(Object::toString).orElse("")));
             }
         }
         boolean canStartToolTransfer = job != null && (job.phase() != ForestryJob.Phase.TAKE_TOOL || !routeRejected);
