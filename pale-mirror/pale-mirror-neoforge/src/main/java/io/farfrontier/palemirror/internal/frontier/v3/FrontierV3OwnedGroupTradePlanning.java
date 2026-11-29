@@ -202,10 +202,11 @@ final class FrontierV3OwnedGroupTradePlanning {
                 var id = seller.trade().owner().subject();
                 distances.put(id, buyer.manhattanDistance(FrontierWorldStateSupport.settlement(bootstrap, id).anchor()));
             }
-            // The bounded route window should investigate actual goods against
-            // the buyer's economic deadlines before spending it on alternatives
-            // from earlier seller/commodity enumeration order.
+            var cash = input.finance().ledger().availableToReserve(input.buyer().owner().subject());
+            // A currently unaffordable ask can still enter price discovery.
+            // It should not precede lots that can already fund a first unit.
             var ordered = options.stream().sorted(Comparator.comparing(Candidate::prospective)
+                    .thenComparing(choice -> choice.ask().limit().compareTo(cash) > 0)
                     .thenComparing(choice -> priorities.get(choice.bid().itemKind()))
                     .thenComparingLong(choice -> distances.get(choice.seller().trade().owner().subject()))).toList();
             record OfferFamily(SubjectId seller, String item) { }
@@ -510,6 +511,9 @@ final class FrontierV3OwnedGroupTradePlanning {
             var foodCommodity = rules.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream().filter(value -> value.itemKind().equals(food.itemKind())).findFirst().orElseThrow();
             var foodPrice = GoodsParticipantPricing.ask(collection ? input.buyer().participant() : choice.seller().trade().participant(), foodCommodity);
             var expense = GoodsTransportValuation.estimate(life, food, foodPrice, forecast.durationTicks(), roster.size());
+            // Both owned itineraries include pickup and delivery in outbound.
+            // The crew's return still consumes provisions and labour.
+            long deliveryTicks = policy.plannedDuration(outbound, 0);
             long labour = Math.multiplyExact(expense.workerTicks(), rules.goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick());
             long availableCash = input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw();
             long freightCash = collection ? 0 : expense.resourceExpense().raw();
@@ -519,7 +523,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             // candidate. Reuse it without nesting namespaces or extending its path.
             var market = new TradeMarketPricing.Offer(new SubjectId(key.command().value()), input.buyer().owner().subject(),
                     choice.seller().trade().owner().subject(), choice.home().transport().owner().subject(), choice.ask().itemKind(), quantity,
-                    choice.ask().limit(), expense, collection, forecast.durationTicks(), input.tick(), Math.min(input.buyer().quoteExpires(), choice.seller().trade().quoteExpires()),
+                    choice.ask().limit(), expense, collection, deliveryTicks, input.tick(), Math.min(input.buyer().quoteExpires(), choice.seller().trade().quoteExpires()),
                     provisioned ? ProcurementSelection.Departure.READY : ProcurementSelection.Departure.DEFERRED);
             advice = new Priced(market, choice.ask(), choice.bid(), choice.crew().stream().map(person -> person.authority().owner().subject()).toList(),
                     choice.asset().map(TransportAsset::actorId), sourceAccount, endpoint.containerId(), supplies, input.buyer().sequence(), choice.prospective(), pickup.containerId());
@@ -540,7 +544,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             gate = "MAKE_OR_BUY";
             long tripCost = Math.addExact(expense.resourceExpense().raw(), labour);
             var sourcing = rules.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-            var offered = new SourcingMarket.Offer(tradeId.value(), choice.ask().itemKind(), quantity, choice.ask().limit().raw(), choice.ask().limit().raw(), forecast.durationTicks(), tripCost, freightCash);
+            var offered = new SourcingMarket.Offer(tradeId.value(), choice.ask().itemKind(), quantity, choice.ask().limit().raw(), choice.ask().limit().raw(), deliveryTicks, tripCost, freightCash);
             var calculated = input.manufacturing().calculate(new SourcingMarket(input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw(),
                     sourcing.switchingSavingsPermille(), Map.of(), List.of(offered))).supply();
             var accepted = input.manufacturing().economy().production().isPresent()
@@ -742,10 +746,11 @@ final class FrontierV3OwnedGroupTradePlanning {
         // Waiting for one route never prevents another market option from being
         // admitted. Inspect only a bounded rotation, and submit at most one slice.
         for (int inspected = 0; inspected < Math.min(8, tasks.size()); inspected++) {
-            // Consume ready results before admitting another market option;
-            // readiness must not wait for an entire rotation of new work.
             int selectedIndex = nextTask;
-            for (int offset = 0; offset < tasks.size(); offset++) {
+            // With spare capacity the rotation must be allowed to start new
+            // alternatives. A long chain of fast wakes otherwise takes every
+            // visit, even while most of this buyer's window remains empty.
+            if (active >= MAX_ACTIVE_OPTIONS) for (int offset = 0; offset < tasks.size(); offset++) {
                 int index = (nextTask + offset) % tasks.size();
                 var option = tasks.get(index);
                 if (option.future != null && option.future.isDone() || option.waiting
