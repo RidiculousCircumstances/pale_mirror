@@ -194,6 +194,27 @@ class ProductionStationOwnerTest {
                 Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, tick, Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new SettlementProductionReview.AttendancePlan(RULES, meal, List.of()))));
     }
+    @Test void anUnpoweredBatchWritesOneWaitAndResumesOnCurrentFuel() {
+        var f = fixture();
+        var fuel = ContainerResourceAccounts.id(f.station().station().custody(ActorContainerItemOrder.StationPort.FUEL));
+        var emptyFuel = f.stock().resources().destroy(fuel, Map.of(COAL, 2), Map.of());
+        var dry = ResourceStockState.fresh(f.stock().owner(), emptyFuel, f.stock().controllers(), f.stock().sources());
+        var waiting = review(f, f.station(), dry, 1, true);
+        assertEquals(Long.MAX_VALUE, waiting.nextReviewTick());
+        assertSame(waiting, review(f, waiting, dry, 2000, true), "an unchanged fuel wait writes no event");
+        assertSame(waiting, review(f, waiting, dry, 2020, false));
+
+        var stocked = review(f, waiting, f.stock(), 2040, false);
+        assertTrue(stocked.pending().isEmpty(), "fuel arrival cannot certify physical attendance");
+        assertEquals(2060, stocked.nextReviewTick(), "native arrival still has a next review");
+        var puttingInFuel = review(f, stocked, f.stock(), 2060, true);
+        var effect = puttingInFuel.pending().orElseThrow();
+        assertInstanceOf(StationStockUse.Fuel.class, effect.use());
+        var resumed = review(f, puttingInFuel, f.stock().apply(effect.cold().orElseThrow()), 2062, true);
+        assertTrue(resumed.machine().operation().orElseThrow().progress().orElseThrow().running());
+        assertTrue(resumed.machine().burnRemaining(2062) > 0);
+    }
+
     @Test void attendanceRenewalToleratesAnAsyncRoundTripWithoutPayingAfterAbsence() {
         var f = fixture(); var state = f.station(); var stock = f.stock();
         long started = -1, finished = -1;

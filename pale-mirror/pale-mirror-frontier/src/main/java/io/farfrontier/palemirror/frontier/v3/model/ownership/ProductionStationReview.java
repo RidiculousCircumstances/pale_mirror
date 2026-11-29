@@ -56,9 +56,23 @@ public final class ProductionStationReview {
         var present = automatic ? Optional.<ProductionStationClock.Attendance>empty() : attendance.filter(value -> value.permits(state)).map(value -> new ProductionStationClock.Attendance(value.speedPermille(), Math.addExact(tick, 20)));
         long poweredUntil = recipe.requiresCombustion() ? machine.combustion().filter(value -> value.burningAt(tick)).map(FuelCombustion::endsAtTick).orElse(tick) : Long.MAX_VALUE;
         var progress = ProductionStationClock.next(recipes, work, operation, tick, present, poweredUntil);
-        var nextOperation = operation.withAttendance(progress, present); if (!operation.equals(nextOperation)) machine = machine.replace(operation, nextOperation);
         var source = stock.sources().containers().get(state.station().containerId());
         boolean usable = source != null && (source.permitsCold() || source.phase() == ResourceStockSource.Phase.HOT);
+        boolean needsHeat = !progress.complete() && recipe.requiresCombustion() && machine.burnRemaining(tick) == 0;
+        var fuelAccount = needsHeat && usable
+                ? stock.resources().accounts().get(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.FUEL)))
+                : null;
+        var fuel = fuelAccount == null || !fuelAccount.claimQuantities().isEmpty() ? null : recipes.fuels().stream()
+                .sorted(Comparator.comparing(ProductionCatalog.Fuel::itemKind)).filter(value -> fuelAccount.lotQuantities().keySet().stream()
+                        .anyMatch(id -> stock.resources().lots().get(id).itemKind().equals(value.itemKind()))).findFirst().orElse(null);
+        boolean waitingForFuel = needsHeat && fuel == null;
+        if (waitingForFuel) {
+            // A cold oven with no usable fuel needs a stock publication.
+            // Pause once, with no labour or attendance renewal to persist.
+            progress = operation.progress().filter(clock -> !clock.running()).orElse(progress);
+        }
+        var nextOperation = operation.withAttendance(progress, waitingForFuel ? Optional.empty() : present);
+        if (!operation.equals(nextOperation)) machine = machine.replace(operation, nextOperation);
         if (usable && nextOperation.complete()
                 && (!(recipe.outcome() instanceof ProductionRecipeOutcome.Fungible)
                     || StationOutputCapacity.remaining(stock.resources(), state.station(), state.home(), recipe.product().itemKind()) >= nextOperation.outputQuantity())) {
@@ -81,23 +95,16 @@ public final class ProductionStationReview {
             use.validate(recipes, work, stock.resources());
             return Optional.of(effect(state, stock, source, installed, machine, use, tick));
         }
-        if (usable && !nextOperation.complete() && recipe.requiresCombustion() && machine.burnRemaining(tick) == 0 && (automatic || present.isPresent())) {
-            var account = stock.resources().accounts().get(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.FUEL)));
-            if (account != null && account.claimQuantities().isEmpty()) {
-                var fuel = recipes.fuels().stream().sorted(Comparator.comparing(ProductionCatalog.Fuel::itemKind)).filter(value -> account.lotQuantities().keySet().stream()
-                        .anyMatch(id -> stock.resources().lots().get(id).itemKind().equals(value.itemKind()))).findFirst().orElse(null);
-                if (fuel != null) {
-                    var lots = SourceStockDepartureSelection.unclaimedDepartures(stock.resources(), account, Map.of(fuel.itemKind(), 1));
-                    boolean hot = source.phase() == ResourceStockSource.Phase.HOT;
-                    var slices = hot ? MaterialSourceSelection.select(stock.resources(), account.id(), fuel.itemKind(), lots) : List.<MaterialSourceSelection.Slice>of();
-                    var burn = new ProductionStationFuelBurn(state.station().id(), state.station().containerId(), account.id(), machine.revision(),
-                            hot ? slices.getFirst().epoch() : 0, fuel.itemKind(), lots, fuel.burnTicks(), slices, tick);
-                    var use = new StationStockUse.Fuel(state.owner(), state.station(), account, burn);
-                    return Optional.of(effect(state, stock, source, installed, machine.prepareFuel(burn), use, tick));
-                }
-            }
+        if (fuel != null && (automatic || present.isPresent())) {
+            var lots = SourceStockDepartureSelection.unclaimedDepartures(stock.resources(), fuelAccount, Map.of(fuel.itemKind(), 1));
+            boolean hot = source.phase() == ResourceStockSource.Phase.HOT;
+            var slices = hot ? MaterialSourceSelection.select(stock.resources(), fuelAccount.id(), fuel.itemKind(), lots) : List.<MaterialSourceSelection.Slice>of();
+            var burn = new ProductionStationFuelBurn(state.station().id(), state.station().containerId(), fuelAccount.id(), machine.revision(),
+                    hot ? slices.getFirst().epoch() : 0, fuel.itemKind(), lots, fuel.burnTicks(), slices, tick);
+            var use = new StationStockUse.Fuel(state.owner(), state.station(), fuelAccount, burn);
+            return Optional.of(effect(state, stock, source, installed, machine.prepareFuel(burn), use, tick));
         }
-        long next = nextReview(progress, present, poweredUntil, tick);
+        long next = waitingForFuel ? Long.MAX_VALUE : nextReview(progress, present, poweredUntil, tick);
         if (machine.equals(state.machine()) && next == state.nextReviewTick()) return Optional.empty();
         return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(), Optional.empty(), next));
     }
