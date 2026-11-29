@@ -272,7 +272,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     void activateNativeWorld() {
         if (environment != null || phase != Phase.REGISTERED) throw new IllegalStateException("resident world activation has no registered host");
         FrontierV3GeneratedTerrainBaseline.require(level, genesis.bootstrap());
-        content = new FrontierV3ResidentWorldContent(genesis);
+        var navigation = FrontierV3NavigationCheckpoint.load(level, worldRegistration(), genesis.bootstrap().bounds());
+        content = new FrontierV3ResidentWorldContent(genesis, navigation);
         var calculations = new FrontierV3ResidentCalculations(genesis.bootstrap().worldId().value());
         calculations.onReady(nativeReady::signal);
         bindEnvironment(content::geometry, column -> content.presentationReady(level, column), calculations);
@@ -507,6 +508,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private final FrontierV3TemporalBakery foodPilot;
     private final FrontierV3TemporalFields fieldPilot;
     @Override public void close() {
+        var navigationRegistration = phase == Phase.REGISTERED ? worldRegistration() : null;
         if(economy!=null)economy.finishTemporalEvidence();
         if(economy!=null)economy.releaseNativeSources(level);
         if(stockNative!=null)stockNative.releaseNativeSources(level);
@@ -523,6 +525,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             ownersStopped.join();
             foodPilot.close();
             fieldPilot.close();
+            if (navigationRegistration != null && content != null)
+                FrontierV3NavigationCheckpoint.save(level, navigationRegistration, content.geometry().navigationGeometry());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt(); throw new IllegalStateException("persistent owner stop interrupted", interrupted);
         } catch (ExecutionException | TimeoutException failed) {

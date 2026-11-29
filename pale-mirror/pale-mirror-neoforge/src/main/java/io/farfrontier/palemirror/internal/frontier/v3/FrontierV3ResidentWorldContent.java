@@ -33,11 +33,13 @@ final class FrontierV3ResidentWorldContent {
     private static final int MAX_PENDING = 8192;
     private final FrontierV3NavigationTerrain terrain = new FrontierV3NavigationTerrain();
 
-    FrontierV3ResidentWorldContent(FrontierV3WorldGenesis.Prepared genesis) {
+    FrontierV3ResidentWorldContent(FrontierV3WorldGenesis.Prepared genesis, NavigationGeometryState observation) {
         bootstrap = genesis.bootstrap();
         if (!bootstrap.hive().seedNests().isEmpty() || !bootstrap.hive().bioforms().isEmpty())
             throw new IllegalArgumentException("resident-only world cannot declare an active hive");
         geometry = FrontierWorldState.initial(bootstrap, genesis.forest());
+        if (!observation.equals(NavigationGeometryState.empty()))
+            geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(observation));
         fabric = RegionalBlockMap.copyOf(FrontierGrayboxPlan.compileInitialSettlementFabric(bootstrap).cells());
     }
     FrontierWorldState geometry() { return geometry; }

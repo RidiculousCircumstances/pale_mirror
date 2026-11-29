@@ -7,7 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import java.io.*;
 import java.util.*;
 
-final class NavigationGeometryCodec {
+public final class NavigationGeometryCodec {
     private NavigationGeometryCodec() { }
     static void write(DataOutputStream out, NavigationGeometryState value) throws IOException {
         out.writeLong(value.revision()); writeCells(out, value.cells()); writeDefinitions(out, value.definitions());
@@ -15,6 +15,23 @@ final class NavigationGeometryCodec {
     static NavigationGeometryState read(DataInputStream in) throws IOException {
         return new NavigationGeometryState(in.readLong(), readCells(in, Integer.MAX_VALUE),
                 readDefinitions(in, NavigationGeometryState.MAX_DEFINITIONS));
+    }
+    /** The stopped-world cache retains native surveys as well as the overlays
+     * fencing later edits. Leave the legacy world-state grammar unchanged. */
+    public static void writeCheckpoint(DataOutputStream out, NavigationGeometryState geometry) throws IOException {
+        write(out, geometry);
+        out.writeInt(geometry.surveys().size());
+        for (var survey : geometry.surveys().values()) SurveyedTerrainCodec.write(out, survey);
+    }
+    public static NavigationGeometryState readCheckpoint(DataInputStream in) throws IOException {
+        var observed = read(in);
+        int size = in.readInt();
+        if (size < 0 || size > io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain.MAX_TILES)
+            throw new IllegalArgumentException("unbounded navigation survey checkpoint");
+        var surveyed = NavigationGeometryState.empty();
+        for (int i = 0; i < size; i++) surveyed = surveyed.surveyed(SurveyedTerrainCodec.read(in));
+        if (surveyed.surveys().size() != size) throw new IllegalArgumentException("duplicate checkpoint survey column");
+        return new NavigationGeometryState(observed.revision(), observed.cells(), observed.definitions(), surveyed.surveys());
     }
     private static void writeCells(DataOutputStream out, Map<BlockPosition, NavigationObservation> cells) throws IOException {
         out.writeInt(cells.size());
