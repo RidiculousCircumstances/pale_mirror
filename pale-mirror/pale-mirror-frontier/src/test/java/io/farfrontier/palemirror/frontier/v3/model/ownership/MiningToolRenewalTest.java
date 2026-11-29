@@ -67,7 +67,7 @@ class MiningToolRenewalTest {
         var coal = Map.of("minecraft:coal", 1L);
         var labour = Map.of(LIVING.getFirst().id().value(), 2_000L);
         assertEquals(List.of(1L, 4L), deposit.available(Set.of()).stream().map(ExtractionLayout.Cell::id).toList());
-        var capacity = OwnedMiningWork.capacity(RULES, state, labour).stream()
+        var capacity = OwnedMiningWork.capacity(RULES, state, labour, cell -> 0, requirement -> 0, requirement -> true).processes().stream()
                 .filter(process -> process.product().equals("minecraft:coal")).findFirst().orElseThrow();
         long opening = List.of(1L, 2L, 3L).stream().map(deposit.site().layout()::require).mapToLong(cell ->
                 RULES.workCatalog().require(cell.definition().before().kind(), WorkOperation.EXTRACT).workUnits()).sum();
@@ -83,9 +83,22 @@ class MiningToolRenewalTest {
         for (var unavailable : List.of(closed, blocked)) {
             var unavailableSource = new ExtractionOwnerState.Source(unavailable, source.operation(), source.areas(), source.grants(), Optional.empty());
             var unavailableState = new ExtractionOwnerState(state.owner(), 1, Map.of(deposit.site().id(), unavailableSource), Optional.empty(), 0, 0, Map.of());
-            assertTrue(OwnedMiningWork.capacity(RULES, unavailableState, labour).stream().noneMatch(process -> process.product().equals("minecraft:coal")));
+            assertTrue(OwnedMiningWork.capacity(RULES, unavailableState, labour, cell -> 0, requirement -> 0, requirement -> true).processes().stream().noneMatch(process -> process.product().equals("minecraft:coal")));
             assertTrue(OwnedMiningWork.candidates(unavailableState, coal).isEmpty());
         }
+    }
+    @Test void aMissingPrerequisiteToolKeepsCoalOutOfExecutableProductionAdvice() {
+        var state = mines(1, true);
+        var labour = Map.of(LIVING.getFirst().id().value(), 2_000L);
+        var pick = RULES.tools().require("minecraft:stone_pickaxe");
+        var shovel = RULES.tools().require("minecraft:stone_shovel");
+        var missingShovel = OwnedMiningWork.capacity(RULES, state, labour, cell -> 0, requirement -> 0, pick::supports);
+        assertTrue(missingShovel.processes().stream().noneMatch(process -> process.product().equals("minecraft:coal")));
+        assertTrue(missingShovel.processes().stream().anyMatch(process -> process.product().equals("minecraft:raw_iron")),
+                "independent exposed ore remains a local option");
+        var equipped = OwnedMiningWork.capacity(RULES, state, labour, cell -> 0, requirement -> 0,
+                requirement -> pick.supports(requirement) || shovel.supports(requirement));
+        assertTrue(equipped.processes().stream().anyMatch(process -> process.product().equals("minecraft:coal")));
     }
     @Test void independentSourcesStillNeedIndependentUsablePicks() {
         var demands = demands(2); var shovel = tool("shovel", "stone_shovel", 100); var secondShovel = tool("shovel-2", "stone_shovel", 100);

@@ -128,6 +128,14 @@ final class FrontierV3OwnedManufacturing {
             // authorizations apply only to worker admission.
             living.stream().filter(worker -> worker.capability(HumanCapability.EXTRACTION) > 0)
                     .forEach(worker -> labour.put(worker.id().value(), workTicks()));
+            var workers = living.stream().filter(worker -> labour.containsKey(worker.id().value())).map(ResidentProfile::id)
+                    .collect(java.util.stream.Collectors.toSet());
+            var tools = equipment.stream().filter(value -> !value.nativePending())
+                    .filter(value -> value.reservation().map(reservation -> reservation.operation().producer().equals(input.owner())).orElse(true))
+                    .flatMap(value -> value.currentItem().stream()).filter(item -> item.economicOwnerId().equals(home))
+                    .filter(item -> item.custody() instanceof InventoryCustody.Actor actor && workers.contains(actor.actorId())
+                            || item.custody() instanceof InventoryCustody.ContainerSlot slot && Optional.ofNullable(stock.sources().containers().get(slot.containerId()))
+                                    .filter(ResourceStockSource::available).isPresent()).toList();
             var origin = FrontierWorldStateSupport.settlement(bootstrap, home).anchor();
             var resources = input.sources().values().stream().flatMap(source -> source.deposit().site().layout().cells().stream())
                     .flatMap(cell -> cell.definition().coldOutput().stream()).map(BlockExtraction.Output::itemKind).distinct().toList();
@@ -142,7 +150,8 @@ final class FrontierV3OwnedManufacturing {
                 return Math.multiplyExact(Math.addExact(inward, outward), rules().resourceHarvestColdTravelTicksPerEdge());
             }, requirement -> rules().tools().definitions().values().stream().filter(tool -> tool.supports(requirement))
                     .filter(tool -> wearCosts.containsKey(tool.itemKind()))
-                    .mapToLong(tool -> wearCosts.get(tool.itemKind())).min().orElse(0));
+                    .mapToLong(tool -> wearCosts.get(tool.itemKind())).min().orElse(0),
+                    requirement -> tools.stream().anyMatch(tool -> rules().tools().serviceable(tool, requirement)));
         }
 
         private List<BlockPosition> storageContacts(String item) {

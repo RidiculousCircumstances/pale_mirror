@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse;
 import java.util.function.ToLongFunction;
+import java.util.function.Predicate;
 import java.util.*;
 
 /** Mining supplies exact extraction data to the shared item/stock owners.
@@ -42,17 +43,15 @@ public final class OwnedMiningWork {
         public Capacity { processes = List.copyOf(processes); wearExpenses = Map.copyOf(wearExpenses); }
     }
 
-    public static List<SupplyPlanner.Process> capacity(FrontierRuleset rules, ExtractionOwnerState state, Map<String, Long> labour) {
-        return capacity(rules, state, labour, cell -> 0L, tool -> 0L).processes();
-    }
-
     /** Outstanding prerequisite cuts are shared within a known lot at one site.
      * The first receipt still allows for all the work needed to reach its ore. */
     public static Capacity capacity(FrontierRuleset rules, ExtractionOwnerState state, Map<String, Long> labour,
-            ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice) {
+            ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
+            Predicate<ToolRequirement> serviceableTool) {
         if (labour.isEmpty()) return new Capacity(List.of(), Map.of());
         var planning = rules.goodsTrade().supplyPlanning();
         var durations = new HashMap<BlockExtraction.Definition, Long>();
+        var toolAvailability = new HashMap<ToolRequirement, Boolean>();
         var work = new HashMap<BlockExtraction.Definition, List<Prospect>>();
         ToLongFunction<ExtractionLayout.Cell> cutLabour = cell -> Math.addExact(travel.applyAsLong(cell),
                 durations.computeIfAbsent(cell.definition(), definition -> rules.workCatalog()
@@ -64,7 +63,8 @@ public final class OwnedMiningWork {
                 if (outputs.size() != 1 || !planning.commodities().containsKey(outputs.getFirst().itemKind())) continue;
                 for (long cell : material.getValue().stream().sorted().toList()) {
                     var cuts = deposit.remainingCuts(cell).stream().map(layout::require).toList();
-                    if (cuts.isEmpty()) continue;
+                    if (cuts.isEmpty() || cuts.stream().anyMatch(cut -> !toolAvailability.computeIfAbsent(
+                            cut.definition().toolRequirement(), serviceableTool::test))) continue;
                     work.computeIfAbsent(material.getKey(), ignored -> new ArrayList<>()).add(new Prospect(deposit.site().id(),
                             cuts, cuts.stream().mapToLong(cutLabour).sum()));
                 }
