@@ -59,6 +59,32 @@ public record SettlementDailySchedule(int dayTicks, List<Segment> segments) {
         throw new IllegalStateException("validated schedule omitted its day tail");
     }
 
+    long workTicksPerDay() {
+        return segments.stream().filter(segment -> segment.window() == Window.WORK)
+                .mapToLong(segment -> segment.endExclusive() - segment.startInclusive()).sum();
+    }
+
+    /** Earliest canonical instant after the requested amount of scheduled work. */
+    public long workCompletionTick(long canonicalTick, long workTicks) {
+        if (canonicalTick < 0 || workTicks < 0) throw new IllegalArgumentException("negative work forecast");
+        if (workTicks == 0) return canonicalTick;
+        long daily = workTicksPerDay();
+        // Any whole day from this phase contains the same amount of work.
+        // Leave the final day's work to the segment scan for its exact boundary.
+        long wholeDays = (workTicks - 1) / daily;
+        long tick = Math.addExact(canonicalTick, Math.multiplyExact(wholeDays, dayTicks));
+        long remaining = workTicks - wholeDays * daily;
+        while (true) {
+            long boundary = nextWindowBoundaryAfter(tick);
+            if (windowAt(tick) == Window.WORK) {
+                long span = boundary - tick;
+                if (remaining <= span) return Math.addExact(tick, remaining);
+                remaining -= span;
+            }
+            tick = boundary;
+        }
+    }
+
     public io.farfrontier.palemirror.frontier.v3.time.SimulationCalendar calendar() {
         return new io.farfrontier.palemirror.frontier.v3.time.SimulationCalendar(dayTicks);
     }

@@ -26,8 +26,7 @@ public record SupplyPlanningWindow(long ticks) {
                 Math.max(0, remainder - (schedule.dayTicks() - work)));
     }
     static long dailyWork(SettlementDailySchedule schedule) {
-        return schedule.segments().stream().filter(s -> s.window() == SettlementDailySchedule.Window.WORK)
-                .mapToLong(s -> s.endExclusive() - s.startInclusive()).sum();
+        return schedule.workTicksPerDay();
     }
     /** Upper bound includes the unknown starting phase, not two fabricated full days. */
     static long completionDelay(SettlementDailySchedule schedule, long workTicks) {

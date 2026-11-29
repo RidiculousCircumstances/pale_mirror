@@ -19,6 +19,21 @@ class SimulationCalendarTest {
         assertEquals(SettlementDailySchedule.Window.WORK, schedule.windowAt(24_000));
     }
 
+    @Test void consecutiveWorkDoesNotWaitForAnotherDayUnlessItCrossesAFreeWindow() {
+        var schedule = new SettlementDailySchedule(24, java.util.List.of(
+                new SettlementDailySchedule.Segment(0, 4, SettlementDailySchedule.Window.FREE),
+                new SettlementDailySchedule.Segment(4, 10, SettlementDailySchedule.Window.WORK),
+                new SettlementDailySchedule.Segment(10, 12, SettlementDailySchedule.Window.FREE),
+                new SettlementDailySchedule.Segment(12, 18, SettlementDailySchedule.Window.WORK),
+                new SettlementDailySchedule.Segment(18, 24, SettlementDailySchedule.Window.FREE)));
+        assertEquals(7, schedule.workCompletionTick(4, 3));
+        assertEquals(10, schedule.workCompletionTick(4, 6));
+        assertEquals(15, schedule.workCompletionTick(4, 9));
+        assertEquals(18, schedule.workCompletionTick(4, 12));
+        assertEquals(29, schedule.workCompletionTick(4, 13));
+        assertEquals(16, schedule.workCompletionTick(11, 4));
+    }
+
     @Test void projectionScalesAConfiguredDayWithoutChangingCanonicalTime() {
         var reading = new SimulationCalendar(48_000).at(60_000);
         assertEquals(60_000, reading.canonicalTick());

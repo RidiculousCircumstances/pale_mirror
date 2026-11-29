@@ -202,22 +202,20 @@ final class FrontierV3OwnedManufacturing {
                 long cycle = Math.max(1, Math.ceilDiv(effort, trees));
                 int perTrip = Math.max(1, Math.toIntExact(available / trees));
                 var schedule = SettlementDailySchedule.from(rules.residentLife());
-                long now = tick;
-                long first = 0;
-                if (schedule.windowAt(now) != SettlementDailySchedule.Window.WORK) {
-                    first = schedule.nextWindowBoundaryAfter(now) - now;
-                    now += first;
+                int maximum = Math.toIntExact(Math.min(Math.min(available, supportedLogs), rules.goodsTrade().supplyPlanning().maximumOrderItems()));
+                int logsPerRound = Math.multiplyExact(perTrip, labour.size());
+                var releases = new ArrayList<SupplyPlanner.OutputRelease>();
+                // Per-tree effort and yield are estimates. Charge overnight
+                // time only when cumulative work crosses a calendar boundary.
+                for (int released = 0, round = 1; released < maximum; round++) {
+                    released = Math.min(maximum, Math.addExact(released, logsPerRound));
+                    long due = schedule.workCompletionTick(tick, Math.multiplyExact(cycle, round));
+                    releases.add(new SupplyPlanner.OutputRelease(due - tick, released));
                 }
-                long thisShift = schedule.nextWindowBoundaryAfter(now) - now;
-                first += cycle + Math.ceilDiv(Math.max(0, cycle - thisShift), rules.residentLife().workTicks())
-                        * (rules.residentLife().dayTicks() - rules.residentLife().workTicks());
-                long period = cycle + Math.ceilDiv(cycle, rules.residentLife().workTicks())
-                        * (rules.residentLife().dayTicks() - rules.residentLife().workTicks());
                 String id = "forestry-capacity:" + home.value() + "/" + profile.id();
                 expenses.put(id, Math.ceilDiv(wearExpense, trees));
                 result.add(new SupplyPlanner.Process(id, profile.outputItem(), 1, Map.of(), 0, Map.of(), 0,
-                        first, period, Math.toIntExact(Math.min(Math.min(available, supportedLogs), rules.goodsTrade().supplyPlanning().maximumOrderItems())),
-                        cycle, labour, perTrip));
+                        releases.getFirst().afterTicks(), cycle, maximum, cycle, labour, perTrip, releases));
             }
             return List.copyOf(result);
         }
