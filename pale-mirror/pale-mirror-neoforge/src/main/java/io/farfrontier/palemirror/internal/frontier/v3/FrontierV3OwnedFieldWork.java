@@ -472,7 +472,9 @@ final class FrontierV3OwnedFieldWork {
             FrontierV3ResidentNavigation.releaseNative(home.key);
             home.nextPlan = level.getGameTime();
         }
-        if (home.demand.current().isPresent() && !workDue && admissionOpen && offer.isEmpty() && home.planning == null && !home.waiting && level.getGameTime() >= home.nextPlan) {
+        // Preparing the next worker uses a separate budget and creates no claim.
+        // A busy cohort should still be able to expand while current labour settles.
+        if (home.demand.current().isPresent() && admissionOpen && offer.isEmpty() && home.planning == null && !home.waiting && level.getGameTime() >= home.nextPlan) {
             if (home.preparation == null) {
                 home.admissionRetired = false;
                 var people = new ArrayList<Person>();
@@ -512,7 +514,7 @@ final class FrontierV3OwnedFieldWork {
         var preferredActor = interruptActor.isPresent() ? interruptActor
                 : resourceTurn ? resourceActor : Optional.<SubjectId>empty();
         home.resourceContinuationTurn = !resourceTurn;
-        var admissionCandidate = !workDue ? offer.map(CultivationJob::actor) : Optional.<SubjectId>empty();
+        var admissionCandidate = offer.map(CultivationJob::actor);
         var actor = preferredActor.orElseGet(() -> {
             // Paid labour whose clock is finished precedes ordinary reviews.
             // Keep the resource-holder and interruption turns above: they can
@@ -541,12 +543,16 @@ final class FrontierV3OwnedFieldWork {
             if (selectedJob != null && nativeVisited.add(selectedActor)) advanceNative(level, environment, owner, home, state, selectedJob);
             prepareWorker(level, environment, owner, home, state, resources, economy, selectedActor, offer, admissionOpen, inputs, tentative);
             if (home.delivery != null || remaining.isEmpty() || !budget.tryStart()) break;
-            selectedActor = home.turns.nextReady(remaining, java.util.function.Function.identity(), home.readyActors::contains).orElseThrow();
+            // The first current worker has priority. A prepared admission can
+            // join the same bounded publication when another turn is available.
+            selectedActor = admissionCandidate.filter(remaining::contains).orElseGet(() ->
+                    home.turns.nextReady(remaining, java.util.function.Function.identity(), home.readyActors::contains).orElseThrow());
         } while (true);
         if (!inputs.isEmpty()) {
             home.reviewInputs = List.copyOf(inputs);
             ActivityTrace.record(home.traceScope, null, "field-batch", ActivityTrace.Kind.DECISION, "PREPARED", "BOUNDED_READY_COHORT", owner.owner.subject().value(),
-                    level.getGameTime(), state.revision(), "", Map.of("inputs", home.reviewInputs.size()));
+                    level.getGameTime(), state.revision(), "", Map.of("inputs", home.reviewInputs.size(), "workDue", workDue,
+                            "admission", home.reviewInputs.stream().anyMatch(input -> input.expected().isEmpty())));
             var reviews = home.reviewInputs;
             send(home, owner, reply -> new PersistentCultivation.ReviewWorks(reviews, reply));
         }
