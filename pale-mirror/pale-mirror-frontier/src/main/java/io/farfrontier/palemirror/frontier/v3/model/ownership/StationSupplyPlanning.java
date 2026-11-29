@@ -2,13 +2,14 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode;
 import java.util.*;
 
 /** Production stages one economic order. An appointment requires a batch
  * supported by current station inventory. Arrival binds its actual lots. */
 public final class StationSupplyPlanning {
-    public record Staffing(int target, Set<SubjectId> eligible) {
-        public Staffing { eligible = Set.copyOf(eligible); }
+    public record Staffing(int target, Map<SubjectId, Long> timeToOutput) {
+        public Staffing { timeToOutput = Map.copyOf(timeToOutput); }
     }
     private StationSupplyPlanning() { }
     public static boolean requiresWorker(ProductionCatalog recipes, ProductionStationOwnerState station) {
@@ -33,29 +34,38 @@ public final class StationSupplyPlanning {
     public static int workerTarget(FrontierRuleset rules, Collection<ProductionStationOwnerState> stations,
             ResourceStockState stock, Collection<ExactEquipmentState> equipment,
             Collection<ResidentProfile> living, Set<SubjectId> occupiedStations, int retained, long tick, List<LogisticsJob> arrivedSupplies) {
-        return staffing(rules, stations, stock, equipment, living, occupiedStations, retained, tick, arrivedSupplies).target();
+        return staffing(rules, stations, stock, equipment, living, Map.of(), occupiedStations, retained, tick, arrivedSupplies).target();
     }
     public static Staffing staffing(FrontierRuleset rules, Collection<ProductionStationOwnerState> stations,
             ResourceStockState stock, Collection<ExactEquipmentState> equipment,
-            Collection<ResidentProfile> candidates, Set<SubjectId> occupiedStations, int retained, long tick, List<LogisticsJob> arrivedSupplies) {
+            Collection<ResidentProfile> candidates, Map<SubjectId, SurfaceAnchor> positions, Set<SubjectId> occupiedStations,
+            int retained, long tick, List<LogisticsJob> arrivedSupplies) {
         if (retained < 0 || retained > ResidentWorkPermissions.MAX_WORKERS_PER_KIND || occupiedStations.size() > retained)
             throw new IllegalArgumentException("invalid retained production workforce");
         var waiting = new HashSet<SubjectId>();
-        var eligible = new HashSet<SubjectId>();
+        var completion = new HashMap<SubjectId, Long>();
         for (var station : stations) {
             var id = station.station().id();
             if (occupiedStations.contains(id) || waiting.contains(id)
                     || !readyForStaffing(rules, station, stock, equipment, candidates, tick, arrivedSupplies)) continue;
             waiting.add(id);
-            var recipe = station.supply().orElseThrow().recipe();
+            var recipe = rules.production().require(station.supply().orElseThrow().recipe());
+            var def = rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE);
+            var work = Math.multiplyExact(def.workUnits(), 1000L);
+            var target = station.station().workerStation();
             for (var worker : candidates) {
-                if (worker.capability(HumanCapability.INDUSTRY) > 0 && !eligible.contains(worker.id())
-                        && ready(rules, station, stock, equipment, attendanceSpeed(rules, recipe, worker), tick, arrivedSupplies))
-                    eligible.add(worker.id());
+                if (worker.capability(HumanCapability.INDUSTRY) == 0) continue;
+                int speed = ResidentWorkStatistics.speedPermille(worker, def, rules.workCatalog());
+                if (!ready(rules, station, stock, equipment, speed, tick, arrivedSupplies)) continue;
+                var position = positions.getOrDefault(worker.id(), target);
+                long edges = Math.abs((long) position.x() - target.x()) + Math.abs((long) position.z() - target.z());
+                long perEdge = (long) Math.ceil(1.0 / ResidentWalkingPace.read(rules, worker, LocomotionMode.WALK).blocksPerTick());
+                long elapsed = Math.addExact(Math.multiplyExact(edges, perEdge), Math.ceilDiv(work, speed));
+                completion.merge(worker.id(), elapsed, Math::min);
             }
         }
-        int additions = Math.min(waiting.size(), eligible.size());
-        return new Staffing(Math.min(retained + additions, ResidentWorkPermissions.MAX_WORKERS_PER_KIND), eligible);
+        int additions = Math.min(waiting.size(), completion.size());
+        return new Staffing(Math.min(retained + additions, ResidentWorkPermissions.MAX_WORKERS_PER_KIND), completion);
     }
     public static boolean readyForStaffing(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             Collection<ExactEquipmentState> equipment, Collection<ResidentProfile> living, long tick, List<LogisticsJob> arrivedSupplies) {

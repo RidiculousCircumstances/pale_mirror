@@ -58,12 +58,14 @@ final class FrontierV3ResidentStaffing {
                     var candidates = input.people().stream().filter(person -> person.authority().alive()
                                     && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
                             .map(person -> person.authority().profile().orElseThrow()).filter(person -> !retained.contains(person.id())).toList();
+                    var positions = new HashMap<SubjectId, SurfaceAnchor>();
+                    input.people().forEach(person -> positions.put(person.authority().owner().subject(), person.body().body().location().supportingSurface()));
                     var staffing = StationSupplyPlanning.staffing(rules, production.stations(), production.stock(),
-                            production.manufacturing().equipment(), candidates, production.household().people().values().stream()
+                            production.manufacturing().equipment(), candidates, positions, production.household().people().values().stream()
                                     .flatMap(person -> person.production().stream()).filter(HouseholdProductionJob::occupiesStation).map(job -> job.station().id())
                                     .collect(java.util.stream.Collectors.toSet()), retained.size(), input.tick(), production.arrivedSupplies());
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, staffing.target(), staffing.target(),
-                            rules.labour().entries().get(ResidentWorkKind.PRODUCTION).priority(), retained, Set.of(), Optional.of(staffing.eligible())));
+                            rules.labour().entries().get(ResidentWorkKind.PRODUCTION).priority(), retained, Set.of(), Optional.of(staffing.timeToOutput())));
                 }
                 phase++; return Optional.empty();
             }

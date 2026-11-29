@@ -135,7 +135,8 @@ public final class SettlementStaffingPolicy {
                 .filter(resident -> !selected.contains(resident.id()) && !byId.get(resident.id()).away() && (byId.get(resident.id()).idle() || demand.yieldableOffers().contains(resident.id()))
                         && (demand.minimumLocalStaff() == 0 || !allocatedCore.contains(resident.id()))
                         && resident.capability(demand.capability()) > 0 && demand.eligible(resident.id()))
-                .sorted(Comparator.comparingInt((ResidentProfile resident) -> old.permits(demand.kind(), resident.id()) ? 0 : 1)
+                .sorted(Comparator.comparingLong((ResidentProfile resident) -> demand.completionTime(resident.id()))
+                        .thenComparingInt(resident -> old.permits(demand.kind(), resident.id()) ? 0 : 1)
                         .thenComparing(Comparator.comparingInt((ResidentProfile resident) -> resident.capability(demand.capability())).reversed())
                         .thenComparing(ResidentProfile::id)).toList();
     }

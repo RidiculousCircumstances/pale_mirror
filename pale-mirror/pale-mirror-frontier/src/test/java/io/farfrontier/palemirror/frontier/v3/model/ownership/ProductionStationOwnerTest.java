@@ -690,15 +690,26 @@ class ProductionStationOwnerTest {
         assertFalse(StationSupplyPlanning.readyForStaffing(RULES, station, stock, List.of(), List.of(slow), 0, List.of()));
         assertTrue(StationSupplyPlanning.readyForStaffing(RULES, station, stock, List.of(), List.of(slow, fast), 0, List.of()),
                 "a slower resident cannot hide an already fuel-backed job from the available faster baker");
-        var staffing = StationSupplyPlanning.staffing(RULES, List.of(station), stock, List.of(), List.of(slow, fast), Set.of(), 0, 0, List.of());
+        var staffing = StationSupplyPlanning.staffing(RULES, List.of(station), stock, List.of(), List.of(slow, fast), Map.of(), Set.of(), 0, 0, List.of());
         var demand = new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY,
-                staffing.target(), staffing.target(), 1, Set.of(), Set.of(), Optional.of(staffing.eligible()));
+                staffing.target(), staffing.target(), 1, Set.of(), Set.of(), Optional.of(staffing.timeToOutput()));
         var previous = new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Map.of(slow.id(), 1)), Map.of());
         var workers = List.of(new SettlementStaffingPolicy.Worker(slow, true, true, true, false),
                 new SettlementStaffingPolicy.Worker(fast, true, true, true, false));
         var permissions = SettlementStaffingPolicy.allocate(HOME, previous, workers, List.of(demand));
         assertEquals(Set.of(fast.id()), permissions.workers().get(ResidentWorkKind.PRODUCTION),
                 "prior permission cannot hold a cold recipe when only another resident can finish it");
+        var nearby = slow.withCapabilities(capabilities);
+        var contact = spec.workerStation();
+        var distant = SurfaceAnchor.at(contact.x() + 100, contact.y(), contact.z());
+        var nearStaffing = StationSupplyPlanning.staffing(RULES, List.of(station), stock, List.of(), List.of(nearby, fast),
+                Map.of(nearby.id(), contact, fast.id(), distant), Set.of(), 0, 0, List.of());
+        var nearDemand = new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY,
+                nearStaffing.target(), nearStaffing.target(), 1, Set.of(), Set.of(), Optional.of(nearStaffing.timeToOutput()));
+        var next = SettlementStaffingPolicy.allocate(HOME, permissions, List.of(new SettlementStaffingPolicy.Worker(nearby, true, true, true, false), workers.getLast()),
+                List.of(nearDemand));
+        assertEquals(Set.of(nearby.id()), next.workers().get(ResidentWorkKind.PRODUCTION),
+                "walk time changes which equally capable worker can serve this supplied order first");
         int speed = 2000;
         long heat = RULES.production().requireFuel("minecraft:oak_log").burnTicks();
         var batch = StationSupplyPlanning.suppliedBatch(RULES.workCatalog(), RULES.production(), station, stock, speed, 0).orElseThrow();
