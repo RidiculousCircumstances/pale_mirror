@@ -180,6 +180,32 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
             return List.copyOf(choices);
         }
+        static List<Candidate> bySupplyPriority(Input input, Collection<Candidate> options) {
+            if (options.size() < 2) return List.copyOf(options);
+            var rules = input.geometry().bootstrap().ruleset().goodsTrade();
+            var plan = input.manufacturing().economy().production().orElse(null);
+            var priorities = new HashMap<String, SupplyPriority>();
+            for (var bid : input.buyer().intents()) {
+                if (bid.side() != GoodsTradeOrder.Side.BUY) continue;
+                var demand = Optional.ofNullable(plan == null ? null : plan.supply().demands().get(bid.itemKind()));
+                long target = plan == null ? bid.quantity() : plan.targets().getOrDefault(bid.itemKind(), (long) bid.quantity());
+                var policy = rules.supplyPlanning().commodities().get(bid.itemKind());
+                priorities.put(bid.itemKind(), SupplyPriority.from(bid.quantity(), target, demand, policy == null ? 0 : policy.leadTicks()));
+            }
+            var bootstrap = input.geometry().bootstrap();
+            var buyer = FrontierWorldStateSupport.settlement(bootstrap, input.buyer().owner().subject()).anchor();
+            var distances = new HashMap<SubjectId, Long>();
+            for (var seller : input.sellers()) {
+                var id = seller.trade().owner().subject();
+                distances.put(id, buyer.manhattanDistance(FrontierWorldStateSupport.settlement(bootstrap, id).anchor()));
+            }
+            // The bounded route window should investigate actual goods against
+            // the buyer's economic deadlines before spending it on alternatives
+            // from earlier seller/commodity enumeration order.
+            return options.stream().sorted(Comparator.comparing(Candidate::prospective)
+                    .thenComparing(choice -> priorities.get(choice.bid().itemKind()))
+                    .thenComparingLong(choice -> distances.get(choice.seller().trade().owner().subject()))).toList();
+        }
         Optional<Step> advance() {
             var budget = PreparationSliceBudget.bounded(8);
             while (budget.tryAcquire()) {
@@ -684,7 +710,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         if (tasks.isEmpty()) {
             if (tick < retryAfter) return Optional.empty();
             var choices = Task.choices(input); var preparing = new ArrayList<Task>();
-            for (var choice : choices) preparing.add(new Task(input, choice, nextOrdinal++));
+            for (var choice : Task.bySupplyPriority(input, choices)) preparing.add(new Task(input, choice, nextOrdinal++));
             tasks = List.copyOf(preparing); basis = input; nextTask = 0;
             if (tasks.isEmpty()) { retryAfter = tick + retryInterval(input); return Optional.empty(); }
         }
@@ -806,7 +832,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 FrontierV3ResidentNavigation.releaseNative(cursor.key);
             }
         }
-        for (var choice : options.values()) retained.add(new Task(input, choice, nextOrdinal++));
+        for (var choice : Task.bySupplyPriority(input, options.values())) retained.add(new Task(input, choice, nextOrdinal++));
         tasks = List.copyOf(retained); if (task != null && !tasks.contains(task)) task = null;
         nextTask = tasks.isEmpty() ? 0 : nextTask % tasks.size();
         return current;
