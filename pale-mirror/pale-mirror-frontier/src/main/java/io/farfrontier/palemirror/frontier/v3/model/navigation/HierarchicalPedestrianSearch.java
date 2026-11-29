@@ -88,7 +88,7 @@ public final class HierarchicalPedestrianSearch {
     private PedestrianCalculationMemory.Read preparedRead;
     private PedestrianRegionDependencies preparedDependencies;
     private boolean destinationChecked;
-    private boolean destinationCellChecked;
+    private boolean destinationHasIncoming;
     private boolean coverageChecked;
     private int endpointsChecked;
     private int destinationNode, destinationEdge, destinationDirection = -1, destinationPortal;
@@ -668,21 +668,23 @@ public final class HierarchicalPedestrianSearch {
     private int probeDestination(Node goal, SurfaceAnchor station, Node source) {
         var local = regions.get(goal.tile());
         if (source.equals(goal)) { work++; return 1; }
-        if (!destinationCellChecked && (local.unknown() || multipleTargets() && PedestrianLocalSearch.nearby(start, station))) {
-            // A finite island can have incoming portals from another tile.
-            // Explore its actual directed neighbours before allowing it to
-            // trigger expansion across the entire source component.
-            if (destinationProbe == null) destinationProbe = new PedestrianLocalSearch(geometry, station, start,
-                    surface -> observeTile(PedestrianRegion.Tile.at(surface)), true,
-                    multipleTargets() ? OPTIMISTIC_LOCAL_WORK : Long.MAX_VALUE);
-            work += destinationProbe.advance(Math.toIntExact(turnLimit - work), mayContinue);
-            if (!destinationProbe.finished()) return 0;
-            if (destinationProbe.knowledgeBlocked()) return -2;
-            if (destinationProbe.disconnected()) return -1;
-            if (destinationProbe.result() != null || local.unknown()) return 1;
-            if (work >= turnLimit || !mayContinue.getAsBoolean()) return 0;
-            destinationCellChecked = true;
+        if (!local.unknown() && !destinationHasIncoming) {
+            int access = probeIncomingLinks(goal, local);
+            if (access != 1 || !multipleTargets() || !PedestrianLocalSearch.nearby(start, station)) return access;
+            destinationHasIncoming = true;
         }
+        // A finite island can have incoming portals from another tile. A
+        // bounded reverse search tests that case without suppressing the
+        // exact no-ingress proof above when nearby cell coverage is incomplete.
+        if (destinationProbe == null) destinationProbe = new PedestrianLocalSearch(geometry, station, start,
+                surface -> observeTile(PedestrianRegion.Tile.at(surface)), true,
+                local.unknown() ? Long.MAX_VALUE : OPTIMISTIC_LOCAL_WORK);
+        work += destinationProbe.advance(Math.toIntExact(turnLimit - work), mayContinue);
+        if (!destinationProbe.finished()) return 0;
+        if (destinationProbe.knowledgeBlocked()) return -2;
+        return destinationProbe.disconnected() ? -1 : 1;
+    }
+    private int probeIncomingLinks(Node goal, PedestrianRegion local) {
         if (destinationDirection < 0) {
             work++;
             if (local.componentCount() == 1 || destinationNode == local.size()) { destinationDirection = 0; return 0; }
@@ -716,7 +718,7 @@ public final class HierarchicalPedestrianSearch {
     }
     private void clearDestinationProbe() {
         destinationProbe = null;
-        destinationCellChecked = false;
+        destinationHasIncoming = false;
         destinationNode = destinationEdge = destinationPortal = 0;
         destinationDirection = -1;
         destinationLinks = null;

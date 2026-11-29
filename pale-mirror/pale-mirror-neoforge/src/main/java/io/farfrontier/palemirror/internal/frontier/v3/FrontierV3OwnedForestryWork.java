@@ -128,7 +128,6 @@ final class FrontierV3OwnedForestryWork {
         }
     }
     private static final class Preparation {
-        private static final int TREES_PER_SEARCH = 8;
         final Input input;
         volatile FrontierWorldState latestGeometry;
         FrontierWorldState geometry;
@@ -580,42 +579,52 @@ final class FrontierV3OwnedForestryWork {
             var departure = job.phase() == ForestryJob.Phase.TO_TREE
                     ? facts.location().supportingSurface() : job.toolClaim().source().station();
             var schedule = SettlementDailySchedule.from(bootstrap.ruleset().residentLife());
-            long day = reviewTick / schedule.dayTicks();
-            var rerouted = job;
-            var tried = home.triedApproaches.compute(actor, (id, existing) ->
-                    existing != null && existing.job().equals(rerouted.id()) && existing.tree().equals(tree) && existing.day() == day
-                            ? existing : new TriedApproaches(rerouted.id(), tree, day, new HashSet<>()));
-            tried.stations().add(rejectedStation);
             var footprint = KnownPedestrianRouteKnowledge.geometryFootprint(List.of(rejectedStation, departure), 3);
             var rejection = new RejectedApproach(geometry, footprint, schedule.nextWindowBoundaryAfter(reviewTick));
             home.rejected.put(new TreeContact(tree, rejectedStation), rejection);
-            var alternate = home.alternateApproaches.get(actor);
-            if (alternate == null) {
-                var rejected = new HashSet<>(tried.stations());
-                home.rejected.keySet().stream().filter(contact -> contact.tree().equals(tree)).map(TreeContact::station).forEach(rejected::add);
-                var preparation = new TreeApproachPreparation(authority.profile().orElseThrow(), facts,
-                        work.felling().batch().contact(), departure, Set.copyOf(rejected));
-                alternate = new AlternateApproach(rerouted, new RouteWork<>(home.key.owner(), job.id(), "alternate", preparation::advance));
-                home.alternateApproaches.put(actor, alternate);
-                ActivityTrace.record(FrontierV3ActivityTrace.scope(level, owner.owner.subject()), job.admission().successor(),
-                        "forestry-recovery", ActivityTrace.Kind.DECISION, "RESELECTING_APPROACH", "ROUTE_REJECTED", job.id().value(),
-                        reviewTick, state.revision(), hot.isPresent() ? "HOT" : "COLD", Map.of("tree", tree.toString(), "contact", rejectedStation.toString()));
-            }
             var execution = job.admission().successor();
-            var result = alternate.preparation().advance(environment, true, () -> home.wake(execution));
-            awaitingAlternate = result.isEmpty();
             var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
-            if (awaitingAlternate && ActivityTrace.enabled(scope))
-                ActivityTrace.record(scope, execution, "forestry-recovery", ActivityTrace.Kind.DECISION, "WAITING_APPROACH",
-                        "ALTERNATE_PENDING", job.id().value(), reviewTick, state.revision(), hot.isPresent() ? "HOT" : "COLD",
-                        alternate.preparation().observation());
-            if (!awaitingAlternate) {
-                alternateApproach = result.orElseThrow();
-                if (alternateApproach.isEmpty()) home.exhausted.put(tree, rejection.until());
-                if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, job.admission().successor(),
-                        "forestry-recovery", ActivityTrace.Kind.DECISION, alternateApproach.isPresent() ? "ALTERNATE_READY" : "CHANGE_TREE",
-                        "APPROACH_REVIEW_COMPLETE", job.id().value(), reviewTick, state.revision(), hot.isPresent() ? "HOT" : "COLD",
-                        Map.of("tree", tree.toString(), "contact", alternateApproach.map(Object::toString).orElse("")));
+            boolean onlyTravelled = job.phase() == ForestryJob.Phase.TO_TREE && work.applied() == 0
+                    && !work.progress().running() && work.progress().completedMilliWork() == 0;
+            if (onlyTravelled) {
+                // DRAIN keeps the axe and considers this tree's other approaches
+                // alongside alternatives, with no cutting progress to save.
+                if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, execution, "forestry-recovery", ActivityTrace.Kind.DECISION,
+                        "RESELECTING_SOURCE", "UNWORKED_APPROACH_REJECTED", job.id().value(), reviewTick, state.revision(),
+                        hot.isPresent() ? "HOT" : "COLD", Map.of("tree", tree.toString(), "contact", rejectedStation.toString()));
+            } else {
+                long day = reviewTick / schedule.dayTicks();
+                var rerouted = job;
+                var tried = home.triedApproaches.compute(actor, (id, existing) ->
+                        existing != null && existing.job().equals(rerouted.id()) && existing.tree().equals(tree) && existing.day() == day
+                                ? existing : new TriedApproaches(rerouted.id(), tree, day, new HashSet<>()));
+                tried.stations().add(rejectedStation);
+                var alternate = home.alternateApproaches.get(actor);
+                if (alternate == null) {
+                    var rejected = new HashSet<>(tried.stations());
+                    home.rejected.keySet().stream().filter(contact -> contact.tree().equals(tree)).map(TreeContact::station).forEach(rejected::add);
+                    var preparation = new TreeApproachPreparation(authority.profile().orElseThrow(), facts,
+                            work.felling().batch().contact(), departure, Set.copyOf(rejected));
+                    alternate = new AlternateApproach(rerouted, new RouteWork<>(home.key.owner(), job.id(), "alternate", preparation::advance));
+                    home.alternateApproaches.put(actor, alternate);
+                    ActivityTrace.record(scope, execution,
+                            "forestry-recovery", ActivityTrace.Kind.DECISION, "RESELECTING_APPROACH", "ROUTE_REJECTED", job.id().value(),
+                            reviewTick, state.revision(), hot.isPresent() ? "HOT" : "COLD", Map.of("tree", tree.toString(), "contact", rejectedStation.toString()));
+                }
+                var result = alternate.preparation().advance(environment, true, () -> home.wake(execution));
+                awaitingAlternate = result.isEmpty();
+                if (awaitingAlternate && ActivityTrace.enabled(scope))
+                    ActivityTrace.record(scope, execution, "forestry-recovery", ActivityTrace.Kind.DECISION, "WAITING_APPROACH",
+                            "ALTERNATE_PENDING", job.id().value(), reviewTick, state.revision(), hot.isPresent() ? "HOT" : "COLD",
+                            alternate.preparation().observation());
+                if (!awaitingAlternate) {
+                    alternateApproach = result.orElseThrow();
+                    if (alternateApproach.isEmpty()) home.exhausted.put(tree, rejection.until());
+                    if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, execution,
+                            "forestry-recovery", ActivityTrace.Kind.DECISION, alternateApproach.isPresent() ? "ALTERNATE_READY" : "CHANGE_TREE",
+                            "APPROACH_REVIEW_COMPLETE", job.id().value(), reviewTick, state.revision(), hot.isPresent() ? "HOT" : "COLD",
+                            Map.of("tree", tree.toString(), "contact", alternateApproach.map(Object::toString).orElse("")));
+                }
             }
         }
         boolean canStartToolTransfer = job != null && (job.phase() != ForestryJob.Phase.TAKE_TOOL || !routeRejected);
@@ -802,7 +811,6 @@ final class FrontierV3OwnedForestryWork {
     }
 
     private static final class NextTreePreparation {
-        private record Candidate(ForestTree tree, int logs, String operation, List<SurfaceAnchor> stations) { }
         private final ForestryJob job;
         private final ResidentAuthorityState.Grant grant;
         private final ExactEquipmentState tool;
@@ -818,12 +826,7 @@ final class FrontierV3OwnedForestryWork {
         private final ActorActuationFacts facts;
         private FrontierWorldState priorGeometry;
         private KnownPedestrianRouteKnowledge knowledge;
-        private List<ForestryOwnerState.Source> candidates;
-        private final List<Candidate> prepared = new ArrayList<>();
-        private PedestrianRouteCandidates<Candidate> routes;
-        private int cursor;
-        private PedestrianContactSet contacts;
-        private Set<PedestrianGeometryRevision.Region> contactRegions;
+        private PedestrianAlternativeRoutes<ForestryOwnerState.Source> routes;
 
         NextTreePreparation(ForestryOwnerState state, ForestryJob job, ResidentAuthorityState.Grant grant,
                 ResidentAuthorityState authority, ActorActuationFacts facts, ExactEquipmentState tool,
@@ -843,71 +846,47 @@ final class FrontierV3OwnedForestryWork {
             origin = job.delivery().map(ActorContainerItemOrder::station).orElse(facts.location().supportingSurface());
         }
 
-        private void describeCandidates() {
+        private List<ForestryOwnerState.Source> candidates() {
             var used = state.jobs().values().stream().flatMap(value -> value.work().stream()).map(value -> value.felling().tree().id())
                     .collect(java.util.stream.Collectors.toSet());
-            candidates = state.sources().values().stream().filter(value -> value.tree().remaining() > 0
+            return state.sources().values().stream().filter(value -> value.tree().remaining() > 0
                             && value.tree().remaining() <= rules.forestry().cargoItems() && !used.contains(value.tree().declaration().id())
                             && !exhausted.contains(value.tree().declaration().id()) && sourceUsable(value, hot))
                     .sorted(Comparator.comparingLong((ForestryOwnerState.Source value) -> value.tree().declaration().origin().manhattanDistance(origin.support()))
-                            .thenComparing(value -> value.tree().declaration().id())).limit(Preparation.TREES_PER_SEARCH).toList();
+                            .thenComparing(value -> value.tree().declaration().id())).toList();
         }
 
         Optional<Optional<ForestryJob.Work>> advance(FrontierWorldState geometry) {
             if (tool.retired()) return Optional.of(Optional.empty());
             if (priorGeometry == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(priorGeometry, geometry)) {
-                if (contacts != null && !KnownPedestrianRouteKnowledge.sameGeometryInputs(priorGeometry, geometry, contactRegions))
-                    contacts = null;
                 knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(), facts, List.of());
                 priorGeometry = geometry;
             }
-            if (candidates == null) {
-                describeCandidates();
-                return Optional.empty();
-            }
-            if (cursor == candidates.size()) {
-                // A parked branch must leave another tree free to return a
-                // usable contact. The shared selector keeps two in flight.
-                if (routes == null) routes = new PedestrianRouteCandidates<>(prepared.size(), 2);
-                return routes.advance(index -> {
-                    var candidate = prepared.get(Math.toIntExact(index));
-                    var stations = candidate.stations().stream().filter(knowledge::clearStation).toList();
-                    return stations.isEmpty() ? Optional.empty() : Optional.of(new PedestrianRouteCandidates.Choice<>(
-                            candidate, knowledge.routeToAnyRequest(origin, stations, PedestrianRouteExtent.ACTIVITY_SEGMENT)));
-                }, PreparationSliceBudget.bounded(24)).map(result -> result.map(this::work));
-            }
-            var tree = candidates.get(cursor).tree();
-            int logs = TreeFelling.affordableLogs(tree, tool.item(), rules);
-            if (logs == 0) {
-                cursor++;
-                return Optional.empty();
-            }
-            var operation = job.id().value() + "/" + tree.declaration().id().value() + "/" + tree.revision();
-            if (contacts == null) {
-                var description = TreeFelling.prepareKnown(tree, grant.execution(), origin, operation, rules.forestry(), logs);
-                String product = description.batch().effects().getFirst().output().getFirst().itemKind();
-                if (requested.getOrDefault(product, 0L) <= 0) {
-                    cursor++;
-                    return Optional.empty();
-                }
-                var contact = description.batch().contact();
-                contactRegions = KnownPedestrianRouteKnowledge.geometryFootprint(List.of(new SurfaceAnchor(contact)), 6);
-                contacts = new PedestrianContactSet(knowledge.interactionAccess(contact,
-                        io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN).candidates());
-            }
-            if (!contacts.advance(knowledge::clearStation, PreparationSliceBudget.bounded(24))) return Optional.empty();
-            var stations = contacts.targets().stream()
-                    .filter(point -> !rejected.contains(new TreeContact(tree.declaration().id(), point))).toList();
-            if (!stations.isEmpty()) prepared.add(new Candidate(tree, logs, operation, stations));
-            contacts = null;
-            cursor++;
-            return Optional.empty();
+            if (routes == null) routes = new PedestrianAlternativeRoutes<>(candidates(), this::contacts, 2);
+            return routes.advance((start, targets) -> knowledge.routeToAnyRequest(start, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT),
+                    origin, knowledge::clearStation, PreparationSliceBudget.bounded(24)).map(result -> result.map(this::work));
         }
 
-        private ForestryJob.Work work(PedestrianRouteCandidates.Selected<Candidate> result) {
-            var candidate = result.value();
-            var felling = TreeFelling.prepareKnown(candidate.tree(), grant.execution(),
-                    result.route().destination().orElseThrow(), candidate.operation(), rules.forestry(), candidate.logs());
+        private TreeFelling felling(ForestTree tree, SurfaceAnchor station, int logs) {
+            var operation = job.id().value() + "/" + tree.declaration().id().value() + "/" + tree.revision();
+            return TreeFelling.prepareKnown(tree, grant.execution(), station, operation, rules.forestry(), logs);
+        }
+
+        private List<SurfaceAnchor> contacts(ForestryOwnerState.Source source) {
+            var tree = source.tree();
+            int logs = TreeFelling.affordableLogs(tree, tool.item(), rules);
+            if (logs == 0) return List.of();
+            var batch = felling(tree, origin, logs).batch();
+            var product = batch.effects().getFirst().output().getFirst().itemKind();
+            if (requested.getOrDefault(product, 0L) <= 0) return List.of();
+            return knowledge.interactionAccess(batch.contact(),
+                    io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN)
+                    .candidates().stream().filter(point -> !rejected.contains(new TreeContact(tree.declaration().id(), point))).toList();
+        }
+
+        private ForestryJob.Work work(PedestrianRouteCandidates.Selected<ForestryOwnerState.Source> result) {
+            var tree = result.value().tree();
+            var felling = felling(tree, result.route().destination().orElseThrow(), TreeFelling.affordableLogs(tree, tool.item(), rules));
             long units = felling.batch().effects().stream().mapToLong(effect -> rules.workCatalog().require(effect.definition().before().kind(), WorkOperation.EXTRACT).workUnits()).sum();
             return new ForestryJob.Work(felling, 0, WorkProgress.pending(units, tick), Optional.empty(), Optional.empty());
         }
