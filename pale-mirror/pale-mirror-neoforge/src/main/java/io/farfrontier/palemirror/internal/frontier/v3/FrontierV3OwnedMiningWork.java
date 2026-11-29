@@ -116,6 +116,7 @@ final class FrontierV3OwnedMiningWork {
 
     private static final class Home {
         final Runnable ready;
+        final FrontierV3ActivityContinuations cargoContinuations = new FrontierV3ActivityContinuations();
         final PedestrianPreparationWaitIndex.Key key;
         Preparation preparation;
         boolean waiting, admissionRetired;
@@ -173,7 +174,7 @@ final class FrontierV3OwnedMiningWork {
                 home.delivery = null; home.retry = null; retireColdTools(home, result.state()); retireColdStock(home, result.state(), resources, level.getGameTime());
                 home.coldWork.forEach(owner::completeColdPreparation); home.coldWork.clear();
                 replyOnly = !result.accepted();
-                if (result.accepted()) home.ready.run();
+                if (result.accepted() || home.cargoContinuations.hasReady()) home.ready.run();
             }
         }
         var state = owner.state().orElseThrow();
@@ -187,7 +188,9 @@ final class FrontierV3OwnedMiningWork {
                 request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actorId())))
                     .filter(job -> job.phase() == MiningJob.Phase.DEPOSIT && job.admission().successor().equals(request.access().activity().execution())
                         && job.stock().filter(use -> use.equals(request)).isPresent()).isPresent(),
-                resources, bindings, residents, system, home.ready, actor -> home.ready.run());
+                resources, bindings, residents, system, home.ready, execution -> {
+                    if (home.cargoContinuations.signal(execution)) home.ready.run();
+                });
         home.cargo.advance(level);
         if (home.preparation != null) { if (home.planning == null) home.preparation.latestGeometry = environment.geometry(); home.preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject()); }
         var nativeJobs = state.jobs().values().stream().sorted(Comparator.comparing(MiningJob::actor)).toList();
@@ -201,7 +204,12 @@ final class FrontierV3OwnedMiningWork {
                 home.navigation.computeIfAbsent(job.actor(), ignored -> new FrontierV3OwnedActivityNavigation(resident, state.owner(),
                     new FrontierV3ResidentBodyActivities(() -> bindings), home.ready)).advance(level, environment);
         }
-        if (replyOnly) return;
+        if (home.delivery != null) return;
+        var readyCargo = home.cargoContinuations.eligible(actor -> Optional.ofNullable(state.jobs().get(actor))
+                .filter(job -> job.phase() == MiningJob.Phase.DRAIN).map(job -> job.admission().successor()).orElse(null), Optional.empty());
+        // An unchanged owner reply suppresses its own redundant poll. It cannot
+        // suppress an independently completed cargo route for the current job.
+        if (replyOnly && readyCargo.isEmpty()) return;
         retireColdTools(home, state); retireColdStock(home, state, resources, level.getGameTime());
         boolean admissionOpen = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime())
                 == SettlementDailySchedule.Window.WORK;
@@ -269,7 +277,8 @@ final class FrontierV3OwnedMiningWork {
                     .ifPresent(future -> { home.planning = future; future.whenComplete((ignored, failure) -> home.ready.run()); });
         }
         if (state.jobs().isEmpty() && offer.isEmpty()) return;
-        var actor = offer.map(MiningJob::actor).orElseGet(() -> {
+        var offeredActor = offer.map(MiningJob::actor);
+        var actor = offeredActor.or(() -> home.cargoContinuations.next(readyCargo).map(ActorExecutionId::actorId)).orElseGet(() -> {
             var actors = state.jobs().keySet().stream().sorted().toList(); home.cursor = Math.floorMod(home.cursor, actors.size()); return actors.get(home.cursor++);
         });
         var job = state.jobs().get(actor); var offered = offer.orElse(null); var retained = job == null ? offered : job;

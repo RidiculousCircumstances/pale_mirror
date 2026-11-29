@@ -105,7 +105,7 @@ final class FrontierV3OwnedLogistics {
                         owner.owner.subject().value(), nativeLevel.getGameTime(), owner.state().map(LogisticsOwnerState::revision).orElse(-1L), "ADVISORY", details);
             });
             cargo = new FrontierV3OwnedCargo(owner.owner, () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
-                    this::admitted, stock, bindings, residents, system, this::wakeStockWork, this::wakeCourier);
+                    this::admitted, stock, bindings, residents, system, this::wakeStockWork, execution -> wakeCourier(execution.actorId()));
             equipment = new FrontierV3OwnedEquipmentTransactions(bindings, system, ready, actor -> Optional.ofNullable(residents.get(actor)).flatMap(FrontierV3ResidentOwners.ResidentHandle::actuationFacts));
             for (var actor : people) {
                 var person = residents.get(actor);

@@ -402,7 +402,7 @@ final class FrontierV3OwnedForestryWork {
                 request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actorId())))
                     .filter(job -> job.phase() == ForestryJob.Phase.DEPOSIT && job.admission().successor().equals(request.access().activity().execution())
                         && job.stock().filter(use -> use.equals(request)).isPresent()).isPresent(),
-                resources, bindings, residents, system, home.ready, actor -> home.ready.run());
+                resources, bindings, residents, system, home.ready, home::wake);
         home.cargo.advance(level);
         if (home.preparation != null && home.planning == null) home.preparation.latestGeometry = environment.geometry();
         var nativeJobs = state.jobs().values().stream().sorted(Comparator.comparing(ForestryJob::actor)).toList();
@@ -758,7 +758,10 @@ final class FrontierV3OwnedForestryWork {
                     home.nextTrees.put(actor, candidate);
                 }
                 var execution = job.admission().successor();
-                var result = candidate.preparation().advance(environment, job.phase() == ForestryJob.Phase.DRAIN, () -> home.wake(execution));
+                Optional<Optional<NextSource>> result;
+                try (var trace = FrontierV3DelayTrace.operation(owner.owner, job.id(), reviewTick, state.revision())) {
+                    result = candidate.preparation().advance(environment, job.phase() == ForestryJob.Phase.DRAIN, () -> home.wake(execution));
+                }
                 if (job.phase() == ForestryJob.Phase.DRAIN) {
                     nextTreePending = result.isEmpty();
                     var selection = result.orElse(Optional.empty());

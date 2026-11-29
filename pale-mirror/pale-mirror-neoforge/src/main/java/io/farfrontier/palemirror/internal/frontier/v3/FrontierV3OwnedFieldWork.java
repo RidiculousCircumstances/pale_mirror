@@ -389,7 +389,7 @@ final class FrontierV3OwnedFieldWork {
                 request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actorId())))
                     .filter(job -> job.phase() == CultivationJob.Phase.DEPOSIT && job.admission().successor().equals(request.access().activity().execution())
                         && job.stock().filter(use -> use.request().equals(request)).isPresent()).isPresent(),
-                resources, bindings, residents, system, home.ready, home::wake);
+                resources, bindings, residents, system, home.ready, execution -> home.wake(execution.actorId()));
         home.cargo.advance(level);
         if (home.delivery==null) retainSourceLeases(level,home,state);
         if (home.preparation != null) { if (home.planning == null) home.preparation.latestGeometry = environment.geometry(); home.preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject()); }
