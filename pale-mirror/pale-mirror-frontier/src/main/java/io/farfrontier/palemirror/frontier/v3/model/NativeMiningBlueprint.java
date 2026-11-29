@@ -14,8 +14,13 @@ public final class NativeMiningBlueprint {
     }
     /** Explicit read-only geometry/rights boundary. Its producer owns the source
      * facts; compiling a ramp grants neither land nor a physical block change. */
-    public record Input(FrontierWorldState geometry, SiteUseState rights, KnownBlockGeometry<NavigationBlockState> ground) {
-        public Input { Objects.requireNonNull(geometry); Objects.requireNonNull(rights); Objects.requireNonNull(ground); }
+    public record Input(FrontierWorldState geometry, SiteUseState rights, KnownBlockGeometry<NavigationBlockState> ground,
+            Map<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region,
+            io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain> surveys) {
+        public Input(FrontierWorldState geometry, SiteUseState rights, KnownBlockGeometry<NavigationBlockState> ground) {
+            this(geometry, rights, ground, Map.of());
+        }
+        public Input { Objects.requireNonNull(geometry); Objects.requireNonNull(rights); Objects.requireNonNull(ground); surveys = Map.copyOf(surveys); }
     }
     private NativeMiningBlueprint() { }
     /** New fields invalidate this opening only when their protected columns
@@ -37,14 +42,15 @@ public final class NativeMiningBlueprint {
             java.util.function.Consumer<String> refusal) {
         Objects.requireNonNull(refusal);
         var policy = state.geometry().bootstrap().ruleset().extraction().nativeSources().orElseThrow();
-        var survey = state.geometry().bootstrap().terrain().surveyedTerrain().orElseThrow();
         var material = policy.materials().stream().filter(value -> value.id().equals(target.materialId())).findFirst().orElseThrow();
         var area = state.rights().areas().get(target.areaId());
         if (area == null || area.kind() != SiteUseState.Kind.EXTRACTION || !area.extent().contains(target.source())
                 || !state.rights().available(area.id(), area.kind(), home)) return refused(refusal, "SOURCE_AREA_UNAVAILABLE");
         var origin = state.geometry().bootstrap().settlements().stream().filter(value -> value.id().equals(home)).findFirst().orElseThrow();
-        if (Math.abs((long)target.source().x()-origin.anchor().x()) > policy.prospectRadius()
-                || Math.abs((long)target.source().z()-origin.anchor().z()) > policy.prospectRadius()) return refused(refusal, "PROSPECT_RADIUS");
+        var source = target.source();
+        var region = new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(source.x() >> 4, source.z() >> 4);
+        if (!state.surveys().containsKey(region) && (Math.abs((long)source.x()-origin.anchor().x()) > policy.prospectRadius()
+                || Math.abs((long)source.z()-origin.anchor().z()) > policy.prospectRadius())) return refused(refusal, "PROSPECT_RADIUS");
         long dx = (long)target.entrance().x()-target.source().x(), dz = (long)target.entrance().z()-target.source().z();
         long distance = dx*target.outward().x()+dz*target.outward().z();
         if (distance < 1 || distance > policy.cellsPerAdmission() || dx != distance*target.outward().x()

@@ -284,7 +284,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             java.util.function.Predicate<net.minecraft.world.level.ChunkPos> visible,
             FrontierV3ResidentCalculations calculations) {
         if (environment != null) throw new IllegalStateException("resident world environment already bound");
-        environment = new FrontierV3ResidentEnvironment(geometry, visible, calculations);
+        environment = new FrontierV3ResidentEnvironment(geometry, visible, calculations, content);
         nativeReady.signal();
     }
     FrontierV3ResidentEnvironment environment() { return environment; }
@@ -305,7 +305,11 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 nativeStage("urgent-ready", () -> economy.resumeUrgent(level, environment)); return null;
             });
             nativeStage("mining-projection", () -> {
-                if (securityBindings != null && securityBindings.isDone()) content.projectMining(securityBindings.join(), environment);
+                if (securityBindings != null && securityBindings.isDone()) {
+                    var bindings = securityBindings.join();
+                    content.projectLand(bindings, environment);
+                    content.projectMining(bindings, environment);
+                }
             });
             nativeStage("world-observation", () -> content.observe(level, residents.values(), environment));
             nativeStage("player-information", () -> playerInformation.advance(level, nativeBudget()));

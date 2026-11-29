@@ -32,7 +32,7 @@ final class FrontierV3OwnedMining {
             if (selection == null) {
                 var demand = input.manufacturing().calculate();
                 requested = demand.requests().stream().map(value -> value.recipe().id().value() + ":" + value.inputsReady()).toList();
-                selection = new OwnedMiningSourceSelection(new OwnedMiningSourceSelection.Input(input.geometry(), input.mines(), input.rights(), input.fields(), demand.rawShortfalls()));
+                selection = new OwnedMiningSourceSelection(new OwnedMiningSourceSelection.Input(input.geometry(), input.mines(), input.rights(), input.fields(), demand.rawShortfalls(), input.manufacturing().surveys()));
             }
             var result = selection.advance(latestGeometry);
             if (ActivityTrace.enabled(traceScope)) {
@@ -62,6 +62,8 @@ final class FrontierV3OwnedMining {
     private final ActorSystem<?> system;
     private final Runnable ready;
     private final List<FrontierV3SecurityOwners.ExtractionHandle> homes;
+    private record Prospecting(FrontierV3ResourceProspecting.Survey survey, Set<String> wanted) { }
+    private final Map<SubjectId, Prospecting> prospects = new HashMap<>();
     private final Map<SubjectId, Task> tasks = new HashMap<>();
     private final Map<SubjectId, Long> nextReview = new HashMap<>();
     private final FrontierV3OwnedMiningSources sources;
@@ -83,6 +85,11 @@ final class FrontierV3OwnedMining {
         if (home.failed() || land != null && land.failed()) throw new IllegalStateException("mining/land owner stopped");
         if (state == null || land == null || land.state().isEmpty()) return;
         sources.advance(level, home); work.advance(level, environment, home); var id = home.owner.subject(); var task = tasks.get(id); long tick = level.getGameTime();
+        var prospect = prospects.get(id);
+        if (prospect != null && prospect.survey().busy()
+                && prospect.survey().advance(SiteUseState.Kind.EXTRACTION,
+                        terrain -> NativeMineralProspects.hasRequestedMineral(bootstrap, terrain, prospect.wanted()), land, system,
+                        () -> bindings.signalEconomicReady(home.owner, ready))) nextReview.remove(id);
         if (task != null) {
             task.cursor.latestGeometry = environment.geometry();
             task.cursor.traceScope = FrontierV3ActivityTrace.scope(level, id);
@@ -118,7 +125,18 @@ final class FrontierV3OwnedMining {
                 tasks.remove(id); nextReview.remove(id); return;
             }
             nextReview.put(id, tick + bootstrap.ruleset().extraction().reviewTicks());
-            if (selected.isEmpty()) { tasks.remove(id); return; }
+            if (selected.isEmpty()) {
+                var selection = task.cursor.selection;
+                if (selection.gate().equals("PROSPECTS_EXHAUSTED") && !selection.wanted().isEmpty()) {
+                    var survey = prospect == null ? new FrontierV3ResourceProspecting.Survey(bootstrap, id) : prospect.survey();
+                    if (!survey.busy()) {
+                        prospects.put(id, new Prospecting(survey, selection.wanted()));
+                        survey.request(tick, environment, () -> bindings.signalEconomicReady(home.owner, ready));
+                    }
+                }
+                tasks.remove(id);
+                return;
+            }
             task.delivery = AskPattern.<PersistentExtraction.Command, PersistentExtraction.Receipt>ask(home.actor,
                     reply -> new PersistentExtraction.Offer(task.cursor.input.mines().sourceDeclarations(), selected.orElseThrow(), nextReview.get(id), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             task.delivery.whenComplete((ignored, error) -> bindings.signalEconomicReady(home.owner, ready)); return;

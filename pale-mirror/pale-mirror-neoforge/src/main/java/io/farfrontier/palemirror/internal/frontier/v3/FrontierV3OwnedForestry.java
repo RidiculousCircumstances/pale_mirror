@@ -5,9 +5,12 @@ import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.*;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentForestry;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLandUse;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -24,6 +27,7 @@ final class FrontierV3OwnedForestry {
         final Input input;
         List<GrayboxForestPlan.Header> candidates;
         int cursor;
+        boolean exhausted;
         Preparation(Input input) { this.input = input; }
         Optional<Optional<ForestryOwnerState.Pending>> advance() {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.forest().owner().subject();
@@ -55,7 +59,8 @@ final class FrontierV3OwnedForestry {
                     return Optional.of(Optional.of(new ForestryOwnerState.Pending(tree, header.operation(), area)));
                 } catch (IllegalArgumentException unavailable) { /* Unregistered content or a border tree is not this parcel's usable source. */ }
             }
-            return cursor == candidates.size() ? Optional.of(Optional.empty()) : Optional.empty();
+            exhausted = cursor == candidates.size();
+            return exhausted ? Optional.of(Optional.empty()) : Optional.empty();
         }
     }
     private static boolean needsSource(FrontierRuleset rules, ForestryOwnerState forest,
@@ -91,6 +96,9 @@ final class FrontierV3OwnedForestry {
         final Preparation cursor;
         CompletableFuture<Optional<ForestryOwnerState.Pending>> planning;
         CompletableFuture<PersistentForestry.Receipt> delivery;
+        CompletableFuture<FrontierV3NavigationTerrain.Prospect> scouting;
+        CompletableFuture<PersistentLandUse.Receipt> registering;
+        TreeDescriptor found;
         Task(Input input) { cursor = new Preparation(input); }
     }
     private final FrontierBootstrap bootstrap;
@@ -100,6 +108,9 @@ final class FrontierV3OwnedForestry {
     private final List<FrontierV3SecurityOwners.ForestryHandle> homes;
     private final Map<SubjectId, Task> tasks = new HashMap<>();
     private final Map<SubjectId, Long> nextReview = new HashMap<>();
+    private final Map<SubjectId, Long> nextProspect = new HashMap<>();
+    private final Map<SubjectId, Integer> prospectCursors = new HashMap<>();
+    private final Map<SubjectId, List<Region>> prospectColumns = new HashMap<>();
     private final FrontierV3OwnedForestrySources sources;
     private final FrontierV3OwnedForestryWork work;
     FrontierV3OwnedForestrySources sources() { return sources; }
@@ -124,6 +135,10 @@ final class FrontierV3OwnedForestry {
         var rawRequirements = stock.state().orElseThrow().allocations().rawRequirements();
         var explorationSources = work.explorationSources(state);
         if (task != null) {
+            if (task.scouting != null || task.registering != null) {
+                adoptProspect(level, home, land, task, rawRequirements);
+                return;
+            }
             if (task.delivery != null) {
                 if (!task.delivery.isDone()) return;
                 if (task.delivery.isCompletedExceptionally()) { tasks.remove(id); nextReview.remove(id); return; }
@@ -138,7 +153,10 @@ final class FrontierV3OwnedForestry {
             if (!task.planning.isDone()) return;
             var selected = task.planning.join();
             nextReview.put(id, tick + bootstrap.ruleset().forestry().reviewTicks());
-            if (selected.isEmpty()) { tasks.remove(id); return; }
+            if (selected.isEmpty()) {
+                if (!task.cursor.exhausted || !requestProspect(home, environment, task, rawRequirements, tick)) tasks.remove(id);
+                return;
+            }
             var proposal = selected.orElseThrow();
             if (state.pending().isPresent() || state.sources().containsKey(proposal.tree().id())
                     || bootstrap.ruleset().forestry().harvests().stream().noneMatch(harvest -> rawRequirements.getOrDefault(harvest.outputItem(), 0L) > 0)
@@ -161,5 +179,97 @@ final class FrontierV3OwnedForestry {
                     Map.of("explorationSources", explorationSources, "stockPlan", stock.state().orElseThrow().allocations().sequence(),
                             "rawRequirements", rawRequirements, "selection", work.routeStatus(id)));
         tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), rawRequirements, explorationSources)));
+    }
+
+    private boolean requestProspect(FrontierV3SecurityOwners.ForestryHandle home, FrontierV3ResidentEnvironment environment,
+            Task task, Map<String, Long> required, long tick) {
+        if (bootstrap.ruleset().forestry().source() != ForestryRules.Source.NATIVE_TREES || !requiresTimber(required)) return false;
+        var id = home.owner.subject();
+        if (tick < nextProspect.getOrDefault(id, 0L)) return false;
+        var columns = prospectColumns.computeIfAbsent(id, key -> FrontierV3ResourceProspecting.columns(bootstrap,
+                FrontierWorldStateSupport.settlement(bootstrap, key)));
+        if (columns.isEmpty()) return false;
+        int index = Math.floorMod(prospectCursors.getOrDefault(id, 0), columns.size());
+        var request = environment.prospect(columns.get(index), false);
+        if (request.isEmpty()) return false;
+        task.scouting = request.orElseThrow();
+        prospectCursors.put(id, index + 1);
+        nextProspect.put(id, tick + bootstrap.ruleset().cadence().strategicReviewInterval());
+        task.scouting.whenComplete((ignored, failure) -> bindings.signalEconomicReady(home.owner, ready));
+        return true;
+    }
+
+    private boolean requiresTimber(Map<String, Long> required) {
+        return bootstrap.ruleset().forestry().harvests().stream().anyMatch(harvest -> required.getOrDefault(harvest.outputItem(), 0L) > 0);
+    }
+
+    private void adoptProspect(ServerLevel level, FrontierV3SecurityOwners.ForestryHandle home, FrontierV3SecurityOwners.LandHandle land,
+            Task task, Map<String, Long> required) {
+        var id = home.owner.subject();
+        var current = home.state().orElseThrow();
+        if (!requiresTimber(required) || current.pending().isPresent()) { tasks.remove(id); return; }
+        if (task.registering != null) {
+            if (!task.registering.isDone()) return;
+            if (task.registering.isCompletedExceptionally()) { tasks.remove(id); return; }
+            var receipt = task.registering.join();
+            land.published(new PersistentLandUse.Projection(receipt.state().rights().revision(), receipt.state()));
+            if (!receipt.accepted()) { tasks.remove(id); return; }
+            var area = receipt.state().rights().candidate(id, SiteUseState.Kind.FORESTRY, task.found.origin()).orElse(null);
+            if (area == null) { tasks.remove(id); return; }
+            var operation = new SiteUseState.Operation(SiteUseState.Kind.FORESTRY, area.id());
+            var proposal = new ForestryOwnerState.Pending(task.found, operation, area);
+            long next = nextReview.get(id);
+            ActivityTrace.record(FrontierV3ActivityTrace.scope(level, id), null, "forestry-discovery", ActivityTrace.Kind.DECISION,
+                    "SCOUT_FOUND", "", "source-discovery", level.getGameTime(), current.revision(), "",
+                    Map.of("tree", task.found.id().toString(), "area", area.id().value(), "origin", task.found.origin().toString()));
+            task.scouting = null; task.registering = null;
+            task.delivery = AskPattern.<PersistentForestry.Command, PersistentForestry.Receipt>ask(home.actor,
+                    reply -> new PersistentForestry.Offer(proposal, next, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            task.delivery.whenComplete((ignored, failure) -> bindings.signalEconomicReady(home.owner, ready));
+            return;
+        }
+        if (!task.scouting.isDone()) return;
+        if (task.scouting.isCompletedExceptionally()) { tasks.remove(id); return; }
+        var result = task.scouting.join();
+        var rights = land.state().orElseThrow().rights();
+        var occupied = new HashSet<BlockPosition>();
+        var region = new ForestRegion(result.region().x(), result.region().z());
+        for (var source : current.sources().values()) {
+            var tree = source.tree();
+            if (tree.remaining() == 0 || !tree.declaration().footprint().contains(region)) continue;
+            for (int log = 0; log < tree.declaration().logs().size(); log++) {
+                if (tree.present(log)) occupied.add(tree.declaration().logs().position(tree.declaration().origin(), log));
+            }
+        }
+        var requestedSpecies = bootstrap.ruleset().forestry().harvests().stream()
+                .filter(harvest -> required.getOrDefault(harvest.outputItem(), 0L) > 0)
+                .map(TreeHarvestProfile::species).collect(java.util.stream.Collectors.toSet());
+        var trees = result.trees().stream().sorted(Comparator.comparing(tree -> !requestedSpecies.contains(tree.species()))).toList();
+        for (var tree : trees) {
+            if (current.sources().containsKey(tree.id()) || java.util.stream.IntStream.range(0, tree.logs().size())
+                    .anyMatch(log -> occupied.contains(tree.logs().position(tree.origin(), log)))) continue;
+            var survey = prospectArea(level, result.region(), tree, rights, id);
+            if (survey == null) continue;
+            task.found = tree;
+            task.registering = AskPattern.<PersistentLandUse.Command, PersistentLandUse.Receipt>ask(land.actor,
+                    reply -> new PersistentLandUse.Discover(new LandUseOwnerState.Discover(id, survey), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            task.registering.whenComplete((ignored, failure) -> bindings.signalEconomicReady(home.owner, ready));
+            return;
+        }
+        tasks.remove(id);
+    }
+
+    private static SiteUseState.Area prospectArea(ServerLevel level, Region region, TreeDescriptor tree, SiteUseState rights, SubjectId home) {
+        var known = rights.areas().values().stream().filter(area -> area.kind() == SiteUseState.Kind.FORESTRY
+                && area.extent().contains(tree.origin())).min(Comparator.comparing(SiteUseState.Area::id));
+        if (known.isPresent()) {
+            var area = known.orElseThrow();
+            var grant = rights.grants().get(area.id());
+            if (grant != null && !grant.holder().equals(home)) return null;
+            return new SiteUseState.Area(area.id(), area.kind(), area.extent(), Set.of(home));
+        }
+        return new SiteUseState.Area(new SubjectId("natural:scouted-forest-" + region.x() + "-" + region.z()),
+                SiteUseState.Kind.FORESTRY, new BlockVolume(new BlockPosition(region.x() * 16, level.getMinBuildHeight(), region.z() * 16),
+                        new BlockPosition(region.x() * 16 + 15, level.getMaxBuildHeight() - 1, region.z() * 16 + 15)), Set.of(home));
     }
 }

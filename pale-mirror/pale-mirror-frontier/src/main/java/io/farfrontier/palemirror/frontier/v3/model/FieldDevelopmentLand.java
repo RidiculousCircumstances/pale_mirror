@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry;
@@ -14,21 +15,29 @@ public final class FieldDevelopmentLand {
      * Geometry is read only; its historical economic projection is not consulted. */
     public record Input(FrontierWorldState geometry, ResourceSiteState resourceSites,
             io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState siteUses,
-            RegionalColumnSet protectedColumns) {
-        public Input { Objects.requireNonNull(geometry); Objects.requireNonNull(resourceSites); Objects.requireNonNull(siteUses); Objects.requireNonNull(protectedColumns); }
+            RegionalColumnSet protectedColumns, Map<Region, SurveyedTerrain> surveys) {
+        public Input(FrontierWorldState geometry, ResourceSiteState resourceSites, SiteUseState siteUses, RegionalColumnSet protectedColumns) {
+            this(geometry, resourceSites, siteUses, protectedColumns, Map.of());
+        }
+        public Input { surveys = Map.copyOf(surveys); Objects.requireNonNull(geometry); Objects.requireNonNull(resourceSites); Objects.requireNonNull(siteUses); Objects.requireNonNull(protectedColumns); }
         public static Input owned(FrontierWorldState geometry, ResourceSiteState fields,
                 io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState rights,
                 Map<SubjectId, ResourceFieldLayout> allManagedFields) {
+            return owned(geometry, fields, rights, allManagedFields, Map.of());
+        }
+        public static Input owned(FrontierWorldState geometry, ResourceSiteState fields, SiteUseState rights,
+                Map<SubjectId, ResourceFieldLayout> allManagedFields, Map<Region, SurveyedTerrain> surveys) {
             if (fields.cycles().entrySet().stream().anyMatch(entry -> !entry.getValue().layout().equals(allManagedFields.get(entry.getKey()))))
                 throw new IllegalArgumentException("land survey omitted its own managed field footprint");
-            return new Input(geometry, fields, rights, LandUseExclusions.columns(geometry, allManagedFields));
+            return new Input(geometry, fields, rights, LandUseExclusions.columns(geometry, allManagedFields), surveys);
         }
         static Input snapshot(FrontierWorldState state) { return new Input(state, state.resourceSites(), state.siteUses(), LandUseExclusions.columns(state)); }
         FrontierBootstrap bootstrap() { return geometry.bootstrap(); }
         ResourceSite resourceSite(SubjectId id) { return resourceSites.descriptor(bootstrap(), id); }
-        DevelopmentGroundKnowledge ground() { return new DevelopmentGroundKnowledge(geometry, protectedColumns); }
+        int yield(ResourceSiteKind crop, BlockPosition position) { return FieldAgronomy.yield(bootstrap(), crop, position, surveys); }
+        DevelopmentGroundKnowledge ground() { return new DevelopmentGroundKnowledge(geometry, protectedColumns, surveys); }
         boolean matches(Input current) { return geometry == current.geometry && resourceSites == current.resourceSites
-                && siteUses == current.siteUses && protectedColumns == current.protectedColumns; }
+                && siteUses == current.siteUses && protectedColumns == current.protectedColumns && surveys.equals(current.surveys); }
     }
     private record Origin(SubjectId facilityId,List<SurfaceAnchor> starts) {
         private Origin { Objects.requireNonNull(facilityId);starts=List.copyOf(starts);if(starts.isEmpty())throw new IllegalArgumentException("field origin lacks a declared approach"); }
@@ -50,7 +59,15 @@ public final class FieldDevelopmentLand {
             var available = availableAreas(state, home);
             boolean natural = state.bootstrap().terrain().surveyedTerrain().isPresent();
             int searchRadius = natural ? Math.min(128, radius * 2) : radius;
-            var local = available.stream().filter(parcel -> intersects(parcel, centre, searchRadius)).toList();
+            if (!state.surveys().isEmpty()) {
+                var limits = state.bootstrap().ruleset().genesis().natural().orElseThrow();
+                int extended = limits.settlementSurveyRadius() + 2 * limits.landParcelChunks() * 16 + 32;
+                var hasExtendedParcel = available.stream().anyMatch(area -> area.id().value().startsWith("natural:scouted-cultivation-")
+                        && intersects(area, centre, extended));
+                if (hasExtendedParcel) searchRadius = Math.min(512, extended);
+            }
+            int range = searchRadius;
+            var local = available.stream().filter(parcel -> intersects(parcel, centre, range)).toList();
             return new SearchArea(centre, searchRadius, local, natural);
         }
         private static boolean intersects(SiteUseState.Area parcel, SurfaceAnchor centre, int radius) {
@@ -59,7 +76,7 @@ public final class FieldDevelopmentLand {
                     && min.z() <= centre.z() + radius && max.z() >= centre.z() - radius;
         }
     }
-    private record Facts(FrontierBootstrap bootstrap, List<ResourceSite> fields, Origin origin, SearchArea search,
+    private record Facts(FrontierBootstrap bootstrap, Map<Region, SurveyedTerrain> surveys, List<ResourceSite> fields, Origin origin, SearchArea search,
             Object geometryVersion,
             Optional<PedestrianGeometryRevision> regional,
             Set<Region> regions,
@@ -141,7 +158,7 @@ public final class FieldDevelopmentLand {
             if (!sameGeometry || !proof.blocks().matches(knowledge)) return Optional.empty();
             var fresh=new ArrayList<FieldDevelopmentCell>(cells.size());
             for (var cell:cells) {
-                var value=candidate(current.bootstrap(),crop,knowledge,cell.support());
+                var value=candidate(current,crop,knowledge,cell.support());
                 if(value.isEmpty() || current.siteUses().candidate(home,
                         io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.CULTIVATION,cell.crop()).isEmpty())
                     return Optional.empty();
@@ -217,14 +234,14 @@ public final class FieldDevelopmentLand {
             boolean sameGeometry = retained != null && (currentRegional.isPresent() && retained.regional().isPresent()
                     ? currentRegional.orElseThrow().matches(retained.regional().orElseThrow(), retained.regions())
                     : Objects.equals(geometry.version(), retained.geometryVersion()));
-            if (retained != null && retained.bootstrap() == state.bootstrap()
+            if (retained != null && retained.bootstrap() == state.bootstrap() && retained.surveys().equals(state.surveys())
                     && retained.fields().equals(fields) && retained.origin().equals(selectedOrigin)
                     && retained.search().equals(search) && sameGeometry && retained.blocks().matches(knowledge)) {
                 // Only selection facts are reused. Refresh each admitted sample's
                 // revision from this exact state; old observation metadata cannot
                 // become permission for new development.
                 var cells = retained.cells().stream().map(cell -> {
-                    var fresh = candidate(state.bootstrap(),cropKind,knowledge, cell.support()).orElseThrow();
+                    var fresh = candidate(state,cropKind,knowledge, cell.support()).orElseThrow();
                     return fresh.equals(cell) ? cell : fresh;
                 }).toList();
                 return selected(state,home,cropKind,fields,cells,origin,Optional.of(retained),limit);
@@ -241,7 +258,7 @@ public final class FieldDevelopmentLand {
                 Optional<Facts> evidence=Optional.empty();
                 var complete = regionalBlocks.or(reads::completed);
                 if (complete.isPresent()) {
-                    var facts = new Facts(state.bootstrap(), List.copyOf(fields), selectedOrigin, search, currentRegional.isPresent() ? null : geometry.version(),
+                    var facts = new Facts(state.bootstrap(), state.surveys(), List.copyOf(fields), selectedOrigin, search, currentRegional.isPresent() ? null : geometry.version(),
                             currentRegional.map(revision -> revision.restrictedTo(footprint)), footprint, complete.orElseThrow(), cells);
                     evidence=Optional.of(facts);
                     synchronized (LAND) {
@@ -352,11 +369,11 @@ public final class FieldDevelopmentLand {
                     }, guide);
         }
         private Optional<FieldDevelopmentCell> candidateInParcel(SurfaceAnchor surface) {
-            return search.permits(surface.support().offset(0, 1, 0)) ? candidate(state.bootstrap(), crop, knowledge, surface) : Optional.empty();
+            return search.permits(surface.support().offset(0, 1, 0)) ? candidate(state, crop, knowledge, surface) : Optional.empty();
         }
     }
-    private static Optional<FieldDevelopmentCell> candidate(FrontierBootstrap bootstrap,ResourceSiteKind cropKind,KnownBlockGeometry<NavigationBlockState> knowledge, SurfaceAnchor surface) {
-        if(FieldAgronomy.yield(bootstrap,cropKind,surface.support().offset(0,1,0))<=0)return Optional.empty();
+    private static Optional<FieldDevelopmentCell> candidate(Input state,ResourceSiteKind cropKind,KnownBlockGeometry<NavigationBlockState> knowledge, SurfaceAnchor surface) {
+        if(state.yield(cropKind,surface.support().offset(0,1,0))<=0)return Optional.empty();
         var soil = knowledge.at(surface.support()); var crop = knowledge.at(surface.support().offset(0, 1, 0));
         if (soil.isPresent() && crop.isPresent() && FieldDevelopmentCell.suitable(soil.orElseThrow(), crop.orElseThrow())) {
             return Optional.of(new FieldDevelopmentCell(surface, soil.orElseThrow(), crop.orElseThrow()));

@@ -37,6 +37,7 @@ final class FrontierV3OwnedCultivation {
     private final FrontierV3OwnedFieldSources sources;
     FrontierV3OwnedFieldSources sources() { return sources; }
     private final List<FrontierV3SecurityOwners.CultivationHandle> homes;
+    private final Map<SubjectId, FrontierV3ResourceProspecting.Survey> surveys = new HashMap<>();
     private final Map<SubjectId, Task> tasks = new HashMap<>();
     private final Map<SubjectId, Integer> cropCursors = new HashMap<>();
     private record LandObservation(long atTick, CultivationLandPlanning.Observation advice) { }
@@ -101,6 +102,10 @@ final class FrontierV3OwnedCultivation {
         work.advance(level, environment, home, budget);
         if (land == null || land.state().isEmpty()) return;
         var id = home.owner.subject(); var task = tasks.get(id);
+        var scouting = surveys.get(id);
+        if (scouting != null && scouting.busy() && scouting.advance(io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.CULTIVATION,
+                terrain -> FieldAgronomy.admitsProspectedLand(bootstrap, terrain), land, system,
+                () -> bindings.signalEconomicReady(home.owner, ready))) reviews.remove(id);
         if (task != null) {
             if (task.delivery != null) {
                 if (!task.delivery.isDone()) return;
@@ -119,7 +124,15 @@ final class FrontierV3OwnedCultivation {
                             .put(task.result.observation().crop(), new LandObservation(level.getGameTime(), task.result.observation()));
                 } else { prepare(environment, home, task); return; }
             }
-            if (task.result.request().isEmpty() && CultivationOwnerState.sameLand(task.result.fields(), current.fields())) { tasks.remove(id); return; }
+            if (task.result.request().isEmpty() && CultivationOwnerState.sameLand(task.result.fields(), current.fields())) {
+                var advice = task.result.observation();
+                if (advice.missingOutput() > 0 && advice.newCellLimit() > 0
+                        && Set.of("NO_REGISTERED_PARCEL_IN_RANGE", "NO_REACHABLE_CELLS_FOUND").contains(advice.outcome()))
+                    surveys.computeIfAbsent(id, key -> new FrontierV3ResourceProspecting.Survey(bootstrap, key))
+                            .request(level.getGameTime(), environment, () -> bindings.signalEconomicReady(home.owner, ready));
+                tasks.remove(id);
+                return;
+            }
             var geometry = environment.geometry(); var rights = land.state().orElseThrow().rights(); var layouts = bindings.managedFields();
             // Directory publications and immutable layout views can cross in flight.
             // This is an ordinary publication gap, not corrupt owner state.
@@ -129,7 +142,7 @@ final class FrontierV3OwnedCultivation {
                     || task.validation.rights() != rights || task.validation.layouts() != layouts) {
                 task.checked = null; task.validation = new Validation(geometry, rights, layouts); var captured = task.validation; var cursor = task;
                 environment.<Boolean>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner.subject()), ScheduledExecutionUrgency.ORDINARY,
-                        () -> Optional.of(cursor.preparation.current(FieldDevelopmentLand.Input.owned(captured.geometry(), current.fields(), captured.rights(), captured.layouts()))))
+                        () -> Optional.of(cursor.preparation.current(FieldDevelopmentLand.Input.owned(captured.geometry(), current.fields(), captured.rights(), captured.layouts(), bindings.landSurveys()))))
                         .ifPresent(future -> { cursor.checked = future; future.whenComplete((ignored, failure) -> bindings.signalEconomicReady(home.owner, ready)); });
                 return;
             }
@@ -166,9 +179,10 @@ final class FrontierV3OwnedCultivation {
         var production = selected.orElseThrow();
         var geometry = environment.geometry(); var rights = land.state().orElseThrow().rights(); var layouts = bindings.managedFields(); long tick = level.getGameTime();
         if (current.fields().cycles().entrySet().stream().anyMatch(entry -> !entry.getValue().layout().equals(layouts.get(entry.getKey())))) return;
+        var landSurveys = bindings.landSurveys();
         task = new Task(current, () -> {
             var demand = HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, household, stock, tick);
-            var input = FieldDevelopmentLand.Input.owned(geometry, current.fields(), rights, layouts);
+            var input = FieldDevelopmentLand.Input.owned(geometry, current.fields(), rights, layouts, landSurveys);
             var needed = OwnedCropDemand.read(bootstrap.ruleset(), demand, production.shortfalls(), production.supply());
             return new CultivationLandPlanning(input, current, crop, needed.getOrDefault(crop, 0L), OwnedCropDemand.consumption(bootstrap.ruleset(), demand, production.supply()).get(crop), workers, SettlementDailySchedule.from(bootstrap.ruleset().residentLife()), stores);
         });

@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse;
@@ -33,6 +35,11 @@ public final class OwnedFieldColdWork {
     public static Optional<CultivationJob.Execution> prepare(FrontierBootstrap bootstrap, CultivationOwnerState state, CultivationJob job,
             ResidentAuthorityState.Grant grant, ExactEquipmentState tool, ResourceStockState stock, OwnedWorkEffect.ColdResult actor,
             CultivationJob.Source.Access sourceAccess) {
+        return prepare(bootstrap, state, job, grant, tool, stock, actor, sourceAccess, Map.of());
+    }
+    public static Optional<CultivationJob.Execution> prepare(FrontierBootstrap bootstrap, CultivationOwnerState state, CultivationJob job,
+            ResidentAuthorityState.Grant grant, ExactEquipmentState tool, ResourceStockState stock, OwnedWorkEffect.ColdResult actor,
+            CultivationJob.Source.Access sourceAccess, Map<Region, SurveyedTerrain> surveys) {
         var work = job.work().orElseThrow(); var cycle = state.fields().cycle(job.site()); var surface = state.surfaces().get(job.site());
         if (!grant.controller().equals(state.owner()) || !grant.execution().actorId().equals(job.actor()) || !grant.execution().activityOwnerId().equals(job.id())
                 || work.execution().isPresent() || !work.progress().complete() || !work.target().current(cycle) || !work.before().equals(cycle.cell(work.target().cellId()))
@@ -48,7 +55,7 @@ public final class OwnedFieldColdWork {
         if (work.outcome() == ResourceFieldCycle.WorkOutcome.HARVESTED) {
             var access = job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow).map(CultivationJob.Stock::access).orElse(null);
             if (access == null || !stock.accepted(access) || !access.activity().equals(grant) || use.isEmpty()) return Optional.empty();
-            var definition = FieldHarvestExtraction.definition(kind, FieldAgronomy.yield(bootstrap, kind, work.cell().crop()));
+            var definition = FieldHarvestExtraction.definition(kind, FieldAgronomy.yield(bootstrap, kind, work.cell().crop(), surveys));
             var extraction = FieldHarvestExtraction.prepareKnown(cycle, work.target().cellId(), work.intent().toString(), grant.execution(), definition);
             var ledger = ActorCarriedResources.releaseSavedBindings(stock.resources(), job.cargoAccount(), actor.actor(), actor.vacancy());
             var cargo = ledger.accounts().get(job.cargoAccount()); ActorItemSlot.Pocket slot; ResourceLot part;

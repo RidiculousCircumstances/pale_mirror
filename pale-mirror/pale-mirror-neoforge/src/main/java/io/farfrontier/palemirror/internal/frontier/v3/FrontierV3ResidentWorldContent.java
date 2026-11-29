@@ -41,6 +41,24 @@ final class FrontierV3ResidentWorldContent {
         fabric = RegionalBlockMap.copyOf(FrontierGrayboxPlan.compileInitialSettlementFabric(bootstrap).cells());
     }
     FrontierWorldState geometry() { return geometry; }
+    Optional<java.util.concurrent.CompletableFuture<FrontierV3NavigationTerrain.Prospect>> prospect(Region region, boolean ground) {
+        return terrain.prospect(region, ground);
+    }
+    private Map<Region, io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain> projectedSurveys = Map.of();
+    void projectLand(FrontierV3SecurityOwners.Bindings bindings, FrontierV3ResidentEnvironment environment) {
+        var surveys = bindings.landSurveys();
+        if (projectedSurveys.equals(surveys)) return;
+        var previous = geometry.navigationGeometry();
+        var next = previous;
+        for (var entry : surveys.entrySet()) {
+            if (!projectedSurveys.containsKey(entry.getKey()))
+                next = next.surveyed(entry.getValue());
+        }
+        projectedSurveys = surveys;
+        if (next == previous) return;
+        geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(next));
+        FrontierV3ResidentNavigation.coverageObserved(environment);
+    }
     /** Derived spatial data only. Keep real source rights consistent with the
      * represented declarations, without importing household jobs or authority. */
     void projectMining(FrontierV3SecurityOwners.Bindings bindings, FrontierV3ResidentEnvironment environment) {
@@ -166,7 +184,7 @@ final class FrontierV3ResidentWorldContent {
     Map<String, Object> diagnostic() {
         return Map.of("pendingCells", dirty.size(), "unloadedDemandsSkipped", unloadedDemands,
                 "unloadedDirtyReleased", unloadedDirty, "lastCaptured", lastCaptured, "terrain", terrain.diagnostic(),
-                "surveyedColumns", geometry.navigationGeometry().surveys().size());
+                "surveyedColumns", geometry.navigationGeometry().surveys().size(), "economicSurveyedColumns", projectedSurveys.size());
     }
     private void enqueue(BlockPosition position) { if (bootstrap.bounds().contains(position) && dirty.size() < MAX_PENDING) dirty.add(position); }
     private boolean needsTerrainSurvey(Region region) {

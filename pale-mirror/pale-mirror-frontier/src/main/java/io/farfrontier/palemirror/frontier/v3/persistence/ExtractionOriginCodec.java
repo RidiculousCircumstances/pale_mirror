@@ -16,6 +16,7 @@ final class ExtractionOriginCodec {
             case ExtractionOrigin.Surveyed surveyed -> {
                 out.writeByte(surveyed.producer().wireTag());out.writeUTF(surveyed.worldId().value());out.writeUTF(surveyed.terrainSha256());
                 writeTarget(out,surveyed.target());
+                if (surveyed.sampledBlock().isPresent()) ExtractionSiteStateCodec.writeBlock(out, surveyed.sampledBlock().orElseThrow());
             }
         }
     }
@@ -24,6 +25,8 @@ final class ExtractionOriginCodec {
             case AUTHORED -> new ExtractionOrigin.Authored();
             case NATIVE_SURVEY -> new ExtractionOrigin.Surveyed(WorldTerrainSurvey.Producer.requireWireTag(in.readUnsignedByte()),
                     new WorldId(in.readUTF()),in.readUTF(),readTarget(in));
+            case EXTENDED_SURVEY -> new ExtractionOrigin.Surveyed(WorldTerrainSurvey.Producer.requireWireTag(in.readUnsignedByte()),
+                    new WorldId(in.readUTF()), in.readUTF(), readTarget(in), java.util.Optional.of(ExtractionSiteStateCodec.readBlock(in)));
         };
     }
     static void writeTarget(DataOutputStream out,NativeMineralTarget target) throws IOException {

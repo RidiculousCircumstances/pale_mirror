@@ -7,6 +7,9 @@ import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
+import io.farfrontier.palemirror.frontier.v3.persistence.LandUseOwnerCodec;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.LandUseOwnerState;
 import io.farfrontier.palemirror.frontier.v3.worldgen.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -163,6 +166,45 @@ class NaturalFirstFieldTest {
         var field = admitted.sites().cycle(admitted.declared().getFirst());
         assertTrue(field.layout().cells().stream().allMatch(cell -> area.extent().contains(cell.crop())));
         assertTrue(field.layout().cells().stream().allMatch(cell -> field.cell(cell.id()).crop() == ResourceFieldCycle.Crop.ABSENT));
+    }
+    @Test void extraNativeSurveyRecoversClimateAndMineralProspectsWithoutChangingGenesisOrGrantingLand() {
+        var state = world(new SurfaceClimate("test:plain", 700, 700, true, false));
+        var bootstrap = state.bootstrap();
+        var home = bootstrap.settlements().getFirst().id();
+        var baseline = bootstrap.terrain().surveyedTerrain().orElseThrow().data();
+        var example = baseline.tiles().values().iterator().next();
+        int baseX = (bootstrap.bounds().minX() + 15) >> 4;
+        int baseZ = (bootstrap.bounds().minZ() + 15) >> 4;
+        var region = java.util.stream.IntStream.range(baseX, baseX + 32).mapToObj(x -> new Region(x, baseZ))
+                .filter(candidate -> !baseline.tiles().containsKey(candidate)).findFirst().orElseThrow();
+        int x = region.x() * 16, z = region.z() * 16;
+        var crop = new BlockPosition(x, 64, z);
+        var terrain = new SurveyedTerrain(baseline.minY(), baseline.maxY(), baseline.palette(), baseline.climates(), Map.of(region, example));
+        assertEquals(0, FieldAgronomy.yield(bootstrap, ResourceSiteKind.WHEAT_FIELD, crop));
+        assertTrue(FieldAgronomy.admitsProspectedLand(bootstrap, terrain));
+        var volume = new BlockVolume(new BlockPosition(x, baseline.minY(), z), new BlockPosition(x + 15, baseline.maxY() - 1, z + 15));
+        var start = new LandUseOwnerState(
+                new CanonicalOwnerId(bootstrap.worldId(),
+                        CanonicalOwnerId.Kind.LAND_USE, new SubjectId("world:land")),
+                state.siteUses());
+        var area = new SiteUseState.Area(new SubjectId("natural:scouted-cultivation"), SiteUseState.Kind.CULTIVATION, volume, Set.of(home));
+        var event = new LandUseOwnerState.Discover(home, area, Optional.of(terrain));
+        var codec = LandUseOwnerCodec.discovery(event);
+        var admitted = LandUseOwnerCodec.discovery(codec).apply(start);
+        var recovered = LandUseOwnerCodec.snapshot(
+                LandUseOwnerCodec.snapshot(admitted));
+        assertTrue(recovered.rights().grants().isEmpty());
+        assertFalse(bootstrap.terrain().surveyedTerrain().orElseThrow().tiles().containsKey(region));
+        assertTrue(FieldAgronomy.yield(bootstrap, ResourceSiteKind.WHEAT_FIELD, crop, recovered.surveys()) > 0);
+        assertTrue(FieldAgronomy.growthStagesBetween(bootstrap, crop, 0, 24_000, recovered.surveys()) > 0);
+        if (bootstrap.ruleset().extraction().nativeSources().isPresent()) {
+            String output = "minecraft:cobblestone";
+            assertTrue(NativeMineralProspects.hasRequestedMineral(bootstrap, terrain, Set.of(output)));
+            var mine = new SiteUseState.Area(new SubjectId("natural:scouted-extraction"), SiteUseState.Kind.EXTRACTION, volume, Set.of(home));
+            var rights = recovered.rights().discover(mine, home);
+            assertTrue(NativeMineralProspects.supplemented(bootstrap, rights, home, Set.of(output), recovered.surveys()).next()
+                    .stream().anyMatch(prospect -> mine.extent().contains(prospect.source())));
+        }
     }
     @Test void nativeForestKnowledgeDoesNotGrantLandAndSelectionRetainsAnExclusiveRecoverableRight() {
         var initial=world(new SurfaceClimate("test:plain",700,700,true,false));

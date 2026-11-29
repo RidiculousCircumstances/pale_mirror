@@ -52,6 +52,11 @@ public final class CultivationGrowth {
                 && work.target().cellId().equals(target.cellId()) && work.execution().isPresent());
     }
     public static Optional<Advanced> advance(FrontierBootstrap bootstrap, CultivationOwnerState state, long atTick) {
+        return advance(bootstrap, state, atTick, Map.of());
+    }
+    public static Optional<Advanced> advance(FrontierBootstrap bootstrap, CultivationOwnerState state, long atTick,
+            Map<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region,
+            io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain> surveys) {
         long interval = bootstrap.ruleset().cadence().resourceGrowthStageInterval();
         long tick = Math.floorDiv(atTick, interval) * interval;
         if (tick <= state.plantTick()) return Optional.empty();
@@ -65,7 +70,7 @@ public final class CultivationGrowth {
                 // Loading freezes the physical predecessor, not biological time.
                 // SurfacePresented rejects an overtaken age and the source loader
                 // reprojects from the same saved preimage using the current plant.
-                long stages = FieldAgronomy.growthStagesBetween(bootstrap, cell.crop(), state.plantTick(), tick);
+                long stages = FieldAgronomy.growthStagesBetween(bootstrap, cell.crop(), state.plantTick(), tick, surveys);
                 var grown = cycle;
                 for (long n = 0; n < Math.min(stages, ResourceSiteLifecycle.MATURE_STAGE - before.growthStage()); n++) grown = grown.advanceGrowth(cell.id());
                 if (grown != cycle) cells.add(new Cell(target, before, grown.cell(cell.id())));

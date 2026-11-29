@@ -10,6 +10,27 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LandUseOwnerTest {
+    @Test void observedTerritorySurvivesRecoveryBeforeIndependentExclusiveAdmission() {
+        var world = new WorldId("test:survey");
+        var first = new SubjectId("settlement:one");
+        var second = new SubjectId("settlement:two");
+        var id = new SubjectId("natural:scouted-forest");
+        var kind = SiteUseState.Kind.FORESTRY;
+        var ground = new BlockVolume(new BlockPosition(320, -64, 320), new BlockPosition(335, 319, 335));
+        var initial = new LandUseOwnerState(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.LAND_USE, new SubjectId("world:land")),
+                new SiteUseState(0, Map.of(), Map.of()));
+        var discovered = new LandUseOwnerState.Discover(first, new SiteUseState.Area(id, kind, ground, Set.of(first)));
+        var surveyed = LandUseOwnerCodec.discovery(LandUseOwnerCodec.discovery(discovered)).apply(initial);
+        var resumed = LandUseOwnerCodec.snapshot(LandUseOwnerCodec.snapshot(surveyed));
+        assertSame(resumed, discovered.apply(resumed));
+        assertTrue(resumed.rights().grants().isEmpty());
+        var other = new LandUseOwnerState.Discover(second, new SiteUseState.Area(id, kind, ground, Set.of(second)));
+        var operation = new SiteUseState.Operation(kind, id);
+        var admitted = new LandUseOwnerState.Admit(first, Map.of(operation, Set.of(id))).apply(resumed);
+        assertThrows(IllegalArgumentException.class, () -> other.apply(admitted));
+        assertTrue(admitted.rights().permits(operation, first, new BlockPosition(321, 70, 321)));
+        assertFalse(admitted.rights().permits(operation, second, new BlockPosition(321, 70, 321)));
+    }
     @Test void sharedLandRemainsExclusiveAndIdempotentAcrossRecoveryAndUnrelatedAdmissions() {
         var world = new WorldId("test:land-ownership"); var first = new SubjectId("settlement:one"); var second = new SubjectId("settlement:two");
         var a = new SubjectId("land:a"); var b = new SubjectId("land:b"); var kind = SiteUseState.Kind.CULTIVATION;

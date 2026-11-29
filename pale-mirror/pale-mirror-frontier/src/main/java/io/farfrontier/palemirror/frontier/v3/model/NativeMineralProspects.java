@@ -71,6 +71,47 @@ public final class NativeMineralProspects {
                 .map(region -> scan(survey.tiles().get(region), region, areas, center, radius, policy.maximumInitialDepth(), byPalette)).iterator();
     }
 
+    public static boolean hasRequestedMineral(FrontierBootstrap bootstrap, SurveyedTerrain survey, Set<String> wanted) {
+        var policy = bootstrap.ruleset().extraction().nativeSources().orElseThrow();
+        var materials = new HashMap<BlockExtraction.Block, BlockExtraction.Definition>();
+        policy.materials().stream().filter(material -> material.coldOutput().stream().anyMatch(output -> wanted.contains(output.itemKind())))
+                .forEach(material -> materials.put(material.before(), material));
+        if (materials.isEmpty()) return false;
+        var entry = survey.tiles().entrySet().iterator().next();
+        var region = entry.getKey();
+        int x = region.x() * 16, z = region.z() * 16;
+        var min = new BlockPosition(x, survey.minY(), z);
+        var area = new SiteUseState.Area(new SubjectId("natural:survey-tile"), SiteUseState.Kind.EXTRACTION,
+                new io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume(min,
+                        new BlockPosition(x + 15, survey.maxY() - 1, z + 15)), Set.of());
+        return !scan(entry.getValue(), region, List.of(area), min, 16, policy.maximumInitialDepth(),
+                palette(survey, materials)).isEmpty();
+    }
+    private static BlockExtraction.Definition[] palette(SurveyedTerrain survey, Map<BlockExtraction.Block, BlockExtraction.Definition> materials) {
+        return survey.palette().stream().map(cell -> cell.observedState()
+                .map(block -> materials.get(new BlockExtraction.Block(block.kind(), block.properties()))).orElse(null))
+                .toArray(BlockExtraction.Definition[]::new);
+    }
+    public static Iterator<List<Prospect>> supplemented(FrontierBootstrap bootstrap, SiteUseState rights, SubjectId home,
+            Set<String> wantedOutputs, Map<Region, SurveyedTerrain> surveys) {
+        var policy = bootstrap.ruleset().extraction().nativeSources().orElseThrow();
+        var centre = FrontierWorldStateSupport.settlement(bootstrap, home).anchor();
+        var areas = rights.areas().values().stream().filter(area -> area.kind() == SiteUseState.Kind.EXTRACTION
+                && rights.available(area.id(), area.kind(), home)).toList();
+        var materials = new HashMap<BlockExtraction.Block, BlockExtraction.Definition>();
+        policy.materials().stream().filter(material -> material.coldOutput().stream().anyMatch(output -> wantedOutputs.contains(output.itemKind())))
+                .forEach(material -> materials.put(material.before(), material));
+        return surveys.entrySet().stream().filter(entry -> areas.stream().anyMatch(area -> intersects(entry.getKey(),
+                    area.extent().min().x(), area.extent().min().z(), area.extent().max().x(), area.extent().max().z())))
+                .sorted(Comparator.comparingLong((Map.Entry<Region, SurveyedTerrain> entry) ->
+                        Math.abs(entry.getKey().x() * 16L + 8 - centre.x()) + Math.abs(entry.getKey().z() * 16L + 8 - centre.z()))
+                        .thenComparingInt(entry -> entry.getKey().x()).thenComparingInt(entry -> entry.getKey().z()))
+                .map(entry -> {
+                    var data = entry.getValue();
+                    return scan(data.tiles().get(entry.getKey()), entry.getKey(), areas, centre, Integer.MAX_VALUE,
+                            policy.maximumInitialDepth(), palette(data, materials));
+                }).iterator();
+    }
     private static boolean intersects(Region region, int minX, int minZ, int maxX, int maxZ) {
         int x = region.x() * 16, z = region.z() * 16;
         return x <= maxX && z <= maxZ && x + 15 >= minX && z + 15 >= minZ;

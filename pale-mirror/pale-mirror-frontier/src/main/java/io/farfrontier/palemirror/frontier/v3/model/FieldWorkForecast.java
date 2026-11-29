@@ -3,6 +3,8 @@ package io.farfrontier.palemirror.frontier.v3.model;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.supply.RenewableWorkForecast;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 
 /** One agriculture-owned estimate for capacity, land comparison and restart reserves.
  * Travel is a geometric cost estimate, never a path or confirmed delivery. */
@@ -11,6 +13,7 @@ final class FieldWorkForecast {
     private static final ImmutableKeyedInputView<SubjectId, List<ResidentProfile>> VALUATION_WORKERS =
             new ImmutableKeyedInputView<>(SimulationCapacity.MAX_SETTLEMENTS);
     private final FrontierBootstrap bootstrap;
+    private final Map<Region, SurveyedTerrain> surveys;
     private final ResourceSiteKind kind;
     private final SettlementDailySchedule schedule;
     private final List<BlockPosition> stores;
@@ -43,6 +46,12 @@ final class FieldWorkForecast {
     }
     private FieldWorkForecast(FrontierBootstrap bootstrap, SettlementDailySchedule schedule, List<ResidentProfile> workers,
             ResourceSiteKind kind, Optional<List<ExactItemStack>> equipmentState, List<BlockPosition> storagePositions) {
+        this(bootstrap, schedule, workers, kind, equipmentState, storagePositions, Map.of());
+    }
+    FieldWorkForecast(FrontierBootstrap bootstrap, SettlementDailySchedule schedule, List<ResidentProfile> workers,
+            ResourceSiteKind kind, Optional<List<ExactItemStack>> equipmentState, List<BlockPosition> storagePositions,
+            Map<Region, SurveyedTerrain> surveys) {
+        this.surveys = Map.copyOf(surveys);
         this.kind = Objects.requireNonNull(kind); this.bootstrap = Objects.requireNonNull(bootstrap); this.schedule = Objects.requireNonNull(schedule);
         sowTicks = duration(bootstrap, equipmentState, kind, workers, WorkOperation.SOW, null, 1000);
         harvestTicks = duration(bootstrap, equipmentState, kind, workers, WorkOperation.HARVEST, kind.crop().harvestTool(), 1000);
@@ -118,9 +127,9 @@ final class FieldWorkForecast {
         if (cell.kind() != kind) throw new IllegalArgumentException("crop forecast received a different field crop");
         var condition = cell.condition();
         boolean planted = condition.crop() == ResourceFieldCycle.Crop.MATURE || condition.crop() == ResourceFieldCycle.Crop.GROWING;
-        long growthStage = Math.multiplyExact(FieldAgronomy.growthPeriods(bootstrap, cell.crop()),
+        long growthStage = Math.multiplyExact(FieldAgronomy.growthPeriods(bootstrap, cell.crop(), surveys),
                 bootstrap.ruleset().cadence().resourceGrowthStageInterval());
-        int yield = FieldAgronomy.yield(bootstrap, kind, cell.crop());
+        int yield = FieldAgronomy.yield(bootstrap, kind, cell.crop(), surveys);
         long travel = travel(cell.crop(), yield);
         long sow = Math.addExact(sowTicks, travel);
         return new RenewableWorkForecast.Source(yield,
@@ -144,7 +153,7 @@ final class FieldWorkForecast {
     /** Same per-unit labour used by the dated source, without simulating growth or releases. */
     long unitLabour(FieldSupplyCapacity.Cell cell) {
         if (cell.kind() != kind) throw new IllegalArgumentException("crop valuation received a different field crop");
-        int yield = FieldAgronomy.yield(bootstrap, kind, cell.crop());
+        int yield = FieldAgronomy.yield(bootstrap, kind, cell.crop(), surveys);
         long travel = travel(cell.crop(), yield);
         long sow = Math.addExact(sowTicks, travel);
         boolean planted = cell.condition().crop() == ResourceFieldCycle.Crop.MATURE

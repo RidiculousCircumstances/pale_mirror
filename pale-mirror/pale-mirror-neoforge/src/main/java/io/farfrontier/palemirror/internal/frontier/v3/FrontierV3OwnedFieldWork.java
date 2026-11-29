@@ -731,11 +731,12 @@ final class FrontierV3OwnedFieldWork {
             var preview = job.transition(job.phase(), job.toolRequest(), Optional.of(job.work().orElseThrow().labour(completedPreview)),
                     job.stock(), job.delivery(), job.release(), level.getGameTime());
             if (hot.isPresent() && arrival.isPresent() && entity instanceof Villager nativeBody)
-                effect = FrontierV3OwnedFieldEffect.prepare(level, bootstrap, state, preview, grant, hot.orElseThrow(), item, resources.state().orElseThrow(), nativeBody);
+                effect = FrontierV3OwnedFieldEffect.prepare(level, bootstrap, state, preview, grant, hot.orElseThrow(), item, resources.state().orElseThrow(), nativeBody, bindings.landSurveys());
             if (coldActor.isPresent()) {
                 var source = state.surfaces().get(job.site()); var cycle = state.fields().cycle(job.site());
                 if (source != null) effect = OwnedFieldColdWork.prepare(bootstrap, state, preview, grant, item, resources.state().orElseThrow(), coldActor.orElseThrow(),
-                        source.permitsCold(cycle, job.work().orElseThrow().target().cellId()) ? CultivationJob.Source.Access.DETACHED : CultivationJob.Source.Access.NATIVE);
+                        source.permitsCold(cycle, job.work().orElseThrow().target().cellId()) ? CultivationJob.Source.Access.DETACHED : CultivationJob.Source.Access.NATIVE,
+                        bindings.landSurveys());
             }
         }
         if(effect.filter(value -> value.source().access()==CultivationJob.Source.Access.NATIVE).isPresent()) {

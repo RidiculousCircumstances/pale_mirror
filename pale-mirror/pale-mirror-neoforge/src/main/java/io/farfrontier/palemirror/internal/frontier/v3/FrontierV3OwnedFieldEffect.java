@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
@@ -20,7 +22,7 @@ final class FrontierV3OwnedFieldEffect {
     record Outcome(Optional<CultivationJob.Completion> completed, boolean unused, Optional<UUID> ticket) { }
     private FrontierV3OwnedFieldEffect() { }
     static Optional<CultivationJob.Execution> prepare(ServerLevel level, FrontierBootstrap bootstrap, CultivationOwnerState fields, CultivationJob job,
-            ResidentAuthorityState.Grant grant, ActorActuationId hot, ExactEquipmentState tool, ResourceStockState stock, Villager body) {
+            ResidentAuthorityState.Grant grant, ActorActuationId hot, ExactEquipmentState tool, ResourceStockState stock, Villager body, Map<Region, SurveyedTerrain> surveys) {
         var work = job.work().orElseThrow();
         if (work.execution().isPresent() || !work.progress().complete() || tool.retired() || tool.nativePending()) return Optional.empty();
         var required = FieldEquipment.requirement(fields.fields().declarations().get(job.site()).kind(), fields.fields().cycle(job.site()), work.target().cellId());
@@ -35,7 +37,7 @@ final class FrontierV3OwnedFieldEffect {
             if (!FrontierV3LoadedWorld.ready(level, target) || body.getEyePosition().distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(target))
                     > Math.pow(io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN.radiusMilli() / 1000.0, 2)) return Optional.empty();
             var kind = fields.fields().declarations().get(job.site()).kind();
-            var definition = FieldHarvestExtraction.definition(kind, FieldAgronomy.yield(bootstrap, kind, work.cell().crop()));
+            var definition = FieldHarvestExtraction.definition(kind, FieldAgronomy.yield(bootstrap, kind, work.cell().crop(), surveys));
             var extraction = FrontierV3BlockLoot.prepare(level, body, work.intent().toString(), grant.execution(), target, level.getBlockState(target), body.getMainHandItem(), definition);
             if (extraction.output().size() != 1 || !extraction.output().getFirst().itemKind().equals(kind.resourceKind())) throw new IllegalStateException("field loot has an undeclared crop output");
             var ledger = stock.resources(); var cargo = ledger.accounts().get(job.cargoAccount());

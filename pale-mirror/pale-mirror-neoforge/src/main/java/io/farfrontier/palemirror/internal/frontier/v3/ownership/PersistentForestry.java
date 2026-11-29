@@ -226,8 +226,10 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                     var expected = command.expected(); var rights = command.receipt().state().rights(); var grant = Optional.<io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Grant>empty();
                     if (command.receipt().accepted()) {
                         var actual = rights.grants().get(expected.area().id());
-                        if (!command.receipt().state().owner().world().equals(state.owner().world()) || !expected.area().equals(rights.areas().get(expected.area().id()))
-                                || actual == null || !actual.holder().equals(state.owner().subject()) || !rights.operations().getOrDefault(expected.operation(), Set.of()).contains(actual))
+                        var area = rights.areas().get(expected.area().id());
+                        if (!command.receipt().state().owner().world().equals(state.owner().world()) || area == null
+                                || area.kind() != expected.area().kind() || !area.extent().equals(expected.area().extent())
+                                || !area.knownBy().contains(state.owner().subject()) || actual == null || !actual.holder().equals(state.owner().subject()) || !rights.operations().getOrDefault(expected.operation(), Set.of()).contains(actual))
                             throw new IllegalStateException("forestry land reply lost its exact shared grant or operation");
                         grant = Optional.of(actual);
                     }

@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
@@ -527,6 +529,9 @@ final class FrontierV3SecurityOwners {
         java.util.concurrent.CompletableFuture<Void> fieldsRecovered() { return fieldsRecovered; }
         Map<SubjectId, ResourceFieldLayout> managedFields() { return managedFields; }
         Map<SubjectId, CultivationHandle> cultivations() { return cultivations; }
+        Map<Region, SurveyedTerrain> landSurveys() {
+            return land().flatMap(LandHandle::state).map(LandUseOwnerState::surveys).orElse(Map.of());
+        }
         Optional<LandHandle> land() { return Optional.ofNullable(land); }
         private final Map<SubjectId,EquipmentHandle> equipment=new java.util.concurrent.ConcurrentHashMap<>();
         private final Map<SubjectId,EquipmentContainerMove.Storage> equipmentStorages=new java.util.concurrent.ConcurrentHashMap<>();
@@ -863,7 +868,7 @@ final class FrontierV3SecurityOwners {
                 var owner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.LAND_USE, new SubjectId("world:land"));
                 var rights = io.farfrontier.palemirror.frontier.v3.model.land.InitialSiteUsePlan.initial(bootstrap, new ResourceSiteState(Map.of(), Map.of(), Map.of()),
                         io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionSiteState.empty());
-                var actor = context.spawn(PersistentLandUse.create(incarnation, new LandUseOwnerState(owner, rights),
+                var actor = context.spawn(PersistentLandUse.create(incarnation, new LandUseOwnerState(owner, rights), bootstrap,
                         context.messageAdapter(PersistentLandUse.Projection.class, LandPublished::new)), "land-use");
                 land = new LandHandle(owner, actor); getContext().watchWith(actor, new Stopped(owner)); bindings.land = land;
             } else land = null;
@@ -1431,7 +1436,7 @@ final class FrontierV3SecurityOwners {
                         home.residents().stream().flatMap(person -> residents.get(person.id()).authorityView().stream()).toList(),
                         fieldItems.stream().flatMap(item -> item.state().stream()).map(value -> new PersistentExactEquipment.Projection(value.revision(), value)).toList(), resources.get(home.id()).actor, resources.get(home.id()).state());
                 var actor = getContext().spawn(PersistentCultivation.create(incarnation, initial, land.actor, bootstrap, fieldPeers, cultivationPublications,
-                        home.id().value().equals(System.getenv("PM_TEMPORAL_FIELDS_HOME"))), "cultivation-" + key(home.id()));
+                        home.id().value().equals(System.getenv("PM_TEMPORAL_FIELDS_HOME")), bindings::landSurveys), "cultivation-" + key(home.id()));
                 cultivations.put(home.id(), new CultivationHandle(initial.owner(), actor)); getContext().watchWith(actor, new Stopped(initial.owner()));
                 if (bootstrap.ruleset().forestry().source() == ForestryRules.Source.NATIVE_TREES) {
                     var forestOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.FORESTRY, home.id());

@@ -1,5 +1,9 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
+import java.util.Map;
+
 /** Crop adapter to territorial conditions; no inventory, scheduling or physical mutation authority. */
 public final class FieldAgronomy {
     private interface Policy {
@@ -42,12 +46,50 @@ public final class FieldAgronomy {
     public static int yield(FrontierBootstrap bootstrap, BlockPosition crop) {return FieldAgronomy.yield(bootstrap,ResourceSiteKind.WHEAT_FIELD,crop);}
     public static int yield(FrontierBootstrap bootstrap,ResourceSiteKind kind,BlockPosition crop) {return policy(bootstrap).yield(bootstrap,kind,crop);}
     public static int growthPeriods(FrontierBootstrap bootstrap,BlockPosition crop) {return policy(bootstrap).growthPeriods(bootstrap,crop);}
+    public static boolean admitsProspectedLand(FrontierBootstrap bootstrap, SurveyedTerrain survey) {
+        var rainfed = bootstrap.ruleset().fields().rainfed();
+        if (rainfed.isEmpty()) return false;
+        var start = survey.tiles().keySet().iterator().next();
+        for (int x = start.x() * 16; x < start.x() * 16 + 16; x++) {
+            for (int z = start.z() * 16; z < start.z() * 16 + 16; z++) {
+                var ground = survey.groundAt(x, z);
+                if (ground.isEmpty()) continue;
+                var support = new BlockPosition(x, ground.getAsInt(), z);
+                if (survey.climateAt(new SurfaceAnchor(support)).filter(rainfed.orElseThrow()::suitable).isPresent()
+                        && survey.cellAt(support).flatMap(cell -> cell.observedState())
+                            .filter(state -> ResourceFieldCycle.Soil.fromBlock(state.kind()) != null).isPresent()
+                        && survey.cellAt(support.offset(0, 1, 0)).flatMap(cell -> cell.observedState())
+                            .filter(state -> state.kind().equals("minecraft:air")).isPresent()) return true;
+            }
+        }
+        return false;
+    }
+    public static int yield(FrontierBootstrap bootstrap, ResourceSiteKind kind, BlockPosition crop, Map<Region, SurveyedTerrain> surveys) {
+        var tile = surveys.get(new Region(crop.x() >> 4, crop.z() >> 4));
+        if (tile == null || bootstrap.ruleset().fields().agronomySource() != FieldBalance.AgronomySource.SURVEYED_RAINFED)
+            return FieldAgronomy.yield(bootstrap, kind, crop);
+        var rules = bootstrap.ruleset().fields().rainfed().orElseThrow();
+        return tile.climateAt(new SurfaceAnchor(crop.offset(0, -1, 0))).filter(rules::suitable)
+                .map(climate -> rules.yield(kind)).orElseGet(() -> FieldAgronomy.yield(bootstrap, kind, crop));
+    }
+    public static int growthPeriods(FrontierBootstrap bootstrap, BlockPosition crop, Map<Region, SurveyedTerrain> surveys) {
+        var tile = surveys.get(new Region(crop.x() >> 4, crop.z() >> 4));
+        if (tile == null || bootstrap.ruleset().fields().agronomySource() != FieldBalance.AgronomySource.SURVEYED_RAINFED)
+            return growthPeriods(bootstrap, crop);
+        var rules = bootstrap.ruleset().fields().rainfed().orElseThrow();
+        return tile.climateAt(new SurfaceAnchor(crop.offset(0, -1, 0))).filter(rules::suitable)
+                .map(rules::growthPeriods).orElseGet(() -> growthPeriods(bootstrap, crop));
+    }
     public static int maximumYield(FrontierBootstrap bootstrap) {return maximumYield(bootstrap,ResourceSiteKind.WHEAT_FIELD);}
     public static int maximumYield(FrontierBootstrap bootstrap,ResourceSiteKind kind) {return policy(bootstrap).maximumYield(bootstrap,kind);}
     /** Count all crossed environmental stage boundaries when owner signals coalesce. */
     public static long growthStagesBetween(FrontierBootstrap bootstrap, BlockPosition crop, long afterTick, long throughTick) {
+        return growthStagesBetween(bootstrap, crop, afterTick, throughTick, Map.of());
+    }
+    public static long growthStagesBetween(FrontierBootstrap bootstrap, BlockPosition crop, long afterTick, long throughTick,
+            Map<Region, SurveyedTerrain> surveys) {
         if (afterTick < 0 || throughTick < afterTick) throw new IllegalArgumentException("invalid plant clock interval");
-        long period = Math.multiplyExact(bootstrap.ruleset().cadence().resourceGrowthStageInterval(), growthPeriods(bootstrap, crop));
+        long period = Math.multiplyExact(bootstrap.ruleset().cadence().resourceGrowthStageInterval(), growthPeriods(bootstrap, crop, surveys));
         return Math.floorDiv(throughTick, period) - Math.floorDiv(afterTick, period);
     }
     public static ResourceFieldCycle grow(FrontierWorldState state, ResourceFieldCycle cycle, long atTick) {

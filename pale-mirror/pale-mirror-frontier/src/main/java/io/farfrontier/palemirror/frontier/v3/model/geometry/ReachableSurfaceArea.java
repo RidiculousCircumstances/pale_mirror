@@ -61,7 +61,7 @@ public final class ReachableSurfaceArea {
         public Search(PedestrianRouteGeometry geometry, Collection<SurfaceAnchor> starts,
                 SurfaceAnchor origin, int radius, int limit, int budget, Predicate<SurfaceAnchor> suitable,
                 Comparator<SurfaceAnchor> guide) {
-            if (radius < 1 || radius > 128 || limit < 1 || budget < 1 || budget > 65536)
+            if (radius < 1 || radius > (guide == null ? 128 : 512) || limit < 1 || budget < 1 || budget > 65536)
                 throw new IllegalArgumentException("unbounded surface discovery");
             queue = guide == null ? new ArrayDeque<>() : new PriorityQueue<>(guide.thenComparing(ORDER));
             this.geometry = Objects.requireNonNull(geometry); this.origin = Objects.requireNonNull(origin);

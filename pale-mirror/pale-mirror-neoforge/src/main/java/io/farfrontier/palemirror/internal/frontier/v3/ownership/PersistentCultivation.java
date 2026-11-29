@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3.ownership;
 
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.CultivationActivityTrace;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
@@ -72,6 +74,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     private Delivered deferredLand;
     private final FrontierRuleset rules;
     private final FrontierBootstrap bootstrap;
+    private final java.util.function.Supplier<Map<Region, SurveyedTerrain>> surveys;
     private final Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents;
     private final Map<SubjectId, ToolPeer> tools;
     private final Map<SubjectId, PersistentResidentAuthority.Projection> authorities = new HashMap<>();
@@ -85,14 +88,21 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
         return create(incarnation, initial, land, bootstrap, peers, publications, false);
     }
     public static Behavior<Command> create(UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications, boolean processControlled) {
-        return Behaviors.setup(context -> new PersistentCultivation(context, incarnation, initial, land, bootstrap, peers, publications, processControlled));
+        return create(incarnation, initial, land, bootstrap, peers, publications, processControlled, Map::of);
     }
-    private PersistentCultivation(ActorContext<Command> context, UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications, boolean processControlled) {
+    public static Behavior<Command> create(UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land,
+            FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications, boolean processControlled,
+            java.util.function.Supplier<Map<Region, SurveyedTerrain>> surveys) {
+        return Behaviors.setup(context -> new PersistentCultivation(context, incarnation, initial, land, bootstrap, peers, publications, processControlled, surveys));
+    }
+    private PersistentCultivation(ActorContext<Command> context, UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications, boolean processControlled,
+            java.util.function.Supplier<Map<Region, SurveyedTerrain>> surveys) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.CULTIVATION), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
         this.traceScope = new ActivityTrace.Scope(incarnation, initial.owner().world(), initial.owner().subject());
         this.context = context; this.initial = initial; this.land = land; this.publications = publications;
         this.bootstrap = bootstrap; this.rules = bootstrap.ruleset(); residents = peers.residents(); tools = new HashMap<>(peers.tools()); stockPeer = peers.stock(); stock = peers.stockView().orElse(null);
         this.processControlled = processControlled;
+        this.surveys = surveys;
         peers.authorityViews().forEach(value -> authorities.put(value.state().owner().subject(), value));
         peers.toolViews().forEach(value -> equipment.put(value.state().owner().subject(), value.state()));
     }
@@ -102,7 +112,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                 .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), new Receipt(true, state)))
                 .onCommand(Grow.class, (state, command) -> {
-                    var growth = CultivationGrowth.advance(bootstrap, state, command.tick());
+                    var growth = CultivationGrowth.advance(bootstrap, state, command.tick(), surveys.get());
                     if (growth.isEmpty()) return Effect().reply(command.reply(), new Receipt(false, state));
                     return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
                 })
@@ -245,7 +255,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                 .onCommand(WorkRetry.class, (state, command) -> {
                     workRetryQueued = false;
                     for (var job : state.jobs().values()) if (readyToAdopt(job)) {
-                        var growth = CultivationGrowth.advance(bootstrap, state, job.changedAt());
+                        var growth = CultivationGrowth.advance(bootstrap, state, job.changedAt(), surveys.get());
                         if (growth.isPresent()) return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume).thenRun(next -> queueWorkRetry());
                         return Effect().persist(new CultivationOwnerState.CellApplied(job, job.changedAt())).thenRun(next -> { CultivationActivityTrace.applied(traceScope,job,next.revision()); publishAndResume(next); });
                     }
@@ -416,7 +426,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     private Effect<CultivationOwnerState.Change, CultivationOwnerState> reviewWorks(CultivationOwnerState state,
             List<CultivationWorkReview.Input> inputs, ActorRef<Receipt> reply) {
         long tick = inputs.stream().mapToLong(CultivationWorkReview.Input::tick).max().orElseThrow(); traceTick = Math.max(traceTick, tick);
-        var growth = CultivationGrowth.advance(bootstrap, state, tick);
+        var growth = CultivationGrowth.advance(bootstrap, state, tick, surveys.get());
         if (growth.isPresent()) return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume)
                 .thenRun(next -> context.getSelf().tell(new ReviewWorks(inputs, reply)));
         var decisions = CultivationWorkReview.batch(state, rules, inputs, input -> {

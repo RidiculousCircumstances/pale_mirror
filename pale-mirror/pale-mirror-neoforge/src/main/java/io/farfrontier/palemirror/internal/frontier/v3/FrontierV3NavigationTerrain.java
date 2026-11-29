@@ -7,6 +7,8 @@ import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianDemandKey;
 import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
+import io.farfrontier.palemirror.frontier.v3.model.forestry.TreeDescriptor;
+import io.farfrontier.palemirror.internal.forestry.ForestRegistration;
 import net.minecraft.server.level.*;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.PalettedContainer;
@@ -24,6 +26,24 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
     private final UUID ticket = UUID.randomUUID();
     private final Map<Region, Pending> pending = new LinkedHashMap<>();
     private final LinkedHashMap<Region, Long> failedUntil = new LinkedHashMap<>();
+    private final Map<Region, ProspectRequest> prospects = new LinkedHashMap<>();
+    private static final class ProspectRequest {
+        final CompletableFuture<Prospect> result = new CompletableFuture<Prospect>().orTimeout(3, java.util.concurrent.TimeUnit.MINUTES);
+        boolean ground;
+    }
+    record Prospect(Region region, List<TreeDescriptor> trees, Optional<SurveyedTerrain> terrain) {
+        Prospect { trees = List.copyOf(trees); }
+    }
+    Optional<CompletableFuture<Prospect>> prospect(Region region, boolean ground) {
+        var request = prospects.get(region);
+        if (request == null) {
+            if (prospects.size() >= WINDOW) return Optional.empty();
+            request = new ProspectRequest();
+            prospects.put(region, request);
+        }
+        request.ground |= ground;
+        return Optional.of(request.result);
+    }
     private ServerLevel level;
     private int cursor;
     private long completed, failures, abandoned;
@@ -34,6 +54,8 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
         final long deadline = System.nanoTime() + java.time.Duration.ofMinutes(2).toNanos();
         long writes;
         long copiedAt;
+        long prospectedAt;
+        FrontierV3TerrainCapture.LoadedSurvey prospect;
         Snapshot snapshot;
         CompletableFuture<SurveyedTerrain> compressed;
         final Set<PedestrianDemandKey> consumers = new HashSet<>();
@@ -74,6 +96,8 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
             if (needsSurvey.test(region) || level.getChunkSource().getChunkNow(region.x(), region.z()) == null)
                 requested.computeIfAbsent(region, ignored -> new ArrayList<>()).add(point);
         }
+        prospects.values().removeIf(request -> request.result.isDone());
+        prospects.keySet().forEach(region -> requested.computeIfAbsent(region, ignored -> new ArrayList<>()));
         // Snapshot publication and ticket changes stay on the native owner.
         boolean copied = false;
         for (var entry : List.copyOf(pending.entrySet())) {
@@ -82,21 +106,23 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
             if (requested.containsKey(region)) work.consumers.addAll(consumers.apply(region));
             // A changed coverage result is recomputed before it republishes its
             // missing samples. The actual addressed consumer still owns that wait.
-            if (work.consumers.isEmpty()) { abandoned++; release(region); continue; }
+            if (work.consumers.isEmpty() && !prospects.containsKey(region)) { abandoned++; release(region); continue; }
             try {
                 if (System.nanoTime() >= work.deadline) throw new IllegalStateException("native terrain prerequisite timed out");
                 if (!work.loaded.isDone()) continue;
                 work.loaded.join();
                 if (!presented.test(column)) continue;
                 if (work.observing || !needsSurvey.test(region)) {
-                    if(work.observe(observe,FrontierV3NavigationObservation.BATCH_SIZE)) { observedColumns++;release(region); }
+                    boolean prospectReady = completeProspect(environment, region, column, work);
+                    if(work.observe(observe,FrontierV3NavigationObservation.BATCH_SIZE) && prospectReady) { observedColumns++;release(region); }
                     continue;
                 }
                 if (work.compressed != null && work.compressed.isDone()) {
                     var result = work.compressed.join(); work.compressed = null;
                     if (work.copiedAt == work.writes) {
                         publish.accept(result); completed++;
-                        if(work.observe(observe,FrontierV3NavigationObservation.BATCH_SIZE)) { observedColumns++;release(region); }
+                        boolean prospectReady = completeProspect(environment, region, column, work);
+                        if(work.observe(observe,FrontierV3NavigationObservation.BATCH_SIZE) && prospectReady) { observedColumns++;release(region); }
                         continue;
                     }
                     work.snapshot = null; // Only a changed sampled column restarts, not unrelated world writes.
@@ -119,22 +145,59 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
         }
         if (pending.size() == WINDOW || requested.isEmpty() || required.isEmpty() && !pending.isEmpty()) return;
         // Live blocking routes have first claim on the bounded terrain window.
-        var candidates = required.isEmpty() ? List.copyOf(requested.keySet()) : required;
+        var candidates = new ArrayList<>(required);
+        if (candidates.isEmpty() || !prospects.isEmpty()) {
+            requested.keySet().stream().filter(region -> !required.contains(region)).forEach(candidates::add);
+        }
         for (int visits = 0; visits < candidates.size() && pending.size() < WINDOW; visits++) {
             cursor = Math.floorMod(cursor, candidates.size()); var region = candidates.get(cursor++);
             if (pending.containsKey(region) || failedUntil.getOrDefault(region, Long.MIN_VALUE) > level.getGameTime()) continue;
+            if (prospects.containsKey(region) && !required.contains(region) && pending.keySet().stream().anyMatch(prospects::containsKey)) continue;
             var bounds = environment.geometry().bootstrap().bounds();
             if (!bounds.contains(new BlockPosition(region.x() * 16, 0, region.z() * 16))
                     || !bounds.contains(new BlockPosition(region.x() * 16 + 15, 0, region.z() * 16 + 15))) continue;
             var column = new ChunkPos(region.x(), region.z());
-            var interested = consumers.apply(region); if (interested.isEmpty()) continue;
+            var interested = consumers.apply(region);
+            if (interested.isEmpty() && !prospects.containsKey(region)) continue;
             level.getChunkSource().addRegionTicket(TICKET, column, 0, ticket);
             try { pending.put(region, new Pending(new NeoForgeWorld(level).getChunkAtAsync(region.x(), region.z()), interested, requested.get(region))); }
             catch (RuntimeException failure) { failed(region, failure); }
             if (required.isEmpty()) break;
         }
     }
+    private boolean completeProspect(FrontierV3ResidentEnvironment environment, Region region, ChunkPos column, Pending work) {
+        var request = prospects.get(region);
+        if (request == null) return true;
+        var chunk = level.getChunkSource().getChunkNow(column.x, column.z);
+        if (chunk == null) return false;
+        Optional<SurveyedTerrain> terrain = Optional.empty();
+        if (request.ground) {
+            if (work.prospect == null || work.prospectedAt != work.writes) {
+                int depth = environment.geometry().bootstrap().ruleset().extraction().nativeSources()
+                        .map(rules -> rules.maximumInitialDepth() + 4).orElse(8);
+                work.prospect = new FrontierV3TerrainCapture.LoadedSurvey(level, region.x(), region.z(), depth);
+                work.prospectedAt = work.writes;
+            }
+            terrain = work.prospect.advance(8).map(FrontierV3TerrainCapture.Captured::terrain);
+            if (terrain.isEmpty()) return false;
+        }
+        var forest = chunk.getData(ForestRegistration.GENERATED).orElse(null);
+        List<TreeDescriptor> trees = List.of();
+        if (forest != null) {
+            var bootstrap = environment.geometry().bootstrap();
+            FrontierV3GenerationConfiguration.require(bootstrap, forest.seed(), forest.configuration());
+            trees = forest.trees().stream().filter(tree -> tree.footprint().size() == 1
+                    && tree.logs().size() <= bootstrap.ruleset().forestry().cargoItems())
+                    .filter(tree -> FrontierV3ForestryObservation.currentTree(level, tree) == FrontierV3ForestryObservation.TreeReading.CURRENT)
+                    .toList();
+        }
+        prospects.remove(region);
+        request.result.complete(new Prospect(region, trees, terrain));
+        return true;
+    }
     private void failed(Region region, RuntimeException failure) {
+        var prospect = prospects.remove(region);
+        if (prospect != null) prospect.result.completeExceptionally(failure);
         failures++; lastFailure = region + ":" + failure.getClass().getSimpleName() + ":" + failure.getMessage();
         if (failedUntil.size() >= 128 && !failedUntil.containsKey(region)) failedUntil.remove(failedUntil.keySet().iterator().next());
         failedUntil.put(region, level.getGameTime() + 200); release(region);
@@ -153,7 +216,11 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
                 "lastFailure", lastFailure, "maxCopyMicros", maxCopyMicros,
                 "observedColumns", observedColumns, "pendingObservationPoints", pending.values().stream().filter(work -> work.observing).mapToInt(work -> work.points.size()).sum(), "columns", pending.keySet().stream().map(Region::toString).toList());
     }
-    @Override public void close() { for (var region : List.copyOf(pending.keySet())) release(region); }
+    @Override public void close() {
+        for (var region : List.copyOf(pending.keySet())) release(region);
+        prospects.values().forEach(request -> request.result.cancel(false));
+        prospects.clear();
+    }
 
     /** All engine reads/collision declarations happen before dispatch. A worker
      * sees independent palette/storage copies and immutable collision values. */

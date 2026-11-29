@@ -37,9 +37,14 @@ final class FrontierV3PersistentHosts {
             for (var parcel : parcels) for (int x = 0; x < side; x++) for (int z = 0; z < side; z++) columns.add(new net.minecraft.world.level.ChunkPos(parcel.x * side + x, parcel.z * side + z));
         }
         var scope = Set.copyOf(columns);
-        MINING_SOURCE_READS.put(server, bootstrap.ruleset().extraction().nativeSources().isPresent() ? scope : Set.of());
-        FIELD_SOURCE_READS.put(server, bootstrap.ruleset().fields().cultivation().isPresent() ? scope : Set.of());
-        FOREST_SOURCE_READS.put(server, bootstrap.ruleset().forestry().source() == io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.Source.NATIVE_TREES ? scope : Set.of());
+        var discoverable = new HashSet<>(scope);
+        bootstrap.settlements().forEach(home -> FrontierV3ResourceProspecting.columns(bootstrap, home)
+                .forEach(region -> discoverable.add(new net.minecraft.world.level.ChunkPos(region.x(), region.z()))));
+        var possibleProspects = Set.copyOf(discoverable);
+        MINING_SOURCE_READS.put(server, bootstrap.ruleset().extraction().nativeSources().isPresent() ? possibleProspects : Set.of());
+        FIELD_SOURCE_READS.put(server, bootstrap.ruleset().fields().cultivation().isPresent() ? possibleProspects : Set.of());
+        FOREST_SOURCE_READS.put(server, bootstrap.ruleset().forestry().source() == io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.Source.NATIVE_TREES
+                ? possibleProspects : Set.of());
     }
     static void declareStockSources(ServerLevel level, List<io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockGenesis> stock) {
         var declarations = new LinkedHashMap<SubjectId, FrontierV3OwnedStockSources.Declaration>();

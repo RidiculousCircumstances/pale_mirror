@@ -1,0 +1,113 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
+import io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap;
+import io.farfrontier.palemirror.frontier.v3.model.Settlement;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.LandUseOwnerState;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLandUse;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import org.apache.pekko.actor.typed.ActorSystem;
+import org.apache.pekko.actor.typed.javadsl.AskPattern;
+
+/** Spatial eligibility shared by economic native surveys and their readback scope. */
+final class FrontierV3ResourceProspecting {
+    private FrontierV3ResourceProspecting() { }
+    static final class Survey {
+        private final SubjectId home;
+        private final List<Region> columns;
+        private int cursor;
+        private long next;
+        private CompletableFuture<FrontierV3NavigationTerrain.Prospect> loading;
+        private CompletableFuture<PersistentLandUse.Receipt> saving;
+
+        Survey(FrontierBootstrap bootstrap, SubjectId home) {
+            this.home = home;
+            columns = columns(bootstrap, io.farfrontier.palemirror.frontier.v3.model.FrontierWorldStateSupport.settlement(bootstrap, home));
+        }
+
+        boolean busy() { return loading != null || saving != null; }
+
+        void request(long tick, FrontierV3ResidentEnvironment environment, Runnable ready) {
+            if (busy() || tick < next || columns.isEmpty()) return;
+            var region = columns.get(cursor);
+            var request = environment.prospect(region, true);
+            if (request.isEmpty()) return;
+            cursor = (cursor + 1) % columns.size();
+            next = tick + environment.geometry().bootstrap().ruleset().cadence().strategicReviewInterval();
+            loading = request.orElseThrow();
+            loading.whenComplete((value, failure) -> ready.run());
+        }
+
+        boolean advance(SiteUseState.Kind kind, java.util.function.Predicate<SurveyedTerrain> useful,
+                FrontierV3SecurityOwners.LandHandle land, ActorSystem<?> system, Runnable ready) {
+            if (saving != null) {
+                if (!saving.isDone()) return false;
+                var pending = saving;
+                saving = null;
+                if (pending.isCompletedExceptionally()) return false;
+                var receipt = pending.join();
+                land.published(new PersistentLandUse.Projection(receipt.state().rights().revision(), receipt.state()));
+                return receipt.accepted();
+            }
+            if (loading == null || !loading.isDone()) return false;
+            var pending = loading;
+            loading = null;
+            if (pending.isCompletedExceptionally()) return false;
+            var prospect = pending.join();
+            var terrain = prospect.terrain().filter(useful).orElse(null);
+            if (terrain == null) return false;
+            var area = area(kind, terrain, prospect.region(), land.state().orElseThrow().rights(), home);
+            if (area.isEmpty()) return false;
+            saving = AskPattern.<PersistentLandUse.Command, PersistentLandUse.Receipt>ask(land.actor, reply ->
+                    new PersistentLandUse.Discover(new LandUseOwnerState.Discover(home, area.orElseThrow(), Optional.of(terrain)), reply),
+                    Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            saving.whenComplete((value, failure) -> ready.run());
+            return false;
+        }
+    }
+
+    private static Optional<SiteUseState.Area> area(SiteUseState.Kind kind, SurveyedTerrain terrain, Region region,
+            SiteUseState rights, SubjectId home) {
+        int x = region.x() * 16, z = region.z() * 16;
+        var column = new BlockVolume(new BlockPosition(x, terrain.minY(), z), new BlockPosition(x + 15, terrain.maxY() - 1, z + 15));
+        var prior = rights.areas().values().stream().filter(area -> area.kind() == kind && area.extent().overlaps(column)).findFirst();
+        if (prior.isPresent()) {
+            var area = prior.orElseThrow();
+            var grant = rights.grants().get(area.id());
+            if (grant != null && !grant.holder().equals(home)) return Optional.empty();
+            if (!area.extent().contains(column.min()) || !area.extent().contains(column.max())) return Optional.empty();
+            return Optional.of(new SiteUseState.Area(area.id(), area.kind(), area.extent(), Set.of(home)));
+        }
+        var id = new SubjectId("natural:scouted-" + kind.name().toLowerCase(Locale.ROOT) + "-" + region.x() + "-" + region.z());
+        return Optional.of(new SiteUseState.Area(id, kind, column, Set.of(home)));
+    }
+
+    static List<Region> columns(FrontierBootstrap bootstrap, Settlement home) {
+        var natural = bootstrap.ruleset().genesis().natural();
+        if (natural.isEmpty()) return List.of();
+        var survey = natural.orElseThrow();
+        int radius = survey.settlementSurveyRadius() + 2 * survey.landParcelChunks() * 16;
+        int cx = home.anchor().x() >> 4, cz = home.anchor().z() >> 4;
+        var bounds = bootstrap.bounds();
+        var known = bootstrap.terrain().surveyedTerrain().orElseThrow().tiles();
+        var result = new ArrayList<Region>();
+        for (int x = (home.anchor().x() - radius) >> 4; x <= (home.anchor().x() + radius) >> 4; x++) {
+            for (int z = (home.anchor().z() - radius) >> 4; z <= (home.anchor().z() + radius) >> 4; z++) {
+                if (bounds.contains(new BlockPosition(x * 16, 0, z * 16))
+                        && bounds.contains(new BlockPosition(x * 16 + 15, 0, z * 16 + 15)))
+                    result.add(new Region(x, z));
+            }
+        }
+        result.sort(Comparator.comparing((Region area) -> known.containsKey(area))
+                .thenComparingInt(area -> Math.abs(area.x() - cx) + Math.abs(area.z() - cz))
+                .thenComparingInt(Region::x).thenComparingInt(Region::z));
+        return List.copyOf(result);
+    }
+}

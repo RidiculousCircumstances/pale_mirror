@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionCost;
@@ -111,6 +113,11 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
     public static List<SupplyPlanner.Process> read(FrontierBootstrap bootstrap, SubjectId home, ResourceSiteState fields,
             List<ResidentProfile> workers, List<ExactItemStack> equipment, Map<ResourceSiteKind, List<BlockPosition>> stores,
             Map<String, Long> promised, SupplyPlanningWindow window) {
+        return read(bootstrap, home, fields, workers, equipment, stores, promised, window, Map.of());
+    }
+    public static List<SupplyPlanner.Process> read(FrontierBootstrap bootstrap, SubjectId home, ResourceSiteState fields,
+            List<ResidentProfile> workers, List<ExactItemStack> equipment, Map<ResourceSiteKind, List<BlockPosition>> stores,
+            Map<String, Long> promised, SupplyPlanningWindow window, Map<Region, SurveyedTerrain> surveys) {
         if (!FieldAgronomy.supportsEconomicPlanning(bootstrap)) return List.of();
         if (workers.stream().anyMatch(worker -> !worker.settlementId().equals(home))
                 || fields.declarations().values().stream().anyMatch(field -> !field.settlementId().equals(home))
@@ -138,7 +145,7 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
             eligible = eligible.stream().sorted(Comparator.comparingInt((ResidentProfile worker) -> heldBy.contains(worker.id()) ? 0 : 1)
                     .thenComparing(ResidentProfile::id)).limit(tools.size()).toList();
             if (cells.isEmpty() || eligible.isEmpty() || stores.getOrDefault(kind, List.of()).isEmpty() || SupplyPlanningWindow.dailyWork(schedule) == 0) continue;
-            var estimate = new FieldWorkForecast(bootstrap, schedule, eligible, kind, tools, stores.get(kind));
+            var estimate = new FieldWorkForecast(bootstrap, schedule, eligible, kind, Optional.of(tools), stores.get(kind), surveys);
             result.addAll(assessCrop(bootstrap, home, window, cells, kind, eligible, schedule, estimate, tools,
                     promised.getOrDefault(kind.resourceKind(), 0L)));
         }

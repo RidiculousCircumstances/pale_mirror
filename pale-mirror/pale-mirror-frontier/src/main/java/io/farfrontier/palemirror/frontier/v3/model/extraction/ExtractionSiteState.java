@@ -68,7 +68,9 @@ public record ExtractionSiteState(Map<SubjectId, ExtractionDeposit> deposits, Ma
     }
     public static ExtractionSiteState empty() { return new ExtractionSiteState(Map.of()); }
     public void validate(io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap bootstrap) {
-        io.farfrontier.palemirror.frontier.v3.model.ExtractionTerrainFacts.validateExclusions(bootstrap, geologicalExclusions);
+        io.farfrontier.palemirror.frontier.v3.model.ExtractionTerrainFacts.validateExclusions(bootstrap, geologicalExclusions,
+                position -> deposits.values().stream().map(deposit -> deposit.site().layout()).anyMatch(layout ->
+                        layout.cellsByPosition().containsKey(position) || layout.terrainSupports().containsKey(position)));
         var homes = bootstrap.settlements().stream().map(io.farfrontier.palemirror.frontier.v3.model.Settlement::id)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
         if (!homes.containsAll(knowledge.surveys().keySet())) throw new IllegalArgumentException("geological survey has a foreign settlement");
@@ -88,16 +90,16 @@ public record ExtractionSiteState(Map<SubjectId, ExtractionDeposit> deposits, Ma
                 case ExtractionOrigin.Surveyed nativeSource -> {
                     var policy = bootstrap.ruleset().extraction().nativeSources().orElseThrow();
                     var survey = bootstrap.terrain().surveyedTerrain().orElseThrow();
+                    var sampled = nativeSource.sampledBlock().or(() -> survey.cellAt(nativeSource.target().source()).flatMap(cell -> cell.observedState())
+                            .map(block -> new BlockExtraction.Block(block.kind(), block.properties())));
                     if (nativeSource.producer() != survey.producer() || !nativeSource.worldId().equals(bootstrap.worldId())
-                            || !nativeSource.terrainSha256().equals(survey.data().sha256())
+                            || nativeSource.sampledBlock().isEmpty() && !nativeSource.terrainSha256().equals(survey.data().sha256())
                             || !site.mineralDeposits().isEmpty() || site.layout().storageSocket().isPresent()
                             || !site.layout().entrance().equals(nativeSource.target().entrance())
                             || site.layout().cells().stream().noneMatch(cell -> cell.source().equals(nativeSource.target().source())
                                 && cell.definition().id().equals(nativeSource.target().materialId()))
-                            || survey.cellAt(nativeSource.target().source()).flatMap(cell->cell.observedState()).filter(block -> policy.materials().stream()
-                                .anyMatch(material -> material.id().equals(nativeSource.target().materialId())
-                                    && material.before().equals(new BlockExtraction.Block(block.kind(),block.properties())))).isEmpty()
-                            || policy.materials().stream().noneMatch(material -> material.id().equals(nativeSource.target().materialId())))
+                            || sampled.filter(block -> policy.materials().stream().anyMatch(material ->
+                                    material.id().equals(nativeSource.target().materialId()) && material.before().equals(block))).isEmpty())
                         throw new IllegalArgumentException("native mine lost its exact source declaration");
                 }
             }

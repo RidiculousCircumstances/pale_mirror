@@ -53,6 +53,25 @@ public record SiteUseState(long revision, Map<SubjectId, Area> areas, Map<Subjec
                 throw new IllegalArgumentException("site use lost its exact area/kind/knowledge declaration");
         }
     }
+    public SiteUseState reviseSurvey() {
+        return new SiteUseState(Math.incrementExact(revision), areas, grants, operations);
+    }
+    public SiteUseState discover(Area observation, SubjectId home) {
+        var prior = areas.get(observation.id());
+        if (prior != null && (prior.kind() != observation.kind() || !prior.extent().equals(observation.extent())))
+            throw new IllegalArgumentException("survey changed an existing parcel");
+        if (prior != null && prior.knownBy().contains(home)) return this;
+        var grant = grants.get(observation.id());
+        if (grant != null && !grant.holder().equals(home)) throw new IllegalArgumentException("surveyed parcel already in use");
+        if (prior == null && areas.values().stream().anyMatch(other -> other.kind() == observation.kind()
+                && other.extent().overlaps(observation.extent())))
+            throw new IllegalArgumentException("survey overlaps an existing parcel");
+        var known = new HashSet<>(prior == null ? Set.<SubjectId>of() : prior.knownBy());
+        known.add(home);
+        var next = ImmutableLookupMap.withEntry(areas, observation.id(),
+                new Area(observation.id(), observation.kind(), observation.extent(), known));
+        return new SiteUseState(Math.incrementExact(revision), next, grants, operations);
+    }
     /** Serialized admission proves the exact revision and rejects competing claims. */
     public SiteUseState acquire(SubjectId areaId, Kind kind, SubjectId holder, long expectedRevision) {
         var area = Objects.requireNonNull(areas.get(areaId), "natural area");

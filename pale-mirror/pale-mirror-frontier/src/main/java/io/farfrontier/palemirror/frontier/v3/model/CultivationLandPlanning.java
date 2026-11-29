@@ -34,7 +34,7 @@ public final class CultivationLandPlanning {
         if (input.resourceSites() != owner.fields() || workers.stream().anyMatch(worker -> !worker.settlementId().equals(owner.owner().subject())))
             throw new IllegalArgumentException("cultivation advice lost its current owner or worker view");
         fields = owner.fields().descriptors(input.bootstrap()).values().stream().filter(field -> field.kind() == crop).sorted(Comparator.comparing(ResourceSite::id)).toList();
-        forecast = new FieldWorkForecast(input.bootstrap(), schedule, workers, crop, storagePositions);
+        forecast = new FieldWorkForecast(input.bootstrap(), schedule, workers, crop, Optional.empty(), storagePositions, input.surveys());
         var rules = input.bootstrap().ruleset().fields().cultivation().orElseThrow();
         int area = owner.fields().cycles().values().stream().mapToInt(field -> field.layout().cells().size()).sum();
         int limit = workers.isEmpty() || missing == 0 && consumption.compareTo(Rate.ZERO) == 0 ? 0 : Math.min(rules.maximumNewCells(), Math.max(0, rules.maximumCells() - area));
@@ -63,14 +63,14 @@ public final class CultivationLandPlanning {
                 boolean planted = value.crop() == ResourceFieldCycle.Crop.GROWING || value.crop() == ResourceFieldCycle.Crop.MATURE;
                 var source = new FieldSupplyCapacity.Cell(cell.crop(), value, true, crop);
                 candidates.add(new CultivationAreaPlanner.Cell(cell.crop(), planted ? CultivationAreaPlanner.Land.PLANTED : CultivationAreaPlanner.Land.RESERVE,
-                        FieldAgronomy.yield(input.bootstrap(), crop, cell.crop()), forecast.lead(source),
+                        input.yield(crop, cell.crop()), forecast.lead(source),
                         cycle.sowing().cells().contains(cell.id()), !planted && cycle.sowing().cells().contains(cell.id()), forecast.renewal(source)));
             }
         }
         for (var cell : selected.cells()) {
             var source = new FieldSupplyCapacity.Cell(cell.crop(), new ResourceFieldCycle.CellState(cell.condition(), ResourceFieldCycle.Crop.ABSENT, 0, false, false), true, crop);
             candidates.add(new CultivationAreaPlanner.Cell(cell.crop(), CultivationAreaPlanner.Land.NEW,
-                    FieldAgronomy.yield(input.bootstrap(), crop, cell.crop()), forecast.lead(source), false, false, forecast.renewal(source)));
+                    input.yield(crop, cell.crop()), forecast.lead(source), false, false, forecast.renewal(source)));
         }
         boolean safe = missing == 0 && consumption.compareTo(Rate.ZERO) == 0;
         var policy = input.bootstrap().ruleset(); long day = policy.residentLife().dayTicks();

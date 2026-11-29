@@ -249,6 +249,7 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
                     if (command.receipt().accepted()) {
                         grants = rights.operations().getOrDefault(expected.operation(), Set.of());
                         if (!command.receipt().state().owner().world().equals(state.owner().world())
+                                || !surveyEvidence(expected, command.receipt().state())
                                 || !grants.stream().map(io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Grant::area).collect(java.util.stream.Collectors.toSet()).equals(expected.areas().keySet())
                                 || expected.areas().entrySet().stream().anyMatch(entry -> !entry.getValue().equals(rights.areas().get(entry.getKey())))
                                 || grants.stream().anyMatch(value -> !value.holder().equals(state.owner().subject()) || !value.equals(rights.grants().get(value.area()))))
@@ -257,6 +258,17 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
                     return Effect().persist(new ExtractionOwnerState.LandAnswered(expected, grants, state.nextReviewTick())).thenRun(this::publishAndResume);
                 })
                 .onCommand(Retry.class, (state, ignored) -> { resume(state); return Effect().none(); }).build();
+    }
+    private static boolean surveyEvidence(ExtractionOwnerState.Pending pending, LandUseOwnerState land) {
+        var origin = (io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionOrigin.Surveyed) pending.site().origin();
+        if (origin.sampledBlock().isEmpty()) return true;
+        var source = origin.target().source();
+        var region = new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(source.x() >> 4, source.z() >> 4);
+        var terrain = land.surveys().get(region);
+        return terrain != null && terrain.sha256().equals(origin.terrainSha256())
+                && terrain.cellAt(source).flatMap(value -> value.observedState())
+                    .map(block -> new io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Block(block.kind(), block.properties()))
+                    .equals(origin.sampledBlock());
     }
     private void publishAndResume(ExtractionOwnerState state) { publications.tell(new Projection(state.revision(), state)); MiningActivityTrace.state(traceScope, state, traceTick); resume(state); }
     private void resumeSourceLoads(ExtractionOwnerState state) {
