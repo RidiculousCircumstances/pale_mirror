@@ -596,10 +596,23 @@ final class FrontierV3OwnedFieldWork {
         var harvestDemand = demandAdvice.map(value -> value.missing().getOrDefault(state.fields().declarations().get(retained.site()).kind(), 0L) > 0).orElse(false);
         var cropKind = state.fields().declarations().get(retained.site()).kind();
         var consumerBatch = demandAdvice.map(value -> value.batches().get(cropKind)).orElse(new OwnedCropDemand.DeliveryBatch(64, 64));
-        OwnedCropDemand.Dispatch dispatch = null;
         var process = job == null ? CultivationProcessControl.Operation.LOCAL : fieldPilot.operation(job);
-        if (job != null && job.phase() == CultivationJob.Phase.SELECT_CELL && job.stock().isEmpty() && admissionOpen
-                && process != CultivationProcessControl.Operation.CLOSE) {
+        boolean atWorkBoundary = job != null && job.phase() == CultivationJob.Phase.SELECT_CELL && job.stock().isEmpty();
+        var currentStock = resources.state().orElseThrow();
+        int cargoQuantity = 0;
+        OwnedCropDemand.Dispatch dispatch = null;
+        if (atWorkBoundary) {
+            var departures = state.jobs().values().stream().filter(value -> fieldPilot.operation(value) == CultivationProcessControl.Operation.DEPOSIT)
+                    .map(CultivationJob::actor).collect(java.util.stream.Collectors.toSet());
+            dispatch = OwnedCropDemand.dispatch(state, currentStock, resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(),
+                    cropKind, consumerBatch, actor, departures);
+            var held = currentStock.resources().accounts().get(job.cargoAccount());
+            if (held != null) cargoQuantity = held.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
+        }
+        // Dispatching the current load cannot depend on finding the next cell.
+        boolean delivering = atWorkBoundary && (process == CultivationProcessControl.Operation.DEPOSIT && cargoQuantity > 0
+                || process == CultivationProcessControl.Operation.LOCAL && cargoQuantity >= dispatch.quantity());
+        if (atWorkBoundary && admissionOpen && !delivering && process != CultivationProcessControl.Operation.CLOSE) {
             // Existing effects and transfers settle without this advice. Only
             // starting the next cell waits for the first ordinary demand slice.
             if (demandAdvice.isEmpty()) return;
@@ -624,11 +637,6 @@ final class FrontierV3OwnedFieldWork {
                             "deadlineTicks", prepared.request().demand().deadlineTicks(), "preparedOffThread", true,
                             "preparedBeforePreviousClose", home.selectionJobs.get(actor).phase() == CultivationJob.Phase.ACKNOWLEDGE));
             }
-        }
-        if (job != null && job.phase() == CultivationJob.Phase.SELECT_CELL && job.stock().isEmpty()) {
-            var departures = state.jobs().values().stream().filter(value -> fieldPilot.operation(value) == CultivationProcessControl.Operation.DEPOSIT)
-                    .map(CultivationJob::actor).collect(java.util.stream.Collectors.toSet());
-            dispatch = OwnedCropDemand.dispatch(state, resources.state().orElseThrow(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), cropKind, consumerBatch, actor, departures);
         }
         var action = Optional.<ExactEquipmentChange>empty(); var item = tool.state().orElseThrow();
         var returnDestination = Optional.<CultivationJob.ToolReturn>empty();
@@ -781,15 +789,12 @@ final class FrontierV3OwnedFieldWork {
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent() && transfer.isEmpty();
         if (sourceUnavailable) home.cargo.rejected(job.delivery().orElseThrow(), level.getGameTime(), bootstrap.ruleset());
         int dispatchBatch = consumerBatch.minimum();
-        if (job != null && job.phase() == CultivationJob.Phase.SELECT_CELL && job.stock().isEmpty()) {
-            var stock = resources.state().orElseThrow();
+        if (atWorkBoundary) {
             dispatchBatch = dispatch.quantity();
-            var held = stock.resources().accounts().get(job.cargoAccount());
-            int quantity = held == null ? 0 : held.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
             fieldPilot.boundary(job, new io.farfrontier.palemirror.frontier.v3.process.temporal.FieldWorkflowProtocol.Boundary(
                     ordinary && economy.state().orElseThrow().permissions().permits(ResidentWorkKind.AGRICULTURE, actor),
                     !item.retired() && FieldEquipment.requirements(cropKind).serviceable(bootstrap.ruleset().tools(), item.item()),
-                    eligibleCells, waitingCells, quantity, dispatchBatch), level.getGameTime());
+                    eligibleCells, waitingCells, cargoQuantity, dispatchBatch), level.getGameTime());
             if (traceScope != null) ActivityTrace.record(traceScope, retained.admission().successor(), "field-dispatch", ActivityTrace.Kind.DECISION,
                     "SELECT_CELL", "CURRENT_CONSUMER_BUFFER", retained.id().value(), level.getGameTime(), state.revision(), "",
                     Map.of("crop", cropKind.name(), "consumerBatch", consumerBatch.minimum(), "desiredBuffer", dispatch.desiredBuffer(), "committed", dispatch.committed(), "stored", dispatch.stored(), "producerCargo", dispatch.producerCargo(), "dispatchBatch", dispatchBatch));
@@ -862,8 +867,11 @@ final class FrontierV3OwnedFieldWork {
     }
     private boolean currentReady(CultivationOwnerState state, Home home, CultivationJob job) {
         if (job.stock().isPresent()) return true;
-        if (job.phase() == CultivationJob.Phase.SELECT_CELL) return home.selections.containsKey(job.actor())
-                || fieldPilot.operation(job) == CultivationProcessControl.Operation.CLOSE;
+        if (job.phase() == CultivationJob.Phase.SELECT_CELL) {
+            var control = fieldPilot.operation(job);
+            return home.selections.containsKey(job.actor()) || control == CultivationProcessControl.Operation.CLOSE
+                    || control == CultivationProcessControl.Operation.DEPOSIT;
+        }
         if (job.phase() == CultivationJob.Phase.EFFECT || job.phase() == CultivationJob.Phase.ACKNOWLEDGE)
             return job.work().flatMap(CultivationJob.CellWork::execution).isPresent();
         if (switch (job.phase()) {
