@@ -208,7 +208,10 @@ final class FrontierV3OwnedCargo {
         if (executor.advance(level) == FrontierV3OwnedResourceExecutor.Step.CONFLICT) throw new IllegalStateException("owned cargo transfer has an ambiguous native result");
     }
     Optional<ActorContainerItemOrder> destination(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, boolean cold) {
-        var result = contact(level, environment, job, cold, Optional.empty());
+        return destination(level, environment, job, cold, false);
+    }
+    Optional<ActorContainerItemOrder> destination(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, boolean cold, boolean currentOnly) {
+        var result = contact(level, environment, job, cold, Optional.empty(), null, currentOnly);
         traceReceiving(level, job, cold, result);
         return result;
     }
@@ -286,17 +289,18 @@ final class FrontierV3OwnedCargo {
     }
     void prepareDestination(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job,
             String itemKind, SurfaceAnchor departure, boolean cold) {
-        contact(level, environment, job, cold, Optional.empty(), new AnticipatedCargo(itemKind, departure));
+        contact(level, environment, job, cold, Optional.empty(), new AnticipatedCargo(itemKind, departure), false);
     }
 
     private Optional<ActorContainerItemOrder> contact(ServerLevel level, FrontierV3ResidentEnvironment environment,
             Job job, boolean cold, Optional<ActorContainerItemOrder> fixedTemplate) {
-        return contact(level, environment, job, cold, fixedTemplate, null);
+        return contact(level, environment, job, cold, fixedTemplate, null, false);
     }
 
     private Optional<ActorContainerItemOrder> contact(ServerLevel level, FrontierV3ResidentEnvironment environment,
-            Job job, boolean cold, Optional<ActorContainerItemOrder> fixedTemplate, AnticipatedCargo hint) {
-        var choice = choices.computeIfAbsent(job.actor(), ignored -> new Choice());
+            Job job, boolean cold, Optional<ActorContainerItemOrder> fixedTemplate, AnticipatedCargo hint, boolean currentOnly) {
+        var choice = currentOnly ? choices.get(job.actor()) : choices.computeIfAbsent(job.actor(), ignored -> new Choice());
+        if (choice == null) return Optional.empty();
         var stock = resource.state().orElseThrow();
         var accountId = fixedTemplate.map(order -> ((ActorContainerItemOrder.Portion.Fungible) order.portion()).sourceAccountId()).orElse(job.cargoAccount());
         var cargo = stock.resources().accounts().get(accountId);
@@ -351,6 +355,7 @@ final class FrontierV3OwnedCargo {
         }
         if (choice.preparing != null || choice.waiting || level.getGameTime() < choice.nextPlan) return Optional.empty();
         if (choice.plan == null) {
+            if (currentOnly) return Optional.empty();
             choice.exhaustedFixedContact = null;
             var origin = anticipated == null ? facts.location().supportingSurface().support() : anticipated.departure().support();
             var stores = resource.sources.values().stream().filter(value -> fixedTemplate.map(order ->
@@ -382,6 +387,11 @@ final class FrontierV3OwnedCargo {
         }
         return Optional.empty();
     }
+    boolean needsDiscovery(SubjectId actor) {
+        var choice = choices.get(actor);
+        return choice == null || choice.plan == null && choice.selected.isEmpty();
+    }
+
     /** A route may use only an execution mode the requesting adapter actually supports. */
     private static ActorContainerItemOrder order(Job job, Optional<ActorContainerItemOrder> template,
             ResourceStockState stock, CustodyAccount cargo, String kind, Destination target) {

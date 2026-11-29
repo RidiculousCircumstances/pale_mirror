@@ -73,6 +73,9 @@ final class FrontierV3OwnedMining {
         homes = bindings.extractions().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList();
         sources = new FrontierV3OwnedMiningSources(bootstrap, bindings, system, ready); work = new FrontierV3OwnedMiningWork(bootstrap, bindings, residents, system, ready);
     }
+    void resumeCurrent(ServerLevel level, FrontierV3ResidentEnvironment environment, int index, FrontierV3PhysicalTransitionBudget budget) {
+        work.resumeCurrent(level, environment, homes.get(index), budget);
+    }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         var home = homes.get(index); var state = home.state().orElse(null); var land = bindings.land().orElse(null);
         if (home.failed() || land != null && land.failed()) throw new IllegalStateException("mining/land owner stopped");

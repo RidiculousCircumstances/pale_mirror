@@ -122,6 +122,7 @@ final class FrontierV3OwnedMiningWork {
         boolean waiting, admissionRetired;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> planning;
         CompletableFuture<PersistentExtraction.Receipt> delivery;
+        boolean currentReceipt;
         java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentExtraction.Receipt>, PersistentExtraction.Command> retry;
         FrontierV3OwnedCargo cargo;
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
@@ -160,23 +161,7 @@ final class FrontierV3OwnedMiningWork {
                         && (job.phase() == MiningJob.Phase.RETURN_TOOL || job.phase() == MiningJob.Phase.TO_RETURN_TOOL)).forEach(job -> created.ready.run()));
             return created;
         });
-        // A changed reply can prepare one successor in this visit. An unchanged
-        // reply still sleeps; its callback must not drive empty-review asks.
-        boolean replyOnly = home.delivery != null;
-        if (home.delivery != null && home.delivery.isDone()) {
-            if (home.delivery.isCompletedExceptionally()) {
-                send(home, owner, Objects.requireNonNull(home.retry));
-            } else {
-                var result = home.delivery.join(); owner.published(new PersistentExtraction.Projection(result.state().revision(), result.state()));
-                if (home.cancelledIntent != null && result.state().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.execution().filter(value -> value.intent().equals(home.cancelledIntent)).isPresent())) {
-                    home.cancelledTicket.ifPresent(ticket -> FrontierV3OwnedMiningEffect.acknowledge(level, ticket)); home.cancelledTicket = Optional.empty(); home.cancelledIntent = null;
-                }
-                home.delivery = null; home.retry = null; retireColdTools(home, result.state()); retireColdStock(home, result.state(), resources, level.getGameTime());
-                home.coldWork.forEach(owner::completeColdPreparation); home.coldWork.clear();
-                replyOnly = !result.accepted();
-                if (result.accepted() || home.cargoContinuations.hasReady()) home.ready.run();
-            }
-        }
+        boolean replyOnly = adoptCompleted(level, owner, resources, home);
         var state = owner.state().orElseThrow();
         home.returning.entrySet().removeIf(entry -> {
             var retained = state.jobs().get(entry.getKey());
@@ -189,7 +174,7 @@ final class FrontierV3OwnedMiningWork {
                     .filter(job -> job.phase() == MiningJob.Phase.DEPOSIT && job.admission().successor().equals(request.access().activity().execution())
                         && job.stock().filter(use -> use.equals(request)).isPresent()).isPresent(),
                 resources, bindings, residents, system, home.ready, execution -> {
-                    if (home.cargoContinuations.signal(execution)) home.ready.run();
+                    if (home.cargoContinuations.signal(execution)) signalCurrent(owner.owner);
                 });
         home.cargo.advance(level);
         if (home.preparation != null) { if (home.planning == null) home.preparation.latestGeometry = environment.geometry(); home.preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject()); }
@@ -205,8 +190,7 @@ final class FrontierV3OwnedMiningWork {
                     new FrontierV3ResidentBodyActivities(() -> bindings), home.ready)).advance(level, environment);
         }
         if (home.delivery != null) return;
-        var readyCargo = home.cargoContinuations.eligible(actor -> Optional.ofNullable(state.jobs().get(actor))
-                .filter(job -> job.phase() == MiningJob.Phase.DRAIN).map(job -> job.admission().successor()).orElse(null), Optional.empty());
+        var readyCargo = readyCargo(state, home);
         // An unchanged owner reply suppresses its own redundant poll. It cannot
         // suppress an independently completed cargo route for the current job.
         if (replyOnly && readyCargo.isEmpty()) return;
@@ -281,6 +265,62 @@ final class FrontierV3OwnedMiningWork {
         var actor = offeredActor.or(() -> home.cargoContinuations.next(readyCargo).map(ActorExecutionId::actorId)).orElseGet(() -> {
             var actors = state.jobs().keySet().stream().sorted().toList(); home.cursor = Math.floorMod(home.cursor, actors.size()); return actors.get(home.cursor++);
         });
+        reviewWorker(level, environment, owner, resources, economy, state, home, actor, offer, false);
+    }
+
+    /** Already prepared cargo advances on the existing completion allowance.
+     * Discovery, source surveys and normal worker admission stay in advance. */
+    void resumeCurrent(ServerLevel level, FrontierV3ResidentEnvironment environment,
+            FrontierV3SecurityOwners.ExtractionHandle owner, FrontierV3PhysicalTransitionBudget budget) {
+        var home = homes.get(owner.owner.subject());
+        if (home == null || home.cargo == null || !home.currentReceipt && !home.cargoContinuations.hasReady()) return;
+        var economy = bindings.economies().get(owner.owner.subject());
+        var resources = bindings.resources().get(owner.owner.subject());
+        if (owner.state().isEmpty() || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;
+        if (!budget.tryStart()) { signalCurrent(owner.owner); return; }
+        adoptCompleted(level, owner, resources, home);
+        if (home.delivery != null) return;
+        var state = owner.state().orElseThrow();
+        var next = home.cargoContinuations.next(readyCargo(state, home));
+        if (next.isEmpty()) return;
+        reviewWorker(level, environment, owner, resources, economy, state, home, next.orElseThrow().actorId(), Optional.empty(), true);
+        if (home.delivery == null && home.cargoContinuations.hasReady()) signalCurrent(owner.owner);
+    }
+
+    private void signalCurrent(CanonicalOwnerId owner) {
+        bindings.economicCompletionReady(owner);
+        ready.run();
+    }
+
+    private static List<ActorExecutionId> readyCargo(ExtractionOwnerState state, Home home) {
+        return home.cargoContinuations.eligible(actor -> Optional.ofNullable(state.jobs().get(actor))
+                .filter(job -> job.phase() == MiningJob.Phase.DRAIN).map(job -> job.admission().successor()).orElse(null), Optional.empty());
+    }
+
+    private boolean adoptCompleted(ServerLevel level, FrontierV3SecurityOwners.ExtractionHandle owner,
+            FrontierV3SecurityOwners.ResourceHandle resources, Home home) {
+        boolean replyOnly = home.delivery != null;
+        if (home.delivery != null && home.delivery.isDone()) {
+            if (home.delivery.isCompletedExceptionally()) {
+                send(home, owner, Objects.requireNonNull(home.retry), home.currentReceipt);
+            } else {
+                var result = home.delivery.join(); owner.published(new PersistentExtraction.Projection(result.state().revision(), result.state()));
+                if (home.cancelledIntent != null && result.state().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.execution().filter(value -> value.intent().equals(home.cancelledIntent)).isPresent())) {
+                    home.cancelledTicket.ifPresent(ticket -> FrontierV3OwnedMiningEffect.acknowledge(level, ticket)); home.cancelledTicket = Optional.empty(); home.cancelledIntent = null;
+                }
+                home.delivery = null; home.retry = null; home.currentReceipt = false; retireColdTools(home, result.state()); retireColdStock(home, result.state(), resources, level.getGameTime());
+                home.coldWork.forEach(owner::completeColdPreparation); home.coldWork.clear();
+                replyOnly = !result.accepted();
+                if (result.accepted()) home.ready.run();
+                if (home.cargoContinuations.hasReady()) signalCurrent(owner.owner);
+            }
+        }
+        return replyOnly;
+    }
+
+    private void reviewWorker(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.ExtractionHandle owner,
+            FrontierV3SecurityOwners.ResourceHandle resources, FrontierV3SecurityOwners.EconomyHandle economy, ExtractionOwnerState state, Home home,
+            SubjectId actor, Optional<MiningJob> offer, boolean currentOnly) {
         var job = state.jobs().get(actor); var offered = offer.orElse(null); var retained = job == null ? offered : job;
         var person = residents.get(actor); if (person == null || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
         var navigator = home.navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, state.owner(), new FrontierV3ResidentBodyActivities(() -> bindings), home.ready));
@@ -288,6 +328,7 @@ final class FrontierV3OwnedMiningWork {
         var tool = bindings.equipment().get(retained.toolClaim().target().subject()); if (tool == null || tool.state().isEmpty()) return;
         var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)); var hot = Optional.<ActorActuationId>empty();
         var binding = body.body().recovery().current().get(ActorBodyId.recoveryBindingId(actor)); var grant = retained.activeGrant(authority).orElse(null);
+        if (currentOnly && grant == null) return;
         if (entity instanceof Villager nativeBody && grant != null && binding != null) {
             var actuation = new ActorActuationId(new ActorBodyId(actor, binding.authorityEpoch()), grant.execution());
             if (FrontierV3ActorActuation.current(facts, actuation, nativeBody)) hot = Optional.of(actuation);
@@ -370,12 +411,14 @@ final class FrontierV3OwnedMiningWork {
             effect = entity instanceof Villager nativeBody ? FrontierV3OwnedMiningEffect.prepare(level, bootstrap.ruleset(), state, job, grant, hot.orElseThrow(), item, resources.state().orElseThrow(), nativeBody, navigator) : Optional.empty();
         if (job != null && job.phase() == MiningJob.Phase.WORK && job.work().orElseThrow().progress().complete() && coldActor.isPresent() && grant != null)
             effect = OwnedMiningWork.cold(bootstrap.ruleset(), state, job, grant, item, resources.state().orElseThrow(), coldActor.orElseThrow());
-        var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
-        var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
-                resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
-        boolean ordinary = readiness.permitted();
+        boolean ordinary = false;
+        if (!currentOnly) {
+            var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
+            ordinary = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
+                    resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime()).permitted();
+        }
         var deposit = job != null && job.phase() == MiningJob.Phase.DRAIN ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount(), List.of(job.returnTo())),
-                coldActor.isPresent()) : Optional.<ActorContainerItemOrder>empty();
+                coldActor.isPresent(), currentOnly) : Optional.<ActorContainerItemOrder>empty();
         var transfer = job != null && job.phase() == MiningJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value)).isPresent()
                     ? home.cargo.step(level, job.delivery().orElseThrow(), hot.orElseThrow(), body.sequence()) : Optional.<ActorItemTransferStep>empty();
@@ -392,6 +435,10 @@ final class FrontierV3OwnedMiningWork {
         }
         boolean unavailable = job != null && job.phase() == MiningJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value)).isPresent() && transfer.isEmpty();
+        if (currentOnly && deposit.isEmpty()) {
+            if (home.cargo.needsDiscovery(actor)) home.ready.run();
+            return;
+        }
         var input = new MiningWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), item, resources.state().orElseThrow(), arrival, coldActor,
                 offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime(), returnDestination);
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
@@ -401,7 +448,7 @@ final class FrontierV3OwnedMiningWork {
         if (action.orElse(null) instanceof ColdEquipmentUse.Prepared prepared) {
             tool.prepareCold(prepared); home.coldTools.put(actor, prepared);
         }
-        send(home, owner, reply -> new PersistentExtraction.ReviewWork(input, reply));
+        send(home, owner, reply -> new PersistentExtraction.ReviewWork(input, reply), currentOnly);
     }
     private void retireColdStock(Home home, ExtractionOwnerState current, FrontierV3SecurityOwners.ResourceHandle stock, long tick) {
         for (var iterator = home.coldStock.entrySet().iterator(); iterator.hasNext();) {
@@ -453,9 +500,18 @@ final class FrontierV3OwnedMiningWork {
     }
     private void send(Home home, FrontierV3SecurityOwners.ExtractionHandle owner,
             java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentExtraction.Receipt>, PersistentExtraction.Command> request) {
+        send(home, owner, request, false);
+    }
+
+    private void send(Home home, FrontierV3SecurityOwners.ExtractionHandle owner,
+            java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentExtraction.Receipt>, PersistentExtraction.Command> request, boolean current) {
         home.retry = request;
+        home.currentReceipt = current;
         home.delivery = AskPattern.<PersistentExtraction.Command, PersistentExtraction.Receipt>ask(owner.actor, request::apply, Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-        home.delivery.whenComplete((ignored, failure) -> home.ready.run());
+        home.delivery.whenComplete((ignored, failure) -> {
+            home.ready.run();
+            if (current || home.cargoContinuations.hasReady()) signalCurrent(owner.owner);
+        });
     }
 
 }

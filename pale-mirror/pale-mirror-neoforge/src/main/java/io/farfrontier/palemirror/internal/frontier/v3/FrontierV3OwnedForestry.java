@@ -111,6 +111,9 @@ final class FrontierV3OwnedForestry {
         work = new FrontierV3OwnedForestryWork(bootstrap, bindings, residents, system, ready);
     }
     int size() { return homes.size(); }
+    void resumeCurrent(ServerLevel level, FrontierV3ResidentEnvironment environment, int index, FrontierV3PhysicalTransitionBudget budget) {
+        work.resumeCurrent(level, environment, homes.get(index), budget);
+    }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         var home = homes.get(index); var state = home.state().orElse(null); var land = bindings.land().orElse(null);
         if (home.failed() || land != null && land.failed()) throw new IllegalStateException("forestry/land owner stopped");

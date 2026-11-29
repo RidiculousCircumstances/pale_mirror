@@ -323,6 +323,7 @@ final class FrontierV3OwnedForestryWork {
         Optional<UUID> cancelledTicket = Optional.empty(); UUID cancelledIntent;
 
         final FrontierV3ActivityContinuations continuations = new FrontierV3ActivityContinuations();
+        final FrontierV3ActivityContinuations routeContinuations = new FrontierV3ActivityContinuations();
         final FrontierV3FairTurn<SubjectId> workTurns = new FrontierV3FairTurn<>();
         void wake(ActorExecutionId execution) {
             if (continuations.signal(execution)) ready.run();
@@ -356,6 +357,48 @@ final class FrontierV3OwnedForestryWork {
         if (home == null) return Map.of();
         return Map.of("waiting", home.waiting, "planning", home.planning != null,
                 "routeWait", FrontierV3ResidentNavigation.diagnostic(home.key));
+    }
+
+    /** Publish exact route progress for the existing worker. Candidate discovery
+     * and the owner decision continue through the ordinary forestry turn. */
+    void resumeCurrent(ServerLevel level, FrontierV3ResidentEnvironment environment,
+            FrontierV3SecurityOwners.ForestryHandle owner, FrontierV3PhysicalTransitionBudget budget) {
+        var home = homes.get(owner.owner.subject());
+        if (home == null || !home.routeContinuations.hasReady()) return;
+        var state = owner.state().orElse(null);
+        if (state == null) return;
+        var readyRoutes = home.routeContinuations.eligible(actor -> {
+            var job = state.jobs().get(actor);
+            return job == null || retainedRoute(home, job) == null ? null : job.admission().successor();
+        }, Optional.empty());
+        if (readyRoutes.isEmpty()) return;
+        if (!budget.tryStart()) { signalCurrent(owner.owner); return; }
+        var next = home.routeContinuations.next(readyRoutes);
+        if (next.isEmpty()) return;
+        var execution = next.orElseThrow(); var job = state.jobs().get(execution.actorId());
+        var route = retainedRoute(home, job);
+        try (var trace = FrontierV3DelayTrace.operation(owner.owner, job.id(), level.getGameTime(), state.revision())) {
+            if (route.advance(environment, true, () -> wakeRoute(home, owner.owner, execution)).isPresent()) home.wake(execution);
+        }
+        if (home.routeContinuations.hasReady()) signalCurrent(owner.owner);
+    }
+
+    private static RouteWork<?> retainedRoute(Home home, ForestryJob job) {
+        if (job.phase() == ForestryJob.Phase.DRAIN) {
+            var candidate = home.nextTrees.get(job.actor());
+            return candidate == null ? null : candidate.preparation();
+        }
+        var alternate = home.alternateApproaches.get(job.actor());
+        return alternate != null && alternate.expected().equals(job) ? alternate.preparation() : null;
+    }
+
+    private void wakeRoute(Home home, CanonicalOwnerId owner, ActorExecutionId execution) {
+        if (home.routeContinuations.signal(execution)) signalCurrent(owner);
+    }
+
+    private void signalCurrent(CanonicalOwnerId owner) {
+        bindings.economicCompletionReady(owner);
+        ready.run();
     }
 
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.ForestryHandle owner) {
@@ -621,7 +664,7 @@ final class FrontierV3OwnedForestryWork {
                             "forestry-recovery", ActivityTrace.Kind.DECISION, "RESELECTING_APPROACH", "ROUTE_REJECTED", job.id().value(),
                             reviewTick, state.revision(), hot.isPresent() ? "HOT" : "COLD", Map.of("tree", tree.toString(), "contact", rejectedStation.toString()));
                 }
-                var result = alternate.preparation().advance(environment, true, () -> home.wake(execution));
+                var result = alternate.preparation().advance(environment, true, () -> wakeRoute(home, owner.owner, execution));
                 awaitingAlternate = result.isEmpty();
                 if (awaitingAlternate && ActivityTrace.enabled(scope))
                     ActivityTrace.record(scope, execution, "forestry-recovery", ActivityTrace.Kind.DECISION, "WAITING_APPROACH",
@@ -760,7 +803,9 @@ final class FrontierV3OwnedForestryWork {
                 var execution = job.admission().successor();
                 Optional<Optional<NextSource>> result;
                 try (var trace = FrontierV3DelayTrace.operation(owner.owner, job.id(), reviewTick, state.revision())) {
-                    result = candidate.preparation().advance(environment, job.phase() == ForestryJob.Phase.DRAIN, () -> home.wake(execution));
+                    boolean required = job.phase() == ForestryJob.Phase.DRAIN;
+                    result = candidate.preparation().advance(environment, required,
+                            () -> { if (required) wakeRoute(home, owner.owner, execution); else home.wake(execution); });
                 }
                 if (job.phase() == ForestryJob.Phase.DRAIN) {
                     nextTreePending = result.isEmpty();

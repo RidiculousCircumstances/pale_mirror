@@ -145,6 +145,14 @@ final class FrontierV3ResidentEconomy {
             completed.put(owner, level -> logistics.adoptCompleted(level, index));
             current.put(owner, (level, environment, budget) -> logistics.resumeCurrent(level, environment, index, budget));
         }
+        for (int i = 0; i < forestOwners.size(); i++) {
+            int index = i;
+            current.put(bindings.forestries().get(forestOwners.get(i)).owner, (level, environment, budget) -> forestry.resumeCurrent(level, environment, index, budget));
+        }
+        for (int i = 0; i < miningOwners.size(); i++) {
+            int index = i;
+            current.put(bindings.extractions().get(miningOwners.get(i)).owner, (level, environment, budget) -> mining.resumeCurrent(level, environment, index, budget));
+        }
         for (int i = 0; i < bootstrap.settlements().size(); i++) {
             int index = i; completed.put(bindings.economies().get(bootstrap.settlements().get(i).id()).owner, level -> allocations.adoptCompleted(index));
         }
@@ -173,9 +181,9 @@ final class FrontierV3ResidentEconomy {
         while (count-- > 0 && budget.tryStart()) {
             var owner = bindings.pollEconomicCompletion(); if (owner == null) break;
             var step = completionSteps.get(owner);
-            if (step == null) throw new IllegalStateException("completed reply names an unregistered adoption: " + owner);
-            step.accept(level);
             var continuation = currentSteps.get(owner);
+            if (step == null && continuation == null) throw new IllegalStateException("completed reply names an unregistered adoption: " + owner);
+            if (step != null) step.accept(level);
             if (continuation != null) continuation.advance(level, environment, budget);
         }
         if (!reviewsFirst) stations.resumeCurrentReviews(level, budget);
