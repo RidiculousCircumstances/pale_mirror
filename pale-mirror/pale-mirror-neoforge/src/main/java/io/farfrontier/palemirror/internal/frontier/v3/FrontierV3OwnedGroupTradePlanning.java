@@ -590,12 +590,14 @@ final class FrontierV3OwnedGroupTradePlanning {
             return Optional.empty();
         }
         CandidateOutcome outcome(Step step) {
+            return outcome(step.job().isPresent() ? "READY" : step.awaitingPrice() ? "AWAITING_PRICE" : "REFUSED",
+                    step.job().isPresent() ? "" : lastRefusal);
+        }
+        CandidateOutcome outcome(String phase, String reason) {
             var choice = candidates.getFirst();
             return new CandidateOutcome(choice.seller().trade().owner().subject(), choice.home().transport().owner().subject(),
-                    choice.ask().itemKind(), choice.crew().size(), choice.asset().isPresent(),
-                    step.job().isPresent() ? "READY" : step.awaitingPrice() ? "AWAITING_PRICE" : "REFUSED",
-                    step.job().isPresent() ? "" : lastRefusal, routeReason, choice.ask().limit().raw(), choice.bid().limit().raw(),
-                    provisionObservation, valuation);
+                    choice.ask().itemKind(), choice.crew().size(), choice.asset().isPresent(), phase, reason,
+                    routeReason, choice.ask().limit().raw(), choice.bid().limit().raw(), provisionObservation, valuation);
         }
 
         Optional<ExpeditionSupplyPlanning.Loads> supplies(Candidate choice, ExpeditionProvisioning.Plan forecast, Map<SubjectId, List<ActorItemSlot.Pocket>> free) {
@@ -714,7 +716,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             tasks = List.copyOf(preparing); basis = input; nextTask = 0;
             if (tasks.isEmpty()) { retryAfter = tick + retryInterval(input); return Optional.empty(); }
         }
-        var currentOptions = reconcile(input);
+        var currentOptions = reconcile(input, outcomes);
         if (tasks.isEmpty()) return Optional.empty();
         long active = tasks.stream().filter(cursor -> cursor.waiting || cursor.future != null).count();
         // Waiting for one route never prevents another market option from being
@@ -818,6 +820,9 @@ final class FrontierV3OwnedGroupTradePlanning {
         return Optional.empty();
     }
     List<Candidate> reconcile(Input input) {
+        return reconcile(input, Optional.empty());
+    }
+    private List<Candidate> reconcile(Input input, Optional<java.util.function.Consumer<CandidateOutcome>> outcomes) {
         var current = Task.choices(input);
         var options = new LinkedHashMap<OptionKey, Candidate>();
         for (var choice : current) options.putIfAbsent(OptionKey.of(choice), choice);
@@ -828,6 +833,12 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (fresh != null) retained.add(cursor);
             else if (commerciallyCurrent(input, cursor.candidates.getFirst())) retained.add(cursor);
             else {
+                if (cursor.future != null || cursor.waiting || cursor.priceWait != null) outcomes.ifPresent(sink -> {
+                    var option = cursor.candidates.getFirst();
+                    boolean buyerInterested = input.buyer().intents().stream().anyMatch(intent ->
+                            intent.side() == GoodsTradeOrder.Side.BUY && intent.itemKind().equals(option.bid().itemKind()));
+                    sink.accept(cursor.outcome("RETIRED", buyerInterested ? "SELL_INTEREST_LOST" : "BUY_INTEREST_LOST"));
+                });
                 if (cursor.future != null) cursor.future.cancel(false);
                 FrontierV3ResidentNavigation.releaseNative(cursor.key);
             }

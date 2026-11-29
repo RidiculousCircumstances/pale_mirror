@@ -218,16 +218,39 @@ final class FrontierV3OwnedTrade {
                         view.stocks(), view.purchaseLimits(), view.supplyPlan(), view.awaitingReview(), view.receivableExposure()));
             }
             long marketRevision = group.priceRevision();
+            var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             environment.<TradeQuotePlanning.Quote>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()), ScheduledExecutionUrgency.ORDINARY,
                     () -> {
                         var offers = priceSnapshots.stream().flatMap(snapshot -> snapshot.get().stream()).toList();
                         // The economic owner selects the portfolio. A quote may
                         // update prices, but cannot secretly select a second one.
                         var needs = input.calculate();
-                        return Optional.of(TradeQuotePlanning.calculate(bootstrap.ruleset(), state, stock, input.stores(), finance, needs, offers, Map.copyOf(peers), tick));
+                        var result = TradeQuotePlanning.calculate(bootstrap.ruleset(), state, stock, input.stores(), finance, needs, offers, Map.copyOf(peers), tick);
+                        if (ActivityTrace.enabled(scope)) traceQuoteOffers(scope, state, result, offers, tick, marketRevision, input.economy().production());
+                        return Optional.of(result);
                     }).ifPresent(value -> { quoteRevision = state.revision(); pendingMarketRevision = marketRevision; quotation = value;
                             value.whenComplete((ignored, failure) ->
                             ready.run()); }); return true;
+        }
+        private void traceQuoteOffers(ActivityTrace.Scope scope, TradeOwnerState state, TradeQuotePlanning.Quote quote,
+                List<TradeMarketPricing.Offer> offers, long tick, long marketRevision, Optional<SettlementProductionPlan> accepted) {
+            var plan = quote.view().supplyPlan().orElseThrow();
+            for (var offer : offers) {
+                if (!offer.buyer().equals(owner.owner.subject()) || offer.expires() <= tick) continue;
+                var item = offer.item(); var demand = plan.require(item);
+                var bid = quote.intents().stream().filter(intent -> intent.side() == GoodsTradeOrder.Side.BUY && intent.itemKind().equals(item)).findFirst();
+                ActivityTrace.record(scope, null, "trade-quote", ActivityTrace.Kind.DECISION, "VALUED", offer.departure().name(),
+                        offer.reference().value(), tick, state.revision(), "STOCK_BACKED_ROUTE",
+                        Map.ofEntries(Map.entry("seller", offer.seller().value()), Map.entry("item", item), Map.entry("quantity", offer.quantity()),
+                                Map.entry("askRaw", offer.goods().raw()), Map.entry("bidRaw", bid.map(intent -> intent.limit().raw()).orElse(0L)),
+                                Map.entry("treasuryRaw", quote.view().availableMoney().raw()), Map.entry("fundingRaw",
+                                        GoodsParticipantFunding.purchase(quote.view(), bootstrap.ruleset().goodsTrade(), item).raw()),
+                                Map.entry("purchaseDemand", demand.purchase()), Map.entry("deadlineTicks", demand.deadlineTicks()),
+                                Map.entry("selectedPurchase", plan.preferredPurchaseQuantities().getOrDefault(item, 0L)),
+                                Map.entry("acceptedPurchase", accepted.map(value -> value.supply().preferredPurchaseQuantities().getOrDefault(item, 0L)).orElse(0L)),
+                                Map.entry("acceptedPlan", accepted.map(SettlementProductionPlan::sequence).orElse(0L)),
+                                Map.entry("marketRevision", marketRevision)));
+            }
         }
         void trace(ServerLevel level, TradeOwnerState state) {
             if (traced == state) return; var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
