@@ -20,10 +20,17 @@ class FrontierV3NavigationCheckpointTest {
         var owner = new CanonicalOwnerId(new WorldId("test:world"), CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:test"));
         var registration = new WorldRegistration(owner, UUID.randomUUID(), 140, "a".repeat(64));
         var region = new Region(0, 0);
-        var bounds = new WorldBounds(0, 0, 32, 32);
-        var point = new BlockPosition(4, 1, 4);
+        var bounds = new WorldBounds(0, 0, 64, 64);
         var source = NavigationGeometryState.empty().surveyed(survey(region));
-        var state = source.observe(source.revision(), Map.of(point, NavigationObservation.unavailable(NavigationObservation.Kind.WRITE_PENDING)));
+        var state = source;
+        for (int y = 0; y < 4; y++) {
+            var edits = new HashMap<BlockPosition, NavigationObservation>();
+            for (int x = 0; x < 32; x++) {
+                for (int z = 0; z < 16; z++)
+                    edits.put(new BlockPosition(x, y, z), NavigationObservation.unavailable(NavigationObservation.Kind.WRITE_PENDING));
+            }
+            state = state.observe(state.revision(), edits);
+        }
         var file = directory.resolve("navigation.bin.gz");
         FrontierV3NavigationCheckpoint.writeImage(file, registration, 100, state);
         var restored = FrontierV3NavigationCheckpoint.readImage(file, registration, 100, bounds);

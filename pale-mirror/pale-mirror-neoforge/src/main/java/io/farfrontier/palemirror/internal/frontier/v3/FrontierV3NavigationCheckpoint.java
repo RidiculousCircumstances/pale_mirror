@@ -16,7 +16,7 @@ import net.minecraft.world.level.storage.LevelResource;
  * makes navigation request the underlying facts from Minecraft again. */
 final class FrontierV3NavigationCheckpoint {
     private static final int FORMAT = 0x504d4e31;
-    private static final long MAX_COMPRESSED_BYTES = 128L * 1024 * 1024;
+    private static final int MAX_IMAGE_BYTES = 128 * 1024 * 1024;
 
     private static Path path(ServerLevel level) {
         return level.getServer().getWorldPath(LevelResource.ROOT).resolve("frontier-v3/navigation-knowledge.bin.gz");
@@ -44,16 +44,22 @@ final class FrontierV3NavigationCheckpoint {
     }
     static NavigationGeometryState readImage(Path source, WorldRegistration registration, long tick, WorldBounds bounds) throws IOException {
         if (!Files.isRegularFile(source)) return NavigationGeometryState.empty();
-        if (Files.size(source) > MAX_COMPRESSED_BYTES) throw new IllegalArgumentException("navigation checkpoint byte limit exceeded");
+        if (Files.size(source) > MAX_IMAGE_BYTES) throw new IllegalArgumentException("navigation checkpoint byte limit exceeded");
         try (var input = new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(source))))) {
             if (input.readInt() != FORMAT) throw new IllegalArgumentException("unsupported navigation checkpoint format");
             if (!input.readUTF().equals(registration.incarnation().toString())
                     || !input.readUTF().equals(registration.bootstrapSha256())
                     || input.readLong() != tick) return NavigationGeometryState.empty();
-            var image = NavigationGeometryCodec.readCheckpoint(input);
-            if (input.read() != -1) throw new IllegalArgumentException("trailing navigation checkpoint data");
-            image.requireWithin(bounds);
-            return image;
+            // The binary codecs use the exact remaining byte count for their
+            // allocation checks. A decompression stream reports only its buffer.
+            byte[] payload = input.readNBytes(MAX_IMAGE_BYTES + 1);
+            if (payload.length > MAX_IMAGE_BYTES) throw new IllegalArgumentException("navigation checkpoint expands past its byte limit");
+            try (var verified = new DataInputStream(new ByteArrayInputStream(payload))) {
+                var image = NavigationGeometryCodec.readCheckpoint(verified);
+                if (verified.read() != -1) throw new IllegalArgumentException("trailing navigation checkpoint data");
+                image.requireWithin(bounds);
+                return image;
+            }
         }
     }
     static void writeImage(Path target, WorldRegistration registration, long tick, NavigationGeometryState image) throws IOException {
@@ -67,7 +73,7 @@ final class FrontierV3NavigationCheckpoint {
                 output.writeLong(tick);
                 NavigationGeometryCodec.writeCheckpoint(output, image);
             }
-            if (Files.size(staged) > MAX_COMPRESSED_BYTES) throw new IllegalArgumentException("navigation checkpoint byte limit exceeded");
+            if (Files.size(staged) > MAX_IMAGE_BYTES) throw new IllegalArgumentException("navigation checkpoint byte limit exceeded");
             Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(staged);
