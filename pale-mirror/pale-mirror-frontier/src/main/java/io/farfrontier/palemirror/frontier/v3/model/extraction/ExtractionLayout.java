@@ -75,6 +75,10 @@ public final class ExtractionLayout {
         this(cells, fixedBlocks, accessSurfaces, entrance, Optional.of(new StorageSocket(container)), storagePort,
                 infrastructureIds, terrainSupports, terrainIds);
     }
+    public Set<SurfaceAnchor> cutSupports() {
+        return cells.stream().map(Cell::source).map(SurfaceAnchor::new).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     /** A proven approach needs a standing support after every planned cut. */
     public boolean preservesApproach(List<SurfaceAnchor> path) {
         return path.stream().map(SurfaceAnchor::support).map(cellsByPosition::get).filter(Objects::nonNull)

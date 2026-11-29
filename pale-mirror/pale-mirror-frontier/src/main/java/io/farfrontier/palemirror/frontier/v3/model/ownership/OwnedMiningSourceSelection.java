@@ -110,7 +110,8 @@ public final class OwnedMiningSourceSelection {
                 departures = departures.stream().sorted(Comparator.comparingLong(value -> value.manhattanDistance(target.entrance()))).toList();
             }
             if (departure >= departures.size() && pendingOrigins.isEmpty()) { next(policy); continue; }
-            var knowledge = KnownPedestrianRouteKnowledge.forSettlement(geometry, home, List.of());
+            var knowledge = KnownPedestrianRouteKnowledge.forSettlement(geometry, home, List.of())
+                    .withTaskExclusions(plan.layout().cutSupports());
             var routeGeometry = knowledge.geometry(); var entrance = target.entrance();
             if (routeGeometry.supportExcluded(entrance) || routeGeometry.knowsSupport(entrance) && routeGeometry.clearanceKnown(entrance) && routeGeometry.blocked(entrance)) {
                 rejectedTargets++; traceGate = "TARGET_KNOWN_BLOCKED"; next(policy); continue;
@@ -143,8 +144,7 @@ public final class OwnedMiningSourceSelection {
                 traceGate = "ROUTE_" + result.status() + (result.awaitable() ? "_WAIT" : "_TERMINAL");
                 if (result.status() == PedestrianRouteResult.Status.FOUND) {
                     if (plan.layout().preservesApproach(result.route())) { reachable = true; break; }
-                    // This path reaches the entrance before the cut, but loses
-                    // one of its supports. Another origin may keep a real approach.
+                    // A provider result must still respect the exact exclusion proof.
                     traceGate = "ENTRANCE_APPROACH_DEPENDS_ON_CUT";
                     rejectedRoutes++; PedestrianRoutePlanning.retireCompletedReadPhase(); continue;
                 }

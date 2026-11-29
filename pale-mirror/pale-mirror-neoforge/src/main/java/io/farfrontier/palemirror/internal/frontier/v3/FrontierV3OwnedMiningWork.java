@@ -93,14 +93,21 @@ final class FrontierV3OwnedMiningWork {
             try { knowledge.plannedBetween(worker.body().body().location().supportingSurface(), endpoint.station()); }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) { refused("TO_TOOL", wait); return Optional.empty(); }
             var station = selected.cell().workstation();
+            try { knowledge.plannedBetween(endpoint.station(), station); }
+            catch (KnownPedestrianNavigation.RouteUnavailable wait) { refused("MINE_ACCESS", wait); return Optional.empty(); }
+            // The retained job cuts one block. If the familiar return route
+            // used it as a step, ask for an actual surviving route.
+            var removedSupport = new SurfaceAnchor(selected.cell().source());
             try {
-                knowledge.plannedBetween(endpoint.station(), station);
                 var retreat = knowledge.plannedBetween(station, endpoint.station());
-                if (!selected.source().deposit().site().layout().preservesApproach(retreat)) {
-                    traceGate = "RETURN_APPROACH_DEPENDS_ON_CUT"; rejectTool(); return Optional.empty();
+                if (retreat.contains(removedSupport)) {
+                    retreat = knowledge.withTaskExclusions(Set.of(removedSupport)).plannedBetween(station, endpoint.station());
+                    if (retreat.contains(removedSupport)) {
+                        traceGate = "RETURN_APPROACH_DEPENDS_ON_CUT"; rejectTool(); return Optional.empty();
+                    }
                 }
             }
-            catch (KnownPedestrianNavigation.RouteUnavailable wait) { refused("MINE_ACCESS", wait); return Optional.empty(); }
+            catch (KnownPedestrianNavigation.RouteUnavailable wait) { refused("MINE_RETURN", wait); return Optional.empty(); }
             var controller = input.mines().owner(); var acquire = new ResidentAuthorityChange.Acquire(worker.authority().owner(),
                     new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, worker.authority().acceptedSequences().getOrDefault(controller, 0L) + 1),
                     worker.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.EXTRACTION, input.mines().jobId(input.mines().workSequence() + 1),

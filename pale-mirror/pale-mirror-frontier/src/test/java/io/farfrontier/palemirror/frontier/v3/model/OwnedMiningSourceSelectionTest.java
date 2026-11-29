@@ -53,6 +53,8 @@ class OwnedMiningSourceSelectionTest {
         assertTrue(observed.requests().isEmpty(), "a completed negative is not an external dependency");
     }
     @Test void remoteGeometryChangeKeepsTheOriginCursorAndChecksSelectedAccessAgainstCurrentFacts() {
+        var preview = selection(); park(preview, (geometry, from, to) -> waiting());
+        var layout = step(preview, WORLD, (geometry, from, to) -> found(from, to)).result().orElseThrow().orElseThrow().site().layout();
         var selection = selection(); var deniedOrigin = new AtomicReference<SurfaceAnchor>(); var retainedOrigin = new AtomicReference<SurfaceAnchor>();
         park(selection, (geometry, from, to) -> {
             if (deniedOrigin.compareAndSet(null, from)) return denied();
@@ -63,7 +65,8 @@ class OwnedMiningSourceSelectionTest {
         var changed = WORLD.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(new NavigationGeometryState(1,
                 Map.of(remote, NavigationObservation.unavailable(NavigationObservation.Kind.NOT_OBSERVED)))));
         var checked = new ArrayList<SurfaceAnchor>();
-        var currentKnowledge = KnownPedestrianRouteKnowledge.forSettlement(changed, changed.bootstrap().settlements().getFirst().id(), List.of());
+        var currentKnowledge = KnownPedestrianRouteKnowledge.forSettlement(changed, changed.bootstrap().settlements().getFirst().id(), List.of())
+                .withTaskExclusions(layout.cutSupports());
         var observed = step(selection, changed, (geometry, from, to) -> {
             assertEquals(currentKnowledge.routeRequest(from, to, PedestrianRouteExtent.COMPLETE).version(), geometry.version());
             checked.add(from); return found(from, to);
@@ -123,6 +126,7 @@ class OwnedMiningSourceSelectionTest {
         var checked = new AtomicInteger();
         PedestrianRoutePlanner routes = (geometry, from, to) -> {
             if (!to.equals(unsafe.entrance())) return found(from, to);
+            assertTrue(geometry.supportExcluded(ledge), "search must explore alternatives without mine supports");
             checked.incrementAndGet();
             var path = new ArrayList<>(found(from, ledge).route());
             var finalLeg = found(ledge, to).route();
