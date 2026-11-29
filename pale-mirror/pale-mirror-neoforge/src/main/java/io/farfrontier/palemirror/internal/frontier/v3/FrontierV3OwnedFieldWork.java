@@ -136,7 +136,14 @@ final class FrontierV3OwnedFieldWork {
                 if (!FieldWorkDemand.available(input.field().fields().cycle(id), cropDemand.getOrDefault(kind, 0L) > 0)) continue;
                 var valid = byCrop.computeIfAbsent(kind, crop -> {
                     var requirements = FieldEquipment.requirements(crop);
-                    return pickups.stream().filter(pickup -> requirements.serviceable(bootstrap.ruleset().tools(), pickup.tool().state().item())).toList();
+                    var byContact = new LinkedHashMap<ShipmentEndpoint, Pickup>();
+                    for (var pickup : pickups) {
+                        if (requirements.serviceable(bootstrap.ruleset().tools(), pickup.tool().state().item()))
+                            byContact.putIfAbsent(pickup.endpoint(), pickup);
+                    }
+                    // Boxes may hold many exact tools. For a resident they
+                    // share one approach; adoption still claims the actual item.
+                    return List.copyOf(byContact.values());
                 });
                 if (valid.isEmpty()) continue;
                 candidates.put(candidateCount, new FieldCandidates(id, candidates.size(), valid));
