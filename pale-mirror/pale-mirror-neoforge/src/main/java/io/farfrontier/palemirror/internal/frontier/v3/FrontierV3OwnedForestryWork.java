@@ -37,7 +37,7 @@ final class FrontierV3OwnedForestryWork {
     private record NextSource(Optional<ForestryJob.Work> work, Map<TreeId, ForestryOwnerState.Source> examined) {
         NextSource { examined = Map.copyOf(examined); }
     }
-    private record NextTree(SurfaceAnchor departure, RouteWork<NextSource> preparation, NextTreePreparation selection) { }
+    private record NextTree(ActorExecutionId execution, SurfaceAnchor departure, RouteWork<NextSource> preparation, NextTreePreparation selection) { }
 
     private static final class RouteWork<T> {
         private final PedestrianPreparationWaitIndex.Key key;
@@ -316,7 +316,6 @@ final class FrontierV3OwnedForestryWork {
         final Map<SubjectId, TriedApproaches> triedApproaches = new HashMap<>();
         final Map<SubjectId, AlternateApproach> alternateApproaches = new HashMap<>();
         final Map<SubjectId, NextTree> nextTrees = new HashMap<>();
-        final Map<SubjectId, FrontierV3FollowingApproach> onward = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange.Transfer> coldStock = new HashMap<>();
         final Map<SubjectId, UUID> coldWork = new HashMap<>();
         final Map<SubjectId, ColdEquipmentUse.Prepared> coldTools = new HashMap<>();
@@ -364,7 +363,8 @@ final class FrontierV3OwnedForestryWork {
     void resumeCurrent(ServerLevel level, FrontierV3ResidentEnvironment environment,
             FrontierV3SecurityOwners.ForestryHandle owner, FrontierV3PhysicalTransitionBudget budget) {
         var home = homes.get(owner.owner.subject());
-        if (home == null || !home.routeContinuations.hasReady()) return;
+        if (home == null || !home.routeContinuations.hasReady()
+                || SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime()) != SettlementDailySchedule.Window.WORK) return;
         var state = owner.state().orElse(null);
         if (state == null) return;
         var readyRoutes = home.routeContinuations.eligible(actor -> {
@@ -386,7 +386,7 @@ final class FrontierV3OwnedForestryWork {
     private static RouteWork<?> retainedRoute(Home home, ForestryJob job) {
         if (job.phase() == ForestryJob.Phase.DRAIN) {
             var candidate = home.nextTrees.get(job.actor());
-            return candidate == null ? null : candidate.preparation();
+            return candidate == null || !candidate.execution().equals(job.admission().successor()) ? null : candidate.preparation();
         }
         var alternate = home.alternateApproaches.get(job.actor());
         return alternate != null && alternate.expected().equals(job) ? alternate.preparation() : null;
@@ -474,23 +474,15 @@ final class FrontierV3OwnedForestryWork {
             entry.getValue().preparation().clear();
             return true;
         });
+        boolean admissionOpen = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(reviewTick)
+                == SettlementDailySchedule.Window.WORK;
         home.nextTrees.entrySet().removeIf(entry -> {
             var job = state.jobs().get(entry.getKey());
-            if (job != null && job.work().isEmpty() && (job.phase() == ForestryJob.Phase.TO_STORE
-                    || job.phase() == ForestryJob.Phase.DEPOSIT || job.phase() == ForestryJob.Phase.DRAIN)) return false;
+            if (admissionOpen && canPrepareNextTree(job) && entry.getValue().execution().equals(job.admission().successor())
+                    && residents.get(entry.getKey()).authorityView().filter(view -> view.state().permitsActuation(job.admission().successor())).isPresent()) return false;
             entry.getValue().preparation().clear();
             return true;
         });
-        home.onward.entrySet().removeIf(entry -> {
-            var job = state.jobs().get(entry.getKey());
-            if (job != null && (job.phase() == ForestryJob.Phase.TO_TOOL || job.phase() == ForestryJob.Phase.TAKE_TOOL)
-                    && residents.get(entry.getKey()).authorityView().filter(view -> view.state().permitsActuation(job.admission().successor())).isPresent())
-                return false;
-            entry.getValue().clear();
-            return true;
-        });
-        boolean admissionOpen = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime())
-                == SettlementDailySchedule.Window.WORK;
         if (!admissionOpen && home.preparation != null) home.admissionRetired = true;
         var offer = Optional.<ForestryJob>empty();
         if (home.waiting && FrontierV3ResidentNavigation.nativeReady(home.key)) home.waiting = false;
@@ -600,21 +592,8 @@ final class FrontierV3OwnedForestryWork {
         var action = Optional.<ExactEquipmentChange>empty(); var item = tool.state().orElseThrow();
         var geometry = environment.geometry();
         var movementFailure = navigator.movementFailure(geometry);
-        boolean currentLegRejected = movementFailure.filter(status -> status == PedestrianRouteResult.Status.NO_PATH
+        boolean routeRejected = movementFailure.filter(status -> status == PedestrianRouteResult.Status.NO_PATH
                 || job != null && job.phase() == ForestryJob.Phase.TO_TREE && status == PedestrianRouteResult.Status.SAFETY_LIMIT).isPresent();
-        boolean routeRejected = currentLegRejected;
-        boolean treeApproachRejected = false;
-        if (job != null && grant != null && (job.phase() == ForestryJob.Phase.TO_TOOL || job.phase() == ForestryJob.Phase.TAKE_TOOL)
-                && job.toolRequest().isEmpty() && !item.nativePending() && job.work().isPresent()) {
-            var pickup = job.toolClaim().source();
-            var tree = job.work().orElseThrow().felling().batch().workStation();
-            var profile = body.body().location().navigationProfile();
-            var onward = home.onward.computeIfAbsent(actor, ignored -> new FrontierV3FollowingApproach()).advance(grant.execution(), home.key.owner(),
-                    pickup.station(), tree, profile, geometry, job.phase() == ForestryJob.Phase.TAKE_TOOL,
-                    () -> ShipmentEndpointComposition.knowledge(geometry, List.of(pickup)).forProfile(profile), home.ready);
-            treeApproachRejected = onward == FrontierV3FollowingApproach.Readiness.UNAVAILABLE;
-            if (treeApproachRejected) routeRejected = true;
-        }
         if (job != null && job.phase() == ForestryJob.Phase.TO_STORE && routeRejected)
             home.cargo.rejectedContact(job.delivery().orElseThrow(), geometry);
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
@@ -625,12 +604,11 @@ final class FrontierV3OwnedForestryWork {
         boolean awaitingAlternate = false;
         // Only an active search for a follow-up during work may defer the rejection.
         // Otherwise the pause would retain the invalid contact and resume it next shift.
-        if (job != null && (treeApproachRejected && !currentLegRejected || job.phase() == ForestryJob.Phase.TO_TREE && routeRejected && ordinary)) {
+        if (job != null && job.phase() == ForestryJob.Phase.TO_TREE && routeRejected && ordinary) {
             var work = job.work().orElseThrow();
             var tree = work.felling().tree().id();
             var rejectedStation = work.felling().batch().workStation();
-            var departure = job.phase() == ForestryJob.Phase.TO_TREE
-                    ? facts.location().supportingSurface() : job.toolClaim().source().station();
+            var departure = facts.location().supportingSurface();
             var schedule = SettlementDailySchedule.from(bootstrap.ruleset().residentLife());
             var footprint = KnownPedestrianRouteKnowledge.geometryFootprint(List.of(rejectedStation, departure), 3);
             var rejection = new RejectedApproach(geometry, footprint, schedule.nextWindowBoundaryAfter(reviewTick));
@@ -781,23 +759,26 @@ final class FrontierV3OwnedForestryWork {
         var requested = resources.state().orElseThrow().allocations().rawRequirements();
         boolean needsTimber = bootstrap.ruleset().forestry().harvests().stream()
                 .anyMatch(harvest -> requested.getOrDefault(harvest.outputItem(), 0L) > 0);
-        if (job != null && grant != null && ordinary && job.work().isEmpty() && needsTimber
+        if (canPrepareNextTree(job) && grant != null && ordinary && needsTimber
                 && !StationSupplyPlanning.maintenanceBacked(resources.state().orElseThrow(), job.toolClaim().target().subject())
-                && settlement.permissions().permits(ResidentWorkKind.FORESTRY, actor)
-                && (job.phase() == ForestryJob.Phase.TO_STORE || job.phase() == ForestryJob.Phase.DEPOSIT || job.phase() == ForestryJob.Phase.DRAIN)) {
+                && settlement.permissions().permits(ResidentWorkKind.FORESTRY, actor)) {
             var cargo = resources.state().orElseThrow().resources().accounts().get(job.cargoAccount());
             boolean returningWithCargo = job.phase() == ForestryJob.Phase.DRAIN && cargo != null && !cargo.lotQuantities().isEmpty();
             if (!returningWithCargo) {
-                var departure = job.delivery().map(ActorContainerItemOrder::station).orElse(facts.location().supportingSurface());
+                var pickup = job.phase() == ForestryJob.Phase.TO_TOOL || job.phase() == ForestryJob.Phase.TAKE_TOOL
+                        ? Optional.of(job.toolClaim().source()) : Optional.<ShipmentEndpoint>empty();
+                var departure = pickup.map(ShipmentEndpoint::station).orElseGet(() -> job.delivery()
+                        .map(ActorContainerItemOrder::station).orElse(facts.location().supportingSurface()));
                 var candidate = home.nextTrees.get(actor);
-                if (candidate != null && !candidate.departure().equals(departure)) {
+                if (candidate != null && (!candidate.departure().equals(departure)
+                        || !candidate.execution().equals(grant.execution()))) {
                     candidate.preparation().clear();
                     candidate = null;
                 }
                 if (candidate == null) {
-                    var preparation = new NextTreePreparation(state, job, grant, authority, facts, item, geometry,
+                    var preparation = new NextTreePreparation(state, job, grant, authority, facts, item, geometry, departure, pickup,
                             Set.copyOf(home.rejected.keySet()), Set.copyOf(home.exhausted.keySet()), requested, hot.isPresent(), level.getGameTime());
-                    candidate = new NextTree(departure, new RouteWork<>(home.key.owner(), job.id(), "next", preparation::advance), preparation);
+                    candidate = new NextTree(grant.execution(), departure, new RouteWork<>(home.key.owner(), job.id(), "next", preparation::advance), preparation);
                     home.nextTrees.put(actor, candidate);
                 }
                 var execution = job.admission().successor();
@@ -879,6 +860,14 @@ final class FrontierV3OwnedForestryWork {
         }
     }
 
+    private static boolean canPrepareNextTree(ForestryJob job) {
+        return job != null && switch (job.phase()) {
+            case TO_TOOL, TAKE_TOOL -> true;
+            case TO_STORE, DEPOSIT, DRAIN -> job.work().isEmpty();
+            default -> false;
+        };
+    }
+
     private static final class NextTreePreparation {
         private final ForestryJob job;
         private final ResidentAuthorityState.Grant grant;
@@ -889,6 +878,7 @@ final class FrontierV3OwnedForestryWork {
         private final Map<String, Long> requested;
         private final boolean hot;
         private final SurfaceAnchor origin;
+        private final Optional<ShipmentEndpoint> pickup;
         private final long tick;
         private final ForestryOwnerState state;
         private final ResidentAuthorityState authority;
@@ -902,7 +892,8 @@ final class FrontierV3OwnedForestryWork {
 
         NextTreePreparation(ForestryOwnerState state, ForestryJob job, ResidentAuthorityState.Grant grant,
                 ResidentAuthorityState authority, ActorActuationFacts facts, ExactEquipmentState tool,
-                FrontierWorldState geometry, Set<TreeContact> rejected, Set<TreeId> exhausted, Map<String, Long> requested, boolean hot, long tick) {
+                FrontierWorldState geometry, SurfaceAnchor origin, Optional<ShipmentEndpoint> pickup,
+                Set<TreeContact> rejected, Set<TreeId> exhausted, Map<String, Long> requested, boolean hot, long tick) {
             this.state = state;
             this.authority = authority;
             this.facts = facts;
@@ -915,11 +906,13 @@ final class FrontierV3OwnedForestryWork {
             this.hot = hot;
             this.tick = tick;
             rules = geometry.bootstrap().ruleset();
-            origin = job.delivery().map(ActorContainerItemOrder::station).orElse(facts.location().supportingSurface());
+            this.origin = origin;
+            this.pickup = pickup;
         }
 
         private List<ForestryOwnerState.Source> candidates() {
-            var used = state.jobs().values().stream().flatMap(value -> value.work().stream()).map(value -> value.felling().tree().id())
+            var used = state.jobs().values().stream().filter(value -> !value.id().equals(job.id()))
+                    .flatMap(value -> value.work().stream()).map(value -> value.felling().tree().id())
                     .collect(java.util.stream.Collectors.toSet());
             return state.sources().values().stream().filter(value -> value.tree().remaining() > 0
                             && value.tree().remaining() <= rules.forestry().cargoItems() && !used.contains(value.tree().declaration().id())
@@ -931,7 +924,8 @@ final class FrontierV3OwnedForestryWork {
         Optional<Optional<NextSource>> advance(FrontierWorldState geometry) {
             if (tool.retired()) return Optional.of(Optional.empty());
             if (priorGeometry == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(priorGeometry, geometry)) {
-                knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(), facts, List.of());
+                var passages = pickup.map(endpoint -> ShipmentEndpointComposition.passages(geometry, endpoint)).orElse(List.of());
+                knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(), facts, passages);
                 priorGeometry = geometry;
             }
             if (routes == null) {

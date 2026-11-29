@@ -121,6 +121,30 @@ class ForestryDepartureLoanTest {
         assertFalse(cut.matchesProgress(tree.without(index), 1, RULES.forestry()));
     }
 
+    @Test void borrowingOrResumingWithAnAxeDoesNotCommitTheUnprovenTree() {
+        var f = new Fixture();
+        var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.FORESTRY, Set.of(PERSON))));
+        var release = new ResourceStockChange.Release(f.stock.owner(),
+                new OwnerOperationId(f.forest, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), f.loan);
+        var stock = f.stock.apply(release);
+        // A recovered pickup and a day boundary can both expose a provisional
+        // tree without any paid cutting. Neither may restart its old route.
+        for (var phase : List.of(ForestryJob.Phase.TAKE_TOOL, ForestryJob.Phase.TO_TREE, ForestryJob.Phase.DRAIN)) {
+            var pending = f.job.transition(phase, Optional.empty(), f.job.work(), Optional.empty(), Optional.empty(), Optional.empty(), 0);
+            var state = new ForestryOwnerState.JobChanged(PERSON, Optional.of(f.job), Optional.of(pending)).apply(f.state);
+            var input = new ForestryWorkReview.Input(PERSON, Optional.of(pending), f.authority, f.body, economy, f.tool, stock,
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                    Optional.empty(), Optional.empty(), false, phase != ForestryJob.Phase.TO_TREE, 10, Optional.empty(), false);
+            var next = ForestryWorkReview.review(state, RULES, input).orElseThrow().apply(state).jobs().get(PERSON);
+            assertEquals(ForestryJob.Phase.DRAIN, next.phase());
+            assertTrue(next.work().isEmpty());
+            assertTrue(next.goal().isEmpty());
+            assertTrue(next.toolRequest().isEmpty());
+            assertEquals(pending.toolClaim(), next.toolClaim());
+        }
+    }
+
     @Test void shiftEndRetainsPaidChoppingAndRestartsFromTheTreeApproach() {
         var f = new Fixture();
         var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
