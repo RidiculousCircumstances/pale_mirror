@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import java.util.*;
@@ -93,6 +94,35 @@ class OwnedProductionDemandTest {
         var misplaced = demand(Map.of("minecraft:oak_log", 2, "minecraft:stick", 2), new ResourceCustody.Actor(new SubjectId("resident:unavailable")));
         assertFalse(misplaced.requests().stream().anyMatch(request -> request.inputsReady()), "other custody cannot back an immediate manufacturing input");
     }
+    @Test void missingHoesForMatureWheatAreCapacityRestorationForTheFoodChain() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var permissions = new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(worker.id())));
+        var site = new SubjectId("site:wheat");
+        var cell = new ResourceFieldLayout.CellId(1);
+        var layout = new ResourceFieldLayout(1, 2,
+                List.of(new ResourceFieldLayout.Cell(cell, FLOOR.support().offset(0, 1, 0), FLOOR, FLOOR)), List.of());
+        var mature = new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.MATURE,
+                ResourceSiteLifecycle.MATURE_STAGE, false, false);
+        var declaration = new ResourceSiteDeclaration(site, HOME, new SubjectId("structure:farm"),
+                ResourceSiteKind.WHEAT_FIELD, new FieldLandOrigin(FieldLandOrigin.Kind.SURVEYED, Map.of(cell, ResourceFieldCycle.Soil.DIRT)));
+        var bareCell = new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0, false, false);
+        var bare = new ResourceSiteState(Map.of(), Map.of(), Map.of())
+                .declare(declaration, ResourceFieldCycle.restore(site, layout, 1, Map.of(cell, bareCell)));
+        var fields = bare.replace(bare.site(site), ResourceFieldCycle.restore(site, layout, 1, Map.of(cell, mature)));
+        var grant = new SiteUseState.Grant(new SubjectId("land:wheat"), SiteUseState.Kind.CULTIVATION, HOME, 1);
+        var state = new CultivationOwnerState(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.CULTIVATION, HOME),
+                1, 1, fields, Map.of(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, site), Set.of(grant)),
+                Optional.empty(), 0, 0, Map.of(), Map.of(), 0);
+
+        var equipment = OwnedFieldEquipmentDemand.read(RULES, state, List.of(worker), Map.of(ResourceSiteKind.WHEAT_FIELD, 3L), permissions);
+        var production = demand(Map.of("minecraft:oak_planks", 2, "minecraft:stick", 2),
+                new ResourceCustody.Container(STORE), equipment.getFirst(), false);
+        assertEquals(Set.of("minecraft:wheat", FoodCatalog.BREAD), production.capacityRestoration().get("minecraft:wooden_hoe"));
+        assertTrue(production.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals("minecraft:wooden_hoe")
+                && request.inputsReady()));
+        assertTrue(OwnedFieldEquipmentDemand.read(RULES, state, List.of(worker), Map.of(), permissions).isEmpty());
+    }
+
     @Test void repairUsesOneFreeWornTargetAndCannotConsumeAnotherActivitiesLoan() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var before = new ExactItemStack(new SubjectId("item:worn-hoe"), HOME, "minecraft:stone_hoe", 1, new InventoryCustody.ContainerSlot(STORE, 0), new ItemCondition(131, 130));

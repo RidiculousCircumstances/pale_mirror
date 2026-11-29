@@ -126,6 +126,11 @@ public final class OwnedCropDemand {
         if (remaining == 0) return Set.of();
         var eligible = ready.entrySet().stream().filter(offer -> offer.getValue() >= replenishment)
                 .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        // Under one normal load of coverage, a group of ready pockets can
+        // supply that load together. A first recipe in stock does not justify
+        // waiting until a single worker collects an entire replenishment load.
+        if (eligible.isEmpty() && stored + committed < replenishment)
+            return urgentProducers(Math.min(remaining, replenishment), ready);
         int available = Math.toIntExact(Math.min(remaining, eligible.values().stream().mapToLong(Integer::longValue).sum()));
         return urgentProducers(available, eligible);
     }

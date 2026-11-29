@@ -18,6 +18,14 @@ class CropDispatchCohortTest {
         assertEquals(Set.of(b), OwnedCropDemand.dispatchProducers(batch, 10, 0, Map.of(a, 3, b, 8, c, 3), load));
         assertEquals(Set.of(a), OwnedCropDemand.dispatchProducers(batch, 2, 0, Map.of(a, 1, b, 1), load));
     }
+    @Test void criticalCoverageAllowsOneCombinedLoadBeforeIndividualPocketsFill() {
+        var a = new SubjectId("resident:one"); var b = new SubjectId("resident:two"); var c = new SubjectId("resident:three");
+        var batch = new OwnedCropDemand.DeliveryBatch(3, 112);
+        var pockets = Map.of(a, 11, b, 8, c, 3);
+        assertEquals(Set.of(a, b), OwnedCropDemand.dispatchProducers(batch, 4, 0, pockets, 18));
+        assertTrue(OwnedCropDemand.dispatchProducers(batch, 4, 19, Map.of(c, 3), 18).isEmpty());
+    }
+
     @Test void aggregateLeadReserveCanRequireSeveralBoundedProducerLoads() {
         var rules = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
         long lead = rules.goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks();
