@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
+import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import io.farfrontier.palemirror.frontier.v3.model.WorldBounds;
 import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
@@ -76,6 +77,32 @@ class PedestrianSnapshotComputationTest {
         assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, task.advance(BUDGET, () -> true).result().status());
         assertFalse(task.rebase(PedestrianRouteRequest.of(coverage(revision, true), start, target)),
                 "a terminal result held by result-capacity backpressure cannot inherit a newer request without validation");
+    }
+    @Test void discardedRouteAnswerStillSurveysItsUnchangedMissingRegionForTheWaitingConsumer() {
+        var workers = new Workers(); var revision = PedestrianGeometryRevision.initial();
+        var start = SurfaceAnchor.at(1, 63, 1); var target = SurfaceAnchor.at(40, 63, 1);
+        var before = coverage(revision, false);
+        var after = coverage(revision.changed(Set.of(new PedestrianGeometryRevision.Region(0, 0))), false);
+        var demand = PedestrianDemandKey.of(PedestrianRouteRequest.of(before, start, target, PedestrianRouteExtent.ESTIMATE));
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            planner.query(before, start, target, PedestrianRouteExtent.ESTIMATE);
+            planner.advance(BUDGET);
+            workers.drain();
+            planner.query(after, start, target, PedestrianRouteExtent.ESTIMATE);
+            planner.advance(BUDGET);
+
+            assertEquals(PedestrianRouteResult.Status.PLANNING, planner.peek(after, start, target, PedestrianRouteExtent.ESTIMATE).orElseThrow().status());
+            var region = new PedestrianGeometryRevision.Region(1, 0);
+            assertEquals(Set.of(new BlockPosition(24, 63, 8)), planner.knowledgeDemands(Set.of(demand)));
+            assertEquals(Set.of(demand), planner.knowledgeConsumers(region, Set.of(demand)));
+            assertTrue(planner.knowledgeDemands(Set.of()).isEmpty());
+            planner.drainChanges();
+            planner.coverageObserved(Set.of(region));
+            assertTrue(planner.knowledgeDemands(Set.of(demand)).isEmpty());
+            var change = planner.drainChanges().getFirst();
+            assertEquals(demand, PedestrianDemandKey.of(change.request()));
+            assertEquals(PedestrianPlanningChange.Kind.INVALIDATED, change.kind());
+        } finally { workers.drain(); }
     }
     private static PedestrianRouteGeometry terrain(PedestrianGeometryRevision revision, boolean obstruction, AtomicBoolean alternativeRead) {
         return new PedestrianRouteGeometry() {

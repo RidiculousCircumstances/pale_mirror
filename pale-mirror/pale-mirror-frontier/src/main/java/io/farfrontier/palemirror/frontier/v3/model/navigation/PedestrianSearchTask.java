@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
+import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
@@ -11,7 +13,13 @@ final class PedestrianSearchTask {
     // Bound its CPU quanta independently of coarse algorithm work, so a slow
     // search cannot retain a scheduling slot until it accumulates MIN work.
     private static final int MAX_CPU_QUANTA_PER_FLIGHT = 4;
-    record Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress, boolean lightweight, boolean cpuYielded) { }
+    record Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
+                boolean lightweight, boolean cpuYielded, Set<BlockPosition> surveyRequests) {
+        Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
+             boolean lightweight, boolean cpuYielded) {
+            this(result, spent, progress, lightweight, cpuYielded, Set.of());
+        }
+    }
     private final Function<PedestrianRouteRequest, HierarchicalPedestrianSearch> factory;
     private PedestrianRouteRequest request;
     private HierarchicalPedestrianSearch search;
@@ -134,13 +142,27 @@ final class PedestrianSearchTask {
                 discarded.put("discardedWork", step.progress().workSinceReset());
                 discarded.put("discardedRegions", step.progress().regions());
                 lastDependencyChange = java.util.Map.copyOf(discarded);
+                var surveyRequests = remainingSurveyRequests(step.result(), discarded.get("condition"));
                 restarts++; stage = "CHANGED_WORKER_DEPENDENCY"; reset();
                 return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,
-                        java.util.List.of(), 0, 0, "CHANGED_WORKER_DEPENDENCY"), step.spent(), progress, lightweight, step.cpuYielded());
+                        java.util.List.of(), 0, 0, "CHANGED_WORKER_DEPENDENCY"), step.spent(), progress,
+                        lightweight, step.cpuYielded(), surveyRequests);
             }
             searchGeometry = request.geometry();
         }
         search.publishReuse(); return step;
+    }
+    /** A changed explored region invalidates the answer. An unchanged region
+     * where we actually needed data can still be observed during the retry. */
+    private Set<BlockPosition> remainingSurveyRequests(PedestrianRouteResult result, Object condition) {
+        if (result.status() != PedestrianRouteResult.Status.UNKNOWN_GEOMETRY || !"REGIONAL_FACT".equals(condition))
+            return Set.of();
+        var previous = searchGeometry.regionalRevision().orElseThrow();
+        var current = request.geometry().regionalRevision().orElseThrow();
+        return result.missingGeometry().stream().filter(point -> {
+            var region = PedestrianGeometryRevision.Region.at(point);
+            return java.util.Objects.equals(previous.at(region.x(), region.z()), current.at(region.x(), region.z()));
+        }).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
     java.util.Optional<PedestrianCalculationMemory.Read> preparedRead() { return search.preparedRead(); }
     void cancel() { cancelled = true; }

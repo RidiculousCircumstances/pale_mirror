@@ -1,9 +1,11 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
+import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** Runtime-owned work queue. Queries never survey terrain; each turn spends one shared bounded budget. */
 public final class CooperativePedestrianPlanner implements PedestrianRoutePlanner, AutoCloseable {
@@ -82,6 +84,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     private java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> knowledgeDemandCache;
     private java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> subscribedKnowledge, subscribedBasis;
     private java.util.Set<PedestrianDemandKey> knowledgeSubscribers = java.util.Set.of();
+    private final Map<PedestrianDemandKey, Set<BlockPosition>> retrySurveys = new LinkedHashMap<>();
     private final Map<PedestrianRouteRequest, Long> admittedAt = new LinkedHashMap<>();
     private final Map<PedestrianDemandKey, java.util.Set<PedestrianRouteRequest>> calculationAddresses = new java.util.HashMap<>();
     private final Map<Object, PedestrianRouteGeometry> synchronizedScopes = new LinkedHashMap<>();
@@ -233,6 +236,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             var search = pending.get(request);
             int slice = Math.min(remaining, HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
             var step = search.advance(slice, mayContinue, reserveHeavy(search));
+            retainRetrySurveys(request, step);
             PedestrianRouteResult result = step.result(); int spent = step.spent();
             workUnits += spent; remaining -= spent; allowance.reserve(spent);
             if (spent > 0) progressRevision++;
@@ -257,6 +261,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             // A cancelled flight still owns its executor slot and allowance up
             // to this return. Its result cannot revive the retired demand.
             if (pending.get(request) != task) continue;
+            retainRetrySurveys(request, step);
             if (step.spent() > 0) progressRevision++;
             if (step.result().status() == PedestrianRouteResult.Status.PLANNING) {
                 fairness.sliceReturned(request, step.spent(), step.cpuYielded());
@@ -299,7 +304,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         }
         awaitingPublication.remove(search); pending.remove(request);
         if (!traceIds.isEmpty()) trace(request, "RESULT_PUBLISHED", result.status().name() + ":" + result.reason(), search.workUnits());
-        forgetAddress(request); completedCount++;
+        forgetAddress(request); retireRetrySurveys(request); completedCount++;
         completedOutcomes.merge(result.status(), 1L, Math::addExact);
         if (request.multipleTargets() && result.status() == PedestrianRouteResult.Status.FOUND) targetSetFound++;
         corridors.remember(request.geometry(), result, dependency);
@@ -485,11 +490,22 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         deferred.remove(request); discardSuspended(request);
         if (admittedAt.containsKey(request)) invalidated(request, reason);
     }
-    /** Bounded missing facts from completed unknown results; no active worker is polled or surveyed. */
+    private void retainRetrySurveys(PedestrianRouteRequest request, PedestrianSearchTask.Step step) {
+        if (step.surveyRequests().isEmpty()) return;
+        var key = PedestrianDemandKey.of(request);
+        if (retrySurveys.size() == MAX_SAVED_CURSORS && !retrySurveys.containsKey(key))
+            retrySurveys.remove(retrySurveys.keySet().iterator().next());
+        retrySurveys.put(key, step.surveyRequests());
+        knowledgeDemandCache = null;
+        trace(request, "RETRY_SURVEY_REQUESTED", "UNCHANGED_MISSING_FACTS", step.surveyRequests().size());
+    }
+
+    /** Bounded missing facts returned by workers. No active computation is polled. */
     public synchronized java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> knowledgeDemands() {
         if (knowledgeDemandCache != null) return knowledgeDemandCache;
         var positions = new java.util.LinkedHashSet<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>();
         for (var value : completed.values()) positions.addAll(value.result().missingGeometry());
+        retrySurveys.values().forEach(positions::addAll);
         knowledgeDemandCache = java.util.Set.copyOf(positions); return knowledgeDemandCache;
     }
     /** Native loading is requested only by live unfinished consumers, not by
@@ -500,6 +516,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             var positions = new java.util.LinkedHashSet<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>();
             for (var entry : completed.entrySet()) if (subscribers.contains(PedestrianDemandKey.of(entry.getKey())))
                 positions.addAll(entry.getValue().result().missingGeometry());
+            retrySurveys.forEach((demand, points) -> { if (subscribers.contains(demand)) positions.addAll(points); });
             subscribedKnowledge = java.util.Set.copyOf(positions); subscribedBasis = basis; knowledgeSubscribers = java.util.Set.copyOf(subscribers);
         }
         return subscribedKnowledge;
@@ -514,10 +531,29 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             if (subscribers.contains(key) && entry.getValue().result().missingGeometry().stream()
                     .anyMatch(p -> p.x() >> 4 == region.x() && p.z() >> 4 == region.z())) result.add(key);
         }
+        retrySurveys.forEach((demand, points) -> {
+            if (subscribers.contains(demand) && points.stream().anyMatch(p -> PedestrianGeometryRevision.Region.at(p).equals(region)))
+                result.add(demand);
+        });
         return java.util.Set.copyOf(result);
+    }
+
+    private void acknowledgeRetrySurveys(java.util.function.Predicate<BlockPosition> observed) {
+        for (var entry : retrySurveys.entrySet()) {
+            var points = entry.getValue();
+            if (points.stream().noneMatch(observed)) continue;
+            entry.setValue(points.stream().filter(observed.negate()).collect(java.util.stream.Collectors.toUnmodifiableSet()));
+            // The consumer should readdress its still-pending calculation to
+            // the new terrain, even when it has no result to invalidate yet.
+            for (var request : calculationAddresses.getOrDefault(entry.getKey(), Set.of()))
+                changes.putIfAbsent(request, PedestrianPlanningChange.Kind.INVALIDATED);
+            knowledgeDemandCache = null;
+        }
+        retrySurveys.values().removeIf(Set::isEmpty);
     }
     /** An actual geometry publication addresses dependent waits; a timer is not new knowledge. */
     public synchronized void geometryObserved(java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> positions) {
+        acknowledgeRetrySurveys(positions::contains);
         for (var entry : java.util.List.copyOf(completed.entrySet())) {
             var result = entry.getValue().result();
             if (result.status() == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY
@@ -529,6 +565,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     /** Exact samples and new links into an endpoint component can change a
      * gap. Surveys in disconnected areas keep their independent waits. */
     public synchronized void coverageObserved(java.util.Set<PedestrianGeometryRevision.Region> regions) {
+        acknowledgeRetrySurveys(point -> regions.contains(PedestrianGeometryRevision.Region.at(point)));
         for (var entry : java.util.List.copyOf(completed.entrySet())) {
             var gap = entry.getValue().dependencies().coverage();
             if (gap.isPresent() && regions.stream().anyMatch(gap.orElseThrow()::canAffect))
@@ -555,21 +592,30 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         if (!traceIds.isEmpty()) traceIds.remove(request);
         if (admittedAt.remove(request) != null) {
             var key = PedestrianDemandKey.of(request); var addresses = calculationAddresses.get(key);
-            addresses.remove(request); if (addresses.isEmpty()) calculationAddresses.remove(key);
+            addresses.remove(request);
+            if (addresses.isEmpty()) calculationAddresses.remove(key);
         }
         fairness.remove(request);
     }
     private void invalidated(PedestrianRouteRequest request, String reason) {
         trace(request, "INVALIDATED", reason, 0);
         forgetAddress(request);
+        retireRetrySurveys(request);
         changes.put(request, PedestrianPlanningChange.Kind.INVALIDATED);
+    }
+    private void retireRetrySurveys(PedestrianRouteRequest request) {
+        var key = PedestrianDemandKey.of(request);
+        if (!calculationAddresses.containsKey(key) && retrySurveys.remove(key) != null) knowledgeDemandCache = null;
     }
     /** A compatible immutable view is neither a result nor a lost dependency.
      * Consumers subscribe by complete demand scope and still revalidate current geometry. */
     private void readdress(PedestrianRouteRequest request, PedestrianRouteRequest replacement) {
         var address = fairness.capture(request);
         forgetAddress(request); fairness.restore(replacement, address);
-        if (!request.sameDemand(replacement)) changes.put(request, PedestrianPlanningChange.Kind.INVALIDATED);
+        if (!request.sameDemand(replacement)) {
+            retireRetrySurveys(request);
+            changes.put(request, PedestrianPlanningChange.Kind.INVALIDATED);
+        }
     }
     private void invalidateCompleted(PedestrianRouteRequest request) {
         removeCompleted(request);
@@ -954,6 +1000,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         awaitingPublication.clear(); retainedDemands = java.util.Set.of();
         regions.clear(); corridors.clear(); itineraries.clear(); estimates.clear(); retainedSurfaces = 0; retainedRegions = 0;
         synchronizedScopes.clear();
+        retrySurveys.clear();
         knowledgeDemandCache = null;
     }
 }
