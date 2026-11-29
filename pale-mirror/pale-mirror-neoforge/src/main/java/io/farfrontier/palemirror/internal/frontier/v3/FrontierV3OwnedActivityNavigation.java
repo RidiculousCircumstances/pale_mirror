@@ -58,8 +58,12 @@ final class FrontierV3OwnedActivityNavigation {
         this.resident = resident; this.controller = java.util.Objects.requireNonNull(controller); this.source = source; this.ready = ready;
     }
     private Optional<FrontierV3OwnedBodyTravel.Goal> goal() {
-        if (environment == null || resident.failed()) return Optional.empty();
-        return resident.authorityView().flatMap(authority -> resident.bodyView().flatMap(body -> source.goal(authority.state(), body.state().body(), environment.geometry()).filter(value -> value.grant().controller().equals(controller))));
+        return environment == null ? Optional.empty() : goal(environment.geometry());
+    }
+    private Optional<FrontierV3OwnedBodyTravel.Goal> goal(FrontierWorldState geometry) {
+        if (resident.failed()) return Optional.empty();
+        return resident.authorityView().flatMap(authority -> resident.bodyView().flatMap(body -> source.goal(authority.state(), body.state().body(), geometry)
+                .filter(value -> value.grant().controller().equals(controller))));
     }
     Optional<FrontierV3ActorActuation.Read> read() {
         return resident.actuationFacts().map(facts -> new FrontierV3ActorActuation.Read(facts, new Navigation()));
@@ -72,6 +76,10 @@ final class FrontierV3OwnedActivityNavigation {
     Optional<PedestrianRouteResult.Status> movementFailure() {
         return goal().flatMap(current -> resident.movementFailure(current.grant(), current.order(), current.geometry()));
     }
+    Optional<PedestrianRouteResult.Status> movementFailure(FrontierWorldState geometry) {
+        return goal(geometry).flatMap(current -> resident.movementFailure(current.grant(), current.order(), geometry));
+    }
+
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         try { advanceOwned(level, environment); }
         finally {

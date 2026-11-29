@@ -308,6 +308,10 @@ final class FrontierV3OwnedForestryWork {
         final Map<SubjectId, ColdEquipmentUse.Prepared> coldTools = new HashMap<>();
         Optional<UUID> cancelledTicket = Optional.empty(); UUID cancelledIntent;
 
+        final FrontierV3ActivityContinuations continuations = new FrontierV3ActivityContinuations();
+        void wake(ActorExecutionId execution) {
+            if (continuations.signal(execution)) ready.run();
+        }
         int cursor, nativeCursor;
         long nextPlan;
     }
@@ -344,10 +348,12 @@ final class FrontierV3OwnedForestryWork {
         if (owner.state().isEmpty() || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;
         var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> {
             var created = new Home(owner.owner, () -> { bindings.economyReady(owner.owner); ready.run(); });
-            for (var person : residents.values()) if (person.declaration().settlementId().equals(owner.owner.subject()))
-                person.onBodyChange(owner.owner, () -> {
-                    if (owner.state().filter(current -> current.jobs().containsKey(person.declaration().id())).isPresent()) created.ready.run();
-                });
+            for (var person : residents.values()) if (person.declaration().settlementId().equals(owner.owner.subject())) {
+                Runnable wakeActor = () -> owner.state().map(current -> current.jobs().get(person.declaration().id()))
+                        .ifPresent(job -> created.wake(job.admission().successor()));
+                person.onBodyChange(owner.owner, wakeActor);
+                person.onAuthorityChange(owner.owner, wakeActor);
+            }
             bindings.onEquipmentContainerChange(owner.owner, container -> owner.state().stream().flatMap(current -> current.jobs().values().stream())
                     .filter(job -> job.toolReturn().containerId().equals(container)
                         && (job.phase() == ForestryJob.Phase.RETURN_TOOL || job.phase() == ForestryJob.Phase.TO_RETURN_TOOL)).forEach(job -> created.ready.run()));
@@ -367,7 +373,7 @@ final class FrontierV3OwnedForestryWork {
                 home.delivery = null; home.retry = null; retireColdTools(home, result.state()); retireColdStock(home, result.state(), resources, level.getGameTime());
                 home.coldWork.forEach(owner::completeColdPreparation); home.coldWork.clear();
                 replyOnly = !result.accepted();
-                if (result.accepted()) home.ready.run();
+                if (result.accepted() || home.continuations.hasReady()) home.ready.run();
             }
         }
         var state = owner.state().orElseThrow();
@@ -492,7 +498,11 @@ final class FrontierV3OwnedForestryWork {
                     .ifPresent(future -> { home.planning = future; future.whenComplete((ignored, failure) -> home.ready.run()); });
         }
         if (state.jobs().isEmpty() && offer.isEmpty()) return;
-        var actor = offer.map(ForestryJob::actor).orElseGet(() -> {
+        var addressed = home.continuations.eligible(actor -> {
+            var job = state.jobs().get(actor);
+            return job == null ? null : job.admission().successor();
+        }, Optional.empty());
+        var actor = offer.map(ForestryJob::actor).or(() -> home.continuations.next(addressed).map(ActorExecutionId::actorId)).orElseGet(() -> {
             var actors = state.jobs().keySet().stream().sorted().toList(); home.cursor = Math.floorMod(home.cursor, actors.size()); return actors.get(home.cursor++);
         });
         var job = state.jobs().get(actor); var offered = offer.orElse(null); var retained = job == null ? offered : job;
@@ -526,7 +536,7 @@ final class FrontierV3OwnedForestryWork {
         }
         var action = Optional.<ExactEquipmentChange>empty(); var item = tool.state().orElseThrow();
         var geometry = environment.geometry();
-        var movementFailure = navigator.movementFailure();
+        var movementFailure = navigator.movementFailure(geometry);
         boolean currentLegRejected = movementFailure.filter(status -> status == PedestrianRouteResult.Status.NO_PATH
                 || job != null && job.phase() == ForestryJob.Phase.TO_TREE && status == PedestrianRouteResult.Status.SAFETY_LIMIT).isPresent();
         boolean routeRejected = currentLegRejected;
@@ -574,7 +584,8 @@ final class FrontierV3OwnedForestryWork {
                         "forestry-recovery", ActivityTrace.Kind.DECISION, "RESELECTING_APPROACH", "ROUTE_REJECTED", job.id().value(),
                         reviewTick, state.revision(), hot.isPresent() ? "HOT" : "COLD", Map.of("tree", tree.toString(), "contact", rejectedStation.toString()));
             }
-            var result = alternate.preparation().advance(environment, home.ready);
+            var execution = job.admission().successor();
+            var result = alternate.preparation().advance(environment, () -> home.wake(execution));
             awaitingAlternate = result.isEmpty();
             if (!awaitingAlternate) {
                 alternateApproach = result.orElseThrow();
@@ -710,7 +721,8 @@ final class FrontierV3OwnedForestryWork {
                     candidate = new NextTree(departure, new RouteWork<>(home.key.owner(), job.id(), "next", preparation::advance));
                     home.nextTrees.put(actor, candidate);
                 }
-                var result = candidate.preparation().advance(environment, home.ready);
+                var execution = job.admission().successor();
+                var result = candidate.preparation().advance(environment, () -> home.wake(execution));
                 if (job.phase() == ForestryJob.Phase.DRAIN) {
                     nextTreePending = result.isEmpty();
                     nextTree = result.orElse(Optional.empty()).filter(work -> requested.getOrDefault(
