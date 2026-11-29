@@ -793,6 +793,17 @@ final class FrontierV3OwnedForestryWork {
                     var selection = result.orElse(Optional.empty());
                     nextTree = selection.flatMap(NextSource::work).filter(work -> requested.getOrDefault(
                             work.felling().batch().effects().getFirst().output().getFirst().itemKind(), 0L) > 0);
+                    boolean changed = nextTree.isPresent() && !ForestryWorkReview.currentNextTree(
+                            state, bootstrap.ruleset(), execution, item.item(), nextTree.orElseThrow());
+                    if (changed) {
+                        // A peer can claim this tree while the route is being searched.
+                        // Release the obsolete selection and prepare against current jobs.
+                        home.nextTrees.remove(actor);
+                        candidate.preparation().clear();
+                        nextTree = Optional.empty();
+                        nextTreePending = true;
+                        home.wake(execution);
+                    }
                     // One exhausted set can wake discovery without treating
                     // standing wood as removed or hindering another worker.
                     selection.filter(value -> !value.examined().isEmpty()).ifPresent(value -> {
@@ -804,9 +815,12 @@ final class FrontierV3OwnedForestryWork {
                         var details = new HashMap<>(candidate.preparation().observation());
                         details.put("candidates", candidate.selection().candidateCount);
                         details.put("examined", candidate.selection().examinedCount);
+                        selection.flatMap(NextSource::work).ifPresent(work ->
+                                details.put("selectedTree", work.felling().tree().id().value().toString()));
                         ActivityTrace.record(scope, execution, "forestry-recovery", ActivityTrace.Kind.DECISION,
                                 nextTreePending ? "WAITING_NEXT_SOURCE" : nextTree.isPresent() ? "NEXT_SOURCE_READY" : "NO_NEXT_SOURCE",
-                                "NEXT_TREE_SELECTION", job.id().value(), reviewTick, state.revision(), hot.isPresent() ? "HOT" : "COLD", details);
+                                changed ? "NEXT_TREE_CHANGED" : "NEXT_TREE_SELECTION", job.id().value(), reviewTick, state.revision(),
+                                hot.isPresent() ? "HOT" : "COLD", details);
                     }
                 }
             }

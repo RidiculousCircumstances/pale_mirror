@@ -204,12 +204,7 @@ public final class ForestryWorkReview {
                 if (input.nextTreePending()) return Optional.empty();
                 var next = input.nextTree().orElse(null);
                 if (next == null) return returnTool(input, job);
-                var source = state.sources().get(next.felling().tree().id());
-                boolean free = state.jobs().values().stream().flatMap(value -> value.work().stream())
-                        .noneMatch(value -> value.felling().tree().id().equals(next.felling().tree().id()));
-                if (source != null && free && next.felling().batch().execution().equals(grant.execution()) && next.applied() == 0
-                        && next.felling().matchesCurrent(source.tree(), rules.forestry())
-                        && TreeFelling.affordableLogs(source.tree(), tool.item(), rules) >= next.felling().batch().effects().size())
+                if (currentNextTree(state, rules, grant.execution(), tool.item(), next))
                     return change(input, job.transition(ForestryJob.Phase.TO_TREE, Optional.empty(), Optional.of(next),
                             Optional.empty(), Optional.empty(), Optional.empty(), tick));
             }
@@ -285,6 +280,18 @@ public final class ForestryWorkReview {
     private static Optional<ForestryOwnerState.JobChanged> returnTool(Input input, ForestryJob job) {
         return change(input, job.transition(ForestryJob.Phase.TO_RETURN_TOOL, Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), input.tick()));
+    }
+
+    /** A prepared route can be used only while this exact tree work is still available. */
+    public static boolean currentNextTree(ForestryOwnerState state, FrontierRuleset rules, ActorExecutionId execution,
+            ExactItemStack tool, ForestryJob.Work work) {
+        var tree = work.felling().tree().id();
+        var source = state.sources().get(tree);
+        return source != null && work.felling().batch().execution().equals(execution) && work.applied() == 0
+                && work.felling().matchesCurrent(source.tree(), rules.forestry())
+                && TreeFelling.affordableLogs(source.tree(), tool, rules) >= work.felling().batch().effects().size()
+                && state.jobs().values().stream().flatMap(job -> job.work().stream())
+                        .noneMatch(current -> current.felling().tree().id().equals(tree));
     }
 
     private static boolean unworked(ForestryJob.Work work) {
