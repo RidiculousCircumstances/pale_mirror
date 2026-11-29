@@ -38,7 +38,8 @@ public final class HierarchicalPedestrianSearch {
     private SurfaceAnchor target;
     private final PedestrianLocalSearch.GoalBounds goalBounds, goalTiles;
     private final Map<Node, List<SurfaceAnchor>> regionalTargets = new HashMap<>();
-    private final Set<Node> isolatedTargetComponents = new HashSet<>();
+    private final Set<Node> excludedTargetComponents = new HashSet<>();
+    private boolean hasIsolatedTargetComponent;
     private final Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingTargets = new LinkedHashSet<>();
     private int nextTarget;
     private final Map<PedestrianRegion.Tile, PedestrianRegion> regions = new LinkedHashMap<>();
@@ -523,17 +524,24 @@ public final class HierarchicalPedestrianSearch {
                             rememberMissing(goal.support());
                         } else {
                             var node = new Node(tile, component);
-                            if (!regionalTargets.containsKey(node) && !isolatedTargetComponents.contains(node)) {
+                            if (!regionalTargets.containsKey(node) && !excludedTargetComponents.contains(node)) {
                                 long before = work;
                                 int access = probeDestination(node, goal, source);
                                 if (access == 0) {
                                     if (work == before) return false;
                                     continue;
                                 }
-                                if (access == -1) isolatedTargetComponents.add(node);
+                                if (access < 0) {
+                                    excludedTargetComponents.add(node);
+                                    if (access == -2) {
+                                        // The exact reverse probe exhausted all known ways into
+                                        // this component. Other goals may still be reachable.
+                                        destinationProbe.missingGeometry().forEach(this::rememberMissing);
+                                    } else hasIsolatedTargetComponent = true;
+                                }
                                 clearDestinationProbe();
                             }
-                            if (!isolatedTargetComponents.contains(node))
+                            if (!excludedTargetComponents.contains(node))
                                 regionalTargets.computeIfAbsent(node, ignored -> new ArrayList<>()).add(goal);
                         }
                     }
@@ -543,7 +551,7 @@ public final class HierarchicalPedestrianSearch {
             if (work == targetWork) work++;
         }
         if (regionalTargets.isEmpty()) {
-            if (!isolatedTargetComponents.isEmpty() && missingTargets.isEmpty())
+            if (hasIsolatedTargetComponent && missingTargets.isEmpty())
                 finish(PedestrianRouteResult.Status.NO_PATH, "KNOWN_ISOLATED_TARGET_COMPONENTS");
             else unavailable("NO_KNOWN_TARGET_SUPPORT");
             return false;

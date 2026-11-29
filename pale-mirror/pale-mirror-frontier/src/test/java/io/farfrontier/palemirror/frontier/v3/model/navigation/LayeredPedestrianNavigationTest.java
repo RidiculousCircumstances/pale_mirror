@@ -98,6 +98,32 @@ class LayeredPedestrianNavigationTest {
         assertEquals(Optional.of(reachable), found.destination());
         KnownPedestrianNavigation.requireRoute(map, found.route());
     }
+    @Test void unknownAccessToSeveralContactsRequestsOnlyTheirMissingApproach() {
+        var bounds = new WorldBounds(0, 0, 256, 256);
+        var start = SurfaceAnchor.at(2, 63, 1);
+        var first = SurfaceAnchor.at(15, 70, 1);
+        var second = SurfaceAnchor.at(16, 70, 1);
+        var missing = new BlockPosition(17, 70, 1);
+        var map = geometry(bounds, (x, z) -> {
+            if (x == missing.x() && z == missing.z()) return List.of();
+            var floor = SurfaceAnchor.at(x, 63, z);
+            if (x == first.x() && z == first.z()) return List.of(floor, first);
+            if (x == second.x() && z == second.z()) return List.of(floor, second);
+            return List.of(floor);
+        }, Set.of(), UnitNavigationProfile.VILLAGER);
+        var request = PedestrianRouteRequest.toAny(map, start, List.of(first, second), PedestrianRouteExtent.ESTIMATE);
+        var waiting = finish(new HierarchicalPedestrianSearch(request, new PedestrianRegionCache(), null, null));
+        assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, waiting.status());
+        assertTrue(waiting.missingGeometry().contains(missing));
+        assertTrue(waiting.regions() < 24, "an unsurveyed warehouse entrance must not flood the ground component");
+
+        var reachable = SurfaceAnchor.at(35, 63, 1);
+        var alternative = PedestrianRouteRequest.toAny(map, start,
+                List.of(first, second, reachable), PedestrianRouteExtent.ESTIMATE);
+        var ready = finish(new HierarchicalPedestrianSearch(alternative, new PedestrianRegionCache(), null, null));
+        assertEquals(PedestrianRouteResult.Status.ESTIMATED, ready.status());
+        assertEquals(reachable, ready.estimate().orElseThrow().destination());
+    }
     @Test void shortCombatManeuversUseRealStairRoutesAndRejectTheDamagedConnection(){
         var origin=SurfaceAnchor.at(0,58,0);var enemy=SurfaceAnchor.at(5,63,0);
         var execution=new ActorExecutionId(new SubjectId("resident:test"),ActorActivityKind.GUARD,new SubjectId("guard:test"),1);
