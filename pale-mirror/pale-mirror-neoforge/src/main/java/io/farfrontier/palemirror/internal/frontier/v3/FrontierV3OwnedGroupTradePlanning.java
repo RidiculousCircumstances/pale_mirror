@@ -119,7 +119,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         ShipmentEndpoint pickup;
         SubjectId sourceAccount;
         int available;
-        long outward;
+        SurfaceAnchor receivingContact;
         SelectedPath selectedPath;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         boolean waiting, complete;
@@ -264,36 +264,50 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (pickup == null) {
                 if (source >= sources.size()) { next(); return empty(); }
                 var store = sources.get(source);
-                if (sourcePoints == null) sourcePoints = StorageInteractionStations.potential(store.surface().position(), store.container().storage().orElseThrow().endpoint().station());
-                if (sourcePoint >= sourcePoints.size()) { source++; sourcePoint = 0; sourcePoints = null; return empty(); }
+                if (sourcePoints == null) sourcePoints = contacts(store);
                 var account = FungibleResourceCustodySupport.accountsAt(merchandise, store.container().storage().orElseThrow().endpoint().custody()).stream()
                         .max(Comparator.comparingInt(value -> merchandise.unclaimedQuantity(value.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind()))).orElse(null);
                 available = account == null ? 0 : merchandise.unclaimedQuantity(account.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind());
-                var point = sourcePoints.get(sourcePoint);
-                if (!choice.prospective() && available == 0 || !supported(point)) { sourcePoint++; return empty(); }
-                // Quotes need connected endpoints and journey cost advice.
-                // The movement owner refines the selected trip into cell paths;
-                // materializing them here repeats that work for every quotation.
+                if (sourcePoints.isEmpty() || !choice.prospective() && available == 0) {
+                    nextSource(); return empty();
+                }
                 gate = "OUTWARD_ROUTE";
-                try { outward = knowledge.estimateBetween(homePoint, point).estimatedEdges(); }
-                catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); PedestrianRoutePlanning.retireCompletedReadPhase(); sourcePoint++; return empty(); }
+                SurfaceAnchor point;
+                try { point = knowledge.estimateToAny(homePoint, sourcePoints).destination(); }
+                catch (KnownPedestrianNavigation.RouteUnavailable wait) {
+                    if (awaitRoute(wait)) return Optional.empty();
+                    nextSource(); return empty();
+                }
                 routeReason = "CONNECTED_ESTIMATE";
-                sourceAccount = account == null ? null : account.id(); pickup = store.container().storage().orElseThrow().endpoint().withStation(point); return empty();
+                sourceAccount = account == null ? null : account.id();
+                pickup = store.container().storage().orElseThrow().endpoint().withStation(point);
+                return empty();
             }
-            if (receiving >= receivers.size()) { PedestrianRoutePlanning.retireCompletedReadPhase(); sourcePoint++; pickup = null; receiving = 0; receivingPoint = 0; receivingPoints = null; return empty(); }
+            if (receiving >= receivers.size()) {
+                PedestrianRoutePlanning.retireCompletedReadPhase();
+                sourcePoints.remove(pickup.station()); sourcePoint++; pickup = null;
+                receiving = 0; receivingPoint = 0; receivingPoints = null; receivingContact = null;
+                return empty();
+            }
             var receiver = receivers.get(receiving);
-            if (receivingPoints == null) {
-                receivingPoints = StorageInteractionStations.potential(receiver.surface().position(), receiver.container().storage().orElseThrow().endpoint().station());
+            if (receivingPoints == null) receivingPoints = contacts(receiver);
+            if (receivingPoints.isEmpty()) { nextReceiver(); return empty(); }
+            if (receivingContact == null) {
+                gate = "DELIVERY_ROUTE";
+                try { receivingContact = knowledge.estimateToAny(pickup.station(), receivingPoints).destination(); }
+                catch (KnownPedestrianNavigation.RouteUnavailable wait) {
+                    if (awaitRoute(wait)) return Optional.empty();
+                    nextReceiver(); return empty();
+                }
             }
-            if (receivingPoint >= receivingPoints.size()) { receiving++; receivingPoint = 0; receivingPoints = null; return empty(); }
-            var endpoint = receiver.container().storage().orElseThrow().endpoint().withStation(receivingPoints.get(receivingPoint));
-            if (!supported(endpoint.station())) { receivingPoint++; return empty(); }
-            gate = "DELIVERY_RETURN_ROUTE";
-            try {
-                knowledge.estimateBatch(List.of(new PedestrianRouteLeg(pickup.station(), endpoint.station()),
-                        new PedestrianRouteLeg(endpoint.station(), homePoint)));
+            gate = "RETURN_ROUTE";
+            try { knowledge.estimateBetween(receivingContact, homePoint); }
+            catch (KnownPedestrianNavigation.RouteUnavailable wait) {
+                if (awaitRoute(wait)) return Optional.empty();
+                receivingPoints.remove(receivingContact); receivingContact = null; receivingPoint++;
+                return empty();
             }
-            catch (KnownPedestrianNavigation.RouteUnavailable wait) { routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), ""); if (wait.awaitable()) return Optional.empty(); PedestrianRoutePlanning.retireCompletedReadPhase(); receivingPoint++; return empty(); }
+            var endpoint = receiver.container().storage().orElseThrow().endpoint().withStation(receivingContact);
             routeReason = "CONNECTED_ESTIMATE";
             // A found road is technical progress, not current economic consent.
             // The original quote/crew may be old after asynchronous route waits.
@@ -301,6 +315,18 @@ final class FrontierV3OwnedGroupTradePlanning {
             selectedPath = new SelectedPath(choice, pickup, endpoint, homePoint);
             next(); return empty();
         }
+        private List<SurfaceAnchor> contacts(ResourceStockGenesis.Source storage) {
+            return new ArrayList<>(StorageInteractionStations.potential(storage.surface().position(),
+                    storage.container().storage().orElseThrow().endpoint().station()).stream().filter(this::supported).toList());
+        }
+        private boolean awaitRoute(KnownPedestrianNavigation.RouteUnavailable wait) {
+            routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), "");
+            if (wait.awaitable()) return true;
+            PedestrianRoutePlanning.retireCompletedReadPhase();
+            return false;
+        }
+        private void nextSource() { source++; sourcePoint = 0; sourcePoints = null; }
+        private void nextReceiver() { receiving++; receivingPoint = 0; receivingPoints = null; receivingContact = null; }
         /** Finalization uses current participants, food, pockets, merchandise and quotes.
          * Retain the selected endpoints, not the historical admission requests. */
         Optional<GroupTradeJob> refreshSelected() {
@@ -572,7 +598,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             });
         }
         boolean supported(SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
-        void next() { PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; knowledge = null; }
+        void next() { PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; knowledge = null; }
         Optional<Step> empty() { return Optional.of(new Step(Optional.empty(), false)); }
     }
     private final Runnable ready;

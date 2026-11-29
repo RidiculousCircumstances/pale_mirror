@@ -52,6 +52,24 @@ class HierarchicalPedestrianNavigationTest {
             assertTrue(estimate.workUnits() < full.workUnits(), "same cold graph, without full-route cell refinement");
         }
     }
+    @Test void aRegionalEstimateCanChooseAReachableWarehouseContactBeyondAnIsolatedOne() throws Exception {
+        var ground = geometry(new WorldBounds(0, 0, 128, 16), (x, z) -> SurfaceAnchor.at(x, 63, z),
+                station -> station.x() == 68 || station.x() == 76);
+        var start = SurfaceAnchor.at(1, 63, 4);
+        var isolated = SurfaceAnchor.at(72, 63, 4);
+        var reachable = SurfaceAnchor.at(64, 63, 4);
+        var request = PedestrianRouteRequest.toAny(ground, start, List.of(isolated, reachable), PedestrianRouteExtent.ESTIMATE);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
+            assertTrue(PedestrianRoutePlanning.query(request).awaitable());
+            for (int turn = 0; turn < 100 && PedestrianRoutePlanning.query(request).awaitable(); turn++)
+                planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            var estimate = KnownPedestrianNavigation.estimateToAny(request);
+            assertEquals(start, estimate.origin());
+            assertEquals(reachable, estimate.destination());
+            assertTrue(estimate.estimatedEdges() >= 63);
+        }
+    }
+
     @Test void regionalEstimatePreservesBlockedAndUnknownDispositions() {
         var start = SurfaceAnchor.at(1, 63, 1); var target = SurfaceAnchor.at(62, 63, 1);
         var bounds = new WorldBounds(0, 0, 64, 16);

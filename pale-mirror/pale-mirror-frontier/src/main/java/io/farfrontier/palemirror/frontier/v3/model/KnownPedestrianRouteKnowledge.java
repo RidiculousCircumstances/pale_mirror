@@ -482,6 +482,11 @@ public final class KnownPedestrianRouteKnowledge {
             SurfaceAnchor start, SurfaceAnchor target) {
         return KnownPedestrianNavigation.estimateBetween(geometryFrom(start), start, target);
     }
+    public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteEstimate estimateToAny(
+            SurfaceAnchor start, java.util.Collection<SurfaceAnchor> targets) {
+        return KnownPedestrianNavigation.estimateToAny(routeToAnyRequest(start, targets,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.ESTIMATE));
+    }
     public List<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof> plannedItineraryBatch(
             List<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteLeg> legs) {
         return KnownPedestrianNavigation.plannedItineraryBatch(legs, this::geometryFrom);
