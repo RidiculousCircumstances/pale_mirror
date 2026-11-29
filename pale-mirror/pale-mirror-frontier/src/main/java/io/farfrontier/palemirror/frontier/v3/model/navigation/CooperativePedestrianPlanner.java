@@ -460,6 +460,9 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         boolean cursorAvailable(PedestrianPlanningFairness.Lane lane) { return available(lane, MAX_SAVED_CURSORS, cursors, cursorLanes); }
         boolean reserveHeavy(PedestrianSearchTask task) {
             if (task.holdsHeavyPermit()) return true;
+            // An initial cheap probe has its own bounded storage. Request the
+            // graph permit at promotion so unrelated probes cannot borrow it.
+            if (task.initialLocalProbe()) return false;
             var lane = fairness.lane(task.request());
             if (!heavyAvailable(lane)) return false;
             heavyLanes[lane.ordinal()]++; heavy++;

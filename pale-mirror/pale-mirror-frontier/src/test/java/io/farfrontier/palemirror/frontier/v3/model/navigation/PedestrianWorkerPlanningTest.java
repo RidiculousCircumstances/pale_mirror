@@ -50,6 +50,11 @@ class PedestrianWorkerPlanningTest {
             planner.discardUnobserved(PedestrianRouteRequest.of(geometry, start, cancelled));
             planner.advance(BUDGET * 4, () -> false);
             assertTrue(workers.queue.isEmpty(), "a denied native grant cannot submit worker calculations");
+            planner.advance(BUDGET * 4);
+            assertFalse(workers.queue.isEmpty());
+            assertEquals(0L, planner.searchRetentionDiagnostic().get("reservedHeavy"),
+                    "a cheap local burst must leave graph capacity for calculations awaiting it");
+            workers.drain();
             for (int turn = 0; turn < 32; turn++) { planner.advance(BUDGET * 4); workers.drain(); }
             for (var goal : goals) assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(geometry, start, goal).orElseThrow().status());
             assertFalse(planner.hasCalculation(geometry, start, cancelled, PedestrianRouteExtent.COMPLETE));
@@ -459,9 +464,17 @@ class PedestrianWorkerPlanningTest {
             if (workers.queue.size() >= 8) throw new java.util.concurrent.RejectedExecutionException("full test worker queue");
             workers.execute(work);
         };
-        var geometry = geometry(workers, PedestrianGeometryRevision.initial(), -1);
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 1152, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public OptionalInt uniformSupport(WorldBounds area) { return OptionalInt.of(63); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
         var start = SurfaceAnchor.at(0, 63, 0);
-        var targets = java.util.stream.IntStream.range(1, 9).mapToObj(i -> SurfaceAnchor.at(i, 63, 0)).toList();
+        var targets = java.util.stream.IntStream.range(1024, 1032).mapToObj(i -> SurfaceAnchor.at(i, 63, 0)).toList();
         try (var planner = new CooperativePedestrianPlanner(bounded)) {
             for (int round = 0; round < 20; round++) {
                 for (var target : targets) {
