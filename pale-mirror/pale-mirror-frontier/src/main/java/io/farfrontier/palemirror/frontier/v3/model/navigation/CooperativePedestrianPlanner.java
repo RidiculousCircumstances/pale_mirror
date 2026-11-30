@@ -403,7 +403,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     }
     private boolean initialLocalProbe(PedestrianRouteRequest request) {
         var task = suspended.get(request);
-        return task != null ? task.initialLocalProbe() : request.canProbeLocally();
+        return task != null ? task.initialLocalProbe() : request.canProbeLocally() || request.usesCompactTopology();
     }
     /** Give a retained graph a turn when its lane has none active. Once a
      * graph occupies a slot, the lane can also admit a new regional demand
@@ -487,6 +487,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         }
         boolean reserveHeavy(PedestrianSearchTask task) {
             if (task.holdsHeavyPermit()) return true;
+            if (task.compactEstimate() && !task.awaitingHeavyPermit()) return false;
             var lane = fairness.lane(task.request());
             if (!heavyAvailable(lane)) return false;
             // A probe uses bounded cell storage unless it can start with a

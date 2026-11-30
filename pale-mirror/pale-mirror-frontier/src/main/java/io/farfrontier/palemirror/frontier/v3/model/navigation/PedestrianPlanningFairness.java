@@ -29,7 +29,7 @@ final class PedestrianPlanningFairness {
     private int cursor;
     PedestrianPlanningFairness() { for (var lane : LANES) { waiting.put(lane, new TreeMap<>()); localWaiting.put(lane, new TreeMap<>()); } }
     private boolean canProbe(PedestrianRouteRequest request) {
-        return request.canProbeLocally();
+        return request.canProbeLocally() || request.usesCompactTopology();
     }
     record Address(Lane lane, Long waitingOrder, long arrivalOrder, boolean served, int returnedWork) { }
     Address capture(PedestrianRouteRequest request) {

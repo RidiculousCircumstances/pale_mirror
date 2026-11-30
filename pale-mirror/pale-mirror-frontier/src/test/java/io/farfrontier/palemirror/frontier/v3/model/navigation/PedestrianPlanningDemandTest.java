@@ -153,35 +153,37 @@ class PedestrianPlanningDemandTest {
         }
     }
 
-    @Test void discardedSearchMustReacquireRegionalMemoryAfterObservation() {
+    @Test void discardedFullSearchMustReacquireRegionalMemoryAfterNewKnowledge() {
         var epoch = PedestrianGeometryRevision.initial();
         var gate = new BlockPosition(32, 63, 65);
         var start = SurfaceAnchor.at(4, 63, 65); var target = SurfaceAnchor.at(720, 63, 65);
-        var request = PedestrianRouteRequest.of(surveyBasin(epoch, gate, false), start, target, PedestrianRouteExtent.ESTIMATE);
+        var request = PedestrianRouteRequest.of(surveyBasin(epoch, gate, false), start, target, PedestrianRouteExtent.COMPLETE);
         var task = new PedestrianSearchTask(request, value -> new HierarchicalPedestrianSearch(value, new PedestrianRegionCache(), null, null));
         int budget = HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2;
-        Optional<BlockPosition> proposed = Optional.empty();
-        for (int turn = 0; turn < 150 && proposed.isEmpty(); turn++)
-            proposed = task.proposeSurvey(task.advance(budget, () -> true));
-        assertEquals(Optional.of(gate), proposed);
+        for (int turn = 0; turn < 10 && !task.holdsHeavyPermit(); turn++) task.advance(budget, () -> true);
         assertTrue(task.holdsHeavyPermit());
-        long spent = task.workUnits();
         var unrelated = epoch.changed(Set.of(new PedestrianGeometryRevision.Region(60, 60)));
         assertTrue(task.rebase(request.readdress(surveyBasin(unrelated, gate, false))));
-        assertTrue(task.holdsHeavyPermit(), "an intact search retains its graph and reservation");
-        task.adoptedSurvey();
+        assertTrue(task.holdsHeavyPermit(), "an intact full search retains its graph and reservation");
         var learned = unrelated.changed(Set.of(PedestrianGeometryRevision.Region.at(gate)));
         assertTrue(task.rebase(request.readdress(surveyBasin(learned, gate, true))));
-        assertEquals(spent, task.workUnits(), "releasing discarded memory does not erase CPU history");
-        assertFalse(task.holdsHeavyPermit(), "a discarded graph cannot keep scarce regional memory ahead of its waiting peers");
-        assertEquals("PLANNING_HEAVY_CAPACITY", task.advance(budget, () -> true, false).result().reason());
+        long spent = task.workUnits();
+        for (int turn = 0; turn < 1000 && task.restarts() == 0; turn++) task.advance(budget, () -> true);
+        assertEquals(1, task.restarts(), "the old unknown result must adopt the newly observed bridge");
+        assertTrue(task.workUnits() >= spent, "releasing discarded memory does not erase CPU history");
+        assertFalse(task.holdsHeavyPermit(), "a discarded graph cannot keep scarce regional memory ahead of waiting peers");
         PedestrianRouteResult result = null;
-        for (int turn = 0; turn < 150; turn++) {
+        for (int turn = 0; turn < 10; turn++) {
+            result = task.advance(budget, () -> true, false).result();
+            if (result.reason().equals("PLANNING_HEAVY_CAPACITY")) break;
+        }
+        assertEquals("PLANNING_HEAVY_CAPACITY", result.reason());
+        for (int turn = 0; turn < 1000; turn++) {
             result = task.advance(budget, () -> true, true).result();
             if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
         }
-        assertEquals(PedestrianRouteResult.Status.ESTIMATED, result.status());
-        assertEquals(target, result.estimate().orElseThrow().destination());
+        assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+        assertEquals(target, result.route().getLast());
     }
 
     private static PedestrianRouteGeometry surveyBasin(PedestrianGeometryRevision epoch, BlockPosition gate, boolean observed) {

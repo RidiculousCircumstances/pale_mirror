@@ -55,6 +55,8 @@ public record PedestrianRouteRequest(PedestrianRouteGeometry geometry, Object ve
         return geometry.bounds().contains(start.support()) && targets.stream()
                 .anyMatch(goal -> geometry.bounds().contains(goal.support()) && PedestrianLocalSearch.canAttempt(start, goal));
     }
+    /** Only explicit immutable regional versions can share compact topology. */
+    public boolean usesCompactTopology() { return extent.estimateOnly() && geometry.regionalRevision().isPresent(); }
     /** Same demand across immutable geometry refreshes, never across task/profile scopes. */
     public boolean sameDemand(PedestrianRouteRequest other) {
         if (!start.equals(other.start) || !targets.equals(other.targets) || !extent.equals(other.extent)) return false;

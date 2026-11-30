@@ -1,0 +1,135 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PedestrianRegionTopologyTest {
+    @Test void compactEstimatesKeepDirectedDropsAndCannotInventTheReturnAscent() {
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 1312, 4); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public List<SurfaceAnchor> surfacesAt(int x, int z) { return List.of(supportAt(x, z), SurfaceAnchor.at(x, 64, z)); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+            public boolean canTraverse(SurfaceAnchor from, SurfaceAnchor to) {
+                return from.y() >= to.y() && PedestrianRouteGeometry.super.canTraverse(from, to);
+            }
+        };
+        var high = SurfaceAnchor.at(1, 64, 1); var low = SurfaceAnchor.at(1298, 63, 1);
+        var cache = new PedestrianRegionCache();
+        var outward = estimate(geometry, high, low, cache);
+        assertEquals(PedestrianRouteResult.Status.ESTIMATED, outward.status());
+        assertEquals(low, outward.estimate().orElseThrow().destination());
+        assertEquals(PedestrianRouteResult.Status.NO_PATH, estimate(geometry, low, high, cache).status());
+        assertTrue(cache.diagnostic().topologies().get("hits") > 0);
+    }
+    private static PedestrianRouteResult estimate(PedestrianRouteGeometry geometry, SurfaceAnchor from,
+            SurfaceAnchor to, PedestrianRegionCache cache) {
+        var request = PedestrianRouteRequest.of(geometry, from, to, PedestrianRouteExtent.ESTIMATE);
+        var search = new HierarchicalPedestrianSearch(request, cache, null, null);
+        PedestrianRouteResult result = null;
+        for (int n = 0; n < 4096; n++) {
+            result = search.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK, () -> true, false);
+            if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+        }
+        return result;
+    }
+    @Test void projectionYieldsAndReusesOnlyTheSameLocalFactsWithoutReadingTerrainAgain() {
+        var reads = new AtomicInteger(); var revision = PedestrianGeometryRevision.initial();
+        var geometry = ground(revision, false, reads); var cache = new PedestrianRegionCache(); var tile = new PedestrianRegion.Tile(0, 0);
+        assertNotNull(cache.region(geometry, tile, 100_000).region());
+        int before = reads.get(); int[] grant = {2};
+        assertNull(cache.topology(geometry, tile, 7, () -> --grant[0] > 0).region());
+        PedestrianRegion summary = null;
+        for (int n = 0; n < 4096 && summary == null; n++) {
+            var next = cache.topology(geometry, tile, 7, () -> true);
+            assertTrue(next.work() <= 7); summary = next.region();
+        }
+        assertNotNull(summary); assertEquals(before, reads.get(), "projection must not survey the world again");
+        assertTrue(summary.routingSummaryBytes() < 8_192, "a normal region retains compact primitive facts");
+        var remote = ground(revision.changed(Set.of(new PedestrianGeometryRevision.Region(5, 5))), false, reads);
+        assertSame(summary, cache.topology(remote, tile, 1, () -> true).region());
+        var changed = ground(revision.changed(Set.of(new PedestrianGeometryRevision.Region(0, 0))), true, reads);
+        PedestrianRegion blocked = null;
+        for (int n = 0; n < 128 && blocked == null; n++) blocked = cache.topology(changed, tile, 4096, () -> true).region();
+        assertNotNull(blocked); assertTrue(blocked.component(SurfaceAnchor.at(8, 63, 8)) < 0);
+        assertTrue(summary.component(SurfaceAnchor.at(8, 63, 8)) >= 0, "retained immutable branches remain independent");
+        cache.clear(); assertEquals(0L, cache.diagnostic().topologies().get("entries"));
+        assertEquals(0L, cache.diagnostic().topologies().get("builders"));
+    }
+    private static PedestrianRouteGeometry ground(PedestrianGeometryRevision revision, boolean wall, AtomicInteger reads) {
+        return new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 1312, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { reads.incrementAndGet(); return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor surface) { return wall && surface.x() == 8; }
+        };
+    }
+    @Test void occupiedFullGraphReservationsDoNotBlockASmallVersionedEstimate() {
+        var longGeometry = new PedestrianRouteGeometry() {
+            public Object version() { return this; }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 200_000, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63 + x / 8 % 2, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        var start = SurfaceAnchor.at(1, 63, 1); var retained = new ArrayList<PedestrianRouteRequest>();
+        try (var planner = new CooperativePedestrianPlanner()) {
+            for (int n = 0; n < 12; n++) {
+                int x = 190_000 + n * 16;
+                var request = PedestrianRouteRequest.of(longGeometry, start, SurfaceAnchor.at(x, 63 + x / 8 % 2, 1), PedestrianRouteExtent.ESTIMATE);
+                retained.add(request); planner.query(request, PedestrianPlanningService.ORDINARY);
+            }
+            planner.retainDemands(retained);
+            for (int n = 0; n < 128 && planner.searchRetentionDiagnostic().get("heavy") < 9; n++) planner.advance(65_536);
+            assertEquals(9L, planner.searchRetentionDiagnostic().get("heavy"), "full-graph admission must actually be occupied");
+            var geometry = ground(PedestrianGeometryRevision.initial(), false, new AtomicInteger());
+            var small = PedestrianRouteRequest.of(geometry, start, SurfaceAnchor.at(1298, 63, 1), PedestrianRouteExtent.ESTIMATE);
+            retained.add(small); planner.retainDemands(retained); planner.query(small, PedestrianPlanningService.ORDINARY);
+            PedestrianRouteResult answer = null;
+            for (int n = 0; n < 512; n++) {
+                planner.advance(65_536); answer = planner.peek(small).orElse(null);
+                if (answer != null && answer.status() != PedestrianRouteResult.Status.PLANNING) break;
+            }
+            assertNotNull(answer); assertEquals(PedestrianRouteResult.Status.ESTIMATED, answer.status());
+            assertTrue(planner.deferredCount() + planner.pendingCount() > 0, "the small estimate must not wait for the long searches to finish");
+            assertEquals(0L, planner.searchRetentionDiagnostic().get("evictedSearchWorkUnits"));
+        }
+    }
+    @Test void growingCompactEstimateWaitsBeforeExceedingItsAllowanceAndResumesTheSameSearch() {
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 12_000, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        var start = SurfaceAnchor.at(1, 63, 1); var target = SurfaceAnchor.at(11_998, 63, 1);
+        var search = new HierarchicalPedestrianSearch(PedestrianRouteRequest.of(geometry, start, target, PedestrianRouteExtent.ESTIMATE),
+                new PedestrianRegionCache(), null, null);
+        PedestrianRouteResult result = null;
+        for (int n = 0; n < 4096; n++) {
+            result = search.advance(65_536, () -> true, false);
+            if (result.reason().equals("PLANNING_HEAVY_CAPACITY")) break;
+        }
+        assertEquals("PLANNING_HEAVY_CAPACITY", result.reason());
+        var before = search.progress(); assertTrue(before.retainedTopologyBytes() > 0);
+        assertTrue(before.retainedTopologyBytes() <= HierarchicalPedestrianSearch.LIGHT_TOPOLOGY_BYTES);
+        search.advance(65_536, () -> true, false);
+        assertEquals(before.regions(), search.progress().regions(), "waiting does not allocate the refused image");
+        for (int n = 0; n < 4096; n++) {
+            result = search.advance(65_536, () -> true, true);
+            if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+        }
+        assertEquals(PedestrianRouteResult.Status.ESTIMATED, result.status());
+        assertEquals(target, result.estimate().orElseThrow().destination());
+        assertTrue(search.progress().workSinceReset() > before.workSinceReset(), "promotion keeps the prepared prefix");
+        assertTrue(search.progress().retainedTopologyBytes() > HierarchicalPedestrianSearch.LIGHT_TOPOLOGY_BYTES);
+    }
+}

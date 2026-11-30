@@ -24,7 +24,7 @@ final class PedestrianRegion {
         @Override public int compareTo(Tile other) { int order = Integer.compare(x, other.x); return order != 0 ? order : Integer.compare(z, other.z); }
     }
     final Tile tile;
-    private sealed interface Topology permits Plane, Layered {
+    sealed interface Topology permits Plane, Layered, PedestrianRegionTopology {
         int size();
         SurfaceAnchor surface(int index);
         int index(SurfaceAnchor surface);
@@ -110,7 +110,16 @@ final class PedestrianRegion {
     int size() { return topology.size(); }
     int componentCount() { return topology.componentCount(); }
     boolean certifiedPlane() { return topology instanceof Plane; }
+    PedestrianRegion routingSummary(PedestrianRegionTopology summary) {
+        return new PedestrianRegion(tile, summary, new int[0], unknown, missingColumns, missingClearance);
+    }
+    long routingSummaryBytes() {
+        if (certifiedPlane()) return 128;
+        if (!(topology instanceof PedestrianRegionTopology summary)) throw new IllegalStateException("cell graph is not a routing summary");
+        return summary.retainedBytes() + 512L + 80L * (missingColumns.size() + missingClearance.size());
+    }
     SurfaceAnchor surface(int index) { return topology.surface(index); }
+    int topologyIndex(SurfaceAnchor surface) { return topology.index(surface); }
     List<Integer> outgoing(int index) { return topology.outgoing(index); }
     int cost(int from, int to) { return 1 + (penalties.length == 0 ? 0 : penalties[to]); }
     boolean unitCosts() { return unitCosts; }
@@ -128,6 +137,7 @@ final class PedestrianRegion {
         private List<SurfaceAnchor> result;
         private final PedestrianGoalFields.Cursor field;
         Refinement(SurfaceAnchor from, SurfaceAnchor to, PedestrianGoalFields.Entry field) {
+            if (topology instanceof PedestrianRegionTopology) throw new IllegalArgumentException("cell refinement requires the detailed regional graph");
             this.field = field == null ? null : field.cursor(from);
             queue = unitCosts ? new ArrayDeque<>() : new PriorityQueue<>(Comparator.comparingInt(Candidate::distance).thenComparingInt(Candidate::index));
             component = component(from);

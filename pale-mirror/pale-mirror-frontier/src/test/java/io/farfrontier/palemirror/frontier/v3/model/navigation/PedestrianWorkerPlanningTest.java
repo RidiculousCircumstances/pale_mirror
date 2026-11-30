@@ -187,7 +187,7 @@ class PedestrianWorkerPlanningTest {
         } finally { workers.drain(); }
     }
 
-    @Test void aLocalTransferLegProgressesWhileRegionalEstimatesHoldGraphCapacity() throws Exception {
+    @Test void aLocalTransferLegProgressesWhileUnversionedRegionalSearchesHoldGraphCapacity() throws Exception {
         var workers = new ManualWorkers();
         workers.grantChecks = 4096;
         var revision = PedestrianGeometryRevision.initial();
@@ -206,10 +206,18 @@ class PedestrianWorkerPlanningTest {
         var start = SurfaceAnchor.at(1, 63, 1);
         var contacts = List.of(SurfaceAnchor.at(72, 64, 1), SurfaceAnchor.at(72, 64, 2));
         var request = PedestrianRouteRequest.toAny(geometry, start, contacts, PedestrianRouteExtent.ESTIMATE);
+        // Versioned estimates now retain compact topology. Use the supported
+        // unversioned input to occupy actual full-graph reservations here.
+        var fullGraphs = new PedestrianRouteGeometry() {
+            public Object version() { return this; }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 200_000, 128); }
+            public SurfaceAnchor supportAt(int x, int z) { return geometry.supportAt(x, z); }
+            public boolean blocked(SurfaceAnchor surface) { return geometry.blocked(surface); }
+        };
         try (var planner = new CooperativePedestrianPlanner(workers); var binding = PedestrianRoutePlanning.bind(planner)) {
             for (int i = 0; i < 9; i++) {
-                int x = 2048 + i * 8;
-                planner.query(geometry, start, SurfaceAnchor.at(x, 63 + x / 8 % 2, 1), PedestrianRouteExtent.ESTIMATE);
+                int x = 190_000 + i * 8;
+                planner.query(fullGraphs, start, SurfaceAnchor.at(x, 63 + x / 8 % 2, 1), PedestrianRouteExtent.ESTIMATE);
             }
             for (int turn = 0; turn < 256 && planner.searchRetentionDiagnostic().get("reservedHeavy") < 9; turn++) {
                 planner.advance(BUDGET * 4);

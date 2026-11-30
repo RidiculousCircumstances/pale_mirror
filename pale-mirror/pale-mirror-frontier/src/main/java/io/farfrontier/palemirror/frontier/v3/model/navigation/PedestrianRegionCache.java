@@ -9,6 +9,7 @@ final class PedestrianRegionCache {
     private static final int MAX_BUILDERS = 64;
     private final PedestrianBoundaryCache boundaries = new PedestrianBoundaryCache();
     private final PedestrianGoalFields goalFields = new PedestrianGoalFields();
+    private final PedestrianRegionTopologyCache topologies = new PedestrianRegionTopologyCache();
     private long lookups, buildsStarted, evictions, certifiedPlanes, layeredGraphs;
     private long completedHits, layeredCacheMisses, newVersionMisses, recentEvictedRebuilds, weakGraphHits;
     // Four strong-cache turnovers of metadata can still name graphs held by
@@ -21,7 +22,7 @@ final class PedestrianRegionCache {
     // bounded directory keep the ordinary version/retirement boundary intact.
     private final Map<Evicted, WeakReference<PedestrianRegion>> recentEvictions = new LinkedHashMap<>();
     private final Map<PedestrianRouteGeometry, Bucket<PedestrianRegion.Tile>> views = new WeakHashMap<>();
-    private record RegionalKey(PedestrianRegion.Tile tile, Object baseline, Object revision, io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds) {
+    record RegionalKey(PedestrianRegion.Tile tile, Object baseline, Object revision, io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds) {
         @Override public int hashCode() { return 31 * tile.hashCode() + bounds.hashCode(); }
         @Override public boolean equals(Object other) {
             return this == other || other instanceof RegionalKey value && baseline == value.baseline
@@ -88,6 +89,13 @@ final class PedestrianRegionCache {
         }
     }
     record Lookup(PedestrianRegion region, int work, boolean limited) { }
+    Lookup topology(PedestrianRouteGeometry geometry, PedestrianRegion.Tile tile, int budget,
+            java.util.function.BooleanSupplier mayContinue) {
+        var revision = geometry.regionalRevision().orElseThrow();
+        var key = new PedestrianRegionTopologyCache.Key(revision.geometryScope(),
+                new RegionalKey(tile, revision.baseline(), revision.at(tile.x(), tile.z()), geometry.bounds()));
+        return topologies.lookup(key, budget, mayContinue, remaining -> region(geometry, tile, remaining, mayContinue));
+    }
     Lookup region(PedestrianRouteGeometry geometry, PedestrianRegion.Tile tile, int budget) {
         return region(geometry, tile, budget, () -> true);
     }
@@ -154,8 +162,10 @@ final class PedestrianRegionCache {
     }
     Map<String, Long> goalFieldDiagnostic() { return goalFields.diagnostic(); }
     private synchronized Bucket<RegionalKey> regionalScope(PedestrianGeometryRevision revision) {
-        if (scoped.size() >= 64 && !scoped.containsKey(revision.geometryScope()))
-            forget(scoped.remove(scoped.keySet().iterator().next()));
+        if (scoped.size() >= 64 && !scoped.containsKey(revision.geometryScope())) {
+            var retired = scoped.keySet().iterator().next();
+            forget(scoped.remove(retired)); topologies.forget(retired);
+        }
         return scoped.computeIfAbsent(revision.geometryScope(), ignored -> new Bucket<>());
     }
     private synchronized Bucket<PedestrianRegion.Tile> viewScope(PedestrianRouteGeometry geometry) {
@@ -299,7 +309,7 @@ final class PedestrianRegionCache {
         }
         return new PedestrianRegionCacheDiagnostic(lookups, buildsStarted, evictions, certifiedPlanes, layeredGraphs,
                 scoped.size() + views.size(), entries, distinct, builders,
-                completedHits, layeredCacheMisses, newVersionMisses, recentEvictedRebuilds, weakGraphHits, boundaries.diagnostic());
+                completedHits, layeredCacheMisses, newVersionMisses, recentEvictedRebuilds, weakGraphHits, boundaries.diagnostic(), topologies.diagnostic());
     }
     /** Bounded scope counters; neither ordinary diagnostics nor inspection scan regional graphs. */
     synchronized Map<String, Long> retentionDiagnostic() {
@@ -314,7 +324,7 @@ final class PedestrianRegionCache {
         for (var bucket : scoped.values()) forget(bucket);
         for (var bucket : unversionedBuckets) forget(bucket);
         views.clear(); unversionedBuckets.clear(); scoped.clear(); probation.clear(); reused.clear(); building.clear(); slots = reusedSlots = 0;
-        boundaries.clear(); goalFields.clear();
+        boundaries.clear(); goalFields.clear(); topologies.clear();
         lookups = buildsStarted = evictions = certifiedPlanes = layeredGraphs = 0;
         completedHits = layeredCacheMisses = newVersionMisses = recentEvictedRebuilds = weakGraphHits = 0; recentEvictions.clear();
     }
