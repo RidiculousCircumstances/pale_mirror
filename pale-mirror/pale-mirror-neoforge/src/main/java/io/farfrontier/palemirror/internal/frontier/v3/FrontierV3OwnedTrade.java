@@ -279,7 +279,10 @@ final class FrontierV3OwnedTrade {
                 ActivityTrace.record(scope, null, "trade-quote", ActivityTrace.Kind.DECISION, "INTENT_CHANGED",
                         previous.side().name(), item, tick, state.revision(), "ADVISORY",
                         Map.ofEntries(Map.entry("next", next.map(intent -> intent.side().name()).orElse("NONE")),
-                                Map.entry("previousQuantity", previous.quantity()), Map.entry("purchase", demand.purchase()),
+                                Map.entry("previousQuantity", previous.quantity()), Map.entry("nextQuantity", next.map(GoodsParticipantPolicy.Intent::quantity).orElse(0)),
+                                Map.entry("purchase", demand.purchase()), Map.entry("urgentPurchase", demand.urgentPurchase()),
+                                Map.entry("protectedInput", demand.protectedInput()), Map.entry("deadlineTicks", demand.deadlineTicks()),
+                                Map.entry("selectedPurchase", plan.preferredPurchaseQuantities().getOrDefault(item, 0L)),
                                 Map.entry("production", demand.production()), Map.entry("recoveryProduction", demand.recoveryProduction()),
                                 Map.entry("acceptedPlan", accepted.map(SettlementProductionPlan::sequence).orElse(0L)),
                                 Map.entry("acceptedPurchase", accepted.map(value -> value.supply().demands().get(item))

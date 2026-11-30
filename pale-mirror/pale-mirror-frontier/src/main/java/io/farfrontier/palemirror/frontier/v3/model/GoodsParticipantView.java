@@ -40,10 +40,15 @@ public record GoodsParticipantView(GoodsParticipant participant, int residents, 
         }
     }
     public int target(GoodsTradeRules.Commodity commodity) {
-        if (supplyPlan.isPresent() && !supplyPlan.orElseThrow().reserves().isEmpty())
-            return Math.toIntExact(Math.max(supplyPlan.orElseThrow().reserves().get(commodity.itemKind()).quantity(),
-                    supplyPlan.orElseThrow().require(commodity.itemKind()).protectedInput()));
-        return StockTargetDemand.target(commodity, residents, stocks.get(commodity.itemKind()).protectedMinimum());
+        var item = commodity.itemKind();
+        int baseline = StockTargetDemand.target(commodity, residents, stocks.get(item).protectedMinimum());
+        return supplyPlan.map(plan -> {
+            var reserve = plan.reserves().get(item);
+            long target = reserve == null ? baseline : reserve.quantity();
+            // Workplace-scoped supply still owns its protected inputs when no
+            // independent reserve policy has published a target for this item.
+            return Math.toIntExact(Math.max(target, plan.require(item).protectedInput()));
+        }).orElse(baseline);
     }
     public int saleable(GoodsTradeRules.Commodity commodity) {
         if (awaitingReview.contains(commodity.itemKind())) return 0;

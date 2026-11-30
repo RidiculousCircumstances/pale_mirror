@@ -64,6 +64,32 @@ class TradeJourneyTest {
                 intent.side() == GoodsTradeOrder.Side.SELL && intent.itemKind().equals(coal)).findFirst().orElseThrow().quantity());
     }
 
+    @Test void scopedTradeKeepsProtectedInputsAndRestocksBeforeSellingTheOptionalBalance() {
+        var f = new Journey();
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r42");
+        String logs = "minecraft:oak_log";
+        var demands = new HashMap<String, SupplyPlanner.Demand>();
+        rules.goodsTrade().supplyPlanning().commodities().keySet().forEach(kind ->
+                demands.put(kind, new SupplyPlanner.Demand(0, 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty())));
+        var store = ContainerRecord.storage(SOURCE, SELLER, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(
+                f.offer.cargo().pickup(), ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        var custody = new ResourceCustody.Container(SOURCE);
+        var account = ContainerResourceAccounts.id(custody);
+        var ledger = new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, SELLER, logs, 21, "finite-input", List.of())),
+                Map.of(), Map.of(account, new CustodyAccount(account, custody, Map.of(LOT, 21), Map.of())), Map.of());
+        var stock = ResourceStockState.fresh(FROM_OWNER, ledger, f.source.controllers(), f.source.sources());
+        for (boolean urgent : List.of(false, true)) {
+            demands.put(logs, new SupplyPlanner.Demand(51, 0, 43, 4, urgent ? 1 : Long.MAX_VALUE,
+                    urgent ? Set.of(SupplyPlanner.Reason.CRITICAL_PRODUCTION_DEADLINE) : Set.of(), Optional.empty()));
+            var needs = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(demands),
+                    new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
+            var quote = TradeQuotePlanning.calculate(rules, f.seller, stock, List.of(store), f.finance, needs, 2);
+            var intent = quote.intents().stream().filter(value -> value.itemKind().equals(logs)).findFirst().orElseThrow();
+            assertEquals(urgent ? GoodsTradeOrder.Side.BUY : GoodsTradeOrder.Side.SELL, intent.side());
+            assertEquals(urgent ? 51 : 17, intent.quantity());
+        }
+    }
+
     @org.junit.jupiter.api.Test void unbackedProductionInputsMustAffectTheBuyQuoteEvenWithoutAReserveTarget() {
         var f = new Journey(); var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r42");
         var demands = new java.util.HashMap<String, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand>();

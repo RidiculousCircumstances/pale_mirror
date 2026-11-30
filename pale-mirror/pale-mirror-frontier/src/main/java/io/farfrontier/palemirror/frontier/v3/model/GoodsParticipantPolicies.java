@@ -57,20 +57,19 @@ public final class GoodsParticipantPolicies {
                 int missing = view.supplyPlan().map(plan -> Math.toIntExact(plan.require(commodity.itemKind()).purchase()))
                         .orElseGet(() -> target - Math.addExact(stock.unclaimedInStorage(), stock.expectedIncoming()));
                 int surplus = view.saleable(commodity);
-                if (surplus > 0) {
-                    result.add(new Intent(commodity.itemKind(), GoodsTradeOrder.Side.SELL,
-                            Math.min(view.supplyPlan().isPresent() ? rules.supplyPlanning().maximumOrderItems() : rules.maximumBatch(), surplus), sellPrice));
-                } else if (missing > 0) {
-                    int quantity = Math.min(view.supplyPlan().isPresent() ? rules.supplyPlanning().maximumOrderItems() : rules.maximumBatch(), Math.min(missing,
-                            view.purchaseLimits().getOrDefault(commodity.itemKind(), Integer.MAX_VALUE)));
-                    // A quote is interest, not a financial reservation. Preserve the
-                    // desired quantity; matching caps it at the actual seller price
-                    // against the remaining budget after each admitted allocation.
-                    // The consent ceiling includes owned journey resources;
-                    // the separately funded invoice is checked at matching.
-                    // Clamping this value to cash would erase that distinction.
-                    if (quantity > 0 && GoodsParticipantFunding.purchase(view, rules, commodity.itemKind()).raw() > 0)
-                        result.add(new Intent(commodity.itemKind(), GoodsTradeOrder.Side.BUY, quantity, buyPrice));
+                var supply = view.supplyPlan();
+                var item = commodity.itemKind();
+                boolean committedDemand = missing > 0 && supply.filter(plan ->
+                        plan.preferredPurchaseQuantities().getOrDefault(item, 0L) > 0
+                                || plan.require(item).urgent(rules.supplyPlanning().require(item).leadTicks())).isPresent();
+                int batchLimit = supply.isPresent() ? rules.supplyPlanning().maximumOrderItems() : rules.maximumBatch();
+                int quantity = Math.min(batchLimit, Math.min(missing, view.purchaseLimits().getOrDefault(item, Integer.MAX_VALUE)));
+                // A funded deadline or selected purchase has precedence over releasing optional stock.
+                // The quote grants no claim on the goods or the treasury; admission still funds the exact lot.
+                if (quantity > 0 && (surplus == 0 || committedDemand) && GoodsParticipantFunding.purchase(view, rules, item).raw() > 0) {
+                    result.add(new Intent(item, GoodsTradeOrder.Side.BUY, quantity, buyPrice));
+                } else if (surplus > 0) {
+                    result.add(new Intent(item, GoodsTradeOrder.Side.SELL, Math.min(batchLimit, surplus), sellPrice));
                 }
             }
             return List.copyOf(result);
