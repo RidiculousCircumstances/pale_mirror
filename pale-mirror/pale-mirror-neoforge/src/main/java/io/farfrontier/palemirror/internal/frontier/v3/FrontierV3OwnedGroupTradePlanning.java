@@ -53,7 +53,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             receivingContacts = List.copyOf(receivingContacts);
         }
     }
-    private record Step(Optional<GroupTradeJob> job, boolean exhausted, Optional<Priced> pricing, boolean waitingCommercialDecision) {
+    private record Step(Optional<GroupTradeJob> job, boolean exhausted, Optional<Priced> pricing, boolean waitingCommercialDecision,
+            boolean waitingDispatch) {
+        Step(Optional<GroupTradeJob> job, boolean exhausted, Optional<Priced> pricing, boolean waitingCommercialDecision) {
+            this(job, exhausted, pricing, waitingCommercialDecision, false);
+        }
         Step(Optional<GroupTradeJob> job, boolean exhausted) { this(job, exhausted, Optional.empty(), false); }
     }
     private record ProvisionNeed(Candidate candidate, int items, long expires) { }
@@ -172,7 +176,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         SurfaceAnchor receivingContact, departure;
         SelectedPath selectedPath;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
-        boolean waiting, complete;
+        boolean waiting, complete, dispatchWaiting;
         Set<PedestrianDemandKey> waitingRoutes = Set.of();
         long retryAt;
         long provisioningReviewAfter;
@@ -276,6 +280,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var budget = PreparationSliceBudget.bounded(8);
             while (budget.tryAcquire()) {
                 var result = one(); if (result.isEmpty()) return Optional.empty();
+                if (result.orElseThrow().waitingDispatch()) return result;
                 if (result.orElseThrow().waitingCommercialDecision()) return result;
                 if (result.orElseThrow().exhausted()) return result;
             }
@@ -306,7 +311,12 @@ final class FrontierV3OwnedGroupTradePlanning {
                             default -> false;
                         };
                 if (selected.isEmpty() && lastRefusal.equals("NONE")) lastRefusal = "NO_REACHABLE_CONTACT_PAIR";
-                return Optional.of(new Step(selected, !awaitingDecision, Optional.ofNullable(advice), awaitingDecision));
+                boolean awaitingDispatch = selected.isEmpty() && selectedPath != null && switch (lastRefusal) {
+                    case "DISPATCH_HOME_UNAVAILABLE", "DISPATCH_CREW_UNAVAILABLE", "DISPATCH_ASSET_BUSY" -> true;
+                    default -> false;
+                };
+                return Optional.of(new Step(selected, !awaitingDecision && !awaitingDispatch, Optional.ofNullable(advice), awaitingDecision,
+                        awaitingDispatch));
             }
             var choice = candidates.get(candidate); var home = choice.home(); var merchandise = choice.seller().stock().resources();
             gate = "FILTERING";
@@ -334,40 +344,43 @@ final class FrontierV3OwnedGroupTradePlanning {
                 provisionedInput = input;
                 provisioningReviewAfter = input.tick() + retryInterval(input);
                 var currentHome = input.homes().stream().filter(value -> value.transport().owner().equals(home.transport().owner())).findFirst().orElse(null);
-                if (currentHome == null) { lastRefusal = "DISPATCH_HOME_UNAVAILABLE"; next(); return empty(); }
-                if (currentHome.people().size() < choice.crew().size()) { lastRefusal = "DISPATCH_CREW_UNAVAILABLE"; next(); return empty(); }
-                var currentCrew = currentHome.people().subList(0, choice.crew().size());
-                var currentChoice = new Candidate(choice.seller(), choice.ask(), choice.bid(), currentHome, currentCrew, choice.asset(), choice.prospective());
-                var facts = provisioning(currentChoice);
-                // Whole-turn provisions are required again at final admission.
-                // Do not consume a route slot for a walking option that fails
-                // even the optimistic distance and a fully nourished crew.
-                if (currentChoice.asset().isEmpty()) {
-                    var currentSeller = input.sellers().stream().filter(value -> value.trade().owner().equals(choice.seller().trade().owner())).findFirst().orElse(null);
-                    if (currentSeller != null && !currentSeller.sources().isEmpty() && !input.stores().isEmpty()) {
-                        long edges = ExpeditionJourneyBounds.minimumCargoLegEdges(storagePositions(currentSeller.sources().values()), storagePositions(input.stores().values()));
-                        var fed = facts.roster().stream().map(member -> new ExpeditionProvisioning.Member(member.actorId(),
-                                geometry.bootstrap().ruleset().residentLife().satietyCapacityUnits(), member.metabolismPermille(),
-                                member.occupiedStackSlots(), member.cargoStackSlots(), member.existingFoodItems(), member.existingFoodStackRoom())).toList();
-                        var capacity = forecast(currentChoice, new ProvisioningFacts(facts.free(), fed, Integer.MAX_VALUE), edges, edges, Integer.MAX_VALUE);
-                        if (!capacity.feasible()) {
-                            var lowerBound = new HashMap<String, Object>();
-                            lowerBound.put("basis", "FULL_SATIETY_UNLIMITED_FOOD_MINIMUM_DISTANCE");
-                            lowerBound.put("minimumCargoLegEdges", edges);
-                            lowerBound.put("durationTicks", capacity.durationTicks());
-                            lowerBound.put("members", fed);
-                            lowerBound.put("refusal", capacity.refusal());
-                            provisionObservation = Map.copyOf(lowerBound);
-                            lastRefusal = "MINIMUM_TRANSPORT_" + capacity.refusal();
-                            next(); return empty();
+                // The historical crew describes the road profile only. Do not
+                // consume old food/stock facts or discard a road because no crew
+                // can depart now; finalization requires current dispatch facts.
+                if (currentHome != null && currentHome.transport().job().isEmpty() && currentHome.people().size() >= choice.crew().size()) {
+                    var currentCrew = currentHome.people().subList(0, choice.crew().size());
+                    var currentChoice = new Candidate(choice.seller(), choice.ask(), choice.bid(), currentHome, currentCrew, choice.asset(), choice.prospective());
+                    var facts = provisioning(currentChoice);
+                    // Whole-turn provisions are required again at final admission.
+                    // Do not consume a route slot for a walking option that fails
+                    // even the optimistic distance and a fully nourished crew.
+                    if (currentChoice.asset().isEmpty()) {
+                        var currentSeller = input.sellers().stream().filter(value -> value.trade().owner().equals(choice.seller().trade().owner())).findFirst().orElse(null);
+                        if (currentSeller != null && !currentSeller.sources().isEmpty() && !input.stores().isEmpty()) {
+                            long edges = ExpeditionJourneyBounds.minimumCargoLegEdges(storagePositions(currentSeller.sources().values()), storagePositions(input.stores().values()));
+                            var fed = facts.roster().stream().map(member -> new ExpeditionProvisioning.Member(member.actorId(),
+                                    geometry.bootstrap().ruleset().residentLife().satietyCapacityUnits(), member.metabolismPermille(),
+                                    member.occupiedStackSlots(), member.cargoStackSlots(), member.existingFoodItems(), member.existingFoodStackRoom())).toList();
+                            var capacity = forecast(currentChoice, new ProvisioningFacts(facts.free(), fed, Integer.MAX_VALUE), edges, edges, Integer.MAX_VALUE);
+                            if (!capacity.feasible()) {
+                                var lowerBound = new HashMap<String, Object>();
+                                lowerBound.put("basis", "FULL_SATIETY_UNLIMITED_FOOD_MINIMUM_DISTANCE");
+                                lowerBound.put("minimumCargoLegEdges", edges);
+                                lowerBound.put("durationTicks", capacity.durationTicks());
+                                lowerBound.put("members", fed);
+                                lowerBound.put("refusal", capacity.refusal());
+                                provisionObservation = Map.copyOf(lowerBound);
+                                lastRefusal = "MINIMUM_TRANSPORT_" + capacity.refusal();
+                                next(); return empty();
+                            }
                         }
                     }
-                }
-                var minimum = forecast(currentChoice, facts, 0, 0, facts.foodAvailable());
-                observeProvisioning(facts, minimum);
-                if (!minimum.feasible() && !canPriceWithoutProvisions(currentChoice, facts, minimum, 0, 0)) {
-                    lastRefusal = "MINIMUM_PROVISIONING_" + minimum.refusal();
-                    next(); return empty();
+                    var minimum = forecast(currentChoice, facts, 0, 0, facts.foodAvailable());
+                    observeProvisioning(facts, minimum);
+                    if (!minimum.feasible() && !canPriceWithoutProvisions(currentChoice, facts, minimum, 0, 0)) {
+                        lastRefusal = "MINIMUM_PROVISIONING_" + minimum.refusal();
+                        next(); return empty();
+                    }
                 }
             }
             if (pickup == null) {
@@ -489,15 +502,17 @@ final class FrontierV3OwnedGroupTradePlanning {
                     && value.transport().job().isEmpty()).findFirst().orElse(null);
             var seller = input.sellers().stream().filter(value -> value.trade().owner().equals(prior.seller().trade().owner())
                     && value.trade().quoteExpires() > input.tick()).findFirst().orElse(null);
-            if (home == null || seller == null || input.buyer().quoteExpires() <= input.tick()) return refuse("TRADING_PARTIES_CHANGED");
+            if (seller == null || input.buyer().quoteExpires() <= input.tick()) return refuse("TRADING_PARTIES_CHANGED");
+            if (home == null) return refuse("DISPATCH_HOME_UNAVAILABLE");
             // No participant has been acquired yet. Use today's ranked available
             // workers; a person taking another real job does not invalidate the
             // route or authorize taking them back from that job.
             if (home.people().size() < prior.crew().size()) return refuse("DISPATCH_CREW_UNAVAILABLE");
             var crew = home.people().subList(0, prior.crew().size());
             var asset = prior.asset().map(value -> home.transport().assets().get(value.actorId()));
-            if (prior.asset().isPresent() && (asset.isEmpty() || asset.orElseThrow().missionId().isPresent()
-                    || !home.assets().containsKey(asset.orElseThrow().actorId()))) return refuse("PACK_ASSET_UNAVAILABLE");
+            if (prior.asset().isPresent() && asset.isEmpty()) return refuse("PACK_ASSET_UNAVAILABLE");
+            if (asset.isPresent() && (asset.orElseThrow().missionId().isPresent()
+                    || !home.assets().containsKey(asset.orElseThrow().actorId()))) return refuse("DISPATCH_ASSET_BUSY");
             var bid = input.buyer().intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY && value.itemKind().equals(prior.bid().itemKind())).findFirst().orElse(null);
             var ask = currentAsk(input, seller, prior, bid);
             if (ask == null || bid == null) return refuse("QUOTE_WITHDRAWN");
@@ -753,6 +768,13 @@ final class FrontierV3OwnedGroupTradePlanning {
             return choice.home().stock().owner().equals(choice.seller().stock().owner());
         }
         boolean deferredQuote() { return advice != null && advice.offer().departure() == ProcurementSelection.Departure.DEFERRED; }
+        boolean dispatchAvailable(Input current) {
+            var choice = candidates.getFirst();
+            return current.homes().stream().anyMatch(home -> home.transport().owner().equals(choice.home().transport().owner())
+                    && home.transport().job().isEmpty() && home.people().size() >= choice.crew().size()
+                    && choice.asset().map(asset -> home.assets().containsKey(asset.actorId())
+                        && Optional.ofNullable(home.transport().assets().get(asset.actorId())).filter(value -> value.missionId().isEmpty()).isPresent()).orElse(true));
+        }
         private Optional<GroupTradeJob> refuse(String reason) {
             lastRefusal = reason;
             return Optional.empty();
@@ -950,6 +972,10 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (active >= MAX_ACTIVE_ROUTES && !cursor.waiting && cursor.future == null
                     && (inspection != null || tick < cursor.nextInspection)) continue;
             task = cursor;
+            if (cursor.dispatchWaiting) {
+                if (tick < cursor.retryAt && !cursor.dispatchAvailable(input)) continue;
+                cursor.dispatchWaiting = false;
+            }
             if (cursor.commercialWait != null) {
                 var option = currentOptions.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value)).findFirst();
                 if (option.isEmpty() || cursor.advice.offer().expires() > tick
@@ -969,6 +995,19 @@ final class FrontierV3OwnedGroupTradePlanning {
                 if (cursor.inspecting) { cursor.inspecting = false; inspection = null; }
                 if (result.observation().result().isPresent()) {
                     var step = result.observation().result().orElseThrow();
+                    if (step.waitingDispatch()) {
+                        cursor.dispatchWaiting = true;
+                        cursor.retryAt = tick + retryInterval(input);
+                        cursor.provisionNeed = null;
+                        var oldNeed = provisions.remove(OptionKey.of(cursor.candidates.getFirst()));
+                        if (oldNeed != null) economyChanged.accept(cursor.candidates.getFirst().home().transport().owner().subject());
+                        outcomes.ifPresent(sink -> sink.accept(cursor.outcome("WAITING_DISPATCH", cursor.lastRefusal)));
+                        // All road legs have completed. Preserve their receipts
+                        // and selected endpoints while current staffing catches
+                        // up; there is no new route or commercial authorization.
+                        FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
+                        continue;
+                    }
                     if (step.waitingCommercialDecision() || step.exhausted()) outcomes.ifPresent(sink -> sink.accept(cursor.outcome(step)));
                     step.pricing().ifPresent(value -> price(value, input, tick));
                     if (step.exhausted() || step.waitingCommercialDecision()) {
@@ -1098,7 +1137,8 @@ final class FrontierV3OwnedGroupTradePlanning {
         var available = new HashMap<OptionKey, Integer>();
         for (int index = 0; index < tasks.size(); index++) {
             var cursor = tasks.get(index);
-            if (!cursor.complete && !cursor.waiting && cursor.future == null && cursor.commercialWait == null)
+            if (!cursor.complete && !cursor.waiting && cursor.future == null && cursor.commercialWait == null
+                    && (!cursor.dispatchWaiting || input.tick() >= cursor.retryAt || cursor.dispatchAvailable(input)))
                 available.put(OptionKey.of(cursor.candidates.getFirst()), index);
         }
         // Alternate current supply priority with the retained round-robin.
@@ -1146,7 +1186,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 retained.add(cursor);
                 retainedStudy = true;
             } else {
-                if (cursor.future != null || cursor.waiting || cursor.commercialWait != null)
+                if (cursor.future != null || cursor.waiting || cursor.commercialWait != null || cursor.dispatchWaiting)
                     outcomes.ifPresent(sink -> sink.accept(cursor.outcome("RETIRED", interestLost(input, cursor))));
                 if (cursor.future != null) cursor.future.cancel(false);
                 FrontierV3ResidentNavigation.releaseNative(cursor.key);
@@ -1188,7 +1228,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         var bid = input.buyer().intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY && value.itemKind().equals(prior.bid().itemKind())).findFirst().orElse(null);
         if (bid == null) return false;
         if (prior.prospective() && input.homes().stream().anyMatch(home ->
-                home.transport().owner().equals(prior.home().transport().owner()) && !home.minimumProspectiveRation())) return false;
+                home.transport().owner().equals(prior.home().transport().owner()) && !home.people().isEmpty() && !home.minimumProspectiveRation())) return false;
         var ask = currentAsk(input, seller, prior, bid);
         return ask != null && ask.limit().raw() <= availableCash(input);
     }
@@ -1217,7 +1257,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         var selected = selectedTask;
         if (selected == null) return;
         clear();
-        selected.complete = false; selected.waiting = false; selected.commercialWait = null;
+        selected.complete = false; selected.waiting = false; selected.dispatchWaiting = false; selected.commercialWait = null;
         tasks = List.of(selected); task = selected; basis = selected.latestInput; nextInspectionTask = 0;
     }
     Map<String, Object> observation() {
@@ -1230,6 +1270,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 "complete", complete(), "lastRefusal", current == null ? "NONE" : current.lastRefusal));
         result.put("readyResults", tasks.stream().filter(cursor -> cursor.future != null && cursor.future.isDone()).count());
         result.put("pendingPreparations", tasks.stream().filter(cursor -> cursor.future != null && !cursor.future.isDone()).count());
+        result.put("dispatchWaits", tasks.stream().filter(cursor -> cursor.dispatchWaiting).count());
         result.put("routeInspections", tasks.stream().filter(cursor -> cursor.inspecting).count());
         result.put("activeRouteSlots", routeSlots(null, Set.of()));
         result.put("unfundedFreightCandidates", tasks.stream().filter(cursor -> cursor.complete && cursor.rejectedFreight != null).count());
