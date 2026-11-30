@@ -32,6 +32,7 @@ final class FrontierV3OwnedFieldWork {
         private record Pickup(Tool tool, ShipmentEndpoint endpoint) { }
         private record FieldCandidates(SubjectId site, int ordinal, List<Pickup> pickups) { }
         final NavigableMap<Long, FieldCandidates> candidates = new TreeMap<>();
+        final Map<ShipmentEndpoint, List<Person>> workersByPickup = new HashMap<>();
         long candidateCount;
         Map<ResourceSiteKind, Long> cropDemand;
         Map<ResourceSiteKind, Long> cropDeadlines;
@@ -155,14 +156,20 @@ final class FrontierV3OwnedFieldWork {
             // Only usable triples enter the bounded overlap of route requests.
             var group = candidates.floorEntry(index);
             long relative = index - group.getKey();
-            person = (int) (relative % people.size());
-            tool = (int) (relative / people.size());
+            var pickups = group.getValue().pickups();
+            // Give each depot its nearest eligible worker before opening
+            // more approaches to the same depot. All pairs remain reachable
+            // if short approaches fail; this order grants neither a tool nor a worker.
+            person = (int) (relative / pickups.size());
+            tool = (int) (relative % pickups.size());
             field = group.getValue().ordinal();
-            var worker = people.get(person);
             var id = group.getValue().site();
-            var pickup = group.getValue().pickups().get(tool);
+            var pickup = pickups.get(tool);
             var source = pickup.tool();
             var endpoint = pickup.endpoint();
+            var worker = workersByPickup.computeIfAbsent(endpoint, target -> people.stream()
+                    .sorted(Comparator.comparingLong(value -> value.facts().location().supportingSurface().manhattanDistance(target.station())))
+                    .toList()).get(person);
             var home = input.field().owner().subject();
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home, worker.body().body().location().supportingSurface()));
             passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint));
