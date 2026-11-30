@@ -327,3 +327,12 @@ does not invalidate preparation. New admissions still recheck stock authority.
 Focused economic checks plus native compile pass, including a real COLD TAKE,
 snapshot/next-batch coexistence, zero duplicate spending, actual port PLACE and
 continuation closure. Native recurrence and paid delivery remain to be checked.
+
+Geographic landing now checks support under the complete declared footprint,
+including neighbouring columns, with the same exact x/z. The old centre-column
+query can reject every level when a higher neighbouring block supports the wide
+body but obstructs the centre column's lower floor. The common body geometry
+query uses real support/clearance and keeps unknown cells unknown; it does not
+move a body sideways or relax the retained-pose event. The focused shape test
+covers that failure, an unknown neighbour and obstructed headroom. Native pack
+progress after this correction remains a separate check.

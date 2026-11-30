@@ -51,17 +51,16 @@ final class FrontierV3GeographicBodyLanding {
             environment.<Step>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.TERRAIN, state.body().owner().subject()),
                     ScheduledExecutionUrgency.ORDINARY, () -> {
                         var ground = KnownPedestrianGround.forFrontier(geometry);
-                        int x = (int) Math.floor(point.x()), z = (int) Math.floor(point.z());
                         var missing = new LinkedHashSet<PedestrianGeometryRevision.Region>();
-                        if (!ground.supportColumnKnown(x, z)) missing.add(new PedestrianGeometryRevision.Region(x >> 4, z >> 4));
-                        var contacts = new ArrayList<NavigationContact>();
                         NavigationCollisionView cells = position -> {
                             var cell = ground.collisionAt(position);
                             if (cell.isEmpty()) missing.add(new PedestrianGeometryRevision.Region(position.x() >> 4, position.z() >> 4));
                             return cell;
                         };
-                        for (var support : ground.surfacesAt(x, z)) if (!ground.excluded(support))
-                            contacts.addAll(NavigationBodyGeometry.contacts(cells, support, profile, point.x() - x, point.z() - z));
+                        var contacts = NavigationBodyGeometry.contactsAt(cells, (x, z) -> {
+                            if (!ground.supportColumnKnown(x, z)) missing.add(new PedestrianGeometryRevision.Region(x >> 4, z >> 4));
+                            return ground.surfacesAt(x, z).stream().filter(support -> !ground.excluded(support)).toList();
+                        }, profile, point.x(), point.z());
                         var contact = contacts.stream().min(Comparator.comparingDouble(value -> Math.abs(value.feetY() - point.y())));
                         return Optional.of(new Step(contact, Set.copyOf(missing)));
                     }).ifPresent(future -> { preparing = future; future.whenComplete((ignored, failure) -> ready.run()); });

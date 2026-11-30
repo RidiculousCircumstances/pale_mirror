@@ -57,6 +57,20 @@ public final class NavigationBodyGeometry {
         }
         return List.copyOf(result);
     }
+    /** A wide body's support need not be in its centre column. Preserve its
+     * exact horizontal pose while checking every column under the footprint. */
+    public static List<NavigationContact> contactsAt(NavigationCollisionView view,
+            java.util.function.BiFunction<Integer, Integer, List<SurfaceAnchor>> surfaces,
+            UnitNavigationProfile profile, double x, double z) {
+        if (!Double.isFinite(x) || !Double.isFinite(z)) throw new IllegalArgumentException("non-finite body footprint");
+        double half = profile.width() / 2;
+        int minX = (int) Math.floor(x - half + 1e-7), maxX = (int) Math.floor(x + half - 1e-7);
+        int minZ = (int) Math.floor(z - half + 1e-7), maxZ = (int) Math.floor(z + half - 1e-7);
+        var found = new ArrayList<NavigationContact>();
+        for (int cx = minX; cx <= maxX; cx++) for (int cz = minZ; cz <= maxZ; cz++)
+            for (var support : surfaces.apply(cx, cz)) found.addAll(contacts(view, support, profile, x - cx, z - cz));
+        return List.copyOf(found);
+    }
     /** Height under a physical footprint, not a zero-width ray. On a corner
      * stair the centre ray can miss the upper quarter touched by the body. */
     public static OptionalDouble supportTop(NavigationShape shape, double offsetX, double offsetZ, double width) {

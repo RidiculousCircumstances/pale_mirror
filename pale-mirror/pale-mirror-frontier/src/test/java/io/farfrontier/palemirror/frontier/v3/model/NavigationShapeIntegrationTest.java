@@ -10,6 +10,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NavigationShapeIntegrationTest {
+    @Test void geographicLandingUsesSupportUnderTheWholeFootprintWithoutMovingItsCentre() {
+        var lower = SurfaceAnchor.at(0, 63, 0); var edge = SurfaceAnchor.at(1, 64, 0);
+        NavigationCollisionView view = position -> Optional.of(position.equals(edge.support()) || position.y() <= 63
+                ? NavigationCell.SOLID : NavigationCell.AIR);
+        java.util.function.BiFunction<Integer, Integer, List<SurfaceAnchor>> surfaces =
+                (x, z) -> List.of(x == 1 && z == 0 ? edge : SurfaceAnchor.at(x, 63, z));
+        assertTrue(NavigationBodyGeometry.contacts(view, lower, UnitNavigationProfile.DONKEY, .95, .5).isEmpty(),
+                "the higher neighbour blocks landing on the centre column's lower floor");
+        var contacts = NavigationBodyGeometry.contactsAt(view, surfaces, UnitNavigationProfile.DONKEY, .95, .5);
+        var contact = contacts.stream().filter(value -> value.support().equals(edge)).findFirst().orElseThrow();
+        assertEquals(.95, contact.x()); assertEquals(.5, contact.z()); assertEquals(65, contact.feetY());
+        assertTrue(NavigationBodyGeometry.supports(view, UnitNavigationProfile.DONKEY, contact));
+        NavigationCollisionView unknown = position -> position.equals(edge.support()) ? Optional.empty() : view.cell(position);
+        assertTrue(NavigationBodyGeometry.contactsAt(unknown, surfaces, UnitNavigationProfile.DONKEY, .95, .5).isEmpty(),
+                "an unknown neighbouring block cannot supply a landing or known body clearance");
+        NavigationCollisionView ceiling = position -> position.equals(new BlockPosition(0, 66, 0)) ? Optional.of(NavigationCell.SOLID) : view.cell(position);
+        assertTrue(NavigationBodyGeometry.contactsAt(ceiling, surfaces, UnitNavigationProfile.DONKEY, .95, .5).isEmpty(),
+                "a neighbouring support does not waive the full body's overhead clearance");
+    }
+
     @Test void anOpenVerticalTrapdoorBesideTheFootprintIsNotABlockedApproach() {
         var support = SurfaceAnchor.at(3478, 66, 2829);
         var open = new NavigationCell(new NavigationShape(List.of(new NavigationShape.Box(0, 0, 0, .1875, 1, 1))), true);
