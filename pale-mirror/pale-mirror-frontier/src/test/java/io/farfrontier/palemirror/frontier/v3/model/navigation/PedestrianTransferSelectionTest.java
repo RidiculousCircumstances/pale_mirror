@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -290,6 +291,26 @@ class PedestrianTransferSelectionTest {
             selected = result.observation().result().orElse(Optional.empty());
         }
         assertEquals(4, selected.orElseThrow().cargo());
+    }
+    @Test void aCompletedWorkerScanWaitsAndResumesWhenAnAcquiredApproachBecomesReady() {
+        var selector = new PedestrianTransferSelection<Integer, Integer>(1, 2);
+        var workers = IntStream.range(0, 9).boxed().toList();
+        var readyWorker = new AtomicInteger(-1);
+        PedestrianRoutePlanner routes = (g, from, to) -> to.equals(at(20)) || from.x() == readyWorker.get()
+                ? found(from, to) : pending();
+        Supplier<PedestrianRoutePlanning.Prepared<Optional<Optional<PedestrianTransferSelection.Selected<Integer, Integer>>>>> step =
+                () -> PedestrianRoutePlanning.prepareCursor(routes, PedestrianCalculationMemory.empty(),
+                        () -> selector.advance(PedestrianTransferSelectionTest::cargo, () -> workers,
+                                (worker, ignored) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker), at(10))),
+                                PreparationSliceBudget.bounded(24)));
+        var waiting = step.get().observation();
+        assertTrue(waiting.awaitsDependency(), "once the metadata scan reaches its end, another scan cannot hide an actual route wait");
+        assertFalse(waiting.requests().isEmpty());
+        readyWorker.set(waiting.requests().getLast().start().x());
+        Optional<PedestrianTransferSelection.Selected<Integer, Integer>> arrived = Optional.empty();
+        for (int turn = 0; turn < workers.size() && arrived.isEmpty(); turn++)
+            arrived = step.get().observation().result().orElse(Optional.empty());
+        assertEquals(readyWorker.get(), arrived.orElseThrow().worker());
     }
     @Test void releasedWorkerCapacityReopensAnEarlierUnacquiredMetadataPickup() {
         var selector = new PedestrianTransferSelection<Integer, Integer>(2, 1);

@@ -42,7 +42,7 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
     private Match metadata, observed;
     private int nextMatch;
     private String phase = "SELECTING_TRANSFER";
-    private boolean awaitingWorkers;
+    private boolean awaitingWorkers, routeWaitPublished;
 
     public PedestrianTransferSelection(long choices, int window) { this(choices, window, Function.identity()); }
     public PedestrianTransferSelection(long choices, int window, Function<Worker, ?> workerIdentity) {
@@ -133,10 +133,16 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
             PreparationSliceBudget budget) {
         if (awaitingWorkers) producerTurn = false;
         awaitingWorkers = false;
+        if (routeWaitPublished) {
+            producerBlocked = false;
+            for (var match : matches) match.blocked = false;
+            routeWaitPublished = false;
+        }
         refreshWorkers(List.copyOf(availableWorkers.get()));
         // A zero-cost exhausted child cannot spin this wrapper indefinitely.
         // Actual search/metadata transitions spend the shared caller budget.
         for (int visits = 0; visits < 2 * (window + 2) && budget.hasCapacity(); visits++) {
+            if (visits > 0 && parkForRoutes()) return Optional.empty();
             boolean produce = metadata == null && (producerTurn || matches.isEmpty()) && !producerExhausted;
             producerTurn = !producerTurn;
             if (produce) {
@@ -230,14 +236,19 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
             }
         }
         prefetchPending();
-        // Await only when all independent discovery/participant work has reached
-        // its own wait boundary. One pending approach cannot park its siblings.
-        if ((producerExhausted || producerBlocked) && metadata == null
-                && matches.stream().allMatch(match -> match.blocked)) {
-            transfers.awaitPending();
-            if (workerRetries != null) workerRetries.awaitPending();
-            for (var match : matches) if (match.approaches != null) match.approaches.awaitPending();
-        }
+        parkForRoutes();
         return Optional.empty();
+    }
+
+    private boolean parkForRoutes() {
+        // Once the entire scan is blocked, publish its wait before another
+        // visit restarts a child scan and loses that observation.
+        if ((!producerExhausted && !producerBlocked) || metadata != null || matches.isEmpty() && producerExhausted
+                || matches.stream().anyMatch(match -> !match.blocked)) return false;
+        transfers.awaitPending();
+        if (workerRetries != null) workerRetries.awaitPending();
+        for (var match : matches) if (match.approaches != null) match.approaches.awaitPending();
+        routeWaitPublished = PedestrianRoutePlanning.awaitingDependency();
+        return routeWaitPublished;
     }
 }
