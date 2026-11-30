@@ -56,7 +56,7 @@ public record GoodsParticipantView(GoodsParticipant participant, int residents, 
         return permittedSale(commodity, available);
     }
     /** Physical/policy surplus independent of the previous quotation's exposure cap. */
-    int releasableStock(GoodsTradeRules.Commodity commodity) {
+    public int releasableStock(GoodsTradeRules.Commodity commodity) {
         var stock = stocks.get(commodity.itemKind());
         int unprotected = Math.max(0, stock.unclaimedInStorage() - stock.protectedMinimum());
         return supplyPlan.flatMap(plan -> plan.economy())

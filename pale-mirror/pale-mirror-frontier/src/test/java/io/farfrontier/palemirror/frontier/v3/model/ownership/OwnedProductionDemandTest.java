@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner;
 import java.util.*;
@@ -110,7 +111,11 @@ class OwnedProductionDemandTest {
                 household, List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 1L), List.of(forest),
                 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
 
-        var proposed = OwnedProductionDemand.calculate(input, market, Map.of());
+        var proposed = OwnedProductionDemand.calculatePortfolio(input, market, Map.of(),
+                OwnedProductionDemand.TimedSupply.EMPTY, List.of(), 1_000);
+        assertEquals(1_000L, proposed.supply().economy().orElseThrow().contractReceivables());
+        assertTrue(proposed.supply().economy().orElseThrow().purchaseBudgets().values().stream().mapToLong(Long::longValue).sum() <= 27,
+                "money promised by a pending sale is not an available purchase budget");
         assertTrue(proposed.supply().preferredPurchaseQuantities().getOrDefault(alternate, 0L) > 0);
         assertFalse(proposed.supply().preferredPurchaseQuantities().containsKey(directFuel));
         assertTrue(proposed.supply().preferredPurchaseSpending().values().stream().mapToLong(Long::longValue).sum() <= 27);
@@ -549,8 +554,13 @@ class OwnedProductionDemandTest {
         var stock = OwnedStockFixtures.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
         var store = ContainerRecord.storage(STORE, HOME, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(
                 new ShipmentEndpoint.Storage(HOME, STORE, FLOOR, Optional.empty(), FLOOR), ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
-        var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, stock, List.of(store), List.of(), List.of(), household,
-                bakeries, List.of(worker), Map.of(FoodCatalog.BREAD, (long) wanted), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, stock, List.of(store), List.of(), List.of(), household,
+                bakeries, List.of(worker), Map.of(FoodCatalog.BREAD, (long) wanted), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+        var demand = OwnedProductionDemand.calculatePortfolio(input, SourcingMarket.none(), Map.of(),
+                OwnedProductionDemand.TimedSupply.EMPTY, List.of(), 0);
+        var financial = demand.supply().economy().orElseThrow();
+        assertEquals(0, financial.saleableStock().get("minecraft:wheat"),
+                "station-local grain backs baking without becoming merchandise");
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), ResidentWorkPermissions.none());
         return SettlementProductionPlanning.choose(RULES, economy, stock, List.of(store), List.of(), List.of(worker), household, bakeries, List.of(), demand, 0);
     }

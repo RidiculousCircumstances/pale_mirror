@@ -73,17 +73,26 @@ public final class GoodsParticipantPricing {
             next.put(commodity.itemKind(), policy.review(commodity.minimumSellPrice(), commodity.maximumBuyPrice(), reference,
                     surplus, sale, Optional.ofNullable(participant.prices().get(commodity.itemKind())), now, rules.pricing(), context));
         }
+        return chooseRecoverySale(next, contexts, catalog, rules.pricing());
+    }
+
+    /** The same operating cash requirement can authorize one price concession
+     * across the participant's goods. */
+    public static Map<String, MarketPricePolicy.Quote> chooseRecoverySale(Map<String, MarketPricePolicy.Quote> proposals,
+            Map<String, MarketPricePolicy.Context> contexts, List<GoodsTradeRules.Commodity> catalog, MarketPricingRules pricing) {
+        var policy = new MarketPricePolicy();
+        var next = new TreeMap<>(proposals);
         // One shared cash shortfall selects one stock-release proposal, not
         // one independent fundraising quota per commodity.
         var recovery = next.entrySet().stream().filter(e -> e.getValue().salePlan().kind() == StockSalePlan.Kind.OPERATING_RECOVERY)
                 .min(Comparator.<Map.Entry<String, MarketPricePolicy.Quote>, java.math.BigInteger>comparing(e ->
-                    java.math.BigInteger.valueOf(Math.max(0, contexts.get(e.getKey()).economics().orElseThrow().retained().raw() - e.getValue().ask().raw()))
+                    java.math.BigInteger.valueOf(Math.max(0, contexts.get(e.getKey()).economics().map(value -> value.retained().raw()).orElse(0L) - e.getValue().ask().raw()))
                         .multiply(java.math.BigInteger.valueOf(e.getValue().salePlan().quantityLimit())))
                     .thenComparing(Map.Entry::getKey)).map(Map.Entry::getKey);
         for (var item : new ArrayList<>(next.keySet())) if (next.get(item).salePlan().kind() == StockSalePlan.Kind.OPERATING_RECOVERY
                 && !recovery.orElseThrow().equals(item)) {
             var c = contexts.get(item); var commodity = catalog.stream().filter(v -> v.itemKind().equals(item)).findFirst().orElseThrow();
-            next.put(item, policy.retainStock(next.get(item), commodity.minimumSellPrice(), rules.pricing(), c));
+            next.put(item, policy.retainStock(next.get(item), commodity.minimumSellPrice(), pricing, c));
         }
         return Map.copyOf(next);
     }

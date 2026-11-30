@@ -4,6 +4,8 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
+import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanProjection;
+import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicSnapshot;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import java.math.BigInteger;
 import java.util.*;
@@ -73,9 +75,12 @@ public final class OwnedProductionDemand {
     private final SourcingMarket sourcing;
     private final Optional<SettlementProductionPlan> accepted;
     private final TimedSupply timed;
+    private final OptionalLong portfolioReceivables;
     private final List<TradeMarketPricing.ProspectiveExport> exports;
     private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming,
-            Optional<SettlementProductionPlan> accepted, TimedSupply timed, List<TradeMarketPricing.ProspectiveExport> exports) {
+            Optional<SettlementProductionPlan> accepted, TimedSupply timed, List<TradeMarketPricing.ProspectiveExport> exports,
+            OptionalLong portfolioReceivables) {
+        this.portfolioReceivables = portfolioReceivables;
         this.exports = List.copyOf(exports);
         this.accepted = Objects.requireNonNull(accepted);
         this.input = input; this.timed = Objects.requireNonNull(timed); available = OwnedStockAvailability.stored(input.stock(), input.stores());
@@ -142,18 +147,28 @@ public final class OwnedProductionDemand {
      * enters the globally transferable commodity budget. */
     private record ScopedAllocation(ProductionChainAllocation planner, Map<String, String> recipes,
             List<SupplyPlanner.Process> processes, Map<String, ProductionChainAllocation.ProcessStock> local) {
-        SupplyPlanner.Plan supply(Map<String, SupplyPlanner.Stock> facts, SourcingMarket market, Optional<SettlementProductionPlan> accepted,
-                Map<String, Long> unsecured) {
-            var costs = new TreeMap<String, Long>(); recipes.forEach((alias, original) -> costs.put(alias, market.processUnitCosts().getOrDefault(original, Long.MAX_VALUE)));
-            var planner = new SupplyPlanner();
+        SupplyPlanner.Assessment assess(Map<String, SupplyPlanner.Stock> facts, SourcingMarket market,
+                Optional<SettlementProductionPlan> accepted, Map<String, Long> unsecured) {
             var direct = new TreeMap<String, Long>(); facts.forEach((item, value) -> direct.put(item, value.target()));
-            var plan = accepted.isPresent() ? planner.reconcileScoped(facts, processes, List.of(), accepted.orElseThrow().supply(), costs, local, direct, unsecured).plan()
-                    : planner.assessScoped(facts, processes, List.of(), new SourcingMarket(market.availableMoney(), market.switchingSavingsPermille(), costs, market.offers()), local, direct, unsecured).plan();
+            var planner = new SupplyPlanner();
+            var scoped = market(market);
+            return accepted.isPresent()
+                    ? planner.reconcileScoped(facts, processes, List.of(), accepted.orElseThrow().supply(), scoped.processUnitCosts(), local, direct, unsecured)
+                    : planner.assessScoped(facts, processes, List.of(), scoped, local, direct, unsecured);
+        }
+        SourcingMarket market(SourcingMarket source) {
+            var costs = new TreeMap<String, Long>();
+            recipes.forEach((alias, original) -> costs.put(alias, source.processUnitCosts().getOrDefault(original, Long.MAX_VALUE)));
+            return new SourcingMarket(source.availableMoney(), source.switchingSavingsPermille(), costs, source.offers());
+        }
+        SupplyPlanner.Plan publicPlan(SupplyPlanner.Plan plan) {
             var demands = new TreeMap<String, SupplyPlanner.Demand>();
             plan.demands().forEach((item, value) -> demands.put(item, new SupplyPlanner.Demand(value.purchase(), value.production(), value.recoveryProduction(),
                     value.protectedInput(), value.deadlineTicks(), value.reasons(), value.process().map(recipes::get), value.urgentPurchase())));
-            var backed = new TreeMap<String, Long>(); plan.backedRecipes().forEach((alias, count) -> backed.merge(recipes.get(alias), count, Math::addExact));
-            return new SupplyPlanner.Plan(demands, plan.reserves(), plan.preferredPurchaseSpending(), plan.preferredPurchaseQuantities(), plan.inputRequirements(), plan.economy(), backed);
+            var backed = new TreeMap<String, Long>();
+            plan.backedRecipes().forEach((alias, count) -> backed.merge(recipes.get(alias), count, Math::addExact));
+            return new SupplyPlanner.Plan(demands, plan.reserves(), plan.preferredPurchaseSpending(), plan.preferredPurchaseQuantities(),
+                    plan.inputRequirements(), plan.economy(), backed);
         }
         Set<String> ids(Set<String> original) {
             return recipes.entrySet().stream().filter(entry -> original.contains(entry.getValue())).map(Map.Entry::getKey)
@@ -363,15 +378,21 @@ public final class OwnedProductionDemand {
     }
     public static Result calculate(Input input, SourcingMarket market, Map<String, Long> incoming, TimedSupply timed,
             List<TradeMarketPricing.ProspectiveExport> exports) {
-        return new OwnedProductionDemand(input, Objects.requireNonNull(market), Map.copyOf(incoming), Optional.empty(), timed, exports).calculate();
+        return new OwnedProductionDemand(input, Objects.requireNonNull(market), Map.copyOf(incoming), Optional.empty(), timed, exports, OptionalLong.empty()).calculate();
     }
+    public static Result calculatePortfolio(Input input, SourcingMarket market, Map<String, Long> incoming, TimedSupply timed,
+            List<TradeMarketPricing.ProspectiveExport> exports, long fundedReceivables) {
+        return new OwnedProductionDemand(input, market, Map.copyOf(incoming), Optional.empty(), timed, exports,
+                OptionalLong.of(fundedReceivables)).calculate();
+    }
+
     /** Re-evaluate executable work against current stock without choosing another
      * source portfolio behind the economic owner's accepted decision. */
     public static Result calculate(Input input, SettlementProductionPlan accepted, Map<String, Long> incoming) {
         return calculate(input, accepted, incoming, TimedSupply.EMPTY);
     }
     public static Result calculate(Input input, SettlementProductionPlan accepted, Map<String, Long> incoming, TimedSupply timed) {
-        return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming), Optional.of(accepted), timed, List.of()).calculate();
+        return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming), Optional.of(accepted), timed, List.of(), OptionalLong.empty()).calculate();
     }
     private Result calculate() {
         var units = equipment.values().stream().sorted(Comparator.comparingInt((EquipmentStockProjection.Unit value) -> value.condition().remaining()).reversed()
@@ -465,7 +486,9 @@ public final class OwnedProductionDemand {
                     consumption.numerator().longValueExact(), consumption.denominator().longValueExact(), policy,
                     timed.arrivals().getOrDefault(kind, List.of()), OptionalLong.empty()));
         });
-        var plan = allocation(processes).supply(facts, sourcing, accepted, unsecured);
+        var scopedAssessment = allocation(processes);
+        var assessment = scopedAssessment.assess(facts, sourcing, accepted, unsecured);
+        var plan = scopedAssessment.publicPlan(describePlan(facts, scopedAssessment, assessment));
         var byId = recipes.stream().collect(java.util.stream.Collectors.toMap(recipe -> recipe.id().value(), recipe -> recipe));
         // Select a single finite branch across roots. Retain its actual recursive
         // fuel choices: per-station advice must not independently spend the same
@@ -528,6 +551,42 @@ public final class OwnedProductionDemand {
         return new Result(requests, raw, blocked, deficits, plan,
                 GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores);
     }
+    private SupplyPlanner.Plan describePlan(Map<String, SupplyPlanner.Stock> stocks, ScopedAllocation scoped,
+            SupplyPlanner.Assessment assessment) {
+        var plan = assessment.plan();
+        if (accepted.isPresent()) {
+            var portfolio = accepted.orElseThrow().supply();
+            return new SupplyPlanner.Plan(plan.demands(), portfolio.reserves(), plan.preferredPurchaseSpending(),
+                    plan.preferredPurchaseQuantities(), plan.inputRequirements(), portfolio.economy(), plan.backedRecipes());
+        }
+        var rules = input.rules().goodsTrade().supplyPlanning().economics();
+        if (portfolioReceivables.isEmpty() || rules.isEmpty()) return plan;
+
+        long day = input.rules().residentLife().dayTicks();
+        var needs = new TreeMap<String, SupplyReservePlanner.Need>();
+        var catalog = new HashMap<String, GoodsTradeRules.Commodity>();
+        input.rules().goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT)
+                .forEach(commodity -> catalog.put(commodity.itemKind(), commodity));
+        long breadImmediate = HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate();
+        var reserves = new TreeMap<String, SupplyReservePlanner.Target>();
+        stocks.forEach((item, stock) -> {
+            var rate = SupplyReservePlanner.Rate.of(stock.consumptionUnits(), stock.consumptionPeriodTicks());
+            long lead = stock.policy().leadTicks();
+            long immediate = item.equals(FoodCatalog.BREAD) ? breadImmediate : stock.target();
+            needs.put(item, new SupplyReservePlanner.Need(rate, immediate));
+            var timing = new SupplyReservePlanner.Timing(Math.max(1, lead), SupplyReservePlanner.TimingBasis.INITIAL_ESTIMATE);
+            long protect = Math.max(stock.protectedMinimum(), catalog.get(item).target(input.workers().size()));
+            long target = Math.max(stock.target(), protect);
+            long reorder = Math.max(protect, Math.min(target, stock.reorderPoint()));
+            reserves.put(item, new SupplyReservePlanner.Target(target, protect, reorder, Math.max(day, timing.leadTicks()), rate, timing));
+        });
+        var valuation = new TreeMap<String, Long>();
+        stocks.keySet().forEach(item -> valuation.put(item, references.get(item)));
+        var snapshot = new EconomicSnapshot(day, stocks, needs, List.of(), reserves, scoped.processes(), List.of(),
+                scoped.market(sourcing), valuation, List.of(), portfolioReceivables.orElseThrow());
+        return EconomicPlanProjection.describe(snapshot, rules.orElseThrow(), assessment);
+    }
+
     private Map<String, Long> labour() { return labour(processes); }
     private static Map<String, Long> labour(List<SupplyPlanner.Process> processes) {
         var result = new TreeMap<String, Long>(); processes.forEach(process -> process.labourCapacity().forEach(result::putIfAbsent)); return result;

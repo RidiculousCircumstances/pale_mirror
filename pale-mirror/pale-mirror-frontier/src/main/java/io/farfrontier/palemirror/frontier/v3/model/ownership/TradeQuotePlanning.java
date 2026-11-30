@@ -40,8 +40,10 @@ public final class TradeQuotePlanning {
                     held - freeForSale));
         }
         var cash = money.ledger().availableToReserve(state.owner().subject()); var participant = state.participant();
-        var view = new GoodsParticipantView(participant, state.residents().size(), cash, facts, Map.of(), Optional.of(needs.supply()));
+        var exposure = state.fundedReceivables(money);
+        var view = new GoodsParticipantView(participant, state.residents().size(), cash, facts, Map.of(), Optional.of(needs.supply()), Set.of(), exposure);
         var prices = new HashMap<String, MarketPricePolicy.Quote>(); var policy = new MarketPricePolicy();
+        var contexts = new HashMap<String, MarketPricePolicy.Context>();
         var references = new TreeMap<String, FixedScalar>(); catalog.forEach(commodity -> references.put(commodity.itemKind(), commodity.minimumSellPrice()));
         var fuels = rules.production().fuels();
         var fuelNeeds = TradeMarketPricing.interchangeableFuelNeeds(fuels, needs.supply());
@@ -65,13 +67,14 @@ public final class TradeQuotePlanning {
                             acquisition, Optional.empty(), deferredExpense == null ? OptionalLong.empty() : OptionalLong.of(deferredExpense)));
             var context = new MarketPricePolicy.Context(floors.getOrDefault(commodity.itemKind(), FixedScalar.ZERO),
                     Optional.ofNullable(production.alternatives().get(commodity.itemKind())), pressure, market.markets().getOrDefault(commodity.itemKind(), SellerPriceDiscovery.Market.empty()),
-                    acquisition, economics);
-            prices.put(commodity.itemKind(), policy.review(commodity.minimumSellPrice(), commodity.maximumBuyPrice(), commodity.minimumSellPrice(), view.saleable(commodity),
+                    acquisition, economics, view.operatingRecoveryCash());
+            contexts.put(item, context);
+            prices.put(commodity.itemKind(), policy.review(commodity.minimumSellPrice(), commodity.maximumBuyPrice(), commodity.minimumSellPrice(), view.releasableStock(commodity),
                     Optional.empty(), Optional.ofNullable(participant.prices().get(commodity.itemKind())), tick, rules.goodsTrade().pricing(), context));
         }
         var reviewed = new GoodsParticipant(participant.party(), participant.policy(), participant.settlementId(), participant.known(), participant.reviewRevision() + 1,
-                "OWNED_ECONOMIC_QUOTE", tick, prices);
-        var current = new GoodsParticipantView(reviewed, state.residents().size(), cash, facts, Map.of(), Optional.of(needs.supply()));
+                "OWNED_ECONOMIC_QUOTE", tick, GoodsParticipantPricing.chooseRecoverySale(prices, contexts, catalog, rules.goodsTrade().pricing()));
+        var current = new GoodsParticipantView(reviewed, state.residents().size(), cash, facts, Map.of(), Optional.of(needs.supply()), Set.of(), exposure);
         var intents = new ArrayList<>(GoodsParticipantPolicies.require(reviewed).decide(current, rules.goodsTrade()));
         // Unpriced acquisitions need a published interest to discover real
         // transport offers. A releasable lot may coexist with uncovered later

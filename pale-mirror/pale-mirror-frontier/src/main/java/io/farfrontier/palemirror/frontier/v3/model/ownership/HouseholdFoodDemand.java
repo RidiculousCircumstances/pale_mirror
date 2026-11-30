@@ -7,7 +7,11 @@ import java.util.*;
 /** Actual resident metabolism supplies the same reserve arithmetic used by
  * procurement. No initial human population or artificial production order. */
 public final class HouseholdFoodDemand {
-    public record Demand(long breadTarget, long breadMissing, long wheatTarget, long wheatMissing, SupplyReservePlanner.Rate wheatConsumption, long wheatSafety) { }
+    public record Demand(long breadTarget, long breadMissing, long wheatTarget, long wheatMissing, SupplyReservePlanner.Rate wheatConsumption, long wheatSafety, long breadImmediate) {
+        public Demand(long breadTarget, long breadMissing, long wheatTarget, long wheatMissing, SupplyReservePlanner.Rate wheatConsumption, long wheatSafety) {
+            this(breadTarget, breadMissing, wheatTarget, wheatMissing, wheatConsumption, wheatSafety, 0);
+        }
+    }
     private HouseholdFoodDemand() { }
     /** Real distinct work positions for the adopted attended bread recipe.
      * A forge, automatic machine or duplicate publication is not a baker's slot. */
@@ -64,6 +68,6 @@ public final class HouseholdFoodDemand {
         long emergencyBread = Math.max(0, immediate - stock.resources().totalQuantity(home, FoodCatalog.BREAD));
         long wheatSafety = Math.max(0, Math.multiplyExact(Math.ceilDiv(emergencyBread, recipe.product().quantity()), inputs.get("minecraft:wheat"))
                 - stock.resources().totalQuantity(home, "minecraft:wheat"));
-        return new Demand(targets.get(FoodCatalog.BREAD).quantity(), breadMissing, wheatTarget, wheatMissing, targets.get("minecraft:wheat").consumption(), wheatSafety);
+        return new Demand(targets.get(FoodCatalog.BREAD).quantity(), breadMissing, wheatTarget, wheatMissing, targets.get("minecraft:wheat").consumption(), wheatSafety, immediate);
     }
 }

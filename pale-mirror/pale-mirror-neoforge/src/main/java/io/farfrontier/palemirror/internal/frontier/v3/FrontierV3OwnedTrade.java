@@ -37,8 +37,11 @@ final class FrontierV3OwnedTrade {
     }
     FrontierV3OwnedManufacturing.Market market(SubjectId home, long tick) {
         var policy = bootstrap.ruleset().goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        long cash = bindings.finance().state().map(value -> value.ledger().availableToReserve(home).raw()).orElse(0L);
-        return new FrontierV3OwnedManufacturing.Market(cash, homes.stream().map(value -> value.group.priceRevision()).toList(),
+        var finance = bindings.finance().state();
+        long cash = finance.map(value -> value.ledger().availableToReserve(home).raw()).orElse(0L);
+        long receivables = finance.flatMap(value -> bindings.trades().get(home).state()
+                .map(trade -> trade.fundedReceivables(value).raw())).orElse(0L);
+        return new FrontierV3OwnedManufacturing.Market(cash, receivables, homes.stream().map(value -> value.group.priceRevision()).toList(),
                 homes.stream().map(value -> value.group.pricing(tick)).toList(),
                 homes.stream().map(value -> value.group.prospectiveExports(tick)).toList(), tick, policy.switchingSavingsPermille(), policy.labourValuePerTick(),
                 homes.stream().mapToLong(value -> value.group.provisionTarget(home, tick)).max().orElse(0));

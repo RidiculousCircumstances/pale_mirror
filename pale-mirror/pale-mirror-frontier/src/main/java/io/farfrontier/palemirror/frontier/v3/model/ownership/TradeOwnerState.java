@@ -61,6 +61,14 @@ public record TradeOwnerState(CanonicalOwnerId owner, long revision, Set<Subject
             default -> false;
         }).map(value -> Map.of(value.agreement().item(), (long) value.agreement().quantity())).orElse(Map.of());
     }
+    /** An invoice waiting for custody and payment is exposure, not spending money. */
+    public FixedScalar fundedReceivables(FinanceOwnerState finance) {
+        long total = sales.values().stream().filter(sale -> sale.action() == TradeSaleChange.Action.RESERVE)
+                .map(TradeSaleChange::agreement).map(TradeAgreement::funds)
+                .filter(hold -> hold.equals(finance.ledger().reservations().get(hold.id())))
+                .mapToLong(hold -> hold.amount().raw()).reduce(0, Math::addExact);
+        return new FixedScalar(total);
+    }
     public boolean accepted(TradeSaleChange change) { return change.equals(sales.get(change.agreement().buyer())); }
     public TradeOwnerState sale(TradeSaleChange change) {
         var deal = change.agreement();
