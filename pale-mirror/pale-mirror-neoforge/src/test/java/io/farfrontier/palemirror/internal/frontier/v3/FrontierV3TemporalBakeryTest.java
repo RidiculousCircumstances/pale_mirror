@@ -17,6 +17,35 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3TemporalBakeryTest {
+    @Test void cancellationBeforeStationAdmissionDoesNotPoisonItsRetryAndRestartKeepsThatAttempt(@TempDir Path directory) throws Exception {
+        try (var bridge = new Bridge()) {
+            var path = directory.resolve("cancelled-before-admission.json");
+            var station = station(0); var order = order(station, "lot:retry-before-admission");
+            var pilot = pilot(path, bridge);
+            try {
+                assertTrue(pilot.submit(station, order));
+                await(pilot, () -> pilot.prepare(station).filter(order::equals).isPresent());
+                var first = bridge.orders.values().iterator().next();
+                bridge.stages.put(order.output().value(), Stage.CANCELLED);
+                await(pilot, () -> !pilot.manages(station));
+                // No station command was admitted: its physical revision and
+                // material/output identity are unchanged, but this is new work.
+                bridge.stages.put(order.output().value(), Stage.SUPPLY);
+                assertTrue(pilot.submit(station, order));
+                await(pilot, () -> pilot.prepare(station).filter(order::equals).isPresent());
+                assertEquals(2, bridge.orders.size());
+                var retry = bridge.orders.values().stream().filter(value -> !value.workflowId().equals(first.workflowId())).findFirst().orElseThrow();
+                assertEquals(first.plan(), retry.plan());
+                assertEquals(Stage.CANCELLED, bridge.terminal.get(first.workflowId()));
+                pilot.close();
+                var restored = pilot(path, bridge);
+                try {
+                    await(restored, () -> restored.prepare(station).filter(order::equals).isPresent());
+                    assertEquals(2, bridge.orders.size(), "recovery/HTTP retries must reuse the saved execution, not create another one");
+                } finally { restored.close(); }
+            } finally { pilot.close(); }
+        }
+    }
     @Test void onlyConfirmedDirectTakesCountAndReplayCannotDeliverTheSamePortionTwice(@TempDir Path directory) throws Exception {
         try (var bridge = new Bridge()) {
             var path = directory.resolve("direct-meal.json"); var state = station(0); var output = order(state, "lot:direct-meal");
@@ -135,10 +164,10 @@ class FrontierV3TemporalBakeryTest {
                 var outputAccount = ContainerResourceAccounts.id(staged.station().custody(ActorContainerItemOrder.StationPort.OUTPUT));
                 assertEquals(Map.of(b.output(), 1), pilot.withheldOutput(stock, List.of(staged.station())).get(outputAccount),
                         "a direct diner may use confirmed old output while newer unconfirmed output remains withheld");
-                assertFalse(pilot.allowsNeed(staged, collect(staged), outputStock(staged, Set.of(a.output(), b.output()))),
-                        "a resource publication ahead of machine adoption must not expose unconfirmed BAKE output");
+                assertTrue(pilot.allowsNeed(staged, collect(staged), outputStock(staged, Set.of(a.output(), b.output()))),
+                        "a partial collection can use the older confirmed lot; the newer lot stays withheld");
                 bridge.stages.put(b.output().value(), Stage.STORE);
-                await(pilot, () -> pilot.allowsNeed(staged, collect(staged), outputStock(staged, Set.of(a.output(), b.output()))));
+                await(pilot, () -> pilot.allowsOutputLots(staged.owner(), Set.of(a.output(), b.output())));
                 assertTrue(pilot.withheldOutput(stock, List.of(staged.station())).isEmpty());
 
                 var wrongPort = new CargoDeliveryNeed(staged.owner(), delivery.id(), new CargoDeliveryNeed.Supply(new ShipmentEndpoint.ProductionPort(
@@ -187,6 +216,8 @@ class FrontierV3TemporalBakeryTest {
      * ordering/replay is checked in BreadWorkflowTest, not fabricated here. */
     private static final class Bridge implements AutoCloseable {
         final Map<String, Stage> stages = new ConcurrentHashMap<>();
+        final Map<String, Order> orders = new ConcurrentHashMap<>();
+        final Map<String, Stage> terminal = new ConcurrentHashMap<>();
         final java.util.concurrent.CountDownLatch storeSignal = new java.util.concurrent.CountDownLatch(1);
         final java.util.concurrent.CountDownLatch storeResponse = new java.util.concurrent.CountDownLatch(1);
         final HttpServer server;
@@ -204,7 +235,10 @@ class FrontierV3TemporalBakeryTest {
                     return;
                 }
                 var order = JSON.fromJson(new String(request.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8), Order.class);
-                var body = JSON.toJson(new State(order, stages.getOrDefault(order.output(), Stage.SUPPLY), List.of())).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                var original = orders.computeIfAbsent(order.workflowId(), ignored -> order);
+                var stage = terminal.getOrDefault(order.workflowId(), stages.getOrDefault(order.output(), Stage.SUPPLY));
+                if (Set.of(Stage.CANCELLED, Stage.DONE, Stage.NO_DELIVERY).contains(stage)) terminal.put(order.workflowId(), stage);
+                var body = JSON.toJson(new State(original, stage, List.of())).getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 request.sendResponseHeaders(200, body.length);
                 try (var output = request.getResponseBody()) { output.write(body); }
             });

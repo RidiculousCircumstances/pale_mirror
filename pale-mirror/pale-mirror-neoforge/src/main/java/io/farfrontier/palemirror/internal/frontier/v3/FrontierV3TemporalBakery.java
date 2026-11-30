@@ -96,7 +96,13 @@ public final class FrontierV3TemporalBakery {
         if (manages(state)) return true;
         state.prepared(order, Optional.of(preparation));
         var plan = Base64.getEncoder().encodeToString(ProductionStationOwnerCodec.event(preparation));
-        orders.put(order.output(), new Entry(new Order(bootstrap.worldId().value() + "@" + incarnation.get(), state.home().value(), state.station().id().value(), order.sequence(), order.output().value(), plan)));
+        // A cancellation before Prepare leaves the station revision unchanged.
+        // A genuinely new submission must not query that closed workflow again.
+        // The physical sequence stays in the encoded owner command; the external
+        // execution identity is retained with Entry/Order for HTTP retries and
+        // checkpoint recovery, independently of that station command.
+        long attempt = Math.max(1, UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE);
+        orders.put(order.output(), new Entry(new Order(bootstrap.worldId().value() + "@" + incarnation.get(), state.home().value(), state.station().id().value(), attempt, order.output().value(), plan)));
         LOG.info("PM_TEMPORAL_BREAD planned={} batches={} materials={} workflow={}", order.output().value(), order.batches(), order.materials(),
                 orders.get(order.output()).order.workflowId());
         ready.run(); return true;

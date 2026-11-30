@@ -14,6 +14,9 @@ public final class BreadWorkflowProtocol {
         }
         public boolean sameCondition(Progress other) { return other != null && workflowId.equals(other.workflowId) && kind == other.kind && reason.equals(other.reason); }
     }
+    /** sequence is an opaque positive execution-attempt identity, not the
+     * physical station revision. The immutable plan carries that revision.
+     * HTTP retries and checkpoint recovery keep this same complete Order. */
     public record Order(String world, String home, String station, long sequence, String output, String plan) {
         public Order {
             for (var value : List.of(world, home, station, output, plan)) if (value.isBlank()) throw new IllegalArgumentException("empty bread order identity");
