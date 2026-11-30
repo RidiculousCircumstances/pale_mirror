@@ -145,9 +145,17 @@ final class FrontierV3OwnedGroupTrade {
                     .thenComparing(person -> !economy.permissions().permits(ResidentWorkKind.LOGISTICS, person.authority().owner().subject()))
                     .thenComparing(Comparator.comparingInt((FrontierV3OwnedGroupTradePlanning.Participant person) -> person.authority().profile().orElseThrow().capability(HumanCapability.LOGISTICS)).reversed())
                     .thenComparing(person -> person.authority().owner().subject()));
-            if (!people.isEmpty()) homes.add(new FrontierV3OwnedGroupTradePlanning.Home(transport, economy, resources, stock.sources, people, assets,
-                    foodPilot.withheldOutput(resources, bindings.homeStations(handle.owner.subject()).stream()
-                        .flatMap(value -> value.state().stream()).map(ProductionStationOwnerState::station).toList())));
+            if (!people.isEmpty()) {
+                int minimumFood = provisions.get(people.getFirst().authority().owner().subject());
+                // Total titled stock is an upper bound on withdrawable provisions.
+                // Only speculative single-person studies can be filtered here.
+                boolean minimumProspectiveRation = minimumFood == 0
+                        || resources.resources().totalQuantity(handle.owner.subject(), food.itemKind()) >= minimumFood;
+                var withheld = foodPilot.withheldOutput(resources, bindings.homeStations(handle.owner.subject()).stream()
+                        .flatMap(value -> value.state().stream()).map(ProductionStationOwnerState::station).toList());
+                homes.add(new FrontierV3OwnedGroupTradePlanning.Home(transport, economy, resources, stock.sources, people, assets,
+                        withheld, minimumProspectiveRation));
+            }
         }
         var sellers = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)
                 .filter(value -> value.state().isPresent() && bindings.resources().get(value.owner.subject()).state().isPresent())
@@ -162,7 +170,7 @@ final class FrontierV3OwnedGroupTrade {
         Optional<java.util.function.Consumer<FrontierV3OwnedGroupTradePlanning.CandidateOutcome>> outcomes = ActivityTrace.enabled(scope)
                 ? Optional.of(result -> ActivityTrace.record(scope, null, "group-trade-candidate", ActivityTrace.Kind.DECISION,
                     result.phase(), result.reason(), result.seller().value(), level.getGameTime(), state.revision(), result.route(),
-                    Map.of("dispatcher", result.dispatcher().value(), "item", result.item(), "crew", result.crew(), "pack", result.pack(),
+                    Map.of("dispatcher", result.dispatcher().value(), "item", result.item(), "crew", result.crew(), "pack", result.pack(), "prospective", result.prospective(),
                         "askRaw", result.askRaw(), "bidRaw", result.bidRaw(), "provisioning", result.provisioning(), "valuation", result.valuation())))
                 : Optional.empty();
         prepared = planning.advance(environment, new FrontierV3OwnedGroupTradePlanning.Input(environment.geometry(), state, bindings.resources().get(owner.owner.subject()).state().orElseThrow(),

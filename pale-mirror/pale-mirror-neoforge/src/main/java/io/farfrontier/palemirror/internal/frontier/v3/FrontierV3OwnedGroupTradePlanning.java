@@ -28,14 +28,15 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
     }
     record Home(TransportOwnerState transport, SettlementEconomyState economy, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources,
-            List<Participant> people, Map<SubjectId, Participant> assets, Map<SubjectId, Map<SubjectId, Integer>> unavailable) {
+            List<Participant> people, Map<SubjectId, Participant> assets, Map<SubjectId, Map<SubjectId, Integer>> unavailable,
+            boolean minimumProspectiveRation) {
         Home { unavailable = unavailable.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, value -> Map.copyOf(value.getValue()))); sources = Map.copyOf(sources); people = List.copyOf(people); assets = Map.copyOf(assets); }
     }
     record Input(FrontierWorldState geometry, TradeOwnerState buyer, ResourceStockState destination, Map<SubjectId, ResourceStockGenesis.Source> stores,
             FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing, List<FrontierV3OwnedTrade.Seller> sellers, long tick, List<Home> homes) {
         Input { stores = Map.copyOf(stores); sellers = List.copyOf(sellers); homes = List.copyOf(homes); }
     }
-    record CandidateOutcome(SubjectId seller, SubjectId dispatcher, String item, int crew, boolean pack, String phase,
+    record CandidateOutcome(SubjectId seller, SubjectId dispatcher, String item, int crew, boolean pack, boolean prospective, String phase,
             String reason, String route, long askRaw, long bidRaw, Map<String, Object> provisioning, Map<String, Object> valuation) { }
     private record Candidate(FrontierV3OwnedTrade.Seller seller, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
             Home home, List<Participant> crew, Optional<TransportAsset> asset, boolean prospective) { Candidate { crew = List.copyOf(crew); } }
@@ -195,7 +196,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     var price = GoodsParticipantPricing.ask(seller.trade().participant(), commodity);
                     if (bid.limit().compareTo(price) < 0 || cash < price.raw()) continue;
                     var ask = new GoodsParticipantPolicy.Intent(bid.itemKind(), GoodsTradeOrder.Side.SELL, bid.quantity(), price);
-                    for (var home : input.homes()) if (!home.people().isEmpty() && home.transport().job().isEmpty()
+                    for (var home : input.homes()) if (!home.people().isEmpty() && home.minimumProspectiveRation() && home.transport().job().isEmpty()
                             && (home.transport().owner().subject().equals(seller.trade().owner().subject())
                                 || home.transport().owner().subject().equals(input.buyer().owner().subject())))
                         choices.add(new Candidate(seller, ask, bid, home, List.of(home.people().getFirst()), Optional.empty(), true));
@@ -661,7 +662,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         CandidateOutcome outcome(String phase, String reason) {
             var choice = candidates.getFirst();
             return new CandidateOutcome(choice.seller().trade().owner().subject(), choice.home().transport().owner().subject(),
-                    choice.ask().itemKind(), choice.crew().size(), choice.asset().isPresent(), phase, reason,
+                    choice.ask().itemKind(), choice.crew().size(), choice.asset().isPresent(), choice.prospective(), phase, reason,
                     routeReason, choice.ask().limit().raw(), choice.bid().limit().raw(), provisionObservation, valuation);
         }
 
@@ -1016,6 +1017,8 @@ final class FrontierV3OwnedGroupTradePlanning {
         if (seller == null || input.buyer().quoteExpires() <= input.tick()) return false;
         var bid = input.buyer().intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY && value.itemKind().equals(prior.bid().itemKind())).findFirst().orElse(null);
         if (bid == null) return false;
+        if (prior.prospective() && input.homes().stream().anyMatch(home ->
+                home.transport().owner().equals(prior.home().transport().owner()) && !home.minimumProspectiveRation())) return false;
         var ask = currentAsk(input, seller, prior, bid);
         return ask != null && ask.limit().raw() <= availableCash(input);
     }
@@ -1069,7 +1072,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var choice = current.candidates.getFirst();
             result.put("seller", choice.seller().trade().owner().subject().value()); result.put("item", choice.ask().itemKind());
             result.put("dispatcher", choice.home().transport().owner().subject().value()); result.put("crew", choice.crew().size());
-            result.put("pack", choice.asset().isPresent());
+            result.put("pack", choice.asset().isPresent()); result.put("prospective", choice.prospective());
         }
         return Map.copyOf(result);
     }

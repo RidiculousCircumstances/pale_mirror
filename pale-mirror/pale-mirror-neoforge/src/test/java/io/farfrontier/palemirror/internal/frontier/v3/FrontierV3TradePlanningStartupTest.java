@@ -52,7 +52,7 @@ class FrontierV3TradePlanningStartupTest {
         var actuation = new ActorActuationFacts(boot.worldId(), person, location, Optional.empty(), Optional.empty(), false);
         var worker = new FrontierV3OwnedGroupTradePlanning.Participant(authority, actuation, Optional.of(ResidentNutrition.nourishedAtTick(0)));
         var home = new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(carrier, Set.of(person), Map.of()),
-                null, store, Map.of(), List.of(worker), Map.of(), Map.of());
+                null, store, Map.of(), List.of(worker), Map.of(), Map.of(), false);
         var geometry = FrontierWorldState.initial(boot);
         var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {});
         group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
@@ -63,6 +63,17 @@ class FrontierV3TradePlanningStartupTest {
         seller = seller.quoted(seller.participant(), List.of(affordable), 100);
         group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
                 List.of(new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Set.of())), 0, List.of(home)));
-        assertFalse(group.complete());
+        assertFalse(group.complete(), "a genuine offer retains its study while provisions can still be produced");
+
+        seller = seller.quoted(seller.participant(), List.of(), 100);
+        var harvest = new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Set.of("minecraft:wheat"));
+        group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
+                List.of(harvest), 0, List.of(home)));
+        assertTrue(group.complete(), "a forecast harvest has no route study while the crew cannot feed itself");
+        var fedHome = new FrontierV3OwnedGroupTradePlanning.Home(home.transport(), null, store, Map.of(),
+                List.of(worker), Map.of(), Map.of(), true);
+        group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
+                List.of(harvest), 0, List.of(fedHome)));
+        assertFalse(group.complete(), "the speculative study becomes eligible when the crew can depart");
     }
 }
