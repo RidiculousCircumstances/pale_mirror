@@ -64,6 +64,28 @@ class PedestrianPlanningDemandTest {
         assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, PedestrianRoutePlanning.query(islands, start, target).status(),
                 "the previous immutable knowledge still has its gap");
     }
+    @Test void anArrivingSurveyDoesNotDropOtherRequestedColumnsOfALiveRoute() {
+        var start = SurfaceAnchor.at(1, 63, 1);
+        var target = SurfaceAnchor.at(55, 63, 1);
+        var geometry = coverageGround(new Object(), Set.of(new PedestrianGeometryRevision.Region(0, 0),
+                new PedestrianGeometryRevision.Region(3, 0)), false, false);
+        var request = PedestrianRouteRequest.of(geometry, start, target, PedestrianRouteExtent.ESTIMATE);
+        var demand = PedestrianDemandKey.of(request);
+        try (var planner = new CooperativePedestrianPlanner()) {
+            planner.retainDemandKeys(Set.of(demand));
+            assertEquals(PedestrianRouteResult.Status.PLANNING, planner.query(request, PedestrianPlanningService.ORDINARY).status());
+            planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+            var stillMissing = new BlockPosition(40, 63, 8);
+            assertEquals(Set.of(new BlockPosition(24, 63, 8), stillMissing), planner.knowledgeDemands(Set.of(demand)));
+            planner.drainChanges();
+            planner.coverageObserved(Set.of(new PedestrianGeometryRevision.Region(1, 0)));
+            assertEquals(Set.of(stillMissing), planner.knowledgeDemands(Set.of(demand)));
+            assertEquals(Set.of(demand), planner.knowledgeConsumers(new PedestrianGeometryRevision.Region(2, 0), Set.of(demand)));
+            assertTrue(planner.drainChanges().stream().anyMatch(change -> change.kind() == PedestrianPlanningChange.Kind.INVALIDATED));
+            planner.discardUnobserved(request);
+            assertTrue(planner.knowledgeDemands(Set.of(demand)).isEmpty());
+        }
+    }
     @Test void coarseConnectivityCannotAuthorizeAWallOrSuppressMissingEndpointObservation() {
         var all = Set.of(new PedestrianGeometryRevision.Region(0, 0), new PedestrianGeometryRevision.Region(1, 0),
                 new PedestrianGeometryRevision.Region(2, 0));
