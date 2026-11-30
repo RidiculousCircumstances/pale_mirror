@@ -933,9 +933,12 @@ class PedestrianWorkerPlanningTest {
         fairness.owners(request -> request.equals(other) ? b : a);
         var queued = new ArrayDeque<>(List.of(first, second, other));
         for (var request : queued) fairness.requested(request, PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
-        assertEquals(first, fairness.take(queued));
-        assertEquals(other, fairness.take(queued));
-        assertEquals(second, fairness.take(queued));
+        assertEquals(first, fairness.take(queued, request -> true));
+        assertEquals(other, fairness.take(queued, request -> true));
+        assertNull(fairness.take(queued, request -> !request.equals(second)),
+                "a search waiting for regional capacity does not receive another grant");
+        assertEquals(List.of(second), List.copyOf(queued), "the computed prefix remains eligible once capacity returns");
+        assertEquals(second, fairness.take(queued, request -> true));
     }
 
     @Test void shutdownRejectsLateResultsWithoutWaitingForTheWorkerOrLosingABound() {

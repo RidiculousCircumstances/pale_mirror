@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner;
 
 /** Bounded, work-conserving admission and weighted rotation; no resident or job knowledge. */
@@ -183,9 +184,10 @@ final class PedestrianPlanningFairness {
         // grant can rotate normally without manufacturing lost search work.
         if (completed == quantum || cpuYielded) served.add(request);
     }
-    PedestrianRouteRequest take(Collection<PedestrianRouteRequest> ready) {
+    PedestrianRouteRequest take(Collection<PedestrianRouteRequest> ready, Predicate<PedestrianRouteRequest> runnable) {
         int occupied = 0;
-        for (var request : ready) occupied |= 1 << lane(request).ordinal();
+        for (var request : ready) if (runnable.test(request)) occupied |= 1 << lane(request).ordinal();
+        if (occupied == 0) return null;
         for (int i = 0; i < ROTATION.size(); i++) {
             var lane = ROTATION.get(cursor);
             cursor = (cursor + 1) % ROTATION.size();
@@ -195,7 +197,7 @@ final class PedestrianPlanningFairness {
             PedestrianRouteRequest selected = null;
             ScheduledExecutionOwner selectedOwner = null;
             for (var request : ready) {
-                if (lane(request) != lane) continue;
+                if (lane(request) != lane || !runnable.test(request)) continue;
                 var owner = ownerOf.apply(request);
                 if (selected == null || compareOwners(owner, selectedOwner, previous) < 0) {
                     selected = request;

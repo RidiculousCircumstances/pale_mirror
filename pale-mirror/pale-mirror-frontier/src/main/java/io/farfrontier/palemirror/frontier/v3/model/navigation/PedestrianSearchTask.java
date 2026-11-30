@@ -36,6 +36,7 @@ final class PedestrianSearchTask {
     boolean lightweightRetention() { return lightweight; }
     /** Published phase only: never lock a running worker to classify it. */
     boolean initialLocalProbe() { return lightweight && progress.phase().equals("LOCAL"); }
+    boolean prepareWarmItinerary() { return search.prepareWarmItinerary(); }
     boolean holdsHeavyPermit() { return heavyPermit; }
     boolean awaitingHeavyPermit() { return !heavyPermit && stage.equals("PLANNING_HEAVY_CAPACITY"); }
 

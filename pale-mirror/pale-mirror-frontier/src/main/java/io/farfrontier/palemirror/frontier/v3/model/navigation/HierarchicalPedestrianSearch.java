@@ -309,6 +309,12 @@ public final class HierarchicalPedestrianSearch {
                 dependencies.put(tile, geometry.regionalRevision().map(value -> value.at(tile.x(), tile.z())).orElse(geometry.version()));
                 if (!geometry.bounds().contains(endpoint.support()) || geometry.supportExcluded(endpoint))
                     return finish(PedestrianRouteResult.Status.NO_PATH, "ENDPOINT_KNOWN_REMOVED_OR_FORBIDDEN");
+                // A complete graph under this revision already proved the
+                // endpoint. Keep the ordinary checks for partially known tiles.
+                if (itineraryJoin != null && warmItinerary) {
+                    var cached = regionCache.completed(geometry, tile);
+                    if (cached != null && !cached.unknown() && cached.component(endpoint) >= 0) continue;
+                }
                 if (!geometry.knowsSupport(endpoint) || !geometry.clearanceKnown(endpoint)) {
                     return endpointKnowledgeWait();
                 }
@@ -640,18 +646,25 @@ public final class HierarchicalPedestrianSearch {
             }
         }
         if (reusePrepared) return;
-        if (itineraries != null) {
-            var candidates = itineraries.snapshot(geometry);
-            if (!candidates.isEmpty()) {
-                var join = new PedestrianMacroSearch(candidates, geometry, regionCache, start, target, dependencies::put);
-                boolean warm = join.warmCandidate();
-                if (!localPending || warm) {
-                    reusePrepared = true; heavyRetention = true;
-                    itineraryJoin = join; warmItinerary = warm;
-                }
-            }
-        }
+        prepareItinerary(localPending);
         if (!localPending) reusePrepared = true;
+    }
+    /** Warm promotion is owner-side and reads only completed cache entries. */
+    synchronized boolean prepareWarmItinerary() {
+        return !reusePrepared && !multipleTargets() && prepareItinerary(true);
+    }
+    private boolean prepareItinerary(boolean requireWarm) {
+        if (itineraries == null) return false;
+        if (requireWarm && (regionCache.completed(geometry, PedestrianRegion.Tile.at(start)) == null
+                || regionCache.completed(geometry, PedestrianRegion.Tile.at(target)) == null)) return false;
+        var candidates = itineraries.snapshot(geometry);
+        if (candidates.isEmpty()) return false;
+        var join = new PedestrianMacroSearch(candidates, geometry, regionCache, start, target, dependencies::put);
+        boolean warm = join.warmCandidate();
+        if (requireWarm && !warm) return false;
+        reusePrepared = true; heavyRetention = true;
+        itineraryJoin = join; warmItinerary = warm;
+        return true;
     }
     private void prepareLocalReuse() {
         if (!localReuseChecked && localSearch != null && work == 0) {
