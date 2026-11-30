@@ -94,6 +94,10 @@ final class FrontierV3OwnedBodyTravel {
     private Set<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea> admittedPassages;
     private final FrontierV3GeographicBodyLanding landing = new FrontierV3GeographicBodyLanding();
     private String gate = "IDLE";
+    private volatile long preparationPasses;
+    private volatile String preparationStage = "NONE";
+    private long preparationStartedNanos, geometryRejections, goalRejections;
+    private String lastGeometryChanges = "";
     FrontierV3OwnedBodyTravel(FrontierV3ResidentOwners.ResidentHandle resident, FrontierV3OwnedBodyConfirmation confirmation, Source source, Runnable ready,
             java.util.function.LongConsumer travelDue) {
         this.resident = resident; this.confirmation = confirmation; this.source = source; this.ready = ready;
@@ -103,6 +107,16 @@ final class FrontierV3OwnedBodyTravel {
     /** Passive retained evidence only: inspection must not retry or survey terrain. */
     Map<String, Object> routeDiagnostic() {
         var facts = new LinkedHashMap<String, Object>();
+        facts.put("preparationPasses", preparationPasses);
+        facts.put("preparationStage", preparationStage);
+        facts.put("geometryRejections", geometryRejections);
+        facts.put("goalRejections", goalRejections);
+        facts.put("lastGeometryChanges", lastGeometryChanges);
+        if (preparation != null) {
+            facts.put("preparationDone", preparation.isDone());
+            facts.put("preparationAgeMillis", Math.max(0, System.nanoTime() - preparationStartedNanos) / 1_000_000);
+        }
+        if (retained != null) facts.put("retainedOrder", retained.order().toString());
         if (blocked != null) {
             var failure = blocked.rejection();
             facts.put("status", failure.failure().name()); facts.put("reason", blocked.reason());
@@ -187,7 +201,7 @@ final class FrontierV3OwnedBodyTravel {
         blocked = null;
         var origin = body.location().supportingSurface();
         if (retained != null && (!retained.grant().equals(selected.grant()) || !retained.order().equals(selected.order())
-                || retained.urgency() != selected.urgency() || !origin.equals(preparationOrigin))) clear();
+                || retained.urgency() != selected.urgency() || !origin.equals(preparationOrigin))) { goalRejections++; clear(); }
         routeKey(state);
         if (forecastWait != null) {
             if (forecastWait.dependency.filter(value -> !value.isDone()).isPresent()) { gate = "WAITING_GEOGRAPHIC_FORECAST"; return true; }
@@ -241,6 +255,16 @@ final class FrontierV3OwnedBodyTravel {
                     : KnownPedestrianRouteKnowledge.sameGeometryInputs(route.goal().geometry(), geometry, route.regions());
             if (!currentGeometry || !route.profile().equals(body.location().navigationProfile())
                     || !route.path().isEmpty() && !route.path().getFirst().equals(body.location().supportingSurface())) {
+                geometryRejections++;
+                var before = route.goal().geometry();
+                var changed = new ArrayList<String>();
+                if (before.forest() != geometry.forest()) changed.add("forest");
+                if (before.resourceSites() != geometry.resourceSites()) changed.add("resourceSites");
+                if (before.extractionSites() != geometry.extractionSites()) changed.add("extractionSites");
+                if (before.navigationGeometry() != geometry.navigationGeometry()) changed.add("navigationGeometry");
+                if (before.siteUses() != geometry.siteUses()) changed.add("siteUses");
+                if (before.physicalDeltas() != geometry.physicalDeltas()) changed.add("physicalDeltas");
+                lastGeometryChanges = String.join(",", changed);
                 clear(); gate = "REVALIDATING_COLD_ROUTE"; return true;
             }
             if (route.settling().isPresent()) {
@@ -327,6 +351,9 @@ final class FrontierV3OwnedBodyTravel {
     private void prepare(FrontierV3ResidentEnvironment environment, Goal selected, ActorLocation location, SurfaceAnchor origin,
             Optional<ActorColdTravel.Vacancy> vacancy) {
         retained = selected;
+        preparationStartedNanos = System.nanoTime();
+        preparationPasses = 0;
+        preparationStage = "QUEUED";
         preparationOrigin = origin;
         speculative = vacancy.isEmpty();
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(key);
@@ -334,7 +361,10 @@ final class FrontierV3OwnedBodyTravel {
                 vacancy.isPresent() ? selected.urgency() : ScheduledExecutionUrgency.BACKGROUND, () -> {
             Supplier<PedestrianRoutePlanning.Prepared<Optional<Route>>> read = () -> PedestrianRoutePlanning.prepare(view, reads, () -> {
                 try {
+                    preparationPasses++;
+                    preparationStage = "KNOWLEDGE";
                     var knowledge = selected.knowledge().get();
+                    preparationStage = "SUPPORT";
                     var landing = vacancy.isPresent()
                             ? PedestrianVerticalSettlement.confirmed(location, knowledge.geometry())
                             : Optional.<SurfaceAnchor>empty();
@@ -356,8 +386,10 @@ final class FrontierV3OwnedBodyTravel {
                         return Optional.of(refined.corridor().isPresent() ? Route.geographic(selected, refined.corridor().orElseThrow(), location.navigationProfile())
                                 : new Route(selected, refined.local(), location.navigationProfile()));
                     }
+                    preparationStage = selected.routeHint().isEmpty() ? "ROUTE" : "JOIN_ROUTE_HINT";
                     var path = selected.routeHint().isEmpty() ? knowledge.plannedSegment(origin, selected.order())
                             : KnownRouteJoining.path(knowledge, origin, selected.order(), selected.routeHint(), true);
+                    preparationStage = "RESULT";
                     return Optional.of(new Route(selected, path, location.navigationProfile()));
                 } catch (FrontierV3GeographicTravel.Waiting wait) {
                     return Optional.of(Route.waiting(selected, location.navigationProfile(), wait));
