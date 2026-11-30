@@ -145,8 +145,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     /** Shared generator evaluation, sliced on the existing preparation lane. */
     private synchronized boolean passage(TravelCorridor.Point a, TravelCorridor.Point b) {
         if (a.equals(b)) return true;
-        if (a.x() > b.x() || a.x() == b.x() && a.z() > b.z()) { var swap=a; a=b; b=swap; }
-        var key = new PassageKey(a,b); var pending = passages.get(key);
+        var key = passageKey(a,b); var pending = passages.get(key);
         if (pending == null) {
             if (passages.size() >= 1024) {
                 var retired=passages.entrySet().stream().filter(e -> e.getValue().isDone()).findFirst();
@@ -164,6 +163,13 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         if (!pending.isDone()) throw new Waiting(Optional.of(pending));
         return pending.join();
     }
+    private static PassageKey passageKey(TravelCorridor.Point a, TravelCorridor.Point b) {
+        return a.x()>b.x() || a.x()==b.x() && a.z()>b.z() ? new PassageKey(b,a) : new PassageKey(a,b);
+    }
+    private synchronized Optional<Boolean> knownPassage(TravelCorridor.Point a, TravelCorridor.Point b) {
+        var value=passages.get(passageKey(a,b));
+        return value!=null && value.isDone() ? Optional.of(value.join()) : Optional.empty();
+    }
     private boolean dry(GeographicSurfacePassage.Column column) {
         // A generator clone has mutable noise internals. Only one bounded column
         // evaluation uses it at a time; no thread waits for a whole route/field.
@@ -175,17 +181,10 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             dryColumns.put(column,value); return value;
         }
     }
-    private boolean graphPassages(Image atlas, TravelCorridor route) {
-        for (int i=1;i<route.points().size();i++) {
-            var a=route.points().get(i-1);var b=route.points().get(i);
-            if (!passage(a,b)) {
-                int ax=(int)Math.floor(a.x()/atlas.cellSize())-atlas.minCellX(), az=(int)Math.floor(a.z()/atlas.cellSize())-atlas.minCellZ();
-                int bx=(int)Math.floor(b.x()/atlas.cellSize())-atlas.minCellX(), bz=(int)Math.floor(b.z()/atlas.cellSize())-atlas.minCellZ();
-                synchronized(this) { excludedArcs.add(GeographicTravelGraph.arcKey(az*atlas.width()+ax,bz*atlas.width()+bx)); }
-                return false;
-            }
-        }
-        return true;
+    private synchronized void excludeArc(Image atlas, TravelCorridor.Point a, TravelCorridor.Point b) {
+        int ax=(int)Math.floor(a.x()/atlas.cellSize())-atlas.minCellX(), az=(int)Math.floor(a.z()/atlas.cellSize())-atlas.minCellZ();
+        int bx=(int)Math.floor(b.x()/atlas.cellSize())-atlas.minCellX(), bz=(int)Math.floor(b.z()/atlas.cellSize())-atlas.minCellZ();
+        excludedArcs.add(GeographicTravelGraph.arcKey(az*atlas.width()+ax,bz*atlas.width()+bx));
     }
     /** A caller suspends its operation on the named future; no leased thread waits for another worker. */
     static final class Waiting extends RuntimeException {
@@ -205,31 +204,42 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     String policyIdentity() { return build.identity; }
     /** Called from an existing preparation worker. Only coarse forecast work is shared here. */
     Estimate estimate(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets) {
+        return estimate(from,targets,false);
+    }
+    record NextLeg(TravelCorridor corridor) { }
+    NextLeg nextLeg(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets) {
+        return new NextLeg(estimate(from,targets,true).corridor());
+    }
+    private Estimate estimate(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, boolean movement) {
         var avoided = environment.geometry().navigationGeometry().passages().stream().map(PassageRefinementArea::area).collect(java.util.stream.Collectors.toUnmodifiableSet());
         if (!avoided.isEmpty()) {
-            try { return estimate(from, targets, avoided); }
+            try { return estimate(from, targets, avoided, movement); }
             catch (Unavailable unavailable) { if (unavailable.status != GeographicTravelGraph.Status.NO_FORECAST_ROUTE) throw unavailable; }
         }
         // A coarse mask is advisory. Its exhaustion leaves the original corridor for bounded local refinement.
-        return estimate(from, targets, Set.of());
+        return estimate(from, targets, Set.of(), movement);
     }
-    private Estimate estimate(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, Set<WorldBounds> avoided) {
+    private Estimate estimate(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, Set<WorldBounds> avoided, boolean movement) {
         var imageFuture = image();
         if (imageFuture.isEmpty() || !imageFuture.orElseThrow().isDone()) throw new Waiting(imageFuture);
         var atlas = imageFuture.orElseThrow().join();
+        Waiting deferred = null;
         var targetByCell = new LinkedHashMap<Integer, io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor>();
         for (var target : targets) for (int cell : atlas.candidates(point(target))) {
             var centre = atlas.graph().point(cell).orElseThrow();
-            if (!passage(centre, point(target))) continue;
+            // A far endpoint remains advisory. Only an already completed
+            // refusal removes this connector; preparing the tail cannot gate departure.
+            if (movement && knownPassage(centre,point(target)).filter(value -> !value).isPresent()) continue;
             var previous = targetByCell.get(cell);
             if (previous == null || centre.distance(point(target)) < centre.distance(point(previous))) targetByCell.put(cell,target);
         }
         var targetCells = List.copyOf(targetByCell.keySet());
-        if (targetCells.isEmpty()) throw new Unavailable(GeographicTravelGraph.Status.MISSING_GEOGRAPHY, "forecast has no land at the requested endpoint");
+        if (targetCells.isEmpty() && deferred != null) throw deferred;
+        if (targetCells.isEmpty()) throw new Unavailable(movement ? GeographicTravelGraph.Status.NO_FORECAST_ROUTE : GeographicTravelGraph.Status.MISSING_GEOGRAPHY, "forecast has no usable endpoint connector");
         var fieldFuture = goals(atlas, targetCells, avoided);
         if (fieldFuture.isEmpty() || !fieldFuture.orElseThrow().isDone()) throw new Waiting(fieldFuture);
         var field = fieldFuture.orElseThrow().join();
-        Estimate best = null;
+        Estimate best = null; double bestCost=Double.POSITIVE_INFINITY;
         for (int start : atlas.candidates(from)) {
             var centre = atlas.graph().point(start).orElseThrow();
             if (avoided.stream().anyMatch(area -> !area.contains(new io.farfrontier.palemirror.frontier.v3.model.BlockPosition((int)Math.floor(from.x()), 0, (int)Math.floor(from.z())))
@@ -237,22 +247,53 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             var found = field.from(start);
             if (found.status() != GeographicTravelGraph.Status.READY) continue;
             var route = found.corridor().orElseThrow(); var last = route.points().getLast();
-            if (!passage(from, centre)) continue;
-            if (!graphPassages(atlas, route)) throw new Waiting(Optional.empty());
+            if (movement) {
+                try { if (!passage(from, centre)) continue; }
+                catch (Waiting pending) { if (deferred == null) deferred=pending; continue; }
+            }
             int goalX=(int)Math.floor(last.x()/atlas.cellSize())-atlas.minCellX(), goalZ=(int)Math.floor(last.z()/atlas.cellSize())-atlas.minCellZ();
             var target = targetByCell.get(goalZ*atlas.width()+goalX);
             if (target == null) throw new IllegalStateException("prepared geographic goal lost its validated endpoint connector");
             var points = new ArrayList<TravelCorridor.Point>(); var costs = new ArrayList<Double>(); points.add(from);
             for (int index = 0; index < route.points().size(); index++) {
                 var next = route.points().get(index);
-                if (points.getLast().equals(next)) continue;
+                if (points.getLast().equals(next) || index==0
+                        && Math.hypot(from.x()-next.x(),from.z()-next.z())<1e-7) continue;
                 costs.add(index == 0 ? points.getLast().distance(next) : route.costs().get(index - 1)); points.add(next);
             }
             var end = point(target);
             if (!points.getLast().equals(end)) { costs.add(points.getLast().distance(end)); points.add(end); }
-            var estimate = new Estimate(target, new TravelCorridor(atlas.identity(), points, costs));
-            if (best == null || estimate.corridor().totalCost() < best.corridor().totalCost()) best = estimate;
+            var full = new TravelCorridor(atlas.identity(), points, costs);
+            var accepted = full;
+            if (movement && points.size()>1) {
+                try {
+                    if (!passage(points.get(0),points.get(1))) {
+                        // This first transition is a graph arc only when the
+                        // retained contact already coincides with its centre.
+                        if (Math.hypot(from.x()-centre.x(),from.z()-centre.z())<1e-7 && route.points().size()>1) {
+                            excludeArc(atlas,route.points().get(0),route.points().get(1));
+                            throw new Waiting(Optional.empty());
+                        }
+                        if (from.x()==centre.x() && from.z()==centre.z() && route.points().size()==1)
+                            deferred=new Waiting(Optional.empty()); // reselect without the rejected endpoint connector
+                        continue;
+                    }
+                } catch (Waiting pending) { if (deferred == null) deferred=pending; continue; }
+                accepted=full.prefix(costs.getFirst());
+                // Only one lookahead transition. It shares the same producer
+                // and memo, but cannot block the current validated departure.
+                int lookahead = Math.hypot(from.x()-centre.x(),from.z()-centre.z())<1e-7 ? 1 : 0;
+                if (lookahead+1<route.points().size()) try {
+                    var a=route.points().get(lookahead); var b=route.points().get(lookahead+1);
+                    if (!passage(a,b)) excludeArc(atlas,a,b);
+                } catch (Waiting pending) { /* addressed producer continues */ }
+                else if (route.points().size()==1 && Math.hypot(from.x()-centre.x(),from.z()-centre.z())>=1e-7)
+                    try { passage(centre,point(target)); } catch (Waiting pending) { /* final connector is only lookahead */ }
+            }
+            var estimate = new Estimate(target, accepted);
+            if (best == null || full.totalCost() < bestCost) { best = estimate; bestCost=full.totalCost(); }
         }
+        if (best == null && deferred != null) throw deferred;
         if (best == null) throw new Unavailable(GeographicTravelGraph.Status.NO_FORECAST_ROUTE, "geographic endpoint components are disconnected");
         return best;
     }

@@ -413,3 +413,34 @@ elapsed time is not refunded and destination arrival is not awarded. The ordinar
 consumer then replans with v2 from that contact. This repairs forecast validity,
 not backwards save-format compatibility or a second navigation implementation.
 Native recovery and sustained food/trade renewal are still pending this increment.
+
+
+## Separate economic forecast from execution of the next transition
+
+Native v2 exposed an excessive preparation barrier: all economic ETA queries
+launched strict full-corridor/connector validation. The atlas completed, but
+75–92 segment futures competed while no goal field had yet been issued. This
+was progress, not a dead worker; waiting longer would only measure the cost of
+the wrong full-path prerequisite. Retained geographic-policy-native/follow
+captures bind this finding to c65c48c76 in the same world.
+
+The shared service now exposes distinct advisory Estimate and executable NextLeg.
+Trade ETA, group itinerary and HOT steering keep a full advisory corridor with
+its real terminal target. They exclude already rejected wet arcs but never assert
+physical arrival. Only body travel asks for NextLeg: the final connector remains advisory until
+it becomes the next transition (or one-step lookahead). Already completed refusals
+remove their endpoint candidates; pending candidates remain possible. A completed
+current prefix can depart immediately. Only that first transition is mandatory; at most
+one subsequent graph transition is prefetched. A wet graph transition is excluded
+and replanned, including when an advisory local mask is exhausted. Negative
+selection cannot hide pending alternatives. A landed intermediate contact resumes
+the same semantic order toward its original final approach, not toward the prefix
+endpoint. Coarse-height mismatch at identical x/z does not produce repeated
+vertical-only legs. No extra queue, pool or scheduler-policy change is introduced.
+
+ModLens CLI was unavailable because its config still points at a removed checkout
+key. The actual existing NeoForm1.21.1/NeoForge21.1.248 prepared sources were read
+locally instead: NoiseBasedChunkGenerator.getBaseHeight delegates to a newly
+constructed NoiseChunk for each requested column/predicate. This supports keeping
+strict generator checks out of every economic ETA request, not weakening actual
+movement checks. The local tool-path repair is not this game-code increment.

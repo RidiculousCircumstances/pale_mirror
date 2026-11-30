@@ -404,7 +404,7 @@ final class FrontierV3OwnedBodyTravel {
                         // COLD body through a building's final collision boundary.
                         var end = selected.corridor().orElseThrow().points().getLast();
                         var approach = SurfaceAnchor.at((int) Math.floor(end.x()), (int) Math.floor(end.y()) - 1, (int) Math.floor(end.z()));
-                        var estimate = environment.geographicTravel().orElseThrow().estimate(from, List.of(approach));
+                        var estimate = environment.geographicTravel().orElseThrow().nextLeg(from, List.of(approach));
                         var refined = io.farfrontier.palemirror.frontier.v3.model.navigation.travel.GeographicRouteRefinement.prepare(selected.geometry().navigationGeometry().passages(),
                                 knowledge.routeToAnyRequest(origin, List.of(origin)).geometry(), origin, estimate.corridor());
                         return Optional.of(refined.corridor().isPresent() ? Route.geographic(selected, refined.corridor().orElseThrow(), location.navigationProfile())
