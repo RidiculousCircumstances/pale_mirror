@@ -113,7 +113,7 @@ public final class ExpeditionProvisioning {
         Refusal refusal = Math.addExact(shared, supplies.values().stream().mapToInt(PersonalSupply::loadFoodItems)
                 .reduce(0, Math::addExact)) > availableFood
                 ? Refusal.FOOD_STOCK : transport == Transport.PACK_ANIMAL && !animalAvailable
-                ? Refusal.NO_TRANSPORT : transport == Transport.PACK_ANIMAL && animalSlots > Math.min(policy.packAnimalStackSlots(), actualAssetSlots)
+                ? Refusal.NO_TRANSPORT : transport == Transport.PACK_ANIMAL && animalSlots > policy.packLoadSlots(actualAssetSlots)
                 ? Refusal.CAPACITY : Refusal.NONE;
         return new Plan(food.itemKind(), duration, supplies, shared, cargoStackSlots, transport, refusal);
     }

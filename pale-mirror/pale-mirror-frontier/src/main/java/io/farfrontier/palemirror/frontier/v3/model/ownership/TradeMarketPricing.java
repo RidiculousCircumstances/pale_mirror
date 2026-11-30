@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.market.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPriority;
 import java.util.*;
 
 /** Qualified transport advice, not an order, route authority or resource hold.
@@ -84,35 +85,61 @@ public final class TradeMarketPricing {
         }
         public static Context empty() { return new Context(Map.of(), Map.of(), Map.of()); }
     }
-    record Need(long quantity, long deadline) {
+    record Need(long quantity, long deadline, long urgentDeadline) {
         private Need join(Need other) {
-            return new Need(Math.max(quantity, other.quantity), Math.min(deadline, other.deadline));
+            return new Need(Math.max(quantity, other.quantity), Math.min(deadline, other.deadline),
+                    Math.min(urgentDeadline, other.urgentDeadline));
         }
     }
     static Map<String, Need> interchangeableFuelNeeds(Collection<ProductionCatalog.Fuel> fuels, SupplyPlanner.Plan plan) {
         long heat = 0;
         long deadline = Long.MAX_VALUE;
+        long urgentDeadline = Long.MAX_VALUE;
         for (var fuel : fuels) {
             var demand = plan.demands().get(fuel.itemKind());
             if (demand == null || !demand.reasons().contains(SupplyPlanner.Reason.PRODUCTION_FUEL)) continue;
-            long missing = Math.max(0, Math.max(demand.purchase(), demand.recoveryProduction())
-                    - plan.preferredPurchaseQuantities().getOrDefault(fuel.itemKind(), 0L));
+            long chosen = plan.preferredPurchaseQuantities().getOrDefault(fuel.itemKind(), 0L);
+            long missing = Math.max(0, Math.max(demand.purchase(), demand.recoveryProduction()) - chosen);
             if (missing == 0) continue;
             heat = Math.addExact(heat, Math.multiplyExact(missing, fuel.burnTicks()));
             deadline = Math.min(deadline, demand.deadlineTicks());
+            if (demand.urgent(Long.MAX_VALUE) && demand.urgentPurchase() > chosen)
+                urgentDeadline = Math.min(urgentDeadline, demand.deadlineTicks());
         }
         if (heat == 0) return Map.of();
         var result = new HashMap<String, Need>();
         for (var fuel : fuels) if (plan.demands().containsKey(fuel.itemKind()))
-            result.put(fuel.itemKind(), new Need(Math.ceilDiv(heat, fuel.burnTicks()), deadline));
+            result.put(fuel.itemKind(), new Need(Math.ceilDiv(heat, fuel.burnTicks()), deadline, urgentDeadline));
         return Map.copyOf(result);
     }
     private static Need need(SupplyPlanner.Plan plan, Map<String, Need> alternatives, String item) {
         var required = plan.require(item);
         var direct = new Need(Math.addExact(required.production(), Math.max(required.purchase(), required.recoveryProduction())),
-                required.deadlineTicks());
+                required.deadlineTicks(), required.urgent(Long.MAX_VALUE) ? required.deadlineTicks() : Long.MAX_VALUE);
         var substitute = alternatives.get(item);
         return substitute == null ? direct : direct.join(substitute);
+    }
+    public static Map<String, SupplyPriority> supplyPriorities(FrontierRuleset rules, Optional<SettlementProductionPlan> decision,
+            Collection<GoodsParticipantPolicy.Intent> intents) {
+        var alternatives = decision.map(plan -> interchangeableFuelNeeds(rules.production().fuels(), plan.supply())).orElseGet(Map::of);
+        var priorities = new HashMap<String, SupplyPriority>();
+        for (var bid : intents) {
+            if (bid.side() != GoodsTradeOrder.Side.BUY) continue;
+            var item = bid.itemKind();
+            var policy = rules.goodsTrade().supplyPlanning().commodities().get(item);
+            long lead = policy == null ? 0 : policy.leadTicks();
+            var demand = decision.map(plan -> plan.supply().demands().get(item));
+            long target = decision.map(plan -> plan.targets().getOrDefault(item, (long) bid.quantity())).orElse((long) bid.quantity());
+            var direct = SupplyPriority.from(bid.quantity(), target, demand, lead);
+            var substitute = alternatives.get(item);
+            if (substitute != null) {
+                var tier = substitute.urgentDeadline() <= lead ? SupplyPriority.Tier.CRITICAL : SupplyPriority.Tier.PRODUCTION;
+                var alternative = new SupplyPriority(tier, substitute.deadline(), Math.min(substitute.quantity(), bid.quantity()), substitute.quantity());
+                if (alternative.compareTo(direct) < 0) direct = alternative;
+            }
+            priorities.put(item, direct);
+        }
+        return Map.copyOf(priorities);
     }
     private TradeMarketPricing() { }
     public static Context assess(GoodsTradeRules rules, GoodsParticipantView own, Map<SubjectId, GoodsParticipantView> peers,

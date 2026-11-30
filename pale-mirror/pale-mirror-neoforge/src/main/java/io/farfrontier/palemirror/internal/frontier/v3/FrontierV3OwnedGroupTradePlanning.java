@@ -144,7 +144,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                 var declaration = home.transport().assets().get(asset.orElseThrow());
                 int used = home.stock().resources().accounts().values().stream().filter(value -> value.custody().equals(new ResourceCustody.Container(declaration.containerId())))
                         .mapToInt(value -> Math.ceilDiv(value.lotQuantities().values().stream().mapToInt(Integer::intValue).sum(), 64)).sum();
-                slots = declaration.stackSlots() - used - ExpeditionSupplyPlanning.stackSlots(supplies, declaration.actorId());
+                slots = input.geometry().bootstrap().ruleset().expedition().packLoadSlots(declaration.stackSlots() - used)
+                        - ExpeditionSupplyPlanning.stackSlots(supplies, declaration.actorId());
             } else slots = crew.stream().mapToInt(person -> freePockets(home.stock().resources(), person).size()
                     - occupied.getOrDefault(person, Set.of()).size()).sum();
             return slots >= Math.ceilDiv(offer.quantity(), 64);
@@ -235,9 +236,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         static List<Candidate> bySupplyPriority(Input input, Collection<Candidate> options) {
             if (options.size() < 2) return List.copyOf(options);
-            var priorities = new HashMap<String, SupplyPriority>();
-            for (var bid : input.buyer().intents()) if (bid.side() == GoodsTradeOrder.Side.BUY)
-                priorities.put(bid.itemKind(), priority(input, bid));
+            var priorities = priorities(input);
             var bootstrap = input.geometry().bootstrap();
             var buyer = FrontierWorldStateSupport.settlement(bootstrap, input.buyer().owner().subject()).anchor();
             var distances = new HashMap<SubjectId, Long>();
@@ -263,13 +262,9 @@ final class FrontierV3OwnedGroupTradePlanning {
             first.addAll(alternatives);
             return List.copyOf(first);
         }
-        private static SupplyPriority priority(Input input, GoodsParticipantPolicy.Intent bid) {
-            var item = bid.itemKind();
-            var plan = input.manufacturing().economy().production().orElse(null);
-            var demand = Optional.ofNullable(plan == null ? null : plan.supply().demands().get(item));
-            long target = plan == null ? bid.quantity() : plan.targets().getOrDefault(item, (long) bid.quantity());
-            var policy = input.geometry().bootstrap().ruleset().goodsTrade().supplyPlanning().commodities().get(item);
-            return SupplyPriority.from(bid.quantity(), target, demand, policy == null ? 0 : policy.leadTicks());
+        private static Map<String, SupplyPriority> priorities(Input input) {
+            return TradeMarketPricing.supplyPriorities(input.geometry().bootstrap().ruleset(),
+                    input.manufacturing().economy().production(), input.buyer().intents());
         }
         Optional<Step> advance() {
             var budget = PreparationSliceBudget.bounded(8);
@@ -598,7 +593,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 var asset = choice.asset().orElseThrow(); int occupied = ledger.accounts().values().stream().filter(account -> account.custody().equals(new ResourceCustody.Container(asset.containerId())))
                         .mapToInt(account -> Math.ceilDiv(account.lotQuantities().values().stream().mapToInt(Integer::intValue).sum(), 64)).sum();
                 int foodSlots = provisioned ? ExpeditionSupplyPlanning.stackSlots(supplies, asset.actorId()) : Math.ceilDiv(forecast.sharedFoodItems(), 64);
-                int slots = asset.stackSlots() - occupied - foodSlots;
+                int slots = policy.packLoadSlots(asset.stackSlots() - occupied) - foodSlots;
                 for (int i = 0; i < slots; i++) carriers.add(Map.entry(asset.actorId(), new ActorItemSlot.AttachedStorage(asset.containerId())));
             } else free.forEach((actor, slots) -> slots.forEach(slot -> carriers.add(Map.entry(actor, slot))));
             int quantity = Math.min(Math.min(availableCargo, Math.min(choice.ask().quantity(), choice.bid().quantity())), Math.min(ResourceCargoState.MAX_PARCELS, carriers.size()) * 64);
@@ -1044,12 +1039,14 @@ final class FrontierV3OwnedGroupTradePlanning {
         var choice = current.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value) && !value.prospective()
                 && value.ask().limit().compareTo(value.bid().limit()) <= 0).findFirst().orElse(null);
         if (choice == null) return false;
-        var tier = Task.priority(input, choice.bid()).tier();
+        var priorities = Task.priorities(input);
+        var tier = priorities.get(choice.bid().itemKind()).tier();
         for (var waiting : tasks) {
             if (waiting == cursor || !waiting.waiting || waiting.future != null || waiting.waitingRoutes.size() != 1
                     || waiting.pickup != null || !"OUTWARD_ROUTE".equals(waiting.gate)) continue;
             var displaced = waiting.candidates.getFirst();
-            if (!displaced.prospective() && Task.priority(input, displaced.bid()).tier().compareTo(tier) < 0) continue;
+            var displacedPriority = priorities.get(displaced.bid().itemKind());
+            if (!displaced.prospective() && displacedPriority != null && displacedPriority.tier().compareTo(tier) < 0) continue;
             var demand = waiting.waitingRoutes.iterator().next();
             if (tasks.stream().anyMatch(other -> other != waiting && other.waiting && other.waitingRoutes.contains(demand))) continue;
             if (!FrontierV3ResidentNavigation.yieldUnstartedDistantRoute(waiting.key)) continue;

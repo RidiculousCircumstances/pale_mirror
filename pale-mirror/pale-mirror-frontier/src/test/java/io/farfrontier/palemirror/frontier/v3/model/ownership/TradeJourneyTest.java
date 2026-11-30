@@ -129,7 +129,8 @@ class TradeJourneyTest {
         var demands = new HashMap<String, SupplyPlanner.Demand>();
         rules.goodsTrade().supplyPlanning().commodities().keySet().forEach(kind ->
                 demands.put(kind, new SupplyPlanner.Demand(0, 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty())));
-        demands.put(coal, new SupplyPlanner.Demand(2, 0, 0, 1000, Set.of(SupplyPlanner.Reason.PRODUCTION_FUEL), Optional.empty()));
+        demands.put(coal, new SupplyPlanner.Demand(2, 0, 0, 0, 0, Set.of(SupplyPlanner.Reason.PRODUCTION_FUEL,
+                SupplyPlanner.Reason.CRITICAL_PRODUCTION_DEADLINE), Optional.empty(), 1));
         var supply = new SupplyPlanner.Plan(demands);
         var needs = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), supply,
                 new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
@@ -144,6 +145,11 @@ class TradeJourneyTest {
         var route = new TradeMarketPricing.Offer(new SubjectId("price:nearby-planks"), BUYER, SELLER, BUYER, planks, interest.quantity(),
                 FixedScalar.whole(1), new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0),
                 true, 50, 1, 1000);
+        var accepted = new SettlementProductionPlan(new CanonicalOwnerId(f.buyer.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, BUYER),
+                1, Set.of(), Set.of(), List.of(), Map.of(), List.of(), supply, Map.of(), List.of());
+        var rank = TradeMarketPricing.supplyPriorities(rules, Optional.of(accepted), quote.intents()).get(planks);
+        assertEquals(0, rank.deadlineTicks());
+        assertEquals(io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPriority.Tier.CRITICAL, rank.tier());
         var qualified = TradeMarketPricing.sourcingOffers(supply, BUYER, List.of(route), rules.production().fuels(), 1, 1);
         assertEquals(List.of(planks), qualified.stream().map(value -> value.item()).toList());
         assertTrue(supply.preferredPurchaseQuantities().isEmpty());

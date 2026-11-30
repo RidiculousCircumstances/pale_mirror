@@ -25,6 +25,10 @@ public record ExpeditionRules(int personalStackSlots, int personalFoodItems,
                 FixedScalar.whole(20), 2, 12);
     }
 
+    public int packLoadSlots(int freeAssetSlots) {
+        return Math.max(0, Math.min(packAnimalStackSlots, freeAssetSlots));
+    }
+
     public long plannedDuration(long outboundEdges, long returnEdges) {
         if (outboundEdges < 0 || returnEdges < 0)
             throw new IllegalArgumentException("negative expedition route length");
