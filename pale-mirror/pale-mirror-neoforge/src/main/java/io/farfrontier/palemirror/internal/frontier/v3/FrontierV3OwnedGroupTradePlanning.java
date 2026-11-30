@@ -50,6 +50,9 @@ final class FrontierV3OwnedGroupTradePlanning {
         Step(Optional<GroupTradeJob> job, boolean exhausted) { this(job, exhausted, Optional.empty(), false); }
     }
     private record ProvisionNeed(Candidate candidate, int items, long expires) { }
+    private static long availableCash(Input input) {
+        return input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw();
+    }
     private record CommercialWait(GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
             long cash, SettlementEconomyState.Purchase purchase) {
         static CommercialWait captured(Priced quote, Input input) {
@@ -58,9 +61,6 @@ final class FrontierV3OwnedGroupTradePlanning {
         boolean stillWaiting(Candidate option, Input input) {
             return ask.equals(option.ask()) && bid.equals(option.bid()) && cash == availableCash(input)
                     && purchase.equals(input.manufacturing().economy().purchase(bid.itemKind()));
-        }
-        private static long availableCash(Input input) {
-            return input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw();
         }
     }
     private record Priced(TradeMarketPricing.Offer offer, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
@@ -162,13 +162,18 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         static List<Candidate> choices(Input input) {
             if (input.buyer().quoteExpires() <= input.tick()) return List.of();
+            long cash = availableCash(input);
+            if (cash == 0) return List.of();
             var choices = new ArrayList<Candidate>();
+            // The published ask is a lower bound on cash even for self-collection.
+            // Price discovery has its own advisory input and needs no route grant.
             for (var seller : input.sellers()) if (seller.trade().quoteExpires() > input.tick())
-                for (var ask : seller.trade().intents()) if (ask.side() == GoodsTradeOrder.Side.SELL)
+                for (var ask : seller.trade().intents()) if (ask.side() == GoodsTradeOrder.Side.SELL && ask.limit().raw() <= cash)
                     for (var bid : input.buyer().intents()) if (bid.side() == GoodsTradeOrder.Side.BUY && bid.itemKind().equals(ask.itemKind()))
                         for (var home : input.homes()) if (home.transport().job().isEmpty() && (home.transport().owner().subject().equals(seller.trade().owner().subject())
                                 || home.transport().owner().subject().equals(input.buyer().owner().subject()))) {
-                            int wantedSlots = Math.ceilDiv(Math.min(ask.quantity(), bid.quantity()), 64), slots = 0;
+                            int quantity = FundedCargoLot.quantity(Math.min(ask.quantity(), bid.quantity()), ask.limit().raw(), 0, cash);
+                            int wantedSlots = Math.ceilDiv(quantity, 64), slots = 0;
                             for (int count = 1; count <= Math.min(UnitGroup.MAX_MEMBERS, home.people().size()); count++) {
                                 slots += Math.max(0, freePockets(home.stock().resources(), home.people().get(count - 1).authority().owner().subject()).size() - 1);
                                 choices.add(new Candidate(seller, ask, bid, home, home.people().subList(0, count), Optional.empty(), false));
@@ -182,14 +187,13 @@ final class FrontierV3OwnedGroupTradePlanning {
             var rules = input.geometry().bootstrap().ruleset().goodsTrade();
             var commodities = rules.policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream()
                     .collect(java.util.stream.Collectors.toMap(GoodsTradeRules.Commodity::itemKind, value -> value));
-            long availableCash = input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw();
             for (var bid : input.buyer().intents()) if (bid.side() == GoodsTradeOrder.Side.BUY) {
                 var commodity = commodities.get(bid.itemKind());
                 if (commodity == null) continue;
                 for (var seller : input.sellers()) {
                     if (!seller.crops().contains(bid.itemKind()) || seller.trade().quoteExpires() <= input.tick()) continue;
                     var price = GoodsParticipantPricing.ask(seller.trade().participant(), commodity);
-                    if (bid.limit().compareTo(price) < 0 || availableCash < price.raw()) continue;
+                    if (bid.limit().compareTo(price) < 0 || cash < price.raw()) continue;
                     var ask = new GoodsParticipantPolicy.Intent(bid.itemKind(), GoodsTradeOrder.Side.SELL, bid.quantity(), price);
                     for (var home : input.homes()) if (!home.people().isEmpty() && home.transport().job().isEmpty()
                             && (home.transport().owner().subject().equals(seller.trade().owner().subject())
@@ -218,11 +222,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 var id = seller.trade().owner().subject();
                 distances.put(id, buyer.manhattanDistance(FrontierWorldStateSupport.settlement(bootstrap, id).anchor()));
             }
-            var cash = input.finance().ledger().availableToReserve(input.buyer().owner().subject());
-            // A currently unaffordable ask can still enter price discovery.
-            // It should not precede lots that can already fund a first unit.
             var ordered = options.stream().sorted(Comparator.comparing(Candidate::prospective)
-                    .thenComparing(choice -> choice.ask().limit().compareTo(cash) > 0)
                     .thenComparing(choice -> priorities.get(choice.bid().itemKind()))
                     .thenComparingLong(choice -> distances.get(choice.seller().trade().owner().subject()))).toList();
             record OfferFamily(SubjectId seller, String item) { }
@@ -926,7 +926,7 @@ final class FrontierV3OwnedGroupTradePlanning {
      * existing real pack option a turn without inheriting the walking proof. */
     private void preferPackAlternative(Task pedestrian, List<Candidate> options, Input input) {
         var walking = pedestrian.candidates.getFirst();
-        if (walking.ask().limit().raw() > CommercialWait.availableCash(input)) return;
+        if (walking.ask().limit().raw() > availableCash(input)) return;
         var eligible = new HashSet<OptionKey>();
         for (var choice : options) if (choice.asset().isPresent() && choice.prospective() == walking.prospective()
                 && choice.seller().trade().owner().equals(walking.seller().trade().owner())
@@ -1001,9 +1001,12 @@ final class FrontierV3OwnedGroupTradePlanning {
         if (cursor.commercialHorizon <= input.tick() || cursor.complete || cursor.commercialWait != null
                 || cursor.future == null && !cursor.waiting) return false;
         var prior = cursor.candidates.getFirst();
-        if (prior.prospective() || cursor.pickup == null
+        if (prior.prospective() || cursor.pickup == null || availableCash(input) < prior.ask().limit().raw()
                 || !cursor.researchingWithdrawnQuote && FrontierV3ResidentNavigation.nativeReads(cursor.key).completedReads().isEmpty()) return false;
-        return input.sellers().stream().anyMatch(seller -> seller.trade().owner().equals(prior.seller().trade().owner()));
+        var seller = input.sellers().stream().filter(value -> value.trade().owner().equals(prior.seller().trade().owner())).findFirst();
+        return seller.isPresent() && seller.orElseThrow().trade().intents().stream()
+                .filter(intent -> intent.side() == GoodsTradeOrder.Side.SELL && intent.itemKind().equals(prior.ask().itemKind()))
+                .allMatch(intent -> intent.limit().raw() <= availableCash(input));
     }
     /** Worker availability is checked at finalization. A momentarily busy crew
      * must not discard a road while the same commercial opportunity lives. */
@@ -1012,7 +1015,9 @@ final class FrontierV3OwnedGroupTradePlanning {
                 && value.trade().quoteExpires() > input.tick()).findFirst().orElse(null);
         if (seller == null || input.buyer().quoteExpires() <= input.tick()) return false;
         var bid = input.buyer().intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY && value.itemKind().equals(prior.bid().itemKind())).findFirst().orElse(null);
-        return currentAsk(input, seller, prior, bid) != null && bid != null;
+        if (bid == null) return false;
+        var ask = currentAsk(input, seller, prior, bid);
+        return ask != null && ask.limit().raw() <= availableCash(input);
     }
     private static GoodsParticipantPolicy.Intent currentAsk(Input input, FrontierV3OwnedTrade.Seller seller, Candidate prior,
             GoodsParticipantPolicy.Intent bid) {
