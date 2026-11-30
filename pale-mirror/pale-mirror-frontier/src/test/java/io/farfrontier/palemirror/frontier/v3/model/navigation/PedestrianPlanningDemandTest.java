@@ -153,6 +153,37 @@ class PedestrianPlanningDemandTest {
         }
     }
 
+    @Test void discardedSearchMustReacquireRegionalMemoryAfterObservation() {
+        var epoch = PedestrianGeometryRevision.initial();
+        var gate = new BlockPosition(32, 63, 65);
+        var start = SurfaceAnchor.at(4, 63, 65); var target = SurfaceAnchor.at(720, 63, 65);
+        var request = PedestrianRouteRequest.of(surveyBasin(epoch, gate, false), start, target, PedestrianRouteExtent.ESTIMATE);
+        var task = new PedestrianSearchTask(request, value -> new HierarchicalPedestrianSearch(value, new PedestrianRegionCache(), null, null));
+        int budget = HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2;
+        Optional<BlockPosition> proposed = Optional.empty();
+        for (int turn = 0; turn < 150 && proposed.isEmpty(); turn++)
+            proposed = task.proposeSurvey(task.advance(budget, () -> true));
+        assertEquals(Optional.of(gate), proposed);
+        assertTrue(task.holdsHeavyPermit());
+        long spent = task.workUnits();
+        var unrelated = epoch.changed(Set.of(new PedestrianGeometryRevision.Region(60, 60)));
+        assertTrue(task.rebase(request.readdress(surveyBasin(unrelated, gate, false))));
+        assertTrue(task.holdsHeavyPermit(), "an intact search retains its graph and reservation");
+        task.adoptedSurvey();
+        var learned = unrelated.changed(Set.of(PedestrianGeometryRevision.Region.at(gate)));
+        assertTrue(task.rebase(request.readdress(surveyBasin(learned, gate, true))));
+        assertEquals(spent, task.workUnits(), "releasing discarded memory does not erase CPU history");
+        assertFalse(task.holdsHeavyPermit(), "a discarded graph cannot keep scarce regional memory ahead of its waiting peers");
+        assertEquals("PLANNING_HEAVY_CAPACITY", task.advance(budget, () -> true, false).result().reason());
+        PedestrianRouteResult result = null;
+        for (int turn = 0; turn < 150; turn++) {
+            result = task.advance(budget, () -> true, true).result();
+            if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+        }
+        assertEquals(PedestrianRouteResult.Status.ESTIMATED, result.status());
+        assertEquals(target, result.estimate().orElseThrow().destination());
+    }
+
     private static PedestrianRouteGeometry surveyBasin(PedestrianGeometryRevision epoch, BlockPosition gate, boolean observed) {
         return surveyBasin(epoch, Set.of(gate), observed ? Set.of(gate) : Set.of());
     }

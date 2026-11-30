@@ -205,6 +205,10 @@ final class PedestrianSearchTask {
         // Unrelated resets cannot renew the allowance before its actual receipt.
         if (surveyAdopted) { surveyAhead = null; surveyAdopted = false; }
         search = factory.apply(request); searchGeometry = request.geometry(); progress = search.progress(); lightweight = search.lightweightRetention();
+        // The old graph was discarded. Its memory reservation cannot let the
+        // fresh search overtake peers awaiting regional capacity. Compatible
+        // rebases and suspended graphs retain their existing reservation.
+        heavyPermit = false;
     }
     private static Step calculate(HierarchicalPedestrianSearch search, int budget, BooleanSupplier mayContinue, boolean allowHeavy) {
         long before = search.workUnits();

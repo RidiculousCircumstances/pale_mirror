@@ -541,7 +541,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         task.proposeSurvey(step).ifPresent(point -> {
             earlySurveys.put(key, new EarlySurvey(point, task));
             earlySurveysRequested++;
-            trace(request, "EARLY_SURVEY_REQUESTED", "DISTANT_ESTIMATE_FRONTIER", task.workUnits());
+            trace(request, "EARLY_SURVEY_REQUESTED", point.toString(), task.workUnits());
         });
     }
     public synchronized Set<BlockPosition> optionalSurveyDemands() {
@@ -557,8 +557,10 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             if (!observed.test(survey.point())) return false;
             survey.task().adoptedSurvey();
             earlySurveysObserved++;
-            for (var request : calculationAddresses.getOrDefault(entry.getKey(), Set.of()))
+            for (var request : calculationAddresses.getOrDefault(entry.getKey(), Set.of())) {
+                trace(request, "EARLY_SURVEY_OBSERVED", survey.point().toString(), survey.task().workUnits());
                 changes.putIfAbsent(request, PedestrianPlanningChange.Kind.INVALIDATED);
+            }
             return true;
         });
     }
