@@ -38,7 +38,7 @@ final class FrontierV3OwnedGroupTrade {
     FrontierV3OwnedGroupTrade(FrontierV3SecurityOwners.TradeHandle owner, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready, FrontierV3TemporalBakery foodPilot) {
         this.owner = owner; this.bindings = bindings; this.actors = actors; this.system = system; this.ready = ready; this.foodPilot = foodPilot;
-        planning = new FrontierV3OwnedGroupTradePlanning(ready, dispatcher -> bindings.economyReady(bindings.economies().get(dispatcher).owner));
+        planning = new FrontierV3OwnedGroupTradePlanning(ready, home -> bindings.economicClientReady(bindings.economies().get(home).owner));
     }
     long priceRevision() { return planning.priceRevision(); }
     long provisionTarget(SubjectId dispatcher, long tick) { return planning.provisionTarget(dispatcher, tick); }

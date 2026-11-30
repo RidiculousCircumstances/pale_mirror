@@ -44,11 +44,27 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
     }
     private record SelectedPath(Candidate choice, ShipmentEndpoint pickup, ShipmentEndpoint receiving, SurfaceAnchor home) { }
-    private record Step(Optional<GroupTradeJob> job, boolean exhausted, Optional<Priced> pricing, boolean awaitingPrice) {
+    private record Step(Optional<GroupTradeJob> job, boolean exhausted, Optional<Priced> pricing, boolean waitingCommercialDecision) {
         Step(Optional<GroupTradeJob> job, boolean exhausted) { this(job, exhausted, Optional.empty(), false); }
     }
     private record ProvisionNeed(Candidate candidate, int items, long expires) { }
-    private record PriceWait(GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid) { }
+    private record CommercialWait(GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
+            long cash, long selectedPurchase) {
+        static CommercialWait captured(Priced quote, Input input) {
+            return new CommercialWait(quote.ask(), quote.bid(), availableCash(input), selectedPurchase(input, quote.offer().item()));
+        }
+        boolean stillWaiting(Candidate option, Input input) {
+            return ask.equals(option.ask()) && bid.equals(option.bid()) && cash == availableCash(input)
+                    && selectedPurchase == selectedPurchase(input, bid.itemKind());
+        }
+        private static long availableCash(Input input) {
+            return input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw();
+        }
+        private static long selectedPurchase(Input input, String item) {
+            return input.manufacturing().economy().production()
+                    .map(value -> value.supply().preferredPurchaseQuantities().getOrDefault(item, 0L)).orElse(0L);
+        }
+    }
     private record Priced(TradeMarketPricing.Offer offer, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
             List<SubjectId> crew, Optional<SubjectId> asset, SubjectId account, SubjectId receiver,
             List<ActorContainerItemOrder> supplies, long buyerSequence, boolean prospective, SubjectId pickup) {
@@ -133,7 +149,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         Map<String, Object> valuation = Map.of();
         Priced advice;
         ProvisionNeed provisionNeed;
-        PriceWait priceWait;
+        CommercialWait commercialWait;
         boolean inspecting;
         long nextInspection;
         volatile boolean researchingWithdrawnQuote;
@@ -230,7 +246,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var budget = PreparationSliceBudget.bounded(8);
             while (budget.tryAcquire()) {
                 var result = one(); if (result.isEmpty()) return Optional.empty();
-                if (result.orElseThrow().awaitingPrice()) return result;
+                if (result.orElseThrow().waitingCommercialDecision()) return result;
                 if (result.orElseThrow().exhausted()) return result;
             }
             // A CPU yield is still runnable work, not an external dependency or
@@ -253,10 +269,14 @@ final class FrontierV3OwnedGroupTradePlanning {
             input = latestInput;
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, input.geometry())) { geometry = input.geometry(); knowledge = null; }
             if (candidate >= candidates.size()) {
-                var selected = refreshSelected(); boolean pricePending = selected.isEmpty() && advice != null && !advice.prospective()
-                        && (lastRefusal.equals("DELIVERED_PRICE_LIMIT") || lastRefusal.equals("NO_FUNDED_CARGO_LOT"));
+                var selected = refreshSelected();
+                boolean awaitingDecision = selected.isEmpty() && advice != null && !advice.prospective()
+                        && switch (lastRefusal) {
+                            case "DELIVERED_PRICE_LIMIT", "NO_FUNDED_CARGO_LOT", "WAITING_PRODUCTION_PORTFOLIO" -> true;
+                            default -> false;
+                        };
                 if (selected.isEmpty() && lastRefusal.equals("NONE")) lastRefusal = "NO_REACHABLE_CONTACT_PAIR";
-                return Optional.of(new Step(selected, !pricePending, Optional.ofNullable(advice), pricePending));
+                return Optional.of(new Step(selected, !awaitingDecision, Optional.ofNullable(advice), awaitingDecision));
             }
             var choice = candidates.get(candidate); var home = choice.home(); var merchandise = choice.seller().stock().resources();
             gate = "FILTERING";
@@ -549,12 +569,23 @@ final class FrontierV3OwnedGroupTradePlanning {
             var offered = new SourcingMarket.Offer(tradeId.value(), choice.ask().itemKind(), quantity, choice.ask().limit().raw(), choice.ask().limit().raw(), deliveryTicks, tripCost, freightCash);
             var calculated = input.manufacturing().calculate(new SourcingMarket(input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw(),
                     sourcing.switchingSavingsPermille(), Map.of(), List.of(offered))).supply();
-            var accepted = input.manufacturing().economy().production().isPresent()
-                    ? input.manufacturing().calculate().supply().preferredPurchaseQuantities().getOrDefault(choice.ask().itemKind(), 0L) : 0L;
-            var demand = Math.min(accepted, calculated.preferredPurchaseQuantities().getOrDefault(choice.ask().itemKind(), 0L));
-            var valued = new HashMap<String, Object>(valuation); valued.put("preferredPurchase", demand);
-            valued.put("deadlineTicks", calculated.require(choice.ask().itemKind()).deadlineTicks()); valuation = Map.copyOf(valued);
-            quantity = Math.toIntExact(Math.min(quantity, demand)); if (quantity < 1) { lastRefusal = "MAKE_OR_BUY_NO_FUNDED_PURCHASE"; return Optional.empty(); }
+            var item = choice.ask().itemKind();
+            long proposed = calculated.preferredPurchaseQuantities().getOrDefault(item, 0L);
+            long selected = CommercialWait.selectedPurchase(input, item);
+            long accepted = selected > 0
+                    ? input.manufacturing().calculate().supply().preferredPurchaseQuantities().getOrDefault(item, 0L) : 0L;
+            long demand = Math.min(accepted, proposed);
+            var valued = new HashMap<String, Object>(valuation);
+            valued.put("preferredPurchase", demand);
+            valued.put("proposedPurchase", proposed);
+            valued.put("acceptedPurchase", accepted);
+            valued.put("deadlineTicks", calculated.require(item).deadlineTicks());
+            valuation = Map.copyOf(valued);
+            // The ready route is the source of the portfolio's market input.
+            // Preserve it while that owner decides whether to fund this lot.
+            if (proposed > 0 && selected == 0) return refuse("WAITING_PRODUCTION_PORTFOLIO");
+            quantity = Math.toIntExact(Math.min(quantity, demand));
+            if (quantity < 1) return refuse("MAKE_OR_BUY_NO_FUNDED_PURCHASE");
             if (!collection) {
                 unitPrice = choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(quantity)));
                 if (unitPrice.compareTo(choice.bid().limit()) > 0 || unitPrice.multiply(quantity).compareTo(input.finance().ledger().availableToReserve(input.buyer().owner().subject())) > 0)
@@ -616,7 +647,8 @@ final class FrontierV3OwnedGroupTradePlanning {
             return Optional.empty();
         }
         CandidateOutcome outcome(Step step) {
-            return outcome(step.job().isPresent() ? "READY" : step.awaitingPrice() ? "AWAITING_PRICE" : "REFUSED",
+            var phase = lastRefusal.equals("WAITING_PRODUCTION_PORTFOLIO") ? "AWAITING_PORTFOLIO" : "AWAITING_PRICE";
+            return outcome(step.job().isPresent() ? "READY" : step.waitingCommercialDecision() ? phase : "REFUSED",
                     step.job().isPresent() ? "" : lastRefusal);
         }
         CandidateOutcome outcome(String phase, String reason) {
@@ -677,7 +709,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         Optional<Step> empty() { return Optional.of(new Step(Optional.empty(), false)); }
     }
     private final Runnable ready;
-    private final java.util.function.Consumer<SubjectId> provisionChanged;
+    private final java.util.function.Consumer<SubjectId> economyChanged;
     // Each quote/dispatch option owns only its pure cursor and route subscriptions.
     // They share the settlement's existing serial Pekko owner and CPU budget.
     private List<Task> tasks = List.of();
@@ -720,16 +752,22 @@ final class FrontierV3OwnedGroupTradePlanning {
         var old = prices.put(next.key(), next);
         if (old == null || old.offer().expires() <= tick || !old.offer().goods().equals(next.offer().goods())
                 || old.offer().quantity() != next.offer().quantity() || old.offer().departure() != next.offer().departure()
-                || !old.offer().delivery().equals(next.offer().delivery())) { priceRevision++; ready.run(); }
+                || old.offer().deliveryTicks() != next.offer().deliveryTicks()
+                || !old.offer().delivery().equals(next.offer().delivery())) {
+            priceRevision++;
+            if (next.offer().departure() == ProcurementSelection.Departure.READY)
+                economyChanged.accept(next.prospective() ? next.offer().seller() : next.offer().buyer());
+            ready.run();
+        }
     }
     private int nextTask;
     private int nextInspectionTask;
     private boolean preferRouteContinuation;
     private long retryAfter;
     private int nextOrdinal;
-    FrontierV3OwnedGroupTradePlanning(Runnable ready, java.util.function.Consumer<SubjectId> provisionChanged) {
+    FrontierV3OwnedGroupTradePlanning(Runnable ready, java.util.function.Consumer<SubjectId> economyChanged) {
         this.ready = ready;
-        this.provisionChanged = provisionChanged;
+        this.economyChanged = economyChanged;
     }
     Optional<GroupTradeJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick,
             Optional<java.util.function.Consumer<CandidateOutcome>> outcomes) {
@@ -787,11 +825,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             boolean acquired = cursor.waiting || cursor.future != null && !cursor.inspecting;
             if (acquired) active--;
             task = cursor;
-            if (cursor.priceWait != null && cursor.advice != null && cursor.advice.offer().expires() <= tick) cursor.priceWait = null;
-            if (cursor.priceWait != null) {
+            if (cursor.commercialWait != null) {
                 var option = currentOptions.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value)).findFirst();
-                if (option.isPresent() && option.orElseThrow().ask().equals(cursor.priceWait.ask()) && option.orElseThrow().bid().equals(cursor.priceWait.bid())) continue;
-                cursor.priceWait = null;
+                if (option.isEmpty() || cursor.advice.offer().expires() > tick
+                        && cursor.commercialWait.stillWaiting(option.orElseThrow(), input)) continue;
+                cursor.commercialWait = null;
             }
             if (cursor.waiting) {
                 if (!FrontierV3ResidentNavigation.nativeReady(cursor.key)
@@ -807,21 +845,21 @@ final class FrontierV3OwnedGroupTradePlanning {
                 if (inspectedOnly) { cursor.inspecting = false; inspection = null; }
                 if (result.observation().result().isPresent()) {
                     var step = result.observation().result().orElseThrow();
-                    if (step.awaitingPrice() || step.exhausted()) outcomes.ifPresent(sink -> sink.accept(cursor.outcome(step)));
+                    if (step.waitingCommercialDecision() || step.exhausted()) outcomes.ifPresent(sink -> sink.accept(cursor.outcome(step)));
                     step.pricing().ifPresent(value -> price(value, input, tick));
-                    if (step.exhausted() || step.awaitingPrice()) {
+                    if (step.exhausted() || step.waitingCommercialDecision()) {
                         var option = OptionKey.of(cursor.candidates.getFirst());
                         var next = cursor.provisionNeed;
                         var old = next == null ? provisions.remove(option) : provisions.put(option, next);
                         if ((old == null ? 0 : old.items()) != (next == null ? 0 : next.items()))
-                            provisionChanged.accept(option.dispatcher().subject());
+                            economyChanged.accept(option.dispatcher().subject());
                     }
-                    if (step.awaitingPrice()) {
+                    if (step.waitingCommercialDecision()) {
                         var evaluated = step.pricing().orElseThrow();
-                        cursor.priceWait = new PriceWait(evaluated.ask(), evaluated.bid());
+                        cursor.commercialWait = CommercialWait.captured(evaluated, cursor.input);
                         FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
                         var option = currentOptions.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value)).findFirst();
-                        if (option.isPresent() && (!option.orElseThrow().ask().equals(evaluated.ask()) || !option.orElseThrow().bid().equals(evaluated.bid()))) ready.run();
+                        if (option.filter(value -> !cursor.commercialWait.stillWaiting(value, input)).isPresent()) ready.run();
                         continue;
                     }
                     if (step.exhausted()) {
@@ -906,7 +944,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 retained.add(cursor);
                 retainedStudy = true;
             } else {
-                if (cursor.future != null || cursor.waiting || cursor.priceWait != null)
+                if (cursor.future != null || cursor.waiting || cursor.commercialWait != null)
                     outcomes.ifPresent(sink -> sink.accept(cursor.outcome("RETIRED", interestLost(input, cursor))));
                 if (cursor.future != null) cursor.future.cancel(false);
                 FrontierV3ResidentNavigation.releaseNative(cursor.key);
@@ -929,7 +967,7 @@ final class FrontierV3OwnedGroupTradePlanning {
      * original horizon. Its last crew supplies a walking profile only; current
      * consent, equipment and provisions are checked anew whenever it prices. */
     private static boolean canRetainRouteStudy(Input input, Task cursor) {
-        if (cursor.commercialHorizon <= input.tick() || cursor.complete || cursor.priceWait != null
+        if (cursor.commercialHorizon <= input.tick() || cursor.complete || cursor.commercialWait != null
                 || cursor.future == null && !cursor.waiting) return false;
         var prior = cursor.candidates.getFirst();
         if (prior.prospective() || cursor.pickup == null
@@ -970,7 +1008,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         var selected = selectedTask;
         if (selected == null) return;
         clear();
-        selected.complete = false; selected.waiting = false; selected.priceWait = null;
+        selected.complete = false; selected.waiting = false; selected.commercialWait = null;
         tasks = List.of(selected); task = selected; basis = selected.latestInput; nextInspectionTask = 0;
     }
     Map<String, Object> observation() {
