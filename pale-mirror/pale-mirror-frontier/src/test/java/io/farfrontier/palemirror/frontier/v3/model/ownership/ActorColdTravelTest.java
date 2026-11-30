@@ -79,6 +79,42 @@ class ActorColdTravelTest {
         assertThrows(IllegalArgumentException.class, () -> initial.body().location().withColdContact(offFootprint),
                 "a remote support cannot be attached to an unchanged body centre");
     }
+    @Test void unresolvedForecastBecomesATimedLocalApproachWithoutAwardingArrivalOrMovingASavedOrigin() {
+        var initial = fresh(); var base = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var corridor = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor("test:geography",
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(.5, 74, .5),
+                        new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(10.5, 74, .5)), List.of(10.0));
+        var geographic = new GeographicJourney(base.journey().order(),
+                io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory.depart(corridor, 100, .25),
+                base.grant().execution().generation(), false);
+        var transit = new ActorColdTravel(base.grant(), geographic, base.vacancy());
+        var moving = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(transit)), BOUNDS);
+        var paused = moving.apply(event(moving, new ActorBodyOwnerEvent.GeographicPaused(transit, 107)), BOUNDS);
+        var expected = paused.travel().orElseThrow();
+        var entry = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(SurfaceAnchor.at(1, 73, 0), 1.5, 74, .5);
+        var path = List.of(entry.support(), SurfaceAnchor.at(2, 73, 0), SurfaceAnchor.at(2, 73, 1), ROUTE.getLast());
+        var order = ActorMovement.segmentOrder(base.journey().order(), path.getLast());
+        var local = new ActorColdTravel(base.grant(), new TimedKnownRoute(order, path, 110, 4, base.grant().execution().generation()), base.vacancy());
+        var change = event(paused, new ActorBodyOwnerEvent.GeographicApproached(expected, 1, entry, local));
+        var approached = paused.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(change)), BOUNDS);
+        approached = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(approached));
+        assertEquals(local, approached.travel().orElseThrow());
+        assertEquals(entry, approached.body().location().contact());
+        assertFalse(local.journey().arrivedBy(110), "a validated approach still takes real game time");
+        assertFalse(order.arrivedAt(approached.body().location().supportingSurface()));
+        assertEquals(initial.body().location().condition(), approached.body().location().condition());
+        assertEquals(initial.body().recovery(), approached.body().recovery());
+        assertSame(approached, approached.apply(change, BOUNDS));
+        var arrived = approached.apply(event(approached, new ActorBodyOwnerEvent.TravelCheckpointed(local, local.journey().arrivalTick(), path.size() - 1)), BOUNDS);
+        assertTrue(arrived.travel().isEmpty()); assertEquals(path.getLast(), arrived.body().location().supportingSurface());
+        var wrongEntry = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(entry.support(), 1.75, 74, .5);
+        assertThrows(IllegalArgumentException.class, () -> new ActorBodyOwnerEvent.GeographicApproached(expected, 1, wrongEntry, local));
+        var atOrigin = moving.apply(event(moving, new ActorBodyOwnerEvent.GeographicPaused(transit, 100)), BOUNDS);
+        assertThrows(IllegalArgumentException.class, () -> new ActorBodyOwnerEvent.GeographicApproached(atOrigin.travel().orElseThrow(), 0,
+                initial.body().location().contact(), local), "the actual saved origin cannot be shifted by virtual progress resolution");
+        assertThrows(IllegalArgumentException.class, () -> arrived.apply(change, BOUNDS), "a late refinement cannot reopen a completed approach");
+    }
+
     @Test void unsupportedNativeDepartureSettlesBeforeResumingItsRetainedTask() {
         var state = fresh(); var id = new ActorBodyId(ACTOR, 1);
         state = state.apply(event(state, new ActorBodyOwnerEvent.Prepared(id)), BOUNDS);

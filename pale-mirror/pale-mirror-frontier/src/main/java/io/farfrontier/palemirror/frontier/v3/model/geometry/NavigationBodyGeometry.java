@@ -71,6 +71,14 @@ public final class NavigationBodyGeometry {
             for (var support : surfaces.apply(cx, cz)) found.addAll(contacts(view, support, profile, x - cx, z - cz));
         return List.copyOf(found);
     }
+    /** An outdoor forecast must not resolve to an unrelated cave below an
+     * unwalkable surface. A saved physical contact uses contactsAt instead. */
+    public static List<NavigationContact> surfaceContactsAt(NavigationCollisionView view,
+            java.util.function.BiFunction<Integer, Integer, List<SurfaceAnchor>> surfaces,
+            UnitNavigationProfile profile, double x, double z) {
+        return contactsAt(view, (cx, cz) -> surfaces.apply(cx, cz).stream()
+                .max(Comparator.comparingInt(SurfaceAnchor::y)).stream().toList(), profile, x, z);
+    }
     /** Height under a physical footprint, not a zero-width ray. On a corner
      * stair the centre ray can miss the upper quarter touched by the body. */
     public static OptionalDouble supportTop(NavigationShape shape, double offsetX, double offsetZ, double width) {

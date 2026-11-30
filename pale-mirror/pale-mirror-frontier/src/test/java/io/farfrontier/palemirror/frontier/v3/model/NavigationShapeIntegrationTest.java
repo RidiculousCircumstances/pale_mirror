@@ -32,6 +32,18 @@ class NavigationShapeIntegrationTest {
                 "a neighbouring support does not waive the full body's overhead clearance");
     }
 
+    @Test void outdoorForecastCannotLandOnACaveFloorBelowAnUnwalkableSurface() {
+        var wet = new NavigationCell(NavigationShape.EMPTY, false);
+        NavigationCollisionView view = position -> Optional.of(position.y() <= 20 || position.y() >= 24 && position.y() <= 50
+                ? NavigationCell.SOLID : position.y() >= 51 && position.y() <= 62 ? wet : NavigationCell.AIR);
+        java.util.function.BiFunction<Integer, Integer, List<SurfaceAnchor>> surfaces =
+                (x, z) -> List.of(SurfaceAnchor.at(x, 20, z), SurfaceAnchor.at(x, 50, z));
+        assertFalse(NavigationBodyGeometry.contactsAt(view, surfaces, UnitNavigationProfile.DONKEY, .5, .5).isEmpty(),
+                "the cave really has supported physical space");
+        assertTrue(NavigationBodyGeometry.surfaceContactsAt(view, surfaces, UnitNavigationProfile.DONKEY, .5, .5).isEmpty(),
+                "that cave is not an outdoor approach through the water above it");
+    }
+
     @Test void anOpenVerticalTrapdoorBesideTheFootprintIsNotABlockedApproach() {
         var support = SurfaceAnchor.at(3478, 66, 2829);
         var open = new NavigationCell(new NavigationShape(List.of(new NavigationShape.Box(0, 0, 0, .1875, 1, 1))), true);

@@ -23,7 +23,10 @@ public final class ActorBodyOwnerCodec {
             out.writeByte(FORMAT); owner(out, event.owner());
             out.writeLong(event.operation().getMostSignificantBits()); out.writeLong(event.operation().getLeastSignificantBits());
             out.writeLong(event.predecessorSequence());
-            if (event.change() instanceof ActorBodyOwnerEvent.GeographicPaused paused) {
+            if (event.change() instanceof ActorBodyOwnerEvent.GeographicApproached approached) {
+                out.writeByte(11); travel(out, approached.expected()); out.writeDouble(approached.entryWork());
+                NavigationContactCodec.write(out, approached.entry()); travel(out, approached.local());
+            } else if (event.change() instanceof ActorBodyOwnerEvent.GeographicPaused paused) {
                 out.writeByte(9); travel(out, paused.expected()); out.writeLong(paused.atTick());
             } else if (event.change() instanceof ActorBodyOwnerEvent.GeographicLanded landed) {
                 out.writeByte(10); travel(out, landed.expected()); NavigationContactCodec.write(out, landed.contact());
@@ -61,6 +64,7 @@ public final class ActorBodyOwnerCodec {
             format(in); var owner = owner(in);
             var operation = new java.util.UUID(in.readLong(), in.readLong()); long predecessor = in.readLong();
             return switch (in.readUnsignedByte()) {
+                case 11 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.GeographicApproached(travel(in), in.readDouble(), NavigationContactCodec.read(in), travel(in)));
                 case 9 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.GeographicPaused(travel(in), in.readLong()));
                 case 10 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.GeographicLanded(travel(in), NavigationContactCodec.read(in)));
                 case 8 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.ColdSettled(

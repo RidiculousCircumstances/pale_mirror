@@ -8,7 +8,7 @@ import java.util.Objects;
 
 /** Body-only canonical facts. Native operation witnesses remain with the physical executor. */
 public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operation, long predecessorSequence, Change change) {
-    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited, ColdSettled, GeographicPaused, GeographicLanded { }
+    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited, ColdSettled, GeographicPaused, GeographicLanded, GeographicApproached { }
     /** A geometry-confirmed local contact, independent of any work or destination arrival. */
     public record ColdSettled(ActorColdTravel.Vacancy vacancy,
             io.farfrontier.palemirror.frontier.v3.model.BodyPosition from,
@@ -58,6 +58,31 @@ public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operati
                 throw new IllegalArgumentException("local landing cannot relocate the retained horizontal pose");
         }
     }
+    /** Resolve an unconfirmed forecast section into a real connected approach.
+     * The entry is on the preceding corridor; an already observed HOT pose is
+     * never shifted, nor does this transition award the activity's arrival. */
+    public record GeographicApproached(ActorColdTravel expected, double entryWork,
+            io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact entry, ActorColdTravel local) implements Change {
+        public static final double MAX_BACKTRACK_WORK = 64;
+        public GeographicApproached {
+            Objects.requireNonNull(expected); Objects.requireNonNull(entry); Objects.requireNonNull(local);
+            if (!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney from)
+                    || !from.paused() || !Double.isFinite(entryWork) || entryWork < 0
+                    || entryWork >= from.trajectory().checkpointWork()
+                    || from.trajectory().checkpointWork() - entryWork > MAX_BACKTRACK_WORK
+                    || !(local.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute route)
+                    || !local.grant().equals(expected.grant()) || !local.vacancy().equals(expected.vacancy())
+                    || route.route().size() < 2 || route.route().size() > 256
+                    || !route.route().getFirst().equals(entry.support())
+                    || route.departedAtTick() < from.departedAtTick()
+                    || !io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovement.sameGoalIdentity(route.order(), from.order()))
+                throw new IllegalArgumentException("forecast approach lost its bounded virtual section or activity");
+            var point = from.trajectory().corridor().pointAt(entryWork);
+            if (Math.abs(point.x() - entry.x()) > 1e-7 || Math.abs(point.z() - entry.z()) > 1e-7)
+                throw new IllegalArgumentException("forecast entry must lie on the incoming corridor");
+        }
+    }
+
     public record Prepared(ActorBodyId body) implements Change {
         public Prepared { Objects.requireNonNull(body); }
     }

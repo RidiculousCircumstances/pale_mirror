@@ -352,3 +352,30 @@ facts for the unresolved pack contact. Focused travel/shape checks and native
 compile pass; the broader owner check exposed an unchanged old-format test which
 expects IllegalArgumentException where its codec wraps UncheckedIOException, so
 no all-suite-green claim is made.
+
+
+## Bounded resolution of an unconfirmed arrival section
+
+The native pack at (-52.045,64.358,5963.955) stopped above water, while its old
+persisted support was a cave floor. Exact saved MCA data confirms gravel at
+59–60, water through62 and a separate cave at28. A virtual outdoor marker cannot
+claim that cave as a new surface contact. Outdoor landing now considers outer
+supports; an actual retained physical contact can still use its own level.
+
+When the frozen forecast has no supported contact, the body adapter retains a
+bounded incoming-contact cursor (64 corridor work maximum) and asks the existing
+addressed local planner for a connected approach. It persists GeographicApproached
+under the same grant/vacancy, with positive-time local travel and no destination
+service effect. This refines the unconfirmed COLD marker back to an incoming
+entry; it does not assert that every coarse forecast point was physically exact.
+At zero progress the real saved origin cannot be replaced by a different level.
+The local path remains subject to normal body execution and arrival checks.
+
+Both contact and approach preparation compare existing profiled regional terrain
+revisions on the worker. Foreign inventory/forest publications do not erase the
+cursor. Relevant terrain changes invalidate its bounded search. Known negative
+answers are retained until those dependencies change or missing terrain arrives.
+No new pathfinder, queue, global cell hashing or world-spanning survey is added.
+Component checks cover water/cave separation, owner transition, duplicate/late
+results, snapshot/event roundtrip and actual local checkpoint completion. Native
+pack recovery and renewed regional food balance remain unproved for this change.

@@ -79,6 +79,14 @@ public record ActorBodyOwnerState(ActorBodyState body, Optional<ActorBodyOwnerEv
             var journey = ((io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney) previous.journey()).pause(paused.atTick());
             return new ActorBodyOwnerState(body, Optional.of(event), Optional.of(new ActorColdTravel(previous.grant(), journey, previous.vacancy())));
         }
+        if (event.change() instanceof ActorBodyOwnerEvent.GeographicApproached approached) {
+            if (!travel.equals(Optional.of(approached.expected()))) throw new IllegalArgumentException("approach lost the frozen forecast");
+            approached.expected().vacancy().require(body);
+            var route = (io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute) approached.local().journey();
+            for (var surface : route.route()) if (!bounds.contains(surface.support())) throw new IllegalArgumentException("local forecast approach leaves world bounds");
+            var moved = new ActorBodyState(body.owner(), body.location().withColdContact(approached.entry()), body.recovery());
+            return new ActorBodyOwnerState(moved, Optional.of(event), Optional.of(approached.local()));
+        }
         if (event.change() instanceof ActorBodyOwnerEvent.GeographicLanded landed) {
             if (!travel.equals(Optional.of(landed.expected())) || !bounds.contains(landed.contact().support().support()))
                 throw new IllegalArgumentException("landing lost the retained trajectory or world bounds");

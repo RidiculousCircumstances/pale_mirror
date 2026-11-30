@@ -93,6 +93,7 @@ final class FrontierV3OwnedBodyTravel {
     private FrontierV3GeographicTravel.Waiting forecastWait;
     private Set<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea> admittedPassages;
     private final FrontierV3GeographicBodyLanding landing = new FrontierV3GeographicBodyLanding();
+    private final FrontierV3GeographicApproachRecovery approachRecovery = new FrontierV3GeographicApproachRecovery();
     private String gate = "IDLE";
     private volatile long preparationPasses;
     private volatile String preparationStage = "NONE";
@@ -113,6 +114,7 @@ final class FrontierV3OwnedBodyTravel {
         facts.put("goalRejections", goalRejections);
         facts.put("lastGeometryChanges", lastGeometryChanges);
         if (!landing.details().isEmpty()) facts.put("landing", landing.details());
+        if (landing.blocked()) facts.put("geographicApproach", approachRecovery.diagnostic());
         if (preparation != null) {
             facts.put("preparationDone", preparation.isDone());
             facts.put("preparationAgeMillis", Math.max(0, System.nanoTime() - preparationStartedNanos) / 1_000_000);
@@ -328,6 +330,21 @@ final class FrontierV3OwnedBodyTravel {
             confirmation.change(command("geographic-landing", state.sequence()), new ActorBodyOwnerEvent.GeographicLanded(travel, contact.orElseThrow()));
             landing.clear(); gate = "CONFIRMING_GEOGRAPHIC_CONTACT"; return true;
         }
+        if (landing.blocked()) {
+            var approach = approachRecovery.read(environment, state, ready);
+            if (approach.isPresent()) {
+                var prepared = approach.orElseThrow();
+                long ticks = goal.map(Goal::ticksPerEdge).orElseGet(() -> Math.max(1L, (long) Math.ceil(1 / journey.trajectory().workPerTick())));
+                var order = ActorMovement.segmentOrder(journey.order(), prepared.path().getLast());
+                var local = new TimedKnownRoute(order, prepared.path(), now, ticks, travel.grant().execution().generation());
+                var replacement = new ActorColdTravel(travel.grant(), local, travel.vacancy());
+                environment.learnPassage(prepared.area());
+                confirmation.change(command("geographic-approach", state.sequence()), new ActorBodyOwnerEvent.GeographicApproached(
+                        travel, prepared.entryWork(), prepared.entry(), replacement));
+                landing.clear(); approachRecovery.clear(); gate = "CONFIRMING_GEOGRAPHIC_APPROACH"; return true;
+            }
+            gate = approachRecovery.diagnostic(); travelDue.accept(Math.addExact(now, 20)); return true;
+        }
         travelDue.accept(Math.addExact(now, 20));
         gate = landing.diagnostic(); return true;
     }
@@ -410,7 +427,7 @@ final class FrontierV3OwnedBodyTravel {
     private void clear() {
         if (preparation != null) preparation.cancel(false);
         if (key != null) FrontierV3ResidentNavigation.releaseNative(key);
-        admittedPassages = null;
+        admittedPassages = null; approachRecovery.clear();
         preparation = null; retained = null; preparationOrigin = null; key = null; waiting = false; speculative = false; forecastWait = null;
     }
 }
