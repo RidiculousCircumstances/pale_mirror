@@ -7,6 +7,44 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianRegionTopologyTest {
+    @Test void moreLiveProjectionsThanBuilderSlotsAllCompleteWithoutRestartingEachOther() {
+        var cache = new PedestrianRegionCache();
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = wideGround(revision);
+        for (int n = 0; n < 128; n++) assertNotNull(cache.region(geometry, new PedestrianRegion.Tile(n, 0), 100_000).region());
+        var finished = new BitSet(128);
+        for (int round = 0; round < 128 && finished.cardinality() < 128; round++) {
+            for (int n = 0; n < 128; n++) if (!finished.get(n)) {
+                var lookup = cache.topology(geometry, new PedestrianRegion.Tile(n, 0), 64, () -> true);
+                assertTrue(lookup.work() <= 64);
+                if (lookup.region() != null) {
+                    assertEquals(n, lookup.region().tile.x()); finished.set(n);
+                }
+            }
+        }
+        assertEquals(128, finished.cardinality(), "retained projections must not be repeatedly discarded under fair polling");
+        assertEquals(128L, cache.diagnostic().topologies().get("builds"));
+    }
+    @Test void withdrawnConsumersCannotPermanentlyOccupyAllProjectionSlots() {
+        var cache = new PedestrianRegionCache(); var geometry = wideGround(PedestrianGeometryRevision.initial());
+        for (int n = 0; n <= 64; n++) assertNotNull(cache.region(geometry, new PedestrianRegion.Tile(n, 0), 100_000).region());
+        for (int n = 0; n < 64; n++) assertNull(cache.topology(geometry, new PedestrianRegion.Tile(n, 0), 2, () -> true).region());
+        PedestrianRegion result = null;
+        for (int n = 0; n < 4096 && result == null; n++)
+            result = cache.topology(geometry, new PedestrianRegion.Tile(64, 0), 64, () -> true).region();
+        assertNotNull(result, "a new caller can finish shared work without the original consumers polling");
+        assertEquals(64, result.tile.x());
+        assertTrue(cache.diagnostic().topologies().get("builders") <= 64);
+    }
+    private static PedestrianRouteGeometry wideGround(PedestrianGeometryRevision revision) {
+        return new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 4096, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+    }
     @Test void compactEstimatesKeepDirectedDropsAndCannotInventTheReturnAscent() {
         var revision = PedestrianGeometryRevision.initial();
         var geometry = new PedestrianRouteGeometry() {

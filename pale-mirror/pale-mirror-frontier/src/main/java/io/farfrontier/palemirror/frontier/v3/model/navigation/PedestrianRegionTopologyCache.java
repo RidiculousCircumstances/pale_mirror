@@ -13,7 +13,7 @@ final class PedestrianRegionTopologyCache {
     record Key(Object scope, PedestrianRegionCache.RegionalKey region) { }
     private final LinkedHashMap<Key, PedestrianRegion> completed = new LinkedHashMap<>(16, .75f, true);
     private final LinkedHashMap<Key, Entry> building = new LinkedHashMap<>(16, .75f, true);
-    private long retainedBytes, hits, builds, evictions, partialEvictions;
+    private long retainedBytes, hits, builds, evictions, helpSlices;
     private static final class Entry {
         final ReentrantLock lock = new ReentrantLock();
         final PedestrianRegionTopology.Build build;
@@ -30,11 +30,14 @@ final class PedestrianRegionTopologyCache {
             IntFunction<PedestrianRegionCache.Lookup> detailed) {
         if (budget <= 0) return new PedestrianRegionCache.Lookup(null, 0, false);
         Entry entry;
+        Map.Entry<Key, Entry> help;
         synchronized (this) {
             var summary = completed.get(key);
             if (summary != null) { hits++; return new PedestrianRegionCache.Lookup(summary, 1, false); }
             entry = building.get(key);
+            help = entry == null && building.size() >= MAX_BUILDERS ? building.firstEntry() : null;
         }
+        if (help != null) return help(help, budget, mayContinue);
         int spent = 0;
         if (entry == null) {
             var graph = detailed.apply(budget); spent = graph.work();
@@ -46,23 +49,35 @@ final class PedestrianRegionTopologyCache {
                 if (summary != null) { hits++; return new PedestrianRegionCache.Lookup(summary, spent, false); }
                 entry = building.get(key);
                 if (entry == null) {
-                    // A withdrawn query may never poll its derived projection
-                    // again. Bound these builders without permanently closing
-                    // admission behind abandoned work; cell graphs and route
-                    // cursors retain their independent existing ownership.
-                    if (building.size() == MAX_BUILDERS) { building.pollFirstEntry(); partialEvictions++; }
-                    entry = new Entry(graph.region()); building.put(key, entry); builds++;
+                    if (building.size() >= MAX_BUILDERS) help = building.firstEntry();
+                    else { entry = new Entry(graph.region()); building.put(key, entry); builds++; }
                 }
             }
+            if (help != null) return help(help, budget - spent, mayContinue, spent);
         }
         var result = entry.advance(budget - spent, mayContinue);
-        if (result.region() != null) synchronized (this) {
+        publish(key, entry, result.region());
+        return new PedestrianRegionCache.Lookup(result.region(), spent + result.work(), false);
+    }
+    private PedestrianRegionCache.Lookup help(Map.Entry<Key, Entry> oldest, int budget, BooleanSupplier mayContinue) {
+        return help(oldest, budget, mayContinue, 0);
+    }
+    private PedestrianRegionCache.Lookup help(Map.Entry<Key, Entry> oldest, int budget, BooleanSupplier mayContinue, int spent) {
+        // Projection reads only its retained immutable graph. Any caller can
+        // finish it within its own slice, even if the original query withdrew.
+        // Never discard live partial progress or wait for its consumer to poll.
+        var result = oldest.getValue().advance(budget, mayContinue);
+        publish(oldest.getKey(), oldest.getValue(), result.region());
+        synchronized (this) { helpSlices++; }
+        return new PedestrianRegionCache.Lookup(null, spent + result.work(), false);
+    }
+    private void publish(Key key, Entry entry, PedestrianRegion result) {
+        if (result != null) synchronized (this) {
             // A retired scope/clear cannot be republished by its old producer.
             if (building.remove(key, entry)) {
-                completed.put(key, result.region()); retainedBytes += weight(result.region()); trim();
+                completed.put(key, result); retainedBytes += weight(result); trim();
             }
         }
-        return new PedestrianRegionCache.Lookup(result.region(), spent + result.work(), false);
     }
     private static long weight(PedestrianRegion region) { return region.routingSummaryBytes() + 128; }
     private void trim() {
@@ -77,9 +92,9 @@ final class PedestrianRegionTopologyCache {
         }
         building.keySet().removeIf(key -> key.scope().equals(scope));
     }
-    synchronized void clear() { completed.clear(); building.clear(); retainedBytes = hits = builds = evictions = partialEvictions = 0; }
+    synchronized void clear() { completed.clear(); building.clear(); retainedBytes = hits = builds = evictions = helpSlices = 0; }
     synchronized Map<String, Long> diagnostic() {
         return Map.of("entries", (long) completed.size(), "builders", (long) building.size(), "retainedBytes", retainedBytes,
-                "hits", hits, "builds", builds, "evictions", evictions, "partialEvictions", partialEvictions, "maximumBytes", MAX_BYTES);
+                "hits", hits, "builds", builds, "evictions", evictions, "helpSlices", helpSlices, "maximumBytes", MAX_BYTES);
     }
 }
