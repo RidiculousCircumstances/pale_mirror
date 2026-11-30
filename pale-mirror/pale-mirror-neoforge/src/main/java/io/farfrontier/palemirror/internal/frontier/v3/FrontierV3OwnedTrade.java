@@ -56,6 +56,8 @@ final class FrontierV3OwnedTrade {
         final Map<SubjectId, ResourceStockColdChange.Transfer> pins = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final FrontierV3OwnedGroupTrade group;
+        final FrontierV3OwnedExportStaging staging;
+        final Optional<SurfaceAnchor> packHome;
         CompletableFuture<PersistentTrade.Receipt> reply;
         CompletableFuture<TradeQuotePlanning.Quote> quotation;
         long nextQuote, quoteRevision, quotedMarketRevision = -1, pendingMarketRevision;
@@ -68,6 +70,10 @@ final class FrontierV3OwnedTrade {
         Home(FrontierV3SecurityOwners.TradeHandle owner) {
             this.owner = owner; ready = bindings.economicContinuation(owner.owner, FrontierV3OwnedTrade.this.ready); destination = bindings.resources().get(owner.owner.subject());
             group = new FrontierV3OwnedGroupTrade(owner, bindings, actors, system, ready, foodPilot);
+            staging = new FrontierV3OwnedExportStaging(ready);
+            packHome = actors.values().stream().map(FrontierV3ResidentOwners.ResidentHandle::declaration)
+                    .filter(value -> value.settlementId().equals(owner.owner.subject()) && value.initialLocation().kind() == ActorKind.PACK_ANIMAL)
+                    .sorted(Comparator.comparing(OwnedActorDeclaration::id)).map(value -> value.attachedStorage().orElseThrow().homeStation()).findFirst();
             people = owner.state().map(value -> value.residents().stream().sorted().toList()).orElseGet(() -> bootstrap.settlements().stream().filter(value -> value.id().equals(owner.owner.subject()))
                     .findFirst().orElseThrow().residents().stream().map(Resident::id).sorted().toList());
         }
@@ -95,6 +101,20 @@ final class FrontierV3OwnedTrade {
             if (owner.failed() || destination.failed() || bindings.finance().failed()) throw new IllegalStateException("trade participant stopped");
             var state = owner.state().orElse(null); var finance = bindings.finance().state().orElse(null);
             if (state == null || finance == null || destination.state().isEmpty() || bindings.activities().get(owner.owner.subject()).state().isEmpty()) return;
+            if (packHome.isPresent() && bindings.homeEquipment(owner.owner.subject()).stream().allMatch(value -> value.state().isPresent() && !value.failed())) {
+                staging.advance(environment, () -> new FrontierV3OwnedExportStaging.Input(environment.geometry(), state, destination.state().orElseThrow(), finance,
+                        state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)
+                            .flatMap(value -> value.state().stream()).toList(), destination.sources,
+                        bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(),
+                        bindings.logistics().get(owner.owner.subject()).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of()),
+                        packHome.orElseThrow(), level.getGameTime()), level.getGameTime());
+                var before = owner.exportDemands; owner.exportDemands = staging.demands(level.getGameTime());
+                if (!before.equals(owner.exportDemands)) { bindings.staffingReady(owner.owner.subject()); ready.run(); }
+                var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+                if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "export-staging", ActivityTrace.Kind.DECISION,
+                        owner.exportDemands.isEmpty() ? "PREPARING" : "REQUESTED", "", owner.owner.subject().value(),
+                        level.getGameTime(), state.revision(), "ADVISORY", staging.observation());
+            }
             var publication = owner.view().orElseThrow(); var job = state.job().orElse(null);
             cargo.values().forEach(value -> value.advance(level));
             pins.entrySet().removeIf(entry -> {

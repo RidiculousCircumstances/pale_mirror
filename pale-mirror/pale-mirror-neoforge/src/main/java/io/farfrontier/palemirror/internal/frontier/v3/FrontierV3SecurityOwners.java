@@ -150,6 +150,9 @@ final class FrontierV3SecurityOwners {
     static final class TradeHandle {
         final CanonicalOwnerId owner; final ActorRef<PersistentTrade.Command> actor;
         volatile boolean opportunity;
+        /** Seller-owned, derived warehouse preparation. These requests reserve
+         * neither a sale nor resources; logistics remains the physical owner. */
+        volatile List<CargoDeliveryNeed> exportDemands = List.of();
         private volatile PersistentTrade.Projection view; private volatile boolean failed;
         TradeHandle(CanonicalOwnerId owner, ActorRef<PersistentTrade.Command> actor) { this.owner = owner; this.actor = actor; }
         Optional<TradeOwnerState> state() { return Optional.ofNullable(view).map(PersistentTrade.Projection::state); }

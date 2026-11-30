@@ -680,6 +680,7 @@ final class FrontierV3OwnedLogistics {
             long tick = level.getGameTime();
             var previousDemands = List.copyOf(owner.demands);
             var courierManifests = owner.state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
+            var exportDemands = Optional.ofNullable(bindings.trades().get(owner.owner.subject())).map(value -> value.exportDemands).orElse(List.of());
             var speeds = new HashMap<SubjectId, Integer>();
             var living = people.stream().map(residents::get).flatMap(person -> person.authorityView().stream()).map(PersistentResidentAuthority.Projection::state)
                     .filter(ResidentAuthorityState::alive).map(value -> value.profile().orElseThrow()).toList();
@@ -694,6 +695,7 @@ final class FrontierV3OwnedLogistics {
             }));
             environment.<DemandPreparation>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()), ScheduledExecutionUrgency.ORDINARY, () -> {
                 var result = new ArrayList<CargoDeliveryNeed>();
+                result.addAll(exportDemands);
                 var heat = new HashMap<SubjectId, StationFuelReceiving.Requirement>();
                 var food = household.map(value -> HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, value, resources, tick));
                 for (var station : stations) {
