@@ -444,3 +444,15 @@ locally instead: NoiseBasedChunkGenerator.getBaseHeight delegates to a newly
 constructed NoiseChunk for each requested column/predicate. This supports keeping
 strict generator checks out of every economic ETA request, not weakening actual
 movement checks. The local tool-path repair is not this game-code increment.
+
+
+Execution admission does not fan out all nine start connectors. It prepares the
+nearest feasible current connector, then follows the shared graph from its centre;
+a completed negative advances to the next candidate. These finite generator jobs
+have a concrete producer, unlike unknown physical geometry. Only one lookahead
+is admitted. The native first prefix probe exposed39concurrent speculative start
+segments under the same terrain owner; that breadth delayed the one needed for
+movement. Current transition work now uses ORDINARY CPU class; atlas/ETA fields
+remain BACKGROUND. This uses the existing scheduler, with no added pool or queue.
+The initial accelerated probe included atlas warmup and ended on this preparation
+barrier; its food rates cannot establish steady production capacity.

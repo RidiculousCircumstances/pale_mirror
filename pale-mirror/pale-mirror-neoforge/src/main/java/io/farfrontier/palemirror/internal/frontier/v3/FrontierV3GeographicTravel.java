@@ -155,7 +155,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             // The largest present ground transport footprint is below 1.5 blocks.
             // This conservative envelope is shared across current resident/pack queries.
             var cursor = new GeographicSurfacePassage(a,b,1.5);
-            var accepted = environment.<Boolean>prepareOwnerSlices(owner, ScheduledExecutionUrgency.BACKGROUND,
+            var accepted = environment.<Boolean>prepareOwnerSlices(owner, ScheduledExecutionUrgency.ORDINARY,
                     () -> { var allowance=PreparationSliceBudget.bounded(4); return cursor.advance(this::dry, allowance::tryAcquire); });
             if (accepted.isEmpty()) throw new Waiting(Optional.empty());
             pending=accepted.orElseThrow(); passages.put(key,pending);
@@ -223,7 +223,6 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         var imageFuture = image();
         if (imageFuture.isEmpty() || !imageFuture.orElseThrow().isDone()) throw new Waiting(imageFuture);
         var atlas = imageFuture.orElseThrow().join();
-        Waiting deferred = null;
         var targetByCell = new LinkedHashMap<Integer, io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor>();
         for (var target : targets) for (int cell : atlas.candidates(point(target))) {
             var centre = atlas.graph().point(cell).orElseThrow();
@@ -234,7 +233,6 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             if (previous == null || centre.distance(point(target)) < centre.distance(point(previous))) targetByCell.put(cell,target);
         }
         var targetCells = List.copyOf(targetByCell.keySet());
-        if (targetCells.isEmpty() && deferred != null) throw deferred;
         if (targetCells.isEmpty()) throw new Unavailable(movement ? GeographicTravelGraph.Status.NO_FORECAST_ROUTE : GeographicTravelGraph.Status.MISSING_GEOGRAPHY, "forecast has no usable endpoint connector");
         var fieldFuture = goals(atlas, targetCells, avoided);
         if (fieldFuture.isEmpty() || !fieldFuture.orElseThrow().isDone()) throw new Waiting(fieldFuture);
@@ -247,10 +245,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             var found = field.from(start);
             if (found.status() != GeographicTravelGraph.Status.READY) continue;
             var route = found.corridor().orElseThrow(); var last = route.points().getLast();
-            if (movement) {
-                try { if (!passage(from, centre)) continue; }
-                catch (Waiting pending) { if (deferred == null) deferred=pending; continue; }
-            }
+            if (movement && !passage(from, centre)) continue;
             int goalX=(int)Math.floor(last.x()/atlas.cellSize())-atlas.minCellX(), goalZ=(int)Math.floor(last.z()/atlas.cellSize())-atlas.minCellZ();
             var target = targetByCell.get(goalZ*atlas.width()+goalX);
             if (target == null) throw new IllegalStateException("prepared geographic goal lost its validated endpoint connector");
@@ -266,19 +261,15 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             var full = new TravelCorridor(atlas.identity(), points, costs);
             var accepted = full;
             if (movement && points.size()>1) {
-                try {
-                    if (!passage(points.get(0),points.get(1))) {
-                        // This first transition is a graph arc only when the
-                        // retained contact already coincides with its centre.
-                        if (Math.hypot(from.x()-centre.x(),from.z()-centre.z())<1e-7 && route.points().size()>1) {
-                            excludeArc(atlas,route.points().get(0),route.points().get(1));
-                            throw new Waiting(Optional.empty());
-                        }
-                        if (from.x()==centre.x() && from.z()==centre.z() && route.points().size()==1)
-                            deferred=new Waiting(Optional.empty()); // reselect without the rejected endpoint connector
-                        continue;
+                if (!passage(points.get(0),points.get(1))) {
+                    if (Math.hypot(from.x()-centre.x(),from.z()-centre.z())<1e-7) {
+                        if (route.points().size()>1) excludeArc(atlas,route.points().get(0),route.points().get(1));
+                        // Otherwise the final connector's retained negative will
+                        // remove this goal on the next selection.
+                        throw new Waiting(Optional.empty());
                     }
-                } catch (Waiting pending) { if (deferred == null) deferred=pending; continue; }
+                    continue;
+                }
                 accepted=full.prefix(costs.getFirst());
                 // Only one lookahead transition. It shares the same producer
                 // and memo, but cannot block the current validated departure.
@@ -291,9 +282,9 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                     try { passage(centre,point(target)); } catch (Waiting pending) { /* final connector is only lookahead */ }
             }
             var estimate = new Estimate(target, accepted);
+            if (movement) return estimate;
             if (best == null || full.totalCost() < bestCost) { best = estimate; bestCost=full.totalCost(); }
         }
-        if (best == null && deferred != null) throw deferred;
         if (best == null) throw new Unavailable(GeographicTravelGraph.Status.NO_FORECAST_ROUTE, "geographic endpoint components are disconnected");
         return best;
     }
