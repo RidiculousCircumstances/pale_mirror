@@ -17,9 +17,9 @@ import java.util.concurrent.CompletableFuture;
 /** Capacity and provisions are evaluated before economic dispatch. This is
  * retained worker preparation over actual published quotes, actors and stock. */
 final class FrontierV3OwnedGroupTradePlanning {
-    // Every buyer gets a small window before admitting additional regional
-    // forecasts. The remaining options retain their position in the rotation.
-    private static final int MAX_ACTIVE_OPTIONS = 4;
+    // Every buyer gets a small window of independent regional calculations.
+    // Different merchandise options can subscribe to the same physical leg.
+    private static final int MAX_ACTIVE_ROUTES = 4;
     private static final String PACK_ANIMAL_REQUIRED = "PACK_ANIMAL_REQUIRED";
     record Participant(ResidentAuthorityState authority, ActorActuationFacts body, Optional<ResidentNutrition> nutrition) {
         Participant {
@@ -140,6 +140,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         SelectedPath selectedPath;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         boolean waiting, complete;
+        Set<PedestrianDemandKey> waitingRoutes = Set.of();
         long retryAt;
         long provisioningReviewAfter;
         long minimumFreightTicks;
@@ -836,16 +837,16 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         var currentOptions = reconcile(input, outcomes);
         if (tasks.isEmpty()) return Optional.empty();
-        long active = tasks.stream().filter(cursor -> cursor.waiting || cursor.future != null && !cursor.inspecting).count();
         var inspection = tasks.stream().filter(cursor -> cursor.inspecting).findFirst().orElse(null);
         // The acquired route window may all be waiting for terrain. Let one
         // additional candidate use completed reads without acquiring another
         // route. Both kinds of work still use the same settlement dispatcher.
         for (int inspected = 0; inspected < Math.min(8, tasks.size()); inspected++) {
+            int active = routeSlots(null, Set.of());
             int selectedIndex = nextTask;
             boolean inspectionTurn = false;
             if (inspection != null && inspection.future.isDone()) selectedIndex = tasks.indexOf(inspection);
-            else if (active >= MAX_ACTIVE_OPTIONS) {
+            else if (active >= MAX_ACTIVE_ROUTES) {
                 int readyIndex = preferRouteContinuation || inspection != null ? readyTaskIndex() : -1;
                 if (readyIndex >= 0) selectedIndex = readyIndex;
                 else if (inspection == null) {
@@ -872,10 +873,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                 }
             }
             var cursor = chosen;
-            if (active >= MAX_ACTIVE_OPTIONS && !cursor.waiting && cursor.future == null
+            if (active >= MAX_ACTIVE_ROUTES && !cursor.waiting && cursor.future == null
                     && (inspection != null || tick < cursor.nextInspection)) continue;
-            boolean acquired = cursor.waiting || cursor.future != null && !cursor.inspecting;
-            if (acquired) active--;
             task = cursor;
             if (cursor.commercialWait != null) {
                 var option = currentOptions.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value)).findFirst();
@@ -885,16 +884,15 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
             if (cursor.waiting) {
                 if (!FrontierV3ResidentNavigation.nativeReady(cursor.key)
-                        && (cursor.researchingWithdrawnQuote || tick < cursor.provisioningReviewAfter)) { active++; continue; }
+                        && (cursor.researchingWithdrawnQuote || tick < cursor.provisioningReviewAfter)) continue;
                 // Keep the addressed wake until the owner actually grants a
                 // replacement portion. A full worker lane is not a consumed wait.
             }
             if (cursor.future != null) {
-                if (!cursor.future.isDone()) { if (acquired) active++; continue; }
+                if (!cursor.future.isDone()) continue;
                 FrontierV3DelayTrace.observed(cursor.future);
                 var result = cursor.future.join(); cursor.future = null;
-                boolean inspectedOnly = cursor.inspecting;
-                if (inspectedOnly) { cursor.inspecting = false; inspection = null; }
+                if (cursor.inspecting) { cursor.inspecting = false; inspection = null; }
                 if (result.observation().result().isPresent()) {
                     var step = result.observation().result().orElseThrow();
                     if (step.waitingCommercialDecision() || step.exhausted()) outcomes.ifPresent(sink -> sink.accept(cursor.outcome(step)));
@@ -923,22 +921,25 @@ final class FrontierV3OwnedGroupTradePlanning {
                     }
                     FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
                 } else {
-                    if (inspectedOnly && active >= MAX_ACTIVE_OPTIONS) {
-                        // The detached step may have reached a new dependency.
-                        // Do not acquire it from the inspection lane. A later
-                        // ordinary turn can resume this same cursor when room opens.
+                    var needed = result.observation().requests().stream().map(PedestrianDemandKey::of)
+                            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                    if (routeSlots(cursor, needed) > MAX_ACTIVE_ROUTES) {
+                        // A detached step may attach to an existing calculation.
+                        // A new physical leg waits for a free slot, even when
+                        // the previous leg shared its grant with another quote.
                         cursor.nextInspection = tick + retryInterval(input);
                         continue;
                     }
                     try (var trade = FrontierV3DelayTrace.operation(input.buyer().owner(), cursor.key.command().value(), tick,
                             input.buyer().revision())) {
                         cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready);
+                        cursor.waitingRoutes = cursor.waiting ? needed : Set.of();
                     }
-                    if (cursor.waiting) active++;
                     continue;
                 }
             }
-            boolean inspect = active >= MAX_ACTIVE_OPTIONS;
+            boolean inspect = routeSlots(cursor, Set.of()) >= MAX_ACTIVE_ROUTES;
+            if (inspect && inspection != null) continue;
             var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
             Optional<CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>>> admitted;
             try (var trade = FrontierV3DelayTrace.operation(input.buyer().owner(), cursor.key.command().value(), tick,
@@ -950,13 +951,13 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
             if (admitted.isPresent()) {
                 cursor.waiting = false;
+                cursor.waitingRoutes = Set.of();
                 cursor.inspecting = inspect;
                 preferRouteContinuation = inspect;
                 cursor.future = admitted.orElseThrow(); cursor.future.whenComplete((ignored, failure) -> ready.run());
                 if (tasks.stream().anyMatch(pending -> pending.future != null && pending.future.isDone())) ready.run();
                 return Optional.empty();
             }
-            if (cursor.waiting) active++;
         }
         // Completion callbacks can coalesce into the visit just consumed. A
         // bounded drain must arrange another visit for its remaining results.
@@ -989,6 +990,15 @@ final class FrontierV3OwnedGroupTradePlanning {
             nextInspectionTask = next;
             ready.run();
         }
+    }
+    private int routeSlots(Task excluded, Set<PedestrianDemandKey> prospective) {
+        var routes = new HashSet<>(prospective);
+        int preparations = 0;
+        for (var cursor : tasks) if (cursor != excluded) {
+            if (cursor.waiting) routes.addAll(cursor.waitingRoutes);
+            if (cursor.future != null && !cursor.inspecting) preparations++;
+        }
+        return routes.size() + preparations;
     }
     private int readyTaskIndex() {
         for (int offset = 0; offset < tasks.size(); offset++) {
@@ -1105,6 +1115,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         result.put("readyResults", tasks.stream().filter(cursor -> cursor.future != null && cursor.future.isDone()).count());
         result.put("pendingPreparations", tasks.stream().filter(cursor -> cursor.future != null && !cursor.future.isDone()).count());
         result.put("routeInspections", tasks.stream().filter(cursor -> cursor.inspecting).count());
+        result.put("activeRouteSlots", routeSlots(null, Set.of()));
         if (current != null) {
             result.put("gate", current.gate); result.put("routeReason", current.routeReason);
             result.put("preparationPending", current.future != null && !current.future.isDone());
