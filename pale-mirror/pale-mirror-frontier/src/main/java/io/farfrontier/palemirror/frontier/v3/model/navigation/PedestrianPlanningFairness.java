@@ -23,6 +23,7 @@ final class PedestrianPlanningFairness {
     private Function<PedestrianRouteRequest, ScheduledExecutionOwner> ownerOf = request -> null;
     private final EnumMap<Lane, ScheduledExecutionOwner> lastGrant = new EnumMap<>(Lane.class);
     private final EnumMap<Lane, ScheduledExecutionOwner> lastAdmission = new EnumMap<>(Lane.class);
+    private final Set<ScheduledExecutionOwner> oldestEstimateNext = new HashSet<>();
     void owners(Function<PedestrianRouteRequest, ScheduledExecutionOwner> ownerOf) { this.ownerOf = Objects.requireNonNull(ownerOf); }
     private long nextOrder;
     private int cursor;
@@ -119,7 +120,7 @@ final class PedestrianPlanningFairness {
             var previous = heads[index];
             var owner = ownerOf.apply(request);
             int priority = previous == null ? -1 : compareOwners(owner, owners[index], lastAdmission.get(lane));
-            if (priority < 0 || priority == 0 && order < waitingOrder.get(previous)) {
+            if (priority < 0 || priority == 0 && compareWaiting(lane, owner, request, previous) < 0) {
                 heads[index] = request;
                 owners[index] = owner;
             }
@@ -135,6 +136,18 @@ final class PedestrianPlanningFairness {
             if (oldest == null || waitingOrder.get(head) < waitingOrder.get(oldest)) oldest = head;
         }
         return oldest;
+    }
+    private int compareWaiting(Lane lane, ScheduledExecutionOwner owner, PedestrianRouteRequest first, PedestrianRouteRequest second) {
+        if (lane == Lane.ESTIMATE && !oldestEstimateNext.contains(owner)) {
+            int distance = Long.compare(minimumDistance(first), minimumDistance(second));
+            if (distance != 0) return distance;
+        }
+        return Long.compare(waitingOrder.get(first), waitingOrder.get(second));
+    }
+    private static long minimumDistance(PedestrianRouteRequest request) {
+        long minimum = Long.MAX_VALUE;
+        for (var target : request.targets()) minimum = Math.min(minimum, request.start().manhattanDistance(target));
+        return minimum;
     }
     boolean needsQuota(PedestrianRouteRequest demand, Collection<PedestrianRouteRequest> active) {
         return count(active, lane(demand)) < quota(lane(demand));
@@ -216,7 +229,14 @@ final class PedestrianPlanningFairness {
         int wrapped = Boolean.compare(OWNER_ORDER.compare(first, previous) <= 0, OWNER_ORDER.compare(second, previous) <= 0);
         return wrapped == 0 ? OWNER_ORDER.compare(first, second) : wrapped;
     }
-    void rememberAdmission(PedestrianRouteRequest request) { lastAdmission.put(lane(request), ownerOf.apply(request)); }
+    void rememberAdmission(PedestrianRouteRequest request) {
+        var lane = lane(request);
+        var owner = ownerOf.apply(request);
+        lastAdmission.put(lane, owner);
+        // Protect FIFO turns as well as a chance for a nearer estimate. Keep
+        // the rotation per owner, because the lane is shared by many owners.
+        if (lane == Lane.ESTIMATE && !oldestEstimateNext.add(owner)) oldestEstimateNext.remove(owner);
+    }
     void restore(PedestrianRouteRequest request, Address address) {
         lanes.put(request, Objects.requireNonNull(address.lane()));
         arrivalOrder.put(request, address.arrivalOrder());
@@ -229,5 +249,5 @@ final class PedestrianPlanningFairness {
         }
     }
     void remove(PedestrianRouteRequest request) { admit(request); lanes.remove(request); arrivalOrder.remove(request); }
-    void clear() { lastGrant.clear(); lastAdmission.clear(); lanes.clear(); arrivalOrder.clear(); waitingOrder.clear(); served.clear(); returnedWork.clear(); waiting.values().forEach(Map::clear); localWaiting.values().forEach(Map::clear); nextOrder = 0; cursor = 0; }
+    void clear() { lastGrant.clear(); lastAdmission.clear(); oldestEstimateNext.clear(); lanes.clear(); arrivalOrder.clear(); waitingOrder.clear(); served.clear(); returnedWork.clear(); waiting.values().forEach(Map::clear); localWaiting.values().forEach(Map::clear); nextOrder = 0; cursor = 0; }
 }

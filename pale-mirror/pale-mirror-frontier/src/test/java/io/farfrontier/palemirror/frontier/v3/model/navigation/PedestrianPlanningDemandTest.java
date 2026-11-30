@@ -7,6 +7,24 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlanningDemandTest {
+    @Test void newShortEstimateAndOlderDistantEstimateBothReceiveAGrantFromTheirOwner() {
+        var geometry = coverageGround(new Object(), Set.of(new PedestrianGeometryRevision.Region(0, 0)), false, false);
+        var start = SurfaceAnchor.at(1, 63, 1);
+        var old = PedestrianRouteRequest.of(geometry, start, SurfaceAnchor.at(1000, 63, 1), PedestrianRouteExtent.ESTIMATE);
+        var near = PedestrianRouteRequest.of(geometry, start, SurfaceAnchor.at(75, 63, 1), PedestrianRouteExtent.ESTIMATE);
+        var nextNear = PedestrianRouteRequest.of(geometry, start, SurfaceAnchor.at(65, 63, 1), PedestrianRouteExtent.ESTIMATE);
+        var fairness = new PedestrianPlanningFairness();
+        for (var request : List.of(old, near)) {
+            fairness.requested(request, PedestrianPlanningService.ORDINARY);
+            fairness.defer(request);
+        }
+        assertEquals(near, fairness.nextAdmission(List.of()));
+        fairness.rememberAdmission(near);
+        fairness.admit(near);
+        fairness.requested(nextNear, PedestrianPlanningService.ORDINARY);
+        fairness.defer(nextNear);
+        assertEquals(old, fairness.nextAdmission(List.of()));
+    }
     @Test void disconnectedSurveyRetainsAnAddressedKnowledgeWaitWithoutBuildingADetailedGraph() {
         var epoch = new Object(); var start = SurfaceAnchor.at(1, 63, 1); var target = SurfaceAnchor.at(40, 63, 1);
         var islands = coverageGround(epoch, Set.of(new PedestrianGeometryRevision.Region(0, 0),

@@ -843,6 +843,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     private int nextTask;
     private int nextInspectionTask;
     private boolean preferRouteContinuation;
+    private boolean preferCurrentSupply = true;
     private long retryAfter;
     private int nextOrdinal;
     FrontierV3OwnedGroupTradePlanning(Runnable ready, java.util.function.Consumer<SubjectId> economyChanged) {
@@ -865,6 +866,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         var currentOptions = reconcile(input, outcomes);
         if (tasks.isEmpty()) return Optional.empty();
         var inspection = tasks.stream().filter(cursor -> cursor.inspecting).findFirst().orElse(null);
+        Iterator<Integer> rankedOpenRoutes = null;
         // The acquired route window may all be waiting for terrain. Let one
         // additional candidate use completed reads without acquiring another
         // route. Both kinds of work still use the same settlement dispatcher.
@@ -872,8 +874,19 @@ final class FrontierV3OwnedGroupTradePlanning {
             int active = routeSlots(null, Set.of());
             int selectedIndex = nextTask;
             boolean inspectionTurn = false;
+            boolean priorityTurn = false;
             if (inspection != null && inspection.future.isDone()) selectedIndex = tasks.indexOf(inspection);
-            else if (active >= MAX_ACTIVE_ROUTES) {
+            else if (active < MAX_ACTIVE_ROUTES) {
+                int readyIndex = readyTaskIndex();
+                if (readyIndex >= 0) selectedIndex = readyIndex;
+                else if (preferCurrentSupply) {
+                    if (rankedOpenRoutes == null) rankedOpenRoutes = rankedOpenRoutes(input, currentOptions);
+                    if (rankedOpenRoutes.hasNext()) {
+                        selectedIndex = rankedOpenRoutes.next();
+                        priorityTurn = true;
+                    }
+                }
+            } else {
                 int readyIndex = preferRouteContinuation || inspection != null ? readyTaskIndex() : -1;
                 if (readyIndex >= 0) selectedIndex = readyIndex;
                 else if (inspection == null) {
@@ -885,7 +898,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 }
             }
             var chosen = tasks.get(selectedIndex);
-            if (!inspectionTurn && chosen != inspection) nextTask = (selectedIndex + 1) % tasks.size();
+            if (!inspectionTurn && !priorityTurn && chosen != inspection) nextTask = (selectedIndex + 1) % tasks.size();
             if (chosen.complete) {
                 if (tick < chosen.retryAt) continue;
                 var previous = chosen.candidates.getFirst();
@@ -981,6 +994,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 });
             }
             if (admitted.isPresent()) {
+                if (!inspect && !cursor.waiting && cursor.future == null) preferCurrentSupply = !priorityTurn;
                 cursor.waiting = false;
                 cursor.waitingRoutes = Set.of();
                 cursor.inspecting = inspect;
@@ -1046,6 +1060,19 @@ final class FrontierV3OwnedGroupTradePlanning {
             return true;
         }
         return false;
+    }
+    private Iterator<Integer> rankedOpenRoutes(Input input, List<Candidate> options) {
+        var available = new HashMap<OptionKey, Integer>();
+        for (int index = 0; index < tasks.size(); index++) {
+            var cursor = tasks.get(index);
+            if (!cursor.complete && !cursor.waiting && cursor.future == null && cursor.commercialWait == null)
+                available.put(OptionKey.of(cursor.candidates.getFirst()), index);
+        }
+        // Alternate current supply priority with the retained round-robin.
+        // A newly posted close quote can use an opening without cancelling a
+        // running search or indefinitely overtaking other current offers.
+        var eligible = options.stream().filter(value -> available.containsKey(OptionKey.of(value))).toList();
+        return Task.bySupplyPriority(input, eligible).stream().map(value -> available.get(OptionKey.of(value))).iterator();
     }
     private int routeSlots(Task excluded, Set<PedestrianDemandKey> prospective) {
         var routes = new HashSet<>(prospective);
