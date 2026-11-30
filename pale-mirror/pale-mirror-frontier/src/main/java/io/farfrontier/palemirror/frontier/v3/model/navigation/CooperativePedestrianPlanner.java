@@ -115,10 +115,15 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         this.observer = java.util.Objects.requireNonNull(observer);
     }
     private void trace(PedestrianRouteRequest request, String phase, String detail, long value) {
-        if (!traceIds.isEmpty()) {
-            var id = traceIds.get(request);
-            if (id != null) observer.phase(id, phase, detail, value);
-        }
+        if (observer == NO_OBSERVER || !observer.active()) return;
+        // A recording can start while a quiet consumer already awaits this
+        // calculation. Observe its next actual transition without requiring a
+        // second query or inventing a new demand or originating operation.
+        var id = traceIds.computeIfAbsent(request, key -> {
+            long observed = observer.request(key, false);
+            return observed == 0 ? null : observed;
+        });
+        if (id != null) observer.phase(id, phase, detail, value);
     }
     private PedestrianSearchTask task(PedestrianRouteRequest request) {
         var task = new PedestrianSearchTask(request, value -> new HierarchicalPedestrianSearch(value, regions, corridors, itineraries));

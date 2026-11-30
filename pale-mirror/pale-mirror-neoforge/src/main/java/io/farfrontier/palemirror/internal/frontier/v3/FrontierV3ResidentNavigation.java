@@ -50,7 +50,6 @@ final class FrontierV3ResidentNavigation {
         return new CooperativePedestrianPlanner.Observer() {
             @Override public boolean active() { return FrontierV3DelayTrace.pointsEnabled(); }
             @Override public long request(PedestrianRouteRequest request, boolean newDemand) {
-                if (!FrontierV3DelayTrace.hasOperation()) return 0;
                 return FrontierV3DelayTrace.route(traceWorld, newDemand,
                         request.start() + " → " + (request.multipleTargets() ? request.targets().size() + " targets" : request.target()) + " / " + request.extent()
                                 + " demand=" + PedestrianDemandKey.of(request).hashCode() + " view=" + request.version().hashCode());

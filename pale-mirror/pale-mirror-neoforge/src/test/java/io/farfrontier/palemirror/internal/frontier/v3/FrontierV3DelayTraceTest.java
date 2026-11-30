@@ -14,6 +14,28 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3DelayTraceTest {
+    @Test void lateRecordingSeesAnExistingCalculationWithoutAnotherConsumerQuery() throws Exception {
+        var path = Files.createTempFile("pm-existing-route-", ".jfr");
+        var ground = new PedestrianRouteGeometry() {
+            public Object version() { return this; }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 32, 32); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor point) { return false; }
+        };
+        try (var planner = new CooperativePedestrianPlanner(Runnable::run, FrontierV3ResidentNavigation.routeObserver("frontier:late-trace"));
+             var recording = new Recording()) {
+            planner.query(ground, SurfaceAnchor.at(1, 63, 1), SurfaceAnchor.at(5, 63, 1));
+            recording.enable("pale_mirror.DeliveryDelayPoint"); recording.start();
+            for (int n = 0; n < 12 && planner.completedCount() == 0; n++) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            assertEquals(1, planner.completedCount());
+            recording.stop(); recording.dump(path);
+            var events = RecordingFile.readAllEvents(path);
+            var observed = events.stream().filter(e -> "OBSERVED_PENDING".equals(e.getString("phase"))).findFirst().orElseThrow();
+            assertTrue(events.stream().anyMatch(e -> "RESULT_PUBLISHED".equals(e.getString("phase")) && e.getLong("id") == observed.getLong("id")));
+            assertTrue(events.stream().noneMatch(e -> "REQUESTED".equals(e.getString("phase"))), "observation is not a new consumer request");
+        } finally { Files.deleteIfExists(path); }
+    }
+
     @Test void activityCaptureDoesNotImplicitlyEnableHighVolumeProfiling() throws Exception {
         var path = Files.createTempFile("pm-activity-isolation-", ".jfr");
         var scope = new io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Scope(

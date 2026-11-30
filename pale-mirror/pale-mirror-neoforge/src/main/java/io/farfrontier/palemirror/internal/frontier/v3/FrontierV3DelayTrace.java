@@ -118,7 +118,7 @@ final class FrontierV3DelayTrace {
                 local.world, local.turn, local.advance, null, local.operation, true, route);
     }
     static long route(String world, boolean requested, String description) {
-        if (!hasOperation()) return 0;
+        if (!pointsEnabled()) return 0;
         long id = IDS.incrementAndGet();
         routePhase(world, id, requested ? "REQUESTED" : "OBSERVED_PENDING", description, 0);
         return id;
