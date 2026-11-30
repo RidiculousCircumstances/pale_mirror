@@ -535,6 +535,7 @@ final class FrontierV3OwnedLogistics {
                     };
                     diagnostic.put("receiver", receiver.value());
                     diagnostic.put("receivingContact", job.cargo().destination().toString());
+                    onwardContact.ifPresent(point -> diagnostic.put("confirmedReceivingContact", point.toString()));
                     var receivingSource = stock.state().orElseThrow().sources().containers().get(receiver);
                     diagnostic.put("receivingSource", receivingSource == null ? "UNPUBLISHED" : receivingSource.phase().name());
                 }

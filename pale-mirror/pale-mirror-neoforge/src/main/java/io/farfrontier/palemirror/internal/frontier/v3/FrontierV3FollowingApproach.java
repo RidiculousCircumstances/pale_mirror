@@ -90,6 +90,12 @@ final class FrontierV3FollowingApproach {
     private static Advice inspect(KnownPedestrianRouteKnowledge knowledge, Endpoints endpoints) {
         try {
             var targets = endpoints.receivers();
+            if (targets.size() > 1) {
+                var geometry = knowledge.geometry();
+                targets = targets.stream().filter(point -> !geometry.clearanceKnown(point)
+                        || knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point)).toList();
+                if (targets.isEmpty()) return new Advice(Result.UNAVAILABLE, Set.of());
+            }
             var route = KnownPedestrianNavigation.approach(knowledge.routeToAnyRequest(endpoints.source(), targets,
                     PedestrianRouteExtent.ACTIVITY_SEGMENT));
             var selected = route.destination().orElseThrow();
