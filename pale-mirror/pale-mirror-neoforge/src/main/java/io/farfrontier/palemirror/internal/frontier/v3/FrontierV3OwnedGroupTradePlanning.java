@@ -46,7 +46,13 @@ final class FrontierV3OwnedGroupTradePlanning {
                     value.crew().size(), value.asset().map(TransportAsset::actorId), value.prospective());
         }
     }
-    private record SelectedPath(Candidate choice, ShipmentEndpoint pickup, ShipmentEndpoint receiving, SurfaceAnchor home) { }
+    private record SelectedPath(Candidate choice, ShipmentEndpoint pickup, ShipmentEndpoint receiving, SurfaceAnchor home,
+            List<SurfaceAnchor> pickupContacts, List<SurfaceAnchor> receivingContacts) {
+        SelectedPath {
+            pickupContacts = List.copyOf(pickupContacts);
+            receivingContacts = List.copyOf(receivingContacts);
+        }
+    }
     private record Step(Optional<GroupTradeJob> job, boolean exhausted, Optional<Priced> pricing, boolean waitingCommercialDecision) {
         Step(Optional<GroupTradeJob> job, boolean exhausted) { this(job, exhausted, Optional.empty(), false); }
     }
@@ -400,8 +406,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             // A found road is technical progress, not current economic consent.
             // The original quote/crew may be old after asynchronous route waits.
             // Build the agreement only through refreshSelected on today's inputs.
-            selectedPath = new SelectedPath(choice, pickup, endpoint, departure);
-            next(); return empty();
+            selectedPath = new SelectedPath(choice, pickup, endpoint, departure, sourcePoints, receivingPoints);
+            // Completion rechecks these same route queries against current geometry.
+            // Keep their receipts through the commercial review.
+            candidate++;
+            return empty();
         }
         private boolean canFundMinimumFreight(Candidate choice) {
             if (choice.prospective() || !homeStockIsSeller(choice)) return true;
@@ -481,20 +490,16 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (!choice.prospective() && available == 0) return refuse("NO_SOURCE_STOCK");
             sourceAccount = account == null ? null : account.id();
             long approach = estimateHomeLeg(choice, seller.trade().owner().subject(),
-                    () -> journey(choice, pickup).estimateBetween(homePoint, pickup.station())).estimatedEdges();
-            long delivery;
-            long returning;
-            if (choice.home().transport().owner().subject().equals(input.buyer().owner().subject())) {
-                delivery = knowledge.estimateBetween(pickup.station(), endpoint.station()).estimatedEdges();
-                returning = PedestrianRoutePlanning.forLocalTransferEstimate(
-                        () -> knowledge.estimateBetween(endpoint.station(), homePoint)).estimatedEdges();
-            } else {
-                var legs = knowledge.estimateBatch(List.of(new PedestrianRouteLeg(pickup.station(), endpoint.station()),
-                        new PedestrianRouteLeg(endpoint.station(), homePoint)));
-                delivery = legs.getFirst().estimatedEdges();
-                returning = legs.getLast().estimatedEdges();
-            }
+                    () -> confirmContact(journey(choice, pickup), homePoint, selectedPath.pickupContacts(), pickup.station())).estimatedEdges();
+            long delivery = confirmContact(knowledge, pickup.station(), selectedPath.receivingContacts(), endpoint.station()).estimatedEdges();
+            long returning = estimateHomeLeg(choice, input.buyer().owner().subject(),
+                    () -> knowledge.estimateBetween(endpoint.station(), homePoint)).estimatedEdges();
             return prepare(choice, homePoint, endpoint, Math.addExact(approach, delivery), returning);
+        }
+        private static PedestrianRouteEstimate confirmContact(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor start,
+                List<SurfaceAnchor> contacts, SurfaceAnchor selected) {
+            var estimate = knowledge.estimateToAny(start, contacts);
+            return estimate.destination().equals(selected) ? estimate : knowledge.estimateBetween(start, selected);
         }
         private static <T> T estimateHomeLeg(Candidate choice, SubjectId destinationSettlement, java.util.function.Supplier<T> estimate) {
             return choice.home().transport().owner().subject().equals(destinationSettlement)
