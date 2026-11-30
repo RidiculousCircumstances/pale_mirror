@@ -757,6 +757,14 @@ class OwnedProductionDemandTest {
         var needs = StationDeliveryNeeds.read(RULES, prepared, admitted, f.stores(), List.of(), FLOOR, 1000, 0);
         assertEquals(Set.of("minecraft:wheat", "minecraft:oak_planks"), needs.stream().filter(CargoDeliveryNeed::unblocksWork)
                 .map(need -> ((CargoDeliveryNeed.Material) need.payload()).kind()).collect(java.util.stream.Collectors.toSet()));
+        var fuel = needs.stream().map(CargoDeliveryNeed::payload).map(CargoDeliveryNeed.Material.class::cast)
+                .filter(load -> load.kind().equals("minecraft:oak_planks")).findFirst().orElseThrow();
+        long assignedFuel = admitted.allocations().remaining().entrySet().stream()
+                .filter(load -> load.getKey().producer().equals(oven.owner()) && load.getKey().item().equals(fuel.kind()))
+                .mapToLong(Map.Entry::getValue).sum();
+        assertTrue(assignedFuel > 1, "the accepted order can use more than the ignition unit");
+        assertEquals(Math.min(64, assignedFuel), fuel.quantity(),
+                "one urgently dispatched trip can load all assigned same-kind fuel that fits");
         assertFalse(StationSupplyPlanning.ready(RULES, prepared, admitted, List.of(), 1000, 0),
                 "confirmed cargo still needs to reach the ports before hiring attendance");
     }

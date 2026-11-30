@@ -57,7 +57,15 @@ public final class StationDeliveryNeeds {
                     : firstBatch.map(inputs -> inputs.getOrDefault(use.item(), 0)).orElse(0);
             boolean priority = urgent > carried + pinned && couriers.stream()
                     .noneMatch(job -> job.pendingPickup() && job.economicUse().filter(use::equals).isPresent());
-            if (priority && target == ActorContainerItemOrder.StationPort.FUEL) quantity = Math.min(quantity, urgent);
+            // Ignition controls dispatch priority. The same trip can carry
+            // more fuel already assigned to this batch, up to the port's stack.
+            if (target == ActorContainerItemOrder.StationPort.FUEL) {
+                var fuel = stock.resources().accounts().get(ContainerResourceAccounts.id(use.destination()));
+                long compatible = fuel == null ? 0 : fuel.lotQuantities().entrySet().stream()
+                        .filter(lot -> stock.resources().lots().get(lot.getKey()).itemKind().equals(use.item()))
+                        .mapToLong(Map.Entry::getValue).sum();
+                quantity = Math.min(quantity, Math.max(0, 64 - compatible));
+            }
             if (quantity > 0) result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, (target == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + use.item()),
                     new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity))), priority));
         }
