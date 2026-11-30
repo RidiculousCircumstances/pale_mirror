@@ -83,6 +83,28 @@ class PedestrianIncrementalRoutingTest {
         }
     }
 
+    @Test void warehouseContactEstimatesReuseAWarmTrunkButRejectAChangedApproach() {
+        var revision = PedestrianGeometryRevision.initial();
+        var open = geometry(1024, -1, revision);
+        var start = SurfaceAnchor.at(1, 63, 5);
+        var nearStart = SurfaceAnchor.at(2, 63, 5);
+        var oldContact = SurfaceAnchor.at(960, 63, 5);
+        var contacts = java.util.List.of(SurfaceAnchor.at(960, 63, 6), SurfaceAnchor.at(962, 63, 5));
+        var estimate = PedestrianRouteExtent.ESTIMATE;
+        try (var planner = new CooperativePedestrianPlanner()) {
+            var first = finish(planner, open, start, oldContact, estimate);
+            assertEquals(PedestrianRouteResult.Status.ESTIMATED, first.status());
+            var shared = finish(planner, PedestrianRouteRequest.toAny(open, nearStart, contacts, estimate));
+            assertEquals(PedestrianRouteResult.Status.ESTIMATED, shared.status());
+            assertTrue(contacts.contains(shared.estimate().orElseThrow().destination()));
+            assertTrue(shared.workUnits() < first.workUnits() / 3, "different exact contacts can reuse the long road");
+
+            var blocked = geometry(1024, 400, revision.changed(java.util.Set.of(new PedestrianGeometryRevision.Region(25, 0))));
+            var changed = finish(planner, PedestrianRouteRequest.toAny(blocked, nearStart, contacts, estimate));
+            assertEquals(PedestrianRouteResult.Status.NO_PATH, changed.status(), "a closed road invalidates the otherwise reusable approach");
+        }
+    }
+
     @Test void farObstructionInvalidatesTheItineraryAndCannotBecomeAFalsePartialSuccess() {
         var revision = PedestrianGeometryRevision.initial();
         var open = geometry(512, -1, revision);

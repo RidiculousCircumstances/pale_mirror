@@ -28,12 +28,14 @@ final class PedestrianItineraryCache {
     static final class Snapshot {
         private static final Snapshot EMPTY = new Snapshot(List.of());
         private final List<Itinerary> graphs;
+        private final Object generation = new Object();
         // Bounded derived node membership, including absence. A first lookup
         // examines at most MAX_ENTRIES graphs; hits never scan unrelated hints.
         private final io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<Node, List<Itinerary>> nodes =
                 io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo.readMostly(1_024);
         private Snapshot(List<Itinerary> graphs) { this.graphs = List.copyOf(graphs); }
         boolean isEmpty() { return graphs.isEmpty(); }
+        Object generation() { return generation; }
         List<Itinerary> at(Node node) {
             return nodes.get(node, () -> graphs.stream().filter(graph -> graph.graph().containsKey(node)).toList());
         }
@@ -72,10 +74,9 @@ final class PedestrianItineraryCache {
     synchronized void publish(Prepared prepared) {
         var key = prepared.key(); var value = prepared.value();
         var old = entries.get(key);
-        // Even an ignored shorter publication can touch this scope's access order.
-        snapshots.remove(new Scope(key.geometryScope(), key.bounds()));
         // A continuation must not replace the useful full trunk with its suffix.
         if (old != null && old.dependencies().equals(value.dependencies()) && old.portals().size() >= value.portals().size()) return;
+        snapshots.remove(new Scope(key.geometryScope(), key.bounds()));
         if (old != null) { entries.remove(key); subtract(old); }
         while (!entries.isEmpty() && (entries.size() >= MAX_ENTRIES || portals + value.portals().size() > MAX_PORTALS
                 || dependencies + value.dependencies().size() > MAX_DEPENDENCIES)) {

@@ -80,6 +80,7 @@ public final class HierarchicalPedestrianSearch {
     private final PedestrianRouteExtent extent;
     private final PedestrianItineraryCache itineraries;
     private PedestrianMacroSearch itineraryJoin;
+    private Object attemptedTargetSetItinerary;
     private boolean warmItinerary;
     private boolean reusePrepared;
     private boolean corridorPrepared;
@@ -591,6 +592,7 @@ public final class HierarchicalPedestrianSearch {
         work += itineraryJoin.advance(Math.toIntExact(limit - work), mayContinue);
         if (!itineraryJoin.finished()) return false;
         if (itineraryJoin.result() != null) {
+            target = itineraryJoin.destination();
             itinerary = itineraryJoin.result(); refinementStart = start;
             initialized = destinationChecked = true;
             localSearch = null; reverseLocalSearch = null;
@@ -626,7 +628,7 @@ public final class HierarchicalPedestrianSearch {
         if (terminal != null || itinerary != null || rewind != null) return;
         if (!allowHeavy) return;
         prepareLocalReuse();
-        if (multipleTargets() || sharedLocal != null || corridorJoin != null) return;
+        if (sharedLocal != null || corridorJoin != null || !canReuseItinerary()) return;
         // An actually warm source connection can avoid repeating both cell
         // probes for every nearby contact. Unrelated/cold hints still cannot
         // capture memory or build endpoint graphs ahead of the cheap walk.
@@ -645,23 +647,29 @@ public final class HierarchicalPedestrianSearch {
                 }
             }
         }
-        if (reusePrepared) return;
-        prepareItinerary(localPending);
-        if (!localPending) reusePrepared = true;
+        if (itineraryJoin != null || reusePrepared && !multipleTargets()) return;
+        prepareItinerary(localPending || multipleTargets());
+        if (!localPending && !multipleTargets()) reusePrepared = true;
     }
     /** Warm promotion is owner-side and reads only completed cache entries. */
     synchronized boolean prepareWarmItinerary() {
-        return !reusePrepared && !multipleTargets() && prepareItinerary(true);
+        return itineraryJoin == null && (!reusePrepared || multipleTargets()) && canReuseItinerary() && prepareItinerary(true);
+    }
+    private boolean canReuseItinerary() {
+        // An estimate may share the upper graph for alternative contacts in
+        // one neighborhood. Distinct destinations still use the full search.
+        return !multipleTargets() || extent.estimateOnly() && localSearch == null
+                && goalTiles.maxX() - goalTiles.minX() <= 1 && goalTiles.maxZ() - goalTiles.minZ() <= 1;
     }
     private boolean prepareItinerary(boolean requireWarm) {
         if (itineraries == null) return false;
-        if (requireWarm && (regionCache.completed(geometry, PedestrianRegion.Tile.at(start)) == null
-                || regionCache.completed(geometry, PedestrianRegion.Tile.at(target)) == null)) return false;
+        if (requireWarm && regionCache.completed(geometry, PedestrianRegion.Tile.at(start)) == null) return false;
         var candidates = itineraries.snapshot(geometry);
-        if (candidates.isEmpty()) return false;
-        var join = new PedestrianMacroSearch(candidates, geometry, regionCache, start, target, dependencies::put);
+        if (candidates.isEmpty() || candidates.generation() == attemptedTargetSetItinerary) return false;
+        var join = new PedestrianMacroSearch(candidates, geometry, regionCache, start, targets, dependencies::put);
         boolean warm = join.warmCandidate();
         if (requireWarm && !warm) return false;
+        if (multipleTargets()) attemptedTargetSetItinerary = candidates.generation();
         reusePrepared = true; heavyRetention = true;
         itineraryJoin = join; warmItinerary = warm;
         return true;

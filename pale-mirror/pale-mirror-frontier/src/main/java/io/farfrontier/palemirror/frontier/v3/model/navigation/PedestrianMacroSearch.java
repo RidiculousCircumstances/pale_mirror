@@ -13,11 +13,17 @@ final class PedestrianMacroSearch {
     private final Snapshot graphs;
     private List<Itinerary> candidates = List.of();
     private final PedestrianRegionCache cache;
-    private final SurfaceAnchor start, target;
+    private final SurfaceAnchor start;
+    private final List<SurfaceAnchor> targets;
+    private final PedestrianLocalSearch.GoalBounds goalTiles;
     private final BiConsumer<PedestrianRegion.Tile, Object> observed;
     private PedestrianRouteGeometry geometry;
-    private PedestrianRegion first, last;
-    private Node goal, rewind;
+    private PedestrianRegion first;
+    private final Map<Node, List<SurfaceAnchor>> goals = new HashMap<>();
+    private int targetCursor;
+    private boolean initialized;
+    private Node rewind;
+    private SurfaceAnchor selected;
     private final Map<Node, Integer> distances = new HashMap<>();
     private final Map<Node, Previous> previous = new HashMap<>();
     private final PriorityQueue<Candidate> queue = new PriorityQueue<>(Comparator.comparingInt(Candidate::estimate)
@@ -32,35 +38,54 @@ final class PedestrianMacroSearch {
     private boolean finished, constructing;
 
     PedestrianMacroSearch(Snapshot graphs, PedestrianRouteGeometry geometry, PedestrianRegionCache cache,
-                           SurfaceAnchor start, SurfaceAnchor target, BiConsumer<PedestrianRegion.Tile, Object> observed) {
+                           SurfaceAnchor start, List<SurfaceAnchor> targets, BiConsumer<PedestrianRegion.Tile, Object> observed) {
         this.graphs = Objects.requireNonNull(graphs); this.geometry = geometry; this.cache = cache;
-        this.start = start; this.target = target; this.observed = observed;
+        this.start = start; this.targets = targets; this.observed = observed;
+        goalTiles = PedestrianLocalSearch.GoalBounds.covering(targets).tiles();
     }
     void rebase(PedestrianRouteGeometry geometry) { this.geometry = geometry; }
     /** A hint may outrank cheap cell shortcuts only with warm endpoints and
      * actual source membership. This lookup acquires no graph or terrain. */
     boolean warmCandidate() {
         var origin = cache.completed(geometry, PedestrianRegion.Tile.at(start));
-        var destination = cache.completed(geometry, PedestrianRegion.Tile.at(target));
-        if (origin == null || destination == null || origin.component(start) < 0 || destination.component(target) < 0) return false;
-        return !graphs.at(new Node(origin.tile, origin.component(start))).isEmpty();
+        if (origin == null || origin.component(start) < 0 || graphs.at(new Node(origin.tile, origin.component(start))).isEmpty()) return false;
+        return targets.stream().anyMatch(target -> {
+            var destination = cache.completed(geometry, PedestrianRegion.Tile.at(target));
+            return destination != null && destination.component(target) >= 0;
+        });
     }
     int advance(int budget, BooleanSupplier mayContinue) {
         int work = 0;
         while (!finished && work < budget && mayContinue.getAsBoolean()) {
-            if (first == null || last == null) {
-                var tile = PedestrianRegion.Tile.at(first == null ? start : target);
+            if (first == null || targetCursor < targets.size()) {
+                var point = first == null ? start : targets.get(targetCursor);
+                var tile = PedestrianRegion.Tile.at(point);
+                if (first != null && targets.size() > 1 && (cache.completed(geometry, tile) == null
+                        || !geometry.knowsSupport(point) || !geometry.clearanceKnown(point)
+                        || geometry.supportExcluded(point) || geometry.blocked(point))) {
+                    targetCursor++;
+                    work++;
+                    continue;
+                }
                 observed.accept(tile, revision(tile));
                 var lookup = cache.region(geometry, tile, budget - work, mayContinue); work += lookup.work();
                 if (lookup.limited()) { finished = true; continue; }
-                if (lookup.region() == null) break;
-                if (first == null) first = lookup.region(); else last = lookup.region();
+                if (lookup.region() == null || work >= budget) break;
+                work++;
+                if (first == null) first = lookup.region();
+                else {
+                    var destination = lookup.region();
+                    int component = destination.component(point);
+                    if (component >= 0) goals.computeIfAbsent(new Node(destination.tile, component), ignored -> new ArrayList<>()).add(point);
+                    targetCursor++;
+                }
                 continue;
             }
             work++;
-            if (goal == null) {
-                if (first.component(start) < 0 || last.component(target) < 0) { finished = true; continue; }
-                var source = new Node(first.tile, first.component(start)); goal = new Node(last.tile, last.component(target));
+            if (!initialized) {
+                initialized = true;
+                if (first.component(start) < 0 || goals.isEmpty()) { finished = true; continue; }
+                var source = new Node(first.tile, first.component(start));
                 distances.put(source, 0); queue.add(candidate(source, 0)); continue;
             }
             if (rewind != null) {
@@ -74,14 +99,21 @@ final class PedestrianMacroSearch {
                 var edge = reverse.get(reverse.size() - 1 - part);
                 if (portalIndex == edge.arc().cost()) { part++; portalIndex = 0; continue; }
                 if (route.size() == HierarchicalPedestrianSearch.MAX_NODES
-                        || route.size() >= PedestrianReuseBudget.portals(start, target)) { finished = true; continue; }
+                        || route.size() >= PedestrianReuseBudget.portals(start, selected)) { finished = true; continue; }
                 route.add(edge.itinerary().portals().get(edge.arc().fromIndex() + portalIndex++)); continue;
             }
             if (expanding == null) {
                 if (queue.isEmpty() || distances.size() > HierarchicalPedestrianSearch.MAX_NODES) { finished = true; continue; }
                 var candidate = queue.remove();
                 if (distances.get(candidate.node()) != candidate.cost()) continue;
-                if (candidate.node().equals(goal)) { rewind = candidate.node(); continue; }
+                var contacts = goals.get(candidate.node());
+                if (contacts != null) {
+                    var edge = previous.get(candidate.node());
+                    var entry = edge == null ? start : edge.itinerary().portals().get(edge.arc().endIndex() - 1).entrance();
+                    selected = contacts.stream().min(Comparator.comparingLong(entry::manhattanDistance)).orElseThrow();
+                    rewind = candidate.node();
+                    continue;
+                }
                 expanding = candidate; candidates = graphs.at(candidate.node()); graphIndex = arcIndex = 0; continue;
             }
             if (graphIndex == candidates.size()) { expanding = null; continue; }
@@ -109,9 +141,10 @@ final class PedestrianMacroSearch {
         return work;
     }
     private Candidate candidate(Node node, int cost) {
-        return new Candidate(node, cost, cost + Math.abs(node.tile().x() - goal.tile().x()) + Math.abs(node.tile().z() - goal.tile().z()));
+        return new Candidate(node, cost, Math.toIntExact(Math.addExact(cost, goalTiles.distance(node.tile().x(), node.tile().z()))));
     }
     private Object revision(PedestrianRegion.Tile tile) { return geometry.regionalRevision().orElseThrow().at(tile.x(), tile.z()); }
     boolean finished() { return finished; }
     List<Portal> result() { return result; }
+    SurfaceAnchor destination() { return selected; }
 }
