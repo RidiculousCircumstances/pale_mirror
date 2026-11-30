@@ -40,6 +40,15 @@ class ExpeditionTimingTest {
                 "the existing carried-food exception survives the lower-bound check");
     }
 
+    @Test void necessaryFreightBoundCannotRejectAnAffordableDiagonalGeographicTrip() {
+        var policy = ExpeditionRules.initial();
+        var from = List.of(new BlockPosition(0, 65, 0)); var to = List.of(new BlockPosition(10_000, 65, 10_000));
+        long feasibleGeographicWork = 14_143; // A direct diagonal, before any terrain surcharge.
+        assertTrue(ExpeditionJourneyBounds.minimumCargoLegEdges(from, to) <= feasibleGeographicWork,
+                "a necessary rejection bound cannot charge a cardinal detour which execution does not require");
+        assertTrue(ExpeditionJourneyBounds.minimumCargoRoundTrip(policy, from, to)
+                <= policy.plannedDuration(feasibleGeographicWork, feasibleGeographicWork));
+    }
     @Test void cargoFundingBoundAllowsTheNearestRealContactAndAlternateWarehouse() {
         var rules = ExpeditionRules.initial();
         var far = new BlockPosition(-2_000, 65, 300);

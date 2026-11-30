@@ -29,7 +29,7 @@ public final class GroupRendezvous {
         long maxRZ = right.stream().mapToInt(SurfaceAnchor::z).max().orElseThrow();
         long gapX = Math.max(0, Math.max(minLX - maxRX, minRX - maxLX));
         long gapZ = Math.max(0, Math.max(minLZ - maxRZ, minRZ - maxLZ));
-        return Math.max(0, gapX + gapZ - 2L * (MAX_VISITED - 1));
+        return Math.max(0, (long) Math.ceil(Math.hypot(gapX, gapZ)) - 2L * (MAX_VISITED - 1));
     }
     public static synchronized SurfaceAnchor select(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor entrance,
                                        Set<SurfaceAnchor> serviceBoundary, int members) {
