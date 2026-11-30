@@ -718,6 +718,24 @@ class PedestrianWorkerPlanningTest {
         }
     }
 
+    @Test void retainedWaitKeepsItsLocalActivityServiceWithoutRepeatingTheQuery() throws Exception {
+        var workers = new ManualWorkers();
+        var geometry = geometry(workers, PedestrianGeometryRevision.initial(), -1);
+        var request = PedestrianRouteRequest.of(geometry, SurfaceAnchor.at(1, 63, 1),
+                SurfaceAnchor.at(60, 63, 1), PedestrianRouteExtent.ESTIMATE);
+        try (var planner = new CooperativePedestrianPlanner(workers); var binding = PedestrianRoutePlanning.bind(planner)) {
+            var wait = PedestrianRoutePlanning.forLocalActivityPreparation(() -> PedestrianRoutePlanning.prepareCursor(
+                    planner.readView(), PedestrianCalculationMemory.empty(), () -> {
+                        PedestrianRoutePlanning.await(request);
+                        return Optional.empty();
+                    }));
+            wait.acquire();
+            assertTrue(wait.observation().awaitsDependency());
+            assertEquals(1, planner.serviceDiagnostics().stream().filter(lane -> lane.service().equals("OPERATION"))
+                    .mapToLong(CooperativePedestrianPlanner.ServiceDiagnostic::waiting).sum());
+        }
+    }
+
     @Test void admittedMovementDoesNotQueueBehindSlowActivityContactSelection() throws Exception {
         var workers = new ManualWorkers(); workers.grantChecks = 256;
         var revision = PedestrianGeometryRevision.initial();

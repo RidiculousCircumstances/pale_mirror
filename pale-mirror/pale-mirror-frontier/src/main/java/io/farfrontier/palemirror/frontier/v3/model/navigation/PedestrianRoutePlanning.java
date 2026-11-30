@@ -19,6 +19,7 @@ public final class PedestrianRoutePlanning {
         PedestrianCalculationMemory.Builder completedReads;
         Inspection inspection;
         PedestrianPlanningService service;
+        Map<PedestrianRouteRequest, PedestrianPlanningService> preparedServices;
         boolean cursorPublication, dependencyBlocks;
     }
     private static final class Inspection {
@@ -102,6 +103,8 @@ public final class PedestrianRoutePlanning {
         var context = CONTEXT.get();
         var demands = new LinkedHashMap<PedestrianRouteRequest, PedestrianPlanningService>();
         var previous = context.readBinding;
+        var previousServices = context.preparedServices;
+        context.preparedServices = demands;
         context.readBinding = new PedestrianRoutePlanner() {
             @Override public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target) {
                 return query(geometry, start, target, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.ORDINARY);
@@ -136,7 +139,10 @@ public final class PedestrianRoutePlanning {
             return new Prepared<>(new Observation<>(observed.result(), observed.requests(), observed.update().basedOn(memory),
                     observed.unresolvedInspections(), observed.awaitsDependency()), Map.copyOf(demands));
         }
-        finally { context.readBinding = previous; }
+        finally {
+            context.readBinding = previous;
+            context.preparedServices = previousServices;
+        }
     }
     /** A native cursor can publish bounded search work and remain runnable.
      * Root-replayed/scheduled advice keeps its ordinary external-wait contract. */
@@ -237,15 +243,25 @@ public final class PedestrianRoutePlanning {
         var context = CONTEXT.get();
         if (context.inspection != null) return; // Inspection owns no calculation or continuation.
         var observation = context.observations;
-        if (observation != null) { observation.add(Objects.requireNonNull(request)); context.dependencyBlocks = true; }
+        if (observation != null) {
+            observation.add(Objects.requireNonNull(request));
+            recordDeclaredService(context, request);
+            context.dependencyBlocks = true;
+        }
     }
 
     /** Keep a bounded cursor window running while this caller still has CPU work.
      * Only consumers with an intermediate-publication port may use this mode. */
     public static void prefetch(PedestrianRouteRequest request) {
         var context = CONTEXT.get();
-        if (context.cursorPublication && context.inspection == null && context.observations != null)
+        if (context.cursorPublication && context.inspection == null && context.observations != null) {
             context.observations.add(Objects.requireNonNull(request));
+            recordDeclaredService(context, request);
+        }
+    }
+    private static void recordDeclaredService(Context context, PedestrianRouteRequest request) {
+        if (context.preparedServices != null && context.service != null)
+            context.preparedServices.putIfAbsent(request, context.service);
     }
     /** A cursor still has independent CPU work beside this speculative phase.
      * Keep its acquired subscriptions, but do not let this phase park that work.
