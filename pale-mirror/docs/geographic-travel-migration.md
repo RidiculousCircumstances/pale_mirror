@@ -283,3 +283,21 @@ hide later groups. The same consumer-neutral path serves cargo and exact-item
 returns. The focused test confirms a reachable nearby receiver starts before
 all213unrelated alternatives are described; existing refresh/pending/failure
 cases remain green. Native latency and sustained renewal are still separate checks.
+
+The ordinary-speed day13 WORK window produced455bread from958harvested wheat;
+day14 WORK harvested1427wheat but only154bread had completed by348333. These
+are working-window cuts, not complete daily balance, and they do not establish
+660bread/day. Native Redwillow fuel transfers did complete, but some roundtrips
+spent about2800ticks delivering only1–2planks. Its contemporary free grain was
+also scarce: this is not proof of a missing logistics adapter or unallocated fuel.
+
+A source-proven buffering defect did exclude every oven except the first sorted
+station, including a later oven's own delivered surplus. Successor advice now
+assigns private INPUT surplus to its own active oven first, then distributes the
+remaining shared pool deterministically without duplicating grain or outstanding
+food demand. Idle stations cannot suppress active ones. Stock remains the only
+spending authority. Focused OwnedProductionDemandTest passes44cases, including
+two active ovens, scarce shared grain and private surplus at the later oven.
+Current body diagnostics also expose the journey's projected fractional pose;
+the retained checkpoint position is not the moving COLD position or proof of
+native support/contact. No renewed-capacity gain is claimed before native evidence.

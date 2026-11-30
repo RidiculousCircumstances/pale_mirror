@@ -11,7 +11,8 @@ public final class HouseholdFuelDemand {
     private HouseholdFuelDemand() { }
     /** Restore the food owner's next-load fuel buffer, bounded by unmet food
      * demand and real unallocated warehouse/INPUT wheat. Current operation inputs
-     * and courier forecasts are not successor backing. One bakery receives it. */
+     * and courier forecasts are not successor backing. Ovens share only the
+     * unallocated warehouse pool; delivered surplus backs its own oven. */
     public static long nextLoadBurnTicks(FrontierRuleset rules, HouseholdFoodDemand.Demand food, ResourceStockState stock,
             List<ProductionStationOwnerState> stations, ProductionStationOwnerState recipient, Collection<ContainerRecord> containers, int speed) {
         var recipe = rules.production().require(BakeryRecipes.BREAD);

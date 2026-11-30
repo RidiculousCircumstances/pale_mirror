@@ -144,6 +144,8 @@ final class FrontierV3ResidentBodies {
                 + ",\"bodyColdRoute\":" + new com.google.gson.Gson().toJson(body.travel.routeDiagnostic())
                 + ",\"bodyColdTravel\":" + owner.travel().isPresent()
                 + ",\"bodyColdArrivalTick\":" + owner.travel().map(value -> value.journey().arrivalTick()).orElse(-1L)
+                + ",\"bodyColdProjectedPose\":" + owner.travel().map(value -> new com.google.gson.Gson()
+                        .toJson(value.journey().pointAt(level.getGameTime()))).orElse("null")
                 + resources.diagnostic(level, actor)
                 + ",\"bodyFatalityPending\":" + FrontierV3BodyFatalityOperation.holdsActor(level, actor)
                 + ",\"birthOwnerPending\":" + ledger.bodyOperation(actor).isPresent()

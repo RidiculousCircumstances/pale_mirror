@@ -344,7 +344,7 @@ class OwnedProductionDemandTest {
         assertTrue(after * RULES.production().requireFuel("minecraft:coal").burnTicks() >= floor);
         assertEquals(64, f.stock().resources().totalQuantity(HOME, "minecraft:wheat"), "advice must not consume or reserve ingredients");
         var other = station("another_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
-        assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, f.stock(), List.of(oven, other), oven, f.stores(), 1000), "two ovens cannot both prefetch against the same grain");
+        assertEquals(floor, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, f.stock(), List.of(oven, other), oven, f.stores(), 1000), "an idle oven cannot hide the active oven's backed successor");
         other = other.prepared(new StationSupplyOrder(other.owner(), 1, recipe.id(), 21, Map.of("minecraft:wheat", 63), Optional.empty(), new SubjectId("lot:other-food"))).apply(other);
         var covered = new HouseholdFoodDemand.Demand(22, 22, 66, 66, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO, 0);
         assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, covered, f.stock(), List.of(oven, other), other, f.stores(), 1000), "a fulfilled target cannot create another next-load obligation");
@@ -352,6 +352,29 @@ class OwnedProductionDemandTest {
         competing = competing.prepared(new StationSupplyOrder(competing.owner(), 1, recipe.id(), 21, Map.of("minecraft:wheat", 63), Optional.empty(), new SubjectId("lot:competing-food"))).apply(competing);
         assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, f.stock(), List.of(competing, other), other, f.stores(), 1000), "another admitted order owns its material backing first");
         assertEquals(0, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, f.stock(), List.of(oven), oven, List.of(), 1000), "no admissible warehouse backing means no buffer");
+    }
+    @Test void parallelOvensRetainTheirOwnDeliveredSuccessorAndShareTheWarehouseOnlyOnce() {
+        var recipe = RULES.production().require(BakeryRecipes.BREAD);
+        var food = new HouseholdFoodDemand.Demand(100, 100, 300, 300, SupplyReservePlanner.Rate.ZERO, 0);
+        var first = station("a_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var second = station("z_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        first = first.prepared(new StationSupplyOrder(first.owner(), 1, recipe.id(), 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:first"))).apply(first);
+        second = second.prepared(new StationSupplyOrder(second.owner(), 1, recipe.id(), 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:second"))).apply(second);
+        var f = batchStock(Map.of("minecraft:wheat", 129));
+        assertEquals(21, HouseholdFoodBuffer.nextBatches(RULES, food, f.stock(), List.of(second, first), first, f.stores()));
+        assertEquals(20, HouseholdFoodBuffer.nextBatches(RULES, food, f.stock(), List.of(first, second), second, f.stores()),
+                "123 wheat left after both current orders back 41 distinct successor loaves");
+        f = batchStock(Map.of("minecraft:wheat", 12));
+        var source = f.stock().resources().accounts().get(new SubjectId("custody:batch-0"));
+        var lot = source.lotQuantities().keySet().iterator().next();
+        var custody = second.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+        var ledger = f.stock().resources().transferToNewAccount(source.id(), new CustodyAccount(ContainerResourceAccounts.id(custody), custody, Map.of(lot, 9), Map.of()));
+        var stock = OwnedStockFixtures.fresh(STOCK, ledger, f.stock().controllers());
+        assertEquals(0, HouseholdFoodBuffer.nextBatches(RULES, food, stock, List.of(first, second), first, f.stores()));
+        assertEquals(2, HouseholdFoodBuffer.nextBatches(RULES, food, stock, List.of(first, second), second, f.stores()),
+                "six wheat already at the later oven must retain their own heat backing");
+        assertEquals(640, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, stock, List.of(second, first), second, f.stores(), 1000));
+        assertEquals(12, stock.resources().totalQuantity(HOME, "minecraft:wheat"), "advice cannot spend or duplicate grain");
     }
     @Test void nextGrainLoadOverlapsBakingWithoutCountingItsCurrentIngredientsTwice() {
         var recipe = RULES.production().require(BakeryRecipes.BREAD);
