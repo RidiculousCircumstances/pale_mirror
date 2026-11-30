@@ -110,6 +110,13 @@ class LogisticsOwnerWorkTest {
         assertEquals(LogisticsJob.Phase.CLEARING, retired.jobs().get(ACTOR).phase());
         assertTrue(retired.stock().isEmpty());
         assertTrue(source.resources().accounts().values().stream().allMatch(account -> account.custody() instanceof ResourceCustody.Container));
+
+        var approaching = state.changed(courier.advance(LogisticsJob.Phase.TO_SOURCE), Optional.empty());
+        var interrupted = review(approaching, input(ACTOR, authority(ACTOR, true), source, TO, Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), true));
+        assertEquals(LogisticsJob.Phase.CLEARING, interrupted.jobs().get(ACTOR).phase());
+        assertEquals(TO, interrupted.jobs().get(ACTOR).target(), "return the approach to the body owner at its observed position");
+        assertTrue(interrupted.stock().isEmpty());
     }
     @Test void aRetainedWarehousePickupWithNoSpendableStockReleasesItsCourierWithoutBorrowingAgain() {
         var courier = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:warehouse-overcommitted"));

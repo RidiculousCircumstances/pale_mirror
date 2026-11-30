@@ -356,8 +356,11 @@ final class FrontierV3OwnedLogistics {
                             && job.cargo() instanceof LogisticsJob.Materials material)
                         onwardReadiness = receivingCapacity(material.trip().place(), level.getGameTime());
                     receivingPending = onwardReadiness == FrontierV3FollowingApproach.Readiness.WAITING;
-                    unavailable = onwardReadiness == FrontierV3FollowingApproach.Readiness.UNAVAILABLE;
                 }
+                // The materials owner can abandon before any withdrawal, or
+                // send already gathered cargo through its existing fallback.
+                unavailable = onwardReadiness == FrontierV3FollowingApproach.Readiness.UNAVAILABLE
+                        && (job.phase() == LogisticsJob.Phase.TAKE || job.cargo() instanceof LogisticsJob.Materials);
             }
             var sourceAction=Optional.<ResourceStockSourceTransfer>empty();
             var receiving = Optional.<LogisticsJob.Cargo>empty();
@@ -511,7 +514,10 @@ final class FrontierV3OwnedLogistics {
             if (job != null && ActivityTrace.enabled(traceScope)) {
                 var diagnostic = new TreeMap<String, Object>();
                 diagnostic.put("receivingPending", receivingPending);
-                if (onwardReadiness != null) diagnostic.put("onward", onwardReadiness.name());
+                if (onwardReadiness != null) {
+                    diagnostic.put("onward", onwardReadiness.name());
+                    diagnostic.put("allocationWithdrawn", withdrawn);
+                }
                 diagnostic.put("addressed", addressed);
                 diagnostic.put("publicClearance", publicClearance.map(Object::toString).orElse(""));
                 diagnostic.put("actuation", hot.isPresent()); diagnostic.put("physicalArrival", arrival.isPresent());
