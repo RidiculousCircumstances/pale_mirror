@@ -112,6 +112,7 @@ final class FrontierV3OwnedBodyTravel {
         facts.put("geometryRejections", geometryRejections);
         facts.put("goalRejections", goalRejections);
         facts.put("lastGeometryChanges", lastGeometryChanges);
+        if (!landing.details().isEmpty()) facts.put("landing", landing.details());
         if (preparation != null) {
             facts.put("preparationDone", preparation.isDone());
             facts.put("preparationAgeMillis", Math.max(0, System.nanoTime() - preparationStartedNanos) / 1_000_000);

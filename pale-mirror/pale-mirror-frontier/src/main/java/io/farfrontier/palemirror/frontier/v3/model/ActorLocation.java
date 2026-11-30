@@ -25,7 +25,10 @@ public record ActorLocation(BodyPosition body, ActorCondition condition, ActorKi
         Objects.requireNonNull(departurePose,"physical departure evidence");
         Objects.requireNonNull(coldContact,"supported model contact");
         if (coldContact.filter(contact -> !contact.support().standingBody().equals(body)
-                || Math.floor(contact.x()) != body.x() || Math.floor(contact.z()) != body.z()).isPresent()
+                || contact.x() + navigationProfile.width() / 2 <= contact.support().x()
+                || contact.x() - navigationProfile.width() / 2 >= contact.support().x() + 1
+                || contact.z() + navigationProfile.width() / 2 <= contact.support().z()
+                || contact.z() - navigationProfile.width() / 2 >= contact.support().z() + 1).isPresent()
                 || coldContact.isPresent() && departurePose.isPresent())
             throw new IllegalArgumentException("model contact belongs to another cell or competes with native evidence");
         if(departurePose.filter(pose->!pose.position().equals(body)).isPresent())
@@ -63,6 +66,6 @@ public record ActorLocation(BodyPosition body, ActorCondition condition, ActorKi
         return new ActorLocation(contact.support().standingBody(), condition, kind, navigationProfile, java.util.Optional.empty(), java.util.Optional.of(contact));
     }
 
-    /** Explicit semantic surface directly under this exact feet cell. */
+    /** Explicit semantic support; the retained contact owns exact fractional coordinates. */
     public SurfaceAnchor supportingSurface() { return body.supportingSurface(); }
 }

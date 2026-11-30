@@ -67,6 +67,17 @@ class ActorColdTravelTest {
         assertTrue(landed.body().location().departurePose().isEmpty(), "model contact does not fabricate native incarnation evidence");
         var restored = landed;
         assertThrows(IllegalArgumentException.class, () -> restored.apply(pause, BOUNDS), "a late pause cannot restart or relocate the completed handoff");
+        var edge = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(SurfaceAnchor.at(1, 73, 0), 2.25, 74, .5);
+        var edgeLanding = event(paused, new ActorBodyOwnerEvent.GeographicLanded(retained, edge));
+        var overhang = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(paused.apply(
+                ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(edgeLanding)), BOUNDS)));
+        assertEquals(edge.support().standingBody(), overhang.body().location().body(), "the integer anchor follows the actual supporting block");
+        assertEquals(edge.support(), overhang.body().location().supportingSurface(), "support may lie under the footprint edge");
+        assertEquals(edge, ((ActorBodyPose.Supported) overhang.poseAt(10_000)).contact());
+        assertEquals(initial.body().location().condition(), overhang.body().location().condition());
+        var offFootprint = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(SurfaceAnchor.at(0, 73, 0), 2.25, 74, .5);
+        assertThrows(IllegalArgumentException.class, () -> initial.body().location().withColdContact(offFootprint),
+                "a remote support cannot be attached to an unchanged body centre");
     }
     @Test void unsupportedNativeDepartureSettlesBeforeResumingItsRetainedTask() {
         var state = fresh(); var id = new ActorBodyId(ACTOR, 1);

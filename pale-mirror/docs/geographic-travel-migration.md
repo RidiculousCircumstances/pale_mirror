@@ -336,3 +336,19 @@ query uses real support/clearance and keeps unknown cells unknown; it does not
 move a body sideways or relax the retained-pose event. The focused shape test
 covers that failure, an unknown neighbour and obstructed headroom. Native pack
 progress after this correction remains a separate check.
+
+The first native footprint build exposed an omitted owner invariant: ActorLocation
+still required the exact centre to lie in the supporting block's column, rejecting
+three valid overhanging contacts and stopping their native adapters. Its existing
+semantic integer support anchor is retained; the exact contact remains the actual
+fractional pose. Validation now requires real footprint overlap with that anchor,
+not centre-column equality. The connected check passes geographic pause→landing
+event→body-owner adoption→snapshot with the same x/z, unchanged vitality and a
+neighbouring support, and rejects a remote off-footprint support. Native observation,
+departure-pose and saved placement already use that same semantic support anchor;
+their coordinate representation was not changed. Body refusals now log the exact
+change/reason, and landing diagnostics retain bounded per-column support/medium
+facts for the unresolved pack contact. Focused travel/shape checks and native
+compile pass; the broader owner check exposed an unchanged old-format test which
+expects IllegalArgumentException where its codec wraps UncheckedIOException, so
+no all-suite-green claim is made.

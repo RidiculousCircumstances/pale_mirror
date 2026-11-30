@@ -115,7 +115,11 @@ public final class PersistentBodyOwner extends EventSourcedBehavior<PersistentBo
         if (request.predecessorSequence() != state.sequence())
             return Effect().reply(command.replyTo(), new Receipt(Status.STALE, state));
         try { state.apply(request, bounds); }
-        catch (IllegalArgumentException invalid) { return Effect().reply(command.replyTo(), new Receipt(Status.REJECTED, state)); }
+        catch (IllegalArgumentException invalid) {
+            context.getLog().warn("PMV3_BODY_CHANGE_REJECTED owner={} sequence={} change={} reason={}",
+                    request.owner(), state.sequence(), request.change().getClass().getSimpleName(), invalid.getMessage());
+            return Effect().reply(command.replyTo(), new Receipt(Status.REJECTED, state));
+        }
         return Effect().persist(request).thenRun(this::publish)
                 .thenReply(command.replyTo(), next -> new Receipt(Status.COMPLETED, next));
     }

@@ -22,6 +22,8 @@ class NavigationShapeIntegrationTest {
         var contact = contacts.stream().filter(value -> value.support().equals(edge)).findFirst().orElseThrow();
         assertEquals(.95, contact.x()); assertEquals(.5, contact.z()); assertEquals(65, contact.feetY());
         assertTrue(NavigationBodyGeometry.supports(view, UnitNavigationProfile.DONKEY, contact));
+        var located = ActorLocation.standingOn(lower, ActorKind.PACK_ANIMAL, UnitNavigationProfile.DONKEY).withColdContact(contact);
+        assertEquals(edge.standingBody(), located.body()); assertEquals(edge, located.supportingSurface()); assertEquals(contact, located.contact());
         NavigationCollisionView unknown = position -> position.equals(edge.support()) ? Optional.empty() : view.cell(position);
         assertTrue(NavigationBodyGeometry.contactsAt(unknown, surfaces, UnitNavigationProfile.DONKEY, .95, .5).isEmpty(),
                 "an unknown neighbouring block cannot supply a landing or known body clearance");
