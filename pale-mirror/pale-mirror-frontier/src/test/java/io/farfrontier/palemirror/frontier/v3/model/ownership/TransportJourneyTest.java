@@ -72,8 +72,8 @@ class TransportJourneyTest {
         var f = new Fixture(); var initial = Map.of(PACK, ZERO, GUIDE, ZERO);
         f.step(f.input(initial, Optional.empty()));
         assertEquals(TransportJob.Phase.WAITING_FUNDING, f.state.job().orElseThrow().phase());
-        // This test starts after the separately checked funding input port.
-        f.state = f.state.working(f.state.job().orElseThrow().phase(TransportJob.Phase.PROVISIONING), Optional.empty());
+        // This movement test starts after funded provisioning and merchandise admission.
+        f.state = f.state.working(f.state.job().orElseThrow().phase(TransportJob.Phase.ASSEMBLING), Optional.empty());
         f.step(f.input(initial, Optional.empty()));
         assertEquals(TransportJob.Phase.ASSEMBLING, f.state.job().orElseThrow().phase());
         var partial = new UnitGroup.Journey(END, List.of(ZERO, STEP), 1, Map.of(PACK, STEP, GUIDE, ZERO));

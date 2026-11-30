@@ -140,20 +140,20 @@ public final class TransportReview {
         switch (job.phase()) {
             case ADMITTING -> { return phase(state, job, TransportJob.Phase.WAITING_FUNDING); }
             case PROVISIONING -> {
-                if (job.item() == job.supplyOrders().size()) return phase(state, job, TransportJob.Phase.ASSEMBLING);
+                if (job.item() == job.supplyOrders().size()) {
+                    // Funded dispatch must hold its exact merchandise before leaving home.
+                    // Arrival may revalidate the same claims; it must not first create them.
+                    var reservation = reserveCargo(state, job, in);
+                    return reservation.isPresent() ? reservation : phase(state, job, TransportJob.Phase.ASSEMBLING);
+                }
                 if (!in.members().get(job.supplyOrders().get(job.item()).actorId()).authority().alive()) return changed(state, job.nextItem(), Optional.empty());
                 var order = job.supplyOrders().get(job.item());
                 var stock = in.stock(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, state.owner().subject()));
                 return currentProvision(job, stock, order) ? borrow(state, job, in, order) : Optional.empty();
             }
             case RESERVING -> {
-                for (var permit : job.cargo()) {
-                    for (var role : ResourceCargoChange.Role.values()) {
-                        var stock = in.stock(role == ResourceCargoChange.Role.SOURCE ? permit.source() : permit.destination());
-                        if (stock.cargo().entry(state.owner(), permit.delivery()) == null)
-                            return request(state, job, new ResourceCargoChange.Admit(stock.owner(), operation(state, job, OwnerOperationId.Kind.CARGO_ADMIT), permit, role));
-                    }
-                }
+                var reservation = reserveCargo(state, job, in);
+                if (reservation.isPresent()) return reservation;
                 return phase(state, job, TransportJob.Phase.TAKE);
             }
             case TAKE, PLACE -> {
@@ -213,6 +213,14 @@ public final class TransportReview {
                     job.group().goalOrdinal() == 0 ? TransportJob.Phase.RELEASING : TransportJob.Phase.RETURNING); }
             default -> { return Optional.empty(); }
         }
+    }
+    private static Optional<TransportOwnerState.Changed> reserveCargo(TransportOwnerState state, TransportJob job, Input in) {
+        for (var permit : job.cargo()) for (var role : ResourceCargoChange.Role.values()) {
+            var stock = in.stock(role == ResourceCargoChange.Role.SOURCE ? permit.source() : permit.destination());
+            if (stock.cargo().entry(state.owner(), permit.delivery()) == null)
+                return request(state, job, new ResourceCargoChange.Admit(stock.owner(), operation(state, job, OwnerOperationId.Kind.CARGO_ADMIT), permit, role));
+        }
+        return Optional.empty();
     }
     private static Optional<TransportOwnerState.Changed> travel(TransportOwnerState state, TransportJob job, Input in) {
         if (job.admissions().keySet().stream().noneMatch(actor -> in.members().get(actor).authority().alive()))

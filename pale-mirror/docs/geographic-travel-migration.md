@@ -243,3 +243,13 @@ fresh forecast from the actual pose. No second local pathfinder or chunk loader.
 PassageRefinementTest covers an isolated closest layer with a connected alternative
 and continued movement toward the next segment. Native HOT progress remains to
 be rechecked on this corrected artifact.
+
+Funded transport now reserves both existing cargo participants before leaving
+PROVISIONING for ASSEMBLING. The arrival RESERVING stage reuses the same exact
+claims; it does not promise a source lot for an unprotected multi-day trip.
+Existing death/resumption/cancellation paths retain/rebind/release those same
+stock-owned claims. A refused admission cancels at home rather than spending a
+roundtrip on unavailable merchandise. Pure owner/codec checks exercise reservation
+before any journey, exclusion of competing local use, snapshot recovery and both
+reservation releases without creating/deleting stock. Native successful payment
+and regional balance remain open.

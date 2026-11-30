@@ -65,10 +65,11 @@ class TransportRecoveryTest {
             }
             state = step(state, input(f, stocks, inventory, Optional.empty(), Optional.empty(), Optional.empty()));
             if (state.resource().isPresent()) {
-                var request = state.resource().orElseThrow(); home = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(home.apply(request))); assertSame(home, home.apply(request)); stocks.put(home.owner(), home);
+                var request = state.resource().orElseThrow(); if (request instanceof ResourceCargoChange.Admit) break; home = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(home.apply(request))); assertSame(home, home.apply(request)); stocks.put(home.owner(), home);
             }
         }
-        assertEquals(TransportJob.Phase.ASSEMBLING, state.job().orElseThrow().phase());
+        assertEquals(TransportJob.Phase.PROVISIONING, state.job().orElseThrow().phase());
+        assertInstanceOf(ResourceCargoChange.Admit.class, state.resource().orElseThrow(), "food is loaded; departure still needs merchandise admission");
         assertEquals(2, home.resources().accounts().get(personal).lotQuantities().get(lot)); assertFalse(home.resources().accounts().containsKey(account.id()));
         assertEquals(2, home.resources().totalQuantity(HOME, FoodCatalog.BREAD)); assertTrue(home.access().isEmpty());
     }
