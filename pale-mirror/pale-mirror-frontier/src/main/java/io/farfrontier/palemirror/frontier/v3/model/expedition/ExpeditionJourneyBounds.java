@@ -31,6 +31,12 @@ public final class ExpeditionJourneyBounds {
      * contact envelopes bound the loaded leg regardless of rendezvous. */
     public static long minimumCargoRoundTrip(ExpeditionRules time, List<BlockPosition> pickupBlocks,
                                                List<BlockPosition> receivingBlocks) {
+        long edges = minimumCargoLegEdges(pickupBlocks, receivingBlocks);
+        return time.plannedDuration(edges, edges);
+    }
+    /** Optimistic horizontal edges, before applying travel time or its margin.
+     * Include every declared endpoint when using this as a rejection bound. */
+    public static long minimumCargoLegEdges(List<BlockPosition> pickupBlocks, List<BlockPosition> receivingBlocks) {
         if (pickupBlocks.isEmpty() || receivingBlocks.isEmpty())
             throw new IllegalArgumentException("cargo bound requires two declared storage endpoints");
         long x = intervalGap(pickupBlocks.stream().mapToInt(BlockPosition::x).summaryStatistics(),
@@ -38,8 +44,7 @@ public final class ExpeditionJourneyBounds {
         long z = intervalGap(pickupBlocks.stream().mapToInt(BlockPosition::z).summaryStatistics(),
                 receivingBlocks.stream().mapToInt(BlockPosition::z).summaryStatistics());
         int twoContacts = 2 * Math.ceilDiv(BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN.radiusMilli(), 1000);
-        long edges = Math.max(0, x - twoContacts) + Math.max(0, z - twoContacts);
-        return time.plannedDuration(edges, edges);
+        return Math.max(0, x - twoContacts) + Math.max(0, z - twoContacts);
     }
     private static long intervalGap(IntSummaryStatistics left, IntSummaryStatistics right) {
         return Math.max(0L, Math.max((long) left.getMin() - right.getMax(), (long) right.getMin() - left.getMax()));

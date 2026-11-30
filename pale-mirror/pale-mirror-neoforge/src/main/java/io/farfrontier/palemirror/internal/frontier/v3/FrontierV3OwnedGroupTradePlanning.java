@@ -339,6 +339,30 @@ final class FrontierV3OwnedGroupTradePlanning {
                 var currentCrew = currentHome.people().subList(0, choice.crew().size());
                 var currentChoice = new Candidate(choice.seller(), choice.ask(), choice.bid(), currentHome, currentCrew, choice.asset(), choice.prospective());
                 var facts = provisioning(currentChoice);
+                // Whole-turn provisions are required again at final admission.
+                // Do not consume a route slot for a walking option that fails
+                // even the optimistic distance and a fully nourished crew.
+                if (currentChoice.asset().isEmpty()) {
+                    var currentSeller = input.sellers().stream().filter(value -> value.trade().owner().equals(choice.seller().trade().owner())).findFirst().orElse(null);
+                    if (currentSeller != null && !currentSeller.sources().isEmpty() && !input.stores().isEmpty()) {
+                        long edges = ExpeditionJourneyBounds.minimumCargoLegEdges(storagePositions(currentSeller.sources().values()), storagePositions(input.stores().values()));
+                        var fed = facts.roster().stream().map(member -> new ExpeditionProvisioning.Member(member.actorId(),
+                                geometry.bootstrap().ruleset().residentLife().satietyCapacityUnits(), member.metabolismPermille(),
+                                member.occupiedStackSlots(), member.cargoStackSlots(), member.existingFoodItems(), member.existingFoodStackRoom())).toList();
+                        var capacity = forecast(currentChoice, new ProvisioningFacts(facts.free(), fed, Integer.MAX_VALUE), edges, edges, Integer.MAX_VALUE);
+                        if (!capacity.feasible()) {
+                            var lowerBound = new HashMap<String, Object>();
+                            lowerBound.put("basis", "FULL_SATIETY_UNLIMITED_FOOD_MINIMUM_DISTANCE");
+                            lowerBound.put("minimumCargoLegEdges", edges);
+                            lowerBound.put("durationTicks", capacity.durationTicks());
+                            lowerBound.put("members", fed);
+                            lowerBound.put("refusal", capacity.refusal());
+                            provisionObservation = Map.copyOf(lowerBound);
+                            lastRefusal = "MINIMUM_TRANSPORT_" + capacity.refusal();
+                            next(); return empty();
+                        }
+                    }
+                }
                 var minimum = forecast(currentChoice, facts, 0, 0, facts.foodAvailable());
                 observeProvisioning(facts, minimum);
                 if (!minimum.feasible() && !canPriceWithoutProvisions(currentChoice, facts, minimum, 0, 0)) {
