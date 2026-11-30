@@ -23,6 +23,23 @@ class Observations(unittest.TestCase):
         self.assertEqual(self.store.view({'town':'absent'})['matrix'],[])
         self.store.ingest(self.batch([self.sample(120,2)],'two'))
         self.assertEqual(self.store.view({})['gaps'][0]['reason'],'process_restart')
+    def test_restored_timeline_replaces_discarded_flows_and_sale_invoices(self):
+        settled = self.sale()
+        replayed_flow = dict(id='effect-5', kind='flow', tick=120, revision=2, town='a',
+                             item='minecraft:bread', category='PRODUCTION_OUTPUT', quantity=4)
+        abandoned = self.batch([self.sample(140, 2), replayed_flow,
+                                {**settled, 'id': 'abandoned-sale', 'tick': 137}])
+        self.store.ingest(self.batch([self.sample(), settled]))
+        self.store.ingest(abandoned)
+        self.store.ingest(self.batch([self.sample(130, 3), {**replayed_flow, 'tick': 120, 'quantity': 2}], 'restored'))
+        self.store.ingest(abandoned)
+        result = self.store.view({})
+        self.assertEqual([sale['id'] for sale in result['sales']], ['accepted-1'])
+        self.assertEqual(result['daily'][0]['receipts'], 1)
+        self.assertEqual(result['flows'][0]['quantity'], 2)
+        self.assertEqual(result['world']['last_tick'], 130)
+        self.assertIn('checkpoint_restore', {gap['reason'] for gap in result['gaps']})
+
     def test_invalid_batch_is_atomic(self):
         bad=self.sale();bad['quantity']=-1
         with self.assertRaises(ValueError):self.store.ingest(self.batch([self.sample(),bad]))

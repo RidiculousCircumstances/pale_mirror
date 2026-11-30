@@ -32,7 +32,7 @@ def collect(source, store, stopping):
     while not stopping.is_set():
         try:
             directory=observation_directory(source)
-            paths=sorted(directory.glob('batch-*.json'))[:64] if directory.exists() else []
+            paths = sorted(directory.glob('batch-*.json'), key=lambda path: path.stem.rsplit('-', 1)[-1])[:64] if directory.exists() else []
             for path in paths:
                 if path.stat().st_size>MAX_BATCH_BYTES:
                     raise ValueError('analytics batch exceeds size bound: '+path.name)

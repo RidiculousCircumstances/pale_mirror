@@ -7,6 +7,8 @@ from pathlib import Path
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS events(world TEXT, id TEXT, tick INTEGER, kind TEXT, PRIMARY KEY(world,id));
+CREATE INDEX IF NOT EXISTS events_time ON events(world,tick);
+CREATE TABLE IF NOT EXISTS observer_sessions(world TEXT, session TEXT, PRIMARY KEY(world,session));
 CREATE TABLE IF NOT EXISTS worlds(world TEXT PRIMARY KEY, name TEXT, first_tick INTEGER, last_tick INTEGER, revision INTEGER, received REAL, session TEXT, status TEXT);
 CREATE TABLE IF NOT EXISTS samples(world TEXT, revision INTEGER, tick INTEGER, body TEXT, PRIMARY KEY(world,revision));
 CREATE INDEX IF NOT EXISTS samples_time ON samples(world,tick);
@@ -45,8 +47,25 @@ class Store:
         world = batch['world']
         session = batch['session']
         with self.connect() as db:
-            watermark = db.execute('SELECT last_tick FROM worlds WHERE world=?', (world,)).fetchone()
-            floor = max(0,watermark['last_tick']-24000*30) if watermark else 0
+            head = db.execute('SELECT last_tick,revision,session FROM worlds WHERE world=?', (world,)).fetchone()
+            floor = max(0, head['last_tick'] - 24000 * 30) if head else 0
+            if head and session != head['session']:
+                if db.execute('SELECT 1 FROM observer_sessions WHERE world=? AND session=?', (world, session)).fetchone():
+                    return
+                first = next((row for row in batch['records'] if row['kind'] == 'snapshot'), None)
+                if not first or int(first['revision']) <= head['revision']:
+                    return
+                previous_tick = head['last_tick']
+                cut = min(int(row['tick']) for row in batch['records'])
+                if cut < previous_tick:
+                    if cut < 0:
+                        raise ValueError('negative rollback boundary')
+                    self.rewind(db, world, cut)
+                    db.execute('INSERT OR IGNORE INTO gaps VALUES (?,?,?,?,?)', (world, 'rewind:' + session, cut,
+                               'checkpoint_restore', json.dumps({'previousTick': previous_tick, 'resumedTick': cut})))
+                    floor = max(0, cut - 24000 * 30)
+                db.execute('INSERT OR IGNORE INTO observer_sessions VALUES (?,?)', (world, head['session']))
+            db.execute('INSERT OR IGNORE INTO observer_sessions VALUES (?,?)', (world, session))
             for row in batch['records']:
                 tick, revision = int(row['tick']), int(row['revision'])
                 identity, kind = row['id'], row['kind']
@@ -84,6 +103,18 @@ class Store:
                     raise ValueError('unknown observation kind '+str(kind))
             self.imported += len(batch['records'])
 
+    @staticmethod
+    def rewind(db, world, cut):
+        # Future rows belong to the discarded save branch. Their operation IDs
+        # can be reused when the same owners resume from the checkpoint.
+        for table in ('events', 'samples', 'sales', 'flows', 'gaps'):
+            db.execute(f'DELETE FROM {table} WHERE world=? AND tick>=?', (world, cut))
+        first_day = cut // 24000
+        db.execute('DELETE FROM trade_days WHERE world=? AND day>=?', (world, first_day))
+        db.execute('INSERT INTO trade_days SELECT world, tick/24000, seller, buyer, item, sum(quantity), '
+                   'sum(goods_raw), sum(delivery_raw), count(*) FROM sales WHERE world=? AND tick>=? '
+                   'GROUP BY world, tick/24000, seller, buyer, item', (world, first_day * 24000))
+
     def prune(self):
         # Exact interval queries expose their coverage. Daily trade aggregates survive
         # detailed receipts; dedup IDs remain for the retained bounded spool replay range.
@@ -108,7 +139,7 @@ class Store:
             # Bound inactive disposable worlds as well as one running world's history.
             obsolete = db.execute('SELECT world FROM worlds ORDER BY received DESC LIMIT -1 OFFSET 8').fetchall()
             for row in obsolete:
-                for table in ('events','samples','sales','trade_days','gaps','flows','worlds'):
+                for table in ('events','samples','sales','trade_days','gaps','flows','worlds','observer_sessions'):
                     db.execute(f'DELETE FROM {table} WHERE world=?',(row['world'],))
 
     def view(self, params):
