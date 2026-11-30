@@ -54,7 +54,7 @@ public final class PaleMirrorServerConfig {
         NAVIGATION_WORKERS = builder.comment("Bounded immutable route-search workers. Reloaded between turns; running searches continue.")
                 .defineInRange("runtime.navigationWorkers", 2, 1, 4);
         NAVIGATION_SLICES_PER_TURN = builder.comment("Background navigation work quanta per observed host turn; short slices return unused work to that same turn. Total in-flight ceiling remains eight.")
-                .defineInRange("runtime.navigationSlicesPerTurn", 8, 1, 8);
+                .defineInRange("runtime.navigationSlicesPerTurn", 8, 1, 32);
         DH_CACHE_ONLY_CONTROL = builder.comment(
                         "Pin server-side Distant Horizons to PRE_EXISTING_ONLY. Ready LOD cache and sync remain enabled, "
                                 + "but DH never generates unknown terrain.")
