@@ -25,7 +25,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedForestryWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold) { }
-    private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, FungibleResourceLedger stock, List<ContainerRecord> stores, Set<TreeContact> rejected, Set<TreeId> exhausted, long tick) { }
+    private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, ResourceStockState stock, List<ContainerRecord> stores, Set<TreeContact> rejected, Set<TreeId> exhausted, long tick) { }
     private record TreeContact(TreeId tree, SurfaceAnchor station) { }
     private record RejectedApproach(FrontierWorldState geometry, Set<PedestrianGeometryRevision.Region> regions, long until) {
         boolean expired(FrontierWorldState current, long tick) {
@@ -98,6 +98,37 @@ final class FrontierV3OwnedForestryWork {
                 || hot && source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isEmpty();
     }
 
+    private static List<ForestryOwnerState.Source> rankTrees(FrontierRuleset rules, List<ForestryOwnerState.Source> sources,
+            ExactItemStack tool, boolean hot, SurfaceAnchor start, SubjectId home, ResourceStockState stock,
+            List<ContainerRecord> stores) {
+        var requested = stock.allocations().rawRequirements();
+        var receivers = new HashMap<String, List<BlockPosition>>();
+        record Trip(ForestryOwnerState.Source source, boolean requested, long ticksPerLog) { }
+        var trips = new ArrayList<Trip>(sources.size());
+        for (var source : sources) {
+            var tree = source.tree();
+            int logs = TreeFelling.affordableLogs(tree, tool, rules);
+            if (logs == 0 || !sourceUsable(source, hot)) continue;
+            var descriptor = tree.declaration();
+            var profile = rules.forestry().requireHarvest(descriptor.species(), descriptor.logs().block(0).kind());
+            var depots = receivers.computeIfAbsent(profile.outputItem(), item -> stores.stream()
+                    .filter(store -> ResourceStorageSelection.permits(store, home, item,
+                            Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                    .filter(store -> Optional.ofNullable(stock.sources().containers().get(store.id()))
+                            .filter(ResourceStockSource::available).isPresent())
+                    .map(store -> store.storage().orElseThrow().endpoint().station().support()).toList());
+            var contact = descriptor.origin();
+            long outward = start.support().manhattanDistance(contact);
+            long walk = Math.addExact(outward, depots.stream().mapToLong(contact::manhattanDistance).min().orElse(outward));
+            long effort = Math.multiplyExact(walk, rules.resourceHarvestColdTravelTicksPerEdge());
+            long perLog = Math.addExact(Math.ceilDiv(effort, logs),
+                    rules.workCatalog().require(profile.logKind(), WorkOperation.EXTRACT).workUnits());
+            trips.add(new Trip(source, requested.getOrDefault(profile.outputItem(), 0L) > 0, perLog));
+        }
+        return trips.stream().sorted(Comparator.comparing(Trip::requested).reversed().thenComparingLong(Trip::ticksPerLog)
+                .thenComparing(trip -> trip.source().tree().declaration().id())).map(Trip::source).toList();
+    }
+
     private static Optional<Optional<SurfaceAnchor>> workContact(KnownPedestrianRouteKnowledge knowledge,
             SurfaceAnchor departure, List<SurfaceAnchor> candidates) {
         if (candidates.isEmpty()) return Optional.of(Optional.empty());
@@ -137,9 +168,11 @@ final class FrontierV3OwnedForestryWork {
         FrontierWorldState geometry;
         List<Person> people;
         List<ForestryOwnerState.Source> trees;
+        List<ForestryOwnerState.Source> rankedTrees;
         KnownPedestrianRouteKnowledge knowledge;
         PedestrianContactSet pickups;
         SurfaceAnchor pickup;
+        SurfaceAnchor rankedFrom;
         int person, tool, treeIndex;
         final Set<TreeId> explorationSources = new HashSet<>();
         boolean mixedGeometry;
@@ -179,6 +212,7 @@ final class FrontierV3OwnedForestryWork {
         private Optional<Result> nextTool() {
             tool++;
             treeIndex = 0;
+            rankedTrees = null;
             resetContacts();
             return Optional.empty();
         }
@@ -192,7 +226,7 @@ final class FrontierV3OwnedForestryWork {
                         && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, value.authority().owner().subject())
                         && value.authority().current().isEmpty() && value.authority().pending().isEmpty() && value.authority().continuations().isEmpty()
                         && !input.forest().jobs().containsKey(value.authority().owner().subject())
-                        && OrdinaryWorkReadiness.read(rules, input.household(), value.authority().profile().orElseThrow(), input.stock(), input.stores(), input.tick()).permitted()).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
+                        && OrdinaryWorkReadiness.read(rules, input.household(), value.authority().profile().orElseThrow(), input.stock().resources(), input.stores(), input.tick()).permitted()).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
                 var occupied = input.forest().jobs().values().stream().flatMap(value -> value.work().stream()).map(work -> work.felling().tree().id()).collect(java.util.stream.Collectors.toSet());
                 trees = input.forest().sources().values().stream().filter(value -> value.tree().remaining() > 0 && value.tree().remaining() <= rules.forestry().cargoItems()
                         && !occupied.contains(value.tree().declaration().id()) && !input.exhausted().contains(value.tree().declaration().id())).sorted(Comparator.comparing(value -> value.tree().declaration().id())).toList();
@@ -203,7 +237,6 @@ final class FrontierV3OwnedForestryWork {
                 return Optional.of(new Result(Optional.empty(), person >= people.size() && !people.isEmpty() ? explorationSources : Set.of()));
             }
             if (tool >= input.tools().size()) { person++; tool = 0; treeIndex = 0; resetContacts(); return Optional.empty(); }
-            if (treeIndex >= trees.size()) return nextTool();
             var worker = people.get(person); var source = input.tools().get(tool); var item = source.state();
             toolRouteReady = false; routeReason = "";
             traceTool = item.lastItem().itemKind();
@@ -239,6 +272,12 @@ final class FrontierV3OwnedForestryWork {
                     return Optional.empty();
                 }
             }
+            if (rankedTrees == null || !pickup.equals(rankedFrom)) {
+                rankedTrees = rankTrees(rules, trees, item.item(), worker.hot(), pickup, home, input.stock(), input.stores());
+                rankedFrom = pickup;
+                treeIndex = 0;
+            }
+            if (treeIndex >= rankedTrees.size()) return nextTool();
             var endpoint = declaredEndpoint.withStation(pickup);
             toolRouteReady = true;
             var controller = input.forest().owner(); var acquire = new ResidentAuthorityChange.Acquire(worker.authority().owner(),
@@ -248,11 +287,10 @@ final class FrontierV3OwnedForestryWork {
             traceGate = "TREE_CONTACT";
             // The first leg ends at the tool. The retained job prepares its
             // approach to the tree while the resident walks to this pickup.
-            while (treeIndex < trees.size() && budget.tryAcquire()) {
-                var candidate = trees.get(treeIndex++);
+            while (treeIndex < rankedTrees.size() && budget.tryAcquire()) {
+                var candidate = rankedTrees.get(treeIndex++);
                 var selected = candidate.tree();
                 int logs = TreeFelling.affordableLogs(selected, item.item(), rules);
-                if (logs == 0 || !sourceUsable(candidate, worker.hot())) continue;
                 traceSource = selected.declaration().id().value().toString();
                 traceSourceCold = candidate.surface().filter(value -> value.permitsCold(selected)).isPresent();
                 traceSourceNative = candidate.surface().filter(value -> !value.cold() && value.loading().isEmpty()).isPresent();
@@ -538,7 +576,7 @@ final class FrontierV3OwnedForestryWork {
                             Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId())).filter(ResourceStockSource::permitsCold).isPresent()));
                 });
                 home.rejected.values().removeIf(rejection -> rejection.expired(currentGeometry, reviewTick));
-                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, resources.state().orElseThrow().resources(), storageContainers, Set.copyOf(home.rejected.keySet()), Set.copyOf(home.exhausted.keySet()), level.getGameTime()));
+                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, resources.state().orElseThrow(), storageContainers, Set.copyOf(home.rejected.keySet()), Set.copyOf(home.exhausted.keySet()), level.getGameTime()));
             }
             var preparation = home.preparation;
             preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
@@ -777,7 +815,8 @@ final class FrontierV3OwnedForestryWork {
                 }
                 if (candidate == null) {
                     var preparation = new NextTreePreparation(state, job, grant, authority, facts, item, geometry, departure, pickup,
-                            Set.copyOf(home.rejected.keySet()), Set.copyOf(home.exhausted.keySet()), requested, hot.isPresent(), level.getGameTime());
+                            Set.copyOf(home.rejected.keySet()), Set.copyOf(home.exhausted.keySet()), resources.state().orElseThrow(),
+                            resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), hot.isPresent(), level.getGameTime());
                     candidate = new NextTree(grant.execution(), departure, new RouteWork<>(home.key.owner(), job.id(), "next", preparation::advance), preparation);
                     home.nextTrees.put(actor, candidate);
                 }
@@ -890,6 +929,8 @@ final class FrontierV3OwnedForestryWork {
         private final Set<TreeContact> rejected;
         private final Set<TreeId> exhausted;
         private final Map<String, Long> requested;
+        private final ResourceStockState stock;
+        private final List<ContainerRecord> stores;
         private final boolean hot;
         private final SurfaceAnchor origin;
         private final Optional<ShipmentEndpoint> pickup;
@@ -907,7 +948,7 @@ final class FrontierV3OwnedForestryWork {
         NextTreePreparation(ForestryOwnerState state, ForestryJob job, ResidentAuthorityState.Grant grant,
                 ResidentAuthorityState authority, ActorActuationFacts facts, ExactEquipmentState tool,
                 FrontierWorldState geometry, SurfaceAnchor origin, Optional<ShipmentEndpoint> pickup,
-                Set<TreeContact> rejected, Set<TreeId> exhausted, Map<String, Long> requested, boolean hot, long tick) {
+                Set<TreeContact> rejected, Set<TreeId> exhausted, ResourceStockState stock, List<ContainerRecord> stores, boolean hot, long tick) {
             this.state = state;
             this.authority = authority;
             this.facts = facts;
@@ -916,7 +957,9 @@ final class FrontierV3OwnedForestryWork {
             this.tool = tool;
             this.rejected = rejected;
             this.exhausted = exhausted;
-            this.requested = requested;
+            this.stock = stock;
+            this.stores = stores;
+            this.requested = stock.allocations().rawRequirements();
             this.hot = hot;
             this.tick = tick;
             rules = geometry.bootstrap().ruleset();
@@ -928,11 +971,10 @@ final class FrontierV3OwnedForestryWork {
             var used = state.jobs().values().stream().filter(value -> !value.id().equals(job.id()))
                     .flatMap(value -> value.work().stream()).map(value -> value.felling().tree().id())
                     .collect(java.util.stream.Collectors.toSet());
-            return state.sources().values().stream().filter(value -> value.tree().remaining() > 0
+            var candidates = state.sources().values().stream().filter(value -> value.tree().remaining() > 0
                             && value.tree().remaining() <= rules.forestry().cargoItems() && !used.contains(value.tree().declaration().id())
-                            && !exhausted.contains(value.tree().declaration().id()) && sourceUsable(value, hot))
-                    .sorted(Comparator.comparingLong((ForestryOwnerState.Source value) -> value.tree().declaration().origin().manhattanDistance(origin.support()))
-                            .thenComparing(value -> value.tree().declaration().id())).toList();
+                            && !exhausted.contains(value.tree().declaration().id())).toList();
+            return rankTrees(rules, candidates, tool.item(), hot, origin, state.owner().subject(), stock, stores);
         }
 
         Optional<Optional<NextSource>> advance(FrontierWorldState geometry) {
