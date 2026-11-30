@@ -267,8 +267,9 @@ final class FrontierV3OwnedTrade {
             var plan = quote.view().supplyPlan().orElseThrow();
             for (var previous : state.intents()) {
                 var item = previous.itemKind();
-                var next = quote.intents().stream().filter(intent -> intent.itemKind().equals(item)).findFirst();
-                if (next.filter(intent -> intent.side() == previous.side()).isPresent()) continue;
+                var itemInterests = quote.intents().stream().filter(intent -> intent.itemKind().equals(item)).toList();
+                if (itemInterests.stream().anyMatch(intent -> intent.side() == previous.side())) continue;
+                var next = itemInterests.stream().findFirst();
                 var demand = plan.require(item);
                 var stored = quote.view().stocks().get(item);
                 var chain = needs.chain().stream().filter(process -> process.product().equals(item)

@@ -67,13 +67,17 @@ public final class TradeQuotePlanning {
                 "OWNED_ECONOMIC_QUOTE", tick, prices);
         var current = new GoodsParticipantView(reviewed, state.residents().size(), cash, facts, Map.of(), Optional.of(needs.supply()));
         var intents = new ArrayList<>(GoodsParticipantPolicies.require(reviewed).decide(current, rules.goodsTrade()));
-        // Domestic production is also a prospective purchase alternative. This
-        // interest grants no order: actual routes, money and local costs must
-        // still win the shared make-or-buy calculation before consent.
-        for (var commodity : catalog) if (intents.stream().noneMatch(value -> value.itemKind().equals(commodity.itemKind()))) {
-            var demand = needs.supply().require(commodity.itemKind());
-            long amount = Math.addExact(demand.purchase(), demand.production());
-            if (amount > 0 && cash.raw() > 0) intents.add(new GoodsParticipantPolicy.Intent(commodity.itemKind(), GoodsTradeOrder.Side.BUY,
+        // Unpriced acquisitions need a published interest to discover real
+        // transport offers. A releasable lot may coexist with uncovered later
+        // demand; selling it must not withdraw that demand from discovery.
+        // Only the accepted make-or-buy portfolio authorizes execution.
+        for (var commodity : catalog) {
+            var item = commodity.itemKind();
+            var existing = intents.stream().filter(value -> value.itemKind().equals(item)).findFirst();
+            if (existing.filter(value -> value.side() == GoodsTradeOrder.Side.BUY).isPresent()) continue;
+            var demand = needs.supply().require(item);
+            long amount = existing.isPresent() ? demand.purchase() : Math.addExact(demand.purchase(), demand.production());
+            if (amount > 0 && cash.raw() > 0) intents.add(new GoodsParticipantPolicy.Intent(item, GoodsTradeOrder.Side.BUY,
                     Math.toIntExact(Math.min(rules.goodsTrade().supplyPlanning().maximumOrderItems(), amount)), GoodsParticipantPricing.bid(reviewed, commodity)));
         }
         return new Quote(reviewed, intents, Math.addExact(tick, rules.goodsTrade().orderLifetime()), current);

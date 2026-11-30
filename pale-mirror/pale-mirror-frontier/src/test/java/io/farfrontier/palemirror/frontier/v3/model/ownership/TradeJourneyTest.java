@@ -78,16 +78,27 @@ class TradeJourneyTest {
         var ledger = new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, SELLER, logs, 21, "finite-input", List.of())),
                 Map.of(), Map.of(account, new CustodyAccount(account, custody, Map.of(LOT, 21), Map.of())), Map.of());
         var stock = ResourceStockState.fresh(FROM_OWNER, ledger, f.source.controllers(), f.source.sources());
-        for (boolean urgent : List.of(false, true)) {
-            demands.put(logs, new SupplyPlanner.Demand(51, 0, 43, 4, urgent ? 1 : Long.MAX_VALUE,
-                    urgent ? Set.of(SupplyPlanner.Reason.CRITICAL_PRODUCTION_DEADLINE) : Set.of(), Optional.empty()));
+        var quotes = new ArrayList<TradeQuotePlanning.Quote>();
+        // The lot is optional at a longer horizon. A competing earlier claim
+        // exhausts the current purchase envelope but cannot withdraw discovery.
+        demands.put(FoodCatalog.BREAD, new SupplyPlanner.Demand(1000, 0, 0, 1, Set.of(), Optional.empty()));
+        for (var need : List.of(new SupplyPlanner.Demand(51, 0, 43, 4, 104,
+                        Set.of(SupplyPlanner.Reason.UNSECURED_PRODUCTION), Optional.empty()),
+                new SupplyPlanner.Demand(0, 0, 0, 4, Long.MAX_VALUE, Set.of(), Optional.empty()),
+                new SupplyPlanner.Demand(51, 0, 43, 4, 1, Set.of(SupplyPlanner.Reason.CRITICAL_PRODUCTION_DEADLINE), Optional.empty()))) {
+            demands.put(logs, need);
             var needs = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(demands),
                     new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
-            var quote = TradeQuotePlanning.calculate(rules, f.seller, stock, List.of(store), f.finance, needs, 2);
-            var intent = quote.intents().stream().filter(value -> value.itemKind().equals(logs)).findFirst().orElseThrow();
-            assertEquals(urgent ? GoodsTradeOrder.Side.BUY : GoodsTradeOrder.Side.SELL, intent.side());
-            assertEquals(urgent ? 51 : 17, intent.quantity());
+            quotes.add(TradeQuotePlanning.calculate(rules, f.seller, stock, List.of(store), f.finance, needs, 2));
         }
+        assertEquals(FixedScalar.ZERO, GoodsParticipantFunding.purchase(quotes.getFirst().view(), rules.goodsTrade(), logs));
+        assertEquals(Map.of(GoodsTradeOrder.Side.SELL, 17, GoodsTradeOrder.Side.BUY, 51), quotes.getFirst().intents().stream()
+                .filter(value -> value.itemKind().equals(logs)).collect(java.util.stream.Collectors.toMap(
+                        GoodsParticipantPolicy.Intent::side, GoodsParticipantPolicy.Intent::quantity)));
+        assertEquals(List.of(GoodsTradeOrder.Side.SELL), quotes.get(1).intents().stream()
+                .filter(value -> value.itemKind().equals(logs)).map(GoodsParticipantPolicy.Intent::side).toList());
+        assertEquals(List.of(GoodsTradeOrder.Side.BUY), quotes.getLast().intents().stream()
+                .filter(value -> value.itemKind().equals(logs)).map(GoodsParticipantPolicy.Intent::side).toList());
     }
 
     @org.junit.jupiter.api.Test void unbackedProductionInputsMustAffectTheBuyQuoteEvenWithoutAReserveTarget() {
