@@ -40,8 +40,17 @@ class NavigationShapeIntegrationTest {
                 (x, z) -> List.of(SurfaceAnchor.at(x, 20, z), SurfaceAnchor.at(x, 50, z));
         assertFalse(NavigationBodyGeometry.contactsAt(view, surfaces, UnitNavigationProfile.DONKEY, .5, .5).isEmpty(),
                 "the cave really has supported physical space");
-        assertTrue(NavigationBodyGeometry.surfaceContactsAt(view, surfaces, UnitNavigationProfile.DONKEY, .5, .5).isEmpty(),
+        assertTrue(NavigationBodyGeometry.surfaceContactsAt(view, surfaces, UnitNavigationProfile.DONKEY, .5, .5, 64).isEmpty(),
                 "that cave is not an outdoor approach through the water above it");
+    }
+
+    @Test void forecastUnderACanopyKeepsTheNearbyGroundInsteadOfJumpingToTheRoof() {
+        NavigationCollisionView view=position -> Optional.of(position.y()<=67 || position.y()==77 ? NavigationCell.SOLID : NavigationCell.AIR);
+        java.util.function.BiFunction<Integer,Integer,List<SurfaceAnchor>> surfaces=(x,z)->List.of(SurfaceAnchor.at(x,67,z),SurfaceAnchor.at(x,77,z));
+        var contacts=NavigationBodyGeometry.surfaceContactsAt(view,surfaces,UnitNavigationProfile.VILLAGER,-489.5,5133.5,68);
+        assertEquals(68,contacts.getFirst().feetY());assertEquals(67,contacts.getFirst().support().y());
+        var above=NavigationBodyGeometry.surfaceContactsAt(view,surfaces,UnitNavigationProfile.VILLAGER,-489.5,5133.5,81);
+        assertFalse(above.stream().anyMatch(c -> c.support().y()==67),"a downward projection cannot pass through a real roof");
     }
 
     @Test void anOpenVerticalTrapdoorBesideTheFootprintIsNotABlockedApproach() {

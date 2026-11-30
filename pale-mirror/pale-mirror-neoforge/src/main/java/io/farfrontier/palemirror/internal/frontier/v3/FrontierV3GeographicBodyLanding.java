@@ -75,7 +75,7 @@ final class FrontierV3GeographicBodyLanding {
                         boolean physical = Math.abs(point.x() - previous.x()) < 1e-7 && Math.abs(point.y() - previous.feetY()) < 1e-7
                                 && Math.abs(point.z() - previous.z()) < 1e-7;
                         var contacts = physical ? NavigationBodyGeometry.contactsAt(cells, candidates, profile, point.x(), point.z())
-                                : NavigationBodyGeometry.surfaceContactsAt(cells, candidates, profile, point.x(), point.z());
+                                : NavigationBodyGeometry.surfaceContactsAt(cells, candidates, profile, point.x(), point.z(), point.y());
                         var contact = contacts.stream().min(Comparator.comparingDouble(value -> Math.abs(value.feetY() - point.y())));
                         var pointCell = ground.collisionAt(new BlockPosition((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())))
                                 .map(cell -> Map.<String, Object>of("dry", cell.dry(), "supportSafe", cell.supportSafe(), "boxes", cell.shape().boxes().size(),

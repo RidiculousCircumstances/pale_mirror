@@ -72,7 +72,7 @@ final class FrontierV3GeographicApproachRecovery {
                 var contacts = NavigationBodyGeometry.surfaceContactsAt(cells, (x, z) -> {
                     if (!ground.supportColumnKnown(x, z)) missing.add(new PedestrianGeometryRevision.Region(x >> 4, z >> 4));
                     return ground.surfacesAt(x, z).stream().filter(at -> !ground.excluded(at)).toList();
-                }, profile, point.x(), point.z());
+                }, profile, point.x(), point.z(), point.y());
                 if (entryWork == 0) {
                     // The departure is a real saved pose, possibly inside a cave.
                     // Never replace it with an unrelated outdoor level at the same x/z.

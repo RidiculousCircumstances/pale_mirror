@@ -456,3 +456,35 @@ movement. Current transition work now uses ORDINARY CPU class; atlas/ETA fields
 remain BACKGROUND. This uses the existing scheduler, with no added pool or queue.
 The initial accelerated probe included atlas warmup and ended on this preparation
 barrier; its food rates cannot establish steady production capacity.
+
+
+## Native height regression and remaining local-path boundary
+
+02e4 native pack7 completed geographic prefixes (events14–27) and excluded wet
+arcs, with occasional backtracking as new rejected arcs changed the shared field.
+The carrier7-24 hit a distinct regression at event531: forecast(-489.5,68,5133.5)
+resolved to roof contact78. Native actor then had KNOWN_ROUTE_UNAVAILABLE to its
+ground-level destination. The previous highest-support policy caused that jump.
+The corrected policy selects near forecast height and uses the existing continuous
+body sweep to reject downward projection through solid/wet layers. A real retained
+physical contact remains separate. Tests include the observed ground68/roof78 case
+and its overhead/downward negative, plus water/cave and overhang cases.
+
+The first completed fast window (48,068ticks,100TPS after atlas warmup) produced
+511bread/1020wheat and consumed531bread; hungry298. It does not prove steady food
+capacity or trade closure. Evidence admitted-prefix-renewal and carrier-landings.txt.
+Use the existing joint checkpoint compatible-1796080783-3cb888b0, before erroneous
+carrier531, to replay the corrected transition rather than introduce pose gifts
+or permanent compatibility/recovery branches. Preserve both world and PostgreSQL/
+Temporal state together; identify any external observatory rollback separately.
+
+A source-proven remaining shared defect is local Route admission's global
+sameStructuralGeometryInputs fence: foreign resourceSites/forest/extractionSites/
+physicalDeltas identity change can discard a ready path. All ordinary body activity
+families use this boundary. Quantitative food-gap attribution is not yet proven.
+The existing immutable regional providers and noncomputing ImmutableResultView.find
+can support a prepared/current local-facts boundary. Do not treat a completed old
+worker snapshot as current: local explicit cells, physical unknown, site/storage,
+profile and access scope also matter. Hold and revalidate ready paths on a cold
+facts miss; do not restart search merely because those facts are not prepared.
+This shared correction is pending after the connected height replay.

@@ -71,13 +71,18 @@ public final class NavigationBodyGeometry {
             for (var support : surfaces.apply(cx, cz)) found.addAll(contacts(view, support, profile, x - cx, z - cz));
         return List.copyOf(found);
     }
-    /** An outdoor forecast must not resolve to an unrelated cave below an
-     * unwalkable surface. A saved physical contact uses contactsAt instead. */
+    /** A forecast resolves near its predicted height, not on the highest roof.
+     * Downward projection cannot cross solid/wet space into an unrelated cave.
+     * Upward refinement may leave a coarse marker inside terrain; it is not a
+     * physical body moving through that terrain. Saved real poses use contactsAt. */
     public static List<NavigationContact> surfaceContactsAt(NavigationCollisionView view,
             java.util.function.BiFunction<Integer, Integer, List<SurfaceAnchor>> surfaces,
-            UnitNavigationProfile profile, double x, double z) {
-        return contactsAt(view, (cx, cz) -> surfaces.apply(cx, cz).stream()
-                .max(Comparator.comparingInt(SurfaceAnchor::y)).stream().toList(), profile, x, z);
+            UnitNavigationProfile profile, double x, double z, double forecastFeetY) {
+        if (!Double.isFinite(forecastFeetY)) throw new IllegalArgumentException("non-finite forecast height");
+        return contactsAt(view, surfaces, profile, x, z).stream()
+                .filter(contact -> contact.feetY() >= forecastFeetY || sweep(view, profile,
+                        x, forecastFeetY, z, x, contact.feetY(), z))
+                .sorted(Comparator.comparingDouble(contact -> Math.abs(contact.feetY()-forecastFeetY))).toList();
     }
     /** Height under a physical footprint, not a zero-width ray. On a corner
      * stair the centre ray can miss the upper quarter touched by the body. */
