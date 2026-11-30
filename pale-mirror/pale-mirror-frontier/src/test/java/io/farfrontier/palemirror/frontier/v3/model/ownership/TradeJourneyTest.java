@@ -4,6 +4,8 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner;
 import io.farfrontier.palemirror.frontier.v3.persistence.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,47 @@ class TradeJourneyTest {
     static final CanonicalOwnerId TRADE = owner(CanonicalOwnerId.Kind.TRADE, BUYER), SELLING = owner(CanonicalOwnerId.Kind.TRADE, SELLER), FROM_OWNER = owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, SELLER), TO_OWNER =
             owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, BUYER), FINANCE = owner(CanonicalOwnerId.Kind.FINANCE, new SubjectId("world:finance")), HOUSE = owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, BUYER), BODY =
             owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
+    @Test void fuelCommittedAtTheStockOwnerCannotBeOfferedForExport() {
+        var f = new Journey();
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r42");
+        String coal = "minecraft:coal";
+        var demands = new HashMap<String, SupplyPlanner.Demand>();
+        var reserves = new HashMap<String, SupplyReservePlanner.Target>();
+        rules.goodsTrade().supplyPlanning().commodities().keySet().forEach(kind -> {
+            demands.put(kind, new SupplyPlanner.Demand(0, 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty()));
+            reserves.put(kind, new SupplyReservePlanner.Target(0, 0, 0, 1, SupplyReservePlanner.Rate.ZERO,
+                    new SupplyReservePlanner.Timing(1, SupplyReservePlanner.TimingBasis.INITIAL_ESTIMATE)));
+        });
+        var supply = new SupplyPlanner.Plan(demands, reserves);
+        var needs = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), supply,
+                new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
+        var store = ContainerRecord.storage(SOURCE, SELLER, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(
+                f.offer.cargo().pickup(), ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        var economy = owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, SELLER);
+        var oven = owner(CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:seller-oven"));
+        var ovenInventory = new SubjectId("container:seller-oven");
+        var stepId = new SubjectId("lot:seller-oven-bread");
+        var step = new SettlementProductionPlan.Step(stepId, oven, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.SUPPLY,
+                new ResourceCustody.Container(ovenInventory, new ContainerSectionId("input")),
+                Optional.of(new ResourceCustody.Container(ovenInventory, new ContainerSectionId("fuel"))),
+                Map.of(), Optional.empty(), Map.of(coal, 1600L), Optional.of(coal), 6400L, 6400L, Map.of());
+        var reserve = new SettlementProductionPlan(economy, 1, Set.of(SOURCE), Set.of(coal), List.of(step), Map.of(),
+                List.of(), supply, Map.of(), List.of(new SettlementProductionPlan.Allocation(stepId, true, Map.of(), Map.of(coal, 4L))));
+        var reservedStock = f.source.apply(new ResourceAllocationChanged(FROM_OWNER,
+                new OwnerOperationId(economy, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), reserve));
+        var reservedQuote = TradeQuotePlanning.calculate(rules, f.seller, reservedStock, List.of(store), f.finance, needs, 2);
+        assertEquals(2, reservedQuote.intents().stream().filter(intent ->
+                intent.side() == GoodsTradeOrder.Side.SELL && intent.itemKind().equals(coal)).findFirst().orElseThrow().quantity());
+
+        var releasedPlan = new SettlementProductionPlan(economy, 2, Set.of(SOURCE), Set.of(coal), List.of(), Map.of(),
+                List.of(), supply, Map.of(), List.of());
+        var releasedStock = reservedStock.apply(new ResourceAllocationChanged(FROM_OWNER,
+                new OwnerOperationId(economy, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 2), releasedPlan));
+        var releasedQuote = TradeQuotePlanning.calculate(rules, f.seller, releasedStock, List.of(store), f.finance, needs, 3);
+        assertEquals(6, releasedQuote.intents().stream().filter(intent ->
+                intent.side() == GoodsTradeOrder.Side.SELL && intent.itemKind().equals(coal)).findFirst().orElseThrow().quantity());
+    }
+
     @org.junit.jupiter.api.Test void unbackedProductionInputsMustAffectTheBuyQuoteEvenWithoutAReserveTarget() {
         var f = new Journey(); var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r42");
         var demands = new java.util.HashMap<String, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand>();

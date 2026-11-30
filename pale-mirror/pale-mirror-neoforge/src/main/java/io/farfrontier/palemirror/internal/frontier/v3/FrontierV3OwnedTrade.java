@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import java.time.Duration;
@@ -226,11 +227,42 @@ final class FrontierV3OwnedTrade {
                         // update prices, but cannot secretly select a second one.
                         var needs = input.calculate();
                         var result = TradeQuotePlanning.calculate(bootstrap.ruleset(), state, stock, input.stores(), finance, needs, offers, Map.copyOf(peers), tick);
-                        if (ActivityTrace.enabled(scope)) traceQuoteOffers(scope, state, result, offers, tick, marketRevision, input.economy().production());
+                        if (ActivityTrace.enabled(scope)) {
+                            traceQuoteChanges(scope, state, result, stock, needs, input.economy().production(), tick);
+                            traceQuoteOffers(scope, state, result, offers, tick, marketRevision, input.economy().production());
+                        }
                         return Optional.of(result);
                     }).ifPresent(value -> { quoteRevision = state.revision(); pendingMarketRevision = marketRevision; quotation = value;
                             value.whenComplete((ignored, failure) ->
                             ready.run()); }); return true;
+        }
+        private void traceQuoteChanges(ActivityTrace.Scope scope, TradeOwnerState state, TradeQuotePlanning.Quote quote,
+                ResourceStockState stock, OwnedProductionDemand.Result needs, Optional<SettlementProductionPlan> accepted, long tick) {
+            var plan = quote.view().supplyPlan().orElseThrow();
+            for (var previous : state.intents()) {
+                var item = previous.itemKind();
+                var next = quote.intents().stream().filter(intent -> intent.itemKind().equals(item)).findFirst();
+                if (next.filter(intent -> intent.side() == previous.side()).isPresent()) continue;
+                var demand = plan.require(item);
+                var stored = quote.view().stocks().get(item);
+                var chain = needs.chain().stream().filter(process -> process.product().equals(item)
+                        || process.inputs().containsKey(item) || process.fuels().containsKey(item)).limit(4)
+                        .map(process -> Map.of("process", process.process(), "batches", process.batches(),
+                                "input", process.inputs().getOrDefault(item, 0L), "fuel", process.fuels().getOrDefault(item, 0L)))
+                        .toList();
+                ActivityTrace.record(scope, null, "trade-quote", ActivityTrace.Kind.DECISION, "INTENT_CHANGED",
+                        previous.side().name(), item, tick, state.revision(), "ADVISORY",
+                        Map.ofEntries(Map.entry("next", next.map(intent -> intent.side().name()).orElse("NONE")),
+                                Map.entry("previousQuantity", previous.quantity()), Map.entry("purchase", demand.purchase()),
+                                Map.entry("production", demand.production()), Map.entry("recoveryProduction", demand.recoveryProduction()),
+                                Map.entry("acceptedPlan", accepted.map(SettlementProductionPlan::sequence).orElse(0L)),
+                                Map.entry("acceptedPurchase", accepted.map(value -> value.supply().demands().get(item))
+                                        .map(SupplyPlanner.Demand::purchase).orElse(0L)),
+                                Map.entry("chain", chain), Map.entry("expectedIncoming", stored.expectedIncoming()),
+                                Map.entry("unclaimedStorage", stored.unclaimedInStorage()), Map.entry("protectedStorage", stored.protectedMinimum()),
+                                Map.entry("stockAllocation", stock.allocations().sequence()),
+                                Map.entry("fundingRaw", GoodsParticipantFunding.purchase(quote.view(), bootstrap.ruleset().goodsTrade(), item).raw())));
+            }
         }
         private void traceQuoteOffers(ActivityTrace.Scope scope, TradeOwnerState state, TradeQuotePlanning.Quote quote,
                 List<TradeMarketPricing.Offer> offers, long tick, long marketRevision, Optional<SettlementProductionPlan> accepted) {

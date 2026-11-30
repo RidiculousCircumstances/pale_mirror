@@ -28,7 +28,11 @@ public final class TradeQuotePlanning {
             // Once admitted, the real claim/export already reduces stored stock.
             int awaiting = state.sales().values().stream().filter(sale -> sale.action() == TradeSaleChange.Action.RESERVE && sale.agreement().item().equals(commodity.itemKind()))
                     .mapToInt(sale -> awaiting(stock, sale.agreement())).sum();
-            facts.put(commodity.itemKind(), new GoodsParticipantView.Stock(held, Math.max(0, held - awaiting), promised));
+            int freeForSale = Math.toIntExact(Math.min(held, stock.allocations().available(commodity.itemKind(), Optional.empty())));
+            // A fungible lot can be unclaimed in the ledger but already
+            // assigned by its stock owner to a production step.
+            facts.put(commodity.itemKind(), new GoodsParticipantView.Stock(held, Math.max(0, held - awaiting), promised,
+                    held - freeForSale));
         }
         var cash = money.ledger().availableToReserve(state.owner().subject()); var participant = state.participant();
         var view = new GoodsParticipantView(participant, state.residents().size(), cash, facts, Map.of(), Optional.of(needs.supply()));

@@ -52,10 +52,11 @@ public record GoodsParticipantView(GoodsParticipant participant, int residents, 
     }
     /** Physical/policy surplus independent of the previous quotation's exposure cap. */
     int releasableStock(GoodsTradeRules.Commodity commodity) {
+        var stock = stocks.get(commodity.itemKind());
+        int unprotected = Math.max(0, stock.unclaimedInStorage() - stock.protectedMinimum());
         return supplyPlan.flatMap(plan -> plan.economy())
-                .map(plan -> Math.min(Math.toIntExact(plan.saleableStock().get(commodity.itemKind())),
-                        Math.max(0, stocks.get(commodity.itemKind()).unclaimedInStorage() - stocks.get(commodity.itemKind()).protectedMinimum())))
-                .orElseGet(() -> Math.max(0, stocks.get(commodity.itemKind()).unclaimedInStorage() - target(commodity)));
+                .map(plan -> Math.min(Math.toIntExact(plan.saleableStock().get(commodity.itemKind())), unprotected))
+                .orElseGet(() -> Math.min(unprotected, Math.max(0, stock.unclaimedInStorage() - target(commodity))));
     }
     private int permittedSale(GoodsTradeRules.Commodity commodity, int available) {
         var quote = participant.prices().get(commodity.itemKind());
