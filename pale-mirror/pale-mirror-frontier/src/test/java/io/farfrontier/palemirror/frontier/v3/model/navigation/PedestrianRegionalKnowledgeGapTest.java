@@ -40,6 +40,37 @@ class PedestrianRegionalKnowledgeGapTest {
             assertEquals(PedestrianRouteResult.Status.ESTIMATED, finish(planner, corridor(learned, true, false)).status());
         }
     }
+    @Test void surveyedDetourCanResolveOneOfTwoRealFrontierGaps() {
+        var revision = PedestrianGeometryRevision.initial();
+        var firstGap = new BlockPosition(16, 70, 0);
+        var alternateGap = new BlockPosition(16, 70, 16);
+        try (var planner = new CooperativePedestrianPlanner()) {
+            var unknown = finish(planner, parallelCrossings(revision, false));
+            assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, unknown.status());
+            assertEquals(Set.of(firstGap, alternateGap), unknown.missingGeometry());
+            var observed = revision.changed(Set.of(PedestrianGeometryRevision.Region.at(alternateGap)));
+            var connected = finish(planner, parallelCrossings(observed, true));
+            assertEquals(PedestrianRouteResult.Status.ESTIMATED, connected.status());
+            assertTrue(connected.estimate().orElseThrow().estimatedEdges() > START.manhattanDistance(TARGET));
+        }
+    }
+
+    private static PedestrianRouteGeometry parallelCrossings(PedestrianGeometryRevision revision, boolean alternateKnown) {
+        return new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 48, 17); }
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public boolean blocked(SurfaceAnchor anchor) { return false; }
+            public boolean supportColumnKnown(int x, int z) {
+                return x != 16 || z != 0 && (z != 16 || alternateKnown);
+            }
+            public SurfaceAnchor supportAt(int x, int z) {
+                if (x == 16 && (z != 16 || !alternateKnown)) return null;
+                return SurfaceAnchor.at(x, 70, z);
+            }
+        };
+    }
+
     @Test void knownWallKeepsItsNegativeProofAndOpeningItRequiresRecalculation() {
         var revision = PedestrianGeometryRevision.initial();
         try (var planner = new CooperativePedestrianPlanner()) {

@@ -842,7 +842,7 @@ public final class HierarchicalPedestrianSearch {
     }
     private PedestrianItineraryCache.Portal forwardEdge(int index) { return itinerary.get(index); }
     private PedestrianRouteResult unavailable(String reason) {
-        if (unknown && nearestUnknown != null) missingGeometry = nearestUnknown.missingGeometry(targets.getFirst().y());
+        if (unknown && nearestUnknown != null) missingGeometry = frontierKnowledge();
         if (!missingTargets.isEmpty()) {
             var missing = new LinkedHashSet<>(missingTargets);
             for (var point : missingGeometry) {
@@ -854,6 +854,35 @@ public final class HierarchicalPedestrianSearch {
         }
         return finish(unknown ? PedestrianRouteResult.Status.UNKNOWN_GEOMETRY : PedestrianRouteResult.Status.NO_PATH, reason);
     }
+    private Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> frontierKnowledge() {
+        int elevation = targets.getFirst().y();
+        var primary = nearestUnknown.missingGeometry(elevation);
+        if (!extent.estimateOnly() || primary.size() >= 512) return primary;
+        // A long estimate already examined these two neighboring approaches.
+        // Publish both observation dependencies in one pass so one blocked
+        // survey cannot force an otherwise identical regional flood.
+        var center = nearestUnknown.tile;
+        var order = Comparator.comparingLong((PedestrianRegion.Tile tile) -> distanceToTarget(tile)).thenComparing(Comparator.naturalOrder());
+        PedestrianRegion.Tile alternative = null;
+        long cutoff = distanceToTarget(center) + 1;
+        for (int dx = -2; dx <= 2; dx++) {
+            int radius = 2 - Math.abs(dx);
+            for (int dz = -radius; dz <= radius; dz++) {
+                var tile = new PedestrianRegion.Tile(center.x() + dx, center.z() + dz);
+                var region = regions.get(tile);
+                if (region != null && region != nearestUnknown && region.unknown() && distanceToTarget(tile) <= cutoff
+                        && (alternative == null || order.compare(tile, alternative) < 0)) alternative = tile;
+            }
+        }
+        if (alternative == null) return primary;
+        var missing = new LinkedHashSet<>(primary);
+        for (var point : regions.get(alternative).missingGeometry(elevation)) {
+            if (missing.size() >= 512) break;
+            missing.add(point);
+        }
+        return Set.copyOf(missing);
+    }
+
     private long distanceToTarget(PedestrianRegion.Tile tile) {
         return goalTiles.distance(tile.x(), tile.z());
     }
