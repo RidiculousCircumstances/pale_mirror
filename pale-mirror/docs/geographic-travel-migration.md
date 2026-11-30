@@ -98,7 +98,8 @@ multi-goal distance fields use resumable library iterators on bounded portions;
 no monolithic Dijkstra/SCC call in an owner turn. An eager65k-node diagnostic
 measured564ms build/167ms goal field, so that form was replaced before adoption.
 TravelCorridor/TravelTrajectory are typed forecast/continuous math only. They
-currently have no runtime consumer and do not establish native acceptance.
+are consumed by the connected trade/group/body paths described below; these
+component checks alone do not establish native acceptance.
 
 ## Connected forecast and body handoff increment
 
@@ -117,11 +118,9 @@ COLD contact is saved and used by native birth. Existing terrain leases supply
 missing landing columns without requiring a player. Body/codec negative and
 progress checks pass, including interruption/restart/late-pause rejection.
 
-This increment is not yet deployed. Transport group preparation/execution still
-needs the corridor representation and actual consumer; known-blockage overlay,
-local HOT steering and complete mode-switch acceptance remain unfinished. No
-claim of successful shipment, payment or sustainable economics follows from the
-model checks or forecast integration.
+The subsequent connected increment below supplies group preparation/execution,
+known-blockage knowledge and nearby HOT steering. Full native mode-switch and
+sustainable-economy acceptance remain open; component checks do not prove them.
 
 ## Transport integration and local refinement
 
@@ -154,3 +153,29 @@ If a preferred bounded connector is definitively unavailable, the same productio
 refiner searches alternative exits; it never renames NO_PATH to an idle UNKNOWN.
 The pure progress check now executes this alternative-exit branch in unchanged
 geometry, rather than merely running a separate wider-path calculation.
+
+
+## Native deployment and acceptance in progress
+
+Fresh geographic twelve-town world seed140, source3408abffc then compatible
+84c067159, deployed2026-11-30. World6f198c36-dc67-4099-89cb-9311eea1f6b2,
+330 recovered owners/no failures; initial clean joint checkpoint/restart verified.
+Installed84c artifact SHA512566a162486684491ecb06cca3c15eda7212bd7dba932dabd06e1f57de4a8bee20eda0614f59a0565811482f03f12639a65dbab83441292a118f4a9b11a9bfca6.
+Deployment and focused checks retained under ignored build/geographic-travel-20261130.
+The common forecast reachedREADY7072cells/19goalfields on the initial process;
+restart correctly rebuilds this derived cache. A diagonal freight lower bound
+now uses Euclidean separation, matching the new admitted travel capability.
+
+At tick7545, operator withdrawal removed1536 bootstrap bread through stock owners;
+remaining starter bread0, no gifts/forced assignments/cash. A real autonomous
+trade accepted a wood purchase with a finance hold, but still awaited its food
+prerequisite. That is not delivery/payment evidence. Initial field forecast may
+require~48k ticks from planting to maturity; a one-day observation cannot establish
+renewable supply. Diagnostics use accelerated vanilla ticks with asynchronous
+owner/I/O latency measured separately, then normal-time control. Report regional
+flows per explicit interval, resource renewal and actual completed paid missions;
+do not infer sustainability from zero hungry residents at fresh-world startup.
+
+Remaining acceptance: connected dispatch→pickup→geographic travel→exact delivery→
+payment; targeted native HOT/COLD/blockade/restart continuity; multiple renewable
+regional food cycles without starter depletion and bounded interruption/recovery.
