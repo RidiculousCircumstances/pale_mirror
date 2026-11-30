@@ -344,13 +344,13 @@ final class FrontierV3OwnedLogistics {
             if (job != null && hot.isPresent() && entity instanceof Villager resident && FrontierV3SemanticMovement.arrived(level, resident, job.target()))
                 arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), job.target()));
             var transfer = Optional.<ActorItemTransferStep>empty(); var cold = Optional.<ResourceStockColdChange.Transfer>empty(); boolean unavailable = false, receivingPending = false;
-            FrontierV3FollowingApproach.Readiness onwardReadiness = null;
+            FrontierV3FollowingApproach.Readiness onwardReadiness = null, onwardRoute = null;
             var allocations = stock.state().orElseThrow().allocations();
             boolean withdrawn = job != null && job.economicUse().filter(use -> !allocations.retains(use.producer(), use.step())).isPresent();
             if (job != null && (job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TAKE)
                     && authority.permitsActuation(job.admission().successor())) {
-                onwardReadiness = withdrawn ? FrontierV3FollowingApproach.Readiness.UNAVAILABLE
-                        : receivingApproach(environment.geometry(), body.body().location().navigationProfile(), job);
+                if (!withdrawn) onwardRoute = receivingApproach(environment.geometry(), body.body().location().navigationProfile(), job);
+                onwardReadiness = withdrawn ? FrontierV3FollowingApproach.Readiness.UNAVAILABLE : onwardRoute;
                 if (job.phase() == LogisticsJob.Phase.TAKE) {
                     if (onwardReadiness == FrontierV3FollowingApproach.Readiness.REACHABLE
                             && job.cargo() instanceof LogisticsJob.Materials material)
@@ -517,6 +517,15 @@ final class FrontierV3OwnedLogistics {
                 if (onwardReadiness != null) {
                     diagnostic.put("onward", onwardReadiness.name());
                     diagnostic.put("allocationWithdrawn", withdrawn);
+                    diagnostic.put("onwardRoute", onwardRoute == null ? "NOT_CHECKED" : onwardRoute.name());
+                    var receiver = switch (job.cargo()) {
+                        case LogisticsJob.Materials material -> material.trip().place().containerEndpoint().containerId();
+                        case LogisticsJob.Equipment item -> item.receiving().containerId();
+                    };
+                    diagnostic.put("receiver", receiver.value());
+                    diagnostic.put("receivingContact", job.cargo().destination().toString());
+                    var receivingSource = stock.state().orElseThrow().sources().containers().get(receiver);
+                    diagnostic.put("receivingSource", receivingSource == null ? "UNPUBLISHED" : receivingSource.phase().name());
                 }
                 diagnostic.put("addressed", addressed);
                 diagnostic.put("publicClearance", publicClearance.map(Object::toString).orElse(""));
