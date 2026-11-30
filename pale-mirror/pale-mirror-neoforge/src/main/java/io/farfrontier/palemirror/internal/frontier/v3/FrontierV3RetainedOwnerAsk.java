@@ -2,7 +2,6 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -16,17 +15,18 @@ final class FrontierV3RetainedOwnerAsk {
     private FrontierV3RetainedOwnerAsk() { }
     /** A lost reply is not refusal. Keep the same immutable request. The
      * caller must choose an owner that deduplicates it or rejects its stale
-     * predecessor. Never replay native writes. */
+     * predecessor. Delivery runs on the actor dispatcher so a world stop can
+     * resolve the receipt. Native effects still belong to the server thread. */
     static <C, R> CompletableFuture<R> ask(ActorRef<C> actor,
             Function<ActorRef<R>,C> command,ActorSystem<?> system,
-            Executor executor,BooleanSupplier unavailable,Consumer<Throwable> waiting,Duration timeout) {
+            BooleanSupplier unavailable,Consumer<Throwable> waiting,Duration timeout) {
         var result=new CompletableFuture<R>();
-        attempt(actor,command,system,executor,unavailable,waiting,timeout,result);
+        attempt(actor,command,system,unavailable,waiting,timeout,result);
         return result;
     }
     private static <C, R> void attempt(ActorRef<C> actor,
             Function<ActorRef<R>,C> command,ActorSystem<?> system,
-            Executor executor,BooleanSupplier unavailable,Consumer<Throwable> waiting,Duration timeout,
+            BooleanSupplier unavailable,Consumer<Throwable> waiting,Duration timeout,
             CompletableFuture<R> result) {
         if(result.isDone())return;
         if(unavailable.getAsBoolean() || system.getWhenTerminated().toCompletableFuture().isDone()) {
@@ -39,8 +39,9 @@ final class FrontierV3RetainedOwnerAsk {
                     while(cause instanceof java.util.concurrent.CompletionException && cause.getCause()!=null)cause=cause.getCause();
                     if(!(cause instanceof TimeoutException)) {result.completeExceptionally(cause);return;}
                     waiting.accept(cause);
-                    system.scheduler().scheduleOnce(Duration.ofMillis(50),()->executor.execute(()->
-                            attempt(actor,command,system,executor,unavailable,waiting,timeout,result)),system.executionContext());
-                },executor);
+                    system.scheduler().scheduleOnce(Duration.ofMillis(50),
+                            () -> attempt(actor,command,system,unavailable,waiting,timeout,result),
+                            system.executionContext());
+                },system.executionContext());
     }
 }

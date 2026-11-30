@@ -20,7 +20,7 @@ class FrontierV3StockSourceReplyTest {
         return new ResourceStockGenesis(new SubjectId("settlement:reply"),FungibleResourceLedger.empty(),List.of())
                 .initial(new WorldId("test:stock-reply"));
     }
-    @Test void lostAcknowledgementAfterAppliedChangeKeepsTheSameRequestAndCannotDuplicateItsEffect() throws Exception {
+    @Test void lostAcknowledgementRetainsTheSameRequestWithoutPumpingTheCallingThread() throws Exception {
         var initial=fresh();var world=initial.owner().world();var home=initial.owner().subject();
         var security=new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,home);
         var actor=new SubjectId("resident:reply");var duty=new SubjectId("guard:reply");
@@ -40,7 +40,7 @@ class FrontierV3StockSourceReplyTest {
         }),"StockLostAcknowledgement");
         try {
             var result=FrontierV3RetainedOwnerAsk.<PersistentResourceStock.Command, PersistentResourceStock.Receipt>ask(system,reply->new PersistentResourceStock.Change(change,reply),system,
-                    Runnable::run,()->false,error->timeouts.incrementAndGet(),Duration.ofMillis(25)).get(5,TimeUnit.SECONDS);
+                    ()->false,error->timeouts.incrementAndGet(),Duration.ofMillis(25)).get(5,TimeUnit.SECONDS);
             assertTrue(timeouts.get()>0);assertTrue(deliveries.get()>1);
             assertEquals(1,result.state().revision());assertEquals(change,result.state().access().get(change.client()));
         } finally {system.terminate();system.getWhenTerminated().toCompletableFuture().get(5,TimeUnit.SECONDS);}
@@ -48,7 +48,7 @@ class FrontierV3StockSourceReplyTest {
     @Test void confirmedPeerFailureCannotBeConvertedIntoAnAcknowledgementOrAnEndlessRetry() throws Exception {
         var failed=new AtomicBoolean();var system=ActorSystem.create(Behaviors.<PersistentResourceStock.Command>ignore(),"StockUnavailableReply");
         try {
-            var result=FrontierV3RetainedOwnerAsk.<PersistentResourceStock.Command, PersistentResourceStock.Receipt>ask(system,PersistentResourceStock.Read::new,system,Runnable::run,
+            var result=FrontierV3RetainedOwnerAsk.<PersistentResourceStock.Command, PersistentResourceStock.Receipt>ask(system,PersistentResourceStock.Read::new,system,
                     failed::get,error->failed.set(true),Duration.ofMillis(25));
             var error=assertThrows(ExecutionException.class,()->result.get(5,TimeUnit.SECONDS));
             assertInstanceOf(IllegalStateException.class,error.getCause());
@@ -61,7 +61,7 @@ class FrontierV3StockSourceReplyTest {
             return Behaviors.same();
         }),"StockRefusedReply");
         try {
-            var result=FrontierV3RetainedOwnerAsk.<PersistentResourceStock.Command, PersistentResourceStock.Receipt>ask(system,PersistentResourceStock.Read::new,system,Runnable::run,
+            var result=FrontierV3RetainedOwnerAsk.<PersistentResourceStock.Command, PersistentResourceStock.Receipt>ask(system,PersistentResourceStock.Read::new,system,
                     ()->false,error->{throw new AssertionError("a refusal must not retry");},Duration.ofSeconds(1)).get(5,TimeUnit.SECONDS);
             assertEquals(PersistentResourceStock.Status.REFUSED,result.status());assertEquals(1,deliveries.get());
         } finally {system.terminate();system.getWhenTerminated().toCompletableFuture().get(5,TimeUnit.SECONDS);}

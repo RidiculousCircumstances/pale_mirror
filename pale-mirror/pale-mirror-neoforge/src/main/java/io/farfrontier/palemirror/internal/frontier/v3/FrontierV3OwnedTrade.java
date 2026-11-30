@@ -179,7 +179,7 @@ final class FrontierV3OwnedTrade {
             var input = new TradeReview.Input(authority, body, source.state().orElseThrow(), destination.state().orElseThrow(), finance, seller.state().orElseThrow(), economy, hot, arrival, coldActor, cold, transfer,
                     Optional.empty(), receiving, receivingEndpoint, publication.refusedResource(), publication.refusedMoney(), publication.refusedSale(), unavailable, insufficientTravelFood(job, authority, body, level.getGameTime()), level.getGameTime());
             reply = FrontierV3RetainedOwnerAsk.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor,
-                    answer -> new PersistentTrade.Review(state.revision(), input, answer), system, FrontierV3StoredTerrainInspection.loadExecutor(level),
+                    answer -> new PersistentTrade.Review(state.revision(), input, answer), system,
                     owner::failed, error -> reportReplyWait("review"), Duration.ofSeconds(3));
             reply.whenComplete((ignored, failure) -> ready.run());
         }
@@ -219,7 +219,7 @@ final class FrontierV3OwnedTrade {
                 pendingQuoteView = next.view();
                 reply = FrontierV3RetainedOwnerAsk.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor,
                         answer -> new PersistentTrade.Quote(revision, next.participant(), next.intents(), next.expires(), answer), system,
-                        FrontierV3StoredTerrainInspection.loadExecutor(level), owner::failed, error -> reportReplyWait("quote"), Duration.ofSeconds(3));
+                        owner::failed, error -> reportReplyWait("quote"), Duration.ofSeconds(3));
                 ActivityTrace.record(FrontierV3ActivityTrace.scope(level, owner.owner.subject()), null, "trade-quote", ActivityTrace.Kind.DECISION,
                         "SUBMITTED", "", owner.owner.subject().value(), level.getGameTime(), revision, "ADVISORY",
                         Map.of("intents", next.intents().size(), "marketRevision", pendingMarketRevision));

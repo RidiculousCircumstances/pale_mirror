@@ -246,7 +246,7 @@ final class FrontierV3OwnedGroupTrade {
     }
     private void send(ServerLevel level, TradeOwnerState state, GroupTradeReview.Input input) {
         reply = FrontierV3RetainedOwnerAsk.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor,
-                answer -> new PersistentTrade.ReviewGroup(state.revision(), input, answer), system, FrontierV3StoredTerrainInspection.loadExecutor(level),
+                answer -> new PersistentTrade.ReviewGroup(state.revision(), input, answer), system,
                 owner::failed, error -> io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_GROUP_TRADE_REPLY_WAIT owner={} result=UNKNOWN retaining=true", owner.owner), Duration.ofSeconds(3));
         reply.whenComplete((ignored, failure) -> ready.run());
     }

@@ -221,7 +221,7 @@ final class FrontierV3OwnedLogistics {
                     owner.refusedStock(), Optional.of(offer), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                     Optional.empty(), false, owner.demands.stream().filter(need -> need.requester().equals(offer.requester())
                         && need.id().equals(offer.request()) && (need.materialDestination().isPresent() || need.fungibleCollection())).findFirst(), level.getGameTime(), false);
-            submitReview(level, state, input);
+            submitReview(state, input);
         }
         void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
             nativeLevel = level; nativeEnvironment = environment;
@@ -559,7 +559,7 @@ final class FrontierV3OwnedLogistics {
                 ActivityTrace.record(traceScope, job.admission().successor(), "logistics-review", ActivityTrace.Kind.DECISION,
                         job.phase().name(), "ACTUAL_REVIEW_INPUT", job.id().value(), level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : "COLD", diagnostic);
             }
-            submitReview(level, state, input);
+            submitReview(state, input);
         }
         private void rejectExactReceiver(ServerLevel level, SubjectId actor, SubjectId receiver) {
             exactRejected.computeIfAbsent(actor, ignored -> new HashMap<>()).put(receiver,
@@ -629,13 +629,13 @@ final class FrontierV3OwnedLogistics {
                     () -> FrontierV3FollowingApproach.knowledge(geometry, passages, profile),
                     () -> wakeCourier(job.actor()));
         }
-        private void submitReview(ServerLevel level, LogisticsOwnerState state, LogisticsReview.Input input) {
+        private void submitReview(LogisticsOwnerState state, LogisticsReview.Input input) {
             if (reply != null) throw new IllegalStateException("overlapping logistics reviews");
             replyBasis = state; replyStock = input.resources(); temporalReplyAdopted = false;
             var existing = state.jobs().get(input.authority().owner().subject());
             replyExecution = existing == null ? input.offer().map(job -> job.admission().successor()).orElse(null) : existing.admission().successor();
             reply = FrontierV3RetainedOwnerAsk.<PersistentLogistics.Command, PersistentLogistics.Receipt>ask(owner.actor,
-                    answer -> new PersistentLogistics.Review(state.revision(), input, answer), system, FrontierV3StoredTerrainInspection.loadExecutor(level),
+                    answer -> new PersistentLogistics.Review(state.revision(), input, answer), system,
                     owner::failed, error -> io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_LOGISTICS_REPLY_WAIT owner={} result=UNKNOWN retaining=true", owner.owner), Duration.ofSeconds(3));
             reply.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(owner.owner); ready.run(); });
         }

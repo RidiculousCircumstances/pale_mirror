@@ -124,7 +124,7 @@ final class FrontierV3OwnedProductionStations {
                     stockRevision = authorityRevision = bodyRevision = reviewed = startRevision = -1;
                     io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_STATION_REPLY_WAIT owner={} result=UNKNOWN reconciling=true", handle.owner);
                     reply = FrontierV3RetainedOwnerAsk.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
-                            PersistentProductionStation.Read::new, system, FrontierV3StoredTerrainInspection.loadExecutor(level),
+                            PersistentProductionStation.Read::new, system,
                             () -> handle.failed() || handle.stock.failed(), ignored -> {}, Duration.ofSeconds(3));
                     reply.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(handle.owner); ready.run(); });
                 }
