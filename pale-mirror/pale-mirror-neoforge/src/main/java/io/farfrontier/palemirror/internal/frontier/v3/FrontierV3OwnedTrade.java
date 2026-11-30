@@ -109,6 +109,13 @@ final class FrontierV3OwnedTrade {
                 owner.published(new PersistentTrade.Projection(receipt.state().revision(), receipt.state(), publication.refusedResource(), publication.refusedMoney(), publication.refusedSale()));
                 if (receipt.accepted()) ready.run(); return;
             }
+            // A long journey still leaves the settlement trading as a seller.
+            // Quote computation can overlap travel. Submit at most one command
+            // against the trade owner's current revision in this visit.
+            long tick = level.getGameTime();
+            if (state.group().isPresent() && !group.tradeCommandPending()
+                    && (quotation != null || tick >= nextQuote || group.priceRevision() != quotedMarketRevision)
+                    && quote(level, environment, state, finance, manufacturing(tick))) return;
             if (group.advance(level, state)) { owner.opportunity = false; return; }
             if (job == null) {
                 var input = manufacturing(level.getGameTime());

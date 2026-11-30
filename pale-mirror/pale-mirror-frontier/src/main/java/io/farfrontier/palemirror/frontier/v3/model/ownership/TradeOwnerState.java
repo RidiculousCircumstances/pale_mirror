@@ -53,7 +53,7 @@ public record TradeOwnerState(CanonicalOwnerId owner, long revision, Set<Subject
     public Map<String, Long> incoming() {
         if (group.isPresent()) {
             var value = group.orElseThrow();
-            return value.phase() == GroupTradeJob.Phase.DISPATCHING || value.phase() == GroupTradeJob.Phase.WAITING || value.phase() == GroupTradeJob.Phase.PAYING
+            return value.phase() == GroupTradeJob.Phase.DISPATCHING || value.phase() == GroupTradeJob.Phase.WAITING
                     ? Map.of(value.agreement().item(), (long) value.agreement().quantity()) : Map.of();
         }
         return job.filter(value -> switch (value.phase()) {

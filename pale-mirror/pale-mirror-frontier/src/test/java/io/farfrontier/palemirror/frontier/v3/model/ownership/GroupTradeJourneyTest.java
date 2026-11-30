@@ -76,9 +76,11 @@ class GroupTradeJourneyTest {
             }
             if (purchase.phase() == GroupTradeJob.Phase.DISPATCHING && transport.job().filter(value -> value.phase() == TransportJob.Phase.WAITING_FUNDING).isPresent())
                 transport = transport.approve(new TransportAdmission(proposal, deal, basis.finance, basis.seller));
-            if (purchase.phase() == GroupTradeJob.Phase.CLEARING && transport.job().isPresent()) {
+            if (purchase.phase() == GroupTradeJob.Phase.CLEARING && transport.job()
+                    .filter(value -> value.phase() == TransportJob.Phase.COMPLETE || value.phase() == TransportJob.Phase.LOST).isPresent()) {
                 transport = transport.acknowledged(deal.id()); continue;
             }
+            if (purchase.phase() == GroupTradeJob.Phase.PAYING) assertTrue(basis.buyer.incoming().isEmpty());
             if (transport.job().isEmpty()) continue;
             var mission = transport.job().orElseThrow(); var stocks = Map.of(basis.source.owner(), basis.source, basis.destination.owner(), basis.destination);
             var at = mission.target(actor).orElse(mission.home());
@@ -91,7 +93,11 @@ class GroupTradeJourneyTest {
             var members = Map.of(actor, new TransportReview.Member(authority, body, Optional.empty(), Optional.of(coldActor)));
             var read = new TransportReview.Input(members, stocks, Optional.empty(), TransportReview.Inventory.waiting(), Optional.empty(), tick);
             var journey = Optional.<UnitGroup.Journey>empty();
-            if (mission.travelling() && mission.group().journey().isEmpty()) {
+            // The crew cannot find a return route until the seller is paid.
+            // Forward delivery still has to reach the exact warehouse receipt.
+            boolean sellerPaid = basis.finance.ledger().require(deal.seller().subject()).turnover().received().raw() > 0;
+            if (mission.travelling() && mission.group().journey().isEmpty()
+                    && (mission.phase() != TransportJob.Phase.RETURNING || sellerPaid)) {
                 var target = TransportReview.target(mission); journey = Optional.of(new UnitGroup.Journey(target, List.of(target), 0, Map.of(actor, target)));
             }
             var inventory = TransportReview.Inventory.waiting();

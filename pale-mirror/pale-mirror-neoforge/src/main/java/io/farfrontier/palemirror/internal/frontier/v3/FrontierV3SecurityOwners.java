@@ -795,6 +795,7 @@ final class FrontierV3SecurityOwners {
         // Compare against delivered notifications, not that already updated projection.
         private final Map<SubjectId, SettlementEconomyState> notifiedEconomies = new HashMap<>();
         private final Map<SubjectId, Map<SubjectId, LogisticsJob>> notifiedCouriers = new HashMap<>();
+        private final Map<SubjectId, TransportJob> notifiedMissions = new HashMap<>();
         private final Map<SubjectId, Map<SubjectId, CultivationJob>> notifiedFarmers = new HashMap<>();
         private final Map<SubjectId, Map<SubjectId, SettlementActivityState.Person>> notifiedHouseholds = new HashMap<>();
         private final Map<SubjectId, Map<SubjectId, ResourceFieldLayout>> homeManagedFields = new HashMap<>();
@@ -996,7 +997,16 @@ final class FrontierV3SecurityOwners {
                 var handle = transports.get(message.projection().state().owner().subject());
                 var priorJob = handle.state().flatMap(TransportOwnerState::job);
                 handle.published(message.projection());
-                bindings.nativeBodyChange(priorJob, handle.state().orElseThrow().job(), job -> job.admissions().keySet());
+                var mission = handle.state().orElseThrow().job();
+                bindings.nativeBodyChange(priorJob, mission, job -> job.admissions().keySet());
+                var dispatcher = handle.owner.subject();
+                // The native reply may already have advanced the handle.
+                var notified = mission.isPresent() ? notifiedMissions.put(dispatcher, mission.orElseThrow())
+                        : notifiedMissions.remove(dispatcher);
+                var priorPhase = Optional.ofNullable(notified).map(TransportJob::phase);
+                if (!priorPhase.equals(mission.map(TransportJob::phase))) {
+                    mission.or(() -> Optional.ofNullable(notified)).map(TransportJob::requester).ifPresent(bindings::economicClientReady);
+                }
                 bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(LogisticsPublished.class, message -> {
                 var handle = logistics.get(message.projection().state().owner().subject());

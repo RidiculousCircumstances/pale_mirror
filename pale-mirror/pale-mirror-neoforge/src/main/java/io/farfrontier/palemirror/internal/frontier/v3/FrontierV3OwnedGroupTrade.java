@@ -40,6 +40,7 @@ final class FrontierV3OwnedGroupTrade {
         this.owner = owner; this.bindings = bindings; this.actors = actors; this.system = system; this.ready = ready; this.foodPilot = foodPilot;
         planning = new FrontierV3OwnedGroupTradePlanning(ready, home -> bindings.economicClientReady(bindings.economies().get(home).owner));
     }
+    boolean tradeCommandPending() { return reply != null; }
     long priceRevision() { return planning.priceRevision(); }
     long provisionTarget(SubjectId dispatcher, long tick) { return planning.provisionTarget(dispatcher, tick); }
     java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>> prospectiveExports(long tick) { return planning.prospectiveExports(tick); }
@@ -81,7 +82,9 @@ final class FrontierV3OwnedGroupTrade {
                     && (mission.phase() == TransportJob.Phase.ADMITTING || mission.phase() == TransportJob.Phase.WAITING_FUNDING)) {
                 transportReply = AskPattern.<PersistentTransport.Command, PersistentTransport.Receipt>ask(transport.actor,
                         answer -> new PersistentTransport.Cancel(owner.owner, job.agreement().id(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-            } else if (job.phase() == GroupTradeJob.Phase.CLEARING && mission != null) {
+            } else if (job.phase() == GroupTradeJob.Phase.CLEARING && mission != null
+                    && (mission.phase() == TransportJob.Phase.COMPLETE || mission.phase() == TransportJob.Phase.LOST)
+                    && transport.state().orElseThrow().resource().isEmpty()) {
                 transportReply = AskPattern.<PersistentTransport.Command, PersistentTransport.Receipt>ask(transport.actor,
                         answer -> new PersistentTransport.Acknowledge(owner.owner, job.agreement().id(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             }
