@@ -347,7 +347,7 @@ final class FrontierV3OwnedLogistics {
             FrontierV3FollowingApproach.Readiness onwardReadiness = null, onwardRoute = null;
             Optional<SurfaceAnchor> onwardContact = Optional.empty();
             var allocations = stock.state().orElseThrow().allocations();
-            boolean withdrawn = job != null && job.economicUse().filter(use -> !allocations.retains(use.producer(), use.step())).isPresent();
+            boolean withdrawn = job != null && job.economicUse().filter(use -> !allocations.retainsDelivery(use)).isPresent();
             if (job != null && (job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TAKE)
                     && authority.permitsActuation(job.admission().successor())) {
                 if (!withdrawn) {

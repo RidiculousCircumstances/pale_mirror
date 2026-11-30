@@ -16,12 +16,12 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedProductionAllocation {
     private record StationBasis(SubjectId station, Object supply, Object output, boolean transformed, boolean needsFuel, long idleRevision) { }
     private record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine, Object permissions,
-            List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market, List<SettlementProductionPlanning.PickupCommitment> pickups) {
+            List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market, List<SettlementProductionPlanning.DeliveryCommitment> deliveries) {
         boolean same(Basis other) {
             return other != null && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
                     && field == other.field && forest == other.forest && mine == other.mine
                     && permissions == other.permissions && equipment.equals(other.equipment) && living.equals(other.living)
-                    && stations.equals(other.stations) && incoming.equals(other.incoming) && market.equals(other.market) && pickups.equals(other.pickups);
+                    && stations.equals(other.stations) && incoming.equals(other.incoming) && market.equals(other.market) && deliveries.equals(other.deliveries);
         }
     }
     private final class Home {
@@ -60,6 +60,13 @@ final class FrontierV3OwnedProductionAllocation {
         if (home.preparing != null && home.preparing.isDone() && home.delivery == null) {
             var selected = home.preparing.join(); home.preparing = null;
             if (selected.isEmpty()) return;
+            var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
+            if (!home.preparedBasis.deliveries().equals(SettlementProductionPlanning.deliveryCommitments(couriers))) {
+                // An old absence cannot revoke a newly accepted/loaded delivery.
+                // Revisit only this home's preparation, not a world revision.
+                home.acceptedBasis = null; home.nextAudit = 0;
+                bindings.economicClientReady(economy.owner); ready.run(); return;
+            }
             var plan = selected.orElseThrow();
             home.delivery = AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,
                     reply -> new PersistentSettlementEconomy.Plan(new SettlementEconomyEvent.ProductionPlanned(plan.sequence() - 1, plan), reply),
@@ -89,7 +96,7 @@ final class FrontierV3OwnedProductionAllocation {
                 stations.stream().map(station -> new StationBasis(station.station().id(), station.supply(), station.machine().operation().map(ProductionOperation::outputId),
                         station.machine().operation().filter(ProductionOperation::transformed).isPresent(),
                         station.machine().operation().filter(operation -> !operation.complete() && !operation.transformed() && station.machine().burnRemaining(level.getGameTime()) == 0).isPresent(),
-                        station.canPrepare() ? station.revision() : -1L)).toList(), input.incoming(), sourcing.basis(), SettlementProductionPlanning.pickupCommitments(couriers));
+                        station.canPrepare() ? station.revision() : -1L)).toList(), input.incoming(), sourcing.basis(), SettlementProductionPlanning.deliveryCommitments(couriers));
         if (basis.same(home.acceptedBasis) && level.getGameTime() < home.nextAudit) return;
         home.preparedBasis = basis;
         long tick = level.getGameTime();

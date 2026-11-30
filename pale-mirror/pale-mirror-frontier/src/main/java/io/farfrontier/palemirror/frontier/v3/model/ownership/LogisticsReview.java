@@ -242,7 +242,7 @@ public final class LogisticsReview {
         var allocations = stock.allocations();
         var purpose = job.economicUse();
         if (purpose.isPresent() && allocations.plan().isEmpty()
-                || purpose.filter(use -> !allocations.retains(use.producer(), use.step())).isPresent()
+                || purpose.filter(use -> !allocations.retainsDelivery(use)).isPresent()
                 || !allocations.permitsStationPickup(stock.owner(), take)) return false;
         var portion = CargoTrip.material(take);
         return portion.claimId().isPresent()

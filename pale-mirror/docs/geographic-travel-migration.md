@@ -301,3 +301,29 @@ two active ovens, scarce shared grain and private surplus at the later oven.
 Current body diagnostics also expose the journey's projected fractional pose;
 the retained checkpoint position is not the moving COLD position or proof of
 native support/contact. No renewed-capacity gain is claimed before native evidence.
+
+The corrected HOT probe on actual returning carrier7-24 retained the same body
+UUID/health, sampled about33blocks of physical movement over60seconds, then
+released all100loaded/36ticketed columns and resumed continuous COLD at the
+observed fractional pose. This is native movement/handoff evidence, not a visual
+client acceptance or completed paid trade. Its pack animal subsequently exposed
+a separate landing refusal at a fully known frozen forecast point; that remains
+open. Day14 full24k report contains1427harvested wheat/508bread; its FREE window
+was accelerated, so this is functional output, not normal-time daily capacity.
+
+Production delivery lifetime is now separate from short batch lifetime. A finite
+RESTOCK step in the same economic plan retains an existing courier's exact use
+through pickup and delivery, without authorizing the completed recipe again.
+Pending pickup assignments precede new expenditure; a loaded courier retains
+its receiver with zero renewed spending permission. The next batch counts that
+same port's incoming goods even if they belong to an earlier batch. Closing the
+job or ending economic demand retires this continuation. No additional job or
+stock store was introduced. Production-side selection still excludes RESTOCK;
+logistics/stock admission checks the exact retained delivery use instead.
+Before publishing prepared plans, the native adapter compares the current finite
+delivery manifests and remaining pickups with its captured basis, avoiding stale
+absence erasing a delivery accepted during preparation. Movement revision churn
+does not invalidate preparation. New admissions still recheck stock authority.
+Focused economic checks plus native compile pass, including a real COLD TAKE,
+snapshot/next-batch coexistence, zero duplicate spending, actual port PLACE and
+continuation closure. Native recurrence and paid delivery remain to be checked.

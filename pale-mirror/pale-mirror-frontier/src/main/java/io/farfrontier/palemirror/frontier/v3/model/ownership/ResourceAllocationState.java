@@ -52,8 +52,19 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
     public boolean retains(CanonicalOwnerId producer, SubjectId stepId) {
         return plan.isEmpty() || plan.orElseThrow().step(producer).filter(step -> step.id().equals(stepId)).isPresent();
     }
+    /** Delivery outlives a short production batch. This grants no authority to
+     * start that batch again, and does not replenish a spent withdrawal. */
+    public boolean retainsDelivery(EconomicResourceUse use) {
+        return plan.isEmpty() || plan.orElseThrow().steps().stream().anyMatch(step -> step.id().equals(use.step())
+                && step.producer().equals(use.producer()) && step.phase() != SettlementProductionPlan.Phase.DISPATCH
+                && (step.input().equals(use.destination()) && (step.phase() != SettlementProductionPlan.Phase.RESTOCK
+                        || step.materials().containsKey(use.item()))
+                    || step.fuelPort().filter(use.destination()::equals).isPresent() && step.fuels().containsKey(use.item())));
+    }
     public boolean releasesStationInputs(CanonicalOwnerId producer) {
-        return plan.filter(value -> value.owner().world().equals(producer.world()) && value.step(producer).isEmpty()).isPresent();
+        return plan.filter(value -> value.owner().world().equals(producer.world()) && value.step(producer).isEmpty()
+                && value.steps().stream().noneMatch(step -> step.producer().equals(producer)
+                    && step.phase() == SettlementProductionPlan.Phase.RESTOCK)).isPresent();
     }
     public boolean permitsStationPickup(CanonicalOwnerId stock, ActorContainerItemOrder order) {
         if (order.direction() != ActorContainerItemOrder.Direction.TAKE

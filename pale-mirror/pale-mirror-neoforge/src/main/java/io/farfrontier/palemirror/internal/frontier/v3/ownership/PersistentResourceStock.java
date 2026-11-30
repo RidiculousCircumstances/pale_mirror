@@ -181,7 +181,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
         }).thenReply(command.reply(),next->new Receipt(Status.CURRENT,next));
     }
     private static boolean withdrawnDelivery(ResourceStockState state, ResourceStockChange.Borrow access) {
-        return access.economicUse().filter(use -> !state.allocations().retains(use.producer(), use.step())).isPresent();
+        return access.economicUse().filter(use -> !state.allocations().retainsDelivery(use)).isPresent();
     }
     private boolean stationScope(ResourceStockChange change, ResourceStockState state) {
         if (change instanceof ResourceAllocationChanged allocation) {

@@ -193,6 +193,83 @@ class EconomicResourceAllocationTest {
         assertEquals(3, confirmed.allocations().available(LOG, Optional.empty()));
         assertEquals(Set.of(STEP), confirmed.allocations().shortfalls(), "the warehouse cannot split an indivisible allocation");
     }
+    @Test void admittedDeliveryOutlivesBatchCompletionWithoutRestartingItOrSpendingTwice() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
+        var old = mill(); var use = purpose();
+        var stock = admit(initial(false), decision(1, List.of(old)));
+        var take = new ActorContainerItemOrder(new SubjectId("work:courier"), ACTOR, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ACCOUNT, new ResourceCustody.Container(STORE), CARRIED,
+                        new ResourceCustody.Actor(ACTOR), Optional.empty(), LOG, Map.of(LOGS, 5)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(STORE), FLOOR, new ActorItemSlot.Pocket(0), 1, 1);
+        var station = new ProductionStationSpec(MILL.subject(), new SubjectId("facility:mill"), INPUT.containerId(), ProductionEquipment.BENCH,
+                ProductionStationSpec.Capability.WOODWORKING, new ProductionStationSpec.WorkplaceId("work"), FLOOR,
+                new SurfaceAnchor(new BlockPosition(0, 64, 1)), FacilityFacing.NORTH, List.of(0, 1), 2, OptionalInt.empty(), OptionalInt.empty());
+        var place = new ActorContainerItemOrder(take.ownerId(), ACTOR, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(CARRIED, new ResourceCustody.Actor(ACTOR), ContainerResourceAccounts.id(INPUT),
+                        INPUT, Optional.empty(), LOG, Map.of(LOGS, 5)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(station, ActorContainerItemOrder.StationPort.INPUT), FLOOR, new ActorItemSlot.Pocket(0), 2, 1);
+        var job = new LogisticsJob(borrow(Optional.of(use)).activity().request(), MILL, new SubjectId("delivery:mill"),
+                new LogisticsJob.Materials(new CargoTrip(take, place)), LogisticsJob.Phase.TO_SOURCE, FLOOR, Optional.empty(), 1, Optional.of(use));
+        var nextId = new SubjectId("lot:next-planks");
+        var nextOrder = new StationSupplyOrder(MILL, 2, old.recipe(), 3, Map.of(LOG, 3), Optional.empty(), nextId);
+        var next = new SettlementProductionPlan.Step(nextId, MILL, old.recipe(), SettlementProductionPlan.Phase.SUPPLY, INPUT,
+                Optional.empty(), nextOrder.materials(), Optional.of(nextOrder), Map.of(), Optional.empty(), 0, 0, Map.of());
+        var done = new SettlementProductionPlan.Step(old.id(), MILL, old.recipe(), SettlementProductionPlan.Phase.DISPATCH, INPUT,
+                Optional.empty(), Map.of(), Optional.empty(), Map.of(), Optional.empty(), 0, 0, Map.of());
+        var demand = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()),
+                new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of(PLANK, 100L));
+        var pickups = SettlementProductionPlanning.pickupCommitments(List.of(job));
+        var beforeDelivery = stock;
+        var steps = ProductionDeliveryContinuations.retain(rules, stock, List.of(done, next), List.of(job), demand).stream()
+                .map(step -> SettlementProductionPlanning.retainPickups(step, beforeDelivery, pickups)).toList();
+        var allocation = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK));
+        allocation.retainPickups(steps, pickups);
+        var groups = new ArrayList<>(allocation.groups());
+        groups.add(new SettlementProductionPlan.Allocation(nextId, true, Map.of(LOG, 3L), Map.of()));
+        stock = admit(stock, decision(2, steps, groups));
+        assertEquals(5, stock.allocations().available(LOG, Optional.of(use)));
+        assertEquals(3, stock.allocations().available(LOG, Optional.of(new EconomicResourceUse(nextId, MILL, INPUT, LOG))));
+        assertFalse(stock.allocations().retains(MILL, STEP), "the old delivery cannot authorize its completed production again");
+        assertTrue(stock.allocations().retainsDelivery(use));
+        assertFalse(stock.allocations().retainsDelivery(new EconomicResourceUse(STEP, MILL, FUEL, LOG)));
+        assertFalse(stock.allocations().retainsDelivery(new EconomicResourceUse(STEP, MILL, INPUT, PLANK)));
+        stock = stock.apply(borrow(Optional.of(use)));
+        var moved = recovered(stock.apply(new ResourceStockColdChange.Transfer(STOCK,
+                new OwnerOperationId(COURIER, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1), stock.access().get(COURIER),
+                actor(), take, stock.sources().containers().get(STORE))));
+        var loaded = new LogisticsJob(job.admission(), MILL, job.request(), job.cargo(), LogisticsJob.Phase.TO_DESTINATION,
+                FLOOR, Optional.empty(), 2, job.economicUse());
+        var atSource = new LogisticsJob(job.admission(), MILL, job.request(), job.cargo(), LogisticsJob.Phase.TAKE,
+                FLOOR, Optional.empty(), 2, job.economicUse());
+        assertEquals(SettlementProductionPlanning.deliveryCommitments(List.of(job)), SettlementProductionPlanning.deliveryCommitments(List.of(atSource)),
+                "arriving at a source cannot invalidate a preparation's delivery dependencies");
+        assertNotEquals(SettlementProductionPlanning.deliveryCommitments(List.of(job)), SettlementProductionPlanning.deliveryCommitments(List.of(loaded)),
+                "TAKE changes the remaining withdrawals and must fence an older economic preparation");
+        var enRoute = ProductionDeliveryContinuations.retain(rules, moved, List.of(next), List.of(loaded), demand);
+        var travelling = admit(moved, decision(3, enRoute, List.of(new SettlementProductionPlan.Allocation(nextId, true, Map.of(LOG, 3L), Map.of()))));
+        assertEquals(0, travelling.allocations().available(LOG, Optional.of(use)), "TAKE consumes the old permission permanently");
+        assertTrue(travelling.allocations().retainsDelivery(use), "loaded cargo must keep its intended receiver");
+        assertEquals(5, travelling.resources().accounts().get(CARRIED).lotQuantities().get(LOGS));
+        assertEquals(5, SettlementProductionPlanning.incoming(List.of(loaded), nextId, MILL, INPUT, LOG),
+                "the next batch must account for the same port's older loaded delivery");
+        assertFalse(travelling.allocations().releasesStationInputs(MILL));
+        var delivered = recovered(travelling.apply(new ResourceStockColdChange.Transfer(STOCK,
+                new OwnerOperationId(COURIER, OwnerOperationId.Kind.RESOURCE_TRANSFER, 2), travelling.access().get(COURIER),
+                actor(), place, travelling.sources().containers().get(INPUT.containerId()), Optional.of(new ColdContainerCapacity(
+                        new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME),
+                        travelling.sources().containers().get(INPUT.containerId()), station.compartmentLayout(), Set.of())))));
+        assertEquals(5, delivered.resources().unclaimedQuantity(ContainerResourceAccounts.id(INPUT), HOME, LOG));
+        assertTrue(Optional.ofNullable(delivered.resources().accounts().get(CARRIED)).map(CustodyAccount::lotQuantities).orElse(Map.of()).isEmpty());
+        var closed = ProductionDeliveryContinuations.retain(rules, delivered, List.of(next), List.of(), demand);
+        var finished = admit(delivered, decision(4, closed));
+        assertFalse(finished.allocations().retainsDelivery(use), "closing the actual job removes the delivery identity");
+        assertEquals(8, finished.resources().totalQuantity(HOME, LOG), "continuations cannot create or discard material");
+        var noDemand = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()),
+                new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
+        assertTrue(ProductionDeliveryContinuations.retain(rules, travelling, List.of(), List.of(loaded), noDemand).isEmpty(),
+                "an explicit end of demand may retire delivery; batch identity changes alone may not");
+    }
+
     @Test void dryOvenTakesOneBoardAndTheSamePlanCanSupplyTwoWholeStickBatches() {
         var stock = initial(6, false);
         var oven = new SettlementProductionPlan.Step(new SubjectId("lot:dry-bread"), OVEN, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,

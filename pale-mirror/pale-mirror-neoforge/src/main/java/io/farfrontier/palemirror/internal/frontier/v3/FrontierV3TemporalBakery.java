@@ -210,7 +210,8 @@ public final class FrontierV3TemporalBakery {
                 entry.grantChanged = false;
             }
             var stock = handle.stock.state().orElse(null); if (stock == null) continue;
-            var economicStep = stock.allocations().plan().stream().flatMap(plan -> plan.steps().stream()).filter(step -> step.id().value().equals(entry.order.output())).findFirst();
+            var economicStep = stock.allocations().plan().stream().flatMap(plan -> plan.steps().stream())
+                    .filter(step -> step.phase() != SettlementProductionPlan.Phase.RESTOCK && step.id().value().equals(entry.order.output())).findFirst();
             if (stock.allocations().plan().isPresent()) {
                 ProgressKind kind; String reason;
                 if (economicStep.isEmpty()) {

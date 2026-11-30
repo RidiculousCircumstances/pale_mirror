@@ -11,7 +11,7 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         Set<SubjectId> stores, Set<String> managedItems, List<Step> steps, Map<String, Long> shortfalls,
         List<ProductionChainAllocation.PlannedProcess> chain, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply, Map<String, Long> targets,
         List<Allocation> allocations) {
-    public enum Phase { SUPPLY, WORK, DISPATCH }
+    public enum Phase { SUPPLY, WORK, DISPATCH, RESTOCK }
     /** One indivisible group of target quantities at a producer's ports.
      * An empty required group authorizes preparation after the earlier groups for that step. */
     public record Allocation(SubjectId step, boolean required, Map<String, Long> materials, Map<String, Long> fuel) {
@@ -66,7 +66,8 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         if (allocations.size() > 8192) throw new IllegalArgumentException("too many economic allocation groups");
     }
     public Optional<Step> step(CanonicalOwnerId producer) {
-        return steps.stream().filter(step -> step.producer().equals(producer) && step.phase() != Phase.DISPATCH).findFirst();
+        return steps.stream().filter(step -> step.producer().equals(producer)
+                && step.phase() != Phase.DISPATCH && step.phase() != Phase.RESTOCK).findFirst();
     }
     boolean authorizesPreparation(StationSupplyOrder order) {
         return step(order.producer()).flatMap(Step::preparation).filter(order::equals).isPresent()

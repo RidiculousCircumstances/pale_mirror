@@ -12,6 +12,24 @@ public final class SettlementProductionPlanning {
     /** Accepted execution declarations, not delivered or reserved stock. Phase,
      * movement and grant-generation churn do not change the promised pickup. */
     public record PickupCommitment(SubjectId job, EconomicResourceUse use, FungibleResourceCustodySupport.LotSelection source) { }
+    /** Delivery dependencies exclude movement/phase revision churn, but include
+     * accepted manifests and the exact remaining withdrawals through PLACE. */
+    public record DeliveryCommitment(SubjectId job, EconomicResourceUse use, Map<SubjectId, Integer> manifest,
+            List<FungibleResourceCustodySupport.LotSelection> pickups) {
+        public DeliveryCommitment { manifest = Map.copyOf(manifest); pickups = List.copyOf(pickups); }
+    }
+    public static List<DeliveryCommitment> deliveryCommitments(Collection<LogisticsJob> jobs) {
+        return jobs.stream().filter(job -> job.economicUse().isPresent())
+                .filter(job -> job.pendingDestination(job.economicUse().orElseThrow().producer(),
+                        job.economicUse().orElseThrow().destination(), job.economicUse().orElseThrow().item()))
+                .sorted(Comparator.comparing(LogisticsJob::id)).map(job -> {
+                    var trip = ((LogisticsJob.Materials) job.cargo()).trip();
+                    var pickups = job.pendingPickup() ? trip.pendingStops().stream().map(CargoTrip::material)
+                            .map(portion -> new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities())).toList()
+                            : List.<FungibleResourceCustodySupport.LotSelection>of();
+                    return new DeliveryCommitment(job.id(), job.economicUse().orElseThrow(), CargoTrip.material(trip.place()).lotQuantities(), pickups);
+                }).toList();
+    }
     public static List<PickupCommitment> pickupCommitments(Collection<LogisticsJob> jobs) {
         return jobs.stream().filter(LogisticsJob::pendingPickup).filter(job -> job.economicUse().isPresent())
                 .filter(job -> job.cargo() instanceof LogisticsJob.Materials)
@@ -29,7 +47,7 @@ public final class SettlementProductionPlanning {
         var fuelLoads = new TreeMap<String, Long>();
         for (var commitment : applicable) {
             var use = commitment.use();
-            if (use.destination().equals(step.input()) && materials.containsKey(use.item()))
+            if (use.destination().equals(step.input()))
                 materialLoads.merge(use.item(), commitment.source().quantity(), Math::addExact);
             if (step.fuelPort().filter(use.destination()::equals).isPresent() && step.fuels().containsKey(use.item()))
                 fuelLoads.merge(use.item(), (long) commitment.source().quantity(), Math::addExact);
@@ -109,7 +127,8 @@ public final class SettlementProductionPlanning {
         var fuelsToProduce = demand.chain().stream().flatMap(process -> process.fuels().keySet().stream())
                 .collect(java.util.stream.Collectors.toSet());
         var stationStates = ordered.stream().collect(java.util.stream.Collectors.toMap(ProductionStationOwnerState::owner, state -> state));
-        var candidates = steps.stream().map(step -> retainPickups(step, stock, commitments)).toList();
+        var candidates = ProductionDeliveryContinuations.retain(rules, stock, steps, couriers, demand).stream()
+                .map(step -> retainPickups(step, stock, commitments)).toList();
         var missingFirstInputs = new HashMap<SubjectId, Integer>();
         for (var step : candidates) if (step.phase() == SettlementProductionPlan.Phase.SUPPLY)
             missingFirstInputs.put(step.id(), missingFirstInputs(rules, step, stationStates.get(step.producer()), stock, living, couriers, tick));
@@ -132,7 +151,7 @@ public final class SettlementProductionPlanning {
         var ready = new HashSet<SubjectId>();
         var staged = new HashSet<SubjectId>();
         for (var step : candidates) {
-            if (step.phase() == SettlementProductionPlan.Phase.DISPATCH) continue;
+            if (step.phase() == SettlementProductionPlan.Phase.DISPATCH || step.phase() == SettlementProductionPlan.Phase.RESTOCK) continue;
             if (step.phase() == SettlementProductionPlan.Phase.WORK) {
                 if (allocation.resume(step)) ready.add(step.id());
                 continue;
@@ -296,8 +315,7 @@ public final class SettlementProductionPlanning {
     }
 
     static int incoming(Collection<LogisticsJob> jobs, SubjectId step, CanonicalOwnerId owner, ResourceCustody destination, String kind) {
-        return Math.toIntExact(jobs.stream().filter(job -> job.pendingDestination(owner, destination, kind)
-                    && job.economicUse().filter(use -> !use.step().equals(step)).isEmpty())
+        return Math.toIntExact(jobs.stream().filter(job -> job.pendingDestination(owner, destination, kind))
                 .mapToLong(job -> {
                     var trip = ((LogisticsJob.Materials) job.cargo()).trip();
                     return job.pendingPickup() ? trip.gathered().values().stream().mapToLong(Integer::longValue).sum()

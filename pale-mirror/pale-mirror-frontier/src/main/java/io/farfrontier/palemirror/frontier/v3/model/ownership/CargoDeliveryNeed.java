@@ -23,7 +23,7 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
         if (destination.isEmpty()) return jobs.stream().anyMatch(this::indivisibleCoveredBy) ? Optional.empty() : Optional.of(this);
         var material = (Material) payload;
         long committed = jobs.stream().filter(job -> job.pendingDestination(requester, destination.orElseThrow(), material.kind()))
-                .filter(job -> job.economicUse().map(use -> allocations.retains(use.producer(), use.step())).orElse(true))
+                .filter(job -> job.economicUse().map(allocations::retainsDelivery).orElse(true))
                 .map(job -> (LogisticsJob.Materials) job.cargo())
                 .mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
         return committed >= material.quantity() ? java.util.Optional.empty() : java.util.Optional.of(new CargoDeliveryNeed(requester, id, route,
