@@ -43,17 +43,23 @@ public final class TradeQuotePlanning {
         var view = new GoodsParticipantView(participant, state.residents().size(), cash, facts, Map.of(), Optional.of(needs.supply()));
         var prices = new HashMap<String, MarketPricePolicy.Quote>(); var policy = new MarketPricePolicy();
         var references = new TreeMap<String, FixedScalar>(); catalog.forEach(commodity -> references.put(commodity.itemKind(), commodity.minimumSellPrice()));
-        var market = TradeMarketPricing.assess(rules.goodsTrade(), view, peers, offers, tick);
+        var fuels = rules.production().fuels();
+        var fuelNeeds = TradeMarketPricing.interchangeableFuelNeeds(fuels, needs.supply());
+        var market = TradeMarketPricing.assess(rules.goodsTrade(), view, peers, offers, fuels, tick);
         var floors = GoodsProductionPricing.floors(rules.production(), rules.workCatalog(), references);
         for (var commodity : catalog) {
             int target = view.target(commodity);
             // Purchase already accounts for stock, incoming and backed local
             // production, including upstream inputs with no reserve target.
-            long shortage = needs.supply().require(commodity.itemKind()).purchase();
-            int pressure = (int) Math.min(1000L, Math.multiplyExact(shortage, 1000L) / Math.max(1, target));
+            var item = commodity.itemKind();
+            long shortage = needs.supply().require(item).purchase();
             var production = needs.valuation();
-            var acquisition = Optional.ofNullable(market.acquisitions().get(commodity.itemKind()));
-            var deferredExpense = market.conditionalUnitExpenses().getOrDefault(commodity.itemKind(), indicativeExpenses.get(commodity.itemKind()));
+            var acquisition = Optional.ofNullable(market.acquisitions().get(item));
+            var deferredExpense = market.conditionalUnitExpenses().getOrDefault(item, indicativeExpenses.get(item));
+            var alternative = fuelNeeds.get(item);
+            if (alternative != null && (acquisition.isPresent() || deferredExpense != null))
+                shortage = Math.max(shortage, alternative.quantity());
+            int pressure = (int) Math.min(1000L, Math.multiplyExact(shortage, 1000L) / Math.max(1, target));
             var economics = production.processes().isEmpty() && acquisition.isEmpty() && deferredExpense == null ? Optional.<ResourceEconomicValue>empty()
                     : Optional.of(GoodsEconomicPricing.assess(rules.goodsTrade(), view, commodity.itemKind(), references, production,
                             acquisition, Optional.empty(), deferredExpense == null ? OptionalLong.empty() : OptionalLong.of(deferredExpense)));
@@ -77,6 +83,11 @@ public final class TradeQuotePlanning {
             if (existing.filter(value -> value.side() == GoodsTradeOrder.Side.BUY).isPresent()) continue;
             var demand = needs.supply().require(item);
             long amount = existing.isPresent() ? demand.purchase() : Math.addExact(demand.purchase(), demand.production());
+            var alternative = fuelNeeds.get(item);
+            // Advertise one uncovered heat need in terms of actual seller fuel.
+            // This is discovery only, never a purchase or another allocation.
+            if (alternative != null && (indicativeExpenses.containsKey(item) || market.acquisitions().containsKey(item)
+                    || market.conditionalUnitExpenses().containsKey(item))) amount = Math.max(amount, alternative.quantity());
             if (amount > 0 && cash.raw() > 0) intents.add(new GoodsParticipantPolicy.Intent(item, GoodsTradeOrder.Side.BUY,
                     Math.toIntExact(Math.min(rules.goodsTrade().supplyPlanning().maximumOrderItems(), amount)), GoodsParticipantPricing.bid(reviewed, commodity)));
         }
@@ -97,6 +108,7 @@ public final class TradeQuotePlanning {
         var foodPrice = GoodsParticipantPricing.ask(buyer.participant(), ration);
         var origin = FrontierWorldStateSupport.settlement(bootstrap, buyer.owner().subject()).anchor();
         var estimates = new HashMap<String, Long>();
+        var fuelNeeds = TradeMarketPricing.interchangeableFuelNeeds(rules.production().fuels(), needs);
         for (var seller : sellers) {
             if (seller.quoteExpires() <= tick || seller.participant().reviewedAtTick() > tick
                     || seller.owner().equals(buyer.owner()) || !seller.owner().world().equals(buyer.owner().world())
@@ -110,6 +122,8 @@ public final class TradeQuotePlanning {
             for (var offer : supply) {
                 var demand = needs.require(offer.itemKind());
                 long uncovered = Math.addExact(demand.production(), Math.max(demand.purchase(), demand.recoveryProduction()));
+                var alternative = fuelNeeds.get(offer.itemKind());
+                if (alternative != null) uncovered = Math.max(uncovered, alternative.quantity());
                 int quantity = FundedCargoLot.quantity(Math.toIntExact(Math.min(uncovered, offer.quantity())), offer.limit().raw(), 0L, cash);
                 if (quantity > 0) estimates.merge(offer.itemKind(), Math.addExact(offer.limit().raw(), Math.ceilDiv(provisions, quantity)), Math::min);
             }

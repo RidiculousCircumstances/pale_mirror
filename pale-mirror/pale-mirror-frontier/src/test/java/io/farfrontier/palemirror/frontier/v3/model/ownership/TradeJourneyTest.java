@@ -122,6 +122,32 @@ class TradeJourneyTest {
         assertTrue(TradeQuotePlanning.calculate(rules, f.buyer, f.destination, List.of(), f.finance, covered, 1).intents().stream()
                 .noneMatch(value -> value.itemKind().equals(ore)), "a cleared shortage cannot create another purchase");
     }
+    @Test void aFuelShortfallCanDiscoverAndAdoptAQualifiedSubstituteOfferWithoutASecondReservation() {
+        var f = new Journey();
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        String coal = "minecraft:coal", planks = "minecraft:oak_planks";
+        var demands = new HashMap<String, SupplyPlanner.Demand>();
+        rules.goodsTrade().supplyPlanning().commodities().keySet().forEach(kind ->
+                demands.put(kind, new SupplyPlanner.Demand(0, 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty())));
+        demands.put(coal, new SupplyPlanner.Demand(2, 0, 0, 1000, Set.of(SupplyPlanner.Reason.PRODUCTION_FUEL), Optional.empty()));
+        var supply = new SupplyPlanner.Plan(demands);
+        var needs = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), supply,
+                new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
+        var quote = TradeQuotePlanning.calculate(rules, f.buyer, f.destination, List.of(), f.finance, needs,
+                List.of(), Map.of(), Map.of(planks, FixedScalar.whole(1).raw()), 1);
+        var interest = quote.intents().stream().filter(intent -> intent.itemKind().equals(planks)
+                && intent.side() == GoodsTradeOrder.Side.BUY).findFirst().orElseThrow();
+        assertEquals(Math.ceilDiv(2 * rules.production().requireFuel(coal).burnTicks(),
+                rules.production().requireFuel(planks).burnTicks()), interest.quantity());
+        assertTrue(supply.preferredPurchaseQuantities().isEmpty());
+
+        var route = new TradeMarketPricing.Offer(new SubjectId("price:nearby-planks"), BUYER, SELLER, BUYER, planks, interest.quantity(),
+                FixedScalar.whole(1), new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0),
+                true, 50, 1, 1000);
+        var qualified = TradeMarketPricing.sourcingOffers(supply, BUYER, List.of(route), rules.production().fuels(), 1, 1);
+        assertEquals(List.of(planks), qualified.stream().map(value -> value.item()).toList());
+        assertTrue(supply.preferredPurchaseQuantities().isEmpty());
+    }
     @Test void qualifiedCollectionKeepsResourceFreightSeparateFromCashAndVariantsShareOneBuyerBudget() {
         var f = new Journey(); var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r42").goodsTrade();
         var stocks = new TreeMap<String, GoodsParticipantView.Stock>();

@@ -95,6 +95,36 @@ class OwnedProductionDemandTest {
         var misplaced = demand(Map.of("minecraft:oak_log", 2, "minecraft:stick", 2), new ResourceCustody.Actor(new SubjectId("resident:unavailable")));
         assertFalse(misplaced.requests().stream().anyMatch(request -> request.inputsReady()), "other custody cannot back an immediate manufacturing input");
     }
+    @Test void aBackedSupplierCanReplaceAnUnusableDomesticFuelWithoutDelayingAlreadyBackedBaking() {
+        String directFuel = "minecraft:acacia_log";
+        String alternate = "minecraft:oak_planks";
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("alternative_fuel", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var forest = new SupplyPlanner.Process("forest:late", directFuel, 1, Map.of(), 0, Map.of(), 0,
+                3 * RULES.residentLife().dayTicks(), 30, 8, 10);
+        var offer = new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer("ready-fuel", alternate, 12, 2, 2, 30, 3, 3);
+        var market = new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket(27, 0, Map.of(), List.of(offer));
+        var empty = batchStock(Map.of("minecraft:wheat", 3));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, empty.stock(), empty.stores(), List.of(), List.of(),
+                household, List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 1L), List.of(forest),
+                0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+
+        var proposed = OwnedProductionDemand.calculate(input, market, Map.of());
+        assertTrue(proposed.supply().preferredPurchaseQuantities().getOrDefault(alternate, 0L) > 0);
+        assertFalse(proposed.supply().preferredPurchaseQuantities().containsKey(directFuel));
+        assertTrue(proposed.supply().preferredPurchaseSpending().values().stream().mapToLong(Long::longValue).sum() <= 27);
+        assertEquals(0L, proposed.supply().require(FoodCatalog.BREAD).production());
+
+        var held = batchStock(Map.of("minecraft:wheat", 3, directFuel, 8));
+        var backed = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(),
+                household, List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 1L), List.of(forest),
+                0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+        var ready = OwnedProductionDemand.calculate(backed, market, Map.of());
+        assertTrue(ready.requests().stream().anyMatch(value -> value.recipe().id().equals(BakeryRecipes.BREAD) && value.inputsReady()),
+                () -> diagnostic(ready));
+        assertFalse(ready.supply().preferredPurchaseQuantities().containsKey(alternate), () -> diagnostic(ready));
+    }
     @Test void anUnsuppliedStationOrderCannotHideAGenuineRecoveryPurchase() {
         String product = "minecraft:oak_planks";
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);

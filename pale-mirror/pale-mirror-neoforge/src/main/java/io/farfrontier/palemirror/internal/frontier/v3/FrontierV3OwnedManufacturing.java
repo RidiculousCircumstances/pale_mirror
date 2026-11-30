@@ -27,7 +27,7 @@ final class FrontierV3OwnedManufacturing {
         OwnedProductionDemand.Result calculate(Input input) {
             var domestic = input.calculate(SourcingMarket.none(), Optional.empty(), List.of(), provisionTarget);
             var offered = prices.stream().flatMap(value -> value.get().stream()).toList();
-            var sources = TradeMarketPricing.sourcingOffers(domestic.supply(), input.home(), offered, labour, tick);
+            var sources = TradeMarketPricing.sourcingOffers(domestic.supply(), input.home(), offered, input.rules().production().fuels(), labour, tick);
             var exports = TradeMarketPricing.preferredProspective(prospective.stream().flatMap(value -> value.get().stream()).toList(), labour)
                     .stream().filter(value -> value.lane().seller().equals(input.home())).toList();
             if (sources.isEmpty() && exports.isEmpty()) return domestic;

@@ -61,6 +61,51 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
         void limitToUncovered(String item, long uncovered) {
             if (retained.isPresent()) retainedLimits.put(item, uncovered);
         }
+        private record FuelChoice(String item, long coveredHeat, long delivery, long cost) { }
+        /** Estimates only a replacement for a branch with no backed batch.
+         * Quotes are compared against the remaining common purchase budget. */
+        Optional<String> recoveryFuel(Map<String, Long> fuels, long heat, long deadline) {
+            if (heat <= 0 || remaining == 0) return Optional.empty();
+            if (retained.isPresent()) {
+                var selected = retained.orElseThrow().preferredPurchaseQuantities();
+                return fuels.keySet().stream().filter(item -> hasAvailableOffer(item))
+                        .sorted(Comparator.<String>comparingLong(item -> Math.multiplyExact(fuels.get(item),
+                                selected.get(item) - purchased.getOrDefault(item, 0L))).reversed().thenComparing(Comparator.naturalOrder()))
+                        .findFirst();
+            }
+            var choices = new ArrayList<FuelChoice>();
+            for (var offer : market.offers()) {
+                long burn = fuels.getOrDefault(offer.item(), 0L);
+                if (burn == 0) continue;
+                var lot = funded(offer, Math.ceilDiv(heat, burn));
+                if (lot.isEmpty()) continue;
+                var purchase = lot.orElseThrow();
+                var prior = transport.getOrDefault(offer.id(), new LotTransportCost.Cost(0, 0));
+                long cost = Math.addExact(Math.multiplyExact(purchase.added(), offer.deliveredCostPerItem()),
+                        purchase.totalTransport().economic() - prior.economic());
+                long covered = Math.min(heat, Math.multiplyExact(purchase.added(), burn));
+                choices.add(new FuelChoice(offer.item(), covered, offer.deliveryTicks(), cost));
+            }
+            return choices.stream().min((first, second) -> compareFuel(first, second, deadline)).map(FuelChoice::item);
+        }
+        private static int compareFuel(FuelChoice first, FuelChoice second, long deadline) {
+            boolean timely = first.delivery() <= deadline;
+            int timing = Boolean.compare(timely, second.delivery() <= deadline);
+            if (timing != 0) return -timing;
+            if (!timely) {
+                int rate = ratio(second.coveredHeat(), Math.max(1, second.delivery()), first.coveredHeat(), Math.max(1, first.delivery()));
+                if (rate != 0) return rate;
+            } else {
+                int quantity = Long.compare(second.coveredHeat(), first.coveredHeat());
+                if (quantity != 0) return quantity;
+            }
+            int price = ratio(first.cost(), first.coveredHeat(), second.cost(), second.coveredHeat());
+            return price != 0 ? price : first.item().compareTo(second.item());
+        }
+        private static int ratio(long first, long firstDivisor, long second, long secondDivisor) {
+            return BigInteger.valueOf(first).multiply(BigInteger.valueOf(secondDivisor))
+                    .compareTo(BigInteger.valueOf(second).multiply(BigInteger.valueOf(firstDivisor)));
+        }
         public long processCost(SupplyPlanner.Process process) {
             return market.processUnitCosts().getOrDefault(process.id(), Long.MAX_VALUE);
         }

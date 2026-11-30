@@ -158,6 +158,11 @@ final class SupplyResources {
         }
         return new Requirements(inputs, fuel, takenInputs, takenFuels);
     }
+    void sourceRecoveryFuel(SupplyPlanner.Process process, FuelRequirement current,
+            SourcingMarket.Allocation sourcing, long deadline) {
+        long heat = Math.multiplyExact(current.quantity(), process.fuels().get(current.item()));
+        sourcing.recoveryFuel(process.fuels(), heat, deadline).ifPresent(item -> fuels.put(process.id(), item));
+    }
     OptionalLong readyAt(SupplyPlanner.Process process, long batches, long allocated) {
         long ready = processReady.getOrDefault(process.id(), 0L);
         for (var entry : requirements(process, batches, allocated).external().entrySet()) {

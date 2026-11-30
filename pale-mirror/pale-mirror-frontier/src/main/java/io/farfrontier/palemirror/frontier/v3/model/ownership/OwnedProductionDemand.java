@@ -103,11 +103,16 @@ public final class OwnedProductionDemand {
         incoming.forEach((kind, quantity) -> coveredMaterials.merge(kind, quantity, Math::addExact));
         promised.forEach((kind, quantity) -> coveredMaterials.merge(kind, quantity, Math::addExact));
         var reachable = ProductionReachability.items(candidates, coveredMaterials, Map.of(), Long.MAX_VALUE);
+        var fuelChoices = new HashSet<>(reachable);
+        market.offers().forEach(offer -> fuelChoices.add(offer.item()));
+        accepted.ifPresent(plan -> plan.supply().preferredPurchaseQuantities().forEach((item, quantity) -> {
+            if (quantity > 0) fuelChoices.add(item);
+        }));
         var selected = new ArrayList<SupplyPlanner.Process>();
         for (var recipe : recipes) {
             var materials = recipe.allocate(available, 1).map(ProductionMaterialAllocation::quantities).orElseGet(() -> ProductionRecipeInputs.select(recipe,
                     kind -> reachable.contains(kind) ? references.get(kind) : Math.addExact(references.values().stream().mapToLong(Long::longValue).max().orElseThrow(), references.get(kind))));
-            selected.add(process(recipe, materials, reachable));
+            selected.add(process(recipe, materials, fuelChoices));
         }
         processes = new ArrayList<>(input.sources()); processes.addAll(materialAlternatives(selected, reachable));
         var valued = new ArrayList<>(processes);

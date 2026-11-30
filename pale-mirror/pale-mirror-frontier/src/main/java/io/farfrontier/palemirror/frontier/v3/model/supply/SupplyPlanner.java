@@ -404,6 +404,8 @@ public final class SupplyPlanner {
             long secured = feasibleBatches(process, resources, allocated, amount, deadline);
             long backed = feasibleBatches(process, resources, allocated, amount, Long.MAX_VALUE);
             if (backedPeer) { batches = Math.min(batches, backed); secured = Math.min(secured, batches); }
+            if (batches > 0 && backed == 0) resources.requirements(process, batches, allocated).fuel()
+                    .ifPresent(fuel -> resources.sourceRecoveryFuel(process, fuel, sourcing, deadline));
             // A wish to recover the entire reserve is not an inventory hold. Protect
             // backed production (even if late) and one restart batch, not every
             // hypothetical batch whose complementary inputs have not been secured.

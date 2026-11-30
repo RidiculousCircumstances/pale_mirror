@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.market.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import java.util.*;
 
 /** Qualified transport advice, not an order, route authority or resource hold.
@@ -83,20 +84,55 @@ public final class TradeMarketPricing {
         }
         public static Context empty() { return new Context(Map.of(), Map.of(), Map.of()); }
     }
+    record Need(long quantity, long deadline) {
+        private Need join(Need other) {
+            return new Need(Math.max(quantity, other.quantity), Math.min(deadline, other.deadline));
+        }
+    }
+    static Map<String, Need> interchangeableFuelNeeds(Collection<ProductionCatalog.Fuel> fuels, SupplyPlanner.Plan plan) {
+        long heat = 0;
+        long deadline = Long.MAX_VALUE;
+        for (var fuel : fuels) {
+            var demand = plan.demands().get(fuel.itemKind());
+            if (demand == null || !demand.reasons().contains(SupplyPlanner.Reason.PRODUCTION_FUEL)) continue;
+            long missing = Math.max(0, Math.max(demand.purchase(), demand.recoveryProduction())
+                    - plan.preferredPurchaseQuantities().getOrDefault(fuel.itemKind(), 0L));
+            if (missing == 0) continue;
+            heat = Math.addExact(heat, Math.multiplyExact(missing, fuel.burnTicks()));
+            deadline = Math.min(deadline, demand.deadlineTicks());
+        }
+        if (heat == 0) return Map.of();
+        var result = new HashMap<String, Need>();
+        for (var fuel : fuels) if (plan.demands().containsKey(fuel.itemKind()))
+            result.put(fuel.itemKind(), new Need(Math.ceilDiv(heat, fuel.burnTicks()), deadline));
+        return Map.copyOf(result);
+    }
+    private static Need need(SupplyPlanner.Plan plan, Map<String, Need> alternatives, String item) {
+        var required = plan.require(item);
+        var direct = new Need(Math.addExact(required.production(), Math.max(required.purchase(), required.recoveryProduction())),
+                required.deadlineTicks());
+        var substitute = alternatives.get(item);
+        return substitute == null ? direct : direct.join(substitute);
+    }
     private TradeMarketPricing() { }
     public static Context assess(GoodsTradeRules rules, GoodsParticipantView own, Map<SubjectId, GoodsParticipantView> peers,
             List<Offer> offered, long tick) {
+        return assess(rules, own, peers, offered, List.of(), tick);
+    }
+    static Context assess(GoodsTradeRules rules, GoodsParticipantView own, Map<SubjectId, GoodsParticipantView> peers,
+            List<Offer> offered, Collection<ProductionCatalog.Fuel> fuels, long tick) {
         if (offered.isEmpty()) return Context.empty();
         var views = new HashMap<>(peers); views.put(own.participant().party().id(), own);
+        var alternatives = new HashMap<SubjectId, Map<String, Need>>();
+        views.forEach((id, view) -> view.supplyPlan().ifPresent(plan -> alternatives.put(id, interchangeableFuelNeeds(fuels, plan))));
         var eligible = new ArrayList<Offer>(); var affordable = new ArrayList<Offer>();
         var conditional = new ArrayList<Offer>();
         for (var offer : offered) {
             if (offer.atTick() > tick || offer.expires() <= tick) continue;
             var buyer = views.get(offer.buyer());
-            if (buyer == null || buyer.awaitingReview().contains(offer.item())
+            if (buyer == null || buyer.supplyPlan().isEmpty() || buyer.awaitingReview().contains(offer.item())
                     || !buyer.participant().known().stream().anyMatch(peer -> peer.party().id().equals(offer.seller()))) continue;
-            var need = buyer.supplyPlan().orElseThrow().require(offer.item());
-            long missing = Math.addExact(need.production(), Math.max(need.purchase(), need.recoveryProduction()));
+            long missing = need(buyer.supplyPlan().orElseThrow(), alternatives.getOrDefault(offer.buyer(), Map.of()), offer.item()).quantity();
             // Price the actual transport alternative before allocating the
             // shared budget. A shortage with no offer cannot reserve the cash
             // needed to assess a different one. The finance view already
@@ -120,28 +156,32 @@ public final class TradeMarketPricing {
         var conditionalUnitExpenses = new TreeMap<String, Long>();
         for (var item : rules.supplyPlanning().commodities().keySet()) {
             var ownOffers = affordable.stream().filter(offer -> offer.buyer().equals(own.participant().party().id()) && offer.item().equals(item)).toList();
-            var selected = preferred(own, item, ownOffers, labour);
+            long ownDeadline = own.supplyPlan().map(plan -> need(plan,
+                    alternatives.getOrDefault(own.participant().party().id(), Map.of()), item).deadline()).orElse(Long.MAX_VALUE);
+            var selected = preferred(item, ownOffers, ownDeadline, labour);
             selected.ifPresent(offer -> acquisitions.put(item, new AcquisitionQuote(offer.goods(),
                     new FixedScalar(Math.ceilDiv(offer.delivery().resourceExpense().raw(), offer.quantity())))));
             if (selected.isEmpty()) {
                 var ownConditional = conditional.stream().filter(offer -> offer.item().equals(item)).toList();
-                preferred(own, item, ownConditional, labour).ifPresent(offer -> conditionalUnitExpenses.put(item,
+                preferred(item, ownConditional, ownDeadline, labour).ifPresent(offer -> conditionalUnitExpenses.put(item,
                         Math.addExact(offer.goods().raw(), Math.ceilDiv(offer.delivery().resourceExpense().raw(), offer.quantity()))));
             }
             var buyers = new ArrayList<SellerPriceDiscovery.Demand>();
             for (var buyer : views.values()) {
                 if (buyer.participant().party().id().equals(own.participant().party().id())) continue;
                 var choices = eligible.stream().filter(offer -> offer.buyer().equals(buyer.participant().party().id()) && offer.item().equals(item)).toList();
-                var local = preferred(buyer, item, choices.stream().filter(offer -> offer.seller().equals(own.participant().party().id())).toList(), labour);
+                if (choices.stream().noneMatch(offer -> offer.seller().equals(own.participant().party().id()))) continue;
+                long deadline = need(buyer.supplyPlan().orElseThrow(), alternatives.getOrDefault(buyer.participant().party().id(), Map.of()), item).deadline();
+                var local = preferred(item, choices.stream().filter(offer -> offer.seller().equals(own.participant().party().id())).toList(), deadline, labour);
                 if (local.isEmpty()) continue;
                 var offer = local.orElseThrow(); var rivals = new ArrayList<SellerPriceDiscovery.Offer>();
-                var alternatives = affordable.stream().filter(value -> value.buyer().equals(buyer.participant().party().id()) && value.item().equals(item)).toList();
-                for (var seller : alternatives.stream().map(Offer::seller).filter(id -> !id.equals(offer.seller())).distinct().toList())
-                    preferred(buyer, item, alternatives.stream().filter(value -> value.seller().equals(seller)).toList(), labour).ifPresent(value -> rivals.add(value.competing()));
+                var rivalOffers = affordable.stream().filter(value -> value.buyer().equals(buyer.participant().party().id()) && value.item().equals(item)).toList();
+                for (var seller : rivalOffers.stream().map(Offer::seller).filter(id -> !id.equals(offer.seller())).distinct().toList())
+                    preferred(item, rivalOffers.stream().filter(value -> value.seller().equals(seller)).toList(), deadline, labour).ifPresent(value -> rivals.add(value.competing()));
                 var commodity = rules.policies().get(buyer.participant().policy()).stream().filter(value -> value.itemKind().equals(item)).findFirst().orElseThrow();
                 buyers.add(new SellerPriceDiscovery.Demand(buyer.participant().party().id(), offer.quantity(), buyer.availableMoney(),
                         GoodsParticipantPricing.bid(buyer.participant(), commodity), FixedScalar.ZERO, rivals, offer.delivery().resourceExpense(), 1,
-                        new FixedScalar(offer.cashFreight()), buyer.supplyPlan().orElseThrow().require(item).deadlineTicks(), offer.deliveryTicks(),
+                        new FixedScalar(offer.cashFreight()), deadline, offer.deliveryTicks(),
                         offer.delivery().workerTicks(), labour, offer.departure()));
             }
             markets.put(item, new SellerPriceDiscovery.Market(buyers));
@@ -151,27 +191,31 @@ public final class TradeMarketPricing {
     /** Alternative crews/accounts of one seller quote do not multiply that
      * seller's consent. Keep one preferred transport option per seller/item. */
     public static List<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer> sourcingOffers(
-            io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan needs, SubjectId buyer, List<Offer> offers, long labour, long tick) {
+            SupplyPlanner.Plan needs, SubjectId buyer, List<Offer> offers, long labour, long tick) {
+        return sourcingOffers(needs, buyer, offers, List.of(), labour, tick);
+    }
+    public static List<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer> sourcingOffers(
+            SupplyPlanner.Plan needs, SubjectId buyer, List<Offer> offers, Collection<ProductionCatalog.Fuel> fuels, long labour, long tick) {
+        var alternatives = interchangeableFuelNeeds(fuels, needs);
         var groups = offers.stream().filter(offer -> offer.departure() == ProcurementSelection.Departure.READY
                         && offer.buyer().equals(buyer) && offer.atTick() <= tick && offer.expires() > tick)
                 .collect(java.util.stream.Collectors.groupingBy(offer -> offer.seller().value() + "/" + offer.item(), TreeMap::new, java.util.stream.Collectors.toList()));
         var result = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer>();
         for (var choices : groups.values()) {
-            var item = choices.getFirst().item(); var need = needs.require(item);
-            long quantity = Math.addExact(need.production(), Math.max(need.purchase(), need.recoveryProduction()));
-            if (quantity == 0) continue;
-            var requirement = new ProcurementSelection.Requirement(item, Math.toIntExact(Math.min(Integer.MAX_VALUE, quantity)), need.deadlineTicks());
+            var item = choices.getFirst().item();
+            var need = need(needs, alternatives, item);
+            if (need.quantity() == 0) continue;
+            var requirement = new ProcurementSelection.Requirement(item, Math.toIntExact(Math.min(Integer.MAX_VALUE, need.quantity())), need.deadline());
             new ProcurementSelection().preferred(requirement, choices.stream().map(Offer::procurement).toList(), labour)
                     .flatMap(value -> choices.stream().filter(offer -> offer.reference().equals(value.id())).findFirst())
                     .ifPresent(value -> result.add(value.sourcing(labour)));
         }
         return List.copyOf(result);
     }
-    private static Optional<Offer> preferred(GoodsParticipantView buyer, String item, List<Offer> options, long labour) {
+    private static Optional<Offer> preferred(String item, List<Offer> options, long deadline, long labour) {
         if (options.isEmpty()) return Optional.empty();
-        var need = buyer.supplyPlan().orElseThrow().require(item);
         int quantity = options.stream().mapToInt(Offer::quantity).max().orElseThrow();
-        var picked = new ProcurementSelection().preferred(new ProcurementSelection.Requirement(item, quantity, need.deadlineTicks()),
+        var picked = new ProcurementSelection().preferred(new ProcurementSelection.Requirement(item, quantity, deadline),
                 options.stream().map(Offer::procurement).toList(), labour);
         return picked.flatMap(value -> options.stream().filter(offer -> offer.reference().equals(value.id())).findFirst());
     }
