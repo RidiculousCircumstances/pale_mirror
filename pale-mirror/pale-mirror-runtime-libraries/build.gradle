@@ -30,6 +30,7 @@ dependencies {
     runtimeBundle 'org.postgresql:r2dbc-postgresql:1.1.1.RELEASE'
     runtimeBundle 'org.drools:drools-model-compiler:10.2.0'
     runtimeBundle 'org.drools:drools-tms:10.2.0'
+    runtimeBundle 'org.jgrapht:jgrapht-core:1.5.3'
     // Keep the private bundle's transitive resolution aligned with the exact
     // shared artifacts installed by the NeoForge composition.
     // The shared Pekko closure is listed explicitly. Local owners do not enable

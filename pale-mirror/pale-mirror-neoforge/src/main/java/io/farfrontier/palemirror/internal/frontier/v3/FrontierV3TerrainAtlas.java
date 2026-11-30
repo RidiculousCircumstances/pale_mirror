@@ -1,15 +1,10 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import com.google.gson.*;
-import com.mojang.serialization.JsonOps;
 import io.farfrontier.palemirror.PaleMirrorMod;
 import net.minecraft.core.QuartPos;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BiomeTags;
-import net.minecraft.world.level.LevelHeightAccessor;
-import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.*;
 import net.minecraft.world.level.storage.LevelResource;
 import java.nio.file.*;
@@ -49,18 +44,16 @@ final class FrontierV3TerrainAtlas implements AutoCloseable {
     private FrontierV3TerrainAtlas(UUID world, ServerLevel level) {
         this.world = world; seed = level.getSeed(); dimension = level.dimension().location().toString();
         directory = level.getServer().getWorldPath(LevelResource.ROOT).resolve("terrain-atlas");
-        var registry = level.registryAccess(); var ops = RegistryOps.create(JsonOps.INSTANCE, registry);
-        var encoded = ChunkGenerator.CODEC.encodeStart(ops, level.getChunkSource().getGenerator()).getOrThrow();
-        var height = LevelHeightAccessor.create(level.getMinBuildHeight(),level.getHeight());
+        var forecast = FrontierV3GeneratorForecast.capture(level);
+        var encoded = forecast.encoded();
         var server = level.getServer(); var resources = server.getResourceManager();
         worker = Executors.newSingleThreadScheduledExecutor(task -> {
             var thread = new Thread(task,"PM-TerrainAtlas"); thread.setDaemon(true); thread.setPriority(Thread.MIN_PRIORITY); return thread;
         });
         worker.execute(() -> {
             try {
-                generator = (NoiseBasedChunkGenerator) ChunkGenerator.CODEC.parse(ops,encoded).getOrThrow();
-                random = RandomState.create(generator.generatorSettings().value(),registry.lookupOrThrow(Registries.NOISE),seed);
-                columns = new FrontierV3NoiseColumnSampler(generator,random,height,closed::get);
+                var sampler = forecast.open(closed::get);
+                generator = sampler.generator; random = sampler.random; columns = sampler.columns;
                 generation = FrontierV3TerrainSearchCommands.generationFingerprint(server,resources,encoded,()-> {
                     if (closed.get()) throw new CancellationException();
                 });

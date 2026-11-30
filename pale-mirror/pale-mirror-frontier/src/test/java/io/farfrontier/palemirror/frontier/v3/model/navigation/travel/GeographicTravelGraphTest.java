@@ -1,0 +1,44 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation.travel;
+
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class GeographicTravelGraphTest {
+    private static GeographicTravelGraph graph(boolean complete) {
+        var builder = new GeographicTravelGraph.Builder("world/generator/profile/revision", List.of(
+                vertex(0, 0, 0), vertex(1, 32, 0), vertex(2, 64, 0), vertex(3, 0, 32), vertex(4, 128, 128)), List.of(
+                new GeographicTravelGraph.Arc(0, 1, 32), new GeographicTravelGraph.Arc(1, 2, 32),
+                new GeographicTravelGraph.Arc(0, 3, 160)), complete);
+        while (!builder.finished()) builder.advance(3, () -> true);
+        return builder.result();
+    }
+    private static GeographicTravelGraph.GoalField field(GeographicTravelGraph graph, List<Integer> goals) {
+        var search = graph.prepareGoals(goals);
+        assertEquals(0, search.advance(3, () -> false), "closed compute grant cannot run the library traversal");
+        while (!search.finished()) assertTrue(search.advance(2, () -> true) <= 2);
+        return search.result();
+    }
+    private static GeographicTravelGraph.Vertex vertex(int id, double x, double z) {
+        return new GeographicTravelGraph.Vertex(id, new TravelCorridor.Point(x, 70, z));
+    }
+    @Test void onePreparedFieldServesDifferentStartsAndChoosesTheCheapestOfAllGoals() {
+        var graph = graph(true); var field = field(graph, List.of(2, 3));
+        var result = field.from(0);
+        assertEquals(GeographicTravelGraph.Status.READY, result.status());
+        var path = result.corridor().orElseThrow();
+        assertEquals(List.of(new TravelCorridor.Point(0, 70, 0), new TravelCorridor.Point(32, 70, 0), new TravelCorridor.Point(64, 70, 0)), path.points());
+        assertEquals(64, path.totalCost());
+        assertEquals(32, field.from(1).corridor().orElseThrow().totalCost());
+        assertEquals(0, field.from(2).corridor().orElseThrow().totalCost());
+        assertEquals(GeographicTravelGraph.Status.NO_FORECAST_ROUTE, field.from(4).status());
+        // Sharing a weak component is not proof that a directed return is possible.
+        assertEquals(GeographicTravelGraph.Status.NO_FORECAST_ROUTE, field(graph, List.of(0)).from(2).status());
+    }
+    @Test void missingCoverageCannotBecomeAFalseTerminalDisconnection() {
+        assertEquals(GeographicTravelGraph.Status.MISSING_GEOGRAPHY, field(graph(false), List.of(2)).from(4).status());
+        assertEquals(GeographicTravelGraph.Status.MISSING_GEOGRAPHY, field(graph(true), List.of(2, 99)).from(4).status());
+        assertEquals(GeographicTravelGraph.Status.MISSING_GEOGRAPHY, field(graph(true), List.of(2)).from(99).status());
+        assertEquals(GeographicTravelGraph.Status.READY, field(graph(false), List.of(2)).from(0).status());
+    }
+}

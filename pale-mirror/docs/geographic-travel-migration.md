@@ -1,0 +1,101 @@
+# Geographic travel replacement
+
+Accepted direction,2026-11-30. Implementation in progress. This replaces distant
+planning/execution and removes superseded branches; it is not a second optional
+router. Original outcome remains sustainable autonomous food economy and paid
+physical inter-settlement trade across12 geographic towns/330 residents.
+
+## Contract
+
+- Far travel uses one shared immutable generator-forecast geography, terrain
+  costs, connectivity and a coarse corridor. Forecast is explicitly not a
+  PedestrianRouteReceipt or proof of a supporting Minecraft surface.
+- Detailed geometry remains for current physical movement, assembly and exact
+  stock/service contact. Trade admission prices a coarse journey; it does not
+  need to prepare every distant exact approach before dispatch.
+- Existing transport owns mission/roster/corridor and commercial progress. Each
+  existing body owner alone owns its body trajectory and native custody. Common
+  trajectory algorithms are domain-neutral; no alternate pose/cargo registry.
+- COLD position advances continuously along the corridor by game time, actual
+  departure and terrain/pace costs. HOT checkpoints exact progress; returning
+  to COLD starts at the actual observed position, never a grid-cell centre.
+- Only one mode advances a body at a time. Known closures/interruption and HOT
+  local failure survive mode switches. Cargo/health/identity never reset.
+- Forecast uncertainty means missing knowledge, not a terminal exact NO_PATH.
+  New geography changes affected shared facts; ordinary economic alternatives
+  continue. Connectivity handles travel capability and directed transitions.
+- Existing resource owners still execute TAKE/PLACE and existing trade/finance
+  owners close delivery/payment. Arrival at a forecast waypoint cannot transfer
+  goods or claim an exact station contact.
+
+## Dependency and replacement map
+
+| Current consumer/boundary | Replacement | Keep/remove |
+| --- | --- | --- |
+| FrontierV3TerrainAtlas,NoiseColumnSampler | shared no-load generator sampling/image usable by map and travel; no dependence on UI viewport | extract common sampling; atlas remains a consumer |
+| OwnedGroupTradePlanning.Task: KnownPedestrianRouteKnowledge/regional estimates for outward/delivery/return, geometry-scoped route slots and receipts | coarse typed corridor/ETA + local terminal contact capability | remove old distant preparation/retry/receipt branches after switch |
+| OwnedTransportPlanning: plannedSegment and GroupFormation.first | coarse group corridor with local physical approach when needed | replace distant planner, retain exact assembly/contact |
+| UnitGroup.Journey: adjacent SurfaceAnchor route,cursor,stations; UnitGroupStateCodec | explicit geographic journey distinct from local verified leg | replace wire/state representation; no disposable-save migration |
+| ActorColdTravel/TimedKnownRoute and BodyOwnerState.TravelStarted/Checkpointed | common typed local/geographic trajectory; existing body owner remains authority | replace far adjacent-cell constraint; preserve exact local paths |
+| OwnedBodyTravel: current trajectory deadline,known barrier,HOT admission | geometric COLD projection and exact HOT handoff; no hidden native loading for COLD travel | replace far preparation branch and checkpoint representation |
+| TransportBody,GroupFormation,RouteSpatialIndex,following | project common corridor progress for each member; detailed nearby steering only | remove full-distance per-member cell-path hints/indexes once no consumer |
+| Body placement,recovery,departure pose,body codec | actual x/y/z continuity; forecast coordinate is not native support evidence | reuse lifecycle; update typed handoff and save/reset schema |
+| Observatory,EconomyMapProjection,activity tracing | same as-of trajectory point and phase/missing-geography metrics | update readers, no second position store |
+| Freight/provisions/economic planning | same coarse distance/time costs used by execution; funded contract/delivery still actual | update forecast input; retain commercial/resource owners |
+
+Shared local PedestrianRegion/TopologyCache and exact navigation remain while
+live consumers still require them. Delete only distant-only mechanisms whose
+callers/producers are replaced; no wholesale deletion based on a class name.
+
+## Execution order
+
+1. Complete current caller/state/codec map and fix common trajectory ownership
+   seam. Implement/test cheap graph/corridor/continuous-progress primitives on
+   real bounded geography sizes; use a mature graph library when it fits the
+   shared execution/packaging costs instead of recreating that library.
+2. Connect shared generator forecast to real trade selection and transport,
+   replacing old far preparation. Connect continuous body-owned COLD/HOT
+   transition, exact terminal contact and restart representation together.
+3. Remove superseded distant planner/caches/adapters/flags and adapt affected
+   diagnostics/contracts. Compile and meaningful edge checks on the whole cut.
+4. Deploy coherent build via pack scripts. Fresh geographic world/database only
+   if changed saved representation requires it. No backward-compatibility branch.
+5. Native acceptance: real dispatched/loaded/delivered/paid trade; repeat
+   HOT→COLD→HOT near a blockade with same actors/cargo/health and continuous
+   position, including interruption/restart. Compare computation/load/latency.
+6. Prove multiple regional harvest/production/meal cycles with paid trade,
+   no supplied goods/cash/assignments, no depletion of initial reserves; bounded
+   supply interruption and recovery. Use faithful acceleration and normal-time
+   control, not waiting for an unrelated harvest behind a technical blocker.
+
+## Evidence
+
+Predecessorbc448b31a deployed: main route coordination3.621ms/tick vs8.836
+prior observational sample; this is not economy acceptance. Last retained native
+slice224hungry/330,0sales. Existing runtime/data identity is in governance ledger.
+KenshiCraft0.6.0 binary study (own generator,32block travel classes,component
+labels,weighted grid,polyline March) retained under ignored
+build/research-kenshicraft-20261130/findings.md. No foreign implementation copied;
+its straight-line fallback is explicitly excluded from this design.
+
+## Body projection seam (reviewed)
+
+Use one body-owned poseAt(tick) projection with explicit supported-local versus
+geographic-transit results. During transit, ActorLocation retains the last
+confirmed contact as history; it must not be interpreted as the current pose.
+Pausing/interrupting geographic travel stores continuous progress, not a rounded
+SurfaceAnchor. A typed local landing establishes a real support before exact
+arrival, stock contact or native birth. Existing scheduled terrain observation
+must produce endpoint/landing knowledge without requiring a player. Update
+TransportBody/cohesion, ResidentBodies admission, codec/recovery/death position,
+Observatory and trace sampling to use that projection.
+
+## Current first increment
+
+JGraphT1.5.3 selected for graph/traversal algorithms (official Maven latest/release
+and versioned docs checked). Coarse graph construction and shared reverse
+multi-goal distance fields use resumable library iterators on bounded portions;
+no monolithic Dijkstra/SCC call in an owner turn. An eager65k-node diagnostic
+measured564ms build/167ms goal field, so that form was replaced before adoption.
+TravelCorridor/TravelTrajectory are typed forecast/continuous math only. They
+currently have no runtime consumer and do not establish native acceptance.
