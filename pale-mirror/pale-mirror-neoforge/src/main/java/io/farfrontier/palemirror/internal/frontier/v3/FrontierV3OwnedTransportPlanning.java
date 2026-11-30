@@ -26,6 +26,7 @@ final class FrontierV3OwnedTransportPlanning {
         boolean waiting, blocked;
         final FrontierV3GeographicTravel geography;
         FrontierV3GeographicTravel.Waiting forecastWait;
+        volatile String gate = "ADMITTED", reason = "";
         Task(TransportJob job, Map<SubjectId, TransportReview.Member> members, FrontierWorldState geometry, FrontierV3GeographicTravel geography) {
             this.geography = geography;
             this.job = job; this.members = Map.copyOf(members); this.geometry = geometry; latest = geometry;
@@ -37,6 +38,7 @@ final class FrontierV3OwnedTransportPlanning {
                     new CommandId("executor:transport-route/" + job.id().value().replace(':', '/') + "/" + job.phase().tag() + "/" + job.group().revision()));
         }
         Optional<Step> advance() {
+            gate = "DEPARTURE"; reason = "";
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) { geometry = latest; knowledge = null; }
             if (knowledge == null) {
                 var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
@@ -51,28 +53,34 @@ final class FrontierV3OwnedTransportPlanning {
             var destination = TransportReview.target(job); var living = job.group().members().stream().filter(member -> members.get(member.actorId()).authority().alive()).toList();
             var departure = living.stream().filter(member -> knowledge.clearStation(origins.get(member.actorId())))
                     .max(Comparator.comparingLong((UnitGroup.Member member) -> distance(origins.get(member.actorId()), destination)).thenComparing(UnitGroup.Member::actorId)).orElse(null);
-            if (departure == null) return Optional.of(Step.NO_ROUTE);
+            if (departure == null) { reason = "NO_CLEAR_DEPARTURE"; return Optional.of(Step.NO_ROUTE); }
             var order = new MovementOrder(job.id(), departure.actorId(), job.group().goalOrdinal() + 1, job.group().revision() + 1, List.of(destination),
                     TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
             try {
                 var origin = origins.get(departure.actorId());
                 if (Math.hypot((double) origin.x() - destination.x(), (double) origin.z() - destination.z()) > 96) {
+                    gate = "GEOGRAPHIC_FORECAST";
                     var body = members.get(departure.actorId()).body(); var contact = body.body().location().contact();
                     var from = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(contact.x(), contact.feetY(), contact.z());
                     var estimate = geography.estimate(from, List.of(destination));
+                    gate = "DESTINATION_FORMATION";
                     var stations = GroupFormation.atDestination(living, destination, knowledge, geometry.bootstrap().ruleset().expedition().formationSpacing());
                     var journey = UnitGroup.Journey.geographic(destination, estimate.corridor(), stations);
                     var points = new ArrayList<>(stations.values()); points.addAll(origins.values());
+                    gate = "READY_GEOGRAPHIC";
                     return Optional.of(new Step(Optional.of(journey), KnownPedestrianRouteKnowledge.geometryFootprint(points, profile.footprintRadius() + 3)));
                 }
+                gate = "LOCAL_ROUTE";
                 var route = knowledge.plannedSegment(origin, order);
                 var journey = GroupFormation.first(living, destination, route, knowledge, geometry.bootstrap().ruleset().expedition().formationSpacing());
                 return Optional.of(new Step(Optional.of(journey), KnownPedestrianRouteKnowledge.geometryFootprint(journey.route(), profile.footprintRadius() + 3)));
             } catch (FrontierV3GeographicTravel.Waiting wait) {
                 return Optional.of(new Step(Optional.empty(), Set.of(), Optional.of(wait)));
             } catch (FrontierV3GeographicTravel.Unavailable unavailable) {
+                reason = unavailable.status + ": " + unavailable.getMessage();
                 return Optional.of(Step.NO_ROUTE);
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                reason = unavailable.getMessage();
                 return unavailable.awaitable() ? Optional.empty() : Optional.of(Step.NO_ROUTE);
             }
         }
@@ -127,6 +135,13 @@ final class FrontierV3OwnedTransportPlanning {
     boolean unavailable(TransportJob job, Map<SubjectId, TransportReview.Member> members, FrontierWorldState geometry) {
         return task != null && task.blocked && task.job.phase() == job.phase() && task.job.group().revision() == job.group().revision()
                 && task.job.cargo().equals(job.cargo()) && task.origins.equals(origins(members)) && KnownPedestrianRouteKnowledge.sameGeometryInputs(task.geometry, geometry);
+    }
+    Map<String, Object> diagnostic() {
+        var cursor = task;
+        return cursor == null ? Map.of("status", "IDLE") : Map.of("gate", cursor.gate, "reason", cursor.reason,
+                "blocked", cursor.blocked, "waitingRoute", cursor.waiting, "waitingForecast", cursor.forecastWait != null,
+                "computing", cursor.future != null, "phase", cursor.job.phase().name(), "origins", cursor.origins,
+                "target", TransportReview.target(cursor.job));
     }
     void clear() {
         if (task != null) { if (task.future != null) task.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(task.key); task = null; }

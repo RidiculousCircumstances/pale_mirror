@@ -374,6 +374,13 @@ final class FrontierV3OwnedTrade {
             if (transport != null) transport.state().ifPresent(current -> current.job().filter(mission -> mission.id().equals(job.proposal().id())).ifPresent(mission -> {
                 result.addProperty("transportPhase", mission.phase().name()); result.addProperty("transportItem", mission.item()); result.addProperty("transportRest", mission.rest().isPresent());
                 result.addProperty("resourcePending", current.resource().map(value -> value.operation().kind().name()).orElse(""));
+                result.add("routePreparation", new com.google.gson.Gson().toJsonTree(transport.routePreparation));
+                result.addProperty("groupPhase", mission.group().phase().name());
+                result.addProperty("groupJourney", mission.group().journey().isPresent());
+                result.add("supplies", new com.google.gson.Gson().toJsonTree(mission.supplyOrders().stream()
+                        .map(order -> Map.of("actor", order.actorId().value(), "item", order.portion().itemKind(),
+                                "quantity", order.portion().quantity(), "station", order.station(),
+                                "container", order.containerEndpoint().containerId().value())).toList()));
             }));
         });
         state.job().ifPresent(job -> {

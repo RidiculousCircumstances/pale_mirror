@@ -180,6 +180,7 @@ final class FrontierV3OwnedTransport {
             if (job.travelling() && job.rest().isEmpty() && !job.purchasing() && settled && members.values().stream().anyMatch(value -> value.authority().alive())
                     && job.group().journey().filter(UnitGroup.Journey::terminal).isEmpty()) journey = planning.advance(environment, job, members);
             else planning.clear();
+            owner.routePreparation = planning.diagnostic();
             var inventory = TransportReview.Inventory.waiting();
             if (state.resource().orElse(null) instanceof ResourceStockChange.Borrow access && stocks.get(access.target()).accepted(access) && inventoryOrder.isPresent()) {
                 var stock = bindings.resources().get(access.target().subject()); var order = inventoryOrder.orElseThrow(); var member = members.get(order.actorId());

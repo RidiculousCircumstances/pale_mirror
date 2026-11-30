@@ -169,6 +169,7 @@ final class FrontierV3SecurityOwners {
         final CanonicalOwnerId owner; final ActorRef<PersistentTransport.Command> actor;
         final Map<CanonicalOwnerId, Set<SubjectId>> offers = new java.util.concurrent.ConcurrentHashMap<>();
         volatile TransportReview.Input input;
+        volatile Map<String, Object> routePreparation = Map.of();
         volatile long nativeTick;
         volatile List<SurfaceAnchor> route = List.of();
         volatile io.farfrontier.palemirror.frontier.v3.model.navigation.RouteSpatialIndex routeGeometry;
