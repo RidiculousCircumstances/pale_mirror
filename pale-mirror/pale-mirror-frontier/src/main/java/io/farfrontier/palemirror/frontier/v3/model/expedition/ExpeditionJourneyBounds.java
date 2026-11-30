@@ -2,7 +2,10 @@ package io.farfrontier.palemirror.frontier.v3.model.expedition;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.group.GroupRendezvous;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.IntSummaryStatistics;
 
 /** Cheap necessary travel bound for any declared pedestrian expedition. It
  * needs no geometry construction/search and proves neither a route nor arrival. */
@@ -23,6 +26,23 @@ public final class ExpeditionJourneyBounds {
         var to = new ArrayList<>(ShipmentEndpointComposition.stations(state, receiver)); to.add(receiver.station());
         long edges = GroupRendezvous.minimumHorizontalSeparation(from, to);
         return edges == 0 ? 0 : state.bootstrap().ruleset().expedition().plannedDuration(edges, 0);
+    }
+    /** Every round trip must visit a pickup and a receiver. Their
+     * contact envelopes bound the loaded leg regardless of rendezvous. */
+    public static long minimumCargoRoundTrip(ExpeditionRules time, List<BlockPosition> pickupBlocks,
+                                               List<BlockPosition> receivingBlocks) {
+        if (pickupBlocks.isEmpty() || receivingBlocks.isEmpty())
+            throw new IllegalArgumentException("cargo bound requires two declared storage endpoints");
+        long x = intervalGap(pickupBlocks.stream().mapToInt(BlockPosition::x).summaryStatistics(),
+                receivingBlocks.stream().mapToInt(BlockPosition::x).summaryStatistics());
+        long z = intervalGap(pickupBlocks.stream().mapToInt(BlockPosition::z).summaryStatistics(),
+                receivingBlocks.stream().mapToInt(BlockPosition::z).summaryStatistics());
+        int twoContacts = 2 * Math.ceilDiv(BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN.radiusMilli(), 1000);
+        long edges = Math.max(0, x - twoContacts) + Math.max(0, z - twoContacts);
+        return time.plannedDuration(edges, edges);
+    }
+    private static long intervalGap(IntSummaryStatistics left, IntSummaryStatistics right) {
+        return Math.max(0L, Math.max((long) left.getMin() - right.getMax(), (long) right.getMin() - left.getMax()));
     }
     private ExpeditionJourneyBounds() { }
 }

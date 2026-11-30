@@ -142,6 +142,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         boolean waiting, complete;
         long retryAt;
         long provisioningReviewAfter;
+        long minimumFreightTicks;
         Input provisionedInput;
         String lastRefusal = "NONE", gate = "CREATED", routeReason = "NONE";
         Map<String, Object> provisionObservation = Map.of();
@@ -299,6 +300,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             // does not erase a road: finalization still selects today's available
             // crew and revalidates the complete real journey.
             if (!researchingWithdrawnQuote && provisionedInput != input) {
+                if (!canFundMinimumFreight(choice)) { lastRefusal = "MINIMUM_FREIGHT_UNFUNDED"; next(); return empty(); }
                 provisionedInput = input;
                 provisioningReviewAfter = input.tick() + retryInterval(input);
                 var currentHome = input.homes().stream().filter(value -> value.transport().owner().equals(home.transport().owner())).findFirst().orElse(null);
@@ -376,6 +378,32 @@ final class FrontierV3OwnedGroupTradePlanning {
             // Build the agreement only through refreshSelected on today's inputs.
             selectedPath = new SelectedPath(choice, pickup, endpoint, departure);
             next(); return empty();
+        }
+        private boolean canFundMinimumFreight(Candidate choice) {
+            if (choice.prospective() || !homeStockIsSeller(choice)) return true;
+            var seller = input.sellers().stream().filter(value -> value.trade().owner().equals(choice.seller().trade().owner()))
+                    .findFirst().orElse(null);
+            if (seller == null) return true;
+            var ask = currentAsk(input, seller, choice, choice.bid());
+            if (ask == null) return true;
+            var rules = geometry.bootstrap().ruleset();
+            if (minimumFreightTicks == 0)
+                minimumFreightTicks = ExpeditionJourneyBounds.minimumCargoRoundTrip(rules.expedition(),
+                        sources.stream().map(value -> value.surface().position()).toList(),
+                        receivers.stream().map(value -> value.surface().position()).toList());
+            var food = rules.residentLife().foods().foods().values().stream()
+                    .min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
+            var ration = commodity(input, food.itemKind());
+            var foodPrice = GoodsParticipantPricing.ask(seller.trade().participant(), ration);
+            var expense = GoodsTransportValuation.estimate(rules.residentLife(), food, foodPrice, minimumFreightTicks, choice.crew().size());
+            long cash = availableCash(input);
+            long freight = expense.resourceExpense().raw();
+            // A seller delivery charges freight in cash. The buyer-collection
+            // option remains independently eligible and prices its own effort.
+            boolean funded = FundedCargoLot.quantity(1, ask.limit().raw(), freight, cash) > 0;
+            if (!funded) valuation = Map.of("minimumJourneyTicks", minimumFreightTicks, "minimumFreightRaw", freight,
+                    "askRaw", ask.limit().raw(), "availableCashRaw", cash);
+            return funded;
         }
         private List<SurfaceAnchor> contacts(ResourceStockGenesis.Source storage) {
             return new ArrayList<>(StorageInteractionStations.potential(storage.surface().position(),
@@ -729,7 +757,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             });
         }
         boolean supported(SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
-        void next() { PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; departure = null; knowledge = null; }
+        void next() { PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; minimumFreightTicks = 0; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; departure = null; knowledge = null; }
         Optional<Step> empty() { return Optional.of(new Step(Optional.empty(), false)); }
     }
     private final Runnable ready;
