@@ -81,7 +81,7 @@ class LogisticsOwnerWorkTest {
         var access = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_BORROW, 1), LOGISTICS, other.grant());
         var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier, OTHER, other), Optional.of(access), 1);
         var at = input(ACTOR, authority(ACTOR, true), stock(), TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
-        var exit = SurfaceAnchor.at(TO.x() + 1, TO.y(), TO.z());
+        var exit = new SurfaceAnchor(TO.support().offset(1, 0, 0));
         var plan = new LogisticsReview.Clearance(TO, courier.returnTo(), exit);
         var retarget = new LogisticsReview.Input(at.authority(), at.body(), at.resources(), at.economy(), at.actuation(), at.arrival(), at.coldActor(),
                 at.coldAction(), at.sourceAction(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(),
@@ -118,6 +118,24 @@ class LogisticsOwnerWorkTest {
         assertEquals(TO, interrupted.jobs().get(ACTOR).target(), "return the approach to the body owner at its observed position");
         assertTrue(interrupted.stock().isEmpty());
     }
+    @Test void aCourierAtPickupAdoptsAnotherApproachToTheSameReceiverBeforeBorrowing() {
+        var courier = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:another-receiving-contact"));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);
+        var resources = stock();
+        var authority = authority(ACTOR, true);
+        var trip = ((LogisticsJob.Materials) courier.cargo()).trip();
+        var otherContact = new SurfaceAnchor(TO.support().offset(1, 0, 0));
+        var replacement = new LogisticsJob.Materials(trip.withPlace(trip.place().withStation(otherContact)));
+        var reviewInput = input(ACTOR, authority, resources, FROM, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(replacement), false);
+
+        var accepted = review(state, reviewInput);
+        assertEquals(courier.cargo(replacement, LogisticsJob.Phase.TAKE), accepted.jobs().get(ACTOR));
+        assertTrue(accepted.stock().isEmpty());
+        var confirmed = input(ACTOR, authority, resources, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        assertInstanceOf(ResourceStockChange.Borrow.class, review(accepted, confirmed).stock().orElseThrow());
+    }
+
     @Test void aRetainedWarehousePickupWithNoSpendableStockReleasesItsCourierWithoutBorrowingAgain() {
         var courier = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:warehouse-overcommitted"));
         var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);

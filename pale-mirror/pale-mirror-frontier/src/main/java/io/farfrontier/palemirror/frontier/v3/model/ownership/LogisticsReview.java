@@ -143,11 +143,15 @@ public final class LogisticsReview {
                     new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities())))
                 return change(state, state.changed(abandonPickup(job, stock, input.body().body().location().supportingSurface()), state.stock()));
         }
-        if (job.phase() == LogisticsJob.Phase.TO_SOURCE && grant != null && input.rerouting().isPresent()
+        if ((job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TAKE)
+                && grant != null && !input.unavailable() && input.rerouting().isPresent()
                 && job.cargo() instanceof LogisticsJob.Materials material && input.rerouting().orElseThrow() instanceof LogisticsJob.Materials replacement
                 && !material.equals(replacement)) {
             var take = replacement.trip().take();
-            if (!material.trip().withTake(material.trip().take().withStation(take.station())).equals(replacement.trip())) return Optional.empty();
+            if (job.phase() == LogisticsJob.Phase.TAKE && !take.equals(material.trip().take())) return Optional.empty();
+            var sameTrip = material.trip().withTake(material.trip().take().withStation(take.station()))
+                    .withPlace(material.trip().place().withStation(replacement.trip().place().station()));
+            if (!sameTrip.equals(replacement.trip())) return Optional.empty();
             var portion = (ActorContainerItemOrder.Portion.Fungible) take.portion();
             if (portion.claimId().isEmpty() && !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(),
                     new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities()))) return Optional.empty();

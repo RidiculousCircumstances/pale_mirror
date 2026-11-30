@@ -13,8 +13,12 @@ import java.util.function.Supplier;
 /** One future transition, addressed to its admitted activity. Business owners supply the contacts. */
 final class FrontierV3FollowingApproach {
     enum Readiness { WAITING, REACHABLE, UNAVAILABLE }
-    private record Endpoints(SurfaceAnchor source, SurfaceAnchor receiver, UnitNavigationProfile profile) { }
-    private record Advice(Readiness readiness, Set<PedestrianGeometryRevision.Region> footprint) { }
+    record Result(Readiness readiness, Optional<SurfaceAnchor> contact) {
+        static final Result WAITING = new Result(Readiness.WAITING, Optional.empty());
+        static final Result UNAVAILABLE = new Result(Readiness.UNAVAILABLE, Optional.empty());
+    }
+    private record Endpoints(SurfaceAnchor source, List<SurfaceAnchor> receivers, UnitNavigationProfile profile) { }
+    private record Advice(Result result, Set<PedestrianGeometryRevision.Region> footprint) { }
 
     private ActorExecutionId execution;
     private Endpoints endpoints;
@@ -25,10 +29,10 @@ final class FrontierV3FollowingApproach {
     private boolean waiting;
     private boolean urgent;
 
-    Readiness advance(ActorExecutionId admitted, ScheduledExecutionOwner owner, SurfaceAnchor source, SurfaceAnchor destination,
+    Result advance(ActorExecutionId admitted, ScheduledExecutionOwner owner, SurfaceAnchor source, List<SurfaceAnchor> destinations,
                       UnitNavigationProfile profile, FrontierWorldState world, boolean required,
                       Supplier<KnownPedestrianRouteKnowledge> knowledge, Runnable wake) {
-        var next = new Endpoints(source, destination, profile);
+        var next = new Endpoints(source, List.copyOf(destinations), profile);
         if (!admitted.equals(execution) || !next.equals(endpoints)) {
             clear();
             execution = admitted;
@@ -40,7 +44,7 @@ final class FrontierV3FollowingApproach {
             var step = preparation.join();
             preparation = null;
             advice = step.observation().result();
-            if (advice.readiness() == Readiness.WAITING) {
+            if (advice.result().readiness() == Readiness.WAITING) {
                 advice = null;
                 waiting = FrontierV3ResidentNavigation.awaitNative(key, step, wake);
             } else FrontierV3ResidentNavigation.retainNativeReads(key, step);
@@ -48,11 +52,11 @@ final class FrontierV3FollowingApproach {
         if (advice != null) {
             boolean current = advice.footprint().isEmpty() ? KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, world)
                     : KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, world, advice.footprint());
-            if (current) return advice.readiness();
+            if (current) return advice.result();
         }
         advice = null;
         if (preparation != null || waiting && (!required || urgent) && !FrontierV3ResidentNavigation.nativeReady(key)
-                && KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, world)) return Readiness.WAITING;
+                && KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, world)) return Result.WAITING;
         var urgency = required ? ScheduledExecutionUrgency.ORDINARY : ScheduledExecutionUrgency.BACKGROUND;
         FrontierV3ResidentNavigation.prepareRouteRead(key, urgency, () -> {
             Supplier<Advice> search = () -> inspect(knowledge.get(), next);
@@ -64,7 +68,7 @@ final class FrontierV3FollowingApproach {
             waiting = false;
             future.whenComplete((ignored, error) -> wake.run());
         });
-        return Readiness.WAITING;
+        return Result.WAITING;
     }
 
     static PedestrianRouteRequest request(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor pickup, SurfaceAnchor receiver) {
@@ -85,13 +89,16 @@ final class FrontierV3FollowingApproach {
 
     private static Advice inspect(KnownPedestrianRouteKnowledge knowledge, Endpoints endpoints) {
         try {
-            var request = request(knowledge, endpoints.source(), endpoints.receiver());
-            var path = KnownPedestrianNavigation.approach(request).route();
-            var footprint = new HashSet<>(KnownPedestrianRouteKnowledge.geometryFootprint(path, endpoints.profile().footprintRadius() + 3));
-            footprint.addAll(KnownPedestrianRouteKnowledge.geometryFootprint(List.of(endpoints.receiver()), endpoints.profile().footprintRadius() + 3));
-            return new Advice(Readiness.REACHABLE, Set.copyOf(footprint));
+            var targets = endpoints.receivers();
+            var route = KnownPedestrianNavigation.approach(knowledge.routeToAnyRequest(endpoints.source(), targets,
+                    PedestrianRouteExtent.ACTIVITY_SEGMENT));
+            var selected = route.destination().orElseThrow();
+            int margin = endpoints.profile().footprintRadius() + 3;
+            var footprint = new HashSet<>(KnownPedestrianRouteKnowledge.geometryFootprint(route.route(), margin));
+            footprint.addAll(KnownPedestrianRouteKnowledge.geometryFootprint(List.of(selected), margin));
+            return new Advice(new Result(Readiness.REACHABLE, Optional.of(selected)), Set.copyOf(footprint));
         } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-            return new Advice(unavailable.awaitable() ? Readiness.WAITING : Readiness.UNAVAILABLE, Set.of());
+            return new Advice(unavailable.awaitable() ? Result.WAITING : Result.UNAVAILABLE, Set.of());
         }
     }
 
