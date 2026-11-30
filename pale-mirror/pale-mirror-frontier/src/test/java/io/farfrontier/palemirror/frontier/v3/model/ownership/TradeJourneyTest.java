@@ -163,6 +163,31 @@ class TradeJourneyTest {
         var conditional = TradeMarketPricing.assess(rules, seller, Map.of(BUYER, buyer), List.of(deferred), 1).markets().get("minecraft:coal");
         assertEquals(budget, io.farfrontier.palemirror.frontier.v3.model.market.SellerPriceDiscovery.ask(ask, 1, conditional, new FixedScalar(budget.raw() / 2)));
     }
+    @Test void currentSellerCanInformABidBeforeRouteProofAndWithoutAllocatingAPurchase() {
+        var f = new Journey();
+        var rules = FrontierRulesets.marketQuarryGraybox();
+        var market = FrontierBootstrapper.create(BOOT.worldId(), BOOT.seed(), rules);
+        String bread = FoodCatalog.BREAD;
+        var demands = new HashMap<String, SupplyPlanner.Demand>();
+        rules.goodsTrade().supplyPlanning().commodities().keySet().forEach(kind -> demands.put(kind,
+                new SupplyPlanner.Demand(kind.equals(bread) ? 12 : 0, 0, 0, 24000, Set.of(), Optional.empty())));
+        var plan = new SupplyPlanner.Plan(demands);
+        var needs = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), plan,
+                new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
+        var ask = FixedScalar.whole(8);
+        var seller = f.seller.quoted(f.seller.participant().reviewed("SURPLUS_BREAD", 2),
+                List.of(new GoodsParticipantPolicy.Intent(bread, GoodsTradeOrder.Side.SELL, 2, ask)), 100);
+        var advice = TradeQuotePlanning.indicativeExpenses(market, f.buyer, f.finance, plan, List.of(seller), 2);
+        assertNotNull(advice.get(bread), "current seller terms may inform the price before a route is proven");
+        assertTrue(advice.get(bread) >= ask.raw());
+        var quote = TradeQuotePlanning.calculate(rules, f.buyer, f.destination, List.of(), f.finance, needs,
+                List.of(), Map.of(), advice, 2);
+        assertTrue(quote.intents().stream().anyMatch(intent -> intent.itemKind().equals(bread) && intent.side() == GoodsTradeOrder.Side.BUY));
+        assertTrue(quote.view().supplyPlan().orElseThrow().preferredPurchaseQuantities().isEmpty());
+        assertTrue(f.buyer.incoming().isEmpty());
+        assertTrue(f.finance.ledger().reservations().isEmpty());
+        assertTrue(TradeQuotePlanning.indicativeExpenses(market, f.buyer, f.finance, plan, List.of(seller), 100).isEmpty());
+    }
     static final class Journey {
         final TradeJob offer;
         TradeOwnerState buyer, seller;

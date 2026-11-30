@@ -234,6 +234,8 @@ final class FrontierV3OwnedTrade {
                 peers.put(home.owner.owner.subject(), new GoodsParticipantView(current, view.residents(), finance.ledger().availableToReserve(home.owner.owner.subject()),
                         view.stocks(), view.purchaseLimits(), view.supplyPlan(), view.awaitingReview(), view.receivableExposure()));
             }
+            var sellerQuotes = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId()))
+                    .filter(Objects::nonNull).flatMap(peer -> peer.state().stream()).toList();
             long marketRevision = group.priceRevision();
             var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             environment.<TradeQuotePlanning.Quote>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()), ScheduledExecutionUrgency.ORDINARY,
@@ -242,8 +244,12 @@ final class FrontierV3OwnedTrade {
                         // The economic owner selects the portfolio. A quote may
                         // update prices, but cannot secretly select a second one.
                         var needs = input.calculate();
-                        var result = TradeQuotePlanning.calculate(bootstrap.ruleset(), state, stock, input.stores(), finance, needs, offers, Map.copyOf(peers), tick);
+                        var indicative = TradeQuotePlanning.indicativeExpenses(bootstrap, state, finance, needs.supply(), sellerQuotes, tick);
+                        var result = TradeQuotePlanning.calculate(bootstrap.ruleset(), state, stock, input.stores(), finance, needs,
+                                offers, Map.copyOf(peers), indicative, tick);
                         if (ActivityTrace.enabled(scope)) {
+                            if (!indicative.isEmpty()) ActivityTrace.record(scope, null, "trade-quote", ActivityTrace.Kind.DECISION,
+                                    "INDICATIVE", "", state.owner().subject().value(), tick, state.revision(), "PRICE_ONLY", Map.of("items", indicative));
                             traceQuoteChanges(scope, state, result, stock, needs, input.economy().production(), tick);
                             traceQuoteOffers(scope, state, result, offers, tick, marketRevision, input.economy().production());
                         }

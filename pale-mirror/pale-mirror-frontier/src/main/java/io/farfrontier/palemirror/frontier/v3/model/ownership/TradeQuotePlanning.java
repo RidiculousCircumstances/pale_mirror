@@ -19,6 +19,11 @@ public final class TradeQuotePlanning {
     }
     public static Quote calculate(FrontierRuleset rules, TradeOwnerState state, ResourceStockState stock, Collection<ContainerRecord> stores,
             FinanceOwnerState money, OwnedProductionDemand.Result needs, List<TradeMarketPricing.Offer> offers, Map<SubjectId, GoodsParticipantView> peers, long tick) {
+        return calculate(rules, state, stock, stores, money, needs, offers, peers, Map.of(), tick);
+    }
+    public static Quote calculate(FrontierRuleset rules, TradeOwnerState state, ResourceStockState stock, Collection<ContainerRecord> stores,
+            FinanceOwnerState money, OwnedProductionDemand.Result needs, List<TradeMarketPricing.Offer> offers,
+            Map<SubjectId, GoodsParticipantView> peers, Map<String, Long> indicativeExpenses, long tick) {
         var available = OwnedStockAvailability.stored(stock, stores); var facts = new HashMap<String, GoodsParticipantView.Stock>();
         var catalog = rules.goodsTrade().policies().get(state.participant().policy());
         for (var commodity : catalog) {
@@ -48,7 +53,7 @@ public final class TradeQuotePlanning {
             int pressure = (int) Math.min(1000L, Math.multiplyExact(shortage, 1000L) / Math.max(1, target));
             var production = needs.valuation();
             var acquisition = Optional.ofNullable(market.acquisitions().get(commodity.itemKind()));
-            var deferredExpense = market.conditionalUnitExpenses().get(commodity.itemKind());
+            var deferredExpense = market.conditionalUnitExpenses().getOrDefault(commodity.itemKind(), indicativeExpenses.get(commodity.itemKind()));
             var economics = production.processes().isEmpty() && acquisition.isEmpty() && deferredExpense == null ? Optional.<ResourceEconomicValue>empty()
                     : Optional.of(GoodsEconomicPricing.assess(rules.goodsTrade(), view, commodity.itemKind(), references, production,
                             acquisition, Optional.empty(), deferredExpense == null ? OptionalLong.empty() : OptionalLong.of(deferredExpense)));
@@ -72,6 +77,40 @@ public final class TradeQuotePlanning {
                     Math.toIntExact(Math.min(rules.goodsTrade().supplyPlanning().maximumOrderItems(), amount)), GoodsParticipantPricing.bid(reviewed, commodity)));
         }
         return new Quote(reviewed, intents, Math.addExact(tick, rules.goodsTrade().orderLifetime()), current);
+    }
+    /** An accepted seller quote can inform a prospective bid before the road
+     * is known. Only qualified transport offers enter executable sourcing. */
+    public static Map<String, Long> indicativeExpenses(FrontierBootstrap bootstrap, TradeOwnerState buyer,
+            FinanceOwnerState money, SupplyPlanner.Plan needs, Collection<TradeOwnerState> sellers, long tick) {
+        long cash = money.ledger().availableToReserve(buyer.owner().subject()).raw();
+        if (cash == 0 || sellers.isEmpty()) return Map.of();
+        var rules = bootstrap.ruleset();
+        var life = rules.residentLife();
+        var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
+        var ration = rules.goodsTrade().policies().get(buyer.participant().policy()).stream()
+                .filter(value -> value.itemKind().equals(food.itemKind())).findFirst().orElse(null);
+        if (ration == null) return Map.of();
+        var foodPrice = GoodsParticipantPricing.ask(buyer.participant(), ration);
+        var origin = FrontierWorldStateSupport.settlement(bootstrap, buyer.owner().subject()).anchor();
+        var estimates = new HashMap<String, Long>();
+        for (var seller : sellers) {
+            if (seller.quoteExpires() <= tick || seller.participant().reviewedAtTick() > tick
+                    || seller.owner().equals(buyer.owner()) || !seller.owner().world().equals(buyer.owner().world())
+                    || !buyer.participant().knows(seller.participant().party(), seller.owner().subject())) continue;
+            var supply = seller.intents().stream().filter(intent -> intent.side() == GoodsTradeOrder.Side.SELL
+                    && intent.limit().raw() <= cash && needs.demands().containsKey(intent.itemKind())).toList();
+            if (supply.isEmpty()) continue;
+            var source = FrontierWorldStateSupport.settlement(bootstrap, seller.owner().subject()).anchor();
+            var trip = ProcurementTravelForecast.provisional(rules, source, origin, TransportOrganization.Itinerary.DESTINATION_COLLECTION);
+            long provisions = GoodsTransportValuation.estimate(life, food, foodPrice, trip.journeyTicks(), 1).resourceExpense().raw();
+            for (var offer : supply) {
+                var demand = needs.require(offer.itemKind());
+                long uncovered = Math.addExact(demand.production(), Math.max(demand.purchase(), demand.recoveryProduction()));
+                int quantity = FundedCargoLot.quantity(Math.toIntExact(Math.min(uncovered, offer.quantity())), offer.limit().raw(), 0L, cash);
+                if (quantity > 0) estimates.merge(offer.itemKind(), Math.addExact(offer.limit().raw(), Math.ceilDiv(provisions, quantity)), Math::min);
+            }
+        }
+        return Map.copyOf(estimates);
     }
     private static int awaiting(ResourceStockState stock, TradeAgreement agreement) {
         var entries = switch (agreement.delivery()) {

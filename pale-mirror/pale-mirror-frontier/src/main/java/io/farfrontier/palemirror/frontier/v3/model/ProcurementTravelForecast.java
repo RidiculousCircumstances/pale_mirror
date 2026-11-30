@@ -94,20 +94,23 @@ public final class ProcurementTravelForecast {
             var proof = input.retained().orElseThrow();
             // Retained length is cost advice, not fresh traversability evidence.
             boolean sameDirection = proof.itinerary() == itinerary;
-            return estimate(state, sameDirection ? proof.outward() : proof.returning(),
+            return estimate(state.bootstrap().ruleset(), sameDirection ? proof.outward() : proof.returning(),
                     sameDirection ? proof.returning() : proof.outward(), itinerary);
         }
-        var origin = input.positions().orElseThrow().source();
-        var target = input.positions().orElseThrow().receiver();
-        long distance = Math.abs((long) target.x() - origin.x()) + Math.abs((long) target.y() - origin.y())
-                + Math.abs((long) target.z() - origin.z());
-        long edges = Math.max(1, Math.ceilDiv(Math.multiplyExact(distance,
-                state.bootstrap().ruleset().goodsTrade().supplyPlanning().sourcing().map(rules -> rules.provisionalDistancePermille()).orElse(1000)), 1000));
-        return estimate(state, edges, edges, itinerary);
+        var positions = input.positions().orElseThrow();
+        return provisional(state.bootstrap().ruleset(), positions.source(), positions.receiver(), itinerary);
     }
-    private static Estimate estimate(FrontierWorldState state, long outward, long returning,
+    /** Coarse pricing input when only the endpoint positions are established. */
+    public static Estimate provisional(FrontierRuleset rules, BlockPosition origin, BlockPosition target,
+                                       TransportOrganization.Itinerary itinerary) {
+        long distance = origin.manhattanDistance(target);
+        long edges = Math.max(1, Math.ceilDiv(Math.multiplyExact(distance,
+                rules.goodsTrade().supplyPlanning().sourcing().map(policy -> policy.provisionalDistancePermille()).orElse(1000)), 1000));
+        return estimate(rules, edges, edges, itinerary);
+    }
+    private static Estimate estimate(FrontierRuleset ruleset, long outward, long returning,
                                      TransportOrganization.Itinerary itinerary) {
-        var rules = state.bootstrap().ruleset().expedition();
+        var rules = ruleset.expedition();
         var timing = ExpeditionTiming.assess(rules, outward, returning, itinerary);
         long labour = Math.addExact(Math.multiplyExact(Math.addExact(outward, returning), rules.ticksPerRouteEdge()), rules.destinationWorkTicks());
         return new Estimate(timing.deliveryTicks(), labour, timing.durationTicks());
