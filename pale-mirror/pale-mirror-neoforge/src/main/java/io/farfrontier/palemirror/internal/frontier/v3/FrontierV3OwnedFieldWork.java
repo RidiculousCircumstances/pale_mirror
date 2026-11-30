@@ -209,7 +209,7 @@ final class FrontierV3OwnedFieldWork {
                     readyActors.add(job.actor());
                     if (traceScope != null && ActivityTrace.enabled(traceScope) && !boundary.equals(tracedDue.get(job.actor()))) {
                         tracedDue.put(job.actor(), boundary);
-                        ActivityTrace.record(traceScope, job.admission().successor(), "field-service", ActivityTrace.Kind.EVENT, "DUE", "LABOUR_DEADLINE", boundary.intent().toString(), tick, state.revision(), "",
+                        ActivityTrace.record(traceScope, job.admission().successor(), "field-service", ActivityTrace.Kind.DECISION, "DUE", "LABOUR_DEADLINE", boundary.intent().toString(), tick, state.revision(), "",
                                 Map.of("deadline", boundary.progress().activeUntilTick(), "replyPending", delivery != null, "replyDone", delivery != null && delivery.isDone(),
                                         "pendingTicks", delivery == null ? 0 : Math.max(0, tick - sentTick), "jobs", state.jobs().size()));
                     }
@@ -333,7 +333,7 @@ final class FrontierV3OwnedFieldWork {
                 var delivered = home.delivery.join(); var result = delivered.receipt();
                 for (var input : home.reviewInputs) input.expected().flatMap(CultivationJob::work).ifPresent(work -> {
                     if (input.expected().orElseThrow().phase() == CultivationJob.Phase.WORK && work.progress().activeUntilTick() <= input.tick()) ActivityTrace.record(home.traceScope, input.expected().orElseThrow().admission().successor(),
-                            "field-service", ActivityTrace.Kind.EVENT, "ADOPTED", result.accepted(input.actor()) ? "ACCEPTED" : "NO_CHANGE", work.intent().toString(), level.getGameTime(), result.state().revision(), "",
+                            "field-service", ActivityTrace.Kind.DECISION, "ADOPTED", result.accepted(input.actor()) ? "ACCEPTED" : "NO_CHANGE", work.intent().toString(), level.getGameTime(), result.state().revision(), "",
                             Map.of("sentTick", delivered.sentTick(), "inputTick", input.tick(), "responseMillis", Math.max(0, delivered.answeredNanos() - delivered.sentNanos()) / 1_000_000L,
                                     "adoptionMillis", Math.max(0, System.nanoTime() - delivered.answeredNanos()) / 1_000_000L,
                                     "expectedJobCurrent", input.expected().equals(Optional.ofNullable(result.state().jobs().get(input.actor())))));
@@ -829,7 +829,7 @@ final class FrontierV3OwnedFieldWork {
         inputs.add(input);
         selection.ifPresent(value -> tentative.computeIfAbsent(value.siteId(), ignored -> new HashSet<>()).add(value.cellId()));
         if (job != null && job.phase() == CultivationJob.Phase.WORK && job.work().isPresent() && job.work().orElseThrow().progress().activeUntilTick() <= level.getGameTime())
-            ActivityTrace.record(home.traceScope, job.admission().successor(), "field-service", ActivityTrace.Kind.EVENT, "SENT", "REVIEW_WORK", job.work().orElseThrow().intent().toString(), level.getGameTime(), state.revision(), "",
+            ActivityTrace.record(home.traceScope, job.admission().successor(), "field-service", ActivityTrace.Kind.DECISION, "SENT", "REVIEW_WORK", job.work().orElseThrow().intent().toString(), level.getGameTime(), state.revision(), "",
                     Map.of("deadline", job.work().orElseThrow().progress().activeUntilTick(), "effectPrepared", input.effect().isPresent(), "toolPending", item.nativePending(),
                             "toolReserved", item.reservation().equals(Optional.of(job.toolClaim())), "bodyTravelling", body.travel().isPresent()));
         // A ready existing worker may take this turn. Keep a completed pure
