@@ -32,13 +32,13 @@ final class FrontierV3OwnedForestry {
         Optional<Optional<ForestryOwnerState.Pending>> advance() {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.forest().owner().subject();
             if (candidates == null) {
-                if (!needsSource(rules, input.forest(), input.rawRequirements(), input.explorationSources()))
-                    return Optional.of(Optional.empty());
+                var demand = sourceDemand(rules, input.forest(), input.rawRequirements(), input.explorationSources());
+                if (!demand.needed()) return Optional.of(Optional.empty());
                 var origin = FrontierWorldStateSupport.settlement(input.geometry().bootstrap(), home).anchor();
                 var species = rules.forestry().harvests().stream()
                         .filter(harvest -> input.rawRequirements().getOrDefault(harvest.outputItem(), 0L) > 0)
                         .map(TreeHarvestProfile::species).collect(java.util.stream.Collectors.toSet());
-                candidates = ForestKnowledge.knownBy(input.geometry(), home).stream().sorted(Comparator
+                candidates = ForestKnowledge.knownBy(input.geometry(), home).stream().filter(value -> demand.accepts(value.species())).sorted(Comparator
                         .comparing((GrayboxForestPlan.Header value) -> !species.contains(value.species()))
                         .thenComparingLong(value -> Math.abs((long)value.origin().x() - origin.x()) + Math.abs((long)value.origin().z() - origin.z()))
                         .thenComparing(value -> value.tree().id())).toList();
@@ -63,14 +63,19 @@ final class FrontierV3OwnedForestry {
             return exhausted ? Optional.of(Optional.empty()) : Optional.empty();
         }
     }
-    private static boolean needsSource(FrontierRuleset rules, ForestryOwnerState forest,
+    record SourceDemand(Set<String> deficientSpecies, boolean alternatives) {
+        SourceDemand { deficientSpecies = Set.copyOf(deficientSpecies); }
+        boolean needed() { return alternatives || !deficientSpecies.isEmpty(); }
+        boolean accepts(String species) { return alternatives || deficientSpecies.contains(species); }
+    }
+    static SourceDemand sourceDemand(FrontierRuleset rules, ForestryOwnerState forest,
             Map<String, Long> rawRequirements, Set<TreeId> unavailable) {
         var requested = new HashMap<String, Long>();
         for (var harvest : rules.forestry().harvests()) {
             long missing = rawRequirements.getOrDefault(harvest.outputItem(), 0L);
             if (missing > 0) requested.merge(harvest.species(), missing, Math::max);
         }
-        if (requested.isEmpty()) return false;
+        if (requested.isEmpty()) return new SourceDemand(Set.of(), false);
 
         // Maintain a small reserve of alternatives independent of the worker search.
         // Each settled shortage also gets enough observed standing wood to cover its volume.
@@ -88,8 +93,10 @@ final class FrontierV3OwnedForestry {
         }
         int crew = rules.forestry().workersPerSettlement();
         long cycleCapacity = (long) crew * rules.forestry().cargoItems();
-        return candidates <= crew || candidates < 2 * crew + 1 && requested.entrySet().stream()
-                .anyMatch(need -> standing.getOrDefault(need.getKey(), 0L) < Math.min(need.getValue(), cycleCapacity));
+        var deficient = requested.entrySet().stream()
+                .filter(need -> standing.getOrDefault(need.getKey(), 0L) < Math.min(need.getValue(), cycleCapacity))
+                .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        return new SourceDemand(deficient, candidates <= crew);
     }
 
     private static final class Task {
@@ -157,7 +164,8 @@ final class FrontierV3OwnedForestry {
                 return;
             }
             var proposal = selected.orElseThrow();
-            if (state.pending().isPresent() || state.sources().containsKey(proposal.tree().id())
+            if (!sourceDemand(bootstrap.ruleset(), state, rawRequirements, explorationSources).accepts(proposal.tree().species())
+                    || state.pending().isPresent() || state.sources().containsKey(proposal.tree().id())
                     || bootstrap.ruleset().forestry().harvests().stream().noneMatch(harvest -> rawRequirements.getOrDefault(harvest.outputItem(), 0L) > 0)
                     || !Objects.equals(land.state().orElseThrow().rights().areas().get(proposal.area().id()), proposal.area())
                     || !land.state().orElseThrow().rights().available(proposal.area().id(), SiteUseState.Kind.FORESTRY, id)) {
@@ -212,6 +220,9 @@ final class FrontierV3OwnedForestry {
         if (task.registering != null) {
             if (!task.registering.isDone()) return;
             if (task.registering.isCompletedExceptionally()) { tasks.remove(id); return; }
+            if (!sourceDemand(bootstrap.ruleset(), current, required, work.explorationSources(current)).accepts(task.found.species())) {
+                tasks.remove(id); return;
+            }
             var receipt = task.registering.join();
             land.published(new PersistentLandUse.Projection(receipt.state().rights().revision(), receipt.state()));
             if (!receipt.accepted()) { tasks.remove(id); return; }
@@ -232,6 +243,7 @@ final class FrontierV3OwnedForestry {
         if (!task.scouting.isDone()) return;
         if (task.scouting.isCompletedExceptionally()) { tasks.remove(id); return; }
         var result = task.scouting.join();
+        var demand = sourceDemand(bootstrap.ruleset(), current, required, work.explorationSources(current));
         prospectColumns.get(id).observed(result.region());
         ActivityTrace.record(FrontierV3ActivityTrace.scope(level, id), null, "forestry-discovery", ActivityTrace.Kind.DECISION,
                 "SCOUT_OBSERVED", "", "source-discovery", level.getGameTime(), current.revision(), "",
@@ -249,7 +261,8 @@ final class FrontierV3OwnedForestry {
         var requestedSpecies = bootstrap.ruleset().forestry().harvests().stream()
                 .filter(harvest -> required.getOrDefault(harvest.outputItem(), 0L) > 0)
                 .map(TreeHarvestProfile::species).collect(java.util.stream.Collectors.toSet());
-        var trees = result.trees().stream().sorted(Comparator.comparing(tree -> !requestedSpecies.contains(tree.species()))).toList();
+        var trees = result.trees().stream().filter(tree -> demand.accepts(tree.species()))
+                .sorted(Comparator.comparing(tree -> !requestedSpecies.contains(tree.species()))).toList();
         for (var tree : trees) {
             if (current.sources().containsKey(tree.id()) || java.util.stream.IntStream.range(0, tree.logs().size())
                     .anyMatch(log -> occupied.contains(tree.logs().position(tree.origin(), log)))) continue;
