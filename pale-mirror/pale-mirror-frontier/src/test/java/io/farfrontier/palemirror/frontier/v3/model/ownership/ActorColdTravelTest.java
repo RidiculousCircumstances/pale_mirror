@@ -79,6 +79,22 @@ class ActorColdTravelTest {
         assertThrows(IllegalArgumentException.class, () -> initial.body().location().withColdContact(offFootprint),
                 "a remote support cannot be attached to an unchanged body centre");
     }
+    @Test void obsoleteForecastRetiresAtItsActualDepartureWithoutArrivalOrCustodyChange() {
+        var initial=fresh();var base=travel(new ActorColdTravel.Vacancy(BODY,ActorColdTravel.Vacancy.Kind.NEVER_CREATED,0,0,0));
+        var corridor=new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor("test:old-policy",
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(.5,74,.5),
+                        new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(10.5,74,.5)),List.of(10.0));
+        var journey=new GeographicJourney(base.journey().order(),io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory.depart(corridor,100,.25),base.grant().execution().generation(),false);
+        var transit=new ActorColdTravel(base.grant(),journey,base.vacancy());
+        var moving=initial.apply(event(initial,new ActorBodyOwnerEvent.TravelStarted(transit)),BOUNDS);
+        var paused=moving.apply(event(moving,new ActorBodyOwnerEvent.GeographicPaused(transit,120)),BOUNDS);
+        var change=event(paused,new ActorBodyOwnerEvent.GeographicInvalidated(paused.travel().orElseThrow(),"test:new-policy"));
+        var retired=ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(paused.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(change)),BOUNDS)));
+        assertEquals(initial.body(),retired.body());assertTrue(retired.travel().isEmpty());
+        assertFalse(base.journey().order().arrivedAt(retired.body().location().supportingSurface()));
+        assertThrows(IllegalArgumentException.class,()->new ActorBodyOwnerEvent.GeographicInvalidated(transit,"test:old-policy"));
+        assertThrows(IllegalArgumentException.class,()->retired.apply(event(retired,change.change()),BOUNDS));
+    }
     @Test void unresolvedForecastBecomesATimedLocalApproachWithoutAwardingArrivalOrMovingASavedOrigin() {
         var initial = fresh(); var base = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var corridor = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor("test:geography",

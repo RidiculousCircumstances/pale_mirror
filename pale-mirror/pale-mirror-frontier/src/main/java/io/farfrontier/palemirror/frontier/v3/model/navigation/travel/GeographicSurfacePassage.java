@@ -1,0 +1,47 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation.travel;
+
+import java.util.*;
+import java.util.function.*;
+
+/** Generator-column coverage of a horizontal swept footprint, not collision or arrival authority. */
+public final class GeographicSurfacePassage {
+    public record Column(int x, int z) { }
+    private final List<Column> columns;
+    private int next;
+    private Boolean result;
+    public GeographicSurfacePassage(TravelCorridor.Point a, TravelCorridor.Point b, double width) {
+        if (!Double.isFinite(width) || width <= 0 || width > 8 || Math.abs(a.x()-b.x()) + Math.abs(a.z()-b.z()) > 2048)
+            throw new IllegalArgumentException("forecast connector exceeds bounded footprint/length");
+        double half = width/2, dx = b.x()-a.x(), dz = b.z()-a.z();
+        var times = new TreeSet<Double>(); times.add(0.0); times.add(1.0);
+        for (double offset : new double[]{-half, half}) {
+            boundaries(times, a.x()+offset, dx); boundaries(times, a.z()+offset, dz);
+        }
+        var covered = new LinkedHashSet<Column>();
+        Double previous = null;
+        for (double t : times) {
+            cover(covered, a.x()+dx*t, a.z()+dz*t, half);
+            if (previous != null) { double middle = (previous+t)/2; cover(covered, a.x()+dx*middle, a.z()+dz*middle, half); }
+            previous = t;
+        }
+        columns = List.copyOf(covered);
+    }
+    private static void boundaries(Set<Double> times, double origin, double delta) {
+        if (delta == 0) return;
+        for (int edge = (int)Math.ceil(Math.min(origin,origin+delta)); edge <= Math.floor(Math.max(origin,origin+delta)); edge++) {
+            double t = (edge-origin)/delta; if (t > 0 && t < 1) times.add(t);
+        }
+    }
+    private static void cover(Set<Column> found, double x, double z, double half) {
+        for (int cx=(int)Math.floor(x-half+1e-7); cx<=Math.floor(x+half-1e-7); cx++)
+            for (int cz=(int)Math.floor(z-half+1e-7); cz<=Math.floor(z+half-1e-7); cz++) found.add(new Column(cx,cz));
+    }
+    public Optional<Boolean> advance(Predicate<Column> dry, BooleanSupplier allowance) {
+        while (result == null && next < columns.size() && allowance.getAsBoolean()) {
+            if (!dry.test(columns.get(next++))) result = false;
+        }
+        if (next == columns.size() && result == null) result = true;
+        return Optional.ofNullable(result);
+    }
+    public List<Column> columns() { return columns; }
+}

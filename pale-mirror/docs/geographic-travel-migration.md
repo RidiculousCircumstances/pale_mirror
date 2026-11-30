@@ -379,3 +379,37 @@ No new pathfinder, queue, global cell hashing or world-spanning survey is added.
 Component checks cover water/cave separation, owner transition, duplicate/late
 results, snapshot/event roundtrip and actual local checkpoint completion. Native
 pack recovery and renewed regional food balance remain unproved for this change.
+
+
+## Forecast policy v2: validate transitions, not only cell centres
+
+The first native bounded approach correctly refused the retained pack forecast:
+all incoming columns through64work were under water. Evidence incoming-columns.json
+under build/geographic-travel-20261130/geographic-approach-native was read directly
+from saved MCA, without loading chunks. Enlarging the local recovery limit would
+hide the actual source defect: dry centres did not imply dry connecting segments.
+
+Before issuing a v2 corridor, the geographic service evaluates every crossed
+generator column under a conservative1.5-block horizontal transport footprint,
+including both endpoint connectors. Boundary-event interval coverage includes
+thin water strips and side columns, rather than widely spaced point samples.
+This is still a generator forecast: later player changes, collision, access and
+real contacts remain local physical concerns. Existing shared preparation leases
+run four column evaluations per bounded slice. The generator clone is protected
+per column; completed segment futures and a bounded column memo are shared.
+
+A rejected graph arc is excluded in subsequent shared goal fields, including when
+an advisory PassageRefinementArea mask is exhausted. Water refusal is never removed
+by that fallback. Only goal cells with a validated dry connector to a specific legal target enter
+the shared goal field. That mapping is retained for the final connector, so a
+nearby wet-connected goal cannot hide a farther dry-connected goal. A refused
+source connector rejects that start candidate. Preparation
+remains awaitable; no Minecraft chunks or detailed distant geometry are requested.
+Policy identity v2 distinguishes those corridors from old centre-only predictions.
+A current obsolete forecast is explicitly retired by the body owner only while
+native vacancy remains valid and its retained physical contact still matches the
+original departure. Contact, health, goods and activity authority are unchanged;
+elapsed time is not refunded and destination arrival is not awarded. The ordinary
+consumer then replans with v2 from that contact. This repairs forecast validity,
+not backwards save-format compatibility or a second navigation implementation.
+Native recovery and sustained food/trade renewal are still pending this increment.

@@ -8,7 +8,7 @@ import java.util.Objects;
 
 /** Body-only canonical facts. Native operation witnesses remain with the physical executor. */
 public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operation, long predecessorSequence, Change change) {
-    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited, ColdSettled, GeographicPaused, GeographicLanded, GeographicApproached { }
+    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited, ColdSettled, GeographicPaused, GeographicLanded, GeographicApproached, GeographicInvalidated { }
     /** A geometry-confirmed local contact, independent of any work or destination arrival. */
     public record ColdSettled(ActorColdTravel.Vacancy vacancy,
             io.farfrontier.palemirror.frontier.v3.model.BodyPosition from,
@@ -56,6 +56,15 @@ public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operati
             var point = journey.pointAt(journey.departedAtTick());
             if (Math.abs(point.x() - contact.x()) > 1e-7 || Math.abs(point.z() - contact.z()) > 1e-7)
                 throw new IllegalArgumentException("local landing cannot relocate the retained horizontal pose");
+        }
+    }
+    /** Retire an obsolete forecast policy without awarding travel or moving a physical contact. */
+    public record GeographicInvalidated(ActorColdTravel expected, String currentPolicy) implements Change {
+        public GeographicInvalidated {
+            Objects.requireNonNull(expected); Objects.requireNonNull(currentPolicy);
+            if (!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney journey)
+                    || currentPolicy.isBlank() || journey.trajectory().corridor().geography().equals(currentPolicy))
+                throw new IllegalArgumentException("only a superseded geographic forecast can be invalidated");
         }
     }
     /** Resolve an unconfirmed forecast section into a real connected approach.

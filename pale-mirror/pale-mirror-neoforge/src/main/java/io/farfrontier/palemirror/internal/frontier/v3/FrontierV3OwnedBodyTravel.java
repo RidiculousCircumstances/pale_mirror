@@ -318,12 +318,18 @@ final class FrontierV3OwnedBodyTravel {
                 }
                 admittedPassages = passages;
             }
-            if (!current || hot || journey.arrivedBy(now) || changed) {
+            if (!current || hot || journey.arrivedBy(now) || changed
+                    || !journey.trajectory().corridor().geography().equals(environment.geographicTravel().orElseThrow().policyIdentity())) {
                 confirmation.change(command("geographic-pause", state.sequence()), new ActorBodyOwnerEvent.GeographicPaused(travel, stopAt));
                 gate = "PAUSING_GEOGRAPHIC_POSITION"; return true;
             }
             travelDue.accept(Math.min(journey.arrivalTick(), Math.addExact(now, 20)));
             gate = "GEOGRAPHIC_COLD_TRAVEL"; return true;
+        }
+        if (!journey.trajectory().corridor().geography().equals(environment.geographicTravel().orElseThrow().policyIdentity())) {
+            confirmation.change(command("geographic-invalidated", state.sequence()), new ActorBodyOwnerEvent.GeographicInvalidated(
+                    travel, environment.geographicTravel().orElseThrow().policyIdentity()));
+            landing.clear(); approachRecovery.clear(); gate = "INVALIDATING_OBSOLETE_GEOGRAPHIC_FORECAST"; return true;
         }
         var contact = landing.read(environment, state, ready);
         if (contact.isPresent()) {

@@ -46,6 +46,15 @@ class GeographicTravelGraphTest {
         assertEquals(10, search.result().from(0).corridor().orElseThrow().totalCost());
         assertEquals(2, normal.from(0).corridor().orElseThrow().totalCost(), "advisory local refinement cannot mutate shared geography");
     }
+    @Test void rejectedWetArcRemainsExcludedWhenTheAdvisoryMaskIsEmpty() {
+        var graph=graph(true);
+        var search=graph.prepareGoals(List.of(2,3),Set.of(),Set.of(GeographicTravelGraph.arcKey(1,0)));
+        while (!search.finished()) search.advance(2,()->true);
+        assertEquals(160,search.result().from(0).corridor().orElseThrow().totalCost());
+        var blocked=graph.prepareGoals(List.of(2),Set.of(),Set.of(GeographicTravelGraph.arcKey(0,1)));
+        while (!blocked.finished()) blocked.advance(2,()->true);
+        assertEquals(GeographicTravelGraph.Status.NO_FORECAST_ROUTE,blocked.result().from(0).status());
+    }
     @Test void missingCoverageCannotBecomeAFalseTerminalDisconnection() {
         assertEquals(GeographicTravelGraph.Status.MISSING_GEOGRAPHY, field(graph(false), List.of(2)).from(4).status());
         assertEquals(GeographicTravelGraph.Status.MISSING_GEOGRAPHY, field(graph(true), List.of(2, 99)).from(4).status());

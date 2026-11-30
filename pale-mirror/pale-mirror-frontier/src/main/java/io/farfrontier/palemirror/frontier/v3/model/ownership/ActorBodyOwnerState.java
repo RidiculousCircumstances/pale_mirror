@@ -79,6 +79,15 @@ public record ActorBodyOwnerState(ActorBodyState body, Optional<ActorBodyOwnerEv
             var journey = ((io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney) previous.journey()).pause(paused.atTick());
             return new ActorBodyOwnerState(body, Optional.of(event), Optional.of(new ActorColdTravel(previous.grant(), journey, previous.vacancy())));
         }
+        if (event.change() instanceof ActorBodyOwnerEvent.GeographicInvalidated invalidated) {
+            if (!travel.equals(Optional.of(invalidated.expected()))) throw new IllegalArgumentException("obsolete forecast is no longer current");
+            invalidated.expected().vacancy().require(body);
+            var origin = ((io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney) invalidated.expected().journey()).trajectory().corridor().points().getFirst();
+            var contact = body.location().contact();
+            if (Math.abs(origin.x()-contact.x()) > 1e-7 || Math.abs(origin.y()-contact.feetY()) > 1e-7 || Math.abs(origin.z()-contact.z()) > 1e-7)
+                throw new IllegalArgumentException("cannot invalidate forecast after a different physical contact");
+            return new ActorBodyOwnerState(body, Optional.of(event), Optional.empty());
+        }
         if (event.change() instanceof ActorBodyOwnerEvent.GeographicApproached approached) {
             if (!travel.equals(Optional.of(approached.expected()))) throw new IllegalArgumentException("approach lost the frozen forecast");
             approached.expected().vacancy().require(body);

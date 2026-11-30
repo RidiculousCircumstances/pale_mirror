@@ -94,6 +94,7 @@ public final class GeographicTravelGraph {
         public boolean finished() { return result != null; }
         public GeographicTravelGraph result() { return Objects.requireNonNull(result, "geography preparation is incomplete"); }
     }
+    public static long arcKey(int a, int b) { return ((long)Math.min(a,b)<<32) | (Math.max(a,b)&0xffffffffL); }
     public String geography() { return geography; }
     public int vertices() { return points.size(); }
     public int arcs() { return graph.edgeSet().size(); }
@@ -103,7 +104,10 @@ public final class GeographicTravelGraph {
     public GoalPreparation prepareGoals(Collection<Integer> requested) { return prepareGoals(requested, Set.of()); }
     /** Advisory detour view. Absence here is never proof that the unmasked sector is disconnected. */
     public GoalPreparation prepareGoals(Collection<Integer> requested, Set<io.farfrontier.palemirror.frontier.v3.model.WorldBounds> avoided) {
-        return new GoalPreparation(requested, Set.copyOf(avoided));
+        return prepareGoals(requested, avoided, Set.of());
+    }
+    public GoalPreparation prepareGoals(Collection<Integer> requested, Set<io.farfrontier.palemirror.frontier.v3.model.WorldBounds> avoided, Set<Long> excluded) {
+        return new GoalPreparation(requested, Set.copyOf(avoided), Set.copyOf(excluded));
     }
     public final class GoalPreparation {
         private final Graph<Integer, DefaultWeightedEdge> reverse;
@@ -112,7 +116,7 @@ public final class GeographicTravelGraph {
         private final Set<Integer> goalComponents = new HashSet<>();
         private final boolean missingGoals;
         private GoalField result;
-        private GoalPreparation(Collection<Integer> requested, Set<io.farfrontier.palemirror.frontier.v3.model.WorldBounds> avoided) {
+        private GoalPreparation(Collection<Integer> requested, Set<io.farfrontier.palemirror.frontier.v3.model.WorldBounds> avoided, Set<Long> excluded) {
             var goals = new TreeSet<>(requested);
             if (goals.isEmpty() || goals.size() > MAX_GOALS) throw new IllegalArgumentException("invalid geographic goals");
             missingGoals = goals.stream().anyMatch(goal -> !points.containsKey(goal));
@@ -123,8 +127,8 @@ public final class GeographicTravelGraph {
                 overlay.addVertex(goal); overlay.setEdgeWeight(overlay.addEdge(GOALS, goal), 0);
                 goalComponents.add(components.get(goal));
             }
-            Graph<Integer, DefaultWeightedEdge> selected = avoided.isEmpty() ? graph : new org.jgrapht.graph.MaskSubgraph<>(graph,
-                    vertex -> false, edge -> avoided.stream().anyMatch(area -> PassageRefinementArea.intersects(area,
+            Graph<Integer, DefaultWeightedEdge> selected = avoided.isEmpty() && excluded.isEmpty() ? graph : new org.jgrapht.graph.MaskSubgraph<>(graph,
+                    vertex -> false, edge -> excluded.contains(arcKey(graph.getEdgeSource(edge), graph.getEdgeTarget(edge))) || avoided.stream().anyMatch(area -> PassageRefinementArea.intersects(area,
                             points.get(graph.getEdgeSource(edge)), points.get(graph.getEdgeTarget(edge)))));
             reverse = new AsGraphUnion<>(new EdgeReversedGraph<>(selected), overlay);
             search = new ClosestFirstIterator<>(reverse, GOALS); search.setCrossComponentTraversal(false);

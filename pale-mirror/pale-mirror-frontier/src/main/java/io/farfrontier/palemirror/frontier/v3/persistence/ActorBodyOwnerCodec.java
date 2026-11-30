@@ -23,7 +23,9 @@ public final class ActorBodyOwnerCodec {
             out.writeByte(FORMAT); owner(out, event.owner());
             out.writeLong(event.operation().getMostSignificantBits()); out.writeLong(event.operation().getLeastSignificantBits());
             out.writeLong(event.predecessorSequence());
-            if (event.change() instanceof ActorBodyOwnerEvent.GeographicApproached approached) {
+            if (event.change() instanceof ActorBodyOwnerEvent.GeographicInvalidated invalidated) {
+                out.writeByte(12); travel(out, invalidated.expected()); out.writeUTF(invalidated.currentPolicy());
+            } else if (event.change() instanceof ActorBodyOwnerEvent.GeographicApproached approached) {
                 out.writeByte(11); travel(out, approached.expected()); out.writeDouble(approached.entryWork());
                 NavigationContactCodec.write(out, approached.entry()); travel(out, approached.local());
             } else if (event.change() instanceof ActorBodyOwnerEvent.GeographicPaused paused) {
@@ -64,6 +66,7 @@ public final class ActorBodyOwnerCodec {
             format(in); var owner = owner(in);
             var operation = new java.util.UUID(in.readLong(), in.readLong()); long predecessor = in.readLong();
             return switch (in.readUnsignedByte()) {
+                case 12 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.GeographicInvalidated(travel(in), in.readUTF()));
                 case 11 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.GeographicApproached(travel(in), in.readDouble(), NavigationContactCodec.read(in), travel(in)));
                 case 9 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.GeographicPaused(travel(in), in.readLong()));
                 case 10 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.GeographicLanded(travel(in), NavigationContactCodec.read(in)));
