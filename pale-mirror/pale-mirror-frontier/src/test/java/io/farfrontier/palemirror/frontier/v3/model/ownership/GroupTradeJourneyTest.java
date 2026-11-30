@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.expedition.*;
 import io.farfrontier.palemirror.frontier.v3.model.group.UnitGroup;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.persistence.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,14 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Connected stock/authority/commerce protocol with positive COLD arrival inputs.
  * These input ports isolate conservation/recovery; they do not prove native movement. */
 class GroupTradeJourneyTest {
+    private static SettlementEconomyState economyWithPurchase(SettlementEconomyState economy, TradeAgreement deal, long cash) {
+        var demand = new SupplyPlanner.Demand(deal.quantity(), 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty());
+        var supply = new SupplyPlanner.Plan(Map.of(deal.item(), demand), Map.of(), Map.of(deal.item(), cash),
+                Map.of(deal.item(), (long) deal.quantity()), Map.of(), Optional.empty());
+        var plan = new SettlementProductionPlan(economy.owner(), 1, Set.of(), Set.of(), List.of(), Map.of(), List.of(), supply, Map.of(), List.of());
+        return new SettlementEconomyState(economy.owner(), 1, economy.permissions(), 0, 0, Optional.empty(), Optional.empty(), Optional.of(plan), 1);
+    }
+
     @Test void consentedTwoParcelMissionRestoresBetweenOwnersAndClosesGoodsMoneyAndParticipants() {
         var basis = new TradeJourneyTest.Journey(); var original = basis.offer; var actor = original.actor();
         basis.buyer = basis.buyer.quoted(basis.buyer.participant().reviewed("REAL_NEED_GROUP", 1),
@@ -46,8 +55,15 @@ class GroupTradeJourneyTest {
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, owner.subject()),
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.LOGISTICS, Set.of(actor))));
         var opening = basis.finance.ledger().require(deal.buyer().subject()).balance(); int tick = 1;
+        assertTrue(opening.compareTo(deal.price()) > 0);
+        var underfunded = economyWithPurchase(economy, deal, deal.price().raw() - 1);
+        assertTrue(GroupTradeReview.review(basis.buyer, new GroupTradeReview.Input(transport, basis.finance, basis.seller,
+                basis.destination, economy, underfunded, Optional.of(offer), Optional.empty(), Optional.empty(), false, tick)).isEmpty());
+        var buyingEconomy = economyWithPurchase(economy, deal, deal.price().raw());
         for (; tick < 240 && (basis.buyer.group().isPresent() || basis.buyer.sequence() == 0); tick++) {
-            var input = new GroupTradeReview.Input(transport, basis.finance, basis.seller, basis.destination, economy, basis.buyer.sequence() == 0 ? Optional.of(offer) : Optional.empty(),
+            boolean openingPurchase = basis.buyer.sequence() == 0;
+            var input = new GroupTradeReview.Input(transport, basis.finance, basis.seller, basis.destination, economy,
+                    openingPurchase ? buyingEconomy : economy, openingPurchase ? Optional.of(offer) : Optional.empty(),
                     Optional.empty(), Optional.empty(), false, tick);
             var decision = GroupTradeReview.review(basis.buyer, input);
             if (decision.isPresent()) basis.buyer = TradeOwnerCodec.event(TradeOwnerCodec.event(decision.orElseThrow())).apply(basis.buyer);

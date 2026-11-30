@@ -8,15 +8,18 @@ import java.util.*;
 public final class GroupTradeReview {
     private GroupTradeReview() { }
     public record Input(TransportOwnerState transport, FinanceOwnerState finance, TradeOwnerState seller, ResourceStockState destination,
-            SettlementEconomyState dispatchEconomy, Optional<GroupTradeJob> offer, Optional<FinanceChange> refusedMoney, Optional<TradeSaleChange> refusedSale,
+            SettlementEconomyState dispatchEconomy, SettlementEconomyState buyingEconomy, Optional<GroupTradeJob> offer, Optional<FinanceChange> refusedMoney, Optional<TradeSaleChange> refusedSale,
             boolean dispatchRefused, long tick) { }
     public static Optional<TradeOwnerState.Changed> review(TradeOwnerState state, Input in) {
         var job = state.group().orElseGet(() -> in.offer().orElse(null)); if (job == null || state.job().isPresent()) return Optional.empty();
         if (!job.agreement().buyer().equals(state.owner()) || !job.agreement().seller().equals(in.seller().owner())
                 || !job.proposal().controller().equals(in.transport().owner()) || !in.destination().owner().subject().equals(state.owner().subject())
-                || !in.dispatchEconomy().owner().subject().equals(in.transport().owner().subject()) || !in.finance().owner().world().equals(state.owner().world())) return Optional.empty();
+                || !in.dispatchEconomy().owner().subject().equals(in.transport().owner().subject())
+                || !in.buyingEconomy().owner().subject().equals(state.owner().subject())
+                || !in.buyingEconomy().owner().world().equals(state.owner().world()) || !in.finance().owner().world().equals(state.owner().world())) return Optional.empty();
         if (state.group().isEmpty()) {
             if (job.sequence() != state.sequence() + 1 || job.phase() != GroupTradeJob.Phase.RESERVING_TRANSPORT || job.agreement().expiresAt() <= in.tick() || in.transport().job().isPresent()
+                    || !in.buyingEconomy().purchase(job.agreement().item()).covers(job.agreement())
                     || state.quoteExpires() <= in.tick() || in.seller().quoteExpires() <= in.tick() || job.agreement().price().compareTo(in.finance().ledger().availableToReserve(state.owner().subject())) > 0
                     || state.intents().stream().noneMatch(intent -> intent.side() == GoodsTradeOrder.Side.BUY && intent.itemKind().equals(job.agreement().item())
                         && intent.quantity() >= job.agreement().quantity() && intent.limit().compareTo(job.agreement().unitPrice()) >= 0)

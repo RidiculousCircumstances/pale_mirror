@@ -1074,9 +1074,12 @@ final class FrontierV3SecurityOwners {
                     var forestOwner = forestries.get(owner.subject()); if (forestOwner != null) bindings.economicClientReady(forestOwner.owner);
                     bindings.economicClientReady(owner);
                 }
-                var purchases = state.production().map(plan -> plan.supply().preferredPurchaseQuantities()).orElse(Map.of());
-                if (!prior.flatMap(SettlementEconomyState::production)
-                        .map(plan -> plan.supply().preferredPurchaseQuantities()).orElse(Map.of()).equals(purchases)) {
+                var supply = state.production().map(SettlementProductionPlan::supply);
+                var previousSupply = prior.flatMap(SettlementEconomyState::production).map(SettlementProductionPlan::supply);
+                if (!previousSupply.map(plan -> plan.preferredPurchaseQuantities()).orElse(Map.of())
+                        .equals(supply.map(plan -> plan.preferredPurchaseQuantities()).orElse(Map.of()))
+                        || !previousSupply.map(plan -> plan.preferredPurchaseSpending()).orElse(Map.of())
+                                .equals(supply.map(plan -> plan.preferredPurchaseSpending()).orElse(Map.of()))) {
                     var trade = trades.get(owner.subject());
                     if (trade != null) bindings.economicClientReady(trade.owner);
                 }

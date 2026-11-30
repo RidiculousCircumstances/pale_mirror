@@ -194,8 +194,10 @@ class TransportPurchaseJourneyTest {
         var transport = TransportOwnerState.fresh(TRANSPORT, Set.of(ACTOR), Map.of()).admit(proposal, 1);
         transport = transport.working(proposal.phase(TransportJob.Phase.COMPLETE), Optional.empty());
         var parent = journey.basis.seller.grouped(Optional.of(new GroupTradeJob(deal, proposal, GroupTradeJob.Phase.WAITING, 0, 1, 1)), Optional.empty(), Optional.empty());
+        var dispatchEconomy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, BUYER), new ResidentWorkPermissions(Map.of()));
+        var buyingEconomy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, SELLER), new ResidentWorkPermissions(Map.of()));
         var input = new GroupTradeReview.Input(transport, journey.basis.finance, journey.basis.buyer, journey.basis.source,
-                SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, BUYER), new ResidentWorkPermissions(Map.of())), Optional.empty(), Optional.empty(), Optional.empty(), false, journey.tick);
+                dispatchEconomy, buyingEconomy, Optional.empty(), Optional.empty(), Optional.empty(), false, journey.tick);
         var next = GroupTradeReview.review(parent, input).orElseThrow().next();
         assertEquals(2, next.group().orElseThrow().acquired()); assertEquals(GroupTradeJob.Phase.PAYING, next.group().orElseThrow().phase());
     }

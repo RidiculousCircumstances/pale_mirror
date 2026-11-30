@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.expedition.*;
 import io.farfrontier.palemirror.frontier.v3.model.group.*;
+import io.farfrontier.palemirror.frontier.v3.model.market.FundedCargoLot;
 import io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
@@ -49,20 +50,16 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     private record ProvisionNeed(Candidate candidate, int items, long expires) { }
     private record CommercialWait(GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
-            long cash, long selectedPurchase) {
+            long cash, SettlementEconomyState.Purchase purchase) {
         static CommercialWait captured(Priced quote, Input input) {
-            return new CommercialWait(quote.ask(), quote.bid(), availableCash(input), selectedPurchase(input, quote.offer().item()));
+            return new CommercialWait(quote.ask(), quote.bid(), availableCash(input), input.manufacturing().economy().purchase(quote.offer().item()));
         }
         boolean stillWaiting(Candidate option, Input input) {
             return ask.equals(option.ask()) && bid.equals(option.bid()) && cash == availableCash(input)
-                    && selectedPurchase == selectedPurchase(input, bid.itemKind());
+                    && purchase.equals(input.manufacturing().economy().purchase(bid.itemKind()));
         }
         private static long availableCash(Input input) {
             return input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw();
-        }
-        private static long selectedPurchase(Input input, String item) {
-            return input.manufacturing().economy().production()
-                    .map(value -> value.supply().preferredPurchaseQuantities().getOrDefault(item, 0L)).orElse(0L);
         }
     }
     private record Priced(TradeMarketPricing.Offer offer, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
@@ -553,8 +550,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 requireProvisions(choice, forecast);
                 return refuse("PROVISIONING_" + forecast.refusal());
             }
-            quantity = io.farfrontier.palemirror.frontier.v3.model.market.FundedCargoLot.quantity(quantity, choice.ask().limit().raw(), freightCash, availableCash);
-            while (quantity > 0 && Math.multiplyExact(quantity, Math.addExact(choice.ask().limit().raw(), Math.ceilDiv(freightCash, quantity))) > availableCash) quantity--;
+            quantity = fundedQuantity(quantity, choice.ask().limit().raw(), freightCash, availableCash);
             if (quantity < 1) { lastRefusal = "NO_FUNDED_CARGO_LOT"; return Optional.empty(); }
             var unitPrice = collection ? choice.ask().limit() : choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(quantity)));
             valuation = Map.of("quantity", quantity, "workers", roster.size(), "journeyTicks", forecast.durationTicks(),
@@ -571,25 +567,27 @@ final class FrontierV3OwnedGroupTradePlanning {
                     sourcing.switchingSavingsPermille(), Map.of(), List.of(offered))).supply();
             var item = choice.ask().itemKind();
             long proposed = calculated.preferredPurchaseQuantities().getOrDefault(item, 0L);
-            long selected = CommercialWait.selectedPurchase(input, item);
-            long accepted = selected > 0
+            var selected = input.manufacturing().economy().purchase(item);
+            long accepted = selected.quantity() > 0
                     ? input.manufacturing().calculate().supply().preferredPurchaseQuantities().getOrDefault(item, 0L) : 0L;
             long demand = Math.min(accepted, proposed);
             var valued = new HashMap<String, Object>(valuation);
             valued.put("preferredPurchase", demand);
             valued.put("proposedPurchase", proposed);
             valued.put("acceptedPurchase", accepted);
+            valued.put("acceptedSpendingRaw", selected.spending());
             valued.put("deadlineTicks", calculated.require(item).deadlineTicks());
             valuation = Map.copyOf(valued);
             // The ready route is the source of the portfolio's market input.
             // Preserve it while that owner decides whether to fund this lot.
-            if (proposed > 0 && selected == 0) return refuse("WAITING_PRODUCTION_PORTFOLIO");
+            if (proposed > 0 && selected.quantity() == 0) return refuse("WAITING_PRODUCTION_PORTFOLIO");
             quantity = Math.toIntExact(Math.min(quantity, demand));
             if (quantity < 1) return refuse("MAKE_OR_BUY_NO_FUNDED_PURCHASE");
+            quantity = fundedQuantity(quantity, choice.ask().limit().raw(), freightCash, Math.min(selected.spending(), availableCash));
+            if (quantity < 1) return refuse("WAITING_PRODUCTION_PORTFOLIO");
             if (!collection) {
                 unitPrice = choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(quantity)));
-                if (unitPrice.compareTo(choice.bid().limit()) > 0 || unitPrice.multiply(quantity).compareTo(input.finance().ledger().availableToReserve(input.buyer().owner().subject())) > 0)
-                    return refuse("FINAL_LOT_PRICE_LIMIT");
+                if (unitPrice.compareTo(choice.bid().limit()) > 0) return refuse("DELIVERED_PRICE_LIMIT");
             }
             var admissions = new LinkedHashMap<SubjectId, ResidentAuthorityChange.Acquire>(); var members = new ArrayList<UnitGroup.Member>();
             var participants = new ArrayList<>(choice.crew()); choice.asset().ifPresent(asset -> participants.addFirst(choice.home().assets().get(asset.actorId())));
@@ -637,6 +635,11 @@ final class FrontierV3OwnedGroupTradePlanning {
                     unitPrice, new FixedScalar(tripCost), input.buyer().sequence() + 1, input.tick(), Math.min(input.buyer().quoteExpires(), choice.seller().trade().quoteExpires()),
                     new TradeAgreement.Group(choice.home().transport().owner(), missionId, cargo.stream().map(ResourceCargoPermit::delivery).toList()));
             return Optional.of(new GroupTradeJob(deal, proposal, GroupTradeJob.Phase.RESERVING_TRANSPORT, 0, deal.sequence(), 1));
+        }
+        private static int fundedQuantity(int limit, long ask, long freight, long balance) {
+            int quantity = FundedCargoLot.quantity(limit, ask, freight, balance);
+            while (quantity > 0 && Math.multiplyExact(quantity, Math.addExact(ask, Math.ceilDiv(freight, quantity))) > balance) quantity--;
+            return quantity;
         }
         private static boolean homeStockIsSeller(Candidate choice) {
             return choice.home().stock().owner().equals(choice.seller().stock().owner());

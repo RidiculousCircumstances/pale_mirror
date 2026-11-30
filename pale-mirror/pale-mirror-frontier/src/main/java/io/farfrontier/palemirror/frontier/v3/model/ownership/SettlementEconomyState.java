@@ -31,6 +31,18 @@ public record SettlementEconomyState(CanonicalOwnerId owner, long revision, Resi
                 throw new IllegalArgumentException("foreign economic completion");
         });
     }
+    /** Accepted quantity and cash limits from the shared settlement portfolio. */
+    public record Purchase(long quantity, long spending) {
+        public boolean covers(TradeAgreement agreement) {
+            return agreement.quantity() <= quantity && agreement.price().raw() <= spending;
+        }
+    }
+    private static final Purchase NO_PURCHASE = new Purchase(0, 0);
+    public Purchase purchase(String item) {
+        return production.map(SettlementProductionPlan::supply).map(plan -> new Purchase(
+                plan.preferredPurchaseQuantities().getOrDefault(item, 0L),
+                plan.preferredPurchaseSpending().getOrDefault(item, 0L))).orElse(NO_PURCHASE);
+    }
     public static SettlementEconomyState fresh(CanonicalOwnerId owner, ResidentWorkPermissions permissions) {
         return new SettlementEconomyState(owner, 0, permissions, 0, 0, Optional.empty(), Optional.empty());
     }

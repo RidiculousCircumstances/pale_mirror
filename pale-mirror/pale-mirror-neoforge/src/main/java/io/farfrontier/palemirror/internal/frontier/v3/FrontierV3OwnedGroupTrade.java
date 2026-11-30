@@ -57,8 +57,9 @@ final class FrontierV3OwnedGroupTrade {
         var transport = bindings.transports().get(job.proposal().controller().subject()); var finance = bindings.finance().state().orElse(null);
         var seller = bindings.trades().get(job.agreement().seller().subject()).state().orElse(null); var stock = bindings.resources().get(owner.owner.subject()).state().orElse(null);
         var economy = bindings.economies().get(transport.owner.subject()).state().orElse(null);
+        var buyingEconomy = buyingEconomy().orElse(null);
         if (transport.failed()) throw new IllegalStateException("group trade dispatcher stopped");
-        if (transport.state().isEmpty() || finance == null || seller == null || stock == null || economy == null) return true;
+        if (transport.state().isEmpty() || finance == null || seller == null || stock == null || economy == null || buyingEconomy == null) return true;
         if (transportReply != null) {
             if (!transportReply.isDone()) return true;
             if (transportReply.isCompletedExceptionally()) { transportReply = null; return true; }
@@ -87,7 +88,7 @@ final class FrontierV3OwnedGroupTrade {
             if (transportReply != null) { transportReply.whenComplete((ignored, failure) -> ready.run()); return true; }
         }
         var publication = owner.view().orElseThrow();
-        var input = new GroupTradeReview.Input(transport.state().orElseThrow(), finance, seller, stock, economy, Optional.empty(), publication.refusedMoney(), publication.refusedSale(), refused, level.getGameTime());
+        var input = new GroupTradeReview.Input(transport.state().orElseThrow(), finance, seller, stock, economy, buyingEconomy, Optional.empty(), publication.refusedMoney(), publication.refusedSale(), refused, level.getGameTime());
         send(level, state, input); trace(level, state); return true;
     }
     void prepare(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing) {
@@ -203,11 +204,16 @@ final class FrontierV3OwnedGroupTrade {
         }
         var job = prepared; var seller = bindings.trades().get(job.agreement().seller().subject()).state().orElseThrow(); var publication = owner.view().orElseThrow();
         send(level, state, new GroupTradeReview.Input(dispatch.state().orElseThrow(), bindings.finance().state().orElseThrow(), seller,
-                bindings.resources().get(owner.owner.subject()).state().orElseThrow(), economy, Optional.of(job), publication.refusedMoney(), publication.refusedSale(), false, level.getGameTime()));
+                bindings.resources().get(owner.owner.subject()).state().orElseThrow(), economy, buyingEconomy().orElseThrow(), Optional.of(job), publication.refusedMoney(), publication.refusedSale(), false, level.getGameTime()));
         return true;
+    }
+    private Optional<SettlementEconomyState> buyingEconomy() {
+        return bindings.economies().get(owner.owner.subject()).state();
     }
     private boolean current(GroupTradeJob job) { return currentGate(job).equals("READY"); }
     private String currentGate(GroupTradeJob job) {
+        var deal = job.agreement();
+        if (buyingEconomy().filter(value -> value.purchase(deal.item()).covers(deal)).isEmpty()) return "BUYING_PORTFOLIO_CHANGED";
         var dispatch = bindings.transports().get(job.proposal().controller().subject());
         if (dispatch.state().filter(value -> value.job().isEmpty()).isEmpty()) return "DISPATCH_BUSY";
         for (var entry : new TreeMap<>(job.proposal().admissions()).entrySet()) {
