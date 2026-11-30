@@ -122,7 +122,9 @@ public final class NavigationGeometryCodec {
             var position = FrontierWorldStateCodec.readPosition(in);
             if (cells.put(position, readObservation(in, Optional.of(position))) != null) throw new IllegalArgumentException("duplicate navigation cell");
         }
-        return Map.copyOf(cells);
+        // Keep clustered coordinates in the existing spatial representation;
+        // a flat MapN rebuild can turn a large checkpoint into a quadratic probe.
+        return RegionalBlockMap.copyOf(cells);
     }
     static Optional<NavigationCell> readCell(DataInputStream in) throws IOException {
             Optional<NavigationCell> cell = Optional.empty();
