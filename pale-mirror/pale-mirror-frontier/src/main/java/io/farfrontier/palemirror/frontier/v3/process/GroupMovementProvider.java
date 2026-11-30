@@ -21,6 +21,8 @@ public final class GroupMovementProvider implements ActorMovementProvider {
                 || !movement.order().legalStations().equals(List.of(group.journey().orElseThrow().stations().get(movement.order().actorId())))
                 || movement.order().capability() != TraversalCapability.PEDESTRIAN)
             throw new IllegalArgumentException("group movement has a stale or foreign formation goal");
+        if (group.journey().orElseThrow().corridor().isPresent())
+            throw new IllegalArgumentException("geographic travel belongs to independent body owners, not aggregate cell movement");
         var port = UnitGroupMissionPorts.require(group); port.validate(state, group);
         if (!port.execution(state, group, group.member(movement.order().actorId())).equals(Optional.of(movement.executionId())))
             throw new IllegalArgumentException("group movement has a foreign participant execution");

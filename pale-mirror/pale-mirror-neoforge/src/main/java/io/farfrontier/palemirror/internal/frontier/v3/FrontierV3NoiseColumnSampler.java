@@ -26,6 +26,11 @@ final class FrontierV3NoiseColumnSampler {
         int result=generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,height,random);
         columnsSampled++;check();return result;
     }
+    int firstWorldSurface(int x, int z) {
+        check();
+        int result = generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, height, random);
+        columnsSampled++; check(); return result;
+    }
     private void check() {
         if(cancelled.getAsBoolean())throw new java.util.concurrent.CancellationException("column survey cancelled");
     }

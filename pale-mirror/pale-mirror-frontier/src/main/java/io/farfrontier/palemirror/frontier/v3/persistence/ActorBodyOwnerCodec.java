@@ -127,9 +127,7 @@ public final class ActorBodyOwnerCodec {
         } else {
             out.writeByte(2); var geographic = (io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney) journey;
             var trajectory = geographic.trajectory(); var corridor = trajectory.corridor();
-            FrontierWorldStateCodec.writeString(out, corridor.geography()); out.writeInt(corridor.points().size());
-            for (var point : corridor.points()) { out.writeDouble(point.x()); out.writeDouble(point.y()); out.writeDouble(point.z()); }
-            for (double cost : corridor.costs()) out.writeDouble(cost);
+            TravelCorridorCodec.write(out, corridor);
             out.writeLong(trajectory.checkpointTick()); out.writeDouble(trajectory.checkpointWork()); out.writeDouble(trajectory.workPerTick());
             out.writeLong(geographic.authorityEpoch()); out.writeBoolean(geographic.paused());
         }
@@ -149,14 +147,7 @@ public final class ActorBodyOwnerCodec {
             for (int index = 0; index < count; index++) route.add(new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
             journey = new io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute(order, route, in.readLong(), in.readLong(), in.readLong());
         } else if (kind == 2) {
-            String geography = FrontierWorldStateCodec.readString(in); int count = in.readInt();
-            if (count < 1 || count > io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.MAX_POINTS
-                    || (long) count * 24 + Math.max(0, count - 1L) * 8 > in.available()) throw new IOException("invalid geographic corridor length");
-            var points = new java.util.ArrayList<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point>(count);
-            var costs = new java.util.ArrayList<Double>(count - 1);
-            for (int index = 0; index < count; index++) points.add(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(in.readDouble(), in.readDouble(), in.readDouble()));
-            for (int index = 1; index < count; index++) costs.add(in.readDouble());
-            var corridor = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor(geography, points, costs);
+            var corridor = TravelCorridorCodec.read(in);
             var trajectory = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory(corridor, in.readLong(), in.readDouble(), in.readDouble());
             journey = new io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney(order, trajectory, in.readLong(), in.readBoolean());
         } else throw new IOException("unknown body journey kind");

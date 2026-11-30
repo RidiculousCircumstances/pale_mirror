@@ -33,6 +33,10 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
     Optional<CompletableFuture<FrontierV3NavigationTerrain.Prospect>> prospect(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region region, boolean ground) {
         return content == null ? Optional.empty() : content.prospect(region, ground);
     }
+    void learnPassage(io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea passage) {
+        if (content == null) throw new IllegalStateException("navigation content owner unavailable");
+        content.learnPassage(passage);
+    }
     boolean staticVisibilityComplete(ChunkPos column) { return visible.test(column); }
     /** One admitted future keeps its captured geometry across all CPU yields.
      * Refresh a cursor's geometry only between futures, after its result/dependency

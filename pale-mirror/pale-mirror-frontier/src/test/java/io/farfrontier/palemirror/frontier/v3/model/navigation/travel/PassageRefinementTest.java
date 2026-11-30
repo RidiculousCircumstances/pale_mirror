@@ -1,0 +1,59 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation.travel;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.persistence.NavigationGeometryCodec;
+import java.io.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PassageRefinementTest {
+    @Test void failedPreferredConnectorFindsAnotherLocalExitInUnchangedGeometry() {
+        PedestrianRouteGeometry world = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-64, -64, 128, 128); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 64, z); }
+            public boolean blocked(SurfaceAnchor at) { return at.x() == 2 && Math.abs(at.z()) <= 30; }
+        };
+        var from = SurfaceAnchor.at(0, 64, 0); var to = SurfaceAnchor.at(5, 64, 0);
+        var marker = new PassageRefinementArea("test:geography", new WorldBounds(-1, -1, 7, 3), UnitNavigationProfile.VILLAGER, from, to, 100);
+        var corridor = new TravelCorridor("test:geography", List.of(new TravelCorridor.Point(.5, 65, .5), new TravelCorridor.Point(20.5, 65, .5)), List.of(20.0));
+        var prepared = GeographicRouteRefinement.prepare(Set.of(marker), world, from, corridor);
+        assertTrue(prepared.corridor().isEmpty(), "known local uncertainty cannot become an abstract COLD crossing");
+        assertFalse(prepared.local().isEmpty(), "failed preferred connector must select another exit, rather than wait without a producer");
+        assertEquals(from, prepared.local().getFirst());
+        assertFalse(marker.area().contains(prepared.local().getLast().support()));
+        assertTrue(prepared.local().stream().noneMatch(world::blocked));
+    }
+    @Test void learnedLocalFailureSurvivesCheckpointWithoutClaimingGlobalDisconnection() throws IOException {
+        var from = SurfaceAnchor.at(0, 64, 0); var to = SurfaceAnchor.at(5, 64, 0);
+        PedestrianRouteGeometry world = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-4, -4, 16, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 64, z); }
+            public boolean blocked(SurfaceAnchor at) { return at.x() == 2 && at.z() >= -1 && at.z() <= 1; }
+        };
+        var bounded = new BoundedPedestrianGeometry(world, new WorldBounds(0, -1, 6, 3));
+        assertEquals(PedestrianRouteResult.Status.NO_PATH, PedestrianRoutePlanning.calculate(bounded, from, to).status());
+        var wider = PedestrianRoutePlanning.calculate(world, from, to);
+        assertEquals(PedestrianRouteResult.Status.FOUND, wider.status(), "a failed local envelope cannot close the whole sector");
+        assertTrue(wider.route().stream().anyMatch(at -> Math.abs(at.z()) >= 2));
+        var marker = new PassageRefinementArea("test:geography", bounded.bounds(), UnitNavigationProfile.VILLAGER, from, to, 100);
+        var learned = NavigationGeometryState.empty().learn(marker);
+        var refreshed = learned.observe(learned.revision(), Map.of(new BlockPosition(1, 64, 0), NavigationObservation.known(NavigationCell.AIR)));
+        var bytes = new ByteArrayOutputStream();
+        try (var out = new DataOutputStream(bytes)) { NavigationGeometryCodec.writeCheckpoint(out, refreshed); }
+        NavigationGeometryState restored;
+        try (var in = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()))) { restored = NavigationGeometryCodec.readCheckpoint(in); }
+        assertEquals(Set.of(marker), restored.passages(), "unrelated observations/restart cannot permit COLD to bypass a known local problem");
+        assertEquals(refreshed, restored);
+        var corridor = new TravelCorridor("test:geography", List.of(new TravelCorridor.Point(-2.5, 65, .5), new TravelCorridor.Point(8.5, 65, .5)), List.of(22.0));
+        var crossing = marker.crossing(corridor).orElseThrow();
+        assertEquals(5, crossing.enter(), 1e-9); assertEquals(17, crossing.exit(), 1e-9);
+        var prefix = corridor.prefix(crossing.enter() - 1);
+        assertEquals(-.5, prefix.points().getLast().x(), 1e-9);
+        assertEquals(corridor.points().getFirst(), prefix.points().getFirst());
+        var elsewhere = new TravelCorridor("test:geography", List.of(new TravelCorridor.Point(-2.5, 65, 8.5), new TravelCorridor.Point(8.5, 65, 8.5)), List.of(22.0));
+        assertTrue(marker.crossing(elsewhere).isEmpty(), "the learned area must not fence independent traffic");
+    }
+}

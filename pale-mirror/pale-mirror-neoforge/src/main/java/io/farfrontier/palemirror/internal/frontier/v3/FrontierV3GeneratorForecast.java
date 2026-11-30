@@ -20,7 +20,7 @@ final class FrontierV3GeneratorForecast {
     record Definition(JsonElement encoded, Function<BooleanSupplier, FrontierV3GeneratorForecast> create) {
         FrontierV3GeneratorForecast open(BooleanSupplier cancelled) { return create.apply(cancelled); }
     }
-    record Surface(int firstAir, Holder<Biome> biome) { }
+    record Surface(int firstAir, Holder<Biome> biome, boolean wet) { }
     final NoiseBasedChunkGenerator generator;
     final RandomState random;
     final FrontierV3NoiseColumnSampler columns;
@@ -41,10 +41,11 @@ final class FrontierV3GeneratorForecast {
             return new FrontierV3GeneratorForecast(generator, random, height, cancelled);
         });
     }
-    Surface surface(int x, int z) {
+    Surface surface(int x, int z) { return surface(x, z, false); }
+    Surface surface(int x, int z, boolean classifyWater) {
         int y = columns.firstAir(x, z);
         var biome = generator.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(x),
                 QuartPos.fromBlock(Math.max(y, generator.getSeaLevel())), QuartPos.fromBlock(z), random.sampler());
-        return new Surface(y, biome);
+        return new Surface(y, biome, classifyWater && columns.firstWorldSurface(x, z) > y);
     }
 }

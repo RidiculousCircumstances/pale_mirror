@@ -18,7 +18,8 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ScheduledExecutionOwner owner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.TERRAIN, new SubjectId("terrain:geographic-travel"));
     private CompletableFuture<Image> image;
-    private final LinkedHashMap<List<Integer>, Field> fields = new LinkedHashMap<>(16, .75f, true);
+    private record FieldKey(List<Integer> goals, Set<WorldBounds> avoided) { }
+    private final LinkedHashMap<FieldKey, Field> fields = new LinkedHashMap<>(16, .75f, true);
     private static final class Field {
         final GeographicTravelGraph.GoalPreparation cursor;
         CompletableFuture<GeographicTravelGraph.GoalField> future;
@@ -70,9 +71,8 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             while (sample < size && allowance.tryAcquire()) {
                 int id = sample++, x = centre(id % width, minX, bounds.minX(), bounds.maxXExclusive()),
                         z = centre(id / width, minZ, bounds.minZ(), bounds.maxZExclusive());
-                var forecast = sampler.surface(x, z);
-                boolean water = (forecast.biome().is(BiomeTags.IS_OCEAN) || forecast.biome().is(BiomeTags.IS_RIVER))
-                        && forecast.firstAir() < sampler.generator.getSeaLevel();
+                var forecast = sampler.surface(x, z, true);
+                boolean water = forecast.wet();
                 if (water) continue;
                 var point = new TravelCorridor.Point(x + .5, forecast.firstAir(), z + .5);
                 points[id] = point; vertices.add(new GeographicTravelGraph.Vertex(id, point));
@@ -112,19 +112,19 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         if (image == null) environment.prepareOwnerSlices(owner, ScheduledExecutionUrgency.BACKGROUND, build::advance).ifPresent(value -> image = value);
         return Optional.ofNullable(image);
     }
-    synchronized Optional<CompletableFuture<GeographicTravelGraph.GoalField>> goals(Image expected, Collection<Integer> goals) {
+    synchronized Optional<CompletableFuture<GeographicTravelGraph.GoalField>> goals(Image expected, Collection<Integer> goals, Set<WorldBounds> avoided) {
         requireOpen();
         if (image == null || !image.isDone() || image.join() != expected) throw new IllegalArgumentException("foreign geographic image");
-        var key = goals.stream().distinct().sorted().toList();
-        if (key.isEmpty()) throw new IllegalArgumentException("geographic endpoint has no candidate cells");
+        var key = new FieldKey(goals.stream().distinct().sorted().toList(), avoided);
+        if (key.goals().isEmpty()) throw new IllegalArgumentException("geographic endpoint has no candidate cells");
         var field = fields.get(key);
         if (field == null) {
             if (fields.size() == MAX_FIELDS) {
-                var retired = fields.entrySet().stream().filter(entry -> entry.getValue().future != null && entry.getValue().future.isDone()).findFirst();
+                var retired = fields.entrySet().stream().filter(entry -> entry.getValue().future == null || entry.getValue().future.isDone()).findFirst();
                 if (retired.isEmpty()) return Optional.empty();
                 fields.remove(retired.orElseThrow().getKey());
             }
-            field = new Field(expected.graph().prepareGoals(key)); fields.put(key, field);
+            field = new Field(expected.graph().prepareGoals(key.goals(), key.avoided())); fields.put(key, field);
         }
         if (field.future == null) {
             var selected = field;
@@ -154,16 +154,28 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     /** Called from an existing preparation worker. Only coarse forecast work is shared here. */
     Estimate estimate(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets) {
+        var avoided = environment.geometry().navigationGeometry().passages().stream().map(PassageRefinementArea::area).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        if (!avoided.isEmpty()) {
+            try { return estimate(from, targets, avoided); }
+            catch (Unavailable unavailable) { if (unavailable.status != GeographicTravelGraph.Status.NO_FORECAST_ROUTE) throw unavailable; }
+        }
+        // A coarse mask is advisory. Its exhaustion leaves the original corridor for bounded local refinement.
+        return estimate(from, targets, Set.of());
+    }
+    private Estimate estimate(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, Set<WorldBounds> avoided) {
         var imageFuture = image();
         if (imageFuture.isEmpty() || !imageFuture.orElseThrow().isDone()) throw new Waiting(imageFuture);
         var atlas = imageFuture.orElseThrow().join();
         var targetCells = targets.stream().flatMap(target -> atlas.candidates(point(target)).stream()).distinct().toList();
         if (targetCells.isEmpty()) throw new Unavailable(GeographicTravelGraph.Status.MISSING_GEOGRAPHY, "forecast has no land at the requested endpoint");
-        var fieldFuture = goals(atlas, targetCells);
+        var fieldFuture = goals(atlas, targetCells, avoided);
         if (fieldFuture.isEmpty() || !fieldFuture.orElseThrow().isDone()) throw new Waiting(fieldFuture);
         var field = fieldFuture.orElseThrow().join();
         Estimate best = null;
         for (int start : atlas.candidates(from)) {
+            var centre = atlas.graph().point(start).orElseThrow();
+            if (avoided.stream().anyMatch(area -> !area.contains(new io.farfrontier.palemirror.frontier.v3.model.BlockPosition((int)Math.floor(from.x()), 0, (int)Math.floor(from.z())))
+                    && PassageRefinementArea.intersects(area, from, centre))) continue;
             var found = field.from(start);
             if (found.status() != GeographicTravelGraph.Status.READY) continue;
             var route = found.corridor().orElseThrow(); var last = route.points().getLast();

@@ -47,16 +47,21 @@ final class UnitGroupStateCodec {
         return new UnitGroup(id, mission, members, formation, phase, revision, ordinal, journey);
     }
     static void journey(DataOutputStream out, UnitGroup.Journey value) throws IOException {
-        surface(out, value.destination()); out.writeInt(value.route().size()); for (var cell : value.route()) surface(out, cell);
+        surface(out, value.destination()); out.writeBoolean(value.corridor().isPresent());
+        if (value.corridor().isPresent()) TravelCorridorCodec.write(out, value.corridor().orElseThrow());
+        out.writeInt(value.route().size()); for (var cell : value.route()) surface(out, cell);
         out.writeInt(value.cursor()); out.writeInt(value.stations().size());
         for (var entry : value.stations().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) { id(out, entry.getKey()); surface(out, entry.getValue()); }
     }
     static UnitGroup.Journey journey(DataInputStream in) throws IOException {
-        var target = surface(in); int n = count(in, TimedKnownRoute.MAX_SURFACES); var route = new ArrayList<SurfaceAnchor>();
+        var target = surface(in);
+        var corridor = in.readBoolean() ? Optional.of(TravelCorridorCodec.read(in))
+                : Optional.<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor>empty();
+        int n = count(in, TimedKnownRoute.MAX_SURFACES); var route = new ArrayList<SurfaceAnchor>();
         for (int i = 0; i < n; i++) route.add(surface(in)); int cursor = in.readInt(), members = count(in, UnitGroup.MAX_MEMBERS);
         var stations = new LinkedHashMap<SubjectId, SurfaceAnchor>();
         for (int i = 0; i < members; i++) if (stations.putIfAbsent(id(in), surface(in)) != null) throw new IllegalArgumentException("duplicate formation actor");
-        return new UnitGroup.Journey(target, route, cursor, stations);
+        return new UnitGroup.Journey(target, route, cursor, stations, corridor);
     }
     static void id(DataOutputStream out, SubjectId id) throws IOException { out.writeUTF(id.value()); }
     static SubjectId id(DataInputStream in) throws IOException { return new SubjectId(in.readUTF()); }

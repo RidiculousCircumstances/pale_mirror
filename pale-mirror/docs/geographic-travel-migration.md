@@ -122,3 +122,35 @@ needs the corridor representation and actual consumer; known-blockage overlay,
 local HOT steering and complete mode-switch acceptance remain unfinished. No
 claim of successful shipment, payment or sustainable economics follows from the
 model checks or forecast integration.
+
+## Transport integration and local refinement
+
+Group missions now distinguish a geographic corridor from an exact cell leg;
+forecast journeys have no fabricated SurfaceAnchor route. Native transport
+prepares distant journeys through the shared graph, exact distinct terminal
+stations through local geometry, and uses the same individual body owner for
+continuous COLD travel. Physical HOT steering prepares a nearby supported target
+along that corridor. Leaving an occupied building remains an exact local leg.
+
+A local failure is not proof of disconnected coarse cells. The existing world
+geometry owner retains a PassageRefinementArea, saved with ordinary navigation
+knowledge. It survives HOT/COLD and restart and requires a bounded local connector
+through that area. Successful exact connectors retain ordinary local geometry
+checks; their success does not erase the whole area's uncertainty marker. This
+uses the existing route planner, wait index, terrain leases and preparation lane.
+No second native writer or transport-owned body/geometry store is introduced.
+
+Current connected checks include group corridor codec recovery and refusal to
+advance the group until every individual confirms its exact terminal contact.
+Native blockade/restart and sustainable economic acceptance remain pending.
+
+Reviewed progress corrections: a prepared body corridor is fenced by the captured
+passage catalogue. A newly learned potentially intersecting area freezes COLD at
+its knowledge-publication clock before it can resume under new knowledge; restart
+uses the current pose. There is no active COLD clock waiting on a late scan.
+Advisory JGraphT masks prefer a different coarse corridor, with an explicit
+unmasked/local-refinement fallback rather than a false global disconnection.
+If a preferred bounded connector is definitively unavailable, the same production
+refiner searches alternative exits; it never renames NO_PATH to an idle UNKNOWN.
+The pure progress check now executes this alternative-exit branch in unchanged
+geometry, rather than merely running a separate wider-path calculation.

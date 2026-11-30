@@ -16,6 +16,7 @@ public final class GroupFormation {
      * A short leg can place them off the common route; normal navigation must
      * then find that real approach rather than inventing a connector. */
     public static List<SurfaceAnchor> routeHint(UnitGroup.Journey journey, SubjectId actor) {
+        if (journey.corridor().isPresent()) return List.of();
         var station = java.util.Objects.requireNonNull(journey.stations().get(actor), "actor has no formation station");
         int end = journey.route().lastIndexOf(station);
         return end < 0 ? List.of() : List.copyOf(journey.route().subList(0, end + 1));
@@ -62,6 +63,11 @@ public final class GroupFormation {
     private static boolean separated(SurfaceAnchor candidate, java.util.Collection<SurfaceAnchor> selected, int spacing) {
         return selected.stream().allMatch(value -> Math.hypot((double) value.x() - candidate.x(),
                 (double) value.z() - candidate.z()) >= spacing);
+    }
+    /** Only the local destination neighbourhood is exact; no distant supported route is invented. */
+    public static Map<SubjectId, SurfaceAnchor> atDestination(List<UnitGroup.Member> members, SurfaceAnchor destination,
+            KnownPedestrianRouteKnowledge knowledge, int spacing) {
+        return stations(members, List.of(destination), 0, knowledge, spacing);
     }
     public static UnitGroup.Journey first(UnitGroup group, SurfaceAnchor destination, List<SurfaceAnchor> route, KnownPedestrianRouteKnowledge knowledge, int spacing) {
         return first(group.members(), destination, route, knowledge, spacing);

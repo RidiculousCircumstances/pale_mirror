@@ -90,6 +90,25 @@ class TransportJourneyTest {
         f.step(f.input(Map.of(PACK, END, GUIDE, STEP), Optional.empty()));
         assertEquals(TransportJob.Phase.TO_SOURCE, f.state.job().orElseThrow().phase());
     }
+    @Test void geographicForecastWaitsForEveryExactParticipantContactAcrossSnapshotRecovery() {
+        var f = new Fixture();
+        f.state = f.state.working(f.offer.phase(TransportJob.Phase.ASSEMBLING), Optional.empty());
+        var corridor = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor("test:geography",
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(.5, 65, .5),
+                        new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(2.5, 66, .5)), List.of(3.0));
+        var journey = UnitGroup.Journey.geographic(END, corridor, Map.of(PACK, END, GUIDE, STEP));
+        var origin = Map.of(PACK, ZERO, GUIDE, ZERO);
+        f.step(f.input(origin, Optional.of(journey)));
+        assertEquals(journey, f.state.job().orElseThrow().group().journey().orElseThrow(), "the mission's coarse corridor survives its real owner codec");
+        assertTrue(f.state.job().orElseThrow().group().journey().orElseThrow().route().isEmpty(), "forecast coordinates are not supported pedestrian edges");
+        f.step(f.input(origin, Optional.empty()));
+        assertEquals(TransportJob.Phase.ASSEMBLING, f.state.job().orElseThrow().phase(), "a forecast endpoint grants no arrival");
+        f.step(f.input(Map.of(PACK, END, GUIDE, ZERO), Optional.empty()));
+        assertEquals(TransportJob.Phase.ASSEMBLING, f.state.job().orElseThrow().phase());
+        f.step(f.input(Map.of(PACK, END, GUIDE, STEP), Optional.empty()));
+        assertEquals(TransportJob.Phase.TO_SOURCE, f.state.job().orElseThrow().phase());
+        assertTrue(f.state.job().orElseThrow().group().journey().isEmpty());
+    }
     @Test void releasingFirstParticipantDoesNotPreventReleaseOfTheSecond() {
         var f = new Fixture(); f.state = f.state.working(f.offer.phase(TransportJob.Phase.RELEASING), Optional.empty());
         for (int i = 0; i < 6 && f.state.job().orElseThrow().phase() == TransportJob.Phase.RELEASING; i++) {

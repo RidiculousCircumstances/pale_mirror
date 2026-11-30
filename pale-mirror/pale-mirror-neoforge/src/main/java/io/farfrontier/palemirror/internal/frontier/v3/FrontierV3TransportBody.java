@@ -47,11 +47,16 @@ final class FrontierV3TransportBody {
         var handle = handle(addresses, grant); var job = job(handle, grant); if (job == null || handle.input == null) return Optional.empty();
         var input = handle.input; var actor = grant.execution().actorId(); SurfaceAnchor target; List<SurfaceAnchor> hint = List.of(); long ordinal, revision;
         Optional<TravelPace> pace = Optional.empty();
+        Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor> corridor = Optional.empty();
         if (job.travelling() && job.rest().isEmpty() && !job.purchasing()) {
             if (job.group().journey().isEmpty() || input.members().keySet().stream().filter(job.admissions()::containsKey)
                     .anyMatch(member -> input.members().get(member).authority().alive() && !input.members().get(member).authority().permitsActuation(job.grant(member).execution()))) return Optional.empty();
             target = job.target(actor).orElse(null); if (target == null) return Optional.empty();
-            var route = job.group().journey().orElseThrow().route();
+            var journey = job.group().journey().orElseThrow();
+            if (journey.corridor().isPresent()) {
+                corridor = journey.corridor(); ordinal = job.group().goalOrdinal(); revision = job.group().revision();
+            } else {
+            var route = journey.route();
             if (handle.routeGeometry == null || !handle.route.equals(route)) return Optional.empty();
             var living = job.group().members().stream().filter(member -> input.members().get(member.actorId()).authority().alive()).toList();
             var positions = (ActorPositionView) member -> projected(input.members().get(member).body(), handle.nativeTick).standingBody();
@@ -60,7 +65,8 @@ final class FrontierV3TransportBody {
             var permission = GroupTravelCohesion.assess(job.group(), actor, positions.pointAt(actor), positions, handle.spacing.getOrDefault(actor, MovementPermission.allow()),
                     new GroupTravelPolicy(policy.formationSpacing(), policy.maxFormationStretch(), policy.ticksPerRouteEdge()), living, width, handle.routeGeometry);
             handle.spacing.put(actor, permission); if (!permission.allowed()) return Optional.empty(); pace = permission.pace();
-            hint = GroupFormation.routeHint(job.group().journey().orElseThrow(), actor); ordinal = job.group().goalOrdinal(); revision = job.group().revision();
+            hint = GroupFormation.routeHint(journey, actor); ordinal = job.group().goalOrdinal(); revision = job.group().revision();
+            }
         } else {
             var order = inventory(job, input).filter(value -> value.actorId().equals(actor)).orElse(null); if (order == null) return Optional.empty();
             target = order.station(); ordinal = order.goalOrdinal(); revision = order.goalRevision();
@@ -81,11 +87,14 @@ final class FrontierV3TransportBody {
                     ((ActorContainerItemOrder.Portion.Fungible) supply.portion()).sourceCustody(), true)
                     .ifPresent(endpoint -> passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint.withStation(supply.station()))));
         }
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
+        var goal = new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
             var facts = ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(actor))), authority);
             return authority.profile().map(profile -> PedestrianLocalDeparture.forOwnedResident(geometry, profile, facts, passages))
                     .orElseGet(() -> PedestrianLocalDeparture.departure(geometry, body.location().supportingSurface(), passages).forOwnedActor(facts));
-        }, hint, pace));
+        }, hint, pace);
+        var contact = body.location().contact();
+        boolean local = Math.hypot(contact.x() - target.x() - .5, contact.z() - target.z() - .5) <= 96;
+        return Optional.of(local ? goal : corridor.map(goal::along).orElse(goal));
     }
     private static SurfaceAnchor projected(ActorBodyOwnerState body, long tick) {
         // Coarse cohesion projection only; a transit point never grants a station arrival.

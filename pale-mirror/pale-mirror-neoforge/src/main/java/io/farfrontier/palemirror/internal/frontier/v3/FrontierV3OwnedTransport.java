@@ -150,7 +150,7 @@ final class FrontierV3OwnedTransport {
             }
             base = new TransportReview.Input(members, stocks, Optional.empty(), TransportReview.Inventory.waiting(), publication.refused(), level.getGameTime());
             owner.input = base; owner.nativeTick = level.getGameTime();
-            var route = job.group().journey().map(UnitGroup.Journey::route).orElseGet(List::of);
+            var route = job.group().journey().filter(value -> value.corridor().isEmpty()).map(UnitGroup.Journey::route).orElseGet(List::of);
             if (!route.equals(indexing)) {
                 if (routeIndex != null) routeIndex.cancel(false); routeIndex = null; indexing = route; owner.routeGeometry = null; owner.route = List.of(); owner.spacing.clear();
             }
@@ -178,7 +178,7 @@ final class FrontierV3OwnedTransport {
             boolean settled = job.group().journey().map(value -> value.stations().entrySet().stream().allMatch(entry -> !members.get(entry.getKey()).authority().alive()
                     || members.get(entry.getKey()).arrived(entry.getValue()))).orElse(true);
             if (job.travelling() && job.rest().isEmpty() && !job.purchasing() && settled && members.values().stream().anyMatch(value -> value.authority().alive())
-                    && job.group().journey().filter(value -> value.route().getLast().equals(value.destination())).isEmpty()) journey = planning.advance(environment, job, members);
+                    && job.group().journey().filter(UnitGroup.Journey::terminal).isEmpty()) journey = planning.advance(environment, job, members);
             else planning.clear();
             var inventory = TransportReview.Inventory.waiting();
             if (state.resource().orElse(null) instanceof ResourceStockChange.Borrow access && stocks.get(access.target()).accepted(access) && inventoryOrder.isPresent()) {

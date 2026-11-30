@@ -100,7 +100,11 @@ public final class GeographicTravelGraph {
     public Optional<TravelCorridor.Point> point(int vertex) { return Optional.ofNullable(points.get(vertex)); }
     /** Build once per normalized goal set; starts share a directed distance field
      * and predecessor tree. No live-world reads or separate actor/body state. */
-    public GoalPreparation prepareGoals(Collection<Integer> requested) { return new GoalPreparation(requested); }
+    public GoalPreparation prepareGoals(Collection<Integer> requested) { return prepareGoals(requested, Set.of()); }
+    /** Advisory detour view. Absence here is never proof that the unmasked sector is disconnected. */
+    public GoalPreparation prepareGoals(Collection<Integer> requested, Set<io.farfrontier.palemirror.frontier.v3.model.WorldBounds> avoided) {
+        return new GoalPreparation(requested, Set.copyOf(avoided));
+    }
     public final class GoalPreparation {
         private final Graph<Integer, DefaultWeightedEdge> reverse;
         private final ClosestFirstIterator<Integer, DefaultWeightedEdge> search;
@@ -108,7 +112,7 @@ public final class GeographicTravelGraph {
         private final Set<Integer> goalComponents = new HashSet<>();
         private final boolean missingGoals;
         private GoalField result;
-        private GoalPreparation(Collection<Integer> requested) {
+        private GoalPreparation(Collection<Integer> requested, Set<io.farfrontier.palemirror.frontier.v3.model.WorldBounds> avoided) {
             var goals = new TreeSet<>(requested);
             if (goals.isEmpty() || goals.size() > MAX_GOALS) throw new IllegalArgumentException("invalid geographic goals");
             missingGoals = goals.stream().anyMatch(goal -> !points.containsKey(goal));
@@ -119,7 +123,10 @@ public final class GeographicTravelGraph {
                 overlay.addVertex(goal); overlay.setEdgeWeight(overlay.addEdge(GOALS, goal), 0);
                 goalComponents.add(components.get(goal));
             }
-            reverse = new AsGraphUnion<>(new EdgeReversedGraph<>(graph), overlay);
+            Graph<Integer, DefaultWeightedEdge> selected = avoided.isEmpty() ? graph : new org.jgrapht.graph.MaskSubgraph<>(graph,
+                    vertex -> false, edge -> avoided.stream().anyMatch(area -> PassageRefinementArea.intersects(area,
+                            points.get(graph.getEdgeSource(edge)), points.get(graph.getEdgeTarget(edge)))));
+            reverse = new AsGraphUnion<>(new EdgeReversedGraph<>(selected), overlay);
             search = new ClosestFirstIterator<>(reverse, GOALS); search.setCrossComponentTraversal(false);
         }
         public int advance(int budget, BooleanSupplier mayContinue) {

@@ -15,13 +15,21 @@ final class FrontierV3GeographicBodyLanding {
     private CompletableFuture<Step> preparing;
     private final Map<PedestrianGeometryRevision.Region, CompletableFuture<FrontierV3NavigationTerrain.Prospect>> surveys = new LinkedHashMap<>();
     private Step result;
+    private FrontierWorldState capturedGeometry;
+    private UnitNavigationProfile capturedProfile;
     private String diagnostic = "WAITING_GEOGRAPHIC_CONTACT";
     String diagnostic() { return diagnostic; }
     Optional<NavigationContact> read(FrontierV3ResidentEnvironment environment, ActorBodyOwnerState state, Runnable ready) {
         var travel = state.travel().orElseThrow();
         if (!travel.equals(expected)) { clear(); expected = travel; }
         if (preparing != null && preparing.isDone()) { result = preparing.join(); preparing = null; }
-        if (result != null && result.contact().isPresent()) return result.contact();
+        if (result != null && result.contact().isPresent()) {
+            var contact = result.contact().orElseThrow();
+            var footprint = KnownPedestrianRouteKnowledge.geometryFootprint(List.of(contact.support()), capturedProfile.footprintRadius() + 3);
+            if (capturedProfile.equals(state.body().location().navigationProfile())
+                    && KnownPedestrianRouteKnowledge.sameGeometryInputs(capturedGeometry, environment.geometry(), footprint)) return result.contact();
+            result = null;
+        }
         boolean refreshed = surveys.values().stream().anyMatch(CompletableFuture::isDone);
         if (refreshed) {
             for (var future : surveys.values()) if (future.isDone()) future.join();
@@ -38,6 +46,7 @@ final class FrontierV3GeographicBodyLanding {
         }
         if (preparing == null) {
             var geometry = environment.geometry(); var profile = state.body().location().navigationProfile();
+            capturedGeometry = geometry; capturedProfile = profile;
             var journey = (GeographicJourney) travel.journey(); var point = journey.pointAt(journey.departedAtTick());
             environment.<Step>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.TERRAIN, state.body().owner().subject()),
                     ScheduledExecutionUrgency.ORDINARY, () -> {
@@ -62,6 +71,6 @@ final class FrontierV3GeographicBodyLanding {
     void clear() {
         if (preparing != null) preparing.cancel(false);
         // Survey futures are shared terrain capabilities, not owned by this waiter.
-        preparing = null; surveys.clear(); expected = null; result = null;
+        preparing = null; surveys.clear(); expected = null; result = null; capturedGeometry = null; capturedProfile = null;
     }
 }

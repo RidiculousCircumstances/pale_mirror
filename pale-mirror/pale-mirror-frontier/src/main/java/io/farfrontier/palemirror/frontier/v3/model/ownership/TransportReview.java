@@ -214,7 +214,7 @@ public final class TransportReview {
         }
         var journey = job.group().journey().orElseThrow();
         if (journey.stations().entrySet().stream().anyMatch(entry -> in.members().get(entry.getKey()).authority().alive() && !in.members().get(entry.getKey()).arrived(entry.getValue()))) return Optional.empty();
-        if (!journey.route().getLast().equals(journey.destination())) {
+        if (!journey.terminal()) {
             if (in.journey().isEmpty()) return Optional.empty();
             var next = in.journey().orElseThrow();
             if (!next.destination().equals(journey.destination())) throw new IllegalArgumentException("transport segment changed its semantic destination");

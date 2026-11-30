@@ -282,6 +282,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var budget = PreparationSliceBudget.bounded(8);
             while (budget.tryAcquire()) {
                 var result = one(); if (result.isEmpty()) return Optional.empty();
+                if (result.orElseThrow().geographyWait().isPresent()) return result;
                 if (result.orElseThrow().waitingDispatch()) return result;
                 if (result.orElseThrow().waitingCommercialDecision()) return result;
                 if (result.orElseThrow().exhausted()) return result;

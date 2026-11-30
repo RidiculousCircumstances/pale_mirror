@@ -27,11 +27,22 @@ public record UnitGroup(SubjectId id, Mission mission, List<Member> members, For
         }
     }
     public record Journey(SurfaceAnchor destination, List<SurfaceAnchor> route, int cursor,
-                          Map<SubjectId, SurfaceAnchor> stations) {
+                          Map<SubjectId, SurfaceAnchor> stations,
+                          Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor> corridor) {
+        public Journey(SurfaceAnchor destination, List<SurfaceAnchor> route, int cursor, Map<SubjectId, SurfaceAnchor> stations) {
+            this(destination, route, cursor, stations, Optional.empty());
+        }
+        public static Journey geographic(SurfaceAnchor destination,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor corridor, Map<SubjectId, SurfaceAnchor> stations) {
+            return new Journey(destination, List.of(), 0, stations, Optional.of(corridor));
+        }
+        public boolean terminal() { return corridor.isPresent() || cursor == route.size() - 1 && route.getLast().equals(destination); }
+        public int waypointCount() { return corridor.map(value -> value.points().size()).orElseGet(route::size); }
         public Journey {
-            Objects.requireNonNull(destination); route = List.copyOf(route); stations = Map.copyOf(stations);
+            Objects.requireNonNull(destination); route = List.copyOf(route); stations = Map.copyOf(stations); Objects.requireNonNull(corridor);
+            if (corridor.isPresent() && (!route.isEmpty() || cursor != 0)) throw new IllegalArgumentException("forecast corridor cannot masquerade as a supported cell path");
             if (route.size() > 1) new PedestrianRouteReceipt(route);
-            if (route.isEmpty() || cursor < 0 || cursor >= route.size() || stations.isEmpty()
+            if (corridor.isEmpty() && (route.isEmpty() || cursor < 0 || cursor >= route.size()) || stations.isEmpty()
                     || stations.values().stream().distinct().count() != stations.size())
                 throw new IllegalArgumentException("group journey needs a bounded route and distinct current stations");
         }
@@ -59,8 +70,7 @@ public record UnitGroup(SubjectId id, Mission mission, List<Member> members, For
         return new UnitGroup(id, mission, members, formation, Phase.TRAVELLING, revision + 1, ordinal, Optional.of(next));
     }
     public UnitGroup arrived() {
-        if (phase != Phase.TRAVELLING || journey.orElseThrow().cursor() != journey.orElseThrow().route().size() - 1
-                || !journey.orElseThrow().route().getLast().equals(journey.orElseThrow().destination()))
+        if (phase != Phase.TRAVELLING || !journey.orElseThrow().terminal())
             throw new IllegalArgumentException("group checkpoint is not its semantic destination");
         return new UnitGroup(id, mission, members, formation, Phase.AT_GOAL, revision + 1, goalOrdinal, Optional.empty());
     }

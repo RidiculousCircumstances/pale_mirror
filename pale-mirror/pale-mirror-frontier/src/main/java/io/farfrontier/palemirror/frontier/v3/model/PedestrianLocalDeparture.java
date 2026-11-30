@@ -85,6 +85,14 @@ public final class PedestrianLocalDeparture {
                 && KnownPedestrianRouteKnowledge.forFrontier(state).traversable(List.of(surface));
     }
 
+    /** Exact exterior contacts for the currently occupied building, before geographic transit. */
+    public static List<SurfaceAnchor> exteriorTargets(FrontierWorldState state, SubjectId home, SurfaceAnchor start) {
+        if (publicPosition(state, start)) return List.of();
+        var passages = new ArrayList<>(exits(state, start)); passages.addAll(interiorPassages(state, home, start));
+        return passages.stream().flatMap(value -> FrontierTraversalPlan.facilityPorts(value.passage().facility()).stream())
+                .flatMap(port -> port.exteriorApproach().stream()).distinct().toList();
+    }
+
     /** A private-station escape precedes an outdoor approach; it is not an unauthorized re-entry. */
     public static java.util.Optional<List<SurfaceAnchor>> publicContinuation(FrontierWorldState state, List<SurfaceAnchor> route) {
         var start = route.getFirst();

@@ -35,6 +35,17 @@ class GeographicTravelGraphTest {
         // Sharing a weak component is not proof that a directed return is possible.
         assertEquals(GeographicTravelGraph.Status.NO_FORECAST_ROUTE, field(graph, List.of(0)).from(2).status());
     }
+    @Test void advisoryMaskCanChooseADetourWithoutChangingTheUnmaskedKnowledge() {
+        var builder = new GeographicTravelGraph.Builder("test:geography", List.of(vertex(0, 0, 0), vertex(1, 10, 0), vertex(2, 0, 10), vertex(3, 10, 10)),
+                List.of(new GeographicTravelGraph.Arc(0, 1, 1), new GeographicTravelGraph.Arc(1, 3, 1),
+                        new GeographicTravelGraph.Arc(0, 2, 5), new GeographicTravelGraph.Arc(2, 3, 5)), true);
+        while (!builder.finished()) builder.advance(4, () -> true);
+        var graph = builder.result(); var normal = field(graph, List.of(3));
+        var search = graph.prepareGoals(List.of(3), Set.of(new io.farfrontier.palemirror.frontier.v3.model.WorldBounds(4, -1, 3, 3)));
+        while (!search.finished()) search.advance(2, () -> true);
+        assertEquals(10, search.result().from(0).corridor().orElseThrow().totalCost());
+        assertEquals(2, normal.from(0).corridor().orElseThrow().totalCost(), "advisory local refinement cannot mutate shared geography");
+    }
     @Test void missingCoverageCannotBecomeAFalseTerminalDisconnection() {
         assertEquals(GeographicTravelGraph.Status.MISSING_GEOGRAPHY, field(graph(false), List.of(2)).from(4).status());
         assertEquals(GeographicTravelGraph.Status.MISSING_GEOGRAPHY, field(graph(true), List.of(2, 99)).from(4).status());

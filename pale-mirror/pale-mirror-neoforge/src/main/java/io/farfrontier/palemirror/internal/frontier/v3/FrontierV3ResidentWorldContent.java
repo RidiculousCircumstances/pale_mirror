@@ -46,6 +46,12 @@ final class FrontierV3ResidentWorldContent {
     Optional<java.util.concurrent.CompletableFuture<FrontierV3NavigationTerrain.Prospect>> prospect(Region region, boolean ground) {
         return terrain.prospect(region, ground);
     }
+    void learnPassage(io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea passage) {
+        if (!bootstrap.bounds().contains(passage.attemptedFrom().support()) || !bootstrap.bounds().contains(passage.attemptedTo().support()))
+            throw new IllegalArgumentException("learned local passage leaves the registered world");
+        var before = geometry.navigationGeometry(); var next = before.learn(passage);
+        if (next != before) geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(next));
+    }
     private Map<Region, io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain> projectedSurveys = Map.of();
     void projectLand(FrontierV3SecurityOwners.Bindings bindings, FrontierV3ResidentEnvironment environment) {
         var surveys = bindings.landSurveys();
@@ -103,7 +109,7 @@ final class FrontierV3ResidentWorldContent {
         }));
         var rights = new SiteUseState(land.rights().revision(), land.rights().areas(), grants, operations);
         var nav = geometry.navigationGeometry();
-        var publication = new NavigationGeometryState(Math.incrementExact(nav.revision()), nav.cells(), nav.definitions(), nav.surveys());
+        var publication = new NavigationGeometryState(Math.incrementExact(nav.revision()), nav.cells(), nav.definitions(), nav.surveys(), nav.passages());
         geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().siteUses(rights).extractionSites(next).navigationGeometry(publication));
         miningSources.putAll(seenSources);
         changed.addAll(blocked);

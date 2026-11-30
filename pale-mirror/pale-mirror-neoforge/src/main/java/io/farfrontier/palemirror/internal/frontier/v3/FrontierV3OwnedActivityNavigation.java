@@ -26,6 +26,8 @@ final class FrontierV3OwnedActivityNavigation {
     private boolean overtakenReported;
     private long advancedAt = -1;
     private String gate = "NOT_VISITED";
+    private final FrontierV3GeographicSteering geographicSteering = new FrontierV3GeographicSteering();
+    private MovementOrder geographicOrder;
     String diagnostic() {
         return ",\"mealNavigationTick\":" + advancedAt + ",\"mealNavigationGate\":\"" + FrontierV3ServerDiagnostic.quote(gate)
                 + "\",\"mealKnowledgePending\":" + (preparing != null) + ",\"mealKnowledgeReady\":" + (preparing != null && preparing.isDone())
@@ -145,6 +147,24 @@ final class FrontierV3OwnedActivityNavigation {
             environment.<KnownPedestrianRouteKnowledge>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, current.grant().controller().subject()), current.urgency(),
                     () -> Optional.of(current.knowledge().get())).ifPresent(value -> { preparing = value; preparingGoal = current; value.whenComplete((ignored, error) -> ready.run()); });
         if (knowledge == null) { gate = preparing == null ? "KNOWLEDGE_ADMISSION" : "KNOWLEDGE_WAIT"; return; }
+        if (current.corridor().isPresent()) {
+            boolean reached = geographicOrder != null && geographicOrder.legalStations().stream().anyMatch(target -> FrontierV3SemanticMovement.arrived(level, actor, target));
+            var point = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(actor.getX(), actor.getY(), actor.getZ());
+            var next = geographicSteering.next(environment, current, knowledge, at, point, resident.declaration().settlementId(), reached, geographicOrder, ready);
+            if (next.isEmpty()) { gate = "WAITING_GEOGRAPHIC_LOCAL_TARGET"; return; }
+            geographicOrder = next.orElseThrow();
+            var result = FrontierV3GoalNavigation.pursue(level, actor, FrontierV3GoalNavigation.Goal.routed(geographicOrder, List.of(), current.geometry().bootstrap().bounds()), actuation, current.pace());
+            gate = "GEOGRAPHIC_LOCAL_" + result.status() + ":" + result.reason();
+            if (result.blockReason().equals(Optional.of(FrontierV3GoalNavigation.BlockReason.KNOWN_NO_PATH))) {
+                var target = geographicOrder.legalStations().getFirst();
+                int minX = Math.min(at.x(), target.x()) - 4, minZ = Math.min(at.z(), target.z()) - 4;
+                int width = Math.max(at.x(), target.x()) - minX + 5, depth = Math.max(at.z(), target.z()) - minZ + 5;
+                if (width <= 128 && depth <= 128) environment.learnPassage(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea(
+                        current.corridor().orElseThrow().geography(), new WorldBounds(minX, minZ, width, depth), facts.location().navigationProfile(), at, target, level.getGameTime()));
+                geographicSteering.clear(); geographicOrder = null;
+            }
+            return;
+        }
         gate = "LOCAL_CORRECTION";
         if (!FrontierV3LocalGoalCorrection.pursueActivity(level, actor, actuation)) {
             boolean report = overtaken && !overtakenReported;
@@ -162,11 +182,13 @@ final class FrontierV3OwnedActivityNavigation {
     }
     private void clear() {
         if (preparing != null) preparing.cancel(false);
+        geographicSteering.clear(); geographicOrder = null;
         preparing = null; preparingGoal = null; preparedGoal = null; knowledge = null; knowledgeGeometry = null; overtakenReported = false;
     }
     private final class Navigation implements FrontierV3ActuationNavigation {
         public boolean permitsMovement(MovementOrder order) { return false; }
-        public boolean permitsActivityGoal(MovementOrder order) { return goal().filter(value -> value.order().equals(order)).isPresent(); }
+        public boolean permitsActivityGoal(MovementOrder order) { return goal().filter(value -> value.order().equals(order) || geographicOrder != null && geographicOrder.equals(order)
+                    && ActorMovement.sameGoalIdentity(value.order(), order)).isPresent(); }
         public PedestrianTraversalPolicy traversal() { return KnownPedestrianPreferences.of(environment.geometry().bootstrap()); }
         public Optional<TravelPace> pace() {
             return goal().map(goal -> goal.pace().orElseGet(() -> resident.authorityView().flatMap(value -> value.state().profile())
@@ -178,6 +200,6 @@ final class FrontierV3OwnedActivityNavigation {
         public void requireWaiting(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, ActorActuationId captured) { throw new IllegalArgumentException("activity has no addressed service courtesy claim"); }
         public KnownPedestrianRouteKnowledge waitingKnowledge(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, SurfaceAnchor origin) { throw new IllegalArgumentException("activity has no addressed service courtesy claim"); }
         public Optional<KnownPedestrianRouteKnowledge> movementKnowledge(MovementOrder order) { return Optional.empty(); }
-        public Optional<KnownPedestrianRouteKnowledge> activityKnowledge(MovementOrder order) { return preparedGoal != null && preparedGoal.order().equals(order) && permitsActivityGoal(order) ? Optional.ofNullable(knowledge) : Optional.empty(); }
+        public Optional<KnownPedestrianRouteKnowledge> activityKnowledge(MovementOrder order) { return preparedGoal != null && (preparedGoal.order().equals(order) || geographicOrder != null && geographicOrder.equals(order)) && permitsActivityGoal(order) ? Optional.ofNullable(knowledge) : Optional.empty(); }
     }
 }

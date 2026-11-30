@@ -10,11 +10,11 @@ import java.util.*;
 public final class NavigationGeometryCodec {
     private NavigationGeometryCodec() { }
     static void write(DataOutputStream out, NavigationGeometryState value) throws IOException {
-        out.writeLong(value.revision()); writeCells(out, value.cells()); writeDefinitions(out, value.definitions());
+        out.writeLong(value.revision()); writeCells(out, value.cells()); writeDefinitions(out, value.definitions()); writePassages(out, value.passages());
     }
     static NavigationGeometryState read(DataInputStream in) throws IOException {
         return new NavigationGeometryState(in.readLong(), readCells(in, Integer.MAX_VALUE),
-                readDefinitions(in, NavigationGeometryState.MAX_DEFINITIONS));
+                readDefinitions(in, NavigationGeometryState.MAX_DEFINITIONS), NavigationGeometryState.empty().surveys(), readPassages(in));
     }
     /** The stopped-world cache retains native surveys as well as the overlays
      * fencing later edits. Leave the legacy world-state grammar unchanged. */
@@ -29,13 +29,41 @@ public final class NavigationGeometryCodec {
         // from decoded entries without allocating against an unchecked count.
         var cells = readCells(in, Integer.MAX_VALUE, false);
         var definitions = readDefinitions(in, NavigationGeometryState.MAX_DEFINITIONS);
+        var passages = readPassages(in);
         int size = in.readInt();
         if (size < 0 || size > io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain.MAX_TILES)
             throw new IllegalArgumentException("unbounded navigation survey checkpoint");
         var surveyed = NavigationGeometryState.empty();
         for (int i = 0; i < size; i++) surveyed = surveyed.surveyed(SurveyedTerrainCodec.read(in, 1));
         if (surveyed.surveys().size() != size) throw new IllegalArgumentException("duplicate checkpoint survey column");
-        return new NavigationGeometryState(revision, cells, definitions, surveyed.surveys());
+        return new NavigationGeometryState(revision, cells, definitions, surveyed.surveys(), passages);
+    }
+    private static void writePassages(DataOutputStream out, Set<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea> passages) throws IOException {
+        out.writeInt(passages.size());
+        for (var value : passages.stream().sorted(Comparator.comparing((io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea p) -> p.geography())
+                .thenComparingInt(p -> p.area().minX()).thenComparingInt(p -> p.area().minZ()).thenComparingInt(p -> p.observedProfile().widthMicros())).toList()) {
+            out.writeUTF(value.geography()); var area = value.area(); out.writeInt(area.minX()); out.writeInt(area.minZ()); out.writeInt(area.width()); out.writeInt(area.depth());
+            var profile = value.observedProfile(); out.writeInt(profile.widthMicros()); out.writeInt(profile.heightMicros());
+            out.writeInt(profile.stepUpBlocks()); out.writeInt(profile.dropBlocks()); out.writeBoolean(profile.operatesPassages());
+            out.writeInt(profile.capabilities().size()); for (var capability : profile.capabilities().stream().sorted().toList()) out.writeByte(FrontierWireTags.tag(capability));
+            FrontierWorldStateCodec.writePosition(out, value.attemptedFrom().support()); FrontierWorldStateCodec.writePosition(out, value.attemptedTo().support()); out.writeLong(value.learnedAtTick());
+        }
+    }
+    private static Set<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea> readPassages(DataInputStream in) throws IOException {
+        int count = in.readInt();
+        if (count < 0 || count > SimulationCapacity.MAX_SPATIAL_REGIONS) throw new IOException("unbounded passage refinement catalogue");
+        var passages = new HashSet<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea>();
+        for (int index = 0; index < count; index++) {
+            var geography = in.readUTF(); var area = new WorldBounds(in.readInt(), in.readInt(), in.readInt(), in.readInt());
+            int width = in.readInt(), height = in.readInt(), up = in.readInt(), down = in.readInt(); boolean doors = in.readBoolean(); int kinds = in.readInt();
+            if (kinds < 1 || kinds > TraversalCapability.values().length) throw new IOException("invalid passage traversal profile");
+            var capabilities = EnumSet.noneOf(TraversalCapability.class);
+            for (int kind = 0; kind < kinds; kind++) if (!capabilities.add(FrontierWireTags.require(TraversalCapability.class, in.readUnsignedByte()))) throw new IOException("duplicate passage capability");
+            var profile = new io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile(width, height, up, down, capabilities, doors);
+            if (!passages.add(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea(geography, area, profile,
+                    new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)), new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)), in.readLong()))) throw new IOException("duplicate passage refinement");
+        }
+        return Set.copyOf(passages);
     }
     private static void writeCells(DataOutputStream out, Map<BlockPosition, NavigationObservation> cells) throws IOException {
         out.writeInt(cells.size());

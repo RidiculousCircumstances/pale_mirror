@@ -20,11 +20,17 @@ public final class TravelCorridor {
     private final List<Double> costs;
     private final double[] cumulative;
     private final int hash;
+    private final io.farfrontier.palemirror.frontier.v3.model.WorldBounds envelope;
     public TravelCorridor(String geography, List<Point> points, List<Double> costs) {
         this.geography = Objects.requireNonNull(geography);
         this.points = List.copyOf(points); this.costs = List.copyOf(costs);
         if (geography.isBlank() || points.isEmpty() || points.size() > MAX_POINTS || costs.size() != points.size() - 1)
             throw new IllegalArgumentException("corridor needs its geography, points and one cost per leg");
+        int minX = (int) Math.floor(points.stream().mapToDouble(Point::x).min().orElseThrow());
+        int minZ = (int) Math.floor(points.stream().mapToDouble(Point::z).min().orElseThrow());
+        int maxX = (int) Math.floor(points.stream().mapToDouble(Point::x).max().orElseThrow());
+        int maxZ = (int) Math.floor(points.stream().mapToDouble(Point::z).max().orElseThrow());
+        envelope = new io.farfrontier.palemirror.frontier.v3.model.WorldBounds(minX, minZ, Math.addExact(Math.subtractExact(maxX, minX), 1), Math.addExact(Math.subtractExact(maxZ, minZ), 1));
         cumulative = new double[points.size()];
         for (int n = 0; n < costs.size(); n++) {
             double cost = costs.get(n);
@@ -35,6 +41,7 @@ public final class TravelCorridor {
         }
         hash = Objects.hash(geography, this.points, this.costs);
     }
+    public io.farfrontier.palemirror.frontier.v3.model.WorldBounds envelope() { return envelope; }
     public String geography() { return geography; }
     public List<Point> points() { return points; }
     /** Equivalent distance: ordinary pace converts this work to elapsed game ticks. */
@@ -45,10 +52,32 @@ public final class TravelCorridor {
         int index = Arrays.binarySearch(cumulative, Math.min(work, totalCost()));
         return index >= 0 ? index : -index - 2;
     }
+    /** Project a physical pose back onto this advisory polyline; the pose itself is never relocated. */
+    public double closestWork(Point point) {
+        double bestDistance = Double.POSITIVE_INFINITY, bestWork = 0;
+        for (int index = 0; index + 1 < points.size(); index++) {
+            var a = points.get(index); var b = points.get(index + 1);
+            double dx = b.x() - a.x(), dy = b.y() - a.y(), dz = b.z() - a.z();
+            double lengthSquared = dx * dx + dy * dy + dz * dz;
+            double fraction = Math.clamp(((point.x() - a.x()) * dx + (point.y() - a.y()) * dy + (point.z() - a.z()) * dz) / lengthSquared, 0, 1);
+            double distance = point.distance(a.between(b, fraction));
+            if (distance < bestDistance) { bestDistance = distance; bestWork = cumulative[index] + fraction * costs.get(index); }
+        }
+        return bestWork;
+    }
     public Point pointAt(double work) {
         int index = legAt(work);
         return index == points.size() - 1 ? points.getLast()
                 : points.get(index).between(points.get(index + 1), (work - cumulative[index]) / costs.get(index));
+    }
+    /** Stop a forecast before a local refinement boundary, retaining the same geometric prefix and cost. */
+    public TravelCorridor prefix(double work) {
+        if (!Double.isFinite(work) || work < 0 || work > totalCost()) throw new IllegalArgumentException("invalid corridor prefix");
+        if (work == totalCost()) return this;
+        int end = legAt(work); var route = new ArrayList<>(points.subList(0, end + 1));
+        var weights = new ArrayList<>(costs.subList(0, end));
+        if (work > cumulative[end]) { route.add(pointAt(work)); weights.add(work - cumulative[end]); }
+        return new TravelCorridor(geography, route, weights);
     }
     public double distance() {
         double result = 0;

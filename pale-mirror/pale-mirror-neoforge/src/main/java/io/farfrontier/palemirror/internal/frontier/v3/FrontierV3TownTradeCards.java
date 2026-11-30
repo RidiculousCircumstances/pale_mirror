@@ -86,7 +86,7 @@ final class FrontierV3TownTradeCards {
             if (group == null) lines.add("Group record unavailable");
             else {
                 lines.add("Members: " + group.members().size() + " · " + group.phase().name().toLowerCase(Locale.ROOT));
-                group.journey().ifPresent(journey -> lines.add("Route: " + journey.cursor() + "/" + (journey.route().size() - 1) + " nodes"));
+                group.journey().ifPresent(journey -> lines.add(journey.corridor().isPresent() ? "Geographic corridor: " + journey.waypointCount() + " waypoints" : "Local route: " + journey.cursor() + "/" + (journey.route().size() - 1) + " nodes"));
             }
             lines.add(mission.transportAssetId().isPresent() ? "Pack animal assigned" : "Carried by residents");
             var cargo = new TreeMap<String, Integer>();

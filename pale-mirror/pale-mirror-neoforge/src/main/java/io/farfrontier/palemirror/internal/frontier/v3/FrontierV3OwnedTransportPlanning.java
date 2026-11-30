@@ -11,7 +11,8 @@ import java.util.concurrent.CompletableFuture;
 
 /** Retained common route preparation for the actual surviving roster. */
 final class FrontierV3OwnedTransportPlanning {
-    private record Step(Optional<UnitGroup.Journey> journey, Set<PedestrianGeometryRevision.Region> regions) {
+    private record Step(Optional<UnitGroup.Journey> journey, Set<PedestrianGeometryRevision.Region> regions, Optional<FrontierV3GeographicTravel.Waiting> forecastWait) {
+        Step(Optional<UnitGroup.Journey> journey, Set<PedestrianGeometryRevision.Region> regions) { this(journey, regions, Optional.empty()); }
         static final Step NO_ROUTE = new Step(Optional.empty(), Set.of());
     }
     private static final class Task {
@@ -23,7 +24,10 @@ final class FrontierV3OwnedTransportPlanning {
         UnitNavigationProfile profile;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         boolean waiting, blocked;
-        Task(TransportJob job, Map<SubjectId, TransportReview.Member> members, FrontierWorldState geometry) {
+        final FrontierV3GeographicTravel geography;
+        FrontierV3GeographicTravel.Waiting forecastWait;
+        Task(TransportJob job, Map<SubjectId, TransportReview.Member> members, FrontierWorldState geometry, FrontierV3GeographicTravel geography) {
+            this.geography = geography;
             this.job = job; this.members = Map.copyOf(members); this.geometry = geometry; latest = geometry;
             origins = origins(members);
             var points = new ArrayList<>(origins.values());
@@ -51,9 +55,23 @@ final class FrontierV3OwnedTransportPlanning {
             var order = new MovementOrder(job.id(), departure.actorId(), job.group().goalOrdinal() + 1, job.group().revision() + 1, List.of(destination),
                     TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
             try {
-                var route = knowledge.plannedSegment(origins.get(departure.actorId()), order);
+                var origin = origins.get(departure.actorId());
+                if (Math.hypot((double) origin.x() - destination.x(), (double) origin.z() - destination.z()) > 96) {
+                    var body = members.get(departure.actorId()).body(); var contact = body.body().location().contact();
+                    var from = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(contact.x(), contact.feetY(), contact.z());
+                    var estimate = geography.estimate(from, List.of(destination));
+                    var stations = GroupFormation.atDestination(living, destination, knowledge, geometry.bootstrap().ruleset().expedition().formationSpacing());
+                    var journey = UnitGroup.Journey.geographic(destination, estimate.corridor(), stations);
+                    var points = new ArrayList<>(stations.values()); points.addAll(origins.values());
+                    return Optional.of(new Step(Optional.of(journey), KnownPedestrianRouteKnowledge.geometryFootprint(points, profile.footprintRadius() + 3)));
+                }
+                var route = knowledge.plannedSegment(origin, order);
                 var journey = GroupFormation.first(living, destination, route, knowledge, geometry.bootstrap().ruleset().expedition().formationSpacing());
                 return Optional.of(new Step(Optional.of(journey), KnownPedestrianRouteKnowledge.geometryFootprint(journey.route(), profile.footprintRadius() + 3)));
+            } catch (FrontierV3GeographicTravel.Waiting wait) {
+                return Optional.of(new Step(Optional.empty(), Set.of(), Optional.of(wait)));
+            } catch (FrontierV3GeographicTravel.Unavailable unavailable) {
+                return Optional.of(Step.NO_ROUTE);
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                 return unavailable.awaitable() ? Optional.empty() : Optional.of(Step.NO_ROUTE);
             }
@@ -65,7 +83,7 @@ final class FrontierV3OwnedTransportPlanning {
         var geometry = environment.geometry();
         if (task != null && (!task.job.id().equals(job.id()) || task.job.phase() != job.phase() || task.job.group().revision() != job.group().revision()
                 || !task.origins.equals(origins(members)) || !task.job.cargo().equals(job.cargo()))) clear();
-        if (task == null) task = new Task(job, members, geometry);
+        if (task == null) task = new Task(job, members, geometry, environment.geographicTravel().orElseThrow());
         var cursor = task;
         if (cursor.future == null) {
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.latest, geometry)) cursor.blocked = false;
@@ -74,11 +92,21 @@ final class FrontierV3OwnedTransportPlanning {
             cursor.latest = geometry;
         }
         if (cursor.blocked) return Optional.empty();
+        if (cursor.forecastWait != null) {
+            if (cursor.forecastWait.dependency.filter(value -> !value.isDone()).isPresent()) return Optional.empty();
+            cursor.forecastWait = null;
+        }
         if (cursor.waiting) { if (!FrontierV3ResidentNavigation.nativeReady(cursor.key)) return Optional.empty(); cursor.waiting = false; }
         if (cursor.future != null) {
             if (!cursor.future.isDone()) return Optional.empty(); var result = cursor.future.join(); cursor.future = null;
             if (result.observation().result().isPresent()) {
                 var step = result.observation().result().orElseThrow();
+                if (step.forecastWait().isPresent()) {
+                    cursor.forecastWait = step.forecastWait().orElseThrow();
+                    cursor.forecastWait.dependency.ifPresent(value -> value.whenComplete((ignored, failure) -> ready.run()));
+                    if (cursor.forecastWait.dependency.isEmpty()) ready.run();
+                    return Optional.empty();
+                }
                 if (step.journey().isPresent()) {
                     if (KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, geometry, step.regions())) {
                         clear(); return step.journey();
