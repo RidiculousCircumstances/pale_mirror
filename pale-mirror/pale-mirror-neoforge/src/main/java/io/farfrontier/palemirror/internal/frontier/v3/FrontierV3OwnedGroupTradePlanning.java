@@ -20,6 +20,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     // Every buyer gets a small window before admitting additional regional
     // forecasts. The remaining options retain their position in the rotation.
     private static final int MAX_ACTIVE_OPTIONS = 4;
+    private static final String PACK_ANIMAL_REQUIRED = "PACK_ANIMAL_REQUIRED";
     record Participant(ResidentAuthorityState authority, ActorActuationFacts body, Optional<ResidentNutrition> nutrition) {
         Participant {
             Objects.requireNonNull(authority); Objects.requireNonNull(body); Objects.requireNonNull(nutrition);
@@ -466,7 +467,8 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         private void observeProvisioning(ProvisioningFacts facts, ExpeditionProvisioning.Plan plan) {
             provisionObservation = Map.of("foodAvailable", facts.foodAvailable(), "foodRequired", plan.foodItems(),
-                    "foodToLoad", plan.foodToLoad(), "members", facts.roster(), "durationTicks", plan.durationTicks(), "refusal", plan.refusal());
+                    "foodToLoad", plan.foodToLoad(), "members", facts.roster(), "durationTicks", plan.durationTicks(),
+                    "transport", plan.transport(), "refusal", plan.refusal());
         }
         private void requireProvisions(Candidate choice, ExpeditionProvisioning.Plan forecast) {
             if (choice.prospective() || forecast.refusal() != ExpeditionProvisioning.Refusal.FOOD_STOCK
@@ -497,6 +499,8 @@ final class FrontierV3OwnedGroupTradePlanning {
             gate = "PROVISIONING";
             var forecast = forecast(choice, facts, outbound, returning, facts.foodAvailable());
             observeProvisioning(facts, forecast);
+            if (forecast.transport() == ExpeditionProvisioning.Transport.PACK_ANIMAL && choice.asset().isEmpty())
+                return refuse(PACK_ANIMAL_REQUIRED);
             boolean provisioned = forecast.feasible();
             if (!provisioned && !canPriceWithoutProvisions(choice, facts, forecast, outbound, returning))
                 return refuse("PROVISIONING_" + forecast.refusal());
@@ -869,6 +873,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                         cursor.complete = true; cursor.retryAt = tick + retryInterval(input); FrontierV3ResidentNavigation.releaseNative(cursor.key);
                         var selected = step.job().filter(value -> value.agreement().expiresAt() > tick);
                         if (selected.isPresent()) { clear(); selectedTask = cursor; return selected; }
+                        if (cursor.lastRefusal.equals(PACK_ANIMAL_REQUIRED)) preferPackAlternative(cursor, currentOptions, input);
                         continue;
                     }
                     FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
@@ -916,6 +921,29 @@ final class FrontierV3OwnedGroupTradePlanning {
             clear(); retryAfter = tick + retryInterval(input);
         }
         return Optional.empty();
+    }
+    /** A confirmed road may exceed the walking crew's own food capacity. Give an
+     * existing real pack option a turn without inheriting the walking proof. */
+    private void preferPackAlternative(Task pedestrian, List<Candidate> options, Input input) {
+        var walking = pedestrian.candidates.getFirst();
+        if (walking.ask().limit().raw() > CommercialWait.availableCash(input)) return;
+        var eligible = new HashSet<OptionKey>();
+        for (var choice : options) if (choice.asset().isPresent() && choice.prospective() == walking.prospective()
+                && choice.seller().trade().owner().equals(walking.seller().trade().owner())
+                && choice.home().transport().owner().equals(walking.home().transport().owner())
+                && choice.ask().itemKind().equals(walking.ask().itemKind())) eligible.add(OptionKey.of(choice));
+        int next = -1;
+        for (int index = 0; index < tasks.size(); index++) {
+            var option = tasks.get(index);
+            if (option.complete || option.commercialWait != null || !eligible.contains(OptionKey.of(option.candidates.getFirst()))) continue;
+            if (option.waiting || option.future != null) return;
+            if (next == -1) next = index;
+        }
+        if (next != -1) {
+            nextTask = next;
+            nextInspectionTask = next;
+            ready.run();
+        }
     }
     private int readyTaskIndex() {
         for (int offset = 0; offset < tasks.size(); offset++) {
