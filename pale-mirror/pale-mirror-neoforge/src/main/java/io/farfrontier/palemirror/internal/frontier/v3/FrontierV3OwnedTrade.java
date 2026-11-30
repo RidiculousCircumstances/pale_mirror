@@ -110,11 +110,12 @@ final class FrontierV3OwnedTrade {
                 if (receipt.accepted()) ready.run(); return;
             }
             if (group.advance(level, state)) { owner.opportunity = false; return; }
-            if (job == null && quote(level, environment, state, finance)) return;
             if (job == null) {
+                var input = manufacturing(level.getGameTime());
+                if (quote(level, environment, state, finance, input)) return;
                 // A one-person trip is also an expedition: the existing transport
                 // owner provisions real food before departure and replenishes it.
-                group.prepare(level, environment, state, finance, manufacturing(level.getGameTime()));
+                group.prepare(level, environment, state, finance, input);
                 owner.opportunity = false; group.offer(level, state); return;
             }
             var economy = bindings.economies().get(owner.owner.subject()).state().orElse(null); if (economy == null) return;
@@ -200,17 +201,25 @@ final class FrontierV3OwnedTrade {
                     .mapToInt(account -> ledger.unclaimedQuantity(account.id(), owner.owner.subject(), food.itemKind())).sum();
             return carried < required;
         }
-        boolean quote(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance) {
+        boolean quote(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance,
+                FrontierV3OwnedManufacturing.Input input) {
             if (quotation != null) {
-                if (!quotation.isDone()) return true; var next = quotation.join(); quotation = null; long revision = quoteRevision;
+                // The currently published quote remains usable while its
+                // successor is being calculated. Only submission owns the
+                // shared trade-owner reply slot.
+                if (!quotation.isDone()) return false;
+                var next = quotation.join(); quotation = null; long revision = quoteRevision;
                 pendingQuoteView = next.view();
                 reply = FrontierV3RetainedOwnerAsk.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor,
                         answer -> new PersistentTrade.Quote(revision, next.participant(), next.intents(), next.expires(), answer), system,
                         FrontierV3StoredTerrainInspection.loadExecutor(level), owner::failed, error -> reportReplyWait("quote"), Duration.ofSeconds(3));
+                ActivityTrace.record(FrontierV3ActivityTrace.scope(level, owner.owner.subject()), null, "trade-quote", ActivityTrace.Kind.DECISION,
+                        "SUBMITTED", "", owner.owner.subject().value(), level.getGameTime(), revision, "ADVISORY",
+                        Map.of("intents", next.intents().size(), "marketRevision", pendingMarketRevision));
                 quoteReply = true; reply.whenComplete((ignored, failure) -> ready.run()); return true;
             }
             if (level.getGameTime() < nextQuote && group.priceRevision() == quotedMarketRevision) return false;
-            var input = manufacturing(level.getGameTime()); var stock = destination.state().orElseThrow(); long tick = level.getGameTime();
+            var stock = destination.state().orElseThrow(); long tick = level.getGameTime();
             var priceSnapshots = homes.stream().map(home -> home.group.pricing(tick)).toList();
             var peers = new HashMap<SubjectId, GoodsParticipantView>();
             for (var home : homes) if (home.quotedView != null && home.owner.state().filter(value -> value.quoteExpires() > tick).isPresent()) {
@@ -232,9 +241,13 @@ final class FrontierV3OwnedTrade {
                             traceQuoteOffers(scope, state, result, offers, tick, marketRevision, input.economy().production());
                         }
                         return Optional.of(result);
-                    }).ifPresent(value -> { quoteRevision = state.revision(); pendingMarketRevision = marketRevision; quotation = value;
-                            value.whenComplete((ignored, failure) ->
-                            ready.run()); }); return true;
+                    }).ifPresent(value -> {
+                        quoteRevision = state.revision(); pendingMarketRevision = marketRevision; quotation = value;
+                        ActivityTrace.record(scope, null, "trade-quote", ActivityTrace.Kind.DECISION, "PREPARING", "",
+                                owner.owner.subject().value(), tick, state.revision(), "ADVISORY", Map.of("marketRevision", marketRevision));
+                        value.whenComplete((ignored, failure) -> ready.run());
+                    });
+            return false;
         }
         private void traceQuoteChanges(ActivityTrace.Scope scope, TradeOwnerState state, TradeQuotePlanning.Quote quote,
                 ResourceStockState stock, OwnedProductionDemand.Result needs, Optional<SettlementProductionPlan> accepted, long tick) {
