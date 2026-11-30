@@ -621,6 +621,15 @@ class CultivationOwnerContinuationTest {
         var order = new ActorContainerItemOrder(job.id(), job.actor(), ActorContainerItemOrder.Direction.PLACE,
                 new ActorContainerItemOrder.Portion.Fungible(cargo.id(), cargo.custody(), ContainerResourceAccounts.id(destination), destination, Optional.empty(), "minecraft:wheat", cargo.lotQuantities()),
                 new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(destination.containerId()), job.toolReturn().endpoint().station(), cargo.actorPresentation().orElseThrow(), 1, 1);
+        var waitingRecipient = new CultivationWorkReview.Input(job.actor(), Optional.of(retained), authority, f.resources().body(), economy, tool, stock, Optional.empty(), input.coldActor(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, true, 64, 4, Optional.empty(), Optional.empty());
+        cleared = CultivationWorkReview.review(cleared, rules, waitingRecipient).orElseThrow().apply(cleared);
+        cleared = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(cleared));
+        retained = cleared.jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.SELECT_STORE, retained.phase());
+        var changedDemand = new CultivationWorkReview.Input(job.actor(), Optional.of(retained), authority, f.resources().body(), economy, tool, stock, Optional.empty(), input.coldActor(),
+                Optional.empty(), Optional.of(next.target()), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 4, Optional.empty(), Optional.empty());
+        assertTrue(CultivationWorkReview.review(cleared, rules, changedDemand).isEmpty(), "new work advice cannot revoke an already chosen harvest dispatch while its receiver is pending");
         var delivery = new CultivationWorkReview.Input(job.actor(), Optional.of(retained), authority, f.resources().body(), economy, tool, stock, Optional.empty(), input.coldActor(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), Optional.empty(), Optional.empty(), false, false, true, 64, 4, Optional.empty(), Optional.empty());
         var departing = CultivationWorkReview.review(cleared, rules, delivery).orElseThrow().apply(cleared);
@@ -642,7 +651,7 @@ class CultivationOwnerContinuationTest {
                 Optional.empty(), Optional.empty(), Optional.empty(), true, true, true, 64, 5, Optional.empty(), Optional.empty());
         var retry = CultivationWorkReview.review(departing, rules, refusedRoute).orElseThrow().apply(departing);
         var reselecting = retry.jobs().get(job.actor());
-        assertEquals(CultivationJob.Phase.SELECT_CELL, reselecting.phase());
+        assertEquals(CultivationJob.Phase.SELECT_STORE, reselecting.phase());
         assertTrue(reselecting.delivery().isEmpty());
         assertEquals(travelling.cargoAccount(), reselecting.cargoAccount());
         assertEquals(Optional.of(f.resources().claim()), tool.reservation());

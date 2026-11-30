@@ -98,7 +98,7 @@ final class FrontierV3TemporalFields implements AutoCloseable {
         if (closing(job)) return Stage.CLOSE;
         return switch (job.phase()) {
             case ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL -> Stage.EQUIP;
-            case TO_STORE, DEPOSIT -> Stage.DEPOSIT;
+            case SELECT_STORE, TO_STORE, DEPOSIT -> Stage.DEPOSIT;
             default -> Stage.CULTIVATE;
         };
     }

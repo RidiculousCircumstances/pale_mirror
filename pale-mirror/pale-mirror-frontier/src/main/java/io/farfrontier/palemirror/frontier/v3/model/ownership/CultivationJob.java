@@ -14,14 +14,14 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
         Optional<ResidentAuthorityChange.Release> release, long changedAt) {
     public enum Phase {
         ADMITTING(1), RESERVING_TOOL(2), TO_TOOL(3), TAKE_TOOL(4), SELECT_CELL(5), TO_CELL(6), WORK(7), EFFECT(8), ACKNOWLEDGE(9),
-        TO_STORE(10), DEPOSIT(11), TO_RETURN_TOOL(12), RETURN_TOOL(13), RELEASE_TOOL(14), CLEARING(15), RELEASING(16);
+        TO_STORE(10), DEPOSIT(11), TO_RETURN_TOOL(12), RETURN_TOOL(13), RELEASE_TOOL(14), CLEARING(15), RELEASING(16), SELECT_STORE(17);
         private final int tag;
         Phase(int tag) { this.tag = tag; }
         public int wireTag() { return tag; }
         public static Phase require(int tag) {
             return switch (tag) {
                 case 1 -> ADMITTING; case 2 -> RESERVING_TOOL; case 3 -> TO_TOOL; case 4 -> TAKE_TOOL; case 5 -> SELECT_CELL; case 6 -> TO_CELL; case 7 -> WORK; case 8 -> EFFECT;
-                case 9 -> ACKNOWLEDGE; case 10 -> TO_STORE; case 11 -> DEPOSIT; case 12 -> TO_RETURN_TOOL; case 13 -> RETURN_TOOL; case 14 -> RELEASE_TOOL; case 15 -> CLEARING; case 16 -> RELEASING;
+                case 9 -> ACKNOWLEDGE; case 10 -> TO_STORE; case 11 -> DEPOSIT; case 12 -> TO_RETURN_TOOL; case 13 -> RETURN_TOOL; case 14 -> RELEASE_TOOL; case 15 -> CLEARING; case 16 -> RELEASING; case 17 -> SELECT_STORE;
                 default -> throw new IllegalArgumentException("unknown field work phase");
             };
         }

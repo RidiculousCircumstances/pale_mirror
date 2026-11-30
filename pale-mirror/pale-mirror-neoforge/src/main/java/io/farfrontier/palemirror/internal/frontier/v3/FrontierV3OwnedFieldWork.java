@@ -619,7 +619,7 @@ final class FrontierV3OwnedFieldWork {
         var cropKind = state.fields().declarations().get(retained.site()).kind();
         var consumerBatch = demandAdvice.map(value -> value.batches().get(cropKind)).orElse(new OwnedCropDemand.DeliveryBatch(64, 64));
         var process = job == null ? CultivationProcessControl.Operation.LOCAL : fieldPilot.operation(job);
-        boolean atWorkBoundary = job != null && job.phase() == CultivationJob.Phase.SELECT_CELL && job.stock().isEmpty();
+        boolean atWorkBoundary = job != null && (job.phase() == CultivationJob.Phase.SELECT_CELL || job.phase() == CultivationJob.Phase.SELECT_STORE) && job.stock().isEmpty();
         var currentStock = resources.state().orElseThrow();
         int cargoQuantity = 0;
         OwnedCropDemand.Dispatch dispatch = null;
@@ -632,7 +632,7 @@ final class FrontierV3OwnedFieldWork {
             if (held != null) cargoQuantity = held.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
         }
         // Dispatching the current load cannot depend on finding the next cell.
-        boolean delivering = atWorkBoundary && (process == CultivationProcessControl.Operation.DEPOSIT && cargoQuantity > 0
+        boolean delivering = atWorkBoundary && (job.phase() == CultivationJob.Phase.SELECT_STORE || process == CultivationProcessControl.Operation.DEPOSIT && cargoQuantity > 0
                 || process == CultivationProcessControl.Operation.LOCAL && cargoQuantity >= dispatch.quantity());
         if (atWorkBoundary && admissionOpen && !delivering && process != CultivationProcessControl.Operation.CLOSE) {
             // Existing effects and transfers settle without this advice. Only
@@ -777,8 +777,8 @@ final class FrontierV3OwnedFieldWork {
                 ordinary ? "PERMITTED" : "NOT_PERMITTED", "ACTUAL_REVIEW_INPUT", actor.value(), level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : coldActor.isPresent() ? "COLD" : "UNOBSERVED",
                 Map.of("window", readiness.householdKnown() ? readiness.window().name() : "NO_HOUSEHOLD", "hungry", readiness.checked() ? Boolean.toString(readiness.hungry()) : "NOT_CHECKED",
                         "foodStockAbsent", readiness.checked() && readiness.hungry() ? Boolean.toString(readiness.foodStockAbsent()) : "NOT_CHECKED", "stockRevision", resources.state().orElseThrow().revision()));
-        var deposit = job != null && job.phase() == CultivationJob.Phase.SELECT_CELL
-                && (process == CultivationProcessControl.Operation.LOCAL || process == CultivationProcessControl.Operation.DEPOSIT
+        var deposit = job != null && (job.phase() == CultivationJob.Phase.SELECT_CELL || job.phase() == CultivationJob.Phase.SELECT_STORE)
+                && (job.phase() == CultivationJob.Phase.SELECT_STORE || process == CultivationProcessControl.Operation.LOCAL || process == CultivationProcessControl.Operation.DEPOSIT
                     || process == CultivationProcessControl.Operation.CLOSE)
                 ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount(), List.of(job.returnTo()), true),
                 coldActor.isPresent()) : Optional.<ActorContainerItemOrder>empty();
@@ -822,7 +822,7 @@ final class FrontierV3OwnedFieldWork {
                     !item.retired() && FieldEquipment.requirements(cropKind).serviceable(bootstrap.ruleset().tools(), item.item()),
                     eligibleCells, waitingCells, cargoQuantity, dispatchBatch), level.getGameTime());
             if (traceScope != null) ActivityTrace.record(traceScope, retained.admission().successor(), "field-dispatch", ActivityTrace.Kind.DECISION,
-                    "SELECT_CELL", "CURRENT_CONSUMER_BUFFER", retained.id().value(), level.getGameTime(), state.revision(), "",
+                    job.phase().name(), "CURRENT_CONSUMER_BUFFER", retained.id().value(), level.getGameTime(), state.revision(), "",
                     Map.of("crop", cropKind.name(), "consumerBatch", consumerBatch.minimum(), "desiredBuffer", dispatch.desiredBuffer(), "committed", dispatch.committed(), "stored", dispatch.stored(), "producerCargo", dispatch.producerCargo(), "dispatchBatch", dispatchBatch));
         }
         var unreachable = Optional.<ResourceFieldWorkTarget>empty();
@@ -906,11 +906,17 @@ final class FrontierV3OwnedFieldWork {
             send(home, owner, reply -> new PersistentCultivation.ReviewWorks(reviews, reply));
         } else if (!pending.isEmpty()) bindings.economicCompletionReady(owner.owner);
     }
+    /** Held output can request dispatch before unrelated next-cell advice is ready. */
+    private boolean hasHarvest(CultivationOwnerState state, CultivationJob job) {
+        var stock = bindings.resources().get(state.owner().subject()).state().orElse(null);
+        var cargo = stock == null ? null : stock.resources().accounts().get(job.cargoAccount());
+        return cargo != null && !cargo.lotQuantities().isEmpty();
+    }
     private boolean currentReady(CultivationOwnerState state, Home home, CultivationJob job) {
-        if (job.stock().isPresent()) return true;
+        if (job.stock().isPresent() || job.phase() == CultivationJob.Phase.SELECT_STORE) return true;
         if (job.phase() == CultivationJob.Phase.SELECT_CELL) {
             var control = fieldPilot.operation(job);
-            return home.selections.containsKey(job.actor()) || control == CultivationProcessControl.Operation.CLOSE
+            return hasHarvest(state, job) || home.selections.containsKey(job.actor()) || control == CultivationProcessControl.Operation.CLOSE
                     || control == CultivationProcessControl.Operation.DEPOSIT;
         }
         if (job.phase() == CultivationJob.Phase.EFFECT || job.phase() == CultivationJob.Phase.ACKNOWLEDGE)
@@ -1002,7 +1008,7 @@ final class FrontierV3OwnedFieldWork {
         var calculation = new FrontierV3FieldSelections(requests, home.fieldRules);
         environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.ORDINARY, calculation::advance).ifPresent(future -> {
             home.selectionJobs.putAll(expected); home.selecting = future; home.selectingActors = Set.copyOf(expected.keySet());
-            expected.forEach((actor, job) -> { if (job.phase() == CultivationJob.Phase.SELECT_CELL) home.readyActors.remove(actor); });
+            expected.forEach((actor, job) -> { if (job.phase() == CultivationJob.Phase.SELECT_CELL && !hasHarvest(state, job)) home.readyActors.remove(actor); });
             future.whenComplete((ignored, failure) -> home.currentReady.run());
         });
     }

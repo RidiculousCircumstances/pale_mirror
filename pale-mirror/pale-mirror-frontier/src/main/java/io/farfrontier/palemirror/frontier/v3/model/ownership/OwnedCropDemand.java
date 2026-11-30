@@ -94,13 +94,13 @@ public final class OwnedCropDemand {
             if (field.fields().declarations().get(job.site()).kind() != crop) continue;
             var account = stock.resources().accounts().get(job.cargoAccount());
             int held = account == null ? 0 : stock.resources().unclaimedQuantity(account.id(), field.owner().subject(), crop.resourceKind());
-            if (job.phase() == CultivationJob.Phase.TO_STORE || job.phase() == CultivationJob.Phase.DEPOSIT || admittedDepartures.contains(job.actor())) committed = Math.addExact(committed, held);
+            if (job.phase() == CultivationJob.Phase.SELECT_STORE || job.phase() == CultivationJob.Phase.TO_STORE || job.phase() == CultivationJob.Phase.DEPOSIT || admittedDepartures.contains(job.actor())) committed = Math.addExact(committed, held);
             else switch (job.phase()) {
                 case ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL, SELECT_CELL, TO_CELL, WORK, EFFECT, ACKNOWLEDGE -> {
                     producers++;
                     if (job.phase() == CultivationJob.Phase.SELECT_CELL && held > 0) ready.put(job.actor(), held);
                 }
-                case TO_STORE, DEPOSIT, TO_RETURN_TOOL, RETURN_TOOL, RELEASE_TOOL, CLEARING, RELEASING -> { }
+                case SELECT_STORE, TO_STORE, DEPOSIT, TO_RETURN_TOOL, RETURN_TOOL, RELEASE_TOOL, CLEARING, RELEASING -> { }
             }
         }
         int covered = Math.addExact(stored, committed);

@@ -253,3 +253,18 @@ roundtrip on unavailable merchandise. Pure owner/codec checks exercise reservati
 before any journey, exclusion of competing local use, snapshot recovery and both
 reservation releases without creating/deleting stock. Native successful payment
 and regional balance remain open.
+
+
+A later normal20TPS economic cut isolated the crop handoff: Clearwater owned329
+wheat but none was unclaimed in storage. Actual carried accounts held roughly
+15–25 each. A bounded native trace showed the selected worker's dispatch threshold
+changing1→63 while receiving preparation still enumerated contacts; the worker
+resumed cells and its new origin invalidated the unfinished receiving search.
+The owner now retains SELECT_STORE before waiting for a recipient. Its exact held
+cargo remains committed in cohort advice through route waits, changed demand,
+interruption/recovery and a conclusive approach rejection. The native adapter
+can admit this dispatch before unrelated next-cell preparation completes; it
+continues using the common receiving search and stock transfer. Existing Temporal
+DEPOSIT restores to that same boundary. No transient planner map owns the business
+intent. The owner/codec check exercises pending receiver→changed work advice→same
+held intent→real destination; native flow and sustained balance remain unverified.
