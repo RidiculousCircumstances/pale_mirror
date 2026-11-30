@@ -100,6 +100,10 @@ public final class PedestrianAlternativeRoutes<T> {
             if (!contacts.advance(eligible, budget)) break;
             addContacts(alternatives.get(next), contacts.targets());
             next++;
+            // Publish a bounded prefix before inspecting the rest of a large
+            // catalogue. Pending searches do not suppress discovery of later
+            // alternatives; a ready prefix may already start the real visit.
+            if (sharedSearch && next % window == 0) addSharedGroup();
             contacts = null;
             selectionTurn = true;
         }

@@ -268,3 +268,18 @@ continues using the common receiving search and stock transfer. Existing Tempora
 DEPOSIT restores to that same boundary. No transient planner map owns the business
 intent. The owner/codec check exercises pending receiver→changed work advice→same
 held intent→real destination; native flow and sustained balance remain unverified.
+
+The native retained-dispatch trace confirms24wheat (resident7-11) and26wheat
+(resident7-3) passing SELECT_STORE→TO_STORE→DEPOSIT→SELECT_CELL with actual stock
+adoption and tool closure. Clearwater stored265wheat at308454, from0 in the earlier
+cut; its east oven started7bread, with supplied main/west ovens. This late-workday
+short probe is not a full-cycle capacity comparison or paid-trade acceptance.
+
+Receiving trace also isolated a shared latency source: sharedSearch buffered all
+213warehouse descriptions before publishing its first route group (observed next
+120→204→first query). It now seals a bounded prefix at the existing search window
+and queries it while describing later alternatives. Pending prefix work cannot
+hide later groups. The same consumer-neutral path serves cargo and exact-item
+returns. The focused test confirms a reachable nearby receiver starts before
+all213unrelated alternatives are described; existing refresh/pending/failure
+cases remain green. Native latency and sustained renewal are still separate checks.

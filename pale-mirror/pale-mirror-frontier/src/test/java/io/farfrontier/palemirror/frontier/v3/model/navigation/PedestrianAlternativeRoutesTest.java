@@ -56,6 +56,25 @@ class PedestrianAlternativeRoutesTest {
         fail("pending warehouse hid the reachable warehouse");
     }
 
+    @Test void reachableNearbyReceiverStartsBeforeTheDistantCatalogueIsDescribed() {
+        var described = new AtomicInteger();
+        var routes = PedestrianAlternativeRoutes.sharedSearch(java.util.stream.IntStream.range(0, 213).boxed().toList(), index -> {
+            described.incrementAndGet();
+            return List.of(index == 0 ? READY : GROUND.supportAt(3, 0));
+        }, 8);
+        var queries = new HashSet<List<SurfaceAnchor>>();
+        for (int turn = 0; turn < 100; turn++) {
+            var prepared = PedestrianRoutePlanning.prepareCursor(planner(queries), PedestrianCalculationMemory.empty(), () ->
+                    routes.advance((start, goals) -> PedestrianRouteRequest.toAny(GROUND, start, goals), START, ignored -> true, PreparationSliceBudget.bounded(4)));
+            var selected = prepared.observation().result().flatMap(value -> value);
+            if (selected.isEmpty()) continue;
+            assertEquals(0, selected.orElseThrow().value());
+            assertEquals(READY, selected.orElseThrow().route().destination().orElseThrow());
+            assertTrue(described.get() < 213, "a nearby ready visit must not wait for every unrelated warehouse description");
+            return;
+        }
+        fail("ready receiver never started");
+    }
     @Test void equallyEligibleEndpointsShareOneSearchAndUseItsExactContact() {
         var farther = SurfaceAnchor.at(3, 63, 0);
         var routes = PedestrianAlternativeRoutes.sharedSearch(List.of("pending", "ready", "also-ready"),
