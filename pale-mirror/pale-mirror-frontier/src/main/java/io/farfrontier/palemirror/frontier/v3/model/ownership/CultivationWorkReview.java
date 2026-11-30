@@ -276,6 +276,7 @@ public final class CultivationWorkReview {
             // cell visit. It neither marks the soil unusable nor drops cargo,
             // the hoe, a prepared effect or already performed labour.
             if (job.phase() == CultivationJob.Phase.TO_CELL && input.unreachableTarget().filter(work.target()::equals).isPresent()
+                    && !arrived(input, work.cell().workstation())
                     && input.body().travel().isEmpty() && job.stock().isEmpty() && job.toolRequest().isEmpty()
                     && work.execution().isEmpty() && work.completed().isEmpty() && !work.progress().running()
                     && work.progress().completedMilliWork() == 0)

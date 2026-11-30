@@ -160,7 +160,7 @@ class CultivationOwnerContinuationTest {
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(job.actor()))));
         var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, f.resources().tool(), stock, Optional.empty(),
                 Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 0, Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 0, Optional.empty(), Optional.of(work.target()));
         var started = CultivationWorkReview.review(state, rules, input).orElseThrow().apply(state).jobs().get(job.actor());
         assertEquals(CultivationJob.Phase.WORK, started.phase());
         assertTrue(started.work().orElseThrow().progress().running(), "actual arrival must start paid work without another fair-turn wait");
