@@ -200,6 +200,9 @@ final class FrontierV3OwnedActivityNavigation {
         public void requireWaiting(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, ActorActuationId captured) { throw new IllegalArgumentException("activity has no addressed service courtesy claim"); }
         public KnownPedestrianRouteKnowledge waitingKnowledge(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, SurfaceAnchor origin) { throw new IllegalArgumentException("activity has no addressed service courtesy claim"); }
         public Optional<KnownPedestrianRouteKnowledge> movementKnowledge(MovementOrder order) { return Optional.empty(); }
-        public Optional<KnownPedestrianRouteKnowledge> activityKnowledge(MovementOrder order) { return preparedGoal != null && (preparedGoal.order().equals(order) || geographicOrder != null && geographicOrder.equals(order)) && permitsActivityGoal(order) ? Optional.ofNullable(knowledge) : Optional.empty(); }
+        public Optional<KnownPedestrianRouteKnowledge> activityKnowledge(MovementOrder order) {
+            return preparedGoal != null && (preparedGoal.order().equals(order) || geographicOrder != null && geographicOrder.equals(order))
+                    && permitsActivityGoal(order) ? Optional.ofNullable(knowledge) : Optional.empty();
+        }
     }
 }

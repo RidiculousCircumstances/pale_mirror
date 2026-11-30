@@ -54,7 +54,9 @@ final class FrontierV3OwnerEconomyProjection {
                     var position = home.positions().get(member.actorId());
                     if (position != null) members.add(row("actor", member.actorId(), "role", member.role().name(), "x", position.x(), "y", position.y(), "z", position.z()));
                 }
-                var route = value.group().journey().map(j -> j.corridor().map(corridor -> corridor.points().stream().limit(128).map(point -> Map.<String,Object>of("x", point.x(), "y", point.y(), "z", point.z())).toList()).orElseGet(() -> FrontierV3EconomyMapProjection.route(j.route()))).orElse(List.of());
+                var route = value.group().journey().map(j -> j.corridor().map(corridor -> corridor.points().stream().limit(128)
+                        .map(point -> Map.<String,Object>of("x", point.x(), "y", point.y(), "z", point.z())).toList())
+                        .orElseGet(() -> FrontierV3EconomyMapProjection.route(j.route()))).orElse(List.of());
                 var cargo = value.cargo().stream().map(p -> row("item", p.claim().itemKind(), "quantity", p.claim().quantity(), "status", value.phase().name())).toList();
                 missions.add(row("id", value.id(), "town", home.id(), "source", value.cargo().stream().map(p -> p.source().subject().value()).findFirst().orElse(""),
                         "destination", value.cargo().stream().map(p -> p.destination().subject().value()).findFirst().orElse(""), "stage", value.phase().name(), "members", value.group().members().size(),
