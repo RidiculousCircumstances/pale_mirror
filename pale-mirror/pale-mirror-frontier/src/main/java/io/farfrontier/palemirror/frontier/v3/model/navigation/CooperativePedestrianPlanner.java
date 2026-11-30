@@ -87,6 +87,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     private final Map<PedestrianDemandKey, Set<BlockPosition>> retrySurveys = new LinkedHashMap<>();
     private record EarlySurvey(BlockPosition point, PedestrianSearchTask task) { }
     private final Map<PedestrianDemandKey, EarlySurvey> earlySurveys = new LinkedHashMap<>();
+    private long earlySurveysRequested, earlySurveysObserved;
     private final Map<PedestrianRouteRequest, Long> admittedAt = new LinkedHashMap<>();
     private final Map<PedestrianDemandKey, java.util.Set<PedestrianRouteRequest>> calculationAddresses = new java.util.HashMap<>();
     private final Map<Object, PedestrianRouteGeometry> synchronizedScopes = new LinkedHashMap<>();
@@ -539,6 +540,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         if (!retainedDemands.contains(key) || earlySurveys.containsKey(key) || earlySurveys.size() >= MAX_SAVED_CURSORS) return;
         task.proposeSurvey(step).ifPresent(point -> {
             earlySurveys.put(key, new EarlySurvey(point, task));
+            earlySurveysRequested++;
             trace(request, "EARLY_SURVEY_REQUESTED", "DISTANT_ESTIMATE_FRONTIER", task.workUnits());
         });
     }
@@ -546,11 +548,15 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         if (earlySurveys.isEmpty()) return Set.of();
         return earlySurveys.values().stream().map(EarlySurvey::point).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
+    public synchronized Map<String, Long> earlySurveyDiagnostic() {
+        return Map.of("requested", earlySurveysRequested, "observed", earlySurveysObserved, "pending", (long) earlySurveys.size());
+    }
     private void acknowledgeEarlySurveys(java.util.function.Predicate<BlockPosition> observed) {
         earlySurveys.entrySet().removeIf(entry -> {
             var survey = entry.getValue();
             if (!observed.test(survey.point())) return false;
             survey.task().adoptedSurvey();
+            earlySurveysObserved++;
             for (var request : calculationAddresses.getOrDefault(entry.getKey(), Set.of()))
                 changes.putIfAbsent(request, PedestrianPlanningChange.Kind.INVALIDATED);
             return true;

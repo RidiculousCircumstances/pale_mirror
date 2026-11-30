@@ -87,10 +87,16 @@ class PedestrianPlanningDemandTest {
         }
     }
     @Test void aDistantEstimateCanSurveyItsFrontierWhileItsKnownAlternativesKeepRunning() {
+        surveyDuringEstimate(320);
+    }
+    @Test void aGapNearDepartureCanBeSurveyedBeforeFloodingAllKnownAlternatives() {
+        surveyDuringEstimate(32);
+    }
+    private static void surveyDuringEstimate(int gateX) {
         var epoch = PedestrianGeometryRevision.initial();
         var start = SurfaceAnchor.at(4, 63, 65);
         var target = SurfaceAnchor.at(720, 63, 65);
-        var gate = new BlockPosition(320, 63, 65);
+        var gate = new BlockPosition(gateX, 63, 65);
         var region = PedestrianGeometryRevision.Region.at(gate);
         var request = PedestrianRouteRequest.of(surveyBasin(epoch, gate, false), start, target, PedestrianRouteExtent.ESTIMATE);
         var demand = PedestrianDemandKey.of(request);
@@ -120,7 +126,7 @@ class PedestrianPlanningDemandTest {
         return new PedestrianRouteGeometry() {
             @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(epoch); }
             @Override public Object version() { return epoch; }
-            @Override public WorldBounds bounds() { return new WorldBounds(0, 0, 800, 256); }
+            @Override public WorldBounds bounds() { return new WorldBounds(-512, 0, 1312, 256); }
             @Override public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
             @Override public boolean clearanceKnown(SurfaceAnchor surface) { return observed || !surface.support().equals(gate); }
             @Override public boolean blocked(SurfaceAnchor surface) { return surface.x() == gate.x() && (!observed || !surface.support().equals(gate)); }

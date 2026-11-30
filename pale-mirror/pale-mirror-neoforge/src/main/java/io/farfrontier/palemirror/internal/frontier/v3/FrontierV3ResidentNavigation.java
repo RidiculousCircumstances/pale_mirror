@@ -230,6 +230,7 @@ final class FrontierV3ResidentNavigation {
                 Map.entry("awaitingPublication", planner.awaitingPublicationCount()), Map.entry("retainedResults", planner.retainedResultCount()),
                 Map.entry("regionCache", planner.regionCacheDiagnostic()), Map.entry("searchRetention", planner.searchRetentionDiagnostic()),
                 Map.entry("goalFields", planner.goalFieldDiagnostic()),
+                Map.entry("earlySurveys", planner.earlySurveyDiagnostic()),
                 Map.entry("shortcuts", Map.of("surveysRequested", shortcutSurveysRequested,
                         "surveysConfirmed", shortcutSurveysConfirmed, "adopted", shortcutsAdopted, "waiting", shortcutSurveys.size())),
                 Map.entry("protectedResults", planner.protectedResultCount()), Map.entry("completed", planner.completedCount()),

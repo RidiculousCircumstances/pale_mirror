@@ -878,7 +878,10 @@ public final class HierarchicalPedestrianSearch {
         if (frontierSuggestion.isPresent()) return frontierSuggestion;
         long original = distanceToTarget(PedestrianRegion.Tile.at(start));
         long remaining = distanceToTarget(nearestUnknown.tile);
-        if (original < 16 || original - remaining < original / 4) return Optional.empty();
+        // An unknown exit close to departure can block the whole known basin.
+        // Stalled search work, not a fraction of the journey already covered,
+        // justifies one bounded observation. Do not speculate behind the origin.
+        if (original < 16 || remaining > original) return Optional.empty();
         frontierSuggestion = frontierKnowledge().stream().min(Comparator
                 .comparingLong((BlockPosition point) -> goalBounds.distance(point.x(), point.z()))
                 .thenComparingInt(BlockPosition::x).thenComparingInt(BlockPosition::z).thenComparingInt(BlockPosition::y));
