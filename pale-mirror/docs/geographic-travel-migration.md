@@ -179,3 +179,45 @@ do not infer sustainability from zero hungry residents at fresh-world startup.
 Remaining acceptance: connected dispatch→pickup→geographic travel→exact delivery→
 payment; targeted native HOT/COLD/blockade/restart continuity; multiple renewable
 regional food cycles without starter depletion and bounded interruption/recovery.
+
+## Native connected corrections
+
+The first native mission exposed a terminal-formation error: a reverse search
+from the service station did not represent the incoming group approach. Terminal
+formation now validates a bounded exact exterior-to-port path and allocates real
+member stations along it. Bounded geometry carries its own clipped regional
+revision/scope. Geographic body/group corridors end outside the building; the
+final service contact remains exact. Definitive unloaded route refusal cancels
+and releases the actual crew/finance; pending calculation preserves the mission.
+A replacement food pickup also exposed an invalid ProductionPort station rewrite;
+its declared machine station now remains unchanged while the inventory order
+owns the actual physical contact.
+
+Receiver discovery had a separate progress defect: each geometry publication
+could reset a partial contact scan before its first route query. The neutral
+alternative selector retains its finite scan, rechecks current contact eligibility
+and rebases route descriptors. After the scan, a deferred rescan considers contacts
+that opened. Common cargo and exact-item receivers use shared multi-goal searches.
+A farmer's definitive receiving-route rejection now returns the same held harvest
+to contact selection; pending navigation and stale predecessor refusals cannot
+lose cargo or reset the successor. Native observation confirmed the sampled
+farmer released the job/tool after this increment.
+
+The next mission collected four produced breads, but then repeatedly saved
+zero-edge COLD journeys at the same entrance apron. That apron was a no-parking
+surface. Parking prohibition had been mistaken for an incomplete building exit.
+An already reached declared exterior now permits onward travel only with actual
+known support/clearance under departure permissions. It does not become idle
+parking, and missing support cannot be replaced by exterior membership. This is
+a local-to-geographic handoff correction, not a shorter forecast or a synthetic
+arrival.
+
+These corrections are not sustainability evidence. Day4 of the fresh world
+harvested402wheat/produced95bread, below regional demand. Much of that startup
+observation used400target/approximately100actualTPS; async queue latency does not
+scale with game time. A bounded45s capture measured owner-preparation queue
+p50=1180ms/p95=2563ms versus slice CPU p50=.756ms/p95=2.68ms. Its raw recording is
+retained; the generic normalized report exceeded its512MiB output bound, so only
+an explicit bounded aggregate is available. No normal-time throughput claim follows.
+Physical paid trade, native mode switching and multiple renewable regional cycles
+remain the outstanding acceptance boundaries.

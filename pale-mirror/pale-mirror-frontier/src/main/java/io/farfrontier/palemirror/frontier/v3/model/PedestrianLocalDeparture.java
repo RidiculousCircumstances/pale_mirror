@@ -89,8 +89,13 @@ public final class PedestrianLocalDeparture {
     public static List<SurfaceAnchor> exteriorTargets(FrontierWorldState state, SubjectId home, SurfaceAnchor start) {
         if (publicPosition(state, start)) return List.of();
         var passages = new ArrayList<>(exits(state, start)); passages.addAll(interiorPassages(state, home, start));
-        return passages.stream().flatMap(value -> FrontierTraversalPlan.facilityPorts(value.passage().facility()).stream())
+        var targets = passages.stream().flatMap(value -> FrontierTraversalPlan.facilityPorts(value.passage().facility()).stream())
                 .flatMap(port -> port.exteriorApproach().stream()).distinct().toList();
+        // Entrance aprons are often no-parking surfaces. That forbids waiting,
+        // not continuing outwards from an already reached, supported exterior.
+        // Asking to walk to this same point creates endless zero-edge journeys.
+        if (targets.contains(start) && journey(state, passages).traversable(List.of(start))) return List.of();
+        return targets;
     }
 
     /** A private-station escape precedes an outdoor approach; it is not an unauthorized re-entry. */

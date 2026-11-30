@@ -10,6 +10,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OwnedDepartureKnowledgeTest {
+    @Test void aReachedExteriorCanContinueWithoutBecomingPublicParking() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:exterior-departure"), 140L,
+                FrontierRulesets.installed("frontier-v3-furnished-restaurant-r38")));
+        var home = state.bootstrap().settlements().getFirst();
+        var exterior = home.structures().stream().flatMap(building -> FrontierTraversalPlan.facilityPorts(building).stream())
+                .flatMap(port -> port.exteriorApproach().stream()).distinct()
+                .filter(point -> !PedestrianLocalDeparture.publicPosition(state, point))
+                .filter(point -> PedestrianLocalDeparture.departure(state, point).traversable(List.of(point)))
+                .findFirst().orElseThrow();
+        assertTrue(FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(exterior.support()));
+        assertTrue(PedestrianLocalDeparture.exteriorTargets(state, home.id(), exterior).isEmpty(),
+                "a completed exit must continue into transit instead of walking to itself again");
+        assertFalse(PedestrianLocalDeparture.publicPosition(state, exterior), "departure cannot grant idle parking");
+        var unavailable = NavigationObservation.unavailable(NavigationObservation.Kind.CHUNK_UNAVAILABLE);
+        var unknown = state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(state.navigationGeometry()
+                .observe(0, Map.of(exterior.support(), unavailable, exterior.support().offset(0, 1, 0), unavailable))));
+        assertFalse(PedestrianLocalDeparture.exteriorTargets(unknown, home.id(), exterior).isEmpty(),
+                "declared exterior membership cannot replace current support evidence");
+    }
+
     @Test void serviceParkingWaitsWhenTheOwnedDepartureLosesBlockEvidence() {
         var world = new WorldId("frontier:unobserved-parking");
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(world, 140L,
