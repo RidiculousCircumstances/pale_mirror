@@ -86,6 +86,47 @@ class PedestrianPlanningDemandTest {
             assertTrue(planner.knowledgeDemands(Set.of(demand)).isEmpty());
         }
     }
+    @Test void aDistantEstimateCanSurveyItsFrontierWhileItsKnownAlternativesKeepRunning() {
+        var epoch = PedestrianGeometryRevision.initial();
+        var start = SurfaceAnchor.at(4, 63, 65);
+        var target = SurfaceAnchor.at(720, 63, 65);
+        var gate = new BlockPosition(320, 63, 65);
+        var region = PedestrianGeometryRevision.Region.at(gate);
+        var request = PedestrianRouteRequest.of(surveyBasin(epoch, gate, false), start, target, PedestrianRouteExtent.ESTIMATE);
+        var demand = PedestrianDemandKey.of(request);
+        int budget = HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2;
+        try (var planner = new CooperativePedestrianPlanner()) {
+            planner.retainDemandKeys(Set.of(demand));
+            planner.query(request, PedestrianPlanningService.ORDINARY);
+            for (int turn = 0; turn < 150 && planner.optionalSurveyDemands().isEmpty(); turn++) planner.advance(budget);
+            assertEquals(Set.of(gate), planner.optionalSurveyDemands(), () -> planner.query(request, PedestrianPlanningService.ORDINARY) + " / " + planner.activeDiagnostics());
+            assertTrue(planner.knowledgeDemands(Set.of(demand)).isEmpty());
+            assertEquals(Set.of(demand), planner.knowledgeConsumers(region, Set.of(demand)));
+            assertEquals(PedestrianRouteResult.Status.PLANNING, planner.query(request, PedestrianPlanningService.ORDINARY).status());
+            planner.drainChanges();
+            planner.coverageObserved(Set.of(new PedestrianGeometryRevision.Region(20, 1)));
+            assertTrue(planner.drainChanges().isEmpty());
+            planner.coverageObserved(Set.of(region));
+            assertTrue(planner.optionalSurveyDemands().isEmpty());
+            assertTrue(planner.drainChanges().stream().anyMatch(change -> change.kind() == PedestrianPlanningChange.Kind.INVALIDATED));
+            var current = request.readdress(surveyBasin(epoch.changed(Set.of(region)), gate, true));
+            assertEquals(PedestrianRouteResult.Status.PLANNING, planner.query(current, PedestrianPlanningService.ORDINARY).status());
+            for (int turn = 0; turn < 150 && planner.completedCount() == 0; turn++) planner.advance(budget);
+            assertEquals(target, planner.query(current, PedestrianPlanningService.ORDINARY).estimate().orElseThrow().destination());
+        }
+    }
+
+    private static PedestrianRouteGeometry surveyBasin(PedestrianGeometryRevision epoch, BlockPosition gate, boolean observed) {
+        return new PedestrianRouteGeometry() {
+            @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(epoch); }
+            @Override public Object version() { return epoch; }
+            @Override public WorldBounds bounds() { return new WorldBounds(0, 0, 800, 256); }
+            @Override public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            @Override public boolean clearanceKnown(SurfaceAnchor surface) { return observed || !surface.support().equals(gate); }
+            @Override public boolean blocked(SurfaceAnchor surface) { return surface.x() == gate.x() && (!observed || !surface.support().equals(gate)); }
+        };
+    }
+
     @Test void coarseConnectivityCannotAuthorizeAWallOrSuppressMissingEndpointObservation() {
         var all = Set.of(new PedestrianGeometryRevision.Region(0, 0), new PedestrianGeometryRevision.Region(1, 0),
                 new PedestrianGeometryRevision.Region(2, 0));

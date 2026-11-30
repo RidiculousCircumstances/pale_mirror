@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -14,10 +15,10 @@ final class PedestrianSearchTask {
     // search cannot retain a scheduling slot until it accumulates MIN work.
     private static final int MAX_CPU_QUANTA_PER_FLIGHT = 4;
     record Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
-                boolean lightweight, boolean cpuYielded, Set<BlockPosition> surveyRequests) {
+                boolean lightweight, boolean cpuYielded, Set<BlockPosition> surveyRequests, Optional<BlockPosition> frontier) {
         Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
              boolean lightweight, boolean cpuYielded) {
-            this(result, spent, progress, lightweight, cpuYielded, Set.of());
+            this(result, spent, progress, lightweight, cpuYielded, Set.of(), Optional.empty());
         }
     }
     private final Function<PedestrianRouteRequest, HierarchicalPedestrianSearch> factory;
@@ -33,6 +34,28 @@ final class PedestrianSearchTask {
     private volatile boolean cancelled;
     private boolean lightweight;
     private boolean heavyPermit;
+    private BlockPosition surveyAhead;
+    private boolean surveyAdopted;
+
+    Optional<BlockPosition> proposeSurvey(Step step) {
+        if (surveyAhead != null) return Optional.empty();
+        step.frontier().ifPresent(value -> surveyAhead = value);
+        return step.frontier();
+    }
+    void adoptedSurvey() { surveyAdopted = true; }
+    private boolean canUseNewSurvey(PedestrianRouteGeometry next) {
+        if (!surveyAdopted || surveyAhead == null || searchGeometry == next) return false;
+        var region = PedestrianGeometryRevision.Region.at(surveyAhead);
+        return !java.util.Objects.equals(searchGeometry.regionalRevision().orElseThrow().at(region.x(), region.z()),
+                next.regionalRevision().orElseThrow().at(region.x(), region.z()));
+    }
+    private void restartWithSurvey() {
+        surveyAdopted = false;
+        restarts++;
+        stage = "REGIONAL_SURVEY_OBSERVED";
+        reset();
+    }
+
     boolean lightweightRetention() { return lightweight; }
     /** Published phase only: never lock a running worker to classify it. */
     boolean initialLocalProbe() { return lightweight && progress.phase().equals("LOCAL"); }
@@ -63,6 +86,11 @@ final class PedestrianSearchTask {
         // compatible additions may still guide unvisited terrain. Also
         // never wait for an in-flight worker's search lock on this path.
         if (flight != null) { request = next; return true; }
+        if (!search.finished() && canUseNewSurvey(next.geometry())) {
+            request = next;
+            restartWithSurvey();
+            return true;
+        }
         if (!search.finished()) {
             request = next;
             // Unchanged consulted facts may adopt new, previously unvisited
@@ -111,7 +139,8 @@ final class PedestrianSearchTask {
                             executor.execute(this); // A fresh host grant; peers already queued run first.
                             return;
                         }
-                        completed = new Step(step.result(), spent, step.progress(), step.lightweight(), yielded);
+                        completed = new Step(step.result(), spent, step.progress(), step.lightweight(), yielded,
+                                step.surveyRequests(), step.frontier());
                     } catch (Throwable problem) { failure = problem; }
                     boolean published = failure == null ? result.complete(completed) : result.completeExceptionally(failure);
                     if (published) ready.run(); // One notification, including an inline executor or requeue rejection.
@@ -130,6 +159,11 @@ final class PedestrianSearchTask {
         work += step.spent(); stage = step.result().reason(); progress = step.progress(); lightweight = step.lightweight();
         if (lightweight) heavyPermit = false;
         if (cancelled) return step;
+        if (step.result().status() == PedestrianRouteResult.Status.PLANNING && canUseNewSurvey(request.geometry())) {
+            restartWithSurvey();
+            return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,
+                    java.util.List.of(), 0, 0, stage), step.spent(), progress, lightweight, step.cpuYielded());
+        }
         if (searchGeometry != request.geometry() && step.result().status() == PedestrianRouteResult.Status.PLANNING) {
             if (search.rebase(request.geometry())) searchGeometry = request.geometry();
         } else if (searchGeometry != request.geometry()) {
@@ -147,7 +181,7 @@ final class PedestrianSearchTask {
                 restarts++; stage = "CHANGED_WORKER_DEPENDENCY"; reset();
                 return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,
                         java.util.List.of(), 0, 0, "CHANGED_WORKER_DEPENDENCY"), step.spent(), progress,
-                        lightweight, step.cpuYielded(), surveyRequests);
+                        lightweight, step.cpuYielded(), surveyRequests, Optional.empty());
             }
             searchGeometry = request.geometry();
         }
@@ -179,6 +213,6 @@ final class PedestrianSearchTask {
         // very few coarse algorithm units (e.g. a certified-plane proof).
         // The host lease, not that counter, determines a legitimate CPU yield.
         boolean yielded = !mayContinue.getAsBoolean() || !grant.tryAcquire();
-        return new Step(result, spent, search.progress(), search.lightweightRetention(), yielded);
+        return new Step(result, spent, search.progress(), search.lightweightRetention(), yielded, Set.of(), search.surveyAhead());
     }
 }

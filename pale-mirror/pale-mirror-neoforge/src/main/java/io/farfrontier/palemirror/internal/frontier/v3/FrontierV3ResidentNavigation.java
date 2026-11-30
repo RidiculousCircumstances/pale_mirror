@@ -242,9 +242,9 @@ final class FrontierV3ResidentNavigation {
                 Map.entry("resultInvalidations", planner.scopeResultInvalidations()), Map.entry("recentInvalidations", planner.scopeInvalidations()));
     }
     static synchronized Set<BlockPosition> knowledgeDemands(FrontierV3ResidentEnvironment environment) { require(environment); return planner.knowledgeDemands(waits.retainedKeys()); }
-    static synchronized Set<BlockPosition> shortcutKnowledgeDemands(FrontierV3ResidentEnvironment environment) {
+    static synchronized Set<BlockPosition> optionalKnowledgeDemands(FrontierV3ResidentEnvironment environment) {
         require(environment);
-        var points = new LinkedHashSet<BlockPosition>();
+        var points = new LinkedHashSet<>(planner.optionalSurveyDemands());
         shortcutSurveys.values().forEach(value -> points.add(value.point()));
         return points;
     }

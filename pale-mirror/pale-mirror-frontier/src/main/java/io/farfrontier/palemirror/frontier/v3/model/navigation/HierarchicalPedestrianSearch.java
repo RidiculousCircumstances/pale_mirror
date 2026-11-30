@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
+import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -9,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Objects;
 import java.util.PriorityQueue;
 import java.util.Set;
@@ -60,6 +62,8 @@ public final class HierarchicalPedestrianSearch {
     private long work;
     private boolean initialized, unknown, heavyRetention, localReuseChecked;
     private PedestrianRegion nearestUnknown;
+    private long frontierLastAdvanced;
+    private Optional<BlockPosition> frontierSuggestion = Optional.empty();
     private PedestrianRouteResult terminal;
     private Candidate expanding;
     private final Map<Node, Edge> expansionExits = new HashMap<>();
@@ -615,7 +619,10 @@ public final class HierarchicalPedestrianSearch {
                 finish(PedestrianRouteResult.Status.SAFETY_LIMIT, "LAYERED_SEARCH_RETENTION_LIMIT"); return null;
             }
             retainedSurfaces += built.size(); unknown |= built.unknown(); regions.put(tile, built);
-            if (built.unknown() && (nearestUnknown == null || distanceToTarget(tile) < distanceToTarget(nearestUnknown.tile))) nearestUnknown = built;
+            if (built.unknown() && (nearestUnknown == null || distanceToTarget(tile) < distanceToTarget(nearestUnknown.tile))) {
+                nearestUnknown = built;
+                frontierLastAdvanced = work;
+            }
         }
         return built;
     }
@@ -862,6 +869,22 @@ public final class HierarchicalPedestrianSearch {
         }
         return finish(unknown ? PedestrianRouteResult.Status.UNKNOWN_GEOMETRY : PedestrianRouteResult.Status.NO_PATH, reason);
     }
+    /** A distant estimate can keep exploring known alternatives while the host
+     * observes a front that is no longer advancing toward the destination. */
+    synchronized Optional<BlockPosition> surveyAhead() {
+        if (terminal != null || !extent.estimateOnly() || !initialized || itinerary != null || rewind != null
+                || nearestUnknown == null || geometry.regionalRevision().isEmpty()
+                || work - frontierLastAdvanced < 16L * MIN_SLICE_WORK) return Optional.empty();
+        if (frontierSuggestion.isPresent()) return frontierSuggestion;
+        long original = distanceToTarget(PedestrianRegion.Tile.at(start));
+        long remaining = distanceToTarget(nearestUnknown.tile);
+        if (original < 16 || original - remaining < original / 4) return Optional.empty();
+        frontierSuggestion = frontierKnowledge().stream().min(Comparator
+                .comparingLong((BlockPosition point) -> goalBounds.distance(point.x(), point.z()))
+                .thenComparingInt(BlockPosition::x).thenComparingInt(BlockPosition::z).thenComparingInt(BlockPosition::y));
+        return frontierSuggestion;
+    }
+
     private Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> frontierKnowledge() {
         int elevation = targets.getFirst().y();
         var primary = nearestUnknown.missingGeometry(elevation);
