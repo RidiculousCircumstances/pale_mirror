@@ -86,6 +86,26 @@ class OwnedProductionDemandTest {
                 > OwnedCropDemand.read(RULES, food, noMarket.rawShortfalls(), noMarket.supply()).get(ResourceSiteKind.WHEAT_FIELD));
     }
 
+    @Test void aSmallLocalSourceMustNotEraseTheUnfundedRemainderOfTheSameResourceNeed() {
+        String wheat = "minecraft:wheat";
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var empty = batchStock(Map.of("minecraft:cobblestone", 1));
+        var source = new SupplyPlanner.Process("field:finite", wheat, 1, Map.of(), 0, Map.of(), 0, 8, 8, 1, 8,
+                Map.of(worker.id().value(), 4096L));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, empty.stock(), empty.stores(), List.of(), List.of(),
+                household, List.of(), List.of(worker), Map.of(wheat, 64L), List.of(source), 0,
+                new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+        var selected = OwnedProductionDemand.calculate(input);
+        var uncovered = selected.supply().require(wheat).purchase()
+                - selected.supply().preferredPurchaseQuantities().getOrDefault(wheat, 0L);
+        assertTrue(uncovered > 1, () -> diagnostic(selected));
+        assertTrue(selected.rawShortfalls().getOrDefault(wheat, 0L) >= uncovered,
+                () -> "source discovery must retain the uncovered need: " + diagnostic(selected));
+        assertTrue(selected.chain().stream().filter(process -> process.product().equals(wheat))
+                .mapToLong(process -> process.batches()).sum() <= 1, "the extra request must not manufacture source capacity");
+    }
+
     @Test void exhaustedFarmingCanRenewFromTimberWithoutStoneIronOrFuel() {
         var selected = demand(Map.of("minecraft:oak_log", 2, "minecraft:stick", 2), new ResourceCustody.Container(STORE));
         assertTrue(selected.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals("minecraft:wooden_hoe")),

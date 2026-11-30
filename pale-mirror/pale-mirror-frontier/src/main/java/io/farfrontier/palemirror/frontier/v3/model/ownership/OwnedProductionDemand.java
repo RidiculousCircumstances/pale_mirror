@@ -546,7 +546,10 @@ public final class OwnedProductionDemand {
                     ready(input.rules(), input.stock(), input.stores(), station, recipe, 1000, input.tick()))
                     || recipe.allocate(available, 1).isPresent()));
         }
-        raw.putAll(selectedSources);
+        // A selected finite source backs only part of the need. Retain the
+        // unfinanced remainder for discovery instead of shrinking it to today's
+        // admitted capacity. Neither quantity grants extra extraction capacity.
+        selectedSources.forEach((item, quantity) -> raw.merge(item, quantity, Math::max));
         requests.sort(Comparator.comparing(Request::inputsReady).reversed().thenComparing(value -> value.recipe().id().value()));
         return new Result(requests, raw, blocked, deficits, plan,
                 GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores);
