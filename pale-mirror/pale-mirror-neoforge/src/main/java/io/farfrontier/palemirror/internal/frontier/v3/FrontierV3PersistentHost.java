@@ -277,6 +277,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         var calculations = new FrontierV3ResidentCalculations(genesis.bootstrap().worldId().value());
         calculations.onReady(nativeReady::signal);
         bindEnvironment(content::geometry, column -> content.presentationReady(level, column), calculations);
+        environment.enableGeographicTravel(level, worldRegistration());
         FrontierV3ResidentNavigation.start(environment, nativeReady::signal);
     }
     boolean blocksNativeCropGrowth(net.minecraft.core.BlockPos position) { return economy != null && economy.fieldSources().blocksNativeGrowth(level, position); }
@@ -289,7 +290,11 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         nativeReady.signal();
     }
     FrontierV3ResidentEnvironment environment() { return environment; }
-    Map<String, Object> geometryObservationDiagnostic() { return content.diagnostic(); }
+    Map<String, Object> geometryObservationDiagnostic() {
+        var result = new LinkedHashMap<String, Object>(content.diagnostic());
+        if (environment != null) environment.geographicTravel().ifPresent(value -> result.put("geographicTravel", value.diagnostic()));
+        return Map.copyOf(result);
+    }
     void signalNativeReady() { nativeReady.signal(); }
     void blockChanged(net.minecraft.core.BlockPos position) {
         if (content != null && environment != null) { content.changed(environment, position); nativeReady.signal(); }

@@ -32,6 +32,42 @@ class ActorColdTravelTest {
         var order = new MovementOrder(DUTY, ACTOR, 1, 1, List.of(ROUTE.getLast()), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
         return new ActorColdTravel(grant, new TimedKnownRoute(order, ROUTE, 100, 4, grant.execution().generation()), vacancy);
     }
+    @Test void geographicInterruptionAndSnapshotKeepFractionalPoseUntilConfirmedLanding() {
+        var initial = fresh();
+        var vacancy = new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var local = travel(vacancy);
+        var corridor = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor("test:geography",
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(.5, 74, .5),
+                        new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(10.5, 74, .5)), List.of(10.0));
+        var route = new GeographicJourney(local.journey().order(),
+                io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory.depart(corridor, 100, .25),
+                local.grant().execution().generation(), false);
+        var travel = new ActorColdTravel(local.grant(), route, vacancy);
+        var moving = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(travel)), BOUNDS);
+        assertInstanceOf(ActorBodyPose.Transit.class, moving.poseAt(107));
+        assertEquals(2.25, moving.poseAt(107).point().x());
+        assertEquals(initial.body().location(), moving.body().location(), "historical support is not the moving pose");
+        assertThrows(IllegalArgumentException.class, () -> moving.apply(event(moving, new ActorBodyOwnerEvent.Prepared(new ActorBodyId(ACTOR, 1))), BOUNDS));
+        var pause = event(moving, new ActorBodyOwnerEvent.GeographicPaused(travel, 107));
+        var paused = moving.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(pause)), BOUNDS);
+        paused = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(paused));
+        assertEquals(moving.poseAt(107).point(), paused.poseAt(10_000).point(), "a saved interrupted journey cannot keep moving");
+        assertEquals(initial.body().location().condition(), paused.body().location().condition());
+        var retained = paused.travel().orElseThrow();
+        assertThrows(IllegalArgumentException.class, () -> new ActorBodyOwnerEvent.GeographicLanded(retained,
+                new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(SurfaceAnchor.at(2, 73, 0), 2.5, 74, .5)),
+                "landing cannot snap a fractional pose to the cell centre");
+        var contact = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(SurfaceAnchor.at(2, 73, 0), 2.25, 74, .5);
+        var landing = event(paused, new ActorBodyOwnerEvent.GeographicLanded(retained, contact));
+        var landed = paused.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(landing)), BOUNDS);
+        landed = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(landed));
+        assertTrue(landed.travel().isEmpty());
+        assertEquals(contact, ((ActorBodyPose.Supported) landed.poseAt(10_000)).contact());
+        assertEquals(Optional.of(contact), landed.body().location().coldContact());
+        assertTrue(landed.body().location().departurePose().isEmpty(), "model contact does not fabricate native incarnation evidence");
+        var restored = landed;
+        assertThrows(IllegalArgumentException.class, () -> restored.apply(pause, BOUNDS), "a late pause cannot restart or relocate the completed handoff");
+    }
     @Test void unsupportedNativeDepartureSettlesBeforeResumingItsRetainedTask() {
         var state = fresh(); var id = new ActorBodyId(ACTOR, 1);
         state = state.apply(event(state, new ActorBodyOwnerEvent.Prepared(id)), BOUNDS);
@@ -87,7 +123,7 @@ class ActorColdTravelTest {
         assertTrue(encoded.length <= 32 * 1024, "the maximum retained path and exact retry receipt fit the existing record bound");
         assertEquals(longState, ActorBodyOwnerCodec.snapshot(encoded));
         assertEquals(travel, recovered.travel().orElseThrow()); assertEquals(ROUTE.getFirst(), recovered.body().location().supportingSurface());
-        assertEquals(ROUTE.get(1), travel.journey().surfaceAt(105)); assertEquals(ROUTE.getLast(), travel.journey().surfaceAt(108));
+        assertEquals(ROUTE.get(1), ((TimedKnownRoute) travel.journey()).surfaceAt(105)); assertEquals(ROUTE.getLast(), ((TimedKnownRoute) travel.journey()).surfaceAt(108));
         assertThrows(IllegalArgumentException.class, () -> recovered.apply(event(recovered, new ActorBodyOwnerEvent.Prepared(new ActorBodyId(ACTOR, 1))), BOUNDS));
         assertThrows(IllegalArgumentException.class, () -> new ActorBodyOwnerEvent.TravelCheckpointed(travel, 103, 1));
         var checkpoint = event(recovered, new ActorBodyOwnerEvent.TravelCheckpointed(travel, 105, 1));

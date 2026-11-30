@@ -8,7 +8,7 @@ import java.util.Objects;
 
 /** Body-only canonical facts. Native operation witnesses remain with the physical executor. */
 public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operation, long predecessorSequence, Change change) {
-    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited, ColdSettled { }
+    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited, ColdSettled, GeographicPaused, GeographicLanded { }
     /** A geometry-confirmed local contact, independent of any work or destination arrival. */
     public record ColdSettled(ActorColdTravel.Vacancy vacancy,
             io.farfrontier.palemirror.frontier.v3.model.BodyPosition from,
@@ -32,8 +32,30 @@ public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operati
     public record TravelCheckpointed(ActorColdTravel expected, long atTick, int routeIndex) implements Change {
         public TravelCheckpointed {
             Objects.requireNonNull(expected);
-            if (atTick < expected.journey().departedAtTick() || routeIndex < 0 || routeIndex > expected.journey().indexAt(atTick))
+            if (!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute journey)
+                    || atTick < journey.departedAtTick() || routeIndex < 0 || routeIndex > journey.indexAt(atTick))
                 throw new IllegalArgumentException("body checkpoint exceeds elapsed travel");
+        }
+    }
+    /** Freeze the as-of point before interruption or physical contact resolution. */
+    public record GeographicPaused(ActorColdTravel expected, long atTick) implements Change {
+        public GeographicPaused {
+            Objects.requireNonNull(expected);
+            if (!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney journey)
+                    || journey.paused() || atTick < journey.departedAtTick())
+                throw new IllegalArgumentException("geographic pause needs a running trajectory");
+        }
+    }
+    /** Produced only after local geometry confirms support and clearance at the frozen horizontal point. */
+    public record GeographicLanded(ActorColdTravel expected,
+            io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact contact) implements Change {
+        public GeographicLanded {
+            Objects.requireNonNull(expected); Objects.requireNonNull(contact);
+            if (!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney journey) || !journey.paused())
+                throw new IllegalArgumentException("geographic landing needs a paused trajectory");
+            var point = journey.pointAt(journey.departedAtTick());
+            if (Math.abs(point.x() - contact.x()) > 1e-7 || Math.abs(point.z() - contact.z()) > 1e-7)
+                throw new IllegalArgumentException("local landing cannot relocate the retained horizontal pose");
         }
     }
     public record Prepared(ActorBodyId body) implements Change {

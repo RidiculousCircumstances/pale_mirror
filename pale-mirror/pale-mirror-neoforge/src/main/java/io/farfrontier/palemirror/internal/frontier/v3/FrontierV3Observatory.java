@@ -77,7 +77,8 @@ public final class FrontierV3Observatory implements AutoCloseable {
             var body = handle == null ? Optional.<ActorBodyOwnerState>empty() : handle.bodyView().map(value -> value.state());
             if (body.isPresent()) {
                 var value = body.orElseThrow();
-                positions.put(id, value.travel().map(t -> t.journey().surfaceAt(tick).standingBody()).orElse(value.body().location().body()));
+                var point = value.poseAt(tick).point();
+                positions.put(id, new io.farfrontier.palemirror.frontier.v3.model.BodyPosition((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())));
                 if (residents.contains(id) && value.body().recovery().current().values().stream().anyMatch(b -> b.phase() == FencedRecoveryPhase.RUNNING)) hot++;
             }
         }

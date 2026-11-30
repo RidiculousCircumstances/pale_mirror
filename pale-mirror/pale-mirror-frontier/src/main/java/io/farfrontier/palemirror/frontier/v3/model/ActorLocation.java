@@ -7,10 +7,15 @@ import java.util.Objects;
 /** Exact canonical body state of a resident or bioform, independent of HOT materialization. */
 public record ActorLocation(BodyPosition body, ActorCondition condition, ActorKind kind,
                             UnitNavigationProfile navigationProfile,
-                            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> departurePose) {
+                            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> departurePose,
+                            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> coldContact) {
     /** A declared model position carries no native sub-cell observation. */
     public ActorLocation(BodyPosition body, ActorCondition condition, ActorKind kind, UnitNavigationProfile navigationProfile) {
-        this(body,condition,kind,navigationProfile,java.util.Optional.empty());
+        this(body,condition,kind,navigationProfile,java.util.Optional.empty(),java.util.Optional.empty());
+    }
+    public ActorLocation(BodyPosition body, ActorCondition condition, ActorKind kind, UnitNavigationProfile navigationProfile,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> departurePose) {
+        this(body,condition,kind,navigationProfile,departurePose,java.util.Optional.empty());
     }
     public ActorLocation {
         Objects.requireNonNull(body, "actor body");
@@ -18,6 +23,11 @@ public record ActorLocation(BodyPosition body, ActorCondition condition, ActorKi
         Objects.requireNonNull(kind, "declared actor kind");
         Objects.requireNonNull(navigationProfile, "producer-declared navigation profile");
         Objects.requireNonNull(departurePose,"physical departure evidence");
+        Objects.requireNonNull(coldContact,"supported model contact");
+        if (coldContact.filter(contact -> !contact.support().standingBody().equals(body)
+                || Math.floor(contact.x()) != body.x() || Math.floor(contact.z()) != body.z()).isPresent()
+                || coldContact.isPresent() && departurePose.isPresent())
+            throw new IllegalArgumentException("model contact belongs to another cell or competes with native evidence");
         if(departurePose.filter(pose->!pose.position().equals(body)).isPresent())
             throw new IllegalArgumentException("departure pose belongs to another body cell");
     }
@@ -29,17 +39,28 @@ public record ActorLocation(BodyPosition body, ActorCondition condition, ActorKi
     }
 
     public ActorLocation withBody(BodyPosition nextBody) { return new ActorLocation(nextBody, condition, kind, navigationProfile,
-            body.equals(nextBody)?departurePose:java.util.Optional.empty()); }
+            body.equals(nextBody)?departurePose:java.util.Optional.empty(),
+            body.equals(nextBody)?coldContact:java.util.Optional.empty()); }
 
     public ActorLocation deadAt(BodyPosition nextBody) { return new ActorLocation(nextBody, ActorCondition.dead(), kind, navigationProfile); }
 
     public ActorLocation withObserved(BodyPosition nextBody, ActorCondition nextCondition) {
         return new ActorLocation(nextBody, nextCondition, kind, navigationProfile,
-                body.equals(nextBody)?departurePose:java.util.Optional.empty());
+                body.equals(nextBody)?departurePose:java.util.Optional.empty(),
+            body.equals(nextBody)?coldContact:java.util.Optional.empty());
     }
     public ActorLocation withPhysicalObservation(BodyPosition nextBody, ActorCondition nextCondition,
             java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> pose) {
         return new ActorLocation(nextBody,nextCondition,kind,navigationProfile,pose);
+    }
+
+    /** Last confirmed contact; a body in transit must instead be read through its owner poseAt. */
+    public io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact contact() {
+        return coldContact.orElseGet(() -> departurePose.map(io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose::contact)
+                .orElseGet(() -> new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(supportingSurface(), body.x() + .5, body.y(), body.z() + .5)));
+    }
+    public ActorLocation withColdContact(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact contact) {
+        return new ActorLocation(contact.support().standingBody(), condition, kind, navigationProfile, java.util.Optional.empty(), java.util.Optional.of(contact));
     }
 
     /** Explicit semantic surface directly under this exact feet cell. */

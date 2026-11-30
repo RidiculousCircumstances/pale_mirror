@@ -40,7 +40,7 @@ final class FrontierV3OwnedBodyPlacement {
         // Exact saved fractional contacts retain their existing reconstruction protocol.
         // A blocked or airborne origin is not permission to jump through terrain.
         var floor = new BlockPos(origin.x(), origin.y(), origin.z());
-        if (state.location().departurePose().isPresent()
+        if ((state.location().departurePose().isPresent() || state.location().coldContact().isPresent())
                 || !floor.above().equals(FrontierV3StandingPosition.aboveExactFloor(level, floor, state.location().navigationProfile()))
                 || !FrontierV3BodyPlacement.occupied(level, FrontierV3ActorCarrierFactory.physicalType(state.location().kind()), origin)) {
             clear(); return exact;

@@ -99,3 +99,26 @@ no monolithic Dijkstra/SCC call in an owner turn. An eager65k-node diagnostic
 measured564ms build/167ms goal field, so that form was replaced before adoption.
 TravelCorridor/TravelTrajectory are typed forecast/continuous math only. They
 currently have no runtime consumer and do not establish native acceptance.
+
+## Connected forecast and body handoff increment
+
+Trade forecast now requests shared generator/goal-field futures. Its worker
+suspends on the actual prerequisite and resumes by addressed wake; it never
+blocks a calculation thread. Local assembly/contact uses the existing exact
+navigator. Retention of a withdrawn offer's distant detailed route and the
+unstarted-far-route displacement branch are removed: world geography survives
+independently of that offer.
+
+BodyJourney distinguishes TimedKnownRoute from GeographicJourney. Body owner
+poseAt returns Supported(contact) or Transit(point,paused). Geographic pause and
+local landing are different transitions; landing preserves fractional x/z and
+cannot fabricate native ActorDeparturePose. The model's confirmed fractional
+COLD contact is saved and used by native birth. Existing terrain leases supply
+missing landing columns without requiring a player. Body/codec negative and
+progress checks pass, including interruption/restart/late-pause rejection.
+
+This increment is not yet deployed. Transport group preparation/execution still
+needs the corridor representation and actual consumer; known-blockage overlay,
+local HOT steering and complete mode-switch acceptance remain unfinished. No
+claim of successful shipment, payment or sustainable economics follows from the
+model checks or forecast integration.

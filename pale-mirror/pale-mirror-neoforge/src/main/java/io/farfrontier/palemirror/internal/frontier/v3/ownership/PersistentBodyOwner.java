@@ -124,7 +124,7 @@ public final class PersistentBodyOwner extends EventSourcedBehavior<PersistentBo
         publications.tell(new Projection(state.sequence(), state));
         if (Boolean.getBoolean("pale_mirror.frontier_v3.combat_trace")) state.travel().ifPresent(travel ->
                 context.getLog().info("PMV3_OWNED_BODY_COLD actor={} sourceSequence={} departed={} arrival={} surfaces={} execution={}", state.body().owner().subject(),
-                        state.sequence(), travel.journey().departedAtTick(), travel.journey().arrivalTick(), travel.journey().route().size(), travel.grant().execution()));
+                        state.sequence(), travel.journey().departedAtTick(), travel.journey().arrivalTick(), travel.journey().waypointCount(), travel.grant().execution()));
         if (state.body().location().condition().status() == ActorLifeStatus.DEAD) startDeathDelivery(state);
     }
     private void startDeathDelivery(ActorBodyOwnerState state) {

@@ -88,6 +88,8 @@ final class FrontierV3TransportBody {
         }, hint, pace));
     }
     private static SurfaceAnchor projected(ActorBodyOwnerState body, long tick) {
-        return body.travel().map(value -> value.journey().route().get(value.journey().indexAt(tick))).orElse(body.body().location().supportingSurface());
+        // Coarse cohesion projection only; a transit point never grants a station arrival.
+        var point = body.poseAt(tick).point();
+        return SurfaceAnchor.at((int) Math.floor(point.x()), (int) Math.floor(point.y()) - 1, (int) Math.floor(point.z()));
     }
 }

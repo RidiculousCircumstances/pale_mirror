@@ -223,8 +223,8 @@ final class FrontierV3ActorBodyController {
                     + "; declared=" + navigationProfile + "; actual=" + body.getBbWidth() + "x" + body.getBbHeight());
         var surfaces = request.surfaces();
         var permission = request.placementPermission();
-        var retainedContact = actor.departurePose()
-                .map(io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose::contact);
+        var retainedContact = actor.coldContact().or(() -> actor.departurePose()
+                .map(io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose::contact));
         if (retainedContact.isPresent() && (request.retainedSpatialPose().isEmpty()
                 || !request.retainedSpatialPose().orElseThrow().equals(actor.body())
                 || !surfaces.getFirst().equals(retainedContact.orElseThrow().support()))) return Result.CONFLICT;

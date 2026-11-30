@@ -15,6 +15,7 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
     private final Predicate<ChunkPos> visible;
     private final FrontierV3ResidentCalculations calculations;
     private final FrontierV3ResidentWorldContent content;
+    private FrontierV3GeographicTravel geographicTravel;
     FrontierV3ResidentEnvironment(Supplier<FrontierWorldState> geometry, Predicate<ChunkPos> visible,
             FrontierV3ResidentCalculations calculations, FrontierV3ResidentWorldContent content) {
         this.geometry = Objects.requireNonNull(geometry); this.visible = Objects.requireNonNull(visible);
@@ -22,6 +23,13 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
         this.content = content;
     }
     FrontierWorldState geometry() { return Objects.requireNonNull(geometry.get(), "world geometry publication unavailable"); }
+    void enableGeographicTravel(net.minecraft.server.level.ServerLevel level,
+            io.farfrontier.palemirror.frontier.v3.model.ownership.WorldRegistration registration) {
+        if (geographicTravel != null) throw new IllegalStateException("geographic travel already bound");
+        geographicTravel = new FrontierV3GeographicTravel(level, this, geometry().bootstrap().bounds(),
+                registration.incarnation() + "/" + registration.bootstrapSha256());
+    }
+    Optional<FrontierV3GeographicTravel> geographicTravel() { return Optional.ofNullable(geographicTravel); }
     Optional<CompletableFuture<FrontierV3NavigationTerrain.Prospect>> prospect(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region region, boolean ground) {
         return content == null ? Optional.empty() : content.prospect(region, ground);
     }
@@ -36,5 +44,9 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
     <T> Optional<CompletableFuture<List<T>>> prepareRealtimeBatch(ScheduledExecutionOwner owner, List<? extends Supplier<T>> inputs) {
         return calculations.prepareRealtimeBatch(owner, inputs);
     }
-    @Override public void close() { FrontierV3BodyStoredRecovery.forgetIndependent(this); calculations.close(); FrontierV3ResidentNavigation.forget(this); }
+    @Override public void close() {
+        FrontierV3BodyStoredRecovery.forgetIndependent(this);
+        if (geographicTravel != null) geographicTravel.close();
+        calculations.close(); FrontierV3ResidentNavigation.forget(this);
+    }
 }

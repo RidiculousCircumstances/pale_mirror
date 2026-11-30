@@ -1,11 +1,11 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
-import io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.BodyJourney;
 import java.util.Objects;
 
 /** A retained body trajectory under one exact activity grant. It settles no work, inventory or service arrival. */
-public record ActorColdTravel(ResidentAuthorityState.Grant grant, TimedKnownRoute journey, Vacancy vacancy) {
+public record ActorColdTravel(ResidentAuthorityState.Grant grant, BodyJourney journey, Vacancy vacancy) {
     /** Positive native custody evidence, supplied by the existing physical body owner. */
     public record Vacancy(CanonicalOwnerId owner, Kind kind, long physicalEpoch, long admissionGeneration, long residenceGeneration) {
         public enum Kind {

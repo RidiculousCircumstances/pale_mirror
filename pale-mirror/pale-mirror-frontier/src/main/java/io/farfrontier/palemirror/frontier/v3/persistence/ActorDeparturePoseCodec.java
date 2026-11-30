@@ -13,14 +13,12 @@ public final class ActorDeparturePoseCodec {
         out.writeBoolean(value.isPresent());if(value.isEmpty())return;
         var pose=value.orElseThrow();var contact=pose.contact();
         FrontierWorldPayloadCodecs.writeSubject(out,pose.body().actorId());out.writeLong(pose.body().physicalEpoch());
-        out.writeInt(contact.support().x());out.writeInt(contact.support().y());out.writeInt(contact.support().z());
-        out.writeDouble(contact.x());out.writeDouble(contact.feetY());out.writeDouble(contact.z());
+        NavigationContactCodec.write(out, contact);
     }
     public static Optional<ActorDeparturePose> read(DataInputStream in) throws IOException {
         if(!in.readBoolean())return Optional.empty();
         var body=new ActorBodyId(FrontierWorldPayloadCodecs.readSubject(in).value(),in.readLong());
-        var support=SurfaceAnchor.at(in.readInt(),in.readInt(),in.readInt());
-        return Optional.of(new ActorDeparturePose(body,new NavigationContact(support,in.readDouble(),in.readDouble(),in.readDouble())));
+        return Optional.of(new ActorDeparturePose(body, NavigationContactCodec.read(in)));
     }
     public static byte[] encode(Optional<ActorDeparturePose> value) {
         try(var bytes=new ByteArrayOutputStream();var out=new DataOutputStream(bytes)){write(out,value);return bytes.toByteArray();}

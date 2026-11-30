@@ -27,9 +27,9 @@ final class FrontierV3ActivityTraceSampling {
                             "travelling",travel.isPresent(),"bodyEpoch",body.state().body().recovery().current().values().stream().mapToLong(value->value.authorityEpoch()).findFirst().orElse(-1),
                             "travelDepartedAt",travel.map(value->value.departedAtTick()).orElse(-1L),
                             "travelArrivalAt",travel.map(value->value.arrivalTick()).orElse(-1L),
-                            "travelTicksPerEdge",travel.map(value->value.ticksPerEdge()).orElse(-1L),
-                            "travelRouteEdges",travel.map(value->value.route().size()-1).orElse(-1),
-                            "travelAsOf",travel.map(value->value.surfaceAt(Math.max(tick,value.departedAtTick())).toString()).orElse("")));
+                            "travelTicksPerEdge",travel.filter(io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute.class::isInstance).map(value->((io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute)value).ticksPerEdge()).orElse(-1L),
+                            "travelRouteEdges",travel.map(value->value.waypointCount()-1).orElse(-1),
+                            "travelAsOf",travel.map(value->value.pointAt(Math.max(tick,value.departedAtTick())).toString()).orElse("")));
             if(entity instanceof Mob mob) {
                 var nav=FrontierV3MinecraftGoalNavigation.observation(mob);
                 ActivityTrace.record(scope,execution,"navigation",ActivityTrace.Kind.SAMPLE,nav.status(),"","native",tick,body.sequence(),"HOT",Map.of("detail",nav.reason()));

@@ -15,7 +15,7 @@ import java.util.Map;
 
 /** Bounded owner envelopes reuse the existing body, pose, profile and recovery formats. */
 public final class ActorBodyOwnerCodec {
-    private static final int FORMAT = 5, MAX_BYTES = 32 * 1024, MAX_EXPANDED_BYTES = 256 * 1024;
+    private static final int FORMAT = 6, MAX_BYTES = 512 * 1024, MAX_EXPANDED_BYTES = 2 * 1024 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs PAYLOADS = ActorBodyPayloadCodecs.create();
     private ActorBodyOwnerCodec() { }
     public static byte[] event(ActorBodyOwnerEvent event) {
@@ -23,7 +23,11 @@ public final class ActorBodyOwnerCodec {
             out.writeByte(FORMAT); owner(out, event.owner());
             out.writeLong(event.operation().getMostSignificantBits()); out.writeLong(event.operation().getLeastSignificantBits());
             out.writeLong(event.predecessorSequence());
-            if (event.change() instanceof ActorBodyOwnerEvent.ColdSettled settled) {
+            if (event.change() instanceof ActorBodyOwnerEvent.GeographicPaused paused) {
+                out.writeByte(9); travel(out, paused.expected()); out.writeLong(paused.atTick());
+            } else if (event.change() instanceof ActorBodyOwnerEvent.GeographicLanded landed) {
+                out.writeByte(10); travel(out, landed.expected()); NavigationContactCodec.write(out, landed.contact());
+            } else if (event.change() instanceof ActorBodyOwnerEvent.ColdSettled settled) {
                 out.writeByte(8); var vacancy = settled.vacancy(); owner(out, vacancy.owner()); out.writeByte(vacancy.kind().wireTag());
                 out.writeLong(vacancy.physicalEpoch()); out.writeLong(vacancy.admissionGeneration()); out.writeLong(vacancy.residenceGeneration());
                 FrontierWorldStateCodec.writePosition(out, settled.from().supportingSurface().support());
@@ -57,6 +61,8 @@ public final class ActorBodyOwnerCodec {
             format(in); var owner = owner(in);
             var operation = new java.util.UUID(in.readLong(), in.readLong()); long predecessor = in.readLong();
             return switch (in.readUnsignedByte()) {
+                case 9 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.GeographicPaused(travel(in), in.readLong()));
+                case 10 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.GeographicLanded(travel(in), NavigationContactCodec.read(in)));
                 case 8 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.ColdSettled(
                         new ActorColdTravel.Vacancy(owner(in), ActorColdTravel.Vacancy.Kind.require(in.readUnsignedByte()), in.readLong(), in.readLong(), in.readLong()),
                         new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)).standingBody(),
@@ -113,20 +119,47 @@ public final class ActorBodyOwnerCodec {
     }
     private static void travel(DataOutputStream out, ActorColdTravel travel) throws IOException {
         ResidentAuthorityCodec.change(out, travel.grant().request()); ActorExecutionStateCodec.writeId(out, travel.grant().execution());
-        var journey = travel.journey(); MovementOrderCodec.write(out, journey.order()); out.writeInt(journey.route().size());
-        for (var surface : journey.route()) FrontierWorldStateCodec.writePosition(out, surface.support());
-        out.writeLong(journey.departedAtTick()); out.writeLong(journey.ticksPerEdge()); out.writeLong(journey.authorityEpoch());
+        var journey = travel.journey(); MovementOrderCodec.write(out, journey.order());
+        if (journey instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute local) {
+            out.writeByte(1); out.writeInt(local.route().size());
+            for (var surface : local.route()) FrontierWorldStateCodec.writePosition(out, surface.support());
+            out.writeLong(local.departedAtTick()); out.writeLong(local.ticksPerEdge()); out.writeLong(local.authorityEpoch());
+        } else {
+            out.writeByte(2); var geographic = (io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney) journey;
+            var trajectory = geographic.trajectory(); var corridor = trajectory.corridor();
+            FrontierWorldStateCodec.writeString(out, corridor.geography()); out.writeInt(corridor.points().size());
+            for (var point : corridor.points()) { out.writeDouble(point.x()); out.writeDouble(point.y()); out.writeDouble(point.z()); }
+            for (double cost : corridor.costs()) out.writeDouble(cost);
+            out.writeLong(trajectory.checkpointTick()); out.writeDouble(trajectory.checkpointWork()); out.writeDouble(trajectory.workPerTick());
+            out.writeLong(geographic.authorityEpoch()); out.writeBoolean(geographic.paused());
+        }
         var vacancy = travel.vacancy(); owner(out, vacancy.owner()); out.writeByte(vacancy.kind().wireTag());
         out.writeLong(vacancy.physicalEpoch()); out.writeLong(vacancy.admissionGeneration()); out.writeLong(vacancy.residenceGeneration());
     }
     private static ActorColdTravel travel(DataInputStream in) throws IOException {
         if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire request)) throw new IOException("body travel requires its admitted activity grant");
         var grant = new ResidentAuthorityState.Grant(request, ActorExecutionStateCodec.readId(in));
-        var order = MovementOrderCodec.read(in); int count = in.readInt();
-        if (count < 1 || count > io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute.MAX_SURFACES) throw new IOException("invalid body travel length");
-        var route = new java.util.ArrayList<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor>();
-        for (int index = 0; index < count; index++) route.add(new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
-        var journey = new io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute(order, route, in.readLong(), in.readLong(), in.readLong());
+        var order = MovementOrderCodec.read(in);
+        io.farfrontier.palemirror.frontier.v3.model.navigation.BodyJourney journey;
+        int kind = in.readUnsignedByte();
+        if (kind == 1) {
+            int count = in.readInt();
+            if (count < 1 || count > io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute.MAX_SURFACES) throw new IOException("invalid body travel length");
+            var route = new java.util.ArrayList<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor>();
+            for (int index = 0; index < count; index++) route.add(new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
+            journey = new io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute(order, route, in.readLong(), in.readLong(), in.readLong());
+        } else if (kind == 2) {
+            String geography = FrontierWorldStateCodec.readString(in); int count = in.readInt();
+            if (count < 1 || count > io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.MAX_POINTS
+                    || (long) count * 24 + Math.max(0, count - 1L) * 8 > in.available()) throw new IOException("invalid geographic corridor length");
+            var points = new java.util.ArrayList<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point>(count);
+            var costs = new java.util.ArrayList<Double>(count - 1);
+            for (int index = 0; index < count; index++) points.add(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(in.readDouble(), in.readDouble(), in.readDouble()));
+            for (int index = 1; index < count; index++) costs.add(in.readDouble());
+            var corridor = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor(geography, points, costs);
+            var trajectory = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory(corridor, in.readLong(), in.readDouble(), in.readDouble());
+            journey = new io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney(order, trajectory, in.readLong(), in.readBoolean());
+        } else throw new IOException("unknown body journey kind");
         return new ActorColdTravel(grant, journey, new ActorColdTravel.Vacancy(owner(in), ActorColdTravel.Vacancy.Kind.require(in.readUnsignedByte()),
                 in.readLong(), in.readLong(), in.readLong()));
     }

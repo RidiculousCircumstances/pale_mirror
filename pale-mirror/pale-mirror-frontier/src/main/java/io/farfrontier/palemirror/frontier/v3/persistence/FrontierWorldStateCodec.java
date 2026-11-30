@@ -218,6 +218,8 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
             for (var capability : profile.capabilities().stream().sorted(java.util.Comparator.comparingInt(FrontierWireTags::tag)).toList())
                 output.writeByte(FrontierWireTags.tag(capability));
             ActorDeparturePoseCodec.write(output,entry.getValue().departurePose());
+            output.writeBoolean(entry.getValue().coldContact().isPresent());
+            if (entry.getValue().coldContact().isPresent()) NavigationContactCodec.write(output,entry.getValue().coldContact().orElseThrow());
         }
     }
     static Map<SubjectId, ActorLocation> readActors(DataInputStream input) throws IOException {
@@ -237,9 +239,11 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
                     throw new IllegalArgumentException("duplicate navigation capability");
             var profile = new UnitNavigationProfile(width, height, stepUp, drop, capabilities, operatesPassages);
             var pose=ActorDeparturePoseCodec.read(input);
+            var contact = input.readBoolean() ? java.util.Optional.of(NavigationContactCodec.read(input))
+                    : java.util.Optional.<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact>empty();
             if(pose.filter(value->!value.body().actorId().equals(id)).isPresent())throw new IllegalArgumentException("foreign actor departure pose");
             if (status >= ActorLifeStatus.values().length
-                    || values.put(id, new ActorLocation(body, condition, kind, profile,pose)) != null) {
+                    || values.put(id, new ActorLocation(body, condition, kind, profile,pose,contact)) != null) {
                 throw new IllegalArgumentException("invalid or duplicate actor state id: " + id.value());
             }
         }

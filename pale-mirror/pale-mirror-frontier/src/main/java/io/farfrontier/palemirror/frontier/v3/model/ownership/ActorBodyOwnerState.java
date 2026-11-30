@@ -14,6 +14,16 @@ public record ActorBodyOwnerState(ActorBodyState body, Optional<ActorBodyOwnerEv
         if (lastAccepted.filter(event -> !event.owner().equals(body.owner())).isPresent())
             throw new IllegalArgumentException("body receipt belongs to another owner");
     }
+    public ActorBodyPose poseAt(long tick) {
+        if (travel.isPresent()) {
+            var journey = travel.orElseThrow().journey();
+            if (journey instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney geographic)
+                return new ActorBodyPose.Transit(geographic.pointAt(tick), geographic.paused());
+            var surface = ((io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute) journey).surfaceAt(tick);
+            return new ActorBodyPose.Supported(new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(surface, surface.x() + .5, surface.y() + 1, surface.z() + .5));
+        }
+        return new ActorBodyPose.Supported(body.location().contact());
+    }
     public long sequence() { return lastAccepted.map(event -> event.predecessorSequence() + 1).orElse(0L); }
     public ActorBodyOwnerState apply(ActorBodyOwnerEvent event, WorldBounds bounds) {
         if (lastAccepted.equals(Optional.of(event))) return this;
@@ -39,21 +49,45 @@ public record ActorBodyOwnerState(ActorBodyState body, Optional<ActorBodyOwnerEv
         }
         if (event.change() instanceof ActorBodyOwnerEvent.ColdRecovered recovered) {
             recovered.vacancy().require(body); recovered.request().require(body);
-            var next = new ActorBodyState(body.owner(), body.location().withPhysicalObservation(body.location().body(), body.location().condition().withHealth(recovered.request().after()), body.location().departurePose()), body.recovery());
+            var next = new ActorBodyState(body.owner(), body.location().withObserved(body.location().body(), body.location().condition().withHealth(recovered.request().after())), body.recovery());
             return new ActorBodyOwnerState(next, Optional.of(event), travel);
         }
         if (event.change() instanceof ActorBodyOwnerEvent.TravelStarted started) {
             if (travel.isPresent()) throw new IllegalArgumentException("body already retains a COLD trajectory");
             started.travel().vacancy().require(body);
-            if (!started.travel().journey().route().getFirst().equals(body.location().supportingSurface()))
-                throw new IllegalArgumentException("COLD departure has another canonical origin");
-            for (var surface : started.travel().journey().route())
-                if (!bounds.contains(surface.support())) throw new IllegalArgumentException("COLD route leaves declared world bounds");
+            var journey = started.travel().journey();
+            if (journey instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute local) {
+                if (!local.route().getFirst().equals(body.location().supportingSurface()))
+                    throw new IllegalArgumentException("COLD departure has another canonical origin");
+                for (var surface : local.route()) if (!bounds.contains(surface.support())) throw new IllegalArgumentException("COLD route leaves declared world bounds");
+            } else {
+                var geographic = (io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney) journey;
+                var point = geographic.pointAt(geographic.departedAtTick()); var contact = body.location().contact();
+                if (geographic.paused() || Math.abs(point.x() - contact.x()) > 1e-7 || Math.abs(point.y() - contact.feetY()) > 1e-7
+                        || Math.abs(point.z() - contact.z()) > 1e-7)
+                    throw new IllegalArgumentException("geographic departure must retain the exact confirmed contact");
+                for (var waypoint : geographic.trajectory().corridor().points())
+                    if (waypoint.x() < bounds.minX() || waypoint.x() >= bounds.maxXExclusive()
+                            || waypoint.z() < bounds.minZ() || waypoint.z() >= bounds.maxZExclusive())
+                        throw new IllegalArgumentException("geographic corridor leaves world bounds");
+            }
             return new ActorBodyOwnerState(body, Optional.of(event), Optional.of(started.travel()));
+        }
+        if (event.change() instanceof ActorBodyOwnerEvent.GeographicPaused paused) {
+            if (!travel.equals(Optional.of(paused.expected()))) throw new IllegalArgumentException("pause names another trajectory");
+            var previous = paused.expected();
+            var journey = ((io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney) previous.journey()).pause(paused.atTick());
+            return new ActorBodyOwnerState(body, Optional.of(event), Optional.of(new ActorColdTravel(previous.grant(), journey, previous.vacancy())));
+        }
+        if (event.change() instanceof ActorBodyOwnerEvent.GeographicLanded landed) {
+            if (!travel.equals(Optional.of(landed.expected())) || !bounds.contains(landed.contact().support().support()))
+                throw new IllegalArgumentException("landing lost the retained trajectory or world bounds");
+            var moved = new ActorBodyState(body.owner(), body.location().withColdContact(landed.contact()), body.recovery());
+            return new ActorBodyOwnerState(moved, Optional.of(event), Optional.empty());
         }
         if (event.change() instanceof ActorBodyOwnerEvent.TravelCheckpointed checkpoint) {
             if (!travel.equals(Optional.of(checkpoint.expected()))) throw new IllegalArgumentException("body checkpoint names another retained trajectory");
-            var surface = checkpoint.expected().journey().route().get(checkpoint.routeIndex());
+            var surface = ((io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute) checkpoint.expected().journey()).route().get(checkpoint.routeIndex());
             var moved = new ActorBodyState(body.owner(), body.location().withBody(io.farfrontier.palemirror.frontier.v3.model.BodyPosition.above(surface)), body.recovery());
             return new ActorBodyOwnerState(moved, Optional.of(event), Optional.empty());
         }

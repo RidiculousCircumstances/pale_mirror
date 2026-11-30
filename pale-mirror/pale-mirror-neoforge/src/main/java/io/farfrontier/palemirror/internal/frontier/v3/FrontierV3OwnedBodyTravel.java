@@ -15,7 +15,8 @@ import net.minecraft.server.level.ServerLevel;
 final class FrontierV3OwnedBodyTravel {
     record Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
         FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint, Optional<TravelPace> pace,
-        Optional<java.util.function.Predicate<SurfaceAnchor>> checkpoint, Optional<LocalNavigationEnvelope> localEnvelope) {
+        Optional<java.util.function.Predicate<SurfaceAnchor>> checkpoint, Optional<LocalNavigationEnvelope> localEnvelope,
+        Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor> corridor) {
         Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
                 FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge) {
             this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, List.of(), Optional.empty());
@@ -26,15 +27,19 @@ final class FrontierV3OwnedBodyTravel {
         }
         Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
                 FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint, Optional<TravelPace> pace) {
-            this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.empty(), Optional.empty());
+            this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.empty(), Optional.empty(), Optional.empty());
         }
         Goal withCheckpoint(java.util.function.Predicate<SurfaceAnchor> policy) {
-            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.of(policy), localEnvelope);
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.of(policy), localEnvelope, corridor);
         }
         Goal within(LocalNavigationEnvelope envelope) {
-            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, Optional.of(envelope));
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, Optional.of(envelope), corridor);
+        }
+        Goal along(io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor path) {
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, localEnvelope, Optional.of(path));
         }
         Goal {
+            Objects.requireNonNull(corridor);
             routeHint = List.copyOf(routeHint); Objects.requireNonNull(pace); Objects.requireNonNull(checkpoint); Objects.requireNonNull(localEnvelope);
             Objects.requireNonNull(grant); Objects.requireNonNull(order); Objects.requireNonNull(urgency); Objects.requireNonNull(locomotion); Objects.requireNonNull(geometry); Objects.requireNonNull(knowledge);
             if (!order.actorId().equals(grant.execution().actorId()) || !order.ownerId().equals(grant.execution().activityOwnerId()) || ticksPerEdge < 1)
@@ -76,6 +81,7 @@ final class FrontierV3OwnedBodyTravel {
     private Blocked blocked;
     private boolean waiting;
     private boolean speculative;
+    private final FrontierV3GeographicBodyLanding landing = new FrontierV3GeographicBodyLanding();
     private String gate = "IDLE";
     FrontierV3OwnedBodyTravel(FrontierV3ResidentOwners.ResidentHandle resident, FrontierV3OwnedBodyConfirmation confirmation, Source source, Runnable ready,
             java.util.function.LongConsumer travelDue) {
@@ -102,10 +108,12 @@ final class FrontierV3OwnedBodyTravel {
         var vacancy = FrontierV3BodyVacancy.read(level, state);
         if (state.travel().isPresent()) {
             var travel = state.travel().orElseThrow();
+            if (travel.journey() instanceof GeographicJourney) return advanceGeographic(level, environment, state, authority, vacancy);
+            var local = (TimedKnownRoute) travel.journey();
             if (vacancy.isEmpty() || !vacancy.orElseThrow().equals(travel.vacancy())) { clear(); gate = "WAITING_NATIVE_CUSTODY"; return true; }
             var now = level.getGameTime();
-            int index = travel.journey().indexAt(now);
-            int barrier = ActorMovementProjection.firstKnownBarrier(geometry, travel.journey());
+            int index = local.indexAt(now);
+            int barrier = ActorMovementProjection.firstKnownBarrier(geometry, local);
             if (barrier >= 0) index = Math.min(index, Math.max(0, barrier - 1));
             var goal = source.goal(authority, body, geometry);
             boolean current = authority.permitsActuation(travel.grant().execution()) && goal.filter(value -> value.grant().equals(travel.grant())
@@ -117,12 +125,12 @@ final class FrontierV3OwnedBodyTravel {
             if (current && goal.orElseThrow().checkpoint().isPresent()) {
                 var policy = goal.orElseThrow().checkpoint().orElseThrow();
                 for (int reached = 0; reached <= index; reached++) {
-                    if (policy.test(travel.journey().route().get(reached))) {
+                    if (policy.test(local.route().get(reached))) {
                         index = reached; checkpoint = true; break;
                     }
                 }
             }
-            var position = travel.journey().route().get(index);
+            var position = local.route().get(index);
             boolean hot = FrontierV3SceneDemand.observe(level, body.location().withBody(position.standingBody())).active();
             if (!current || hot || barrier >= 0 || checkpoint || travel.journey().arrivedBy(now)) {
                 travellingGoal = null;
@@ -134,7 +142,7 @@ final class FrontierV3OwnedBodyTravel {
             // this exact body. Stale deadlines only trigger current-state
             // validation above; they cannot checkpoint an obsolete journey.
             var onward = goal.orElseThrow();
-            var nextOrigin = travel.journey().route().getLast();
+            var nextOrigin = local.route().getLast();
             if (onward.checkpoint().isEmpty() && !onward.order().arrivedAt(nextOrigin))
                 prefetch(environment, state, onward, nextOrigin);
             travelDue.accept(travel.journey().arrivalTick());
@@ -157,6 +165,15 @@ final class FrontierV3OwnedBodyTravel {
             clear(); blocked = null; gate = vacancy.isEmpty() ? "NO_COLD_CUSTODY" : "IDLE"; return false;
         }
         var selected = goal.orElseThrow();
+        if (selected.corridor().isPresent()) {
+            clear();
+            var trajectory = io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory.depart(selected.corridor().orElseThrow(),
+                    level.getGameTime(), 1.0 / selected.ticksPerEdge());
+            var journey = new GeographicJourney(selected.order(), trajectory, selected.grant().execution().generation(), false);
+            confirmation.change(command("geographic-departure", state.sequence()),
+                    new ActorBodyOwnerEvent.TravelStarted(new ActorColdTravel(selected.grant(), journey, vacancy.orElseThrow())));
+            gate = "RETAINING_GEOGRAPHIC_TRAJECTORY"; return true;
+        }
         if (selected.checkpoint().filter(policy -> policy.test(body.location().supportingSurface())).isPresent()) {
             // The activity must observe this adopted public position before
             // releasing ownership. Do not start the obsolete remainder again.
@@ -223,6 +240,32 @@ final class FrontierV3OwnedBodyTravel {
         }
         prepare(environment, selected, body.location(), origin, vacancy);
         gate = "PREPARING_KNOWN_ROUTE"; return true;
+    }
+    private boolean advanceGeographic(ServerLevel level, FrontierV3ResidentEnvironment environment, ActorBodyOwnerState state,
+            ResidentAuthorityState authority, Optional<ActorColdTravel.Vacancy> vacancy) {
+        var travel = state.travel().orElseThrow(); var journey = (GeographicJourney) travel.journey();
+        if (vacancy.isEmpty() || !vacancy.orElseThrow().equals(travel.vacancy())) { gate = "WAITING_NATIVE_CUSTODY"; return true; }
+        long now = level.getGameTime();
+        var goal = source.goal(authority, state.body(), environment.geometry());
+        boolean current = authority.permitsActuation(travel.grant().execution()) && goal.filter(value -> value.grant().equals(travel.grant())
+                && ActorMovement.sameGoalIdentity(value.order(), journey.order())).isPresent();
+        var point = journey.pointAt(now);
+        boolean hot = FrontierV3SceneDemand.observe(level, new BlockPosition((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z()))).active();
+        if (!journey.paused()) {
+            if (!current || hot || journey.arrivedBy(now)) {
+                confirmation.change(command("geographic-pause", state.sequence()), new ActorBodyOwnerEvent.GeographicPaused(travel, now));
+                gate = "PAUSING_GEOGRAPHIC_POSITION"; return true;
+            }
+            travelDue.accept(Math.min(journey.arrivalTick(), Math.addExact(now, 20)));
+            gate = "GEOGRAPHIC_COLD_TRAVEL"; return true;
+        }
+        var contact = landing.read(environment, state, ready);
+        if (contact.isPresent()) {
+            confirmation.change(command("geographic-landing", state.sequence()), new ActorBodyOwnerEvent.GeographicLanded(travel, contact.orElseThrow()));
+            landing.clear(); gate = "CONFIRMING_GEOGRAPHIC_CONTACT"; return true;
+        }
+        travelDue.accept(Math.addExact(now, 20));
+        gate = landing.diagnostic(); return true;
     }
     private void routeKey(ActorBodyOwnerState state) {
         if (key == null) key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,

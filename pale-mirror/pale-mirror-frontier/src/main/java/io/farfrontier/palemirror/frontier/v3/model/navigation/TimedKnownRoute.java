@@ -11,7 +11,7 @@ import java.util.Objects;
  * one canonical event for every traversed support.
  */
 public record TimedKnownRoute(MovementOrder order, List<SurfaceAnchor> route,
-                              long departedAtTick, long ticksPerEdge, long authorityEpoch) {
+                              long departedAtTick, long ticksPerEdge, long authorityEpoch) implements BodyJourney {
     public static final int MAX_SURFACES = 4_096;
 
     public TimedKnownRoute {
@@ -27,6 +27,13 @@ public record TimedKnownRoute(MovementOrder order, List<SurfaceAnchor> route,
                 throw new IllegalArgumentException("timed route contains a nonadjacent pedestrian edge");
         }
         Math.addExact(departedAtTick, Math.multiplyExact(ticksPerEdge, route.size() - 1L));
+    }
+
+    @Override public int waypointCount() { return route.size(); }
+
+    @Override public io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point pointAt(long tick) {
+        var surface = surfaceAt(tick);
+        return new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(surface.x() + .5, surface.y() + 1, surface.z() + .5);
     }
 
     public long arrivalTick() {
