@@ -34,6 +34,23 @@ class PedestrianRouteRequestTest {
         assertEquals(PedestrianRouteRequest.MAX_TARGETS, request.targets().size(), "the caller cannot mutate a queued key");
         assertEquals("retained", queue.get(request));
     }
+    @Test void repeatedFairnessLookupsDoNotRebuildTheImmutableDemandScope() {
+        var scope = new Version(1); var bodyScope = new Version(2);
+        var revision = new PedestrianGeometryRevision(scope, bodyScope, new Object(), Map.of());
+        var geometry = new PedestrianRouteGeometry() {
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public Object version() { return revision; }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 64, 64); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        var request = PedestrianRouteRequest.of(geometry, SurfaceAnchor.at(0, 63, 0), SurfaceAnchor.at(3, 63, 0));
+        var owners = new HashMap<PedestrianDemandKey, String>(); owners.put(PedestrianDemandKey.of(request), "owner");
+        int hashes = scope.hashes + bodyScope.hashes;
+        for (int visit = 0; visit < 128; visit++) assertEquals("owner", owners.get(PedestrianDemandKey.of(request)));
+        assertEquals(hashes, scope.hashes + bodyScope.hashes,
+                "fairness must not reconstruct and rehash the scope/targets on each admission choice");
+    }
     @Test void collidingHashesRetainAllGeometryVersionAndTargetBoundaries() {
         var geometry = ground(); var otherGeometry = ground(); var a = SurfaceAnchor.at(1, 63, 1); var b = SurfaceAnchor.at(2, 63, 1);
         var start = SurfaceAnchor.at(0, 63, 0);

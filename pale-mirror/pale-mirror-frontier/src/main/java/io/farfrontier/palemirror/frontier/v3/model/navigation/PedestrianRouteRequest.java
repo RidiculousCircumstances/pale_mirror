@@ -14,6 +14,7 @@ public final class PedestrianRouteRequest {
     private final List<SurfaceAnchor> targets;
     private final PedestrianRouteExtent extent;
     private final int hash;
+    private final PedestrianDemandKey demandKey;
     public static final int MAX_TARGETS = 4_096;
     private static final Comparator<SurfaceAnchor> ORDER = Comparator.comparingInt(SurfaceAnchor::x)
             .thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y);
@@ -31,12 +32,14 @@ public final class PedestrianRouteRequest {
         int value = geometry.hashCode(); value = 31 * value + version.hashCode();
         value = 31 * value + start.hashCode(); value = 31 * value + this.targets.hashCode();
         hash = 31 * value + extent.hashCode();
+        demandKey = new PedestrianDemandKey(this);
     }
     public PedestrianRouteGeometry geometry() { return geometry; }
     public Object version() { return version; }
     public SurfaceAnchor start() { return start; }
     public List<SurfaceAnchor> targets() { return targets; }
     public PedestrianRouteExtent extent() { return extent; }
+    PedestrianDemandKey demandKey() { return demandKey; }
     @Override public int hashCode() { return hash; }
     @Override public boolean equals(Object other) {
         return this == other || other instanceof PedestrianRouteRequest value && hash == value.hash

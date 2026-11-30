@@ -16,14 +16,14 @@ public final class PedestrianDemandKey {
     private final java.util.List<SurfaceAnchor> targets;
     private final PedestrianRouteExtent extent;
     private final int hash;
-    private PedestrianDemandKey(PedestrianRouteRequest request) {
+    PedestrianDemandKey(PedestrianRouteRequest request) {
         scope = request.geometry().regionalRevision().<Object>map(revision ->
                 new Regional(request.geometry().bounds(), revision.scope(), revision.geometryScope()))
                 .orElseGet(() -> new Exact(request.geometry()));
         start = request.start(); targets = request.targets(); extent = request.extent();
         hash = Objects.hash(scope, start, targets, extent);
     }
-    public static PedestrianDemandKey of(PedestrianRouteRequest request) { return new PedestrianDemandKey(Objects.requireNonNull(request)); }
+    public static PedestrianDemandKey of(PedestrianRouteRequest request) { return Objects.requireNonNull(request).demandKey(); }
     @Override public int hashCode() { return hash; }
     @Override public boolean equals(Object other) {
         return this == other || other instanceof PedestrianDemandKey key && hash == key.hash

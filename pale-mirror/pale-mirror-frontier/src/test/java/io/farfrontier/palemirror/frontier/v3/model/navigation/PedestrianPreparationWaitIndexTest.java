@@ -140,7 +140,12 @@ class PedestrianPreparationWaitIndexTest {
             waits.retain(a,prepared);waits.retain(b,prepared);prepared.acquire();
             var demand = PedestrianDemandKey.of(prepared.observation().requests().getFirst());
             assertEquals(Set.of(a, b), Set.copyOf(waits.pendingConsumers(demand)));
+            assertEquals(a.owner(), waits.firstPendingOwner(demand));
+            waits.changed(List.of(new PedestrianPlanningChange(prepared.observation().requests().getFirst(),
+                    PedestrianPlanningChange.Kind.INVALIDATED)), ignored -> Optional.empty());
+            assertEquals(a.owner(), waits.firstPendingOwner(demand), "a notification without a fact cannot rotate the first consumer");
             var abandoned=waits.remove(a);
+            assertEquals(b.owner(), waits.firstPendingOwner(demand), "retirement transfers service to the remaining consumer");
             assertEquals(1,abandoned.size());assertEquals(Set.of(PedestrianDemandKey.of(abandoned.getFirst())),waits.retainedKeys(),
                     "one owner's retirement cannot cancel the other's shared query");
             for(int n=0;n<100 && (planner.pendingCount() + planner.deferredCount())>0;n++)planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
@@ -150,6 +155,7 @@ class PedestrianPreparationWaitIndexTest {
             waits.changed(prepared.acquire(waits.reads(c)),planner::readFact);
             assertTrue(waits.ready(b));assertTrue(waits.ready(c));assertFalse(waits.ready(a));
             assertTrue(waits.pendingConsumers(demand).isEmpty());
+            assertNull(waits.firstPendingOwner(demand));
             assertTrue(waits.retainedKeys().isEmpty());
             assertEquals(PedestrianRouteResult.Status.FOUND,PedestrianRoutePlanning.prepare(planner.readView(),waits.reads(b),
                     ()->PedestrianRoutePlanning.query(GROUND,ORIGIN,TARGET)).observation().result().status());
@@ -167,7 +173,9 @@ class PedestrianPreparationWaitIndexTest {
             waits.changed(List.of(new PedestrianPlanningChange(request,PedestrianPlanningChange.Kind.INVALIDATED)),ignored->Optional.empty());
             assertTrue(waits.ready(a));assertFalse(waits.reads(a).holdsReadFor(request));
             assertEquals(Set.of(PedestrianDemandKey.of(request)),waits.retainedKeys());
+            assertEquals(a.owner(), waits.firstPendingOwner(PedestrianDemandKey.of(request)));
             waits.clear();assertFalse(waits.ready(a));assertTrue(waits.retainedKeys().isEmpty());
+            assertNull(waits.firstPendingOwner(PedestrianDemandKey.of(request)));
         }
     }
     @Test void readdressingRejectsAnotherDestinationOrBodyScope() throws Exception {
@@ -197,12 +205,31 @@ class PedestrianPreparationWaitIndexTest {
         assertTrue(waits.reads(key).holdsReadFor(next),"same demand identity alone does not prove current geometry");
         assertTrue(waits.reads(key).find(next).isEmpty());
         assertEquals(Set.of(PedestrianDemandKey.of(next)),waits.retainedKeys(),"the replacement query needs protection until its own result arrives");
+
+        // A fresh result can acknowledge the new view while making older-view
+        // readers pending again. Their original subscription order survives.
+        var mixed = new PedestrianPreparationWaitIndex();
+        var oldReaders = java.util.stream.IntStream.rangeClosed(1, 32).mapToObj(PedestrianPreparationWaitIndexTest::key).toList();
+        for (var reader : oldReaders) mixed.retain(reader, new PedestrianRoutePlanning.Prepared<>(
+                new PedestrianRoutePlanning.Observation<>(false, List.of(old), PedestrianCalculationMemory.empty().including(read)), Map.of()));
+        var fresh = key(33);
+        mixed.retain(fresh, new PedestrianRoutePlanning.Prepared<>(new PedestrianRoutePlanning.Observation<>(false, List.of(next)), Map.of()));
+        var demand = PedestrianDemandKey.of(next);
+        assertEquals(List.of(fresh), mixed.pendingConsumers(demand));
+        var freshRead = PedestrianCalculationMemory.Read.conservative(next,
+                new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 1, 1, "new-obstacle"));
+        mixed.changed(List.of(new PedestrianPlanningChange(next, PedestrianPlanningChange.Kind.RESULT_AVAILABLE)), ignored -> Optional.of(freshRead));
+        assertEquals(oldReaders, mixed.pendingConsumers(demand));
+        assertEquals(oldReaders.getFirst().owner(), mixed.firstPendingOwner(demand));
+        mixed.remove(oldReaders.getFirst());
+        assertEquals(oldReaders.get(1).owner(), mixed.firstPendingOwner(demand));
     }
 
     @Test void manyPhysicalWaitersKeepSharedDeliveryAndReplacementDoesNotReceiveTheOldWake() throws Exception {
         var waits = new PedestrianPreparationWaitIndex();
         try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
             var prepared = step(planner); var request = prepared.observation().requests().getFirst();
+            var demand = PedestrianDemandKey.of(request);
             var keys = java.util.stream.IntStream.range(0, 128).mapToObj(n -> new PedestrianPreparationWaitIndex.Key(
                     new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.BODY, new SubjectId("resident:" + n)), new CommandId("test:body-" + n))).toList();
             keys.forEach(key -> waits.retain(key, prepared));
@@ -210,6 +237,8 @@ class PedestrianPreparationWaitIndexTest {
             var replacement = PedestrianRouteRequest.of(GROUND, ORIGIN, TARGET.offset(1, 0, 0));
             waits.retain(keys.get(1), new PedestrianRoutePlanning.Prepared<>(
                     new PedestrianRoutePlanning.Observation<>(false, List.of(replacement)), Map.of()));
+            assertEquals(keys.get(2).owner(), waits.firstPendingOwner(demand));
+            assertEquals(keys.get(1).owner(), waits.firstPendingOwner(PedestrianDemandKey.of(replacement)));
             waits.changed(List.of(new PedestrianPlanningChange(request, PedestrianPlanningChange.Kind.INVALIDATED)), ignored -> Optional.empty());
             assertFalse(waits.ready(keys.getFirst())); assertFalse(waits.ready(keys.get(1)));
             assertTrue(keys.subList(2, keys.size()).stream().allMatch(waits::ready));

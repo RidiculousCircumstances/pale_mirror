@@ -26,7 +26,9 @@ public final class PedestrianPreparationWaitIndex {
     private final Map<PedestrianDemandKey, Set<Key>> subscribers = new HashMap<>();
     // Derived delivery retention changes only when a wait or its reads change.
     // Do not revalidate every wait's immutable geometry on every native turn.
-    private final Map<PedestrianDemandKey, Integer> pendingSubscribers = new HashMap<>();
+    // Keep pending membership in subscription order so fairness can select an
+    // owner directly, without walking consumers that already received a read.
+    private final Map<PedestrianDemandKey, LinkedHashSet<Key>> pendingSubscribers = new HashMap<>();
     private Set<PedestrianDemandKey> retainedSnapshot = Set.of();
     private static final int MAX_WAITERS = io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_ACTORS * 4;
     public PedestrianCalculationMemory reads(Key key) {
@@ -42,7 +44,7 @@ public final class PedestrianPreparationWaitIndex {
         if (previous != null) unsubscribe(key, previous);
         var next = new Wait(List.copyOf(step.observation().requests()), reads);
         waits.put(key, next); ready.remove(key);
-        retainPending(next);
+        retainPending(key, next.pending());
         for (var request : next.requests()) subscribers.computeIfAbsent(PedestrianDemandKey.of(request), ignored -> new LinkedHashSet<>()).add(key);
         if (previous == null) return List.of();
         var retained = retainedKeys();
@@ -51,6 +53,7 @@ public final class PedestrianPreparationWaitIndex {
     public Set<Key> changed(List<PedestrianPlanningChange> changes,
             Function<PedestrianRouteRequest,Optional<PedestrianCalculationMemory.Read>> facts) {
         var notified = new LinkedHashSet<Key>();
+        var reentered = new HashSet<PedestrianDemandKey>();
         for (var change : changes) {
             var keys = Set.copyOf(subscribers.getOrDefault(PedestrianDemandKey.of(change.request()), Set.of()));
             if (keys.isEmpty()) continue;
@@ -61,16 +64,30 @@ public final class PedestrianPreparationWaitIndex {
                     try { reads = reads.including(fact.orElseThrow()); }
                     catch (IllegalStateException invalid) { throw new IllegalStateException("pedestrian delivery failed for " + key, invalid); }
                 }
-                releasePending(wait);
                 var next = new Wait(wait.requests(), reads);
-                waits.put(key, next); retainPending(next);
+                // A notification without a new fact must not rotate a shared
+                // demand's first owner. Only changed membership needs updating.
+                for (var demand : wait.pending()) if (!next.pending().contains(demand)) releasePending(key, demand);
+                for (var demand : next.pending()) if (!wait.pending().contains(demand)) {
+                    retainPending(key, Set.of(demand)); reentered.add(demand);
+                }
+                waits.put(key, next);
                 if (ready.add(key)) notified.add(key);
             }
+        }
+        // A newer read can invalidate an older subscriber's proof. Re-entry
+        // keeps subscription order, rather than notification iteration order.
+        for (var demand : reentered) {
+            var pending = pendingSubscribers.get(demand);
+            if (pending == null) continue;
+            var ordered = new LinkedHashSet<Key>();
+            for (var key : subscribers.get(demand)) if (pending.contains(key)) ordered.add(key);
+            pendingSubscribers.put(demand, ordered);
         }
         return notified;
     }
     private void unsubscribe(Key key, Wait wait) {
-        releasePending(wait);
+        for (var demand : wait.pending()) releasePending(key, demand);
         for (var request : wait.requests()) {
             var demand = PedestrianDemandKey.of(request); var keys = subscribers.get(demand);
             if (keys != null) { keys.remove(key); if (keys.isEmpty()) subscribers.remove(demand); }
@@ -80,28 +97,28 @@ public final class PedestrianPreparationWaitIndex {
         if (retainedSnapshot == null) retainedSnapshot = Set.copyOf(pendingSubscribers.keySet());
         return retainedSnapshot;
     }
-    private void retainPending(Wait wait) {
-        for (var demand : wait.pending()) {
-            if (pendingSubscribers.putIfAbsent(demand, 1) == null) retainedSnapshot = null;
-            else pendingSubscribers.compute(demand, (ignored, count) -> count + 1);
+    private void retainPending(Key key, Set<PedestrianDemandKey> demands) {
+        for (var demand : demands) {
+            var keys = pendingSubscribers.get(demand);
+            if (keys == null) {
+                keys = new LinkedHashSet<>(); pendingSubscribers.put(demand, keys); retainedSnapshot = null;
+            }
+            keys.add(key);
         }
     }
-    private void releasePending(Wait wait) {
-        for (var demand : wait.pending()) {
-            int count = Objects.requireNonNull(pendingSubscribers.get(demand));
-            if (count == 1) { pendingSubscribers.remove(demand); retainedSnapshot = null; }
-            else pendingSubscribers.put(demand, count - 1);
-        }
+    private void releasePending(Key key, PedestrianDemandKey demand) {
+        var keys = Objects.requireNonNull(pendingSubscribers.get(demand));
+        keys.remove(key);
+        if (keys.isEmpty()) { pendingSubscribers.remove(demand); retainedSnapshot = null; }
     }
     /** Consumers that still lack a read for this exact demand. */
     public ScheduledExecutionOwner firstPendingOwner(PedestrianDemandKey demand) {
-        for (var key : subscribers.getOrDefault(demand, Set.of()))
-            if (waits.get(key).pending().contains(demand)) return key.owner();
-        return null;
+        var keys = pendingSubscribers.get(demand);
+        return keys == null ? null : keys.getFirst().owner();
     }
     public List<Key> pendingConsumers(PedestrianDemandKey demand) {
-        return subscribers.getOrDefault(demand, Set.of()).stream()
-                .filter(key -> waits.get(key).pending().contains(demand)).toList();
+        var keys = pendingSubscribers.get(demand);
+        return keys == null ? List.of() : List.copyOf(keys);
     }
     public boolean ready(Key key) { return ready.contains(key); }
     /** Passive inspection of the exact retained dependencies; never acquires work. */
