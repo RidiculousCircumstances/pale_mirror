@@ -42,6 +42,7 @@ final class PedestrianPlanningFairness {
                 ? Lane.CLEARANCE
                 : service == PedestrianPlanningService.MOVEMENT_EXECUTION ? Lane.MOVEMENT
                 : service == PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION ? Lane.OPERATION
+                : service == PedestrianPlanningService.LOCAL_TRANSFER_ESTIMATE ? Lane.LOCAL
                 : request.extent().estimateOnly() ? Lane.ESTIMATE
                 : request.targets().stream().allMatch(goal -> PedestrianLocalSearch.nearby(request.start(), goal)) ? Lane.LOCAL : Lane.DISTANT;
         var old = lanes.get(request);

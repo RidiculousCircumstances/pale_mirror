@@ -166,6 +166,58 @@ class PedestrianWorkerPlanningTest {
         } finally { workers.drain(); }
     }
 
+    @Test void aLocalTransferLegProgressesWhileRegionalEstimatesHoldGraphCapacity() throws Exception {
+        var workers = new ManualWorkers();
+        workers.grantChecks = 4096;
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 4096, 128); }
+            public SurfaceAnchor supportAt(int x, int z) {
+                assertTrue(workers.calculating);
+                return SurfaceAnchor.at(x, 63 + x / 8 % 2, z);
+            }
+            public boolean blocked(SurfaceAnchor surface) {
+                return surface.x() == 32 && surface.z() < 90;
+            }
+        };
+        var start = SurfaceAnchor.at(1, 63, 1);
+        var contacts = List.of(SurfaceAnchor.at(72, 64, 1), SurfaceAnchor.at(72, 64, 2));
+        var request = PedestrianRouteRequest.toAny(geometry, start, contacts, PedestrianRouteExtent.ESTIMATE);
+        try (var planner = new CooperativePedestrianPlanner(workers); var binding = PedestrianRoutePlanning.bind(planner)) {
+            for (int i = 0; i < 9; i++) {
+                int x = 2048 + i * 8;
+                planner.query(geometry, start, SurfaceAnchor.at(x, 63 + x / 8 % 2, 1), PedestrianRouteExtent.ESTIMATE);
+            }
+            for (int turn = 0; turn < 256 && planner.searchRetentionDiagnostic().get("reservedHeavy") < 9; turn++) {
+                planner.advance(BUDGET * 4);
+                workers.drain();
+            }
+            assertEquals(9L, planner.searchRetentionDiagnostic().get("reservedHeavy"));
+            var prepared = PedestrianRoutePlanning.prepare(planner.readView(), PedestrianCalculationMemory.empty(),
+                    () -> PedestrianRoutePlanning.forLocalTransferEstimate(() -> {
+                        PedestrianRoutePlanning.query(request);
+                        PedestrianRoutePlanning.await(request);
+                        return false;
+                    }));
+            prepared.acquire();
+            PedestrianRouteResult result = null;
+            for (int turn = 0; turn < 96; turn++) {
+                planner.advance(BUDGET * 4);
+                workers.drain();
+                result = planner.peek(request).orElseThrow();
+                if (!result.awaitable()) break;
+            }
+            assertNotNull(result);
+            assertEquals(PedestrianRouteResult.Status.ESTIMATED, result.status(), result.reason());
+            var estimate = result.estimate().orElseThrow();
+            assertTrue(contacts.contains(estimate.destination()));
+            assertTrue(estimate.estimatedEdges() > 150, "the wall requires the regional fallback");
+            assertEquals(1, planner.completedCount(), "the local transfer completes while regional searches still hold their graphs");
+        } finally { workers.drain(); }
+    }
+
     @Test void anOverflowBatchFinishesWithoutRestartingNeededSearchesAndKeepsReactionCapacity() {
         var workers = new ManualWorkers(); workers.grantChecks = 4096;
         var revision = PedestrianGeometryRevision.initial();

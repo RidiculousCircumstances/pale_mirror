@@ -209,6 +209,7 @@ public final class PedestrianRoutePlanning {
         var service = CONTEXT.get().service;
         return service == null || service == PedestrianPlanningService.ORDINARY
                 || service == PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION
+                || service == PedestrianPlanningService.LOCAL_TRANSFER_ESTIMATE
                 ? withService(PedestrianPlanningService.MOVEMENT_EXECUTION, calculation) : calculation.get();
     }
 
@@ -218,7 +219,17 @@ public final class PedestrianRoutePlanning {
     public static <T> T forLocalActivityPreparation(java.util.function.Supplier<T> calculation) {
         var service = CONTEXT.get().service;
         return service == null || service == PedestrianPlanningService.ORDINARY
+                || service == PedestrianPlanningService.LOCAL_TRANSFER_ESTIMATE
                 ? withService(PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION, calculation) : calculation.get();
+    }
+
+    /** A local leg of a proposed transfer shares local planning service even
+     * when the full transfer crosses the region. The caller identifies the
+     * settlement endpoints. This grants no priority over active operations. */
+    public static <T> T forLocalTransferEstimate(java.util.function.Supplier<T> calculation) {
+        var service = CONTEXT.get().service;
+        return service == null || service == PedestrianPlanningService.ORDINARY
+                ? withService(PedestrianPlanningService.LOCAL_TRANSFER_ESTIMATE, calculation) : calculation.get();
     }
 
     /** The consumer declares a dependency only when an unresolved calculation actually prevents its result. */

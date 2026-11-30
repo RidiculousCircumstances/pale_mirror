@@ -330,7 +330,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                 }
                 gate = "OUTWARD_ROUTE";
                 SurfaceAnchor point;
-                try { point = knowledge.estimateToAny(homePoint, sourcePoints).destination(); }
+                try { point = estimateHomeLeg(choice, choice.seller().trade().owner().subject(),
+                        () -> knowledge.estimateToAny(homePoint, sourcePoints)).destination(); }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) {
                     if (awaitRoute(wait)) return Optional.empty();
                     nextSource(); return empty();
@@ -361,7 +362,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                 }
             }
             gate = "RETURN_ROUTE";
-            try { knowledge.estimateBetween(receivingContact, departure); }
+            try { estimateHomeLeg(choice, input.buyer().owner().subject(),
+                    () -> knowledge.estimateBetween(receivingContact, departure)); }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) {
                 if (awaitRoute(wait)) return Optional.empty();
                 receivingPoints.remove(receivingContact); receivingContact = null; receivingPoint++;
@@ -427,11 +429,25 @@ final class FrontierV3OwnedGroupTradePlanning {
             available = account == null ? 0 : merchandise.unclaimedQuantity(account.id(), seller.trade().owner().subject(), ask.itemKind());
             if (!choice.prospective() && available == 0) return refuse("NO_SOURCE_STOCK");
             sourceAccount = account == null ? null : account.id();
-            long approach = journey(choice, pickup).estimateBetween(homePoint, pickup.station()).estimatedEdges();
-            var legs = knowledge.estimateBatch(List.of(new PedestrianRouteLeg(pickup.station(), endpoint.station()),
-                    new PedestrianRouteLeg(endpoint.station(), homePoint)));
-            long outbound = Math.addExact(approach, legs.getFirst().estimatedEdges());
-            return prepare(choice, homePoint, endpoint, outbound, legs.getLast().estimatedEdges());
+            long approach = estimateHomeLeg(choice, seller.trade().owner().subject(),
+                    () -> journey(choice, pickup).estimateBetween(homePoint, pickup.station())).estimatedEdges();
+            long delivery;
+            long returning;
+            if (choice.home().transport().owner().subject().equals(input.buyer().owner().subject())) {
+                delivery = knowledge.estimateBetween(pickup.station(), endpoint.station()).estimatedEdges();
+                returning = PedestrianRoutePlanning.forLocalTransferEstimate(
+                        () -> knowledge.estimateBetween(endpoint.station(), homePoint)).estimatedEdges();
+            } else {
+                var legs = knowledge.estimateBatch(List.of(new PedestrianRouteLeg(pickup.station(), endpoint.station()),
+                        new PedestrianRouteLeg(endpoint.station(), homePoint)));
+                delivery = legs.getFirst().estimatedEdges();
+                returning = legs.getLast().estimatedEdges();
+            }
+            return prepare(choice, homePoint, endpoint, Math.addExact(approach, delivery), returning);
+        }
+        private static <T> T estimateHomeLeg(Candidate choice, SubjectId destinationSettlement, java.util.function.Supplier<T> estimate) {
+            return choice.home().transport().owner().subject().equals(destinationSettlement)
+                    ? PedestrianRoutePlanning.forLocalTransferEstimate(estimate) : estimate.get();
         }
         private KnownPedestrianRouteKnowledge journey(Candidate choice, ShipmentEndpoint... endpoints) {
             var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
