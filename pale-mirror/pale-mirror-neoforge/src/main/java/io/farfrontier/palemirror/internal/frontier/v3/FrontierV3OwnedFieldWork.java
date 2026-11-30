@@ -24,6 +24,7 @@ final class FrontierV3OwnedFieldWork {
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold, boolean canonicalNative) { }
     private record Input(FrontierWorldState geometry, CultivationOwnerState field, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, FungibleResourceLedger stock, List<ContainerRecord> stores, FrontierV3OwnedCropDemand.Advice demand, Set<SubjectId> pendingProcesses, long tick) { }
     private record ObservedCell(SubjectId site, ResourceFieldLayout.Cell cell) { }
+    private record RejectedCell(SubjectId actor, ResourceFieldWorkTarget target, SurfaceAnchor origin) { }
     private record Result(Optional<CultivationJob> job) { }
     private record Choice(Person worker, SubjectId site, Tool source, ShipmentEndpoint endpoint) { }
     private static final class Preparation {
@@ -275,6 +276,7 @@ final class FrontierV3OwnedFieldWork {
         java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentCultivation.Receipt>, PersistentCultivation.Command> retry;
         FrontierV3OwnedCargo cargo;
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
+        final Map<RejectedCell, FrontierV3RejectedApproach> rejectedCells = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentExecutor> equipment = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentReceiving> returning = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange.Transfer> coldStock = new HashMap<>();
@@ -819,9 +821,25 @@ final class FrontierV3OwnedFieldWork {
                     "SELECT_CELL", "CURRENT_CONSUMER_BUFFER", retained.id().value(), level.getGameTime(), state.revision(), "",
                     Map.of("crop", cropKind.name(), "consumerBatch", consumerBatch.minimum(), "desiredBuffer", dispatch.desiredBuffer(), "committed", dispatch.committed(), "stored", dispatch.stored(), "producerCargo", dispatch.producerCargo(), "dispatchBatch", dispatchBatch));
         }
+        var unreachable = Optional.<ResourceFieldWorkTarget>empty();
+        var navigator = home.navigation.get(actor);
+        if (job != null && job.phase() == CultivationJob.Phase.TO_CELL && navigator != null
+                && job.work().filter(work -> work.execution().isEmpty() && work.completed().isEmpty()
+                    && !work.progress().running() && work.progress().completedMilliWork() == 0).isPresent()
+                && navigator.movementFailure(environment.geometry()).filter(status -> status == PedestrianRouteResult.Status.NO_PATH).isPresent()) {
+            var target = job.work().orElseThrow().target();
+            var origin = body.body().location().supportingSurface();
+            var footprint = KnownPedestrianRouteKnowledge.geometryFootprint(List.of(origin, job.goal().orElseThrow()), 3);
+            long until = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).nextWindowBoundaryAfter(level.getGameTime());
+            home.rejectedCells.put(new RejectedCell(actor, target, origin), new FrontierV3RejectedApproach(environment.geometry(), footprint, until));
+            unreachable = Optional.of(target);
+            ActivityTrace.record(home.traceScope, job.admission().successor(), "field-recovery", ActivityTrace.Kind.DECISION,
+                    "RESELECTING_CELL", "CURRENT_ROUTE_NO_PATH", job.id().value(), level.getGameTime(), state.revision(),
+                    hot.isPresent() ? "HOT" : "COLD", Map.of("cell", target.cellId().toString(), "origin", origin.toString()));
+        }
         var input = new CultivationWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), item, resources.state().orElseThrow(), arrival, coldActor,
                 offer, selection, action, effect, deposit, transfer, coldTransfer, sourceTransfer, unavailable, ordinary, harvestDemand,
-                dispatchBatch, level.getGameTime(), returnDestination);
+                dispatchBatch, level.getGameTime(), returnDestination, unreachable);
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         sourceTransfer.ifPresent(prepared -> { resources.prepareSourceTransfer(prepared); home.sourceStock.put(actor,prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {
@@ -927,6 +945,18 @@ final class FrontierV3OwnedFieldWork {
     private void prepareSelections(ServerLevel level, FrontierV3ResidentEnvironment environment, Home home,
             CultivationOwnerState state, FrontierV3SecurityOwners.ResourceHandle resources) {
         adoptSelections(home);
+        var rejected = home.rejectedCells.entrySet().iterator();
+        while (rejected.hasNext()) {
+            var entry = rejected.next(); var actor = entry.getKey().actor();
+            if (!state.jobs().containsKey(actor) || !entry.getKey().target().current(state.fields().cycle(entry.getKey().target().siteId()))
+                    || entry.getValue().expired(environment.geometry(), level.getGameTime())) {
+                rejected.remove();
+                // An empty retained choice may have excluded this exact cell.
+                // Reopening its approach must invalidate that advice as well.
+                home.selections.remove(actor); home.selectionJobs.remove(actor);
+                if (state.jobs().containsKey(actor)) home.wake(actor);
+            }
+        }
         home.selections.entrySet().removeIf(entry -> !selectionApplies(home.selectionJobs.get(entry.getKey()), state.jobs().get(entry.getKey())));
         if (home.selecting != null || home.demand.current().isEmpty()
                 || SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime()) != SettlementDailySchedule.Window.WORK) return;
@@ -953,12 +983,15 @@ final class FrontierV3OwnedFieldWork {
             var origin = person.bodyView().orElseThrow().state().body().location().supportingSurface();
             var cycle = state.fields().cycle(job.site()); var kind = state.fields().declarations().get(job.site()).kind();
             var occupied = state.jobs().values().stream().filter(value -> !value.actor().equals(job.actor())).flatMap(value -> value.work().stream())
-                    .filter(value -> value.target().siteId().equals(job.site())).map(value -> value.target().cellId()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+                    .filter(value -> value.target().siteId().equals(job.site())).map(value -> value.target().cellId()).collect(java.util.stream.Collectors.toCollection(HashSet::new));
+            home.rejectedCells.keySet().stream().filter(value -> value.actor().equals(job.actor()) && value.target().siteId().equals(job.site())
+                    && value.origin().equals(origin)).map(value -> value.target().cellId()).forEach(occupied::add);
+            var excluded = Set.copyOf(occupied);
             long lead = bootstrap.ruleset().goodsTrade().supplyPlanning().require(kind == ResourceSiteKind.WHEAT_FIELD ? FoodCatalog.BREAD : kind.resourceKind()).leadTicks();
             requests.add(() -> {
                 var dispatch = OwnedCropDemand.dispatch(state, stock, containers, kind, advice.batches().get(kind), job.actor(), departures);
                 var demand = FieldWorkRules.Demand.from(advice.missing().get(kind), Math.max(0, advice.deadlines().get(kind) - Math.max(0, tick - advice.atTick())), lead, dispatch);
-                return new FrontierV3FieldSelections.Request(job.actor(), cycle, origin, demand, occupied);
+                return new FrontierV3FieldSelections.Request(job.actor(), cycle, origin, demand, excluded);
             });
             expected.put(job.actor(), job);
         }

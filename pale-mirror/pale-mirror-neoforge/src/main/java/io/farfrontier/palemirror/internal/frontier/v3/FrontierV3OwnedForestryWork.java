@@ -27,11 +27,6 @@ final class FrontierV3OwnedForestryWork {
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold) { }
     private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, ResourceStockState stock, List<ContainerRecord> stores, Set<TreeContact> rejected, Set<TreeId> exhausted, long tick) { }
     private record TreeContact(TreeId tree, SurfaceAnchor station) { }
-    private record RejectedApproach(FrontierWorldState geometry, Set<PedestrianGeometryRevision.Region> regions, long until) {
-        boolean expired(FrontierWorldState current, long tick) {
-            return tick >= until || !KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, current, regions);
-        }
-    }
     private record TriedApproaches(SubjectId job, TreeId tree, long day, Set<SurfaceAnchor> stations) { }
     private record AlternateApproach(ForestryJob expected, RouteWork<SurfaceAnchor> preparation) { }
     private record NextSource(Optional<ForestryJob.Work> work, Map<TreeId, ForestryOwnerState.Source> examined) {
@@ -349,7 +344,7 @@ final class FrontierV3OwnedForestryWork {
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentExecutor> equipment = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentReceiving> returning = new HashMap<>();
-        final Map<TreeContact, RejectedApproach> rejected = new HashMap<>();
+        final Map<TreeContact, FrontierV3RejectedApproach> rejected = new HashMap<>();
         final Map<TreeId, Long> exhausted = new HashMap<>();
         final Map<SubjectId, TriedApproaches> triedApproaches = new HashMap<>();
         final Map<SubjectId, AlternateApproach> alternateApproaches = new HashMap<>();
@@ -649,7 +644,7 @@ final class FrontierV3OwnedForestryWork {
             var departure = facts.location().supportingSurface();
             var schedule = SettlementDailySchedule.from(bootstrap.ruleset().residentLife());
             var footprint = KnownPedestrianRouteKnowledge.geometryFootprint(List.of(rejectedStation, departure), 3);
-            var rejection = new RejectedApproach(geometry, footprint, schedule.nextWindowBoundaryAfter(reviewTick));
+            var rejection = new FrontierV3RejectedApproach(geometry, footprint, schedule.nextWindowBoundaryAfter(reviewTick));
             home.rejected.put(new TreeContact(tree, rejectedStation), rejection);
             var execution = job.admission().successor();
             var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());

@@ -15,9 +15,10 @@ public final class CultivationWorkReview {
             Optional<CultivationJob> offer, Optional<ResourceFieldWorkTarget> selection, Optional<ExactEquipmentChange> toolAction,
             Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer,
             Optional<ResourceStockSourceTransfer> sourceTransfer, boolean transferUnavailable,
-                    boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity, long tick, Optional<CultivationJob.ToolReturn> toolReturn) {
+                    boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity, long tick, Optional<CultivationJob.ToolReturn> toolReturn,
+                    Optional<ResourceFieldWorkTarget> unreachableTarget) {
         public Input {
-            Objects.requireNonNull(toolReturn);
+            Objects.requireNonNull(toolReturn); Objects.requireNonNull(unreachableTarget);
             if (harvestDeliveryQuantity < 1 || harvestDeliveryQuantity > 64) throw new IllegalArgumentException("invalid harvest delivery batch");
         }
     }
@@ -271,6 +272,15 @@ public final class CultivationWorkReview {
         if (job.phase() == CultivationJob.Phase.TO_CELL || job.phase() == CultivationJob.Phase.WORK) {
             if (!input.ordinaryWork()) return depositBeforeReturn(input, job);
             var work = job.work().orElseThrow(); var cycle = state.fields().cycle(job.site());
+            // An exact final navigation rejection retires only this unstarted
+            // cell visit. It neither marks the soil unusable nor drops cargo,
+            // the hoe, a prepared effect or already performed labour.
+            if (job.phase() == CultivationJob.Phase.TO_CELL && input.unreachableTarget().filter(work.target()::equals).isPresent()
+                    && input.body().travel().isEmpty() && job.stock().isEmpty() && job.toolRequest().isEmpty()
+                    && work.execution().isEmpty() && work.completed().isEmpty() && !work.progress().running()
+                    && work.progress().completedMilliWork() == 0)
+                return change(input, Optional.of(job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(),
+                        job.stock(), Optional.empty(), Optional.empty(), tick)));
             if (!work.target().current(cycle) || !work.before().equals(cycle.cell(work.target().cellId())) || !cycle.workAvailable(work.target().cellId()))
                 return change(input, Optional.of(job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick)));
             boolean attending = arrived(input, work.cell().workstation()) && input.ordinaryWork()
