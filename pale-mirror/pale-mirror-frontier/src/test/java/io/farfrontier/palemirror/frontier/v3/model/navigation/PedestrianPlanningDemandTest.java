@@ -122,14 +122,49 @@ class PedestrianPlanningDemandTest {
         }
     }
 
+    @Test void aRetainedJourneyCanSurveyTheNextGapAfterThePreviousObservationArrives() {
+        var epoch = PedestrianGeometryRevision.initial();
+        var gates = Set.of(new BlockPosition(320, 63, 65), new BlockPosition(352, 63, 65));
+        var observed = new HashSet<BlockPosition>();
+        var start = SurfaceAnchor.at(4, 63, 65); var target = SurfaceAnchor.at(720, 63, 65);
+        var request = PedestrianRouteRequest.of(surveyBasin(epoch, gates, observed), start, target, PedestrianRouteExtent.ESTIMATE);
+        var demand = PedestrianDemandKey.of(request);
+        int budget = HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2;
+        try (var planner = new CooperativePedestrianPlanner()) {
+            planner.retainDemandKeys(Set.of(demand));
+            planner.query(request, PedestrianPlanningService.ORDINARY);
+            for (int gap = 0; gap < 2; gap++) {
+                for (int turn = 0; turn < 150 && planner.optionalSurveyDemands().isEmpty(); turn++) planner.advance(budget);
+                var pending = planner.optionalSurveyDemands();
+                assertEquals(1, pending.size(), "one new observation at a time, including after a completed earlier observation");
+                var marker = pending.iterator().next();
+                assertTrue(gates.contains(marker));
+                assertTrue(observed.add(marker), "the previous completed gap is not another pending request");
+                planner.advance(budget);
+                assertEquals(pending, planner.optionalSurveyDemands(), "a pending observation is not replaced by another gap");
+                var region = PedestrianGeometryRevision.Region.at(marker);
+                epoch = epoch.changed(Set.of(region));
+                planner.coverageObserved(Set.of(region));
+                request = request.readdress(surveyBasin(epoch, gates, observed));
+                planner.query(request, PedestrianPlanningService.ORDINARY);
+            }
+            for (int turn = 0; turn < 150 && planner.completedCount() == 0; turn++) planner.advance(budget);
+            assertEquals(target, planner.query(request, PedestrianPlanningService.ORDINARY).estimate().orElseThrow().destination());
+        }
+    }
+
     private static PedestrianRouteGeometry surveyBasin(PedestrianGeometryRevision epoch, BlockPosition gate, boolean observed) {
+        return surveyBasin(epoch, Set.of(gate), observed ? Set.of(gate) : Set.of());
+    }
+    private static PedestrianRouteGeometry surveyBasin(PedestrianGeometryRevision epoch, Set<BlockPosition> gates, Set<BlockPosition> observed) {
+        var known = Set.copyOf(observed);
         return new PedestrianRouteGeometry() {
             @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(epoch); }
             @Override public Object version() { return epoch; }
             @Override public WorldBounds bounds() { return new WorldBounds(-512, 0, 1312, 256); }
             @Override public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
-            @Override public boolean clearanceKnown(SurfaceAnchor surface) { return observed || !surface.support().equals(gate); }
-            @Override public boolean blocked(SurfaceAnchor surface) { return surface.x() == gate.x() && (!observed || !surface.support().equals(gate)); }
+            @Override public boolean clearanceKnown(SurfaceAnchor surface) { return !gates.contains(surface.support()) || known.contains(surface.support()); }
+            @Override public boolean blocked(SurfaceAnchor surface) { return gates.stream().anyMatch(gate -> surface.x() == gate.x() && (!known.contains(gate) || !surface.support().equals(gate))); }
         };
     }
 

@@ -50,7 +50,6 @@ final class PedestrianSearchTask {
                 next.regionalRevision().orElseThrow().at(region.x(), region.z()));
     }
     private void restartWithSurvey() {
-        surveyAdopted = false;
         restarts++;
         stage = "REGIONAL_SURVEY_OBSERVED";
         reset();
@@ -201,7 +200,12 @@ final class PedestrianSearchTask {
     }
     java.util.Optional<PedestrianCalculationMemory.Read> preparedRead() { return search.preparedRead(); }
     void cancel() { cancelled = true; }
-    private void reset() { search = factory.apply(request); searchGeometry = request.geometry(); progress = search.progress(); lightweight = search.lightweightRetention(); }
+    private void reset() {
+        // One outstanding observation, not one for the lifetime of a journey.
+        // Unrelated resets cannot renew the allowance before its actual receipt.
+        if (surveyAdopted) { surveyAhead = null; surveyAdopted = false; }
+        search = factory.apply(request); searchGeometry = request.geometry(); progress = search.progress(); lightweight = search.lightweightRetention();
+    }
     private static Step calculate(HierarchicalPedestrianSearch search, int budget, BooleanSupplier mayContinue, boolean allowHeavy) {
         long before = search.workUnits();
         var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(Integer.MAX_VALUE);
