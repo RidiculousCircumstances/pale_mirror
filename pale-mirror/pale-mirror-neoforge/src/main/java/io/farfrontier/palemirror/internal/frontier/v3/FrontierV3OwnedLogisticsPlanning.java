@@ -167,16 +167,17 @@ final class FrontierV3OwnedLogisticsPlanning {
         }
         /** Optimistic stacking bound for detached advice; execution validates the full capacity proof. */
         private int receivingRoom(ShipmentEndpoint endpoint, String kind) {
-            return receivingRoom.computeIfAbsent(endpoint, target -> {
-                if (!(target instanceof ShipmentEndpoint.Storage || target instanceof ShipmentEndpoint.Depot)) return Integer.MAX_VALUE;
-                var source = input.stock().sources().containers().get(target.containerId());
-                var installed = input.sources().get(target.containerId());
-                if (source == null || !source.permitsCold() || installed == null) return Integer.MAX_VALUE;
-                var publisher = new CanonicalOwnerId(source.owner().world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, source.owner().subject());
-                var capacity = new ColdContainerCapacity(publisher, source, installed.container().compartmentLayout(),
-                        occupiedSlots.getOrDefault(target.containerId(), Set.of()));
-                return capacity.remaining(input.stock().resources(), new ResourceCustody.Container(target.containerId()), kind);
-            });
+            if (!(endpoint instanceof ShipmentEndpoint.Storage || endpoint instanceof ShipmentEndpoint.Depot)) return Integer.MAX_VALUE;
+            return receivingRoom.computeIfAbsent(endpoint, target -> coldReceivingRoom(target, kind).orElse(Integer.MAX_VALUE));
+        }
+        private OptionalInt coldReceivingRoom(ShipmentEndpoint endpoint, String kind) {
+            var source = input.stock().sources().containers().get(endpoint.containerId());
+            var installed = input.sources().get(endpoint.containerId());
+            if (source == null || !source.permitsCold() || installed == null) return OptionalInt.empty();
+            var publisher = new CanonicalOwnerId(source.owner().world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, source.owner().subject());
+            var capacity = new ColdContainerCapacity(publisher, source, installed.container().compartmentLayout(),
+                    occupiedSlots().getOrDefault(endpoint.containerId(), Set.of()));
+            return OptionalInt.of(capacity.remaining(input.stock().resources(), container(endpoint), kind));
         }
         private List<ShipmentEndpoint> stores(boolean source) {
             var need = currentNeed;
@@ -498,9 +499,35 @@ final class FrontierV3OwnedLogisticsPlanning {
             if (!supported(knowledge, from)) return Optional.empty();
             var targets = pair.receiving().contacts().stream().filter(point -> supported(knowledge, point)).toList();
             if (targets.isEmpty()) return Optional.empty();
-            // All contacts deliver to the same endpoint and need the same worker approach.
-            return Optional.of(new PedestrianRouteCandidates.Choice<>(new Transfer(pickup, contacts, receiver, portion),
-                    knowledge.routeToAnyRequest(from, targets, PedestrianRouteExtent.ESTIMATE)));
+            var route = knowledge.routeToAnyRequest(from, targets, PedestrianRouteExtent.ESTIMATE);
+            if (currentNeed.payload() instanceof CargoDeliveryNeed.Material material
+                    && (pickup instanceof ShipmentEndpoint.ProductionPort || receiver instanceof ShipmentEndpoint.ProductionPort)
+                    && coldReceivingRoom(receiver, material.kind()).orElse(0) >= portion.orElseThrow().quantity()) {
+                // The receiving contact is a nomination. The admitted courier
+                // starts the real onward search while approaching the pickup.
+                // Retained negative results exclude this pair before admission.
+                var target = receivingContact(pickup, receiver, from, targets);
+                var offered = new Transfer(pickup, PedestrianContactComponents.Component.single(from), receiver, portion);
+                return target.map(point -> new PedestrianRouteCandidates.Choice<>(offered, route, Optional.of(point)));
+            }
+            return Optional.of(new PedestrianRouteCandidates.Choice<>(new Transfer(pickup, contacts, receiver, portion), route));
+        }
+        private Optional<SurfaceAnchor> receivingContact(ShipmentEndpoint pickup, ShipmentEndpoint receiver,
+                SurfaceAnchor from, List<SurfaceAnchor> targets) {
+            var passages = new ArrayList<>(FrontierV3FollowingApproach.passages(geometry, pickup));
+            passages.addAll(FrontierV3FollowingApproach.passages(geometry, receiver));
+            var knowledge = FrontierV3FollowingApproach.knowledge(geometry, passages, selected.profile());
+            SurfaceAnchor nearest = null;
+            long best = Long.MAX_VALUE;
+            for (var target : targets) {
+                long distance = from.manhattanDistance(target);
+                if (distance >= best) continue;
+                var read = PedestrianRoutePlanning.peek(FrontierV3FollowingApproach.request(knowledge, from, target));
+                if (read.filter(result -> !result.awaitable() && result.destination().isEmpty()).isPresent()) continue;
+                nearest = target;
+                best = distance;
+            }
+            return Optional.ofNullable(nearest);
         }
         private Optional<PedestrianRouteRequest> approach(Worker worker, Transfer transfer) {
             var passages = ShipmentEndpointComposition.passages(geometry, transfer.pickup());

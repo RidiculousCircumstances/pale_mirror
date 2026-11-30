@@ -67,9 +67,25 @@ final class FrontierV3FollowingApproach {
         return Readiness.WAITING;
     }
 
+    static PedestrianRouteRequest request(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor pickup, SurfaceAnchor receiver) {
+        return knowledge.routeToAnyRequest(pickup, List.of(receiver), PedestrianRouteExtent.ACTIVITY_SEGMENT);
+    }
+
+    static List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState geometry, ShipmentEndpoint endpoint) {
+        if (endpoint instanceof ShipmentEndpoint.ProductionPort port)
+            return PedestrianLocalDeparture.interiorPassages(geometry, port.settlementId(), port.spec().workerStation());
+        return ShipmentEndpointComposition.passages(geometry, endpoint);
+    }
+
+    static KnownPedestrianRouteKnowledge knowledge(FrontierWorldState geometry,
+            List<KnownPedestrianRouteKnowledge.SettlementPassage> passages, UnitNavigationProfile profile) {
+        return (passages.isEmpty() ? KnownPedestrianRouteKnowledge.forFrontier(geometry)
+                : KnownPedestrianRouteKnowledge.forJourney(geometry, passages)).forProfile(profile);
+    }
+
     private static Advice inspect(KnownPedestrianRouteKnowledge knowledge, Endpoints endpoints) {
         try {
-            var request = knowledge.routeToAnyRequest(endpoints.source(), List.of(endpoints.receiver()), PedestrianRouteExtent.ACTIVITY_SEGMENT);
+            var request = request(knowledge, endpoints.source(), endpoints.receiver());
             var path = KnownPedestrianNavigation.approach(request).route();
             var footprint = new HashSet<>(KnownPedestrianRouteKnowledge.geometryFootprint(path, endpoints.profile().footprintRadius() + 3));
             footprint.addAll(KnownPedestrianRouteKnowledge.geometryFootprint(List.of(endpoints.receiver()), endpoints.profile().footprintRadius() + 3));

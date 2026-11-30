@@ -352,6 +352,9 @@ final class FrontierV3OwnedLogistics {
                 onwardReadiness = withdrawn ? FrontierV3FollowingApproach.Readiness.UNAVAILABLE
                         : receivingApproach(environment.geometry(), body.body().location().navigationProfile(), job);
                 if (job.phase() == LogisticsJob.Phase.TAKE) {
+                    if (onwardReadiness == FrontierV3FollowingApproach.Readiness.REACHABLE
+                            && job.cargo() instanceof LogisticsJob.Materials material)
+                        onwardReadiness = receivingCapacity(material.trip().place(), level.getGameTime());
                     receivingPending = onwardReadiness == FrontierV3FollowingApproach.Readiness.WAITING;
                     unavailable = onwardReadiness == FrontierV3FollowingApproach.Readiness.UNAVAILABLE;
                 }
@@ -535,6 +538,29 @@ final class FrontierV3OwnedLogistics {
             exactRejected.computeIfAbsent(actor, ignored -> new HashMap<>()).put(receiver,
                     level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()));
         }
+        private FrontierV3FollowingApproach.Readiness receivingCapacity(ActorContainerItemOrder place, long tick) {
+            var portion = (ActorContainerItemOrder.Portion.Fungible) place.portion();
+            var receiver = (ResourceCustody.Container) portion.destinationCustody();
+            var read = stock.state().orElseThrow();
+            var source = read.sources().containers().get(receiver.containerId());
+            if (source == null || source.phase() == ResourceStockSource.Phase.CONFLICT)
+                return FrontierV3FollowingApproach.Readiness.UNAVAILABLE;
+            if (source.phase() == ResourceStockSource.Phase.HOT)
+                return FrontierV3FollowingApproach.Readiness.REACHABLE;
+            if (!source.permitsCold()) return FrontierV3FollowingApproach.Readiness.WAITING;
+            var capacity = FrontierV3ColdStorageCapacity.capture(bindings, stock, source, portion.itemKind());
+            if (capacity.isEmpty()) return FrontierV3FollowingApproach.Readiness.WAITING;
+            if (capacity.orElseThrow().remaining(read.resources(), receiver, portion.itemKind()) >= portion.quantity())
+                return FrontierV3FollowingApproach.Readiness.REACHABLE;
+            if (place.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port) {
+                var station = bindings.stations().get(port.spec().id());
+                if (station != null && station.state().map(value -> StationFuelReceiving.decide(value, read.resources(), place,
+                        Optional.ofNullable(fuelRequirements.get(port.spec().id())), bootstrap.ruleset().production(), tick))
+                        .filter(value -> value == StationFuelReceiving.Decision.WAIT_FOR_CAPACITY).isPresent())
+                    return FrontierV3FollowingApproach.Readiness.WAITING;
+            }
+            return FrontierV3FollowingApproach.Readiness.UNAVAILABLE;
+        }
         private FrontierV3FollowingApproach.Readiness receivingApproach(FrontierWorldState geometry,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile, LogisticsJob job) {
             var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
@@ -564,8 +590,7 @@ final class FrontierV3OwnedLogistics {
             return onward.computeIfAbsent(job.actor(), ignored -> new FrontierV3FollowingApproach()).advance(job.admission().successor(),
                     new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()),
                     job.cargo().source(), job.cargo().destination(), profile, geometry, job.phase() == LogisticsJob.Phase.TAKE,
-                    () -> (passages.isEmpty() ? KnownPedestrianRouteKnowledge.forFrontier(geometry)
-                            : KnownPedestrianRouteKnowledge.forJourney(geometry, List.copyOf(passages))).forProfile(profile),
+                    () -> FrontierV3FollowingApproach.knowledge(geometry, passages, profile),
                     () -> wakeCourier(job.actor()));
         }
         private void submitReview(ServerLevel level, LogisticsOwnerState state, LogisticsReview.Input input) {

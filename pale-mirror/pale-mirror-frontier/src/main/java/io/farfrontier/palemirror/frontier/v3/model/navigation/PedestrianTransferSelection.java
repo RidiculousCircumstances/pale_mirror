@@ -16,13 +16,15 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
     }
     private final class Match {
         Indexed<Cargo> transfer;
-        PedestrianRouteResult cargoRoute;
+        Optional<PedestrianRouteResult> cargoRoute;
+        Optional<SurfaceAnchor> proposedContact;
         PedestrianRouteCandidates<Worker> approaches;
         final boolean metadataOnly;
         boolean blocked;
         Match(PedestrianRouteCandidates.Selected<Indexed<Cargo>> selected, boolean metadataOnly) {
             this.transfer = selected.value();
-            this.cargoRoute = selected.route();
+            this.cargoRoute = selected.proof();
+            this.proposedContact = selected.proposedContact();
             this.metadataOnly = metadataOnly;
         }
     }
@@ -154,7 +156,7 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                     long actual = retry ? retryIndices.get(Math.toIntExact(index)) : index;
                     if (retained(actual) || !retry && workerRejected.contains(actual)) return Optional.empty();
                     return describeTransfer.apply(actual).map(choice -> new PedestrianRouteCandidates.Choice<>(
-                            new Indexed<>(actual, choice.value(), choice.request()), choice.request()));
+                            new Indexed<>(actual, choice.value(), choice.request()), choice.request(), choice.proposedContact()));
                 }, budget, metadataOnly ? 0 : window, false);
                 producerBlocked = enumerator.waitingForRoutes();
                 if (result.isEmpty()) { retryTurn = !retry; }
@@ -186,7 +188,13 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                 }
                 if (current.isEmpty()) { release(match); continue; }
                 var choice = current.orElseThrow();
-                if (!transfer.request().sameDemand(choice.request()) || !transfer.request().version().equals(choice.request().version())) {
+                if (choice.proposedContact().isPresent()) {
+                    if (!transfer.request().sameDemand(choice.request()) && match.approaches != null)
+                        match.approaches.reconsiderDescriptions();
+                    match.proposedContact = choice.proposedContact();
+                    match.cargoRoute = Optional.empty();
+                } else if (match.proposedContact.isPresent() || !transfer.request().sameDemand(choice.request())
+                        || !transfer.request().version().equals(choice.request().version())) {
                     var request = choice.request();
                     var ready = PedestrianRoutePlanning.peek(request)
                             .filter(PedestrianTransferSelection::hasDestination);
@@ -196,7 +204,8 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                         transfers.reconsiderSelected(transfer.index()); producerExhausted = producerBlocked = false;
                         release(match); continue;
                     }
-                    match.cargoRoute = route.orElseThrow();
+                    match.cargoRoute = route;
+                    match.proposedContact = Optional.empty();
                     if (match.approaches != null) match.approaches.reconsiderDescriptions();
                 }
                 match.transfer = new Indexed<>(transfer.index(), choice.value(), choice.request());
@@ -225,10 +234,15 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
                 if (result.isEmpty()) {
                     if (match.metadataOnly && match.blocked) release(match);
                 } else if (result.orElseThrow().isPresent()) {
-                    phase = "READY";
+                    phase = match.proposedContact.isPresent() ? "PICKUP_READY" : "READY";
                     var worker = result.orElseThrow().orElseThrow();
-                    return Optional.of(Optional.of(new Selected<>(match.transfer.value(), worker.value(), match.cargoRoute.route(), worker.route().route(),
-                            worker.route().destination().orElseThrow(), match.cargoRoute.destination().orElseGet(() -> match.cargoRoute.estimate().orElseThrow().destination()))));
+                    var route = match.cargoRoute.map(PedestrianRouteResult::route).orElseGet(List::of);
+                    var destination = match.proposedContact.orElseGet(() -> {
+                        var proof = match.cargoRoute.orElseThrow();
+                        return proof.destination().orElseGet(() -> proof.estimate().orElseThrow().destination());
+                    });
+                    return Optional.of(Optional.of(new Selected<>(match.transfer.value(), worker.value(), route, worker.route().route(),
+                            worker.route().destination().orElseThrow(), destination)));
                 } else {
                     if (!match.metadataOnly) workerRejected.add(match.transfer.index());
                     release(match);

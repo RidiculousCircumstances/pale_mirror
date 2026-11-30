@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
+import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import java.util.*;
 import java.util.function.LongFunction;
 
@@ -9,13 +10,25 @@ import java.util.function.LongFunction;
  * search window it also checks later choices against the immutable preparation
  * view. A retained or immediate route needs no additional acquired search. */
 public final class PedestrianRouteCandidates<T> {
-    public record Choice<T>(T value, PedestrianRouteRequest request) {
+    /** A proposed contact is usable metadata for a following activity
+     * transition. The selector cannot report it as a route result. */
+    public record Choice<T>(T value, PedestrianRouteRequest request, Optional<SurfaceAnchor> proposedContact) {
+        public Choice(T value, PedestrianRouteRequest request) { this(value, request, Optional.empty()); }
         public Choice {
             Objects.requireNonNull(value);
             Objects.requireNonNull(request);
+            if (proposedContact.filter(contact -> !request.targets().contains(contact)).isPresent())
+                throw new IllegalArgumentException("proposed contact is outside the declared route targets");
         }
     }
-    public record Selected<T>(T value, PedestrianRouteResult route) { }
+    public record Selected<T>(T value, Optional<PedestrianRouteResult> proof, Optional<SurfaceAnchor> proposedContact) {
+        public Selected(T value, PedestrianRouteResult route) { this(value, Optional.of(route), Optional.empty()); }
+        public Selected {
+            if (proof.isPresent() == proposedContact.isPresent())
+                throw new IllegalArgumentException("candidate needs either a route proof or a proposed contact");
+        }
+        public PedestrianRouteResult route() { return proof.orElseThrow(); }
+    }
     private long size;
     private final int window;
     private final List<Long> pending = new ArrayList<>();
@@ -182,6 +195,12 @@ public final class PedestrianRouteCandidates<T> {
                 choice = Optional.empty();
             }
             if (choice.isEmpty()) { if (retry) pending.remove(inspected); waiting.remove(index); continue; }
+            var described = choice.orElseThrow();
+            if (described.proposedContact().isPresent()) {
+                if (retry) pending.remove(inspected);
+                waiting.remove(index);
+                return Optional.of(Optional.of(new Selected<>(described.value(), Optional.empty(), described.proposedContact())));
+            }
             var request = choice.orElseThrow().request();
             var retained = deferredFallback ? PedestrianRoutePlanning.peek(request) : Optional.<PedestrianRouteResult>empty();
             var result = deferredFallback && retained.filter(value -> !value.awaitable()).isEmpty()

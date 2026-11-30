@@ -318,6 +318,59 @@ class FrontierV3LogisticsPlanningDemandTest {
         return fail("the ready route must publish the next owner-visible outcome");
     }
 
+    @Test void suppliedStationCanDispatchAPickupWhileTheOnwardRouteHasNoResult() throws Exception {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("test:logistics-station-pickup"), 140);
+        var geometry = FrontierWorldState.initial(bootstrap);
+        var home = bootstrap.settlements().getFirst();
+        var seed = FrontierV3InitialResources.from(bootstrap, geometry.inventory()).stock().stream()
+                .filter(value -> value.settlement().equals(home.id())).findFirst().orElseThrow();
+        var stock = seed.initial(bootstrap.worldId());
+        var warehouse = seed.sources().stream().filter(value -> value.container().storage().isPresent())
+                .filter(value -> FungibleResourceCustodySupport.accountsAt(stock.resources(), value.container().storage().orElseThrow().endpoint().custody()).stream()
+                        .anyMatch(account -> stock.resources().unclaimedQuantity(account.id(), home.id(), "minecraft:wheat") > 0))
+                .findFirst().orElseThrow();
+        var bakery = seed.sources().stream().filter(value -> value.container().productionStation()
+                .filter(station -> station.capability() == ProductionStationSpec.Capability.BAKING).isPresent()).findFirst().orElseThrow();
+        var endpoint = warehouse.container().storage().orElseThrow().endpoint();
+        var installed = bakery.container().productionStation().orElseThrow();
+        var facility = home.structures().stream().filter(value -> value.id().equals(installed.facilityId())).findFirst().orElseThrow();
+        var exterior = SettlementWorkshopServicePort.forWorkplace(facility, installed.workplaceId()).exteriorApproach();
+        var destination = new ShipmentEndpoint.ProductionPort(home.id(), installed, ActorContainerItemOrder.StationPort.INPUT, exterior);
+        var resident = home.residents().getFirst();
+        var owner = LogisticsOwnerState.fresh(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.LOGISTICS, home.id()), Set.of(resident.id()));
+        var authority = ResidentAuthorityState.vacant(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, resident.id()),
+                Map.of(owner.owner(), Set.of(ActorActivityKind.COURIER))).withInitialProfile(OwnedActorDeclaration.of(bootstrap).get(resident.id()).profile().orElseThrow());
+        var location = ActorLocation.standingOn(endpoint.station(), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER);
+        var worker = new FrontierV3OwnedLogisticsPlanning.Worker(authority,
+                new ActorActuationFacts(bootstrap.worldId(), resident.id(), location, Optional.empty(), Optional.empty(), false));
+        var need = new CargoDeliveryNeed(owner.owner(), new SubjectId("delivery:station-before-onward"),
+                new CargoDeliveryNeed.Supply(destination), new CargoDeliveryNeed.Material("minecraft:wheat", 1));
+        var input = new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock,
+                Map.of(warehouse.container().id(), warehouse, bakery.container().id(), bakery), List.of(), List.of(worker), List.of(need));
+        var cursor = planningCursor(input, need);
+        var routes = new PedestrianRoutePlanner() {
+            @Override public PedestrianRouteResult query(PedestrianRouteGeometry view, SurfaceAnchor from, SurfaceAnchor to) {
+                return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND,
+                        from.equals(to) ? List.of(from) : List.of(from, to), 1, 0, "ready pickup");
+            }
+            @Override public PedestrianRouteResult query(PedestrianRouteRequest request, PedestrianPlanningService service) {
+                if (request.extent().estimateOnly() || request.targets().contains(destination.station()))
+                    return new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, List.of(), 0, 0, "onward route pending");
+                return query(request.geometry(), request.start(), request.targets().getFirst());
+            }
+        };
+        var step = advanceUntilPublished(cursor, routes);
+        var job = step.getClass().getDeclaredMethod("job"); job.setAccessible(true);
+        var result = ((Optional<?>) job.invoke(step)).orElseThrow();
+        var offered = result.getClass().getDeclaredMethod("job"); offered.setAccessible(true);
+        var delivery = (LogisticsJob) offered.invoke(result);
+        assertEquals(resident.id(), delivery.actor());
+        var cargo = (LogisticsJob.Materials) delivery.cargo();
+        assertEquals(warehouse.container().id(), cargo.trip().take().containerEndpoint().containerId());
+        assertEquals(bakery.container().id(), cargo.trip().place().containerEndpoint().containerId());
+        assertTrue(owner.jobs().isEmpty(), "the preparation itself acquires no authority or stock");
+    }
+
     @Test void stationSupplyReopensOriginalContactsWhenItsRepresentativeRoutesCannotOffer() throws Exception {
         var bootstrap = FrontierBootstrapper.create(new WorldId("test:station-contact-representatives"), 140);
         var geometry = FrontierWorldState.initial(bootstrap);
